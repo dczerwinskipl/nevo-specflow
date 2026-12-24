@@ -139,7 +139,12 @@ const EVERY_FIELD = {
   returns: [
     { step: 'work', label: 'Back', feedback: 'optional', effects: ['approve-draft-tasks'] },
   ],
-  findingSignals: { addressedRounds: 2, samePlaceRounds: 3, roundsWithoutProgress: 4 },
+  findingSignals: {
+    addressedRounds: 2,
+    samePlaceRounds: 3,
+    roundsWithoutProgress: 4,
+    returnsToOwner: 5,
+  },
   openNotesAtCompletion: 'allow',
 };
 

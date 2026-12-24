@@ -1,4 +1,6 @@
 import type { FindingSignalThresholds, WorkflowDefinition } from '../definitions/model';
+import { transitionVerdict } from '../definitions/finish-result';
+import type { FindingDecision } from '../state/finding-decision';
 import type { AttemptRecord, WorkflowRun } from '../state/model';
 import { isResultInEffect, type Finding } from './fold';
 import { findingMarksOf, recordedFindingsOf } from './model';
@@ -8,7 +10,12 @@ export const FINDING_SIGNAL_DEFAULTS: Required<FindingSignalThresholds> = {
   addressedRounds: 2,
   samePlaceRounds: 3,
   roundsWithoutProgress: 1,
+  returnsToOwner: 3,
 };
+
+/** How many times results may send the work back before it is left to the owner. */
+export const returnsToOwner = (definition: WorkflowDefinition): number =>
+  definition.annotations.findingSignals?.returnsToOwner ?? FINDING_SIGNAL_DEFAULTS.returnsToOwner;
 
 /**
  * A pattern in the findings of a run that says another round of the same kind may not help. Computed,
@@ -20,13 +27,18 @@ export const FINDING_SIGNAL_DEFAULTS: Required<FindingSignalThresholds> = {
  * - `same-place`: the step raised blocking findings at one place in this many rounds, and one of
  *   them is open;
  * - `no-progress`: the latest rounds of the step closed none of its blocking findings that were open
- *   before, and nobody reported a fix of one.
+ *   before, and nobody reported a fix of one;
+ * - `returned-repeatedly`: results sent the work back this many times ({@link repeatedReturns}). It
+ *   needs no finding.
  */
 export interface FindingSignal {
-  readonly kind: 'still-open-after-fixes' | 'same-place' | 'no-progress';
-  /** The step whose findings repeat. */
+  readonly kind: 'still-open-after-fixes' | 'same-place' | 'no-progress' | 'returned-repeatedly';
+  /** The step whose findings repeat, or the one that sent the work back last. */
   readonly step: string;
-  /** The findings the pattern is about, in the order they were raised. */
+  /**
+   * The findings the pattern is about, in the order they were raised. `returned-repeatedly`: the open
+   * ones a fix was reported for before the last return; may be empty.
+   */
   readonly findings: readonly string[];
   /** How many rounds show it. */
   readonly rounds: number;
@@ -65,7 +77,7 @@ function roundsOf(
   );
 }
 
-/** The signals of a run, by the step that raised the findings and then by kind. Pure. */
+/** The patterns in the findings, by the step that raised them and then by kind. Pure. */
 export function findingSignals(
   definition: WorkflowDefinition,
   run: Pick<WorkflowRun, 'attempts'>,
@@ -84,6 +96,61 @@ export function findingSignals(
       ...withoutProgress(step, run, raised, rounds, thresholds.roundsWithoutProgress),
     ];
   });
+}
+
+/**
+ * The results that sent the work back since the last of: a result that passed it, a return by the
+ * owner, a decision of the owner about a finding. Only while the run waits for the next start right
+ * after such a result, so it is over as soon as the next step has a result, and one more round is
+ * possible by a start of the owner. The definition's verdicts say what a result does, never its name.
+ */
+export function repeatedReturns(
+  definition: WorkflowDefinition,
+  run: Pick<WorkflowRun, 'attempts' | 'returns' | 'position'>,
+  findings: readonly Finding[],
+  decisions: readonly FindingDecision[],
+): FindingSignal | undefined {
+  if (run.position.state !== 'ready') {
+    return undefined;
+  }
+
+  const settled = Math.max(
+    0,
+    ...run.returns.map((entry) => entry.sequence),
+    ...decisions.map((decision) => decision.after),
+  );
+  const results = run.attempts.filter(isResultInEffect);
+  const verdictOf = (record: AttemptRecord) => {
+    const step = definition.steps.find((candidate) => candidate.id === record.step);
+
+    return step && record.outcome?.kind === 'transition'
+      ? transitionVerdict(step, { id: record.outcome.transition })
+      : undefined;
+  };
+
+  const passed = results.findLast((record) => verdictOf(record) === 'passes')?.sequence ?? 0;
+  const returned = results.filter(
+    (record) => record.sequence > Math.max(settled, passed) && verdictOf(record) === 'returns',
+  );
+  const last = returned.at(-1);
+  if (!last || last !== results.at(-1) || returned.length < returnsToOwner(definition)) {
+    return undefined;
+  }
+
+  return {
+    kind: 'returned-repeatedly',
+    step: last.step,
+    findings: findings
+      .filter(
+        (finding) =>
+          isOpen(finding) &&
+          finding.answers.some(
+            (answer) => answer.kind === 'addressed' && answer.sequence < last.sequence,
+          ),
+      )
+      .map(({ id }) => id),
+    rounds: returned.length,
+  };
 }
 
 const isOpen = (finding: Finding): boolean => finding.state === 'open';
@@ -228,5 +295,11 @@ export function describeFindingSignal(signal: FindingSignal): string {
       return `"${step}" raised blocking findings at ${signal.place ?? ''} in ${String(rounds)} rounds: ${listed(findings)}.`;
     case 'no-progress':
       return `The latest ${rounds === 1 ? 'round' : `${String(rounds)} rounds`} of "${step}" closed none of its open blocking findings, and nobody reported a fix of one: ${listed(findings)}.`;
+    case 'returned-repeatedly':
+      return `The work was sent back ${rounds === 1 ? 'once' : `${String(rounds)} times`}, the last time by "${step}".${
+        findings.length > 0
+          ? ` ${findings.length === 1 ? '1 finding is' : `${String(findings.length)} findings are`} still unresolved despite reported fixes.`
+          : ''
+      }`;
   }
 }

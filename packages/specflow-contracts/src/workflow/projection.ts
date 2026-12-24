@@ -1364,6 +1364,8 @@ export const ATTENTION_ACTIONS = [
   'carry-out-decision',
   /** Read the findings that repeat and decide how to go on. */
   'review-findings',
+  /** Read the result that sent the work back; the run has no findings to open. */
+  'view-result',
   /** Open the Specification's notes that need the owner. */
   'review-notes',
 ] as const;

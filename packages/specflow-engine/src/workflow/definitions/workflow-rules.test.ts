@@ -8,6 +8,7 @@ import { Value } from 'typebox/value';
 import { describe, expect, it } from 'vitest';
 
 import type { DefinitionIssue, ReferenceLookup } from '../../specs/definitions/kind-registry';
+import { returnsToOwner } from '../findings/signals';
 import { parseWorkflowFile, workflowKind } from './kinds';
 import type {
   SpecFlowAnnotations,
@@ -508,6 +509,10 @@ describe('checkWorkflow', () => {
     expect(Value.Check(WorkflowDefinitionFileSchema, declared)).toBe(true);
     expect(parseWorkflowFile(declared).annotations.findingSignals).toEqual({ samePlaceRounds: 4 });
     expect(parseWorkflowFile(file).annotations).toEqual({ subject: file.subject });
+    const limited = parseWorkflowFile({ ...file, findingSignals: { returnsToOwner: 5 } });
+    expect(limited.annotations.findingSignals).toEqual({ returnsToOwner: 5 });
+    // The default is applied when it is read and written into no definition.
+    expect([limited, parseWorkflowFile(file)].map(returnsToOwner)).toEqual([5, 3]);
     expect(
       Value.Check(WorkflowDefinitionFileSchema, {
         ...file,

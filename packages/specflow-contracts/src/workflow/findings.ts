@@ -86,17 +86,21 @@ export const FINDING_SIGNAL_KINDS = [
   'still-open-after-fixes',
   'same-place',
   'no-progress',
+  'returned-repeatedly',
 ] as const;
 /**
  * A pattern that repeats in the findings of a run, computed by the Engine: a finding still open
  * after several reported fixes, blocking findings at one place in several rounds, or rounds that
- * closed no blocking finding while nobody reported a fix of one. For the owner's information; it holds nothing back.
+ * closed no blocking finding while nobody reported a fix of one; or, whatever the findings, results that
+ * sent the work back as often as the workflow allows. For the owner's information; it holds nothing back.
  */
 export const FindingSignalSchema = Type.Object({
   kind: literals(FINDING_SIGNAL_KINDS),
-  /** The step whose findings repeat. */
+  /** The step whose findings repeat, or the one that sent the work back last. */
   step: StepId,
+  /** `returned-repeatedly`: the open ones a fix was reported for before that; may be empty. */
   findings: Type.Array(FindingIdSchema),
+  /** `returned-repeatedly`: how many times the work was sent back. */
   rounds: Type.Integer({ minimum: 1 }),
   /** `same-place`: the place, without its line. */
   place: Type.Optional(Type.String()),

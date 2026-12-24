@@ -138,9 +138,10 @@ export function attentionReason(
         return undefined;
       }
 
-      const reason = findingSignalReason(signal);
+      const reason = findingSignalReason(signal, item);
 
-      return more.length > 0
+      // How often the work was sent back is the whole message; the list has the rest.
+      return more.length > 0 && signal.kind !== 'returned-repeatedly'
         ? message('taskOverview.attention.reason.findingsMore', { reason, count: more.length })
         : reason;
     }
@@ -156,8 +157,28 @@ const unreadableNotes = (item: AttentionItem): number =>
 
 type FindingSignal = NonNullable<AttentionItem['findingSignals']>[number];
 
+/** How often the work was sent back, and what the reviews still say about it. */
+function returnedReason(item: AttentionItem, { findings, rounds }: FindingSignal): Message {
+  const returned = message(
+    item.kind === 'task'
+      ? 'taskOverview.attention.reason.taskReturned'
+      : 'taskOverview.attention.reason.workReturned',
+    { count: rounds },
+  );
+
+  return item.action === 'view-result'
+    ? message('taskOverview.attention.reason.returnedNoFindings', { returned })
+    : findings.length > 0
+      ? message('taskOverview.attention.reason.returnedUnresolved', {
+          returned,
+          count: findings.length,
+        })
+      : returned;
+}
+
 /** What repeats in the findings of a run. */
-function findingSignalReason({ kind, findings, rounds, place }: FindingSignal): Message {
+function findingSignalReason(signal: FindingSignal, item: AttentionItem): Message {
+  const { kind, findings, rounds, place } = signal;
   switch (kind) {
     case 'still-open-after-fixes':
       return message('taskOverview.attention.reason.findingStillOpen', { findings, count: rounds });
@@ -171,6 +192,8 @@ function findingSignalReason({ kind, findings, rounds, place }: FindingSignal): 
         findings,
         count: rounds,
       });
+    case 'returned-repeatedly':
+      return returnedReason(item, signal);
   }
 }
 

@@ -831,6 +831,12 @@
           "minimum": 1,
           "maximum": 100,
           "description": "Signal this many latest rounds that closed no open blocking finding while no fix of one was reported (default 1)."
+        },
+        "returnsToOwner": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Leave the work to the owner after results sent it back this many times (default 3)."
         }
       },
       "additionalProperties": false

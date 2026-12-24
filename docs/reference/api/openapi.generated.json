@@ -18831,6 +18831,12 @@
                           "enum": [
                             "no-progress"
                           ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "returned-repeatedly"
+                          ]
                         }
                       ]
                     },
@@ -23780,6 +23786,12 @@
                   {
                     "type": "string",
                     "enum": [
+                      "view-result"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
                       "review-notes"
                     ]
                   }
@@ -23893,6 +23905,12 @@
                     "type": "string",
                     "enum": [
                       "review-findings"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "view-result"
                     ]
                   },
                   {
@@ -24114,6 +24132,12 @@
                           "type": "string",
                           "enum": [
                             "no-progress"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "returned-repeatedly"
                           ]
                         }
                       ]
@@ -55415,6 +55439,12 @@
                                           {
                                             "type": "string",
                                             "enum": [
+                                              "view-result"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
                                               "review-notes"
                                             ]
                                           },
@@ -55534,6 +55564,12 @@
                                             "type": "string",
                                             "enum": [
                                               "review-findings"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "view-result"
                                             ]
                                           },
                                           {
@@ -55754,6 +55790,12 @@
                                                   "type": "string",
                                                   "enum": [
                                                     "no-progress"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "returned-repeatedly"
                                                   ]
                                                 }
                                               ]
@@ -81877,6 +81919,12 @@
                                                 {
                                                   "type": "string",
                                                   "enum": [
+                                                    "view-result"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
                                                     "review-notes"
                                                   ]
                                                 }
@@ -81990,6 +82038,12 @@
                                                   "type": "string",
                                                   "enum": [
                                                     "review-findings"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "view-result"
                                                   ]
                                                 },
                                                 {
@@ -82211,6 +82265,12 @@
                                                         "type": "string",
                                                         "enum": [
                                                           "no-progress"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "returned-repeatedly"
                                                         ]
                                                       }
                                                     ]
@@ -84546,6 +84606,12 @@
                                             {
                                               "type": "string",
                                               "enum": [
+                                                "view-result"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
                                                 "review-notes"
                                               ]
                                             }
@@ -84659,6 +84725,12 @@
                                               "type": "string",
                                               "enum": [
                                                 "review-findings"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "view-result"
                                               ]
                                             },
                                             {
@@ -84880,6 +84952,12 @@
                                                     "type": "string",
                                                     "enum": [
                                                       "no-progress"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "returned-repeatedly"
                                                     ]
                                                   }
                                                 ]
@@ -85526,6 +85604,12 @@
                                             {
                                               "type": "string",
                                               "enum": [
+                                                "view-result"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
                                                 "review-notes"
                                               ]
                                             }
@@ -85639,6 +85723,12 @@
                                               "type": "string",
                                               "enum": [
                                                 "review-findings"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "view-result"
                                               ]
                                             },
                                             {
@@ -85860,6 +85950,12 @@
                                                     "type": "string",
                                                     "enum": [
                                                       "no-progress"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "returned-repeatedly"
                                                     ]
                                                   }
                                                 ]
@@ -86405,6 +86501,12 @@
                               {
                                 "type": "string",
                                 "enum": [
+                                  "view-result"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
                                   "review-notes"
                                 ]
                               }
@@ -86518,6 +86620,12 @@
                                 "type": "string",
                                 "enum": [
                                   "review-findings"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "view-result"
                                 ]
                               },
                               {
@@ -86739,6 +86847,12 @@
                                       "type": "string",
                                       "enum": [
                                         "no-progress"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "returned-repeatedly"
                                       ]
                                     }
                                   ]
@@ -89334,6 +89448,12 @@
                                     {
                                       "type": "string",
                                       "enum": [
+                                        "view-result"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
                                         "review-notes"
                                       ]
                                     }
@@ -89447,6 +89567,12 @@
                                       "type": "string",
                                       "enum": [
                                         "review-findings"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "view-result"
                                       ]
                                     },
                                     {
@@ -89668,6 +89794,12 @@
                                             "type": "string",
                                             "enum": [
                                               "no-progress"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "returned-repeatedly"
                                             ]
                                           }
                                         ]
@@ -126494,6 +126626,12 @@
                                   {
                                     "type": "string",
                                     "enum": [
+                                      "view-result"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
                                       "review-notes"
                                     ]
                                   },
@@ -126613,6 +126751,12 @@
                                     "type": "string",
                                     "enum": [
                                       "review-findings"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "view-result"
                                     ]
                                   },
                                   {
@@ -126833,6 +126977,12 @@
                                           "type": "string",
                                           "enum": [
                                             "no-progress"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "returned-repeatedly"
                                           ]
                                         }
                                       ]
@@ -127273,6 +127423,12 @@
                                               {
                                                 "type": "string",
                                                 "enum": [
+                                                  "view-result"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
                                                   "review-notes"
                                                 ]
                                               },
@@ -127392,6 +127548,12 @@
                                                 "type": "string",
                                                 "enum": [
                                                   "review-findings"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "view-result"
                                                 ]
                                               },
                                               {
@@ -127612,6 +127774,12 @@
                                                       "type": "string",
                                                       "enum": [
                                                         "no-progress"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "returned-repeatedly"
                                                       ]
                                                     }
                                                   ]
@@ -129114,6 +129282,12 @@
                                                                     {
                                                                       "type": "string",
                                                                       "enum": [
+                                                                        "view-result"
+                                                                      ]
+                                                                    },
+                                                                    {
+                                                                      "type": "string",
+                                                                      "enum": [
                                                                         "review-notes"
                                                                       ]
                                                                     }
@@ -129227,6 +129401,12 @@
                                                                       "type": "string",
                                                                       "enum": [
                                                                         "review-findings"
+                                                                      ]
+                                                                    },
+                                                                    {
+                                                                      "type": "string",
+                                                                      "enum": [
+                                                                        "view-result"
                                                                       ]
                                                                     },
                                                                     {
@@ -129448,6 +129628,12 @@
                                                                             "type": "string",
                                                                             "enum": [
                                                                               "no-progress"
+                                                                            ]
+                                                                          },
+                                                                          {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                              "returned-repeatedly"
                                                                             ]
                                                                           }
                                                                         ]
@@ -131783,6 +131969,12 @@
                                                                 {
                                                                   "type": "string",
                                                                   "enum": [
+                                                                    "view-result"
+                                                                  ]
+                                                                },
+                                                                {
+                                                                  "type": "string",
+                                                                  "enum": [
                                                                     "review-notes"
                                                                   ]
                                                                 }
@@ -131896,6 +132088,12 @@
                                                                   "type": "string",
                                                                   "enum": [
                                                                     "review-findings"
+                                                                  ]
+                                                                },
+                                                                {
+                                                                  "type": "string",
+                                                                  "enum": [
+                                                                    "view-result"
                                                                   ]
                                                                 },
                                                                 {
@@ -132117,6 +132315,12 @@
                                                                         "type": "string",
                                                                         "enum": [
                                                                           "no-progress"
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                          "returned-repeatedly"
                                                                         ]
                                                                       }
                                                                     ]
@@ -132763,6 +132967,12 @@
                                                                 {
                                                                   "type": "string",
                                                                   "enum": [
+                                                                    "view-result"
+                                                                  ]
+                                                                },
+                                                                {
+                                                                  "type": "string",
+                                                                  "enum": [
                                                                     "review-notes"
                                                                   ]
                                                                 }
@@ -132876,6 +133086,12 @@
                                                                   "type": "string",
                                                                   "enum": [
                                                                     "review-findings"
+                                                                  ]
+                                                                },
+                                                                {
+                                                                  "type": "string",
+                                                                  "enum": [
+                                                                    "view-result"
                                                                   ]
                                                                 },
                                                                 {
@@ -133097,6 +133313,12 @@
                                                                         "type": "string",
                                                                         "enum": [
                                                                           "no-progress"
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                          "returned-repeatedly"
                                                                         ]
                                                                       }
                                                                     ]
@@ -134541,6 +134763,12 @@
                                               {
                                                 "type": "string",
                                                 "enum": [
+                                                  "view-result"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
                                                   "review-notes"
                                                 ]
                                               },
@@ -134660,6 +134888,12 @@
                                                 "type": "string",
                                                 "enum": [
                                                   "review-findings"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "view-result"
                                                 ]
                                               },
                                               {
@@ -134880,6 +135114,12 @@
                                                       "type": "string",
                                                       "enum": [
                                                         "no-progress"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "returned-repeatedly"
                                                       ]
                                                     }
                                                   ]
@@ -135562,6 +135802,12 @@
                                               {
                                                 "type": "string",
                                                 "enum": [
+                                                  "view-result"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
                                                   "review-notes"
                                                 ]
                                               },
@@ -135681,6 +135927,12 @@
                                                 "type": "string",
                                                 "enum": [
                                                   "review-findings"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "view-result"
                                                 ]
                                               },
                                               {
@@ -135901,6 +136153,12 @@
                                                       "type": "string",
                                                       "enum": [
                                                         "no-progress"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "returned-repeatedly"
                                                       ]
                                                     }
                                                   ]

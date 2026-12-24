@@ -236,6 +236,11 @@ describe('work repeated because a finding came back', () => {
     expect(repeatedOf('dune', sentBack, 'birch')).toEqual({});
   });
 
+  it('is not only because the work was sent back often', () => {
+    const returned: FindingSignal = { ...signal('birch'), kind: 'returned-repeatedly', rounds: 3 };
+    expect(factsOf('amber', runOf(...sentBack), { signals: [returned] }).repeated).toBeUndefined();
+  });
+
   it('reads the attempt before the work was sent back, not one interrupted since', () => {
     const interrupted: Entry = ['amber', 'p1', 'interrupted', { effort: 'high' }];
     expect(repeatedOf('amber', [...sentBack, interrupted], 'birch')?.previous?.effort).toBe(

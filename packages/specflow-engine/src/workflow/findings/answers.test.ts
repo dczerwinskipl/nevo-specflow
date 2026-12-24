@@ -391,7 +391,7 @@ describe('a saved answer after its attempt', () => {
       { result: 'fail', feedback: 'Not yet.', findings: [keepOpen] },
       codex,
     );
-    expect(await signalKinds()).toEqual(['still-open-after-fixes']);
+    expect(await signalKinds()).toEqual(['returned-repeatedly', 'still-open-after-fixes']);
   });
 
   it('is read back after a restart, in the open attempt and in the history', async () => {

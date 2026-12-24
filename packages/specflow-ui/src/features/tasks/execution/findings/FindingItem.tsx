@@ -1,10 +1,15 @@
 import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Typography, cn } from '@nevo/ui';
-import type { FindingSignal, WorkflowHistory } from '@nevo/specflow-contracts/workflow';
+import type { WorkflowHistory } from '@nevo/specflow-contracts/workflow';
 import { DisclosureToggle } from '../../../../shared/actions';
 import { FindingLine, FindingText } from './FindingStanding';
-import { attemptIn, shortPlaceOf, type FindingMention } from './findingsModel';
+import {
+  attemptIn,
+  shortPlaceOf,
+  type FindingMention,
+  type RepeatingSignal,
+} from './findingsModel';
 
 /**
  * Where a finding comes from, on one line of a closed row: the file and its line stand for the place,
@@ -71,7 +76,7 @@ export function FindingItem({
   readonly details: ReactNode;
   readonly mentions?: readonly FindingMention[];
   /** What repeats with this finding. */
-  readonly signals?: readonly FindingSignal[];
+  readonly signals?: readonly RepeatingSignal[];
   readonly history: WorkflowHistory | undefined;
   readonly open: boolean;
   readonly onToggle: () => void;

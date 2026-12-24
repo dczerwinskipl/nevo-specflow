@@ -218,7 +218,10 @@ dashboard configuration). The Overview renders what the reads deliver.
   [Review findings](workflow-execution.md#review-findings) beside the Overview, half of the
   workspace, at the finding its sentence names. The Specification's own findings are the last row of Now. The sentence is one of "F2 is still open after 2 reported
   fixes", "In 3 rounds, src/session.ts got blocking findings" and "No progress on F2 and F5 in the last
-  round"; with several patterns, the first one "and 2 more signals in the list".
+  round"; with several patterns, the first one "and 2 more signals in the list". Work that was sent back as often
+  as its workflow allows says only that: "This task was sent back 3 times. 2 findings are still unresolved
+  despite reported fixes." When the reviews recorded no findings the sentence says so, and the action is
+  **View result**.
 
   The Tasks list behind Next is the Tasks page's read: on mount, on focus, and again whenever the
   workspace's Task groups (each Task's group, status and attention mark) or its open attempts'

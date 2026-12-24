@@ -118,6 +118,12 @@ function actionOf(
         : undefined;
     }
 
+    // The result that sent the work back is read where the step is shown.
+    case 'view-result':
+      return taskId
+        ? { label, onClick: () => openTask(taskId) }
+        : { label, onClick: () => goToHeading(SPECIFICATION_NOW_HEADING) };
+
     // The findings of the Task's run, or of the Specification's own, beside the Overview, opened at
     // the ones the item is about, the first signal's (the one its sentence names) first.
     case 'review-findings': {

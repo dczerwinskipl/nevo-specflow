@@ -60,6 +60,7 @@ import { RowCommands, type RowCommand } from '../now/TaskWorkRow';
 import {
   interruptUnavailableHint,
   limitHint,
+  ownLimitHold,
   resumeRefused as refusedResume,
   stoppedLead,
   useExhaustedLimit,
@@ -988,10 +989,13 @@ function useAgentAttemptNowParts({
     const continuing = commands.continueAttempt.isPending;
     // The projection does not read the checkout: a Continue the start refused (its baseline)
     // answers with the reason, shown here in place of a generic refusal.
-    const { shown: shownRefusal, answered: answeredRefusal } = shownContinueRefusal(
+    const { shown, answered: answeredRefusal } = shownContinueRefusal(
       view,
       commands.continueAttempt.error,
     );
+    // Still held by the limit it stopped at: the note above says why and until when.
+    const limitHold = missing ? undefined : (ownLimitHold(view.turn.end, shown) ?? exhausted);
+    const shownRefusal = ownLimitHold(view.turn.end, shown) ? undefined : shown;
     const { work } = view;
     const docNames = work.documents.map((path) => path.split('/').at(-1) ?? path);
     const filePaths = [...new Set([...(work.changed?.paths ?? []), ...work.declared])].filter(
@@ -1032,7 +1036,7 @@ function useAgentAttemptNowParts({
     // is blocked (the limit is still exhausted, or the resume was refused); then Switch agent….
     // A provider the Runtime is still checking passes by itself: Resume agent keeps leading.
     const resumeRefused = shownRefusal !== undefined && !providerChecking(shownRefusal);
-    const limitBlocks = !missing && exhausted !== undefined;
+    const limitBlocks = limitHold !== undefined;
     // The provider refused to resume the conversation at the last Turn (ADR 0036): Switch agent…
     // leads; Resume agent stays available in the ⋯ with why (owner, #218 PR 2 option a).
     const nativeRefusal = !missing && refusedResume(view.turn.end);
@@ -1081,7 +1085,7 @@ function useAgentAttemptNowParts({
             disabled: shownRefusal !== undefined || limitBlocks,
             busy: continuing,
             ...(limitBlocks
-              ? { hint: limitHint(t, view.turn.end, exhausted, i18n.language, now) }
+              ? { hint: limitHint(t, view.turn.end, limitHold, i18n.language, now) }
               : // Why it is not the lead, when it waits in the ⋯ behind Switch agent….
                 nativeRefusal && lead === 'switch' && shownRefusal === undefined
                 ? { hint: t('switchAgent.resumeRefusedHint') }

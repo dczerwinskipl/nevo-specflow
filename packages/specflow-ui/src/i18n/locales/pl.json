@@ -547,7 +547,8 @@
       "availableDemo": "Dostępny w demo",
       "available": "Dostępny",
       "limitUsedUp": "Limit 100%",
-      "limitReached": "Start zablokowany przez limit"
+      "limitReached": "Start zablokowany przez limit",
+      "unavailableNow": "Teraz niedostępny"
     },
     "prerequisite": {
       "workspaceLoading": "Wczytujemy opcje środowiska pracy…",
@@ -2854,7 +2855,9 @@
           "settingSessionsDisabled": "Ustawienie: <code>sessions.enabled: true</code> w <code>.nevo/config.yaml</code>",
           "bodyNotEnabled": "Agent wybrany przez przepływ nie jest włączony w tym Nevo SpecFlow.",
           "bodyProviderLimit": "Ten agent wyczerpał limit i do jego odnowienia nie może wystartować.",
-          "hintProviderLimit": "Wybierz innego agenta albo poczekaj na odnowienie."
+          "hintProviderLimit": "Wybierz innego agenta albo poczekaj na odnowienie.",
+          "bodyUnavailable": "Ten agent nie może teraz wystartować.",
+          "hintUnavailable": "Wybierz innego agenta albo sprawdź ponownie później."
         },
         "providerChecking": {
           "title": "SpecFlow jeszcze sprawdza agenta",

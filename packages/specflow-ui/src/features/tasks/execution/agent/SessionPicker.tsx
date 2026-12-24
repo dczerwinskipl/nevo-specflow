@@ -8,7 +8,7 @@ import { formatRelativeTime, useNow } from '../../../../shared/operations/panel/
 import { productIcons } from '../../../../shared/product-icons';
 import { SessionLink, SessionProviderIcon, type AgentCatalogue } from '../../../sessions';
 import { reuseSessionDisplayTitle } from './executionTarget';
-import { choosable } from './sessionChoice';
+import { choosable, providerHeld } from './sessionChoice';
 
 /** Sessions listed before "Show N more"; the selected one is always among the listed. */
 const SHOWN = 3;
@@ -122,19 +122,21 @@ export function SessionPicker({
                         <span className="whitespace-nowrap">{fact}</span>
                       </Fragment>
                     ))}
-                    {entry.cause === 'provider-limit' || limitUsedUp(entry.launch.provider) ? (
+                    {providerHeld(entry) || limitUsedUp(entry.launch.provider) ? (
                       <>
                         {' · '}
                         <span
                           className={cn(
                             'whitespace-nowrap',
-                            entry.cause !== 'provider-limit' && 'text-status-attention',
+                            !providerHeld(entry) && 'text-status-attention',
                           )}
                         >
                           {t(
                             entry.cause === 'provider-limit'
                               ? 'create.provider.limitReached'
-                              : 'create.provider.limitUsedUp',
+                              : providerHeld(entry)
+                                ? 'create.provider.unavailableNow'
+                                : 'create.provider.limitUsedUp',
                           )}
                         </span>
                       </>

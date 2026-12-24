@@ -3,7 +3,7 @@ import type { TFunction } from 'i18next';
 import type { TelemetryLimitWindow } from '@nevo/specflow-contracts/sessions';
 import type { AgentTurnEnd } from '@nevo/specflow-contracts/workflow';
 import { formatResetTime, type LimitsReading } from '../../../sessions';
-import { exhaustedLimitOf, limitHint, stoppedLead } from './switchAgent';
+import { exhaustedLimitOf, limitHint, ownLimitHold, stoppedLead } from './switchAgent';
 
 const now = Date.parse('2026-12-15T12:00:00Z');
 const limitEnd = (resetsAt?: string): AgentTurnEnd => ({
@@ -52,6 +52,28 @@ describe('exhaustedLimitOf', () => {
     expect(
       exhaustedLimitOf({ cause: 'owner-stopped' }, reading({ used: '100' }), now),
     ).toBeUndefined();
+  });
+});
+
+describe('ownLimitHold', () => {
+  const until = '2026-12-15T14:20:00Z';
+  const held = {
+    kind: 'unavailable',
+    reason: 'provider-not-ready',
+    cause: 'provider-limit',
+    until,
+  } as const;
+
+  it('is the hold of the limit the attempt itself stopped at, with its end when known', () => {
+    expect(ownLimitHold(limitEnd(), held)).toEqual({ resetsAt: until });
+    const { until: _until, ...unknownEnd } = held;
+    expect(ownLimitHold(limitEnd(), unknownEnd)).toEqual({});
+  });
+
+  it('is nothing when the attempt stopped for another reason, or something else refuses', () => {
+    expect(ownLimitHold({ cause: 'provider-error' }, held)).toBeUndefined();
+    expect(ownLimitHold(limitEnd(), { ...held, cause: 'agent-unavailable' })).toBeUndefined();
+    expect(ownLimitHold(limitEnd(), undefined)).toBeUndefined();
   });
 });
 

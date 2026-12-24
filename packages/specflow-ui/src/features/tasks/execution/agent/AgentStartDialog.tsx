@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -486,10 +486,8 @@ export function AgentStartDialog({
   const catalogue: AgentCatalogue = providers.data
     ? {
         status: 'ready',
-        catalogue: withStoppedProviders(
-          startCatalogueFromProviders(providers.data.items),
-          stopped,
-          resetText,
+        catalogue: startCatalogueFromProviders(
+          withStoppedProviders(providers.data.items, option && (option.stoppedProviders ?? [])),
         ),
         providers: providers.data.items,
         limits: {
@@ -685,7 +683,12 @@ export function AgentStartDialog({
       .join();
   const seenLimits = useRef<string>(undefined);
   const mayRead = open && !start.isPending && !interrupt.isPending && !interrupted;
-  const readCheck = switching ? interruptCheck.refetch : check.refetch;
+  const { refetch: readOption } = switching ? interruptCheck : check;
+  const { refetch: readProviders } = providers;
+  const readCheck = useCallback(
+    () => Promise.all([readOption(), readProviders()]),
+    [readOption, readProviders],
+  );
   useEffect(() => {
     if (limitStates === undefined || !mayRead) {
       return;
@@ -786,7 +789,8 @@ export function AgentStartDialog({
           ...(helps ? [t('workflowExecution.agent.session.unavailable.checkOutcome')] : []),
         ].join(' ');
       case 'provider-not-ready':
-        if (entry.cause === 'provider-limit') {
+        // The card's status says it.
+        if (entry.cause === 'provider-limit' || entry.cause === 'agent-unavailable') {
           return resetText(entry.until);
         }
 
@@ -908,7 +912,7 @@ export function AgentStartDialog({
   // In a switch the check is the interrupt's (with the next agent's option and gates).
   const checkAgain = () => {
     start.reset();
-    void (switching ? interruptCheck.refetch() : check.refetch());
+    void readCheck();
   };
 
   // A start refused only because the Runtime was still checking the provider passes by itself: the
@@ -983,9 +987,11 @@ export function AgentStartDialog({
             refused?.kind === 'unavailable' &&
             (refused.reason === 'session-unavailable' ||
               refused.reason === 'checkout-busy' ||
-              refused.cause === 'provider-limit')
+              refused.cause === 'provider-limit' ||
+              refused.cause === 'agent-unavailable')
           ) {
             void check.refetch();
+            void providers.refetch();
           }
         },
       },

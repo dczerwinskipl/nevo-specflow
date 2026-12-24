@@ -31,6 +31,7 @@ import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import {
   interruptUnavailableHint,
   limitHint,
+  ownLimitHold,
   resumeRefused,
   useExhaustedLimit,
 } from '../../execution/agent/switchAgent';
@@ -264,7 +265,11 @@ export function StepContinueNotice({
 
   const { attempt } = continuable;
   const missing = continuable.stage.stage === 'session-missing';
-  const { shown: refusal, answered } = shownContinueRefusal(view, commands.continueAttempt.error);
+  const { shown, answered } = shownContinueRefusal(view, commands.continueAttempt.error);
+  // Still held by the limit it stopped at: the notice of the stop says why and until when.
+  const ownHold = missing ? undefined : ownLimitHold(view.turn.end, shown);
+  const limitHold = missing ? undefined : (ownHold ?? exhausted);
+  const refusal = ownHold ? undefined : shown;
   const failed =
     commands.continueAttempt.isError && !answered ? commands.continueAttempt.error : undefined;
   const continuing = commands.continueAttempt.isPending;
@@ -279,7 +284,7 @@ export function StepContinueNotice({
     !missing && view.turn.end
       ? stopCauseText(t, view.turn.end, i18n.language, now, name.provider).text
       : undefined;
-  const limitBlocks = !missing && exhausted !== undefined;
+  const limitBlocks = limitHold !== undefined;
   // The provider refused to resume the conversation at the last Turn (ADR 0036): Switch agent…
   // leads while it can run; Resume agent stays available in the ⋯ with why (owner, #218 PR 2
   // option a). When Switch agent… cannot run, Resume agent leads: it still can.
@@ -400,7 +405,7 @@ export function StepContinueNotice({
           busy: continuing,
           ...(limitBlocks
             ? {
-                hint: limitHint(t, view.turn.end, exhausted, i18n.language, now),
+                hint: limitHint(t, view.turn.end, limitHold, i18n.language, now),
                 inMenu: true,
               }
             : switchFirst

@@ -11,6 +11,7 @@ import { invalidateSpecificationSessions } from '../../associations/queries';
 import { createSessionRequest } from '../../managed/creation/request';
 import type { ContextFact, ContextSpecification } from '../../managed/context/sessionContextTypes';
 import { startCatalogueFromProviders } from '../catalogue/fromProviderDescriptors';
+import { useHoldEnd } from '../catalogue/useHoldEnd';
 import { providerDefaultEffort, type AgentChoice } from '../choice/agentChoice';
 import { chosenSessionName, type SessionNameChoice } from '../choice/sessionName';
 import type { SentStart } from '../handoff/startedSession';
@@ -144,6 +145,7 @@ export function useManagedStartSource(
     },
   });
   const items = providers.data?.items;
+  useHoldEnd(items, providers.refetch);
   const catalogue = useMemo(
     () => (items ? startCatalogueFromProviders(items) : undefined),
     [items],

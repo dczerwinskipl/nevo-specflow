@@ -142,13 +142,17 @@ export function AgentBlocker({
         ? 'bodySessionsDisabled'
         : option.cause === 'provider-not-enabled'
           ? 'bodyNotEnabled'
-          : undefined;
+          : option.cause === 'agent-unavailable'
+            ? 'bodyUnavailable'
+            : undefined;
     if (option.cause === 'sessions-disabled') {
       hint = 'hintSessionsDisabled';
       setting = 'settingSessionsDisabled';
     } else if (option.cause === 'provider-limit') {
       detail = providerLimitWhy(option, t, i18n.language);
       hint = 'hintProviderLimit';
+    } else if (option.cause === 'agent-unavailable') {
+      hint = 'hintUnavailable';
     }
   } else if (option.reason === 'session-unavailable') {
     key = 'sessionUnavailable';

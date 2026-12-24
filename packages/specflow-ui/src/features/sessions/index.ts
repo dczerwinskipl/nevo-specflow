@@ -58,6 +58,7 @@ export { selectLimitWindows, type LimitsReading } from './limits/limitWindows';
 export { ModelEffortPicker } from './managed/ModelEffortPicker';
 export { startCatalogueFromProviders } from './start/catalogue/fromProviderDescriptors';
 export { withStoppedProviders } from './start/catalogue/stoppedProviders';
+export { useHoldEnd } from './start/catalogue/useHoldEnd';
 // The provider catalogue as titles ("Claude Code", "Opus 4.7"), for every screen that names an agent.
 export { useAgentCatalogue } from './start/catalogue/agentCatalogue';
 // The agent of a new Session and a continued Session, as every start dialog shows them (Run with
@@ -79,7 +80,11 @@ export {
 // also shown by Create with an agent.
 export { AgentAvailabilityNote } from './start/diagnostics/AgentAvailabilityNote';
 export { AgentDiagnosisPanel } from './start/diagnostics/AgentDiagnosisPanel';
-export { agentAvailability, recheckCanHelp } from './start/diagnostics/agentAvailability';
+export {
+  agentAvailability,
+  diagnosable,
+  recheckCanHelp,
+} from './start/diagnostics/agentAvailability';
 export { agentStatusText } from './start/diagnostics/agentStatus';
 // The Session screen's extension point for notices about the workflow step a Session was made for
 // (full-session.md "Composer"): the workflow's owner contributes them.

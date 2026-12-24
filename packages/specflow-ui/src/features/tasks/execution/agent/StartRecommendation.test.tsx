@@ -369,6 +369,27 @@ describe('the default of the start dialog', () => {
     expect(note()).toBeUndefined();
   });
 
+  it('drops a stop that ended before the start from what a refused start shows', async () => {
+    const { dialog, agent, cardOf, started } = await opened({
+      ...stoppedProvider,
+      changedTo: {
+        launch: claude,
+        recommendation: { state: 'recommended', excluded: [] },
+        stoppedProviders: undefined,
+      },
+    });
+    expect(await cardOf('Claude')).toContain('Start blocked by limit');
+    await started();
+
+    expect((await within(dialog).findByRole('alert')).textContent).toContain(
+      'The recommendation changed: ',
+    );
+    expect((await agent('Claude')).checked).toBe(true);
+    expect((await agent('Claude')).disabled).toBe(false);
+    expect(await cardOf('Claude')).toContain('Recommended');
+    expect(await cardOf('Claude')).not.toMatch(/blocked by limit|Limit resets/);
+  });
+
   it('keeps an agent chosen by hand that its limit stopped meanwhile, and waits', async () => {
     const { recommendation, stoppedProviders } = stoppedProvider.agent!;
     const { agent, note, submit } = await opened({

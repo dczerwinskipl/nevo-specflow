@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { codexClaudeCatalogue } from '../catalogue/startCatalogue.stories-support';
 import type { StartProvider } from '../catalogue/startCatalogue';
-import { agentAvailability, onlyRestartHelps, recheckCanHelp } from './agentAvailability';
+import {
+  agentAvailability,
+  diagnosable,
+  onlyRestartHelps,
+  recheckCanHelp,
+} from './agentAvailability';
 
 const [codex, claude] = codexClaudeCatalogue.providers as [StartProvider, StartProvider];
 const catalogue = (...providers: StartProvider[]) => ({ demo: false, providers });
@@ -49,6 +54,12 @@ describe('recheck or restart', () => {
     expect(recheckCanHelp(withFixes('restart'))).toBe(false);
     expect(onlyRestartHelps(withFixes('restart'))).toBe(true);
     expect(onlyRestartHelps(withFixes('recheck', 'restart'))).toBe(false);
+  });
+
+  it('offers only Check again for a held agent, which has nothing to fix', () => {
+    const held = { ...unavailable, held: {} };
+    expect(recheckCanHelp(held)).toBe(true);
+    expect(diagnosable([held, undetermined])).toEqual([undetermined]);
   });
 
   it('offers neither when nothing on this machine fixes it', () => {

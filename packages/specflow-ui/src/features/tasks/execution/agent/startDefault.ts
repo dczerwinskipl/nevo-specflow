@@ -48,14 +48,16 @@ export function sameDefault(a: StartDefault, b: StartDefault): boolean {
 
 /**
  * The checked option with the default a refused start answered with: the choice goes on from the
- * default of now, and nothing else about the option changes.
+ * facts of now. What the refusal leaves out is no longer so (a stop that ended), never kept from the
+ * check; only what is not about the default stays.
  */
 export function withDefaultOf(checked: AgentOption, refused: AgentOption): AgentOption {
   const {
     launch,
-    session,
-    recommendation,
-    stoppedProviders,
+    session: _session,
+    recommendation: _recommendation,
+    stoppedProviders: _stopped,
+    roleAgents: _roleAgents,
     providerRequired: _provider,
     modelRequired: _model,
     ...rest
@@ -64,9 +66,10 @@ export function withDefaultOf(checked: AgentOption, refused: AgentOption): Agent
   return {
     ...rest,
     launch: refused.launch ?? launch,
-    session: refused.session ?? session,
-    recommendation: refused.recommendation ?? recommendation,
-    stoppedProviders: refused.stoppedProviders ?? stoppedProviders,
+    ...(refused.session ? { session: refused.session } : {}),
+    ...(refused.recommendation ? { recommendation: refused.recommendation } : {}),
+    ...(refused.stoppedProviders ? { stoppedProviders: refused.stoppedProviders } : {}),
+    ...(refused.roleAgents ? { roleAgents: refused.roleAgents } : {}),
     ...(refused.providerRequired ? { providerRequired: true } : {}),
     ...(refused.modelRequired ? { modelRequired: true } : {}),
   } as AgentOption;

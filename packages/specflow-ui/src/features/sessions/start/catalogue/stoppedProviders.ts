@@ -1,32 +1,25 @@
-import { message } from '../../../../i18n/message';
-import type { StartCatalogue } from './startCatalogue';
+import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 
 /**
- * The catalogue with the providers their own limit stopped: listed, but no agent to start until the
- * limit resets. A provider that is unavailable for another reason keeps that one.
+ * The catalogue's providers with the stops the start's own check names: the check is read again while
+ * the dialog is open, so its stops replace the ones the catalogue was read with. A hold the caller
+ * may not see the reason of is only in the catalogue and stays. `stopped` absent: nothing checked yet.
  */
 export function withStoppedProviders(
-  catalogue: StartCatalogue,
-  stopped: readonly { readonly provider: string; readonly until?: string | undefined }[],
-  /** When the limit resets, in words. */
-  resetText: (until: string | undefined) => string | undefined,
-): StartCatalogue {
-  return {
-    ...catalogue,
-    providers: catalogue.providers.map((provider) => {
-      const stop = stopped.find((entry) => entry.provider === provider.id);
-      if (!stop || !provider.available) {
-        return provider;
-      }
-
-      const detail = resetText(stop.until);
-
+  providers: readonly ProviderDescriptor[],
+  stopped:
+    readonly { readonly provider: string; readonly until?: string | undefined }[] | undefined,
+): ProviderDescriptor[] {
+  return providers.map((provider) => {
+    const { startHeld, ...rest } = provider;
+    const stop = stopped?.find((entry) => entry.provider === provider.providerId);
+    if (stop) {
       return {
-        ...provider,
-        available: false,
-        status: message('create.provider.limitReached'),
-        diagnosis: { ...(detail ? { detail } : {}), fixes: [] },
+        ...rest,
+        startHeld: { cause: 'provider-limit', ...(stop.until ? { until: stop.until } : {}) },
       };
-    }),
-  };
+    }
+
+    return stopped && startHeld?.cause ? rest : provider;
+  });
 }

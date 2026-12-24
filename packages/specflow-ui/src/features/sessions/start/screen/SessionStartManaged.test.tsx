@@ -591,3 +591,23 @@ it('prefers a provider that can start over one that cannot', async () => {
     ),
   );
 });
+
+it('offers no start on a provider its limit stopped, says until when, and names nothing to fix', async () => {
+  const f = fixture();
+  const base = (await f.providers({})).items[0]!;
+  f.providers.mockResolvedValue({
+    items: [
+      { ...base, startHeld: { cause: 'provider-limit', until: '2099-01-01T10:00:00Z' } },
+      { ...base, providerId: 'codex', title: 'Codex' },
+    ],
+  });
+  view(f.api);
+
+  const held = await screen.findByRole<HTMLInputElement>('radio', { name: 'Claude' });
+  expect(held.disabled).toBe(true);
+  expect(held.closest('[data-choice-card]')?.textContent).toMatch(
+    /Start blocked by limit.*Limit resets /,
+  );
+  expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Codex' }).checked).toBe(true);
+  expect(screen.queryByRole('button', { name: 'How to fix' })).toBeNull();
+});

@@ -13,6 +13,7 @@ export function agentStatusLabels(
     message(demo ? 'create.provider.availableDemo' : 'create.provider.available'),
     message('create.provider.limitUsedUp'),
     message('create.provider.limitReached'),
+    message('create.provider.unavailableNow'),
     ...(demo
       ? [message('create.provider.unavailable')]
       : Object.values(providerAvailabilityStatuses)),

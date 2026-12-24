@@ -18,6 +18,37 @@ const only = (descriptor: ProviderDescriptor) =>
   startCatalogueFromProviders([descriptor]).providers[0]!;
 
 describe('startCatalogueFromProviders', () => {
+  it('offers no start on a held provider, and names the limit only to who may see it', () => {
+    const until = '2026-12-24T14:20:00.000Z';
+    const held = (startHeld: ProviderDescriptor['startHeld']) =>
+      only(providerDescriptor({ providerId: 'p', startHeld }));
+
+    expect(held({ cause: 'provider-limit', until })).toMatchObject({
+      available: false,
+      status: { key: 'create.provider.limitReached' },
+      held: { until },
+    });
+    const unnamed = held({});
+    expect(unnamed).toMatchObject({
+      available: false,
+      status: { key: 'create.provider.unavailableNow' },
+    });
+    expect(unnamed.held).toEqual({});
+    expect(unnamed.diagnosis).toBeUndefined();
+  });
+
+  it('says what stops a provider that is not ready before a hold', () => {
+    const provider = only(
+      providerDescriptor({
+        providerId: 'p',
+        readiness: 'authenticationRequired',
+        startHeld: { cause: 'provider-limit' },
+      }),
+    );
+    expect(provider.held).toBeUndefined();
+    expect(provider.status).not.toEqual({ key: 'create.provider.limitReached' });
+  });
+
   it('is available only while the provider is ready', () => {
     const states = (['ready', 'unavailable', 'authenticationRequired', 'unknown'] as const).map(
       (readiness) => only(providerDescriptor({ providerId: 'p', readiness })).available,

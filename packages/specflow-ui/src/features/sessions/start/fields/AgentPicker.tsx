@@ -7,6 +7,7 @@ import { ChoiceTile, ChoiceTileGroup } from '../../../../shared/controls/ChoiceT
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { SessionProviderIcon } from '../../shared/SessionProviderIcon';
 import { AgentTileLimits } from '../../limits/AgentTileLimits';
+import { limitResetText } from '../../limits/limitStop';
 import {
   selectLimitWindows,
   type LimitsReading,
@@ -163,13 +164,15 @@ function AgentTile({
   configuration?: ReactNode;
 }) {
   const text = useMessage();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const limitsId = useId();
   const markId = useId();
-  // An unavailable agent shows no limits: its status and the note under the picker say enough.
+  // An unavailable agent shows no limits: its status, and when a hold ends, say enough.
+  const { held, diagnosis } = provider;
+  const why = held ? limitResetText(t, held.until, i18n.language, now) : diagnosis?.detail;
   const facts = selection ? (
     <AgentTileLimits selection={selection} now={now} layout={layout} descriptionId={limitsId} />
-  ) : !provider.available && provider.diagnosis?.detail ? (
+  ) : !provider.available && why ? (
     <span
       id={limitsId}
       className={cn(
@@ -178,7 +181,7 @@ function AgentTile({
         layout.row ? 'flex min-h-7 items-center' : 'block',
       )}
     >
-      {provider.diagnosis.detail}
+      {why}
     </span>
   ) : undefined;
 

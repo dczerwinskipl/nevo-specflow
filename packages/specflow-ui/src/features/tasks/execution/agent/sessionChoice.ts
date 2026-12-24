@@ -36,12 +36,16 @@ export function temporarilyUnavailable(entry: SessionReuseOption): boolean {
   return !entry.available && TEMPORARY_REASONS.includes(entry.reason);
 }
 
+/** Whether no agent starts on the Session's provider now, with or without a reason the caller sees. */
+export const providerHeld = ({ cause }: Pick<SessionReuseOption, 'cause'>): boolean =>
+  cause === 'provider-limit' || cause === 'agent-unavailable';
+
 /**
- * Whether the owner may select the Session: it can be continued now, or later. One whose provider
- * stopped on its own limit is no choice until the limit resets, which may take days.
+ * Whether the owner may select the Session: it can be continued now, or later. One whose provider is
+ * held (its own limit stopped it) is no choice until that ends, which may take days.
  */
 export function choosable(entry: SessionReuseOption): boolean {
-  return entry.available || (temporarilyUnavailable(entry) && entry.cause !== 'provider-limit');
+  return entry.available || (temporarilyUnavailable(entry) && !providerHeld(entry));
 }
 
 /**

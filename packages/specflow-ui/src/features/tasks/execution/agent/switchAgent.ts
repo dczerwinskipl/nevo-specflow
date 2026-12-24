@@ -8,6 +8,7 @@ import type {
 } from '@nevo/specflow-contracts/workflow';
 import { providerLimitState } from '@nevo/specflow-contracts/sessions';
 import { useAppServices } from '../../../../app/useAppServices';
+import type { UnavailableAgent } from './agentOption';
 import { formatResetTime, useProviderLimitsState, type LimitsReading } from '../../../sessions';
 
 /**
@@ -118,6 +119,19 @@ export function useExhaustedLimit(
   const reading = provider !== undefined ? limits.readings?.get(provider) : undefined;
 
   return exhaustedLimitOf(end, reading, now);
+}
+
+/**
+ * The stop of the attempt's provider that still holds Resume agent, when it is the limit the attempt
+ * itself stopped at: what the attempt says of its stop is then the whole reason.
+ */
+export function ownLimitHold(
+  end: AgentTurnEnd | undefined,
+  refusal: UnavailableAgent | undefined,
+): { readonly resetsAt?: string } | undefined {
+  return end?.cause === 'provider-limit' && refusal?.cause === 'provider-limit'
+    ? { ...(refusal.until ? { resetsAt: refusal.until } : {}) }
+    : undefined;
 }
 
 /** The short reason under a disabled Resume agent: "Usage limit · 14:20". */

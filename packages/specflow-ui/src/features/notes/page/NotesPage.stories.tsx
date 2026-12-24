@@ -292,9 +292,9 @@ export const NeedsAttention: Story = {
     const declined = canvasElement.querySelector<HTMLElement>(
       `[data-agent-note="${declinedNote.note.id}"]`,
     )!;
-    await expect(declined).toHaveTextContent(
-      /Token exchange endpoint and session cookie did not do it: The check is in the shared/,
-    );
+    await expect(declined).toHaveTextContent('Task did not resolve');
+    // The reason the agent gave is in the details only.
+    await expect(declined).not.toHaveTextContent('The check is in the shared');
   },
 };
 

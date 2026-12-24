@@ -381,9 +381,6 @@ export function NoteDetails({
               {taskLink(declined.taskId, declined.taskTitle)}
             </Typography>
             <Reason text={declined.reason} />
-            <Typography as="p" variant="body-sm" className="text-content-secondary">
-              {t('agentNotes.cameBack.task-declined.body')}
-            </Typography>
           </Alert>
         ) : lost ? (
           <Alert role="status" tone="info" title={t(`agentNotes.cameBack.${lost.reason}.title`)}>

@@ -55,7 +55,8 @@ export function NoteTaskLink({
 
 /**
  * The row's one line: what happens next with the note, or what closed it, with a link to the real
- * Task. In the attention tone only when it waits for the owner's decision.
+ * Task. A reason somebody wrote is in the details, never here. In the attention tone only when it
+ * waits for the owner's decision.
  */
 export function NoteNextLine({
   entry,
@@ -81,9 +82,6 @@ export function NoteNextLine({
     ) : (
       <NoteTaskLink specId={specId} taskId={taskId} title={text.taskName(taskId, stored)} onRow />
     );
-  // The Task the reason names; without one (never written so) the reason stands alone.
-  const left = state.declined ?? state.reopened ?? state.fallback;
-  const clipped = (value: string) => <span className="line-clamp-2">{value}</span>;
   const next = noteNext(entry, specEnded);
   switch (next) {
     case 'decide':
@@ -92,20 +90,6 @@ export function NoteNextLine({
       const reason = state.attention?.reason;
       if (!reason) {
         return null;
-      }
-
-      if (left && (reason === 'task-declined' || reason === 'task-finished')) {
-        const own = left.taskId === ownTaskId ? 'ThisTask' : '';
-
-        // Longer than the other lines: the Task's name must not push out what happened.
-        return (
-          <span className="line-clamp-4">
-            {own ? null : <>{taskName(left.taskId, left.taskTitle)} </>}
-            {t(`agentNotes.next.${reason === 'task-declined' ? 'declined' : 'unsaid'}${own}`, {
-              reason: state.declined?.reason ?? '',
-            })}
-          </span>
-        );
       }
 
       return (
@@ -166,13 +150,7 @@ export function NoteNextLine({
       return t(`agentNotes.next.${next}`);
     case 'postponed':
     case 'outside':
-      return clipped(
-        next === 'outside'
-          ? (state.postponed?.reason ?? t('agentNotes.status.outside'))
-          : state.postponed?.reason
-            ? t('agentNotes.next.postponedReason', { reason: state.postponed.reason })
-            : t('agentNotes.status.postponed'),
-      );
+      return t(`agentNotes.status.${next}`);
     case 'done':
     case 'rejected': {
       if (interrupted) {
@@ -185,7 +163,7 @@ export function NoteNextLine({
 
       const closing = closingEvent(entry);
       if (closing?.change.kind === 'reject') {
-        return clipped(t('agentNotes.next.rejectedReason', { reason: closing.change.reason }));
+        return t('agentNotes.status.rejected');
       }
 
       const task = closing && closingTask(closing);

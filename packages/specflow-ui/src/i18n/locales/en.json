@@ -5635,11 +5635,11 @@
         "new": "New",
         "task-cancelled": "Came back: its Task was cancelled",
         "task-removed": "Came back: its Task was removed",
-        "task-finished": "Came back: its Task ended without saying what happened to it",
+        "task-finished": "Task ended without a statement",
         "conflict": "Changed in two places",
         "reopened": "Reopened",
         "postponed-due": "Came back: no Task has work left",
-        "task-declined": "Came back: its Task did not do it"
+        "task-declined": "Task did not resolve"
       },
       "givenTo": "Given to",
       "givenToThisTask": "Given to this Task",
@@ -5650,10 +5650,6 @@
         "in-work": "in its work",
         "handled": "its part is done"
       },
-      "declined": "did not do it: {{reason}}",
-      "declinedThisTask": "This Task did not do it: {{reason}}",
-      "unsaid": "ended without saying what happened to it",
-      "unsaidThisTask": "This Task ended without saying what happened to it",
       "thisTask": "this Task",
       "moreTasks_one": "and {{count}} more Task",
       "moreTasks_few": "and {{count}} more Tasks",
@@ -5668,8 +5664,6 @@
       },
       "executing": "Decided; an agent carries it out",
       "left-open": "Open when the Specification ended",
-      "postponedReason": "Postponed: {{reason}}",
-      "rejectedReason": "Rejected: {{reason}}",
       "closedBy": "Closed by"
     },
     "plan": {
@@ -5689,23 +5683,22 @@
     "cameBack": {
       "task-cancelled": {
         "title": "Its Task was cancelled",
-        "body": "It was planned in this Task, so nothing handles it now. Give it to another Task, postpone it or reject it."
+        "body": "It was planned in this Task, so nothing handles it now."
       },
       "task-removed": {
         "title": "Its Task was removed",
-        "body": "It was planned in this Task, so nothing handles it now. Give it to another Task, postpone it or reject it."
+        "body": "It was planned in this Task, so nothing handles it now."
       },
       "task-finished": {
         "title": "Its Task ended without saying what happened to it",
-        "body": "Nobody recorded whether the note was done. Check the result of the Task, then resolve the note, give it to another Task, postpone it or reject it."
+        "body": "Nobody recorded whether the note was done. Check the result of the Task."
       },
       "postponed-due": {
         "title": "No Task has work left",
-        "body": "You postponed this note for later in this Specification. Resolve or reject it, or postpone it outside this Specification."
+        "body": "You postponed this note for later in this Specification."
       },
       "task-declined": {
-        "title": "Its Task did not do it",
-        "body": "The agent of the Task gave this reason. Give the note to another Task, postpone it, resolve it or reject it."
+        "title": "Its Task did not do it"
       }
     },
     "completion": {

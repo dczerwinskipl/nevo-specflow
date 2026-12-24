@@ -49,7 +49,7 @@ export function TaskNotesSection({ specId, taskId, workspace }: TaskWorkSectionC
     return null;
   }
 
-  const needed = own.some((entry) => entry.state.attention !== undefined);
+  const needed = own.filter((entry) => viewOf(entry, specEnded) === 'attention').length;
 
   const shown = previewNotes(own, specEnded);
 
@@ -60,7 +60,7 @@ export function TaskNotesSection({ specId, taskId, workspace }: TaskWorkSectionC
       title={t('agentNotes.task.title')}
       icon={productIcons.note.collection}
       taskId={taskId}
-      count={own.length}
+      count={t('agentNotes.preview.counts', { count: needed, total: own.length })}
       items={shown.length}
       openUpTo={OPEN_UP_TO.entries}
       actions={
@@ -71,7 +71,7 @@ export function TaskNotesSection({ specId, taskId, workspace }: TaskWorkSectionC
             void navigate({
               to: '/specs/$specId/notes',
               params: { specId },
-              search: { collection, ...(needed ? {} : { show: 'all' as const }) },
+              search: { collection, ...(needed > 0 ? {} : { show: 'all' as const }) },
             })
           }
         >

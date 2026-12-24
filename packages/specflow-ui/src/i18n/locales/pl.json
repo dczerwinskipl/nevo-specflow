@@ -5635,11 +5635,11 @@
         "new": "Nowa",
         "task-cancelled": "Wróciła: jej zadanie anulowano",
         "task-removed": "Wróciła: jej zadanie usunięto",
-        "task-finished": "Wróciła: zadanie zakończyło się bez informacji, co się z nią stało",
+        "task-finished": "Zadanie zakończone bez rozliczenia",
         "conflict": "Zmieniona w dwóch miejscach",
         "reopened": "Otwarta ponownie",
         "postponed-due": "Wróciła: żadne zadanie nie ma już pracy",
-        "task-declined": "Wróciła: zadanie jej nie wykonało"
+        "task-declined": "Nierozwiązana przez zadanie"
       },
       "givenTo": "Przekazana do zadania",
       "givenToThisTask": "Przekazana do tego zadania",
@@ -5650,10 +5650,6 @@
         "in-work": "objęta jego pracą",
         "handled": "jego część jest gotowa"
       },
-      "declined": "· zadanie jej nie wykonało: {{reason}}",
-      "declinedThisTask": "To zadanie jej nie wykonało: {{reason}}",
-      "unsaid": "· zadanie zakończyło się bez informacji, co się z nią stało",
-      "unsaidThisTask": "To zadanie zakończyło się bez informacji, co się z nią stało",
       "thisTask": "to zadanie",
       "moreTasks_one": "i jeszcze {{count}} zadanie",
       "moreTasks_few": "i jeszcze {{count}} zadania",
@@ -5668,8 +5664,6 @@
       },
       "executing": "Zdecydowana; wykonuje ją agent",
       "left-open": "Otwarta, gdy specyfikacja się zakończyła",
-      "postponedReason": "Odłożona: {{reason}}",
-      "rejectedReason": "Odrzucona: {{reason}}",
       "closedBy": "Zamknięcie:"
     },
     "plan": {
@@ -5689,23 +5683,22 @@
     "cameBack": {
       "task-cancelled": {
         "title": "Jej zadanie anulowano",
-        "body": "Notatka była zaplanowana w tym zadaniu, więc nic się nią teraz nie zajmuje. Przekaż ją do innego zadania, odłóż lub odrzuć."
+        "body": "Notatka była zaplanowana w tym zadaniu, więc nic się nią teraz nie zajmuje."
       },
       "task-removed": {
         "title": "Jej zadanie usunięto",
-        "body": "Notatka była zaplanowana w tym zadaniu, więc nic się nią teraz nie zajmuje. Przekaż ją do innego zadania, odłóż lub odrzuć."
+        "body": "Notatka była zaplanowana w tym zadaniu, więc nic się nią teraz nie zajmuje."
       },
       "task-finished": {
         "title": "Zadanie zakończyło się bez informacji, co się z nią stało",
-        "body": "Nikt nie zapisał, czy notatka została wykonana. Sprawdź wynik zadania, a potem rozwiąż notatkę, przekaż ją do innego zadania, odłóż lub odrzuć."
+        "body": "Nikt nie zapisał, czy notatka została wykonana. Sprawdź wynik zadania."
       },
       "postponed-due": {
         "title": "Żadne zadanie nie ma już pracy",
-        "body": "Notatka była odłożona na później w tej specyfikacji. Rozwiąż ją, odrzuć albo odłóż poza tę specyfikację."
+        "body": "Notatka była odłożona na później w tej specyfikacji."
       },
       "task-declined": {
-        "title": "Zadanie jej nie wykonało",
-        "body": "Taki powód podał agent zadania. Przekaż notatkę do innego zadania, odłóż ją, rozwiąż lub odrzuć."
+        "title": "Zadanie jej nie wykonało"
       }
     },
     "completion": {

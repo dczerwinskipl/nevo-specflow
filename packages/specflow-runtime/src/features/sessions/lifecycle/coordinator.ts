@@ -1245,10 +1245,12 @@ export function createSessionCoordinator(
      * One store read for an agent attempt's Turn: whether its Session exists and, once the Turn
      * ended, how the Session recorded it (outcome, error, and `stopRequested` when a stop request
      * asked for it). No `ending` while it has not ended, its outcome is unknown, or it is not there.
+     * `reportedModel`: the model the provider said the Turn runs on, when it said one.
      */
     turnEnding: (sessionId: string, turnId: string) =>
       call<{
         readonly session: boolean;
+        readonly reportedModel?: string;
         readonly ending?: {
           readonly outcome: TurnOutcome;
           readonly error?: TurnError;

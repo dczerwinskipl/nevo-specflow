@@ -397,6 +397,14 @@ export function createClaudeProtocol(
         return;
       }
 
+      if (frame.subtype === 'init') {
+        // The version Claude resolved the requested model or alias to for this Turn.
+        const { model } = frame;
+        if (typeof model === 'string' && model !== '' && model.length <= 200) {
+          await emit({ kind: 'model', model });
+        }
+      }
+
       if (frame.subtype === 'task_summary') {
         // Claude's own one-line summary of what the running Turn does (2.1.312; null once it ends).
         // Progress only, it carries no effect.

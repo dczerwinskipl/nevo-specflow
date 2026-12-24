@@ -3990,6 +3990,7 @@
       }
     },
     "attemptHistory": {
+      "modelUsed": "Użyty model: {{model}}",
       "truncated": "Starsze próby nie są pokazane.",
       "stopped": "Agent zatrzymał się bez wyniku · {{at}}.",
       "outcome": {

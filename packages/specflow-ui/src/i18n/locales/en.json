@@ -3990,6 +3990,7 @@
       }
     },
     "attemptHistory": {
+      "modelUsed": "Model used: {{model}}",
       "truncated": "Older attempts are not shown.",
       "stopped": "The agent stopped without a result · {{at}}.",
       "outcome": {

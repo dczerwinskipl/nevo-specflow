@@ -758,6 +758,16 @@ describe('Claude full-message protocol', () => {
       limitId: 'five_hour',
     });
   });
+  it('says the model of system/init, and nothing when Claude names none', async () => {
+    const f = fixture();
+    for (const model of [undefined, null, '', 'claude-haiku-4-5']) {
+      await f.accept({ type: 'system', subtype: 'init', session_id: sessionId, model });
+    }
+
+    expect(f.facts.filter((fact) => fact.kind === 'model')).toEqual([
+      { kind: 'model', model: 'claude-haiku-4-5' },
+    ]);
+  });
   it('judges a stop by a reading of the same limit only', () => {
     const window = (type: string, used: string) => ({
       windowId: claudeLimitWindowId(type),

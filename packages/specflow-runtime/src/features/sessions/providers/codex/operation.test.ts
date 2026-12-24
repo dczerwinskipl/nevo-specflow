@@ -49,6 +49,7 @@ function fixture(
   const abort = new AbortController();
   const beforeDispatch = vi.fn(() => {
     expect(facts).toContainEqual({ kind: 'correlation', providerSessionId: 'native-thread' });
+    expect(facts).toContainEqual({ kind: 'model', model: expect.any(String) as string });
 
     return Promise.resolve();
   });

@@ -1626,6 +1626,11 @@ export const WorkflowHistorySchema = Type.Object(
           startedAt: Type.String(),
           endedAt: Type.Optional(Type.String()),
           actor: Type.Optional(WorkflowActorSchema),
+          /**
+           * The model the agent's provider said the attempt ran on, beside the configured one of the
+           * actor (an alias names another version over time); absent when it said none.
+           */
+          reportedModel: Type.Optional(Type.String()),
           outcome: Type.Optional(AttemptOutcomeSchema),
           /** The workflow's label of the transition the attempt took ("Breakdown approved"). */
           transitionLabel: Type.Optional(Type.String()),

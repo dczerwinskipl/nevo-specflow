@@ -97,6 +97,24 @@ describe('Session coordinator', () => {
     expect(await runtime!.turnEnding(sessionId, randomUUID())).toEqual({ session: true });
     expect(await runtime!.turnEnding(randomUUID(), turnId)).toEqual({ session: false });
   });
+  it('keeps the model the provider said a Turn runs on, readable with its ending', async () => {
+    const { sessionId } = await setup(async (_invocation, emit) => {
+      await emit({ kind: 'model', model: 'claude-haiku-4-5' });
+
+      return { kind: 'outcome' as const, outcome: 'completed' as const };
+    });
+    const { turnId } = await runtime!.start('actor', sessionId, {
+      requestId: randomUUID(),
+      message: 'Start',
+    });
+    await waitFor(async () =>
+      expect(await runtime!.turnEnding(sessionId, turnId)).toEqual({
+        session: true,
+        reportedModel: 'claude-haiku-4-5',
+        ending: { outcome: 'completed' },
+      }),
+    );
+  });
   it('names a provider its own limit stops until the reset, when one was reported', async () => {
     const resetsAt = '2099-01-01T00:00:00.000Z';
     const stopped = {

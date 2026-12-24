@@ -18,6 +18,7 @@ import {
   interruptAgentAttempt,
   openWorkflow,
   readAgentAttempt,
+  readWorkflowHistory,
   openAgentAttempts,
   restoreSecuredWork,
   startSpecificationExecution,
@@ -190,8 +191,9 @@ it('runs an agent attempt: a document, a Task draft and a finish proposal, final
   const { checkout, specId, engine } = await project();
   const seen: Record<string, AgentBrokerResponse> = {};
   const briefs: string[] = [];
-  const driver = createWritableTestDriver(async (invocation) => {
+  const driver = createWritableTestDriver(async (invocation, emit) => {
     briefs.push(invocation.request.message);
+    await emit({ kind: 'model', model: 'mock-model-20261224' });
     const broker = agentBrokerEnvironment(invocation.runtimeEnvironment?.values ?? {})!;
     const send = (
       requestId: string,
@@ -321,6 +323,13 @@ it('runs an agent attempt: a document, a Task draft and a finish proposal, final
     taskId: 'api',
   });
   expect(draft.position).toMatchObject({ kind: 'blocked' });
+  // The model the provider said it ran on is recorded beside the one the owner chose.
+  const history = await readWorkflowHistory(await openWorkflow(engine), subject);
+  expect(history.items[0]).toMatchObject({
+    step: 'breakdown',
+    actor: { details: { model: 'mock-model' } },
+    reportedModel: 'mock-model-20261224',
+  });
   const journal = await readAgentAttempt(await openAgentAttempts(engine), started.attemptId);
   expect(journal?.turns).toHaveLength(1);
   expect(journal?.turns[0]?.finalizedAt).toBeDefined();

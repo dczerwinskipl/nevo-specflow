@@ -290,12 +290,38 @@ export function createAgentExecutionFeature(
    * finalize a crash interrupted (reconcile and startup recovery settle through here too).
    */
   const settleAgentAttempt: AgentAttemptSettlement = async (intent, receipt) => {
-    await finalizeAgentAttempt(await openAttempts(), {
-      attemptId: intent.attempt.attemptId,
+    const attempts = await openAttempts();
+    const { attemptId } = intent.attempt;
+    const reportedModel = await reportedModelOf(attempts, attemptId, intent.operationId);
+    await finalizeAgentAttempt(attempts, {
+      attemptId,
       intent,
       receipt,
+      ...(reportedModel !== undefined ? { reportedModel } : {}),
     });
   };
+
+  /**
+   * The model the Turn's provider said it runs on, from its Session's record; `undefined` when it
+   * said none. It only informs: a record that cannot be read never keeps the Turn from settling.
+   */
+  async function reportedModelOf(
+    attempts: Awaited<ReturnType<typeof openAttempts>>,
+    attemptId: string,
+    invocationId: string,
+  ): Promise<string | undefined> {
+    try {
+      const journal = await attempts.journal.read(attemptId);
+      const turn = journal?.turns.find((entry) => entry.invocationId === invocationId);
+      const sessionId = journal?.actor.details.sessionId;
+
+      return turn && sessionId !== undefined
+        ? (await options.coordinator?.()?.turnEnding(sessionId, turn.turnId))?.reportedModel
+        : undefined;
+    } catch {
+      return undefined;
+    }
+  }
 
   /** The agent attempt a Session of the Specification was made for, if any. */
   async function originOf(specId: string, sessionId: string) {

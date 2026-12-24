@@ -233,6 +233,10 @@ export function createProviderFacts({
       }
     }
 
+    if (f.kind === 'model') {
+      t.reportedModel = f.model;
+    }
+
     if (f.kind === 'interaction-expired') {
       const row = get('SELECT data FROM work WHERE turn=? AND native=?', c.turnId, f.key);
       if (row) {

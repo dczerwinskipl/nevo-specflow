@@ -68,6 +68,8 @@ export type DriverFact =
   | MeasurementFact
   | { kind: 'interaction-expired'; key: string }
   | { kind: 'correlation'; providerSessionId: string }
+  /** The model the provider says this Turn runs on, by its own id; the last one said counts. */
+  | { kind: 'model'; model: string }
   | {
       kind: 'work-open';
       key: string;
@@ -175,7 +177,8 @@ export type StoreCommand =
   /**
    * Whether the Session exists and, once its Turn ended, how (`TurnEnding`): the outcome, the error
    * it recorded and whether a stop request (`cancel`) asked for it. No `ending` while the Turn has
-   * not ended, its outcome is unknown, or the Session does not have it.
+   * not ended, its outcome is unknown, or the Session does not have it. `reportedModel`: the model
+   * the provider said the Turn runs on, ended or not.
    */
   | { op: 'turn-ending'; sessionId: string; turnId: string }
   /**
@@ -476,6 +479,8 @@ export interface StoredTurn {
    * only and never shown. Absent when the provider named none, and for Turns recorded before.
    */
   limitId?: string;
+  /** The model the provider said the Turn runs on; absent when it said none. */
+  reportedModel?: string;
   /** Absent for Turns created before Runtime maintained it (never backfilled). */
   work?: WorkAggregate;
   /** The Turn's latest `work-summary` entry, which carries the current Work digest. */

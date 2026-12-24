@@ -32898,6 +32898,9 @@
                         }
                       ]
                     },
+                    "reportedModel": {
+                      "type": "string"
+                    },
                     "outcome": {
                       "anyOf": [
                         {

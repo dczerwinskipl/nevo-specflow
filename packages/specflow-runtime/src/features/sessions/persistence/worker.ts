@@ -916,17 +916,19 @@ export async function runSessionWorker(): Promise<void> {
       const row = get('SELECT data FROM turns WHERE id=? AND session=?', c.turnId, c.sessionId);
       const stored = row ? decode<StoredTurn>(row) : undefined;
       const summary = stored?.summary;
+      const reported = stored?.reportedModel ? { reportedModel: stored.reportedModel } : {};
 
       return summary?.state === 'terminal'
         ? {
             session: true,
+            ...reported,
             ending: {
               outcome: summary.outcome,
               ...(summary.error ? { error: summary.error } : {}),
               ...(stored!.cancelRequested ? { stopRequested: true } : {}),
             },
           }
-        : { session: true };
+        : { session: true, ...reported };
     }
 
     if (c.op === 'limit-stops') {

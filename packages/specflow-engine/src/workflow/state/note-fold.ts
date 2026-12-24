@@ -222,14 +222,16 @@ export function eventsByNote(
   return grouped;
 }
 
-const parentsOf = (event: AgentNoteEvent): string[] => [
+/** The changes a change follows: the head it saw and the other heads it joined. */
+export const parentsOf = (event: AgentNoteEvent): string[] => [
   ...(event.previous !== null ? [event.previous] : []),
   ...(event.supersedes ?? []),
 ];
 
 /**
  * Whether changes of one note follow each other in a circle, or one follows itself: no first change, so
- * the history says nothing. A parent that is not among the events is ignored, as in the fold.
+ * the history says nothing. A parent that is not among the events is ignored here (`noteFilesOf`
+ * reports it).
  */
 export function followsItself(events: readonly AgentNoteEvent[]): boolean {
   const ids = new Set(events.map((event) => event.id));
@@ -260,8 +262,8 @@ export function followsItself(events: readonly AgentNoteEvent[]): boolean {
 
 /**
  * The heads of a note's history, oldest first (the last one is the note's revision): the events no
- * other event of the note names as its `previous` or in `supersedes`. A parent that is not among the
- * events (a history merged in part) is ignored.
+ * other event of the note names as its `previous` or in `supersedes`. Notes read from files hold every
+ * parent they name: `noteFilesOf` leaves the others out.
  */
 export function noteHeads(events: readonly AgentNoteEvent[]): readonly AgentNoteEvent[] {
   const named = new Set(events.flatMap(parentsOf));

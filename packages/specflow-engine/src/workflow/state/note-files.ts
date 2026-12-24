@@ -7,7 +7,7 @@ import {
   parseAgentNote,
   parseAgentNoteEvent,
 } from './note-codec';
-import { eventsByNote, followsItself } from './note-fold';
+import { eventsByNote, followsItself, parentsOf } from './note-fold';
 import type { AgentNoteFiles, UnreadableNoteFile } from './store';
 
 /** One file of the notes folder: its text, or why it could not be read at all. */
@@ -21,8 +21,9 @@ export type NoteFileContent = {
 /**
  * The notes of a folder from its files. A file that does not read back stops nothing but its own
  * note: the note is left out with all its changes, since a part of its history would say something
- * else, and `unreadable` names the file and why. So does an event whose note file is missing, and
- * every event of a note whose changes follow each other in a circle. Pure.
+ * else, and `unreadable` names the file and why. So does an event whose note file is missing, an event
+ * that follows one whose file is missing, and every event of a note whose changes follow each other in
+ * a circle. A lost event that no other names leaves no trace, so it is not reported. Pure.
  */
 export function noteFilesOf(files: readonly NoteFileContent[], folder: string): AgentNoteFiles {
   const notes: AgentNote[] = [];
@@ -69,8 +70,17 @@ export function noteFilesOf(files: readonly NoteFileContent[], folder: string): 
       followsItself(own) ? [noteId] : [],
     ),
   );
+  // Every event file there is, one that does not read back too: that one is reported itself.
+  const eventFiles = new Set(files.map((file) => `${file.noteId}.${file.eventId ?? ''}`));
   for (const { event, name } of events) {
-    if (present.has(event.noteId) && circles.has(event.noteId)) {
+    if (!present.has(event.noteId)) {
+      continue;
+    }
+
+    const lost = parentsOf(event).filter((id) => !eventFiles.has(`${event.noteId}.${id}`));
+    if (lost.length > 0) {
+      report(name, event.noteId, missingBefore(event.noteId, lost));
+    } else if (circles.has(event.noteId)) {
       report(name, event.noteId, 'The changes of the note follow each other in a circle.');
     }
   }
@@ -85,6 +95,14 @@ export function noteFilesOf(files: readonly NoteFileContent[], folder: string): 
     ),
   };
 }
+
+const missingBefore = (noteId: string, lost: readonly string[]): string => {
+  const names = lost.map((id) => `${noteId}.${id}.yaml`).join(', ');
+
+  return lost.length === 1
+    ? `The earlier change it follows is missing: ${names}. Restore that file from Git; if it is really gone, remove this file.`
+    : `Earlier changes it follows are missing: ${names}. Restore those files from Git; if they are really gone, remove this file.`;
+};
 
 /** Unreadable files a message names; the rest are counted. */
 const NAMED_IN_MESSAGE = 5;

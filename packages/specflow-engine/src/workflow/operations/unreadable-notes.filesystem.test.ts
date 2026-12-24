@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -198,12 +198,65 @@ describe('a note file that does not read back', () => {
     },
   );
 
-  it('reads a note whose changes name one that is not there, as a history merged in part', async () => {
-    const list = await withHistory([[7], [1, [8]]]);
-    expect(list.unreadable).toEqual([]);
-    expect(list.notes.map((entry) => [entry.note.id, entry.state.status])).toEqual([
-      [NOTE, 'done'],
-      [OTHER, 'open'],
+  it('reports a note whose changes name one that is not there, and nothing else', async () => {
+    const list = await withHistory([[7], [1, [8]], [2]]);
+    expect(list.notes.map((entry) => entry.note.id)).toEqual([OTHER]);
+    const file = (n: number) => `${NOTE}.${event(n)}.yaml`;
+    expect(list.unreadable).toEqual(
+      [
+        [1, 7],
+        [2, 8],
+      ].map(([named, missing]) => ({
+        noteId: NOTE,
+        path: PATH.replace(`${NOTE}.yaml`, file(named!)),
+        reason: `The earlier change it follows is missing: ${file(missing!)}. Restore that file from Git; if it is really gone, remove this file.`,
+      })),
+    );
+  });
+
+  it('holds the completion when the plan of a note is lost and only the part of one Task is left', async () => {
+    await specificationWithTasks(dependencies);
+    await addNote(NOTE, 'Empty export');
+    await changeAgentNote(dependencies, {
+      by: { kind: 'owner', specId: SPEC, actor: owner },
+      noteId: NOTE,
+      eventId: event(1),
+      change: { kind: 'plan', taskIds: ['api', 'screen'] },
+    });
+    const notes = join(root, 'spec', '.execution', 'notes');
+    await writeFile(
+      join(notes, `${NOTE}.${event(2)}.yaml`),
+      serializeAgentNoteEvent({
+        ...agentNoteEvent(event(2), NOTE, '2999-01-01T00:00:00.000Z', undefined, event(1)),
+        author: {
+          kind: 'attempt',
+          step: 'implement',
+          attempt: 1,
+          attemptId: 'attempt-api',
+          sessionId: 's-1',
+          taskId: 'api',
+        },
+      }),
+    );
+    const read = await readAgentNote(dependencies, SPEC, NOTE);
+    expect(read.state).toMatchObject({
+      status: 'open',
+      plan: { tasks: [{ taskId: 'api', handled: true }, { taskId: 'screen' }] },
+    });
+
+    const plan = join(notes, `${NOTE}.${event(1)}.yaml`);
+    const text = await readFile(plan, 'utf8');
+    await rm(plan);
+    expect(await listAgentNotes(dependencies, SPEC)).toMatchObject({
+      notes: [],
+      unreadable: [{ noteId: NOTE }],
+    });
+    expect((await inspectExecution(dependencies, SPEC)).attention).toMatchObject([
+      { reason: 'notes-unreadable' },
     ]);
+
+    // The repair the reason names: the file is back.
+    await writeFile(plan, text);
+    expect(await readAgentNote(dependencies, SPEC, NOTE)).toEqual(read);
   });
 });

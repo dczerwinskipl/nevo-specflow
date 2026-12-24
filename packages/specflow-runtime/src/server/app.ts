@@ -291,6 +291,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
           },
           authorizePrincipal: (principal) => principals.authorize?.(principal),
           projectId: () => engine.context.project.projectId,
+          ownsSessions: () => sessionsHolder.runtime?.coordinator !== undefined,
         }
       : undefined,
   );

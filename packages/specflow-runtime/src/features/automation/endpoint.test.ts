@@ -6,7 +6,7 @@ import { createAuthorization } from '@nevo/authorization';
 import type { Automation } from '@nevo/specflow-contracts/automation';
 import { SessionCapabilities } from '@nevo/specflow-contracts/sessions';
 import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
-import type { SpecFlowEngine } from '@nevo/specflow-engine';
+import { SpecificationError, type SpecFlowEngine } from '@nevo/specflow-engine';
 import Fastify from 'fastify';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -45,7 +45,11 @@ beforeEach(async () => {
 afterEach(() => rm(directory, { recursive: true, force: true }));
 
 /** The feature over a Task whose provider stopped the agent on its limit. */
-function setup() {
+function setup({
+  ownsSessions = true,
+  authenticated = true,
+  error,
+}: { ownsSessions?: boolean; authenticated?: boolean; error?: Error } = {}) {
   const calls = { views: 0, ready: 0 };
   let user = manager;
   const view: AutomationView = {
@@ -77,7 +81,11 @@ function setup() {
   registerSharedContracts(app);
   registerRuntimeErrorHandler(app);
   app.decorateRequest('authz', {
-    getter: () => createRequestAuthorization({ mode: 'subject', subject: user }, policy),
+    getter: () =>
+      createRequestAuthorization(
+        authenticated ? { mode: 'subject', subject: user } : { mode: 'disabled' },
+        policy,
+      ),
   });
   const feature = createAutomationFeature({
     engine: { context: { project: { stateRoot: directory } } } as unknown as SpecFlowEngine,
@@ -103,10 +111,11 @@ function setup() {
     authorizePrincipal: () =>
       createRequestAuthorization({ mode: 'subject', subject: manager }, policy),
     projectId: () => 'p',
+    ownsSessions: () => ownsSessions,
     views: () => {
       calls.views += 1;
 
-      return Promise.resolve(view);
+      return error ? Promise.reject(error) : Promise.resolve(view);
     },
   });
   void feature.register!(app);
@@ -117,6 +126,7 @@ function setup() {
   return {
     app,
     calls,
+    feature,
     as: (next: typeof manager) => {
       user = next;
     },
@@ -139,6 +149,7 @@ it('lets View read and Manage change', async () => {
     queued: [],
     missing: [],
     progress: { completed: 0, total: 0 },
+    capabilities: { manage: false },
   });
   expect((await app.inject(`${URL}/options`)).json()).toEqual({
     specId: SPEC,
@@ -152,12 +163,28 @@ it('lets View read and Manage change', async () => {
   as(stranger);
   expect((await app.inject(URL)).statusCode).toBe(403);
 
+  // The right is granted for the project, which the client does not know.
   as(manager);
+  expect(await read()).toMatchObject({ revision: 0, capabilities: { manage: true } });
   expect((await put({ ...on, tasks: ['b'] })).statusCode).toBe(422);
   const changed = await put(on);
   expect(changed.statusCode).toBe(200);
-  expect(changed.json()).toMatchObject({ revision: 1, state: 'on', tasks: ['a'] });
+  expect(changed.json()).toMatchObject({
+    revision: 1,
+    state: 'on',
+    tasks: ['a'],
+    capabilities: { manage: true },
+  });
   expect((await put(on)).statusCode).toBe(409);
+  as(viewer);
+  expect(await read()).toMatchObject({ revision: 1, capabilities: { manage: false } });
+  await app.close();
+});
+
+it('lets everyone change it without authentication', async () => {
+  const { app, put, read } = setup({ authenticated: false });
+  expect((await read()).capabilities).toEqual({ manage: true });
+  expect((await put(on)).statusCode).toBe(200);
   await app.close();
 });
 
@@ -186,6 +213,42 @@ it('looks at the start and after each successful change, and says a limit only t
   await app.inject({ method: 'POST', url: '/changed' });
   await vi.waitFor(() => expect(calls.views).toBeGreaterThan(looked));
   await app.close();
+});
+
+it('answers 404 for an unknown Specification and writes nothing', async () => {
+  const { app, put, read } = setup({ error: new SpecificationError('SPEC_NOT_FOUND', 'none') });
+  expect((await put(on)).statusCode).toBe(404);
+  expect((await put({ ...on, state: 'off', tasks: [] })).statusCode).toBe(404);
+  expect((await read()).revision).toBe(0);
+  await app.close();
+});
+
+it('neither looks nor changes anything in a Runtime without the Session store', async () => {
+  const { app, calls, put, read } = setup({ ownsSessions: false });
+  await app.listen({ host: '127.0.0.1', port: 0 });
+  expect((await put(on)).statusCode).toBe(503);
+  expect((await read()).state).toBe('off');
+  await app.inject({ method: 'POST', url: '/changed' });
+  expect(calls).toEqual({ views: 0, ready: 0 });
+  await app.close();
+});
+
+it('stops looking before the Sessions close', async () => {
+  const { app, calls, feature, put, read } = setup();
+  let atClose = 0;
+  // Hooks run in reverse: this one runs before every onClose hook of the feature.
+  app.addHook('onClose', async () => {
+    atClose = calls.views;
+    feature.lookAgain();
+    // Sessions take a while to end their Turns.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+  await put(on);
+  await app.listen({ host: '127.0.0.1', port: 0 });
+  await vi.waitFor(async () => expect((await read()).standing).toBeDefined());
+  await app.close();
+  expect(atClose).toBeGreaterThan(0);
+  expect(calls.views).toBe(atClose);
 });
 
 it('answers 503 without an Engine', async () => {

@@ -126,6 +126,11 @@ describe('the agent option with the Runtime reasons', () => {
       },
     ],
     [
+      'no place that becomes free by waiting',
+      { ...ready, agents: { running: 2, max: 2, awaitingRecovery: 2 } },
+      { reason: 'agent-limit', cause: 'holder-outcome-unknown' },
+    ],
+    [
       'an agent profile the agent could not read, before a dirty checkout',
       {
         ...ready,

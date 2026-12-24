@@ -81,8 +81,9 @@ place to answer one point, and the owner had none to accept one risk without pas
    are computed. They accept nothing, lower no standard and refuse no start. A signal may change the
    default of the next start (amended 2026-12-24, [ADR 0030](0030-session-policy-and-session-groups.md)
    decision 9). It still refuses nothing.
-   Work sent back as often as the workflow allows (`returnsToOwner`, 3 when it says nothing) is one more
-   signal (amended 2026-12-24). It needs no finding and changes no default.
+   Work sent back by one step as often as the workflow allows (`returnsToOwner`, 3 when it says nothing)
+   is one more signal (amended 2026-12-24). It needs no finding and changes no default. Each step has its
+   own count, which ends when that step passes the work or the owner returns it or decides about a finding.
 10. **The owner's decision outside a finish is a create-only file** beside the history entries of the
     run. The run record is not rewritten and no sequence number is used, so the decision can be made
     while an attempt is open, and a second one is refused. It is the record of an accepted risk, so the

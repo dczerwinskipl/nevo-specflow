@@ -9,9 +9,13 @@ import {
   memoryDependencies,
   owner,
   seedExecutionCatalogue,
+  specificationWithTasks,
   startSpecification,
+  task,
+  work,
 } from './operations.test-support';
-import { startSpecificationExecution } from './start';
+import { returnToStep } from './return';
+import { startSpecificationExecution, startTaskExecution } from './start';
 
 let catalogue: ExecutionCatalogue;
 
@@ -47,6 +51,32 @@ describe('start Specification execution', () => {
         attempts: [{ step: 'requirements', actor: claude }],
       },
     });
+  });
+
+  it('refuses a start decided before the owner returned the run to the same step', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    await specificationWithTasks(dependencies);
+    const subject = task('api');
+    await work(dependencies, subject, { result: 'done' }, claude);
+    await work(
+      dependencies,
+      subject,
+      { result: 'fail', feedback: 'No test.' },
+      agent('codex', 'session-b'),
+    );
+    const start = (expected: { readonly step: string; readonly after?: number }) =>
+      startTaskExecution(dependencies, { specId: SPEC, taskId: 'api', actor: claude, expected });
+    await returnToStep(dependencies, {
+      actor: owner,
+      subject,
+      step: 'implement',
+      feedback: 'Another way.',
+    });
+
+    await expect(start({ step: 'implement', after: 2 })).rejects.toMatchObject({
+      code: 'WORKFLOW_ATTEMPT_MISMATCH',
+    });
+    expect(await start({ step: 'implement', after: 3 })).toMatchObject({ kind: 'started' });
   });
 
   it('resumes the active attempt idempotently', async () => {

@@ -75,6 +75,8 @@ export const AUTOMATION_CAUSES = [
   'not-allowed',
   /** The start was refused for another reason. */
   'start-refused',
+  /** The Runtime could not read the Specification several times in a row. */
+  'look-failed',
   /** Only Tasks left to a person remain (`needsYou`). */
   'tasks-need-you',
   /** What is left waits for a document another Task writes. */
@@ -83,7 +85,7 @@ export const AUTOMATION_CAUSES = [
   // Of one Task.
   /** The work was sent back too often, or its findings repeat. */
   'findings-repeat',
-  /** A step was started as often as allowed without a judged result. */
+  /** A step was started as often as allowed, and no result sent the work back in between. */
   'started-repeatedly',
   /** The workflow leaves the next start to the owner: after a return, a rejection, an interruption. */
   'owner-action',
@@ -143,7 +145,8 @@ export type AutomationNeed = Static<typeof AutomationNeedSchema>;
  * - `queued`: those it will start and that could start now;
  * - `missing`: Tasks that were not chosen and that chosen ones need, also indirectly;
  * - `progress`: the completed ones of the chosen Tasks;
- * - `revision`: names the state a change is based on; 0 before it was ever switched on.
+ * - `revision`: names the state a change is based on; 0 before it was ever switched on;
+ * - `capabilities.manage`: whether the caller may change it. A change checks that again.
  */
 export const AutomationSchema = Type.Object(
   {
@@ -160,6 +163,7 @@ export const AutomationSchema = Type.Object(
       { completed: Type.Integer({ minimum: 0 }), total: Type.Integer({ minimum: 0 }) },
       { additionalProperties: false },
     ),
+    capabilities: Type.Object({ manage: Type.Boolean() }, { additionalProperties: false }),
   },
   { $id: 'SpecificationAutomation', additionalProperties: false },
 );

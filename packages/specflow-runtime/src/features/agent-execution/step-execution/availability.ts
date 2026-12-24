@@ -184,7 +184,13 @@ export function withRuntimeReasons(option: AgentOption, facts: AgentRuntimeFacts
 
   const limit = agentLimitDetail(facts.agents);
   if (limit !== undefined) {
-    return unavailable('agent-limit', { detail: limit });
+    const { running = 0, awaitingRecovery = 0 } = facts.agents ?? {};
+
+    return unavailable('agent-limit', {
+      detail: limit,
+      // No place becomes free by waiting.
+      ...(awaitingRecovery >= running ? { cause: 'holder-outcome-unknown' as const } : {}),
+    });
   }
 
   if (facts.profile) {

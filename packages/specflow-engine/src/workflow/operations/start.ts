@@ -11,6 +11,7 @@ import { assertGatesSatisfied } from '../gates/read';
 import { resolveTaskType, taskReadiness, unsatisfiableDependencies } from '../tasks/tasks';
 import {
   newWorkflowRun,
+  newestSequence,
   type AgentAttemptBinding,
   type ExecutionTask,
   type SpecificationExecutionRecord,
@@ -78,12 +79,15 @@ export interface StartOptions {
  * The step a start works on and, for a resume, its active attempt. Without `attempt` the start must
  * activate a new attempt of `step`; with it, `step#attempt` must be the active attempt. With
  * `handOver` (Hand to agent), `step#attempt` must be the owner's active attempt: it ends handed to
- * the agent (`taken-over`) and the start activates the step's next attempt for the agent.
+ * the agent (`taken-over`) and the start activates the step's next attempt for the agent. `after`: the
+ * newest history entry of the run as the caller read it, so that a return to the same step in between
+ * refuses the start too.
  */
 export interface ExpectedPosition {
   readonly step: string;
   readonly attempt?: number;
   readonly handOver?: true;
+  readonly after?: number;
 }
 
 function assertExpectedPosition(loaded: LoadedSubject, expected: ExpectedPosition): void {
@@ -106,6 +110,13 @@ function assertExpectedPosition(loaded: LoadedSubject, expected: ExpectedPositio
         : position.state === 'active' && expected.attempt === undefined
           ? `The step "${current.step}" has an active attempt already; continue it instead of starting ${shown}.`
           : `The run moved since it was shown: it is at ${current.step}${current.attempt !== undefined ? `#${String(current.attempt)}` : ''}, not ${shown}.`,
+    );
+  }
+
+  if (expected.after !== undefined && newestSequence(loaded.run) !== expected.after) {
+    throw new WorkflowError(
+      'WORKFLOW_ATTEMPT_MISMATCH',
+      `The history of the run went on since ${expected.step} was to start; read it again.`,
     );
   }
 }

@@ -246,7 +246,8 @@
           "needsYou",
           "queued",
           "missing",
-          "progress"
+          "progress",
+          "capabilities"
         ],
         "properties": {
           "specId": {
@@ -474,6 +475,12 @@
                     "type": "string",
                     "enum": [
                       "start-refused"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "look-failed"
                     ]
                   },
                   {
@@ -730,6 +737,12 @@
                     {
                       "type": "string",
                       "enum": [
+                        "look-failed"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
                         "tasks-need-you"
                       ]
                     },
@@ -862,6 +875,18 @@
               "total": {
                 "type": "integer",
                 "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          },
+          "capabilities": {
+            "type": "object",
+            "required": [
+              "manage"
+            ],
+            "properties": {
+              "manage": {
+                "type": "boolean"
               }
             },
             "additionalProperties": false
@@ -56966,7 +56991,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "As the Runtime last looked at it; nothing is started or decided by this read. `off` with revision 0 before it was ever switched on. Without the right to see provider limits a limit reads `agent-unavailable`. Requires spec.view.",
+        "description": "As the Runtime last looked at it; nothing is started or decided by this read. `off` with revision 0 before it was ever switched on. Without the right to see provider limits a limit reads `agent-unavailable`. `capabilities.manage` says whether the caller may change it. Requires spec.view.",
         "parameters": [
           {
             "schema": {
@@ -57107,7 +57132,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "`tasks` is the whole choice. A newly chosen Task must be approved and open (422 WORKFLOW_INPUT_INVALID); Tasks it depends on may be left out and are then reported in `missing`. `on` also continues after a pause, and its caller is the person agents are started for, with their rights at each start. `paused` and `off` stop further starts, never a working agent. 409 WORKFLOW_STATE_CONFLICT when `expectedRevision` is not the current one. Requires spec.manage.",
+        "description": "`tasks` is the whole choice. A newly chosen Task must be approved and open (422 WORKFLOW_INPUT_INVALID); Tasks it depends on may be left out and are then reported in `missing`. `on` also continues after a pause, and its caller is the person agents are started for, with their rights at each start. `paused` and `off` stop further starts, never a working agent. 409 WORKFLOW_STATE_CONFLICT when `expectedRevision` is not the current one. 503 WORKFLOW_UNAVAILABLE in a Runtime that does not run the agent Sessions of the project. Requires spec.manage.",
         "requestBody": {
           "required": true,
           "content": {

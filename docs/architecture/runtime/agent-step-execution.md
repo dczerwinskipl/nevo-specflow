@@ -460,8 +460,13 @@ and does not repeat it. When a finding is blocking, the row says to finish with 
 failing results are those that require feedback, in a step that also has a result that does not; an
 escalating result is never one of them. Where every one of several results requires feedback, the row
 says "the result that sends the work back" without naming one. A mistake in the approved scope, design, requirements or
-Tasks is a decision request; when the step cannot finish without the decision, the row names the
-step's escalating result, or asks in the Session where there is none. The note row says to continue,
+Tasks is a decision request, and the step finishes normally only when its result does not depend on the
+answer. When it cannot finish, or could only by assuming the answer, the row names the
+step's escalating result, or asks in the Session where there is none. In a Task the row adds
+`--recommend-return` for a request that affects other Tasks too: without it, automation holds only this
+Task and those that depend on it
+([ADR 0042](../decisions/0042-automation-of-a-specification.md)). The feedback row asks for every
+assumption the agent made. The note row says to continue,
 and that a `notes` gate counts the note where the step declares one. The owner's note handling text
 (`notes-handling`) stands beside the table unchanged.
 
@@ -879,9 +884,12 @@ cooperative, same OS user, no containment. One agent execution per checkout at a
 Specifications in different worktrees run concurrently, up to the project's
 `sessions.maxConcurrentAgents` (default 3,
 [ADR 0028](../decisions/0028-agent-executions-scoped-to-their-checkout.md)). The demo
-Runtime runs no agent (`demo`; its routes answer 503 `WORKFLOW_UNAVAILABLE`). Unattended
-continuation (F01), an MCP transport over the broker, and Activity history step events are not
-implemented.
+Runtime runs no agent (`demo`; its routes answer 503 `WORKFLOW_UNAVAILABLE`). An MCP transport over the
+broker and Activity history step events are not implemented.
+
+A start without a person at the screen is made by
+[automation of a Specification](automation.md). It uses this same operation, with the default of the
+start dialog accepted as recommended.
 
 ### Explicit document authoring declarations (#232)
 

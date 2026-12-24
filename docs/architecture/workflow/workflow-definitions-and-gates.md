@@ -218,7 +218,7 @@ from before `verdict` rejects a workflow that declares it as `schema-invalid`.
 The optional
 `findingSignals` of a workflow sets when
 [findings that repeat](workflow-findings.md#signals-about-findings-that-repeat) are signalled to the
-owner, and after how many returns the work is left to the owner (`returnsToOwner`); absent, a workflow keeps its revision and the defaults apply.
+owner, and after how many returns by one step the work is left to the owner (`returnsToOwner`); absent, a workflow keeps its revision and the defaults apply.
 
 ### Open notes at completion
 

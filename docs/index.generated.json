@@ -1061,6 +1061,28 @@
       ]
     },
     {
+      "id": "architecture.runtime.automation",
+      "type": "architecture",
+      "title": "Automation of a Specification",
+      "status": "current",
+      "file": "docs/architecture/runtime/automation.md",
+      "read_when": [
+        "changing when or for whom automation starts an agent",
+        "adding a cause automation stops for, or a notification about it"
+      ],
+      "summary": "When automation looks, what it decides, how a start is made at most once, and what is stored and shown.",
+      "related": [
+        "adr.0042-automation-of-a-specification",
+        "architecture.workflow.workflow-continuation-and-attention",
+        "architecture.runtime.agent-step-execution"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime"
+      ]
+    },
+    {
       "id": "architecture.runtime.configuration",
       "type": "architecture",
       "title": "Project configuration and local state",
@@ -2948,6 +2970,7 @@
         "adr.0024-tasks-are-resources",
         "adr.0023-neutral-workflow-coordinator-and-manual-execution",
         "adr.0041-a-run-carries-its-workflow-definition",
+        "adr.0042-automation-of-a-specification",
         "architecture.workflow.workflow-kernel",
         "architecture.workflow.deterministic-workflow",
         "adr.0017-definitions-as-project-data",
@@ -3576,6 +3599,35 @@
         "data-version",
         "agent-archetype",
         "migration"
+      ]
+    },
+    {
+      "id": "adr.0042-automation-of-a-specification",
+      "type": "adr",
+      "title": "Automation starts the recommended agents of a Specification through the ordinary start",
+      "status": "current",
+      "file": "docs/architecture/decisions/0042-automation-of-a-specification.md",
+      "read_when": [],
+      "summary": "The owner switches automation on for chosen Tasks of a Specification. The Runtime then starts the recommended agent for their next steps, one at a time, with the current rights of the person who switched it on. The Engine decides from the workflow what is next and what holds it. What concerns the Specification or its checkout holds everything; what concerns one Task holds that Task and those that depend on it.",
+      "related": [
+        "adr.0019-workflow-kernel-and-automatic-continuation",
+        "adr.0026-agent-step-execution",
+        "adr.0030-session-policy-and-session-groups",
+        "adr.0034-decision-requests-are-escalated-agent-notes",
+        "adr.0040-findings-of-a-workflow-run",
+        "architecture.runtime.automation"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime"
+      ],
+      "tags": [
+        "automation",
+        "orchestration",
+        "attention",
+        "decision-request",
+        "agent-launch"
       ]
     },
     {

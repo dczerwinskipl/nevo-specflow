@@ -19,7 +19,9 @@ import {
   interruptAgentAttempt,
   openWorkflow,
   readAgentAttempt,
+  readCheckoutChangesDigest,
   readWorkflowHistory,
+  returnToStep,
   openAgentAttempts,
   restoreSecuredWork,
   startSpecificationExecution,
@@ -633,7 +635,7 @@ it('judges a start as the Engine does when it restores secured work: its files, 
   expect(await readFile(join(checkout, profile), 'utf8')).toBe('# Restored planner\n');
 }, 180_000);
 
-it('automation takes a Task through implementation, a return from review and the review that passes', async () => {
+it('automation takes a Task through a return from review, a return by the owner and the review that passes', async () => {
   const { checkout, specId, engine } = await project();
   for (const role of ['implementer', 'reviewer']) {
     const file = join(checkout, `.nevo/definitions/agent-archetype/${role}.yaml`);
@@ -697,18 +699,65 @@ it('automation takes a Task through implementation, a return from review and the
   const { agentStepExecution } = await runtime(engine, checkout, driver, () => {
     void automation.loop?.lookAtAll();
   });
+  const subject = { kind: 'task', specId, taskId: 'api' } as const;
+  const overtaken: unknown[] = [];
   const store = createFileAutomationStore(() => join(root, 'automation'));
   const failures: unknown[] = [];
   const loop = createAutomationLoop({
     store,
     views: engineAutomationViews(() => openWorkflow(engine)),
-    agents: { ...agentStepExecution, refusal: agentStartRefusal },
+    agents: {
+      ...agentStepExecution,
+      async startAgentStepExecution(request) {
+        // The owner returns the Task to the step that was just decided to start.
+        if (request.expected.after === 2) {
+          await returnToStep(await openWorkflow(engine), {
+            subject,
+            step: request.expected.step,
+            feedback: 'Test the route first.',
+            actor: owner,
+          });
+
+          return agentStepExecution.startAgentStepExecution(request).catch((error: unknown) => {
+            overtaken.push(error);
+
+            throw error;
+          });
+        }
+
+        return agentStepExecution.startAgentStepExecution(request);
+      },
+      refusal: agentStartRefusal,
+    },
+    changesDigest: (id) => readCheckoutChangesDigest(engine, id),
     authorizePrincipal: () => ({ can: () => true }) as unknown as RequestAuthorization,
     onFailure: (_specId, error) => failures.push(error),
   });
   automation.loop = loop;
   await loop.set(specId, { state: 'on', tasks: ['api'], expectedRevision: 0 }, 'owner');
   await loop.look(specId);
+  // After a return the owner starts the step.
+  await vi.waitFor(
+    async () => {
+      expect((await store.read(specId))?.needsYou).toMatchObject([
+        { taskId: 'api', cause: 'owner-action' },
+      ]);
+    },
+    { timeout: 120_000 },
+  );
+  expect(overtaken).toMatchObject([{ code: 'WORKFLOW_ATTEMPT_MISMATCH' }]);
+  const unchanged = await readCheckoutChangesDigest(engine, specId);
+  expect(await readCheckoutChangesDigest(engine, specId)).toBe(unchanged);
+  await writeFile(join(checkout, 'scratch.txt'), '');
+  expect(await readCheckoutChangesDigest(engine, specId)).not.toBe(unchanged);
+  await rm(join(checkout, 'scratch.txt'));
+  await agentStepExecution.startAgentStepExecution({
+    subject,
+    principal: 'owner',
+    requestId: randomUUID(),
+    expected: { step: 'implement' },
+    session: { kind: 'fresh' },
+  });
   await vi.waitFor(
     async () => {
       expect(failures).toEqual([]);
@@ -724,13 +773,10 @@ it('automation takes a Task through implementation, a return from review and the
 
   expect(answers.every((answer) => answer.ok)).toBe(true);
   // One attempt per result, none twice.
-  const history = await readWorkflowHistory(await openWorkflow(engine), {
-    kind: 'task',
-    specId,
-    taskId: 'api',
-  });
-  expect(history.items).toHaveLength(results.length);
-  expect(history.items).toMatchObject(
+  const history = await readWorkflowHistory(await openWorkflow(engine), subject);
+  const attempts = history.items.filter((entry) => entry.kind === 'attempt');
+  expect(history.items).toHaveLength(results.length + 1);
+  expect(attempts).toMatchObject(
     results.map(({ step, stepAttempt }) => ({ step, attempt: stepAttempt })).reverse(),
   );
 }, 180_000);

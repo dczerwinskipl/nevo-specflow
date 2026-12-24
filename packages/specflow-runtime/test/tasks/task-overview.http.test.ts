@@ -247,6 +247,8 @@ describe('the Overview Tasks section and the Tasks page against the real Engine'
         {
           ...noAuthConfig(),
           authorization: { assignments: [{ userId: 'demo-user', role: 'developer', scope: {} }] },
+          // Only the Runtime with the Session store changes automation.
+          sessions: { enabled: true, providers: { mock: { enabled: true } } },
         },
         { specs: { engine } },
       );

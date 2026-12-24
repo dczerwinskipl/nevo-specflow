@@ -2947,6 +2947,7 @@
       "related": [
         "adr.0024-tasks-are-resources",
         "adr.0023-neutral-workflow-coordinator-and-manual-execution",
+        "adr.0041-a-run-carries-its-workflow-definition",
         "architecture.workflow.workflow-kernel",
         "architecture.workflow.deterministic-workflow",
         "adr.0017-definitions-as-project-data",
@@ -3544,6 +3545,37 @@
         "attention",
         "owner-decision",
         "agent-brief"
+      ]
+    },
+    {
+      "id": "adr.0041-a-run-carries-its-workflow-definition",
+      "type": "adr",
+      "title": "A run carries the workflow definition it started with",
+      "status": "current",
+      "file": "docs/architecture/decisions/0041-a-run-carries-its-workflow-definition.md",
+      "read_when": [],
+      "summary": "A run stores the compiled workflow definition it started with and is finished on it, whatever happens to the definitions of the project. How an agent works (model, permissions, instructions) stays current, and every agent attempt records what it used. A SpecFlow version that meets newer data refuses it with one general message.",
+      "related": [
+        "adr.0019-workflow-kernel-and-automatic-continuation",
+        "adr.0017-definitions-as-project-data",
+        "adr.0030-session-policy-and-session-groups",
+        "architecture.workflow.workflow-runs-and-handoffs",
+        "architecture.workflow.workflow-storage-and-recovery"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime",
+        "cli"
+      ],
+      "tags": [
+        "definitions",
+        "pin",
+        "revision",
+        "history",
+        "data-version",
+        "agent-archetype",
+        "migration"
       ]
     },
     {

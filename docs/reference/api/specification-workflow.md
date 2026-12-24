@@ -41,6 +41,12 @@ The action projection reports what the caller can do, with current blockers and 
 requirements. Clients must not infer available actions from raw Task state or the workflow
 definition. Commands recheck authorization and the current workflow position.
 
+`GET .../workflow/history?configuration=true` adds to each agent attempt what it worked with, as its
+start recorded it: `archetype`, `instructions`, `profile` (path, hash and text), `sessionPolicy`,
+`permissions` (the tool rules and whether they are the archetype's or the default ones), `workMode` and
+`effort`. An attempt started before this was recorded has none. `tasks list|inspect --json` prints the
+same record, without the profile text, as `hostData.configuration` of the attempt.
+
 The Specification projection's `outline` carries `stepCount`, `current`, `next`, `tasksStep` and
 `steps`: every declared step in declared order as `{step, title, kind, position}`, where `kind` is
 `work` or `wait` and `position` is 1-based in declared order. It has no phase: grouping the steps

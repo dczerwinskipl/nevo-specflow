@@ -82,7 +82,7 @@ returns its `ContinuationDecision`.
 | Reason                     | When                                                                                                                                     |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `task-broken`              | A broken Task (see "The Task set").                                                                                                      |
-| `definition-changed`       | A run that has not ended (a Task's only while `ready`) is pinned to a missing or changed workflow.                                       |
+| `definition-changed`       | A run that has not ended (a Task's only while `ready`) does not carry its definition, and the loaded one is missing or another revision. |
 | `on-hold-blocking`         | A Task on hold (not escalated) that an open Task waits on, or that keeps the step from finishing.                                        |
 | `task-escalated` (Task)    | An escalated Task the owner has to resume or cancel themselves (see "Held Tasks").                                                       |
 | `context-unresolved`       | An approved Task that has not started has a required entry that is stale.                                                                |
@@ -130,7 +130,7 @@ order:
    one of an earlier attempt, never counts, and the step decides the Task as without a request. An
    answer is a decision, a rejection or a resolution by the owner, and none counts while another
    request of the escalation still waits for the owner. In every other
-   case (the Specification has not started, or its pinned workflow changed) the escalated Task gets
+   case (the Specification has not started, or its definition is not available) the escalated Task gets
    `task-escalated`; the escalation feedback is its hold reason.
 3. Otherwise `on-hold-blocking` with `blocks` (never empty: `taskIds` with at least one id, or
    `finish`, or both): `taskIds`, the open Tasks that wait
@@ -195,8 +195,9 @@ the current archetypes, with the same functions the operations use for their res
   (`readSpecificationListings`) reads no journal; the Runtime adds the item to the row from its
   per-row reading of the open attempts (see
   [workspace composition](../runtime/specification-workspace-composition.md));
-- a run that has not ended whose pinned workflow is missing or changed gets `definition-changed`
-  (its inspection entry carries `definitionChanged: true`; re-pinning is F07);
+- a run that has not ended whose [definition](workflow-runs-and-handoffs.md#pinned-definition-and-handoff)
+  is not available gets `definition-changed` (its inspection entry carries `definitionChanged: true`).
+  Only a run that started before runs carried their definition can get it;
 - nothing is derived for a subject that is active (being worked on), not started or terminal, or
   for a Task that is neither `ready` nor such a hold.
 

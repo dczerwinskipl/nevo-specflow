@@ -42,13 +42,33 @@ Readiness, Task facts and statuses are derived from these, never stored.
 - **Active:** only the last record may be an open attempt. Work steps record an allowed `actor` (`executors`); wait steps, entered by Engine, record none. Session resume/finish checks the original actor.
 - **Finish:** store transition's declared result (or none) and required nonempty feedback; target must follow the pinned definition. Return records have a valid `from`, a declared `returns[]` target previously attempted, and required feedback.
 - **Corruption:** impossible position/history (unreachable steps, undeclared or premature return, missing attempt) yields `WORKFLOW_STATE_CORRUPT` for Specifications and a broken Task.
-- **Pinned definition:** if missing/changed, mark `definitionChanged:true` on inspect rather than replay against another definition; the next mutation refuses `WORKFLOW_DEFINITION_CHANGED`.
+- **Pinned definition:** a run is replayed only with the definition it started with. While that is not available, inspect marks `definitionChanged:true` and the next mutation refuses `WORKFLOW_DEFINITION_CHANGED`.
 
 ### Pinned definition and handoff
 
 - **Pin.** A run is pinned to `{id, version, revision}`, where `revision` is the sha256 of the canonical
-  JSON of the compiled definition (annotations included). If the loaded definition differs, the run fails with `WORKFLOW_DEFINITION_CHANGED`.
-  Re-pinning is not supported.
+  JSON of the compiled definition (annotations included).
+- **The run carries its definition** ([ADR 0041](../decisions/0041-a-run-carries-its-workflow-definition.md)).
+  Its first start stores the compiled definition [with its history](workflow-storage-and-recovery.md#storage-layout-and-revisions),
+  and the run is executed, read and shown with it. Changing, installing, merging or deleting definitions
+  does not affect it. A Task started for the first time takes the current workflow of its type. One
+  function answers which definition a run has: `definitionOfRun` (`operations/pinned-definition.ts`).
+- **A run from before that** carries none. It is read with the loaded definition while that has the
+  pinned revision, and its next change stores it. When the loaded one is missing or has another revision,
+  the run stops with `WORKFLOW_DEFINITION_CHANGED` and the attention item `definition-changed`. Restoring
+  the definition file helps only if this SpecFlow version compiles it to the pinned revision.
+- **Moving a run** to another definition is not supported.
+- **What a run reads from the current definitions.** The workflow refers to other definitions by id.
+  None of them changes its steps, transitions, results or gates:
+
+  | Reference                                          | Effect of a change on a started run                                                                              | When it was deleted                                                                                                                           |
+  | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+  | agent archetype of a step                          | the next attempt uses its current agent, instructions, permissions and session policy                            | no agent can start the step (`archetype-missing`); a person can, when the step allows one                                                     |
+  | document type of a gate                            | none: the gate holds the type id and the sections                                                                | the gate still asks for a document of that id, and one can still be added with `specs documents add --type <id>`; a refusal names the command |
+  | type of a started Task                             | its title and instructions in the step context                                                                   | the context lacks them                                                                                                                        |
+  | types and workflows of Tasks that have not started | the Task starts on the current ones; a Specification may create only the types that were allowed when it started | creating or starting such a Task is refused with the type's name                                                                              |
+  | Specification archetype                            | none for the workflow                                                                                            | none for the workflow                                                                                                                         |
+
 - **Handoff.** The step context carries what the previous attempt handed over: its transition, result,
   feedback and artifacts, or the owner's feedback after a return.
 
@@ -169,8 +189,8 @@ still shows.
 
 Settling the wait runs inside a Task's finish or a Task status change and never makes it fail:
 
-- A Specification that is not active is left alone. So is one whose pinned workflow is no longer the
-  loaded definition: the Task finish succeeds, and the next Specification operation fails with
+- A Specification that is not active is left alone. So is one whose
+  [definition](#pinned-definition-and-handoff) is not available: the Task finish succeeds, and the next Specification operation fails with
   `WORKFLOW_DEFINITION_CHANGED`.
 - Otherwise the Engine settles only when the active step is a wait step. A Specification active on
   another step (for example a new breakdown after a return while a running Task finishes) is left

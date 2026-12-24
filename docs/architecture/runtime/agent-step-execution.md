@@ -104,7 +104,7 @@ sequenceDiagram
 2. **Engine start.** `startAgentAttempt` runs the ordinary start in one `serialize` section with
    the trusted `AgentActor {archetype, provider, model, sessionId}`, an expected position (a stale
    one refuses), the baseline admission and the attempt binding as `hostData`
-   (`{kind: agent-attempt, attemptId, workspaceId, contextDigest?, launch}`), then records the Turn
+   (`{kind: agent-attempt, attemptId, workspaceId, contextDigest?, launch, configuration?}`), then records the Turn
    binding `{invocationId, turnId, contextDigest?}` in the attempt's journal. The start's own store
    change is attributed to the first Turn, so the attempt commit takes it. The agent context is read
    once, in the same section, in the start's admission hook: after the start's own checks

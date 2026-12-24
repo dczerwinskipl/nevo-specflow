@@ -50,14 +50,15 @@ close.
 `decideAutomation` is a pure function of one reading of the workflow, the choice, the starts made so far
 and the state of each open agent Turn. In this order:
 
-1. **Everything holds** while an agent works, the commit of an attempt waits or failed, a held suspension
+1. **Finished** when every chosen Task is closed, whatever else is open in the Specification.
+2. **Everything holds** while an agent works, the commit of an attempt waits or failed, a held suspension
    waits, an open agent attempt asks, ended or cannot be read, a decision request concerns more than one
    Task, notes do not read back, or a result of the Specification awaits confirmation.
-2. **One Task and its dependants hold** for the causes of that Task. It is listed in `needsYou`.
-3. **The next automatic step** of a started Task is the next start, then the first start of a chosen Task
-   whose dependencies are completed and whose gates hold.
-4. **Nothing left:** `finished` when every chosen Task is closed, `cannot-go-on` when the rest needs Tasks
-   that were not chosen (`missing`), otherwise `waiting`.
+3. **One Task and its dependants hold** for the causes of that Task. It is listed in `needsYou`.
+4. **The next automatic step** of a started Task is the next start, then the first start of a chosen Task
+   whose dependencies are completed and whose gates hold, in the order of the Tasks page.
+5. **Nothing to start:** `waiting` while Tasks are left to the owner, `cannot-go-on` when the rest needs
+   Tasks that were not chosen (`missing`), otherwise `waiting` for a document another Task writes.
 
 A decision request belongs to the subject of the attempt that wrote its newest `escalate` event. It
 concerns one Task when that is a Task and the request recommends no return of the Specification.
@@ -104,7 +105,8 @@ off and is logged.
   what a later notification compares.
 - A return of the Specification newer than the known one pauses automation (`specification-returned`).
 - Automation switches itself off when no chosen Task is open, when the run of the Specification ended and
-  when the Specification no longer exists.
+  when the Specification no longer exists. A folder that is only missing in the current checkout, such as
+  after a switch to another branch, counts as that too; the owner switches automation on again.
 
 ## Routes
 

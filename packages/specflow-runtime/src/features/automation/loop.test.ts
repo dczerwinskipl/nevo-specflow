@@ -334,6 +334,44 @@ describe('automation of a Specification', () => {
   });
 });
 
+it('sees a Turn that ends while a look is being put away', async () => {
+  const w = world();
+  const store = files();
+  const reads = { count: 0, holdAt: 0, held: () => undefined as void, release: Promise.resolve() };
+  const loop = w.loop({
+    ...store,
+    async read(specId) {
+      reads.count += 1;
+      if (reads.count === reads.holdAt) {
+        reads.held();
+        await reads.release;
+      }
+
+      return store.read(specId);
+    },
+  });
+  await switchOn(loop);
+  expect(w.sent).toHaveLength(1);
+  // A look while the agent works, to know which read of it is the last.
+  reads.count = 0;
+  await loop.look(SPEC);
+  const held = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  Object.assign(reads, {
+    holdAt: reads.count,
+    count: 0,
+    held: held.resolve,
+    release: release.promise,
+  });
+  const looking = loop.look(SPEC);
+  await held.promise;
+  w.finish();
+  const ended = loop.look(SPEC);
+  release.resolve();
+  await Promise.all([looking, ended]);
+  expect(w.attempts.map((entry) => entry.step)).toEqual(['one', 'two']);
+});
+
 describe('no start is made twice', () => {
   /** The Runtime stopped after the entry was written; what is on disk stays. */
   async function crashed(w: ReturnType<typeof world>, when: 'onSend' | 'onRecorded') {

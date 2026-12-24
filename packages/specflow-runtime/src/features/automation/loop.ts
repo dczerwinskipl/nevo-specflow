@@ -156,7 +156,7 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
 
     const entry = { again: true, timed, done: Promise.resolve() };
     looks.set(specId, entry);
-    entry.done = lookUntilSettled(specId, entry).finally(() => looks.delete(specId));
+    entry.done = lookUntilSettled(specId, entry);
 
     return entry.done;
   }
@@ -168,24 +168,31 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
     const seen = seenOf.get(specId) ?? { failures: 0 };
     seenOf.set(specId, seen);
     let changed = 0;
-    while (entry.again && !stopping) {
-      const { timed } = entry;
-      entry.again = false;
-      entry.timed = true;
-      try {
-        const result = await lookOnce(specId, seen, timed, changed >= CHANGED_LOOKS_MAX);
-        seen.failures = 0;
-        changed = result === 'changed' ? changed + 1 : 0;
-        if (result !== 'done') {
-          entry.again = true;
-          entry.timed = false;
+    try {
+      do {
+        while (entry.again && !stopping) {
+          const { timed } = entry;
+          entry.again = false;
+          entry.timed = true;
+          try {
+            const result = await lookOnce(specId, seen, timed, changed >= CHANGED_LOOKS_MAX);
+            seen.failures = 0;
+            changed = result === 'changed' ? changed + 1 : 0;
+            if (result !== 'done') {
+              entry.again = true;
+              entry.timed = false;
+            }
+          } catch (error) {
+            await failed(specId, seen, error);
+          }
         }
-      } catch (error) {
-        await failed(specId, seen, error);
-      }
-    }
 
-    await lookAgainLater(specId, seen);
+        await lookAgainLater(specId, seen);
+      } while (entry.again && !stopping);
+    } finally {
+      // Nothing may be awaited since the last check of `again`: a look asked for in between is lost.
+      looks.delete(specId);
+    }
   }
 
   /** Reports a failed look; one that keeps failing also becomes the standing the owner reads. */

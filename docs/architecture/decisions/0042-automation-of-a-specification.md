@@ -53,7 +53,7 @@ stops where the owner is needed.
    Claims, repository trust, the limit of agents, the state of the provider, the entry gates and the
    baseline are judged there. Automation has no choice of its own and no way around a refusal.
 4. **One agent at a time in a Specification.** Its Tasks share a checkout. The next step of a started Task
-   comes before the first start of another one, and first starts follow the order of the choice.
+   comes before the first start of another one, and first starts follow the order of the Tasks page.
 5. **What holds what.**
    - Everything waits for what concerns the Specification or its checkout: an open agent attempt, whether
      its agent works, asks, ended without a result or cannot be read; the commit of an attempt; a held
@@ -121,8 +121,12 @@ stops where the owner is needed.
   holds only its Task, also when its question concerns others.
 - **The owner's operations do not queue.** An operation that needs the checkout free of agents is refused
   while one works. Pause first, then make it after the agent ended.
-- **Mixed rounds have no common limit.** Each step counts its own returns and a pass ends its count, so a
-  loop of several judging steps in which none returns often enough in a row can go on.
+- **Mixed rounds have no common limit.** A step's count of returns ends when it passes the work, and the
+  count of automation's own starts ends with a return. A loop that mixes the two can go round without an
+  end: several judging steps of which none returns often enough in a row, or one judging step together with
+  an automatic loop without a verdict.
+- **A missing Specification folder switches automation off**, for example after another branch was checked
+  out in a checkout that is not bound to the Specification. The owner switches it on again.
 
 ## Consequences
 

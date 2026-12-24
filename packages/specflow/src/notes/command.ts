@@ -459,7 +459,7 @@ export function createNotesCommand(context: NotesCommandContext): Command {
       notes
         .command('escalate')
         .description(
-          'Turn an open agent note into a decision request for the owner, with what is to be decided (it is then about the whole Specification)',
+          'Turn an open agent note into a decision request for the owner, with what is to be decided (it is then about the whole Specification). An agent of the Specification also gives a request the owner decided back this way, with why: the decision is then no longer in force',
         )
         .argument('<spec-id>', 'Specification UUID')
         .argument('<note-id>', 'Note id'),

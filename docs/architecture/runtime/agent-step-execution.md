@@ -360,7 +360,7 @@ the owner is `WORKFLOW_OWNER_DECISION_REQUIRED`. After the owner decided, a Spec
 attempt or an ad-hoc Turn resolves it naming the decision (`decision`: the `decide` event id; a
 replaced or conflicting one is refused), or gives it back to the owner with `notes.escalate` and the
 reason, and the decision is then no longer in force. A Task subject's attempt can do neither, except for
-a request the owner resolved into its Task: only the agents of that Task answer it, or give it back with
+a request resolved into its Task: only the agents of that Task answer it, or give it back with
 `notes.reopen`. A decision request grants no other right.
 
 A Task drafted in an attempt is recorded with origin `produced` by that step and attempt; an agent

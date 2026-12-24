@@ -442,8 +442,9 @@ tasks-undecided`, with `undecided task <id>: <cause> (<what decides it>)` for ea
     can also use `notes plan` or `notes postpone --outside`. When the workflow allows open notes, the finish goes through, the notes stay open, and the CLI prints
     `Notes left open: <n>` (`openNotesLeft` in `--json`). An open decision request always holds the completion.
   - A note file that cannot be read is named by `notes list` (`Cannot read <path>: <why>`; `unreadable` in `--json`),
-    whatever the filter, and the other notes are listed. So is every change of a note whose changes follow each
-    other in a circle. It stops no Task, but the completion of the
+    whatever the filter, and the other notes are listed. So is a change that names a
+    missing earlier change (restore that file from Git or, if it is really gone, remove the file that names it), and
+    every change of a note whose changes follow each other in a circle. It stops no Task, but the completion of the
     Specification (`WORKFLOW_STATE_CORRUPT`, `unavailable: notes-unreadable` in `workflow actions`) and a `notes` gate
     (`cannot read <path>`) wait until the file is restored or corrected.
   - `notes postpone <spec-id> <note-id...> [--outside] [--reason <text> | --reason-file <file>]` puts open notes off.
@@ -476,7 +477,7 @@ tasks-undecided`, with `undecided task <id>: <cause> (<what decides it>)` for ea
     `WORKFLOW_SPECIFICATION_BUSY` while an agent Turn holds the checkout.
   - `notes resolve ... --decision <decision-id>` names the owner's decision a resolution carries out (required for an
     agent, refused for a replaced or conflicting decision). An agent cannot resolve, reject or retarget a request that
-    waits for the owner (`WORKFLOW_OWNER_DECISION_REQUIRED`). The agent of a Task the owner resolved a request into
+    waits for the owner (`WORKFLOW_OWNER_DECISION_REQUIRED`). The agent of a Task a request was resolved into
     answers it (`notes resolve --as implemented|already-addressed --reason <what was decided, and why>`) or gives it
     back to the owner (`notes reopen --reason <why>`); it never passes it on, for example into another Task. Every
     other agent, a Session or a Specification attempt too, is refused `WORKFLOW_OWNER_DECISION_REQUIRED`.

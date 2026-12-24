@@ -147,8 +147,8 @@ statement closes a note.
 - **A decision handed to an agent is carried out or given back, never passed on.** This is the general
   rule, whatever command is used: whoever received the decision either does it, with the decision and the
   reason recorded, or gives it back to the owner with a reason. Who may answer follows from whom the
-  owner handed the request to, not from the kind of agent that asks: a request handed to a Task, decided
-  or not, is only for the agents of that Task (also after one of them answered it), so an agent of
+  request was handed to, not from the kind of agent that asks: a request handed to a Task, decided
+  or not, by the owner or, once decided, by an agent of the Specification that resolved it into the Task, is only for the agents of that Task (also after one of them answered it), so an agent of
   another Task, a Session and an attempt of a Specification step are refused
   (`WORKFLOW_OWNER_DECISION_REQUIRED`). A decided request not handed to a Task is for the agents of the
   Specification. So an agent of a Task cannot resolve the

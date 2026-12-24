@@ -422,8 +422,8 @@ A Specification workflow may allow open notes with
 stay open, and the result of the finish and of `reevaluate-wait` carries their number (`openNotesLeft`).
 Decision requests hold the completion whatever the workflow says.
 
-**Files that cannot be read.** A note file that does not read back, or a change whose note file is
-missing, holds the completion too, after the decision requests and before the open notes:
+**Files that cannot be read.** A note file that does not read back, or a change whose note file or
+earlier change (`previous`, `supersedes`) is missing, holds the completion too, after the decision requests and before the open notes:
 `WORKFLOW_STATE_CORRUPT` with each path in the repository and why. Nobody knows whether that note is
 open, so this also holds for a note that was closed and when the workflow allows open notes. It stops
 nothing else: the notes are read only when the change may complete the Specification (a completing

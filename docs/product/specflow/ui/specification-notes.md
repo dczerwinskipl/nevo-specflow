@@ -75,8 +75,8 @@ that fails keeps the notes shown; only a first read that fails shows the error.
 - When nothing needs the owner, the list says so with the number of planned notes and **Show
   planned**. A list that cannot be read shows the Sessions list's alert with **Retry**.
 - When single note files cannot be read, an alert above the list says so in every view ("1 note cannot be
-  read") with each file's path in the repository, an action that copies it, and why it cannot be read. The
-  other notes stay usable. The page does not open or repair such a file: the owner restores or corrects it
+  read") with each file's path in the repository, an action that copies it, and why it cannot be read (for a missing earlier
+  change, which file to restore). The other notes stay usable. The page does not open or repair such a file: the owner restores or corrects it
   in the repository.
 
 The Runtime decides which notes need the owner (`state.attention`), which Tasks they are given to

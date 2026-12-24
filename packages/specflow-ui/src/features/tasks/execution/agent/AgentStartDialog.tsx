@@ -662,12 +662,6 @@ export function AgentStartDialog({
         return never(
           t('workflowExecution.agent.session.unavailable.sessionPolicy', { role: settingsRole }),
         );
-      case 'provider-not-allowed':
-        return never(
-          t('workflowExecution.agent.session.unavailable.providerNotAllowed', {
-            role: settingsRole,
-          }),
-        );
       case 'session-archived':
         return never(t('workflowExecution.agent.session.unavailable.sessionArchived'));
       case 'session-missing':

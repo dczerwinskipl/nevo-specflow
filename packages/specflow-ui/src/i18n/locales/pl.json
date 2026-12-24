@@ -2934,7 +2934,6 @@
         },
         "unavailable": {
           "sessionPolicy": "Ustawienia roli „{{role}}” nie pozwalają temu krokowi kontynuować tej sesji: pracował w niej agent innej roli.",
-          "providerNotAllowed": "Ustawienia roli „{{role}}” nie obejmują agenta tej sesji.",
           "sessionArchived": "Ta sesja jest zarchiwizowana. Przywróć ją, aby ją kontynuować.",
           "sessionBusy": "Agent pracuje w tej sesji.",
           "waitOrChoose": "Poczekaj lub wybierz inną.",

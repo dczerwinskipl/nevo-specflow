@@ -854,7 +854,6 @@ describe('Run with agent dialog', () => {
 
   it.each([
     ['it is no longer the role’s own', 'session-policy'],
-    ['its provider is not allowed', 'provider-not-allowed'],
     ['it is gone', 'session-missing'],
     ['it is archived', 'session-archived'],
   ] as const)(

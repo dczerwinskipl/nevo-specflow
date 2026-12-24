@@ -2934,7 +2934,6 @@
         },
         "unavailable": {
           "sessionPolicy": "The {{role}} settings do not let this step continue this session: an agent of another role worked in it.",
-          "providerNotAllowed": "The {{role}} settings do not include the agent of this session.",
           "sessionArchived": "This session is archived. Restore it to continue it.",
           "sessionBusy": "An agent is working in this session.",
           "waitOrChoose": "Wait or choose another.",

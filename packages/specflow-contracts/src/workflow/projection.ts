@@ -251,7 +251,6 @@ export type SessionSelection = Static<typeof SessionSelectionSchema>;
  *
  * - `session-policy`: the agent role's `sessionPolicy` does not allow it (`fresh`, or `own` while
  *   another role's agent worked in that Session in this run);
- * - `provider-not-allowed`: the agent role does not list the Session's provider;
  * - `session-missing`: the Session no longer exists;
  * - `session-archived`: the Session is archived, so it takes no Turn until it is unarchived;
  * - `session-busy`: a Turn runs in the Session now; it can be continued once the Turn ends;
@@ -261,7 +260,6 @@ export type SessionSelection = Static<typeof SessionSelectionSchema>;
  */
 export const SESSION_UNAVAILABLE_REASONS = [
   'session-policy',
-  'provider-not-allowed',
   'session-missing',
   'session-archived',
   'session-busy',

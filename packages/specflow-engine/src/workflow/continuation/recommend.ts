@@ -264,7 +264,14 @@ function chooseFresh(
     (entry) => !entry.author && entry.state.readiness !== 'not-set-up',
   );
   if (others.length === 0 && onlyAuthorsCanRun(otherSetUp) === 'none') {
-    return { state: 'none', cause: 'none-suitable', excluded };
+    return {
+      state: 'none',
+      cause: 'none-suitable',
+      excluded: [
+        ...excluded,
+        ...able.map(({ launch: { provider } }) => ({ provider, reason: 'author' as const })),
+      ],
+    };
   }
 
   const pool = others.length > 0 ? others : able;

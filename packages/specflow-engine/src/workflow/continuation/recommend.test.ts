@@ -367,6 +367,11 @@ describe('the agent of a new Session', () => {
     expect(start.session.preferred).toEqual(fresh);
   });
 
+  it('names the author among those passed over when only the author could run', () => {
+    const start = recommend({ authors: ['p1'] }, { p2: down, p3: usedUp });
+    expect(start.recommendation?.excluded).toContainEqual({ provider: 'p1', reason: 'author' });
+  });
+
   it('is the author, unmarked, when nobody else is set up', () => {
     const start = recommend({ authors: ['p1'] }, { p2: absent, p3: absent });
     expect(start.launch?.provider).toBe('p1');

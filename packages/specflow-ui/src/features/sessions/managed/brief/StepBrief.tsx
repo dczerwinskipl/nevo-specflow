@@ -10,7 +10,7 @@ import {
   defineSecondaryStack,
 } from '@nevo/ui';
 import type { RequestOrigin, TextPreview } from '@nevo/specflow-contracts/sessions';
-import { NevoMark } from '../../../../brand';
+import { NevoMark } from '@nevo/ui/brand';
 import { TextAction } from '../../../../shared/actions';
 import { translateNow } from '../../../../i18n/message';
 import { useMarkdownLabels } from '../../../../i18n/useMarkdownLabels';

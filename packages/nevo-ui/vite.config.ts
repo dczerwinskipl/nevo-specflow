@@ -18,6 +18,7 @@ export default defineConfig({
     lib: {
       entry: {
         index: resolve(import.meta.dirname, 'src/index.ts'),
+        'brand/index': resolve(import.meta.dirname, 'src/brand/index.ts'),
         'figma/index': resolve(import.meta.dirname, 'src/figma/index.ts'),
         'figma/define': resolve(import.meta.dirname, 'src/figma/define.ts'),
         'figma/resources': resolve(import.meta.dirname, 'src/figma/resources.ts'),

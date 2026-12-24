@@ -1,8 +1,8 @@
 import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { Button } from '@nevo/ui';
+import { Button, StandaloneScreenHeader } from '@nevo/ui';
 import { isApiError, useApiErrorMessage, type ApiError } from '../../api';
-import { SpecFlowStandaloneShell, StandaloneScreenHeader } from '../StandaloneScreenLayout';
+import { SpecFlowStandaloneShell } from '../StandaloneScreenLayout';
 
 /**
  * Error component of the router. An {@link ApiError} reads like any other classified failure; any

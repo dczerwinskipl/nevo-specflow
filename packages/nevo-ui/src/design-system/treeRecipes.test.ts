@@ -24,7 +24,7 @@ import {
 
 describe('compact tree geometry', () => {
   it('derives the row, indent, gap and offsets from control and icon tokens', async () => {
-    const css = (await readFile('src/design-system.css', 'utf8')).replace(/\s+/g, ' ');
+    const css = (await readFile('src/design-system/foundations.css', 'utf8')).replace(/\s+/g, ' ');
     // One compact control height; touch grows the hit area, never the row.
     expect(css).toContain('--spacing-tree-row-height: var(--spacing-control-height-compact);');
     expect(css).not.toMatch(/--spacing-tree-row-height:[^;]*target-size/);
@@ -88,7 +88,7 @@ describe('compact tree geometry', () => {
   });
 
   it('puts the glyph, the icon and the first line of a wrapping name on one centre', async () => {
-    const css = (await readFile('src/design-system.css', 'utf8')).replace(/\s+/g, ' ');
+    const css = (await readFile('src/design-system/foundations.css', 'utf8')).replace(/\s+/g, ' ');
     expect(css).toMatch(
       /--spacing-tree-line-inset: calc\( \(var\(--spacing-tree-row-height\) - var\(--spacing-icon-md\)\) \/ 2 - 1px \);/,
     );

@@ -30,14 +30,14 @@ of their owner packages.
 
 Story `title` defines the sidebar tree:
 
-| Owner       | Title pattern                    | Purpose                                                        |
-| ----------- | -------------------------------- | -------------------------------------------------------------- |
-| Nevo UI     | `Nevo UI/<Category>/<Component>` | Reusable foundations, primitives, patterns, and app mechanics. |
-| SpecFlow UI | `SpecFlow/<Area>/<Subject>`      | Brand, product composition, features, and full screens.        |
-| Examples    | `Examples/<Example>/<Story>`     | Independent consumer examples, including CRM.                  |
+| Owner       | Title pattern                    | Purpose                                                                        |
+| ----------- | -------------------------------- | ------------------------------------------------------------------------------ |
+| Nevo UI     | `Nevo UI/<Category>/<Component>` | Reusable foundations, primitives, patterns, app mechanics, and the Nevo brand. |
+| SpecFlow UI | `SpecFlow/<Area>/<Subject>`      | Product composition, features, and full screens.                               |
+| Examples    | `Examples/<Example>/<Story>`     | Independent consumer examples, including CRM.                                  |
 
-Use `Brand`, `Components`, `Features`, and `Screens` below `SpecFlow`. Nevo UI categories follow
-the package organization, such as `Foundations`, `Actions`, `Forms`, `Navigation`, `Data`, and
+Use `Components`, `Features`, and `Screens` below `SpecFlow`. Nevo UI categories follow the package
+organization, such as `Brand`, `Foundations`, `Actions`, `Forms`, `Navigation`, `Data`, and
 `Patterns`. Do not add further levels (`Contracts/…`, `…/States`): a subject is one sidebar entry.
 
 Each **SpecFlow UI** subject shows **one visible `Default`** story: a representative normal state whose states,

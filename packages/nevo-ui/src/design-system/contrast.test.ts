@@ -30,6 +30,8 @@ function brandColors(theme: ThemeName, primary: string): Record<string, string> 
     'surface-primary': opaque(
       mixRgb(action, rgbFromHex(derivation.surfacePrimaryBase), 1 - derivation.surfacePrimaryBrand),
     ),
+    'content-link': opaque(rgbFromHex(actions.link[theme])),
+    'content-link-hover': opaque(rgbFromHex(actions.linkHover[theme])),
   };
 }
 
@@ -242,6 +244,17 @@ describe.each(themeNames)('WCAG 2.2 AA semantic color pairs (%s)', (theme) => {
           contrastOver(theme, foreground, ['surface-primary'], primary),
           foreground,
         ).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+
+    it('keeps links as clear as those of the default brand on every text background', () => {
+      for (const [label, surfaces] of textBackgrounds) {
+        for (const link of ['content-link', 'content-link-hover']) {
+          expect(
+            contrastOver(theme, link, surfaces, primary),
+            `${link} on ${label}`,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
       }
     });
 

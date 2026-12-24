@@ -4,9 +4,15 @@
   --color-action-primary: #2b6bff;
   --color-action-primary-hover: #245ad6;
   --brand-focus-ring-white-dark: 34%;
+  --brand-link-dark: #9abfff;
+  --brand-link-hover-dark: #c0d6ff;
   --brand-focus-ring-white-light: 0%;
+  --brand-link-light: #275cae;
+  --brand-link-hover-light: #1d4a91;
   --color-focus-ring: color-mix(in srgb, var(--color-action-primary), #ffffff calc(var(--brand-focus-ring-white-dark) * var(--theme-weight-dark) + var(--brand-focus-ring-white-light) * var(--theme-weight-light)));
   --color-surface-primary: color-mix(in srgb, var(--color-action-primary) var(--brand-surface-primary-share), var(--brand-surface-primary-base));
+  --color-content-link: color-mix(in srgb, var(--brand-link-dark) calc(100% * var(--theme-weight-dark)), var(--brand-link-light) calc(100% * var(--theme-weight-light)));
+  --color-content-link-hover: color-mix(in srgb, var(--brand-link-hover-dark) calc(100% * var(--theme-weight-dark)), var(--brand-link-hover-light) calc(100% * var(--theme-weight-light)));
   --color-progress-fill: var(--color-action-primary);
   --drop-shadow-action-glow: 0 0 5px color-mix(in srgb, var(--color-action-primary) 38%, transparent);
   --theme-weight-dark: 1;
@@ -37,8 +43,6 @@
   --color-content-muted: #a0a3ab;
   --color-content-placeholder: var(--color-content-secondary);
   --color-content-on-primary: #ffffff;
-  --color-content-link: #9abfff;
-  --color-content-link-hover: #c0d6ff;
   --color-action-danger: #f36262;
   --color-action-danger-subtle: rgba(243, 98, 98, 0.05);
   --color-status-info: #60a5fa;
@@ -90,6 +94,8 @@
 :where(:root, [data-nevo-theme], [data-nevo-brand]) {
   --color-focus-ring: color-mix(in srgb, var(--color-action-primary), #ffffff calc(var(--brand-focus-ring-white-dark) * var(--theme-weight-dark) + var(--brand-focus-ring-white-light) * var(--theme-weight-light)));
   --color-surface-primary: color-mix(in srgb, var(--color-action-primary) var(--brand-surface-primary-share), var(--brand-surface-primary-base));
+  --color-content-link: color-mix(in srgb, var(--brand-link-dark) calc(100% * var(--theme-weight-dark)), var(--brand-link-light) calc(100% * var(--theme-weight-light)));
+  --color-content-link-hover: color-mix(in srgb, var(--brand-link-hover-dark) calc(100% * var(--theme-weight-dark)), var(--brand-link-hover-light) calc(100% * var(--theme-weight-light)));
   --color-progress-fill: var(--color-action-primary);
   --drop-shadow-action-glow: 0 0 5px color-mix(in srgb, var(--color-action-primary) 38%, transparent);
 }
@@ -124,8 +130,6 @@
   --color-content-muted: #a0a3ab;
   --color-content-placeholder: var(--color-content-secondary);
   --color-content-on-primary: #ffffff;
-  --color-content-link: #9abfff;
-  --color-content-link-hover: #c0d6ff;
   --color-action-danger: #f36262;
   --color-action-danger-subtle: rgba(243, 98, 98, 0.05);
   --color-status-info: #60a5fa;
@@ -194,8 +198,6 @@
   --color-content-muted: #636973;
   --color-content-placeholder: var(--color-content-secondary);
   --color-content-on-primary: #ffffff;
-  --color-content-link: #275cae;
-  --color-content-link-hover: #1d4a91;
   --color-action-danger: #d42222;
   --color-action-danger-subtle: rgba(212, 34, 34, 0.03);
   --color-status-info: #2563eb;

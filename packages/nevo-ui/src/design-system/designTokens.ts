@@ -25,8 +25,8 @@ const percent = (value: number) => `${Number((value * 100).toFixed(2))}%`;
 
 /*
  * Theme parameters of the brand block. `--theme-weight-<name>` is 1 in its own theme and 0 in
- * the others, so the brand block can pick the current theme's focus-ring share out of the
- * per-theme shares a brand scope carries.
+ * the others, so the brand block can pick the current theme's focus-ring share and links out of
+ * the per-theme values a brand scope carries.
  */
 function brandParameters(theme: ThemeName): AppearanceTokens {
   const derivation = brandDerivations[theme];
@@ -44,11 +44,19 @@ const focusRingWhite = themeNames
   .map((theme) => `var(--brand-focus-ring-white-${theme}) * var(--theme-weight-${theme})`)
   .join(' + ');
 
-/* Action fills and focus-ring shares are computed in TypeScript (`brandScopeStyle`). */
+/* The link of the current theme: all of its own colour and none of the others. */
+const themedLink = (role: 'link' | 'link-hover') =>
+  `color-mix(in srgb, ${themeNames
+    .map((theme) => `var(--brand-${role}-${theme}) calc(100% * var(--theme-weight-${theme}))`)
+    .join(', ')})`;
+
+/* Action fills, focus-ring shares and links are computed in TypeScript (`brandScopeStyle`). */
 const brandDerivedTokens: AppearanceTokens = {
   '--color-focus-ring': `color-mix(in srgb, var(--color-action-primary), #ffffff calc(${focusRingWhite}))`,
   '--color-surface-primary':
     'color-mix(in srgb, var(--color-action-primary) var(--brand-surface-primary-share), var(--brand-surface-primary-base))',
+  '--color-content-link': themedLink('link'),
+  '--color-content-link-hover': themedLink('link-hover'),
   '--color-progress-fill': 'var(--color-action-primary)',
   '--drop-shadow-action-glow': `0 0 5px color-mix(in srgb, var(--color-action-primary) ${percent(brandActionGlowAlpha)}, transparent)`,
 };

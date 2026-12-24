@@ -1,8 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import {
-  SpecFlowStandaloneShell,
-  StandaloneScreenHeader,
-} from '../../../app/StandaloneScreenLayout';
+import { StandaloneScreenHeader } from '@nevo/ui';
+import { SpecFlowStandaloneShell } from '../../../app/StandaloneScreenLayout';
 
 export function SpecsAccessDenied() {
   const { t } = useTranslation();

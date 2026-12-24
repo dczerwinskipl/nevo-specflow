@@ -139,6 +139,9 @@ export const DialogDescription = forwardRef<
  * The scrolling body between the fixed header and footer. While more content is below the visible
  * part, its bottom edge shows a quiet separator (`data-more`), so a cut-off list reads as
  * scrollable; the edge is always laid out, so the cue never moves the footer.
+ *
+ * It reaches the side edges of the panel and keeps the panel's padding inside (the negative margin
+ * matches `p-5` of `DialogContent`), so the scrollbar runs along the edge and not beside the content.
  */
 export const DialogBody = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(
   function DialogBody({ className, ...props }, ref) {
@@ -200,7 +203,7 @@ export const DialogBody = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
         ref={setRefs}
         data-more={more || undefined}
         className={cn(
-          'min-h-0 overflow-y-auto border-b border-b-transparent data-[more=true]:border-b-border-subtle',
+          'scrollbar-subtle -mx-5 min-h-0 overflow-y-auto px-5 border-b border-b-transparent data-[more=true]:border-b-border-subtle',
           className,
         )}
         {...designSlot('Dialog', 'body')}

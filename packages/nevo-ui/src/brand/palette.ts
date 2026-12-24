@@ -1,4 +1,4 @@
-import { rgbFromHex } from '@nevo/ui/design-system/color';
+import { rgbFromHex } from '../design-system/color';
 
 export interface NevoMarkPalette {
   ribbonStart: string;

@@ -20,8 +20,8 @@ related:
 # SpecFlow UI application architecture
 
 `packages/specflow-ui/` is the product UI capability and React application composition root. It
-owns SpecFlow copy, localization, brand assembly, routing, screens, frontend build output,
-authentication UI, and product-specific interaction decisions. It consumes reusable mechanics from
+owns SpecFlow copy, localization, its product name in the Nevo logo, routing, screens, frontend
+build output, authentication UI, and product-specific interaction decisions. It consumes reusable mechanics from
 `@nevo/ui` and remains part of the single local product composed by `@nevo/specflow`; it is not
 an independently deployed `apps/*` host.
 

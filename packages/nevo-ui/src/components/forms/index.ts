@@ -3,6 +3,7 @@ export * from './Combobox';
 export * from './DateTime';
 export * from './Field';
 export * from './InputGroup';
+export * from './MultiSelect';
 export * from './NumberInput';
 export * from './OptionPicker';
 export * from './PasswordInput';

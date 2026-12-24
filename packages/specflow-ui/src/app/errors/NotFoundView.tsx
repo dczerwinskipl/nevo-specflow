@@ -1,7 +1,7 @@
 import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { Button } from '@nevo/ui';
-import { SpecFlowStandaloneShell, StandaloneScreenHeader } from '../StandaloneScreenLayout';
+import { Button, StandaloneScreenHeader } from '@nevo/ui';
+import { SpecFlowStandaloneShell } from '../StandaloneScreenLayout';
 
 /** Not-found component of the router: an address that leads nowhere in the product. */
 export function NotFoundView() {

@@ -1,11 +1,11 @@
 import { useState } from 'react';
 
-import { Button } from '@nevo/ui';
+import { Button, StandaloneScreenHeader } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 
 import type { AuthStore } from './store';
 import { safeReturnTo } from './LoginScreen';
-import { SpecFlowStandaloneShell, StandaloneScreenHeader } from '../app/StandaloneScreenLayout';
+import { SpecFlowStandaloneShell } from '../app/StandaloneScreenLayout';
 
 export function RuntimeUnavailableScreen({
   auth,

@@ -171,7 +171,8 @@ export function Combobox({
   );
 }
 
-function ComboboxPopover({
+/** The list of `Combobox` and `MultiSelect`. Internal: not exported from the package. */
+export function ComboboxPopover({
   labels,
   loading,
   children,
@@ -272,6 +273,7 @@ function ComboboxInput({
   );
 }
 
+/** An option of `Combobox` or `MultiSelect`. In a `MultiSelect` a chosen option has a check mark. */
 export interface ComboboxItemProps {
   /** Stable option value reported by `onValueChange`. */
   value: string;
@@ -306,13 +308,19 @@ export function ComboboxItem({
 
   return (
     <AriaListBoxItem
-      className={cn(optionItemClassName({ keepsReasonReadable, unavailable }), className)}
+      className={({ selectionMode }) =>
+        cn(
+          optionItemClassName({ keepsReasonReadable, unavailable }),
+          selectionMode === 'multiple' && 'pr-9',
+          className,
+        )
+      }
       data-unavailable={unavailable ? '' : undefined}
       id={value}
       isDisabled={unavailable}
       textValue={textValue ?? (typeof children === 'string' ? children : undefined)}
     >
-      {({ isSelected }) => (
+      {({ isSelected, selectionMode }) => (
         <>
           <span className="flex w-full min-w-0 flex-col items-start gap-0.5">
             <span className={cn('flex w-full min-w-0', keepsReasonReadable && 'opacity-50')}>
@@ -344,7 +352,15 @@ export function ComboboxItem({
               </span>
             ) : null}
           </span>
-          {isSelected ? (
+          {isSelected && selectionMode === 'multiple' ? (
+            <span
+              aria-hidden="true"
+              className="absolute right-control-padding-compact top-1.5 flex h-[1lh] items-center text-body-sm text-action-primary"
+            >
+              <Icon name="check" size="sm" />
+            </span>
+          ) : null}
+          {isSelected && selectionMode !== 'multiple' ? (
             <span
               aria-hidden="true"
               className={optionSelectionAccentClassName}

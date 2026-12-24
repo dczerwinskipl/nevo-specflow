@@ -1,5 +1,5 @@
 import { defineRecipeDesign } from '@nevo/ui/figma';
-import { nevoBrandAssetRef as assetRef } from './figmaResources';
+import { assetRef } from '@nevo/ui/figma/resources';
 import { nevoMarkPixelSizes, nevoMarkVariants } from './NevoMark';
 
 const markAssets = {

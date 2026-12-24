@@ -5,7 +5,7 @@ import { themePalettes } from './themes';
 
 describe('Nevo visual foundations', () => {
   it('defines the compact control scale and deliberate shape hierarchy', async () => {
-    const css = await readFile('src/design-system.css', 'utf8');
+    const css = await readFile('src/design-system/foundations.css', 'utf8');
 
     expect(css).toContain('--spacing-control-height-inline: 1.5rem');
     expect(css).toContain('--spacing-control-height-compact: 2rem');
@@ -23,12 +23,24 @@ describe('Nevo visual foundations', () => {
 
   it('keeps the colour tokens in the generated theme stylesheet only', async () => {
     const css = await readFile('src/design-system.css', 'utf8');
+    const foundations = await readFile('src/design-system/foundations.css', 'utf8');
     const generated = await readFile('src/design-system/tokens.generated.css', 'utf8');
 
-    expect(css).not.toMatch(/--color-[\w-]+:\s*(?:#|rgba?\()/);
+    expect(css + foundations).not.toMatch(/--color-[\w-]+:\s*(?:#|rgba?\()/);
     expect(css).toContain("@import './design-system/tokens.generated.css';");
     expect(generated).toContain(`--color-canvas: ${themePalettes.dark.canvas};`);
     expect(generated).toContain(`--color-canvas: ${themePalettes.light.canvas};`);
+  });
+
+  it('gives consumers every token the package styles use, and no component CSS', async () => {
+    const theme = await readFile('src/theme.css', 'utf8');
+    const imports = [...theme.matchAll(/^@import '([^']+)';$/gm)].map((match) => match[1]);
+
+    expect(imports).toEqual([
+      'tailwindcss/theme.css',
+      './design-system/tokens.generated.css',
+      './design-system/foundations.css',
+    ]);
   });
 
   it('keeps one semantic action hierarchy for labelled and icon-only actions', () => {

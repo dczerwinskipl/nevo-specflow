@@ -20,7 +20,7 @@ related:
 # Tailwind styling guidelines
 
 The workspace uses Tailwind CSS 4. Geometry and typography tokens live in
-`packages/nevo-ui/src/design-system.css`; colour, material, depth and ambient tokens are generated
+`packages/nevo-ui/src/design-system/foundations.css`; colour, material, depth and ambient tokens are generated
 per theme from TypeScript into `tokens.generated.css` (see
 [Themes, appearance and brand](../theming.md)). Consume themed shadows as `shadow-(--shadow-…)`,
 never as the inlined `shadow-<name>` theme utility. The package includes `@source './';` so Tailwind

@@ -115,7 +115,10 @@ async function* sourceFiles(directory: string): AsyncGenerator<string> {
 
 export async function loadNevoThemeTokens(packageDirectory: string): Promise<Set<string>> {
   const tokens = new Set<string>();
-  for (const file of ['src/design-system.css', 'src/design-system/tokens.generated.css']) {
+  for (const file of [
+    'src/design-system/foundations.css',
+    'src/design-system/tokens.generated.css',
+  ]) {
     for (const token of collectThemeTokens(
       await readFile(resolve(packageDirectory, file), 'utf8'),
     )) {

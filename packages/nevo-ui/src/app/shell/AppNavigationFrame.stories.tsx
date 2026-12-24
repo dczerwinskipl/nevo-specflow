@@ -84,7 +84,10 @@ function assert(condition: unknown, message: string): asserts condition {
   }
 }
 
-/** Only the links scroll: the logo and the account stay in view. */
+/**
+ * Only the links scroll: the logo and the account stay in view. The scroller reaches both edges of
+ * the navigation, and its rows stay in line with the logo.
+ */
 export const LongList: Story = {
   args: { children: <Links count={60} /> },
   tags: ['contract'],
@@ -105,6 +108,22 @@ export const LongList: Story = {
     assert(
       navigation.getBoundingClientRect().bottom <= footer.getBoundingClientRect().top + 1,
       'The links must end above the footer.',
+    );
+
+    const column = canvasElement
+      .querySelector('[data-app-shell-region="navigation"]')
+      ?.getBoundingClientRect();
+    const row = canvas.getByRole('link', { name: 'Area 60' }).getBoundingClientRect();
+    const footerBox = footer.getBoundingClientRect();
+    const scroller = navigation.getBoundingClientRect();
+    assert(column, 'The wide shell must show the navigation as a column.');
+    assert(
+      Math.abs(scroller.left - column.left) <= 1 && Math.abs(scroller.right - column.right) <= 1,
+      'The scroller must reach both edges, so its shadow and scrollbar are not inset.',
+    );
+    assert(
+      Math.abs(row.left - footerBox.left) <= 1 && Math.abs(row.right - footerBox.right) <= 1,
+      'A row must keep the width of the logo and the account beside a scrollbar.',
     );
   },
 };

@@ -15,7 +15,13 @@ export {
   type WorkflowStep,
   type WorkflowTransition,
 } from './definitions/definition';
-export { assertPinned, canonicalJson, isPinnedTo, type WorkflowPin } from './definitions/revision';
+export {
+  assertPinned,
+  canonicalJson,
+  definitionRevision,
+  isPinnedTo,
+  type WorkflowPin,
+} from './definitions/revision';
 export { WORKFLOW_CORE_ERROR_CODES, WorkflowError } from './errors';
 export {
   decide,

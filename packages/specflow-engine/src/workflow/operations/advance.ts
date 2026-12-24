@@ -465,7 +465,7 @@ export function waitDecision(
  * with an escalated Task: `advance` refuses that). A Specification without a run (Tasks run without
  * one) is left alone, and so is one that is not active on its wait step (for example one returned
  * to its breakdown): it cannot enter the wait step again until the escalation is resolved. So is one
- * whose pinned workflow changed: the Task's
+ * whose definition is not available: the Task's
  * change succeeds and the next Specification operation fails with `WORKFLOW_DEFINITION_CHANGED`.
  * While Tasks are open, see {@link waitDecision}.
  */

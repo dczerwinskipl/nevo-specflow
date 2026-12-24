@@ -4,6 +4,7 @@ import type { TaskIndex, TaskManifest } from '../../tasks/resource/model';
 import type { TaskResourceIssue } from '../../tasks/resource/validate';
 import type { FindingDecision } from './finding-decision';
 import type { SpecificationExecutionRecord, TaskRunRecord } from './model';
+import type { RunProfile } from './run-profile';
 
 /**
  * Persistence port of the "Specification execution store", one Specification at a time: the
@@ -73,6 +74,12 @@ export interface ExecutionChange {
    * of the run). Create-only: a second decision of a finding is refused (`WORKFLOW_STATE_CONFLICT`).
    */
   readonly findingDecisions?: readonly FindingDecision[];
+  /**
+   * The agent profile texts attempts of this change's runs name (`<sha256>.profile.yaml` in the
+   * history folder of the run); without `taskId`: of the Specification run. One the run holds
+   * already is left as it is.
+   */
+  readonly profiles?: readonly (RunProfile & { readonly taskId?: string })[];
   /**
    * Agent notes to create (`.execution/notes/<id>.yaml`, ADR 0031). Create-only: a note is never
    * rewritten or removed, so a note whose file exists already is refused (`WORKFLOW_STATE_CONFLICT`).
@@ -205,6 +212,17 @@ export interface WorkflowStore {
    * and merged checkouts may hold more.
    */
   readNotes(specId: string): Promise<AgentNoteFiles>;
+  /**
+   * The agent profile text `sha256` attempts of a run name ({@link ExecutionChange.profiles}), with a
+   * pending change laid over; `undefined` when the run holds none. Not part of {@link read}: nothing
+   * is decided with it, so a missing one fails no read. One that is not the content its name states
+   * fails (`WORKFLOW_STATE_CORRUPT`).
+   */
+  readRunProfile(
+    specId: string,
+    run: { readonly taskId?: string },
+    sha256: string,
+  ): Promise<string | undefined>;
 }
 
 /** What {@link WorkflowStore.readNotes} reads: the notes, oldest first, and every event of them. */

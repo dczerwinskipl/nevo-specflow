@@ -1,13 +1,14 @@
 import { isReturnRecord, type ReturnRecord } from '@nevo/workflow';
 
-import { FINDING_DECISION_SUFFIX } from '../../specs/execution-paths';
+import { EXECUTION_RUN_WORKFLOW_FILE, FINDING_DECISION_SUFFIX } from '../../specs/execution-paths';
 import { WorkflowError } from '../errors';
 import { isFindingId } from './finding-decision';
+import type { WorkflowDefinition } from '../definitions/model';
 import type { AttemptRecord, WorkflowRun } from './model';
 
 /**
- * How a run is stored: its current state in one file and each ended attempt or return in a file of
- * its own (`./codec.ts`, `./filesystem-store.ts`). The run value everything above the store works with
+ * How a run is stored: its current state in one file, each ended attempt or return in a file of its
+ * own and the definition it started with in another (`./codec.ts`, `./filesystem-store.ts`). The run value everything above the store works with
  * holds the whole history; this module splits and joins the two. Pure.
  *
  * The coordinator numbers the records of a run 1, 2, 3, ... in the order they are made, so the state
@@ -19,7 +20,7 @@ import type { AttemptRecord, WorkflowRun } from './model';
 export type RunEntry = AttemptRecord | ReturnRecord;
 
 /** The state file's part of a run; its size does not depend on the length of the history. */
-export type RunState = Omit<WorkflowRun, 'attempts' | 'returns'> & {
+export type RunState = Omit<WorkflowRun, 'attempts' | 'returns' | 'definition'> & {
   /** The sequence of the last history entry; 0 when the run has none. */
   readonly lastEntry: number;
   /** The attempt in progress, which becomes a history entry when it ends. */
@@ -52,6 +53,9 @@ export function findingOfDecisionFile(name: string): string | undefined {
   return isFindingId(finding) ? finding : undefined;
 }
 
+/** Whether `name` is the file of the definition a run started with (`./run-workflow.ts`). */
+export const isRunWorkflowFile = (name: string): boolean => name === EXECUTION_RUN_WORKFLOW_FILE;
+
 function corrupt(message: string): never {
   throw new WorkflowError('WORKFLOW_STATE_CORRUPT', message);
 }
@@ -60,7 +64,7 @@ export function splitRun(run: WorkflowRun): {
   readonly state: RunState;
   readonly entries: readonly RunEntry[];
 } {
-  const { attempts, returns, ...rest } = run;
+  const { attempts, returns, definition: _definition, ...rest } = run;
   const isActive = (record: AttemptRecord) =>
     record.endedAt === undefined && record.outcome === undefined;
   const [active, ...others] = attempts.filter(isActive);
@@ -81,8 +85,15 @@ export function splitRun(run: WorkflowRun): {
   return { state: { ...rest, lastEntry, ...(active ? { active } : {}) }, entries };
 }
 
-/** The run of a state and its entries, which are in sequence order from 1 (`requireEntries`). */
-export function joinRun(state: RunState, entries: readonly RunEntry[]): WorkflowRun {
+/**
+ * The run of a state, its entries, which are in sequence order from 1 (`requireEntries`), and the
+ * definition stored with it.
+ */
+export function joinRun(
+  state: RunState,
+  entries: readonly RunEntry[],
+  definition?: WorkflowDefinition,
+): WorkflowRun {
   const { lastEntry, active, abandonment, ...rest } = state;
   if (active !== undefined && active.sequence !== lastEntry + 1) {
     corrupt('The active attempt of a stored run does not follow its history.');
@@ -96,6 +107,7 @@ export function joinRun(state: RunState, entries: readonly RunEntry[]): Workflow
     ],
     returns: entries.filter(isReturnRecord),
     ...(abandonment ? { abandonment } : {}),
+    ...(definition ? { definition } : {}),
   };
 }
 

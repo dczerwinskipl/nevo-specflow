@@ -6,14 +6,15 @@ import {
   agentAttemptScope,
   holdsCheckout,
   inspectActionsForRead,
-  agentProfileProblem,
+  agentStartProfileProblem,
   inspectWorkspaceExecution,
   listUnsettledWorkspaceExecutions,
   markAgentOwnerMessage,
   recordAgentContinueRefusal,
   recordAgentOwnerMessage,
   readAgentAttemptWork,
-  readAgentTurnContext,
+  resumeAgentTurnContext,
+  restoreBeforeStart,
   readCurrentAgentTurnContext,
   readExecutionSnapshotForRead,
   resolveSpecificationForRead,
@@ -61,6 +62,7 @@ import {
   type StepContext,
   type WorkflowDependencies,
   type WorkflowSubject,
+  type AppliedTurnSettings,
 } from '@nevo/specflow-engine';
 
 import {
@@ -85,9 +87,9 @@ export interface ActiveAgentAttempt {
 }
 
 /**
- * What agent step execution needs from the Engine. Every read but `baseline` is free of Git (the
- * projection read path); `baseline` reads the checkout's status and runs only for the explicit
- * check and the start.
+ * What agent step execution needs from the Engine. Every read but `baseline` and `profileProblem` is
+ * free of Git (the projection read path); `baseline` reads the checkout's status, both read the refs of
+ * secured work, and they run only for the explicit check and the start.
  */
 export interface AgentStepEngine {
   /**
@@ -119,10 +121,16 @@ export interface AgentStepEngine {
   /** The permission rules the archetype lists for a provider (D20); absent when it lists none. */
   archetypeAllowlist(archetype: string, provider: string): Promise<readonly string[] | undefined>;
   /**
-   * Why the agent profile of `archetype` cannot be used in the Specification's checkout, in the
-   * Engine's words, or `undefined` when it can or the archetype names none. Read-only.
+   * Why a Turn at `expected` could not use the agent profile of `archetype`, judged as the start
+   * does (with the secured work it restores), in the Engine's words; `undefined` when it can or the
+   * archetype names none. Read-only.
    */
-  profileProblem(specId: string, archetype: string): Promise<string | undefined>;
+  profileProblem(
+    subject: WorkflowSubject,
+    workspaceId: string,
+    expected: ExpectedPosition,
+    archetype: string,
+  ): Promise<string | undefined>;
   /** The baseline refusal of a Turn at `expected` (reads Git). */
   baseline(
     subject: WorkflowSubject,
@@ -146,7 +154,12 @@ export interface AgentStepEngine {
       /** The pending owner messages the Turn's request carries, by id (recorded read in it). */
       readonly ownerMessages?: readonly string[];
     };
-    readonly launch?: { readonly session: SessionSelection; readonly effort?: string };
+    readonly launch?: {
+      readonly session: SessionSelection;
+      readonly effort?: string;
+    };
+    /** What the Turn is started with here, recorded with the attempt. */
+    readonly applied: AppliedTurnSettings;
   }): Promise<{ readonly attemptId: string; readonly brief: AgentBrief }>;
   /**
    * Records an owner message to the open attempt before it reaches the agent: `sent` to the running
@@ -207,8 +220,14 @@ export interface AgentStepEngine {
   /**
    * The brief of a bound Turn whose dispatch is completed later (a retry): rendered from the context
    * now, refused (`WORKFLOW_STATE_CONFLICT`) unless it is the context the Turn was bound with.
+   * `applied`: what the Turn is started with now, recorded when the attempt says something else.
    */
-  brief(subject: WorkflowSubject, attemptId: string, invocationId: string): Promise<AgentBrief>;
+  brief(
+    subject: WorkflowSubject,
+    attemptId: string,
+    invocationId: string,
+    applied: AppliedTurnSettings,
+  ): Promise<AgentBrief>;
 }
 
 /** The brief of one Turn: the step it works on and the text the agent is sent. */
@@ -528,10 +547,13 @@ export function createAgentStepEngine(dependencies: {
         specId,
       );
     },
-    async profileProblem(specId, archetype) {
-      const attempts = await dependencies.openAttempts();
-
-      return agentProfileProblem(attempts.workflow.catalogue, attempts.context, specId, archetype);
+    async profileProblem(subject, workspaceId, expected, archetype) {
+      return agentStartProfileProblem(await dependencies.openAttempts(), {
+        subject,
+        workspaceId,
+        expected,
+        archetype,
+      });
     },
     async archetypeAllowlist(archetype, provider) {
       return (await dependencies.openWorkflow()).catalogue
@@ -545,7 +567,14 @@ export function createAgentStepEngine(dependencies: {
     },
     async baseline(subject, workspaceId, expected) {
       try {
-        await admitAgentTurn(await dependencies.openAttempts(), { subject, workspaceId, expected });
+        const attempts = await dependencies.openAttempts();
+        const start = { subject, workspaceId, expected };
+        // The files a start cut short brought back already are the ones the next start restores.
+        const restoring = await restoreBeforeStart(attempts, start);
+        await admitAgentTurn(attempts, {
+          ...start,
+          ...(restoring ? { inherited: restoring.manifest.paths } : {}),
+        });
 
         return undefined;
       } catch (error) {
@@ -642,14 +671,14 @@ export function createAgentStepEngine(dependencies: {
       interruptOptionOf(await dependencies.openAttempts(), journal),
     interruptedAttempt: async (subject) =>
       interruptedAttemptOf(await dependencies.openAttempts(), subject),
-    async brief(subject, attemptId, invocationId) {
+    async brief(subject, attemptId, invocationId, applied) {
       const attempts = await dependencies.openAttempts();
 
       return inOperation(attempts, async () =>
         rendered(
           attempts,
           attemptId,
-          await readAgentTurnContext(attempts, { subject, attemptId, invocationId }),
+          await resumeAgentTurnContext(attempts, { subject, attemptId, invocationId, applied }),
         ),
       );
     },

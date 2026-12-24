@@ -53,7 +53,7 @@ describe('a run as its state and its history entries', () => {
 
     expect(state).toMatchObject({ lastEntry: 3, active: { sequence: 4 } });
     expect(entries.map((entry) => entry.sequence)).toEqual([1, 2, 3]);
-    expect(joinRun(state, entries)).toEqual(run());
+    expect(joinRun(state, entries, run().definition)).toEqual(run());
   });
 
   it('refuses to store a history with a gap or a repeated sequence', () => {
@@ -296,7 +296,10 @@ describe('the files of a run history', () => {
 
       return targets.length === 2 ? Promise.reject(new Error('Crash')) : Promise.resolve();
     });
-    const next = { ...value, run: { ...value.run, ...run() } };
+    const next = {
+      ...value,
+      run: { ...run(), workflow: value.run.workflow, definition: value.run.definition! },
+    };
     await expect(
       crashing.apply(SPEC, { runs: [{ taskId: 'api', expected: revision, next }] }),
     ).rejects.toThrow('Crash');
@@ -314,6 +317,7 @@ describe('the files of a run history', () => {
       '000001.yaml',
       '000002.yaml',
       '000003.yaml',
+      'workflow.yaml',
     ]);
     expect(stateOfSnapshot(await store().read(SPEC)).runs).toEqual([next]);
   });

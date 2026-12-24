@@ -72,7 +72,8 @@ evidence and ledger heads. Any update has to keep those SHAs valid.
    T equal to what the owner saw (`BRANCH_UPDATE_STALE`). The checkout's queued document changes
    are committed first. The preview names the consequences that need confirmation: other
    Specifications sharing the checkout, Project Home changes under `.nevo/` and the workflow runs
-   that stop because their definition changed, and stashes whose Restore the update would break.
+   that stop because their definition changed (only runs that do not carry it,
+   [ADR 0041](0041-a-run-carries-its-workflow-definition.md)), and stashes whose Restore the update would break.
 3. **A durable journal before every Git effect.** One journal per operation
    (`engine/operations/branch-update/<operationId>.json`), its plan pinned at `reserved` (HEAD H,
    T, the base mode, occupants, workspace incarnation). Stages: `reserved`, `merge-initiated`,

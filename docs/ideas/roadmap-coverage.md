@@ -103,7 +103,7 @@ Each ID represents a distinct possible outcome. **Untriaged means no release dec
 | L121 | Contextual docs help and additional corpora       | [Docs surfaces](semantic-docs/surfaces-and-setup.md)                        |
 | L122 | Workflow definition tooling/caching               | [Plan 06](specflow-engine/execution-plans/06-workflow-kernel/README.md)     |
 | L123 | Ready Task revisions and abandoned-task policy    | [Plan 06 F06](specflow-engine/execution-plans/06-workflow-kernel/README.md) |
-| L124 | Workflow re-pin and definition snapshots          | [Plan 06 F07](specflow-engine/execution-plans/06-workflow-kernel/README.md) |
+| L124 | Moving a run to a newer workflow definition       | [Plan 06 F07](specflow-engine/execution-plans/06-workflow-kernel/README.md) |
 | L126 | Active-Turn steering                              | [Provider F03](specflow-runtime/provider-migration-plan.md)                 |
 | L127 | ACP agent transport                               | [Provider F06](specflow-runtime/provider-migration-plan.md)                 |
 | L128 | In-flight provider authentication renewal         | [Provider F09](specflow-runtime/provider-migration-plan.md)                 |

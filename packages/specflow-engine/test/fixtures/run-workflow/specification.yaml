@@ -1,0 +1,100 @@
+# Never edit what it declares: compiled by `run-workflow.test.ts`, which knows the revision. Fields
+# added to workflows since are not here; the sample in that test declares every field.
+kind: workflow
+schemaVersion: 1
+id: fixture-specification
+version: 3
+title: Fixture Specification
+description: Every field of a Specification workflow.
+subject: specification
+findingSignals:
+  addressedRounds: 2
+  samePlaceRounds: 3
+  roundsWithoutProgress: 4
+entryStep: plan
+steps:
+  - id: plan
+    title: Plan
+    purpose: Write the plan.
+    instructions: |
+      Write the plan.
+
+      Keep it short: "one page", no more.
+    kind: work
+    executors: [agent, human]
+    archetype: planner
+    interaction: interactive
+    produces: tasks
+    sessionGroup: planning
+    entryGates:
+      - type: document
+        id: requirements
+        label: Requirements exist
+        documentType: requirements
+        requiredSections: [Scope]
+      - type: notes
+    exitGates:
+      - type: document
+        documentType: plan
+        scope: specification
+        content: non-baseline
+        when: [planned]
+      - type: document
+        documentType: task
+        scope: drafts
+        requiredSections: [Acceptance]
+      - type: notes
+        label: No open notes
+        scope: all
+        when: [planned]
+    transitions:
+      - id: planned
+        result: planned
+        label: Plan is ready
+        to: { step: review }
+        continuation: auto
+      - id: stopped
+        result: stopped
+        to: { terminal: abandoned }
+        confirmation: owner
+        feedback: required
+  - id: review
+    title: Review
+    purpose: Judge the plan.
+    kind: work
+    executors: [human]
+    transitions:
+      - id: approved
+        result: approved
+        verdict: passes
+        to: { step: tasks }
+        effects: [approve-draft-tasks]
+      - id: rejected
+        result: rejected
+        verdict: returns
+        to: { step: plan }
+        feedback: required
+  - id: tasks
+    title: Tasks
+    purpose: Wait for the Tasks.
+    kind: wait-for-tasks
+    transitions:
+      - id: finished
+        to: { step: accept }
+      - id: escalated
+        on: task-escalated
+        to: { step: plan }
+        feedback: required
+  - id: accept
+    title: Accept
+    purpose: Accept the result.
+    kind: work
+    executors: [human]
+    transitions:
+      - id: accepted
+        to: { terminal: completed }
+returns:
+  - step: plan
+    label: Plan again
+    feedback: optional
+    effects: [approve-draft-tasks]

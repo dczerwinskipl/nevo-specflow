@@ -13,7 +13,6 @@ export type {
 } from '../../operations/agent-step-context';
 export {
   agentContextInSection,
-  agentProfileProblem,
   readStepContext,
   resolveStepProfile,
   stepContextInSection,

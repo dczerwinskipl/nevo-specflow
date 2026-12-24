@@ -174,12 +174,14 @@ the check and the write. Writer admission closes it.
   Tasks were abandoned: whether acceptance warns, lists them, or requires an owner confirmation
   (review R12 of PR #120).
 
-### F07 — Re-pinning and definition snapshots
+### F07 — Moving a run to a newer definition
 
 - `repinRun(subject)`: adopt the current definition when the active or ready step still exists with
   compatible transitions.
-- Optionally keep resolved definition snapshots by revision under local state, so an old run keeps
-  working after an edit on the same machine.
+- Snapshots are done: a run carries the definition it started with
+  ([ADR 0041](../../../../architecture/decisions/0041-a-run-carries-its-workflow-definition.md)). Moving a
+  run is then a new pin and a new definition, written together as one recorded operation. It is needed
+  only to give an open run a newer workflow, never to keep it working.
 
 ### F08 — Parallel Tasks in separate worktrees
 

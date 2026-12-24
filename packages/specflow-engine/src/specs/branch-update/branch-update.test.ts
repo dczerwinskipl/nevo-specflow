@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { record, runRecord, SPEC } from '../../workflow/state/store-contract.test-support';
 import { SharedResourceError } from '../durable/claims';
 import { assertBranchUpdateClaimsAvailable, branchUpdateAdmitsTurn } from './claims';
 import { parseBranchUpdateJournal } from './codec';
@@ -13,6 +14,7 @@ import {
   type BranchUpdateJournal,
   type BranchUpdatePlan,
 } from './model';
+import { runsStoppedBy } from './preview';
 import { decideStartPoint } from './start-point';
 
 const PROJECT = { project: { projectId: 'project-1' } };
@@ -451,5 +453,34 @@ describe('commit list record', () => {
       specId: 'spec-b',
     });
     expect(recordOf(attempt, ['spec-a', 'spec-b']).task).toEqual({ taskId: 'task-7' });
+  });
+});
+
+describe('the runs a changed workflow stops', () => {
+  it('names only the open runs that do not carry their definition', () => {
+    const carrying = { ...record('requirements'), specId: SPEC };
+    const { definition: _specification, ...specificationRun } = carrying.run;
+    const task = runRecord('api');
+    const { definition: _task, ...taskRun } = task.run;
+    const snapshot = (specification: typeof carrying, tasks: (typeof task)[]) => ({
+      specId: SPEC,
+      specification: { value: specification, revision: 'r1' },
+      runs: tasks.map((value) => ({ value, revision: 'r1' })),
+    });
+    const changed = new Set(['specification-standard', 'task-standard']);
+
+    expect(runsStoppedBy(snapshot(carrying, [task]), changed)).toEqual([]);
+    const earlier = snapshot({ ...carrying, run: specificationRun }, [
+      { ...task, run: taskRun },
+      {
+        ...runRecord('done'),
+        run: { ...taskRun, position: { state: 'terminal', outcome: 'completed' } },
+      },
+    ]);
+    expect(runsStoppedBy(earlier, changed)).toMatchObject([
+      { specId: SPEC, workflowId: 'specification-standard', state: 'ready', step: 'requirements' },
+      { specId: SPEC, taskId: 'api', workflowId: 'task-standard' },
+    ]);
+    expect(runsStoppedBy(earlier, new Set(['another']))).toEqual([]);
   });
 });

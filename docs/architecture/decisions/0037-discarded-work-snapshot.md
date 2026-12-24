@@ -123,7 +123,7 @@ later without the risk that a Close deletes it.
    write and the new attempt's journal. A crash (or a store write that fails) in between leaves the
    files restored while the ref still says `restore-requested`. Nothing is lost: the ref keeps the
    snapshot, and a later fresh start of the step counts files that already hold their restored
-   bytes as clean. When the store write did happen, the attempt is active without `inherited`; its
+   bytes as clean, as does the check before it. When the store write did happen, the attempt is active without `inherited`; its
    start's Session continues it and the restored files are refused as an unattributed baseline
    until the owner commits or reverts them. There is no hold or recovery command for this
    applied-but-unbound restore (an accepted limitation of #328's first step). A crash after the

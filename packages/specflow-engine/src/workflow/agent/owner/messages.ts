@@ -2,12 +2,11 @@ import { AGENT_OWNER_NOTE_MAX_LENGTH } from '@nevo/specflow-contracts/documents'
 
 import { WorkflowError } from '../../errors';
 import { isoNow } from '../../operations/loaded-execution';
-import type { WorkflowSubject } from '../../state/model';
+import type { AgentWorkMode, WorkflowSubject } from '../../state/model';
 import type { AgentAttemptDependencies } from '../dependencies';
 import {
   AGENT_OWNER_MESSAGES_MAX,
   isAttemptResolved,
-  type AgentWorkMode,
   type AgentAttemptJournal,
   type AgentOwnerMessage,
 } from '../journal/model';

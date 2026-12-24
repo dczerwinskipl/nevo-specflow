@@ -2,6 +2,7 @@
 // every start and Continue, never inlined, and never silently left out.
 import { beforeAll, describe, expect, it } from 'vitest';
 
+import { sha256Hex } from '../../hash';
 import type { ExecutionCatalogue } from '../definitions/catalogue';
 import type { AgentArchetype } from '../definitions/model';
 import {
@@ -14,14 +15,15 @@ import type { ContextFileFact } from '../operations/agent-step-context';
 import type { AgentActor } from '../state/model';
 import { memoryAgentDependencies } from './memory.test-support';
 import { agentProfileProblem } from './context/read';
-import { readAgentTurnContext, startAgentAttempt, type StartAgentAttemptInput } from './start';
+import { resumeAgentTurnContext, startAgentAttempt, type StartAgentAttemptInput } from './start';
 
 const WORKSPACE = '1f0c6a52-6a43-4c55-9d3e-1b7a5d2f8c01';
 const ATTEMPT_ID = '2a1d7b63-7b54-4d66-8e4f-2c8b6e3a9d02';
 const INVOCATION_1 = '3b2e8c74-8c65-4e77-9f5a-3d9c7f4bae03';
 const INVOCATION_2 = '4c3f9d85-9d76-4f88-8a6b-4eadb05cbf04';
 const PROFILE = '.agents/skills/spec-writer/SKILL.md';
-const SHA = 'e'.repeat(64);
+const TEXT = 'Ask first.\n';
+const SHA = sha256Hex(TEXT);
 const writer: AgentActor = {
   class: 'agent',
   details: { archetype: 'spec-writer', provider: 'claude', sessionId: 'session-a' },
@@ -64,6 +66,8 @@ function setup(files: Record<string, SingleFile | undefined>) {
     return Promise.resolve(files[path]);
   };
 
+  built.dependencies.context.singleFileText = () => Promise.resolve(TEXT);
+
   return { ...built, asked };
 }
 
@@ -99,7 +103,7 @@ describe('the agent profile of an agent attempt', () => {
     expect(continued.kind).toBe('resumed');
     expect(continued.context.agent.profile).toEqual(expected);
 
-    const retried = await readAgentTurnContext(dependencies, {
+    const retried = await resumeAgentTurnContext(dependencies, {
       subject: specification,
       attemptId: ATTEMPT_ID,
       invocationId: INVOCATION_2,

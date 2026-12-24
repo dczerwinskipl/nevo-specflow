@@ -319,7 +319,7 @@ export const BranchUpdateConsequenceSchema = Type.Union([
       paths: Paths,
       count: Type.Integer({ minimum: 0 }),
       definitionsChanged: Type.Boolean(),
-      /** Open workflow runs pinned to a workflow whose definition the update changes: they stop. */
+      /** Open runs that do not carry their workflow definition, which the update changes: they stop. */
       pinnedRuns: Type.Optional(
         Type.Array(
           Type.Object(

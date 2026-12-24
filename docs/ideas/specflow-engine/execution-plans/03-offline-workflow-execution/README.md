@@ -59,7 +59,7 @@ Each task has its own Markdown file. **Batch** means sequential tasks in one age
 
 ## Decisions and boundaries
 
-- Attempts are pinned to the workflow definition **revision** (implemented: `WORKFLOW_DEFINITION_CHANGED`); W10 proves it through the CLI.
+- A run is executed on the workflow definition it started with (implemented, [ADR 0041](../../../../architecture/decisions/0041-a-run-carries-its-workflow-definition.md)); W10 proves it through the CLI.
 - Trusted executor identity for admission comes from the selected local trust model or authenticated Runtime, never prompt-supplied `sessionId` or `role`. Shared OS account cannot promise strong isolation: mark limitation explicitly.
 - Read-only must be technically enforced to skip writer claims. Git/ref mutations additionally use repository/project coordination independent of workspace writer.
 - `terminal Turn != terminal Task`; this plan has no managed Turn, so a claim release does not infer workflow completion.

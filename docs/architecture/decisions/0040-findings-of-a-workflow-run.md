@@ -144,5 +144,5 @@ place to answer one point, and the owner had none to accept one risk without pas
 - The owner lists and decides them on the "Review findings" screen or with `workflow findings`; the
   finish form asks for an outcome of each open finding that holds a result back.
 - Declaring a verdict or changing the thresholds of the signals in a workflow definition is a new revision
-  of the workflow, like any other change of it: a run in progress stays pinned to the old one and is
-  refused until the definition matches again.
+  of the workflow, like any other change of it: a run in progress is finished on the definition it
+  started with ([ADR 0041](0041-a-run-carries-its-workflow-definition.md)).

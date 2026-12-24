@@ -96,7 +96,8 @@ sequenceDiagram
    `agent-limit` (as many agents
    as the project allows work elsewhere, `sessions.maxConcurrentAgents`), and, from the checkout
    read with the baseline, `profile-missing` (the archetype's agent profile is not a file the agent
-   can read there; `detail` is the Engine's sentence), `dirty-baseline` or `baseline-changed`). A refusal is
+   can read there; `detail` is the Engine's sentence), `dirty-baseline` or `baseline-changed`). Both are judged
+   with the secured work the start would restore, as the start itself judges them. A refusal is
    `WORKFLOW_AGENT_UNAVAILABLE` with the option in `details.agent`, so the form can explain it; the
    dialog asks `GET .../agent-execution/check` when it opens. Before a Specification exists,
    Create with an agent asks `GET /api/agent-execution/check` (`admission`): the project's limit of
@@ -104,7 +105,7 @@ sequenceDiagram
 2. **Engine start.** `startAgentAttempt` runs the ordinary start in one `serialize` section with
    the trusted `AgentActor {archetype, provider, model, sessionId}`, an expected position (a stale
    one refuses), the baseline admission and the attempt binding as `hostData`
-   (`{kind: agent-attempt, attemptId, workspaceId, contextDigest?, launch}`), then records the Turn
+   (`{kind: agent-attempt, attemptId, workspaceId, contextDigest?, launch, configuration?, configurationChanges?}`), then records the Turn
    binding `{invocationId, turnId, contextDigest?}` in the attempt's journal. The start's own store
    change is attributed to the first Turn, so the attempt commit takes it. The agent context is read
    once, in the same section, in the start's admission hook: after the start's own checks
@@ -117,7 +118,7 @@ sequenceDiagram
    a section of a document is pinned by that section's bytes and briefed with its lines
    (`id#section`, `lines a-b`; see [context sections](../workflow/workflow-tasks.md#context-sections)),
    so an edit elsewhere in the file does not change the digest. A retried
-   request whose Turn is not dispatched yet reads the context again (`readAgentTurnContext`) and is
+   request whose Turn is not dispatched yet reads the context again (`resumeAgentTurnContext`) and is
    refused `WORKFLOW_STATE_CONFLICT` when its digest is not the Turn's; Continue briefs a new Turn
    with the current context. A Continue's `message` (the owner's note for the agent, at most
    `AGENT_OWNER_NOTE_MAX_LENGTH` = 4000 characters) is appended to that brief, after the queued

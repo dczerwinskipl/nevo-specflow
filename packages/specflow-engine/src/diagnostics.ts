@@ -11,3 +11,8 @@ export {
   type RunHistoryMigration,
   type SpecificationMigration,
 } from './workflow/state/migration/split-run-history';
+export {
+  pinRunDefinitions,
+  type RunDefinitionMigration,
+  type SpecificationRunDefinitions,
+} from './workflow/state/migration/pin-run-definitions';

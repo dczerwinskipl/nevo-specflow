@@ -35,6 +35,7 @@ import {
   seedExecutionCatalogue,
   specification as operationSpecification,
   specificationWithTasks,
+  withoutRunDefinitions,
   startSpecification,
   task as operationTask,
   TWO_TASKS,
@@ -171,6 +172,7 @@ describe('filesystem workflow store', () => {
 
     const changedDefinition = {
       ...restarted,
+      store: withoutRunDefinitions(restarted.store),
       reloadCatalogue: () => Promise.resolve({ ...catalogue, workflow: () => undefined }),
     };
     await expect(reevaluateWait(changedDefinition, request)).rejects.toMatchObject({
@@ -442,7 +444,11 @@ describe('filesystem workflow store', () => {
       'task.md',
       'task.yaml',
     ]);
-    expect((await readdir(executionDirectory())).sort()).toEqual(['specification.yaml', 'tasks']);
+    expect((await readdir(executionDirectory())).sort()).toEqual([
+      'history',
+      'specification.yaml',
+      'tasks',
+    ]);
   });
 
   it.each<[string, () => ExecutionChange]>([
@@ -1032,7 +1038,7 @@ describe('filesystem workflow store: the previous record format', () => {
   }
 
   it('is corrupt state in the previous version', async () => {
-    await startedWith((text) => text.replace(/^version: 4$/mu, 'version: 3'));
+    await startedWith((text) => text.replace(/^version: 5$/mu, 'version: 3'));
 
     await expect(store().read(SPEC)).rejects.toMatchObject(corrupt);
   });
@@ -1164,7 +1170,7 @@ describe('filesystem workflow store: stage files', () => {
     });
     expect((await readdir(tasksDirectory())).sort()).toEqual(['api.yaml', ...kept].sort());
     expect((await readdir(executionDirectory())).sort()).toEqual(
-      [`.api.yaml.${UUID}.tmp`, 'specification.yaml', 'tasks'].sort(),
+      [`.api.yaml.${UUID}.tmp`, 'history', 'specification.yaml', 'tasks'].sort(),
     );
   });
 });

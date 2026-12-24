@@ -32,6 +32,9 @@ import { commitExecutionState } from '../../src/specs/documents/execution-state-
 import type { SpecFlowEngine } from '../../src/application';
 import { readLedgerRecord } from '../../src/specs/durable';
 import { ledgerAuthorsOf } from '../../src/specs/durable/ledger/model';
+import { agentAttemptBindingOf } from '../../src/workflow/state/model';
+import { readSpecificationRun } from '../../src/workflow/state/run-files.test-support';
+import { runProfileOf } from '../../src/workflow/state/run-profile';
 import {
   agentAttempt,
   attemptCommits,
@@ -52,7 +55,7 @@ import {
   toBreakdownReview,
   useAttemptProject,
 } from '../support/agent-attempt-project';
-import { git } from '../support/git-project';
+import { commitStaged, git } from '../support/git-project';
 
 useAttemptProject('specflow-attempt-boundaries-');
 
@@ -207,12 +210,13 @@ it('commits the execution state an attempt left without its own commit (taken ov
     },
   ]);
   // The finish's own operation reaches the run record: its earlier history (the take-over, the
-  // agent's start) travels with it; the agent's document, another operation's, does not.
+  // agent's start, with the definition of the run) travels with it; the agent's document, another operation's, does not.
   const [finishCommit] = finished.postActions!;
   const sha = finishCommit?.status === 'completed' ? finishCommit.commit?.sha : undefined;
   expect(filesOf(sha!).sort()).toEqual([
     `${spec.directory}/.execution/history/specification/000001.yaml`,
     `${spec.directory}/.execution/history/specification/000002.yaml`,
+    `${spec.directory}/.execution/history/specification/workflow.yaml`,
     `${spec.directory}/.execution/specification.yaml`,
   ]);
   await ownerStep(spec);
@@ -220,6 +224,52 @@ it('commits the execution state an attempt left without its own commit (taken ov
   expect(commitsSince(head)).toHaveLength(2);
   // Only the agent's document stays for the owner to commit (documents are committed by hand).
   expect(dirty()).toEqual([overview]);
+}, 600_000);
+
+it('commits what a continued Turn worked with after its archetype changed with the attempt', async () => {
+  await autoCommitDocuments(false);
+  const spec = await newSpecification('Changed role');
+  const first = await agentAttempt(spec, {
+    step: 'requirements',
+    archetype: 'spec-writer',
+    propose: false,
+    work: () => put('src/app.ts', 'export const app = 7;\n'),
+  });
+  await first.finalize(first.agent);
+
+  // The role gets a profile while the attempt is open.
+  const role = '.nevo/definitions/agent-archetype/spec-writer.yaml';
+  const definition = await readFile(join(root, role), 'utf8');
+  await put('docs/writer.md', '# Writer\n');
+  await put(role, `${definition.replace(/^profile:.*\n/mu, '')}profile: docs/writer.md\n`);
+  git(root, 'add', role, 'docs/writer.md');
+  commitStaged(root, 'name a profile');
+
+  const next = await agentAttempt(spec, {
+    step: 'requirements',
+    archetype: 'spec-writer',
+    continues: { sessionId: first.sessionId },
+    declared: ['src/app.ts'],
+    work: () => Promise.resolve(),
+  });
+  expect(await next.finalize(next.agent)).toMatchObject({
+    kind: 'finished',
+    postActions: [{ action: 'attempt-commit', status: 'completed' }],
+  });
+
+  const { run } = await readSpecificationRun(join(root, spec.directory));
+  const binding = agentAttemptBindingOf(run.attempts[0]);
+  const { sha256 } = runProfileOf('# Writer\n');
+  expect(binding?.configuration).not.toHaveProperty('profile');
+  expect(binding?.configurationChanges).toEqual([
+    { at: expect.any(String) as string, profile: { path: 'docs/writer.md', sha256 } },
+  ]);
+  const [commit, ...others] = attemptCommits(first.attemptId);
+  expect(others).toEqual([]);
+  expect(filesOf(commit!)).toContain(
+    `${spec.directory}/.execution/history/specification/${sha256}.profile.yaml`,
+  );
+  expect(dirty()).toEqual([]);
 }, 600_000);
 
 it('commits only Task A’s paths at its Return while Task B’s taken-over record stays uncommitted and listed (#259)', async () => {
@@ -242,6 +292,8 @@ it('commits only Task A’s paths at its Return while Task B’s taken-over reco
   const recordOf = (taskId: string) => `${spec.directory}/.execution/tasks/${taskId}.yaml`;
   const entryOf = (taskId: string, sequence: number) =>
     `${spec.directory}/.execution/history/tasks/${taskId}/00000${String(sequence)}.yaml`;
+  const workflowOf = (taskId: string) =>
+    `${spec.directory}/.execution/history/tasks/${taskId}/workflow.yaml`;
 
   // Task B: an agent's Turn ends without a result and the owner takes it over (no commit, by design).
   const attempt = await agentAttempt(spec, {
@@ -258,7 +310,7 @@ it('commits only Task A’s paths at its Return while Task B’s taken-over reco
     attempt: 1,
     actor: owner,
   });
-  expect(dirty()).toEqual([entryOf('b', 1), recordOf('b')]);
+  expect(dirty()).toEqual([entryOf('b', 1), workflowOf('b'), recordOf('b')]);
 
   // Task A: the owner implements it, then returns it to implementation.
   const workflow = await openWorkflow(engine);
@@ -293,10 +345,11 @@ it('commits only Task A’s paths at its Return while Task B’s taken-over reco
   expect(subjectOf(returnCommit!)).toContain('return to step implement');
 
   // B's record stays uncommitted, listed in the Git state for the owner to commit.
-  expect(dirty()).toEqual([entryOf('b', 1), recordOf('b')]);
+  expect(dirty()).toEqual([entryOf('b', 1), workflowOf('b'), recordOf('b')]);
   const state = await readCheckoutGitState(engine, await openAgentAttempts(engine), spec.specId);
   expect(state.git === 'on' ? state.files.map((file) => file.path) : []).toEqual([
     entryOf('b', 1),
+    workflowOf('b'),
     recordOf('b'),
   ]);
 }, 600_000);

@@ -43,6 +43,9 @@ import {
   planRestore,
   preflightWorkSnapshot,
 } from '../../src/workflow/agent/work-snapshot/git';
+import { agentAttemptBindingOf } from '../../src/workflow/state/model';
+import { readTaskRun } from '../../src/workflow/state/run-files.test-support';
+import { runProfileOf } from '../../src/workflow/state/run-profile';
 import { readOwnSnapshot, securedRefOf } from '../../src/workflow/agent/work-snapshot/runner';
 import {
   agentAttempt,
@@ -82,9 +85,9 @@ const LIB = 'export const lib = 1;\n';
 
 /**
  * Task `a`'s stopped agent attempt: `src/app.ts` changed (CRLF bytes), `src/lib.ts` new (`staged`:
- * the agent staged it).
+ * the agent staged it); or `src/app.ts` `removed`.
  */
-async function stoppedAttempt(title: string, { staged = false } = {}) {
+async function stoppedAttempt(title: string, { staged = false, removed = false } = {}) {
   await autoCommitDocuments(false);
   const spec = await newSpecification(title);
   const subject = await approvedTask(spec);
@@ -96,6 +99,12 @@ async function stoppedAttempt(title: string, { staged = false } = {}) {
     archetype: 'implementer',
     propose: false,
     work: async () => {
+      if (removed) {
+        await rm(join(root, 'src', 'app.ts'));
+
+        return;
+      }
+
       await writeFile(join(root, 'src', 'app.ts'), HALF);
       await writeFile(join(root, 'src', 'lib.ts'), LIB);
       if (staged) {
@@ -222,6 +231,64 @@ it('secures and cleans the discarded files, commits only the records, and restor
   });
   expect(refExists(refOf(spec, attempt.attemptId, 'restore-requested'))).toBe(false);
   expect(await listSecuredWork(agent, spec.specId)).toEqual([]);
+});
+
+it.each([
+  ['changed by the secured work', 'src/app.ts', HALF],
+  ['only in the secured work', 'src/lib.ts', LIB],
+])(
+  'briefs with the restored agent profile %s and records its digest, at the first start',
+  async (_case, profile, text) => {
+    const { spec, subject, attempt } = await stoppedAttempt('Restored profile');
+    const agent = await openAgentAttempts(engine);
+    await setAside(agent, subject);
+    await restoreSecuredWork(agent, {
+      specId: spec.specId,
+      attemptId: attempt.attemptId,
+      actor: owner,
+    });
+    const archetype = '.nevo/definitions/agent-archetype/implementer.yaml';
+    const definition = await readFile(join(root, archetype), 'utf8');
+    await put(archetype, `${definition.replace(/^profile:.*\n/mu, '')}profile: ${profile}\n`);
+    git(root, 'add', '-A');
+    commitStaged(root, 'name the profile');
+
+    const next = await nextAttempt(spec, subject);
+
+    expect(await readFile(join(root, profile), 'utf8')).toBe(text);
+    const run = (await readTaskRun(join(root, spec.directory), 'a')).run;
+    const stored = runProfileOf(text);
+    expect(agentAttemptBindingOf(run.attempts.at(-1))).toMatchObject({
+      attemptId: next.attemptId,
+      configuration: { profile: { path: profile, sha256: stored.sha256, textLeftOut: true } },
+    });
+    expect(
+      await next.agent.workflow.store.readRunProfile(spec.specId, { taskId: 'a' }, stored.sha256),
+    ).toBeUndefined();
+  },
+);
+
+it('refuses a start before it restores work that removes the agent profile', async () => {
+  const { spec, subject, attempt } = await stoppedAttempt('Removed profile', { removed: true });
+  const agent = await openAgentAttempts(engine);
+  await setAside(agent, subject);
+  await restoreSecuredWork(agent, {
+    specId: spec.specId,
+    attemptId: attempt.attemptId,
+    actor: owner,
+  });
+  const archetype = '.nevo/definitions/agent-archetype/implementer.yaml';
+  const definition = await readFile(join(root, archetype), 'utf8');
+  await put(archetype, `${definition.replace(/^profile:.*\n/mu, '')}profile: src/app.ts\n`);
+  git(root, 'add', '-A');
+  commitStaged(root, 'name the profile');
+
+  await expect(nextAttempt(spec, subject)).rejects.toMatchObject({
+    code: 'WORKFLOW_NOT_CONFIGURED',
+  });
+
+  expect(git(root, 'status', '--porcelain')).toBe('');
+  expect(refExists(refOf(spec, attempt.attemptId, 'restore-requested'))).toBe(true);
 });
 
 it('refuses a restore onto a changed file and keeps the work, and drops it', async () => {

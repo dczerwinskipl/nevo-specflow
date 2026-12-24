@@ -116,7 +116,7 @@ export const TaskResourceFactsSchema = Type.Object({
   /** The Engine's neutral facts of the Task, from the same read. */
   facts: TaskFactsSchema,
   position: TaskRunPositionSchema,
-  /** The workflow the run is pinned to changed: its next operation is refused. */
+  /** The definition the run started with is not available: its next operation is refused. */
   definitionChanged: Type.Boolean(),
 });
 export type TaskResourceFacts = Static<typeof TaskResourceFactsSchema>;

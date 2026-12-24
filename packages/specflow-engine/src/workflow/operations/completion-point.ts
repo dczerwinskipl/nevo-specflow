@@ -7,7 +7,7 @@ import type { ExecutionSnapshot } from '../state/store';
 import { tasksOpenAtCompletion } from '../tasks/tasks';
 import { completes, waitRecoveryBlockers } from './advance';
 import { executionTasks } from './loaded-execution';
-import { pinnedDefinitionIfUnchanged } from './pinned-definition';
+import { pinnedDefinitionIfUnchanged } from '../state/pinned-definition';
 
 /**
  * Whether only its notes can hold the Specification's completion now: the step its run is at has a

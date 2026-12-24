@@ -1263,9 +1263,9 @@ const noteRefs = (refs: readonly AgentNoteRef[] | undefined, label = 'Refs'): st
 /**
  * The decision-request marker of an open note (#328 S2): waiting for the owner (with the
  * recommended checkpoint), or decided (when, the route, the decision id to name when resolving it,
- * and the owner's instruction, which is the owner's words: fenced like the note).
+ * the owner's instruction, which is the owner's words: fenced like the note, and how to give it back).
  */
-function decisionRequestLines(entry: StepNote, read: string): string[] {
+function decisionRequestLines(entry: StepNote, read: string, scope: AgentWriteScope): string[] {
   const decision = entry.decisionRequest;
   if (decision === undefined) {
     return [];
@@ -1291,6 +1291,11 @@ function decisionRequestLines(entry: StepNote, read: string): string[] {
   return [
     `  [decision request · owner decided ${current.at.slice(0, 10)}: ${route} · decision ${oneLine(current.eventId)}] Instruction:`,
     noteText(current.instruction, BRIEF_NOTE_BODY_BUDGET, read),
+    ...(scope.operations.includes('notes.escalate')
+      ? [
+          `  Carry it out, or give it back to the owner: \`nevo-specflow notes escalate ${scope.specId} ${oneLine(entry.note.id)} --reason "<why>"\`.`,
+        ]
+      : []),
   ];
 }
 
@@ -1379,7 +1384,7 @@ function renderNotes(
 
     return [
       `${head(entry)}; ${from}; recorded ${entry.note.createdAt.slice(0, 10)}`,
-      ...decisionRequestLines(entry, read(entry.note.id)),
+      ...decisionRequestLines(entry, read(entry.note.id), scope),
       ...openAgainLine(entry, read(entry.note.id)),
       ...fallbackLine(entry),
       ...sharedLine(entry),
@@ -1476,7 +1481,23 @@ function renderNotes(
           ),
         ]
       : []),
+    ...(notes.unreadable !== undefined ? ['', unreadableNotesLine(notes.unreadable)] : []),
   ];
+}
+
+/** Unreadable note files the brief names; the rest are counted. */
+const BRIEF_NOTES_UNREADABLE_SHOWN = 5;
+
+/** The note files that do not read back: their notes may matter here, and nobody can say. */
+function unreadableNotesLine(files: NonNullable<StepNotes['unreadable']>): string {
+  const one = files.length === 1;
+  const named = files
+    .slice(0, BRIEF_NOTES_UNREADABLE_SHOWN)
+    .map((file) => `${oneLine(file.path)} (${oneLine(file.reason)})`)
+    .join(', ');
+  const more = files.length - BRIEF_NOTES_UNREADABLE_SHOWN;
+
+  return `${String(files.length)} agent note file${one ? '' : 's'} cannot be read, so ${one ? 'its note is' : 'their notes are'} not in this brief: ${named}${more > 0 ? ` and ${String(more)} more` : ''}. Leave the repair to the owner.`;
 }
 
 const ORIGIN_WORDS = {
@@ -1916,7 +1937,12 @@ export function composeAgentBrief(input: BriefInput): readonly BriefSection[] {
 
   // A Task attempt may get only the notes its Task was planned for: then no `notes` section, and
   // how to handle them only when its finish has to answer for them.
-  if (context.notes && (context.notes.openTotal > 0 || context.notes.resolvedTotal > 0)) {
+  if (
+    context.notes &&
+    (context.notes.openTotal > 0 ||
+      context.notes.resolvedTotal > 0 ||
+      context.notes.unreadable !== undefined)
+  ) {
     add(
       'notes',
       renderNotes(

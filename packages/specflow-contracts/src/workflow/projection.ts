@@ -1029,7 +1029,8 @@ export type OpenDecision = Static<typeof OpenDecisionSchema>;
 
 /**
  * An open note nobody accounted for, which a completion of the Specification waits for
- * (`notes-open`, `WORKFLOW_NOTES_OPEN`), postponed ones included.
+ * (`notes-open`, `WORKFLOW_NOTES_OPEN`) unless the workflow allows open notes
+ * (`openNotesAtCompletion`); one postponed for later too.
  */
 export const OpenNoteSchema = Type.Object({
   noteId: Type.String({ minLength: 1, maxLength: 64 }),

@@ -173,7 +173,7 @@ describe('agent brief: agent notes', () => {
       - \`nevo-specflow notes reject spec-1 <note-id> (--reason <text> | --reason-file <file>) [--ref <path[:line[-endLine]]>]\` - Close an open agent note that is wrong or not worth doing, with the reason; the owner sees who rejected it and can reopen it.
       - \`nevo-specflow notes reopen spec-1 <note-id> (--reason <text> | --reason-file <file>)\` - Open a resolved or rejected agent note again, with the reason (for example: the fix its resolution names is not there). For a note your Task was created or updated for, it says that your Task did not do it, and why: the note goes back to the owner.
       - \`nevo-specflow notes edit spec-1 <note-id> (--target-task <task-id> | --specification) [--reason <text>]\` - Change what an agent note is about: a Task, or the whole Specification. It does not close the note: it stays open and reaches the agents of that Task or of the Specification. For a note given to your Task, --specification with --reason says that your Task did not do it, and why: the note goes back to the owner. A decision request cannot be moved.
-      - \`nevo-specflow notes escalate spec-1 <note-id> (--reason <text> | --reason-file <file>) [--recommend-return <step>]\` - Turn an open note into a decision request for the owner, with what is to be decided: it moves to the whole Specification, and the Specification cannot complete until it is settled. A Task attempt escalates only the notes about its Task."
+      - \`nevo-specflow notes escalate spec-1 <note-id> (--reason <text> | --reason-file <file>) [--recommend-return <step>]\` - Turn an open note into a decision request for the owner, with what is to be decided: it moves to the whole Specification, and the Specification cannot complete until it is settled. A Task attempt escalates only the notes about its Task. An agent of the Specification also gives a request the owner decided back to them this way, with why; the decision is then no longer in force."
     `);
     expect(sectionOf(sections, 'notes-handling')).toContain(AGENT_NOTES_HANDLING_INSTRUCTIONS);
     expect(sectionOf(sections, 'finishing')).toContain(
@@ -525,6 +525,29 @@ describe('agent brief: agent notes', () => {
     );
   });
 
+  it('names the note files it leaves out because they do not read back, for the owner to repair', () => {
+    const brief = (unreadable: NonNullable<StepNotes['unreadable']>) =>
+      sectionOf(
+        composeAgentBrief({
+          context: taskContext({ ...notesOf([]), unreadable }),
+          scope: taskScope,
+        }),
+        'notes',
+      );
+    const file = (n: number) => ({
+      noteId: `n-${String(n)}`,
+      path: `specs/export/.execution/notes/n-${String(n)}.yaml`,
+      reason: 'Not valid YAML: missing char (line 1, column 6).',
+    });
+
+    expect(brief([file(1)])).toContain(
+      '1 agent note file cannot be read, so its note is not in this brief: specs/export/.execution/notes/n-1.yaml (Not valid YAML: missing char (line 1, column 6).). Leave the repair to the owner.',
+    );
+    expect(brief([1, 2, 3, 4, 5, 6, 7].map(file))).toContain(
+      'n-5.yaml (Not valid YAML: missing char (line 1, column 6).) and 2 more',
+    );
+  });
+
   it('gives no handling section to a Turn that may not change notes, and nothing without notes', () => {
     const readOnly: AgentWriteScope = {
       ...taskScope,
@@ -645,7 +668,7 @@ describe('agent brief: agent notes', () => {
         scope: specScope,
       });
       expect(sectionOf(sections, 'notes')).toContain(
-        '[decision request · owner decided 2026-12-12: in place · decision e-2] Instruction:\n  Add a Task for the CSV export.',
+        '[decision request · owner decided 2026-12-12: in place · decision e-2] Instruction:\n  Add a Task for the CSV export.\n  Carry it out, or give it back to the owner: `nevo-specflow notes escalate spec-1 d-1 --reason "<why>"`.',
       );
       expect(sectionOf(sections, 'decision-requests')).toContain(
         AGENT_DECISION_REQUEST_CARRY_OUT_INSTRUCTIONS,

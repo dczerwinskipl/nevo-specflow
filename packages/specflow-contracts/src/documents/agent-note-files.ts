@@ -611,11 +611,11 @@ const DecisionFactSchema = Type.Object(
  *   Task that still works): `awaiting-owner` when no decision is current, `awaiting-execution` when
  *   one is.
  * - `escalation`: the latest `escalate` (what is to be decided, and the recommended checkpoint);
- *   absent only for a partial or inconsistent history (the Engine refuses `decide` on a note that was
- *   never escalated), which still counts as a decision request.
+ *   absent when the owner decided an ordinary note directly, and for a partial or inconsistent
+ *   history; both still count as a decision request.
  * - `current`: the decision in force (the latest `decide` its history keeps): set by `decide`,
- *   kept by `resolve` and `reopen`, cleared by `reject`. Absent while the heads of a forked history
- *   hold different decisions (`conflict`): the request waits for the owner again, never decided by
+ *   kept by `resolve` and `reopen`, cleared by `reject` and when an agent gives the request back to
+ *   the owner. Absent while the heads of a forked history hold different decisions (`conflict`): the request waits for the owner again, never decided by
  *   time.
  * - `conflict`: the decisions the heads of a forked history hold, when they differ.
  * - `raisedWith`: the `escalate` recorded together with the note (an agent's `notes add --decision`
@@ -777,7 +777,8 @@ export type AgentNoteAttention = Static<typeof AgentNoteAttentionSchema>;
  *   handled its part.
  * - `declined`: an agent of that Task said it did not do the note, with the `reason`, and nothing was
  *   decided about the note since.
- * - `postponed`: the owner put it off, until the Specification has no Task left that can work (`due`)
+ * - `postponed`: the owner put it off, until the Specification has no Task left that can work or open
+ *   notes hold its completion (`due`),
  *   or, with status `outside`, out of the Specification.
  * - `attention`: why the note needs the owner, on the reads and results that report a note's state;
  *   absent when it needs nothing. The one definition of "needs attention", never stored.

@@ -483,20 +483,6 @@ describe('changeAgentNote', () => {
       target: { taskId: 'screen' },
       plan: { by: 'target', tasks: [{ taskId: 'screen' }] },
     });
-
-    // One stored before the end of a Task stopped closing notes keeps its reading: reopen it.
-    const older = await withNote({ tasks: true });
-    await older.workflow.store.apply(SPEC, {
-      noteEvents: [
-        { ...agentNoteEvent(id(1), NOTE, '2026-12-10T09:00:00.000Z', intoApi), schemaVersion: 1 },
-      ],
-    });
-    await expect(
-      change(older.workflow, id(2), { kind: 'retarget', targetTaskId: 'screen' }),
-    ).rejects.toMatchObject({
-      code: 'WORKFLOW_NOTE_STATE_INVALID',
-      message: expect.stringContaining('reopen it first') as string,
-    });
   });
 
   it('lets the owner give a postponed note to a Task, or ask for their own decision on it', async () => {

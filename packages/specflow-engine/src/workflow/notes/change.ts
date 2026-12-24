@@ -3,7 +3,6 @@ import { isDeepStrictEqual } from 'node:util';
 import { activeAttempt } from '@nevo/workflow';
 
 import {
-  AGENT_NOTE_PLANNING_EVENT_SCHEMA_VERSION,
   AGENT_NOTE_TASK_RESOLUTIONS,
   AgentNoteChangeSchema,
   isAgentNoteRefPath,
@@ -305,8 +304,7 @@ const statusWords = {
  *   of. An agent resolves a postponed note into a Task or escalates it only once it came back.
  * - `task-created`/`task-updated` name a registered Task that will still handle the note (a draft
  *   counts, also one this attempt drafted), and never the Task whose attempt makes the change: that
- *   would say nothing about the note. A retarget ends such a resolution (one of an earlier event
- *   version is reopened first).
+ *   would say nothing about the note. A retarget ends such a resolution.
  * - An attempt's Turn only while its attempt is active (`WORKFLOW_ATTEMPT_MISMATCH`); a Task subject
  *   only notes whose effective target is its Task (`WORKFLOW_NOTE_OUT_OF_SCOPE`; it may retarget
  *   them away), and to reopen one also a note whose outcome an agent of that Task stated: it is the
@@ -604,17 +602,6 @@ export function judgedEvent(
 
       if (!owner && state.postponed !== undefined) {
         ownersPlan('moves a note they postponed');
-      }
-
-      // One stored before a Task's end stopped closing notes keeps its reading through a move.
-      if (
-        state.plan?.by === 'resolution' &&
-        own.find((event) => event.id === state.statusEventId)?.schemaVersion !==
-          AGENT_NOTE_PLANNING_EVENT_SCHEMA_VERSION
-      ) {
-        stateInvalid(
-          `The agent note "${noteId}" was resolved into Task ${state.target.taskId ?? ''} by an earlier version; reopen it first (with the reason) to move it.`,
-        );
       }
 
       // An agent of one of several planned Tasks may say its Task does not do its part (the whole

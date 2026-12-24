@@ -11,6 +11,7 @@ import { proposeAgentFinish } from '../agent/proposal/propose';
 import { startAgentAttempt } from '../agent/start';
 import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../definitions/catalogue';
 import { WorkflowError } from '../errors';
+import { abandonSpecification } from '../operations/abandon';
 import { inspectActions } from '../operations/actions';
 import {
   SPEC,
@@ -23,6 +24,7 @@ import {
 } from '../operations/operations.test-support';
 import type { AgentActor } from '../state/model';
 import { agentNote, agentNoteEvent } from '../state/store-contract.test-support';
+import { changeAgentNotes } from './batch';
 import { changeAgentNote, type AgentNoteChanger } from './change';
 import { listAgentNotes } from './read';
 import { selectStepNotes } from './step-notes';
@@ -345,32 +347,67 @@ describe('the notes of a Task an agent completes', () => {
     expect(notices[0]?.message).toContain('The finish that completes the Task has to say');
   });
 
-  it('asks an agent about a resolution stored before the rule, and a person still closes it', async () => {
-    const f = await withTasks();
-    await f.note(1);
-    await f.workflow.store.apply(SPEC, {
-      noteEvents: [
-        {
-          ...agentNoteEvent(id(50), id(1), f.workflow.now().toISOString(), intoApi),
-          schemaVersion: 1,
-        },
-      ],
-    });
-    await f.start();
-    await expect(f.submit()).rejects.toMatchObject({ code: 'WORKFLOW_NOTES_UNACCOUNTED' });
+  describe('a resolution an earlier version stored', () => {
+    /** Notes 1 and 2 resolved into `api` by version 1 of the event. */
+    const older = async () => {
+      const f = await withTasks();
+      for (const n of [1, 2]) {
+        await f.note(n);
+        await f.workflow.store.apply(SPEC, {
+          noteEvents: [
+            {
+              ...agentNoteEvent(id(50 + n), id(n), f.workflow.now().toISOString(), intoApi),
+              schemaVersion: 1,
+            },
+          ],
+        });
+      }
 
-    const byPerson = await withTasks();
-    await byPerson.note(1);
-    await byPerson.workflow.store.apply(SPEC, {
-      noteEvents: [
-        {
-          ...agentNoteEvent(id(50), id(1), byPerson.workflow.now().toISOString(), intoApi),
-          schemaVersion: 1,
-        },
-      ],
+      return f;
+    };
+
+    it('is asked about like any other', async () => {
+      const f = await older();
+      await f.start();
+      await expect(f.submit()).rejects.toMatchObject({ code: 'WORKFLOW_NOTES_UNACCOUNTED' });
     });
-    await work(byPerson.workflow, task('api'), { result: 'pass' }, owner);
-    expect(await byPerson.states()).toEqual({ 'Note 1': ['done', undefined] });
+
+    it('comes back when its Task ended, and several are closed in one step', async () => {
+      const f = await older();
+      await work(f.workflow, task('api'), { result: 'pass' }, owner);
+      expect(await f.states()).toEqual({
+        'Note 1': ['open', 'task-finished'],
+        'Note 2': ['open', 'task-finished'],
+      });
+
+      const { notes } = await listAgentNotes(f.workflow, SPEC, { view: 'attention' });
+      await changeAgentNotes(f.workflow, {
+        by: { kind: 'owner', specId: SPEC, actor: owner },
+        requestId: id(90),
+        notes: notes.map(({ note, state }) => ({ noteId: note.id, revision: state.revision })),
+        change: { kind: 'resolve', resolution: 'already-addressed', reason: 'Checked.' },
+      });
+      expect(await f.states()).toEqual({
+        'Note 1': ['done', undefined],
+        'Note 2': ['done', undefined],
+      });
+    });
+
+    it('asks nothing of the owner once the Specification has ended', async () => {
+      const f = await older();
+      await work(f.workflow, task('api'), { result: 'pass' }, owner);
+      await abandonSpecification(f.workflow, {
+        specId: SPEC,
+        reason: 'Dropped.',
+        actor: owner,
+      });
+      expect(await f.states()).toEqual({
+        'Note 1': ['open', undefined],
+        'Note 2': ['open', undefined],
+      });
+      const { counts } = await listAgentNotes(f.workflow, SPEC);
+      expect(counts).toMatchObject({ attention: 0, planned: 0 });
+    });
   });
 
   it('lets the Task’s agent answer for a decision request resolved into it undecided', async () => {

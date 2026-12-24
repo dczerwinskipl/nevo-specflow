@@ -77,7 +77,7 @@ export function agentNoteEventSchemaVersion(event: Pick<AgentNoteEvent, 'change'
 
 /**
  * Whether a stored event has a version its change is read with: the one it is stored with now, or
- * for a Task resolution the one it had before version 3 covered it (the fold keeps its old reading).
+ * for a Task resolution the one it had before version 3 covered it. The fold reads both alike.
  */
 function readableVersion(event: AgentNoteEvent): boolean {
   return (

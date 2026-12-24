@@ -152,21 +152,15 @@ describe('foldAgentNote', () => {
     expect(state.diverged).toBeUndefined();
   });
 
-  it('reads a Task resolution as open again once its Task ended, whatever way, unless its version is older', () => {
-    const [older] = [event(1, resolve('task-created', 'api'), null)];
-    const resolved = { ...older, schemaVersion: 3 as const };
-    const ended = tasksWith({ api: 'finished' });
-    expect(foldAgentNote(note, [resolved], tasksWith({ api: 'ready' })).state).toEqual({
-      ...foldAgentNote(note, [older], tasksWith({ api: 'ready' })).state,
-    });
-    expect(foldAgentNote(note, [older], ended).state.status).toBe('done');
-    expect(foldAgentNote(note, [resolved], ended).state).toMatchObject({
-      status: 'open',
-      storedStatus: 'done',
-      reopened: { reason: 'task-finished', taskId: 'api', taskTitle: 'Task api' },
-    });
-    // Both read back; a new one is stored with the version that needs a statement.
-    for (const stored of [older, resolved]) {
+  it('reads a Task resolution as open again once its Task ended, whatever version stored it', () => {
+    const older = event(1, resolve('task-created', 'api'), null);
+    // Both read back unchanged; a new one is stored with version 3.
+    for (const stored of [older, { ...older, schemaVersion: 3 as const }]) {
+      expect(foldAgentNote(note, [stored], tasksWith({ api: 'finished' })).state).toMatchObject({
+        status: 'open',
+        storedStatus: 'done',
+        reopened: { reason: 'task-finished', taskId: 'api', taskTitle: 'Task api' },
+      });
       expect(parseAgentNoteEvent(serializeAgentNoteEvent(stored), note.id, stored.id)).toEqual(
         stored,
       );
@@ -175,7 +169,7 @@ describe('foldAgentNote', () => {
     expect(agentNoteEventSchemaVersion(older)).toBe(3);
   });
 
-  it('reads a Task resolution as planned while its Task works, done once it completed, and open again when it is gone', () => {
+  it('reads a Task resolution as planned while its Task works, and open again when it is gone', () => {
     const resolved = [event(1, resolve('task-created', 'api'), null)];
     expect(needsTaskStatuses(note, resolved)).toBe(true);
     expect(needsTaskStatuses(note, [event(1, resolve(), null)])).toBe(false);
@@ -189,16 +183,6 @@ describe('foldAgentNote', () => {
         tasks: [{ taskId: 'api', taskTitle: 'Task api', progress: 'draft' }],
       },
     });
-    const completed = foldAgentNote(note, resolved, tasksWith({ api: 'finished' })).state;
-    expect(completed.status).toBe('done');
-    expect(completed.plan).toBeUndefined();
-    expect(
-      foldAgentNote(
-        note,
-        resolved,
-        new Map([['api', { status: 'ready', title: 'API', finished: true, abandoned: true }]]),
-      ).state,
-    ).toMatchObject({ status: 'open', reopened: { reason: 'task-finished', taskId: 'api' } });
     expect(foldAgentNote(note, resolved, new Map()).state).toMatchObject({
       status: 'open',
       storedStatus: 'done',
@@ -236,14 +220,12 @@ describe('foldAgentNote', () => {
     });
   });
 
-  it('never keeps done from resolutions that disagree on their Task, through a merge and a retarget', () => {
+  it('never joins resolutions that disagree on their Task, through a merge and a retarget', () => {
     // 1. Two checkouts resolve the note as task-created, each with its own Task.
     const api = event(1, resolve('task-created', 'api'), null);
     const web = event(2, resolve('task-created', 'web'), null);
-    expect(foldAgentNote(note, [api], tasksWith({ api: 'finished' })).state.status).toBe('done');
-    expect(foldAgentNote(note, [web], tasksWith({ web: 'finished' })).state.status).toBe('done');
 
-    // 2. The histories merge: two heads, both done but by different Tasks, so a conflict: open.
+    // 2. The histories merge: two heads, both resolved but into different Tasks, so a conflict.
     const merged = [api, web];
     const both = tasksWith({ api: 'finished', web: 'finished' });
     expect(foldAgentNote(note, merged, both).state).toMatchObject({
@@ -273,40 +255,32 @@ describe('foldAgentNote', () => {
     }
   });
 
-  it('keeps the outcome, and a derived reopen, of agreeing resolutions through a merge and a retarget', () => {
+  it('keeps agreeing resolutions into a Task through a merge, until a move ends them', () => {
     // 1. Two checkouts resolve the note the same way: task-created with Task api.
     const merged = [
       event(1, resolve('task-created', 'api'), null),
       event(2, resolve('task-created', 'api'), null),
     ];
-    // 2. Merged: they agree, so done holds, decided by one of them.
-    const tasks = tasksWith({ api: 'finished' });
-    expect(foldAgentNote(note, merged, tasks).state).toMatchObject({
-      status: 'done',
+    // 2. Merged: they agree, so the resolution holds, decided by one of them.
+    expect(foldAgentNote(note, merged, tasksWith({ api: 'ready' })).state).toMatchObject({
+      plan: { by: 'resolution', tasks: [{ taskId: 'api' }] },
       storedStatus: 'done',
       statusEventId: id(1),
     });
-
-    // 3. A retarget joins them and keeps the deciding event.
-    const retargeted = [...merged, event(3, retarget(null), 2, [1])];
-    expect(foldAgentNote(note, retargeted, tasks).state).toMatchObject({
-      status: 'done',
-      statusEventId: id(1),
-      target: {},
+    // 3. Task api removed: open again with the reason.
+    expect(foldAgentNote(note, merged, new Map()).state).toMatchObject({
+      status: 'open',
+      reopened: { reason: 'task-removed', taskId: 'api' },
     });
 
-    // 4. Task api removed, then cancelled: open again with the reason, at every point.
-    for (const history of [merged, retargeted]) {
-      expect(foldAgentNote(note, history, new Map()).state).toMatchObject({
-        status: 'open',
-        storedStatus: 'done',
-        reopened: { reason: 'task-removed', taskId: 'api' },
-      });
-      expect(foldAgentNote(note, history, tasksWith({ api: 'cancelled' })).state).toMatchObject({
-        status: 'open',
-        reopened: { reason: 'task-cancelled', taskId: 'api' },
-      });
-    }
+    // 4. A retarget joins them and takes the note out of the Task.
+    const { state } = foldAgentNote(
+      note,
+      [...merged, event(3, retarget(null), 2, [1])],
+      tasksWith({ api: 'ready' }),
+    );
+    expect(state).toMatchObject({ status: 'open', storedStatus: 'open', target: {} });
+    expect(state.plan).toBeUndefined();
   });
 
   it('reads an open note about a removed, cancelled or finished Task as about the whole Specification', () => {
@@ -577,21 +551,6 @@ describe('foldAgentNote: planned and postponed notes', () => {
     expect(
       foldAgentNote(note, history, tasks).state.plan?.tasks.map((task) => task.handled),
     ).toEqual([undefined, true, undefined]);
-  });
-
-  it('needs a statement when one of two merged resolutions into a Task does', () => {
-    const older = event(1, resolve('task-created', 'api'), null);
-    const newer = {
-      ...event(2, resolve('task-created', 'api'), null),
-      schemaVersion: 3 as const,
-    };
-    expect(foldAgentNote(note, [older, newer], tasksWith({ api: 'finished' })).state).toMatchObject(
-      {
-        status: 'open',
-        statusEventId: id(2),
-        reopened: { reason: 'task-finished', taskId: 'api' },
-      },
-    );
   });
 
   it('postpones a note until every Task ended, or outside the Specification for good', () => {

@@ -230,8 +230,7 @@ export const AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION = 2;
  * The schema version of an event with which the owner plans or postpones a note (`plan`, `postpone`),
  * and of a resolution that gives the note to a Task (`resolve` with a `taskId`): such a note is done
  * only once somebody states its outcome. A resolution stored with an earlier version (1, or 2 when it
- * names a decision) keeps the reading it was written under: done once its Task completes. A binary
- * that knows only the earlier versions refuses the file (`WORKFLOW_STATE_CORRUPT`), so it never reads
+ * names a decision) still reads back, and is read the same way. A binary that knows only the earlier versions refuses the file (`WORKFLOW_STATE_CORRUPT`), so it never reads
  * such a note as one nobody looked at, or as done because its Task ended.
  */
 export const AGENT_NOTE_PLANNING_EVENT_SCHEMA_VERSION = 3;
@@ -773,8 +772,7 @@ export type AgentNoteAttention = Static<typeof AgentNoteAttentionSchema>;
  *   its events record. They differ for a `task-created`/`task-updated` resolution: while its Task
  *   still works the note is `open` and planned (`plan`), and when the Task is no longer registered, is
  *   cancelled or ended without a statement about the note it is `open` again with the reason in
- *   `reopened` (derived at read time, never written; a Task restored from Git restores it). Only a
- *   resolution stored before event version 3 reads `done` because its Task completed.
+ *   `reopened` (derived at read time, never written; a Task restored from Git restores it).
  * - `plan`: the Tasks the open note is given to; its `target` is then the first of them that has not
  *   handled its part.
  * - `declined`: an agent of that Task said it did not do the note, with the `reason`, and nothing was

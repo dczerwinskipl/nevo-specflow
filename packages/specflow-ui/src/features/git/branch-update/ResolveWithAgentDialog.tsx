@@ -52,7 +52,7 @@ function reuseOption(session: ResolverSessionOption): SessionReuseOption | undef
   return {
     sessionId: session.id,
     source: 'current',
-    origin: { step: '', stepTitle: '', attempt: 1 },
+    origin: { step: '', stepTitle: '', attempt: 1, at: session.lastActivityAt ?? '' },
     available: reason === undefined,
     ...(reason ? { reason } : {}),
     launch: {
@@ -156,6 +156,7 @@ export function ResolveWithAgentDialog({
     continued && !newest.some(({ option }) => option.id === continued.option.id)
       ? [...newest, continued]
       : newest;
+  // The dialog reads the Sessions when it opens and on focus only, so it promises no wait.
   const unavailableWhy = ({ reason }: SessionReuseOption) =>
     reason === 'session-missing'
       ? t('workflowExecution.agent.session.gone')

@@ -2904,6 +2904,19 @@
         "newSession": "Nowa sesja",
         "label": "Sesja",
         "originTitle": "{{step}} · próba {{attempt}}",
+        "context": "kontekst {{percent}}%",
+        "omitted": "Starsze sesje, których tu nie ma: {{number}}.",
+        "openSelected": "Otwórz wybraną sesję",
+        "availableNow": "Wybraną sesję można już kontynuować.",
+        "refusedTitle": "Agent nie wystartował",
+        "refusedBody": "Nie można było kontynuować wybranej sesji. Lista pokazuje obecny stan sesji.",
+        "checkout": {
+          "busy": "Agent pracuje w tym katalogu. Uruchomienie będzie możliwe po zakończeniu jego pracy.",
+          "unknown": "Nie wiadomo, czy agent w tym katalogu nadal pracuje.",
+          "checkOutcome": "Otwórz jego sesję i wybierz „Sprawdź wynik”.",
+          "freed": "W tym katalogu pracował agent. Zakończył już pracę, więc możesz teraz uruchomić krok.",
+          "availableNow": "Agenta można już uruchomić."
+        },
         "earlier": "Wcześniejsza sesja",
         "gone": "Ta sesja już nie istnieje.",
         "notChosen": "Nie wybrano agenta ani modelu",
@@ -2917,23 +2930,22 @@
         "agent": "Agent",
         "option": {
           "fresh": "Nowa sesja",
-          "existing": "Istniejąca sesja",
-          "here": "Kontynuuj tutaj",
-          "latest": "Ostatnia sesja",
-          "earlier": "Wcześniejsza sesja"
+          "existing": "Istniejąca sesja"
         },
         "unavailable": {
           "sessionPolicy": "Ustawienia roli „{{role}}” nie pozwalają temu krokowi kontynuować tej sesji: pracował w niej agent innej roli.",
           "providerNotAllowed": "Ustawienia roli „{{role}}” nie obejmują agenta tej sesji.",
-          "sessionBusy": "W tej sesji trwa teraz tura. Można ją kontynuować, gdy tura się zakończy.",
+          "sessionArchived": "Ta sesja jest zarchiwizowana. Przywróć ją, aby ją kontynuować.",
+          "sessionBusy": "Agent pracuje w tej sesji.",
+          "waitOrChoose": "Poczekaj lub wybierz inną.",
+          "outcomeUnknown": "SpecFlow nie wie, czy agent w tej sesji nadal pracuje.",
+          "checkOutcome": "Otwórz sesję i użyj tam „Sprawdź wynik” albo wybierz inną.",
           "providerNotReady": "Agent tej sesji nie może teraz działać.",
           "notOffered": "Ten krok nie może już kontynuować tej sesji.",
           "freshInstead": "Wybierz „Nowa sesja”, aby zamiast tego uruchomić krok w nowej sesji.",
           "segment": "{{session}}: {{why}}"
         }
       },
-      "commit": "Zapisuje pracę agenta jako commit na gałęzi <code>{{branch}}</code>.",
-      "commitNoBranch": "Zapisuje pracę agenta jako commit na gałęzi specyfikacji.",
       "hand": {
         "title": "Przekaż agentowi: {{step}}",
         "descriptionTask": "Kończy Twoją próbę {{attempt}} w {{task}} i przekazuje krok agentowi.",

@@ -864,8 +864,13 @@ function defaultNextExecutionOf(
                 reuse: [
                   {
                     sessionId: sessionIdOf(70),
-                    source: 'group',
-                    origin: { step: 'design', stepTitle: 'Design', attempt: 1 },
+                    source: 'earlier',
+                    origin: {
+                      step: 'design',
+                      stepTitle: 'Design',
+                      attempt: 1,
+                      at: '2026-12-23T10:00:00.000Z',
+                    },
                     available: true,
                     launch: {
                       archetype: 'implementer',

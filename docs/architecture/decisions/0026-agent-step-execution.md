@@ -433,8 +433,9 @@ D17 waits for that confirmation after the suspension's Confirm.
 
 **Amended by ADR 0030** (2026-12-08): the archetype's `sessionPolicy` (`any`, `own`, `fresh`) and the
 work step's `sessionGroup` replace the `independent` facet and the transition's `session: reuse`; a
-new attempt's start names its Session (a new one, the run's current one or the group's), resolved
-once for the projection, the check and the start. The owner may change provider and model only for a
+new attempt's start names its Session: a new one, or any Session of the run the policy and the
+providers allow, the default being the newest one of the same role (amended 2026-12-23). It is
+resolved once for the projection, the check and the start. The owner may change provider and model only for a
 fresh Session; the launch is recorded on the attempt.
 
 A configured model the provider does not list (and, for a fresh Session, a provider the archetype

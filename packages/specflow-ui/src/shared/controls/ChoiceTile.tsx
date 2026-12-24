@@ -62,8 +62,10 @@ export interface ChoiceTileProps {
    * `compact`: a short list of named choices (the agent picker): a 28 px mark centred on the left
    * (greyed out while unavailable), with title and status sharing the header and no trailing slot.
    * `meta` and `note` are not shown. Interactive configuration is a sibling of the label.
+   * `row`: the same card for a longer list (the start dialog's Sessions): a 24 px mark beside the
+   * title with the description under it, in one tight row. Only icon, title and description show.
    */
-  readonly size?: 'default' | 'compact';
+  readonly size?: 'default' | 'compact' | 'row';
   /** Less space inside the card: a short option of a form, or an agent in a dialog. */
   readonly dense?: boolean;
   /**
@@ -241,6 +243,44 @@ export function ChoiceTile({
           </div>
         ) : null}
       </div>
+    );
+  }
+
+  if (size === 'row') {
+    return (
+      <label
+        aria-disabled={blocked || undefined}
+        className={cn(
+          choiceSurfaceClassName,
+          'grid grid-cols-[1.5rem_minmax(0,1fr)] items-center gap-x-3 px-3.5 py-2.5',
+        )}
+      >
+        {radio}
+        <span
+          className={cn(
+            'flex',
+            unavailable ? 'text-content-muted opacity-60 grayscale' : iconClassName,
+          )}
+        >
+          {icon}
+        </span>
+        <span className="min-w-0 wrap-anywhere">
+          <span
+            id={titleId}
+            className={cn(
+              'block text-title-sm',
+              unavailable ? 'text-content-secondary' : 'text-content-primary',
+            )}
+          >
+            {title}
+          </span>
+          {description ? (
+            <span id={descriptionId} className="mt-0.5 block text-body-sm text-content-secondary">
+              {description}
+            </span>
+          ) : null}
+        </span>
+      </label>
     );
   }
 

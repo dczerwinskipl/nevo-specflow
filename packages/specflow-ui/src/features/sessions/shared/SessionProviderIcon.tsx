@@ -11,11 +11,12 @@ const providerIcons: Readonly<Record<string, { url: string; kind: 'color' | 'mon
 };
 
 /**
- * `default` is the 16px inline mark; `lg` the 28px mark that leads a choice (the start screen's
- * agent picker); `xl` is the design system's large glyph (`Icon` `xl`).
+ * `default` is the 16px inline mark; `md` the 24px mark of a Session's card in the start dialog; `lg`
+ * the 28px mark that leads a choice (the start screen's agent picker); `xl` is the design system's large glyph (`Icon` `xl`).
  */
 const sizeClasses = {
   default: { box: 'size-4', glyph: 'sm' },
+  md: { box: 'size-6', glyph: 'md' },
   lg: { box: 'size-7', glyph: 'md' },
   xl: { box: 'size-icon-xl', glyph: 'xl' },
 } as const;

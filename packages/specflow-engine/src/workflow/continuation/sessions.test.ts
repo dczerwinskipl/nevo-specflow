@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import type { AgentArchetype, WorkflowDefinition, WorkStep } from '../definitions/model';
 import type { AttemptRecord, WorkflowRun } from '../state/model';
-import { sessionChoices } from './sessions';
+import {
+  chooseSessions,
+  chosenCandidate,
+  sessionCandidates,
+  sessionChoices,
+  SESSION_CHOICE_LIMIT,
+} from './sessions';
 
 const archetype = (id: string, sessionPolicy?: 'own' | 'fresh'): AgentArchetype => ({
   id,
@@ -50,10 +56,15 @@ const definitionWith = (groups: Partial<Record<string, string>>): WorkflowDefini
 
 /** A run whose agent attempts worked in these Sessions, in this order. */
 const runOf = (
-  attempts: readonly (readonly [step: string, archetype: string | undefined, session: string])[],
+  attempts: readonly (readonly [
+    step: string,
+    archetype: string | undefined,
+    session: string,
+    ended?: Pick<AttemptRecord, 'outcome' | 'confirmation'>,
+  ])[],
 ): WorkflowRun => {
   const counts = new Map<string, number>();
-  const records = attempts.map(([stepId, archetypeId, sessionId], index): AttemptRecord => {
+  const records = attempts.map(([stepId, archetypeId, sessionId, ended], index): AttemptRecord => {
     const attempt = (counts.get(stepId) ?? 0) + 1;
     counts.set(stepId, attempt);
 
@@ -62,6 +73,7 @@ const runOf = (
       attempt,
       sequence: index + 1,
       startedAt: '2026-12-08T10:00:00.000Z',
+      endedAt: `2026-12-08T1${String(index % 10)}:30:00.000Z`,
       actor: {
         class: 'agent',
         details: {
@@ -71,6 +83,7 @@ const runOf = (
           sessionId,
         },
       },
+      ...ended,
     };
   });
 
@@ -117,7 +130,7 @@ describe('sessionChoices', () => {
       {
         sessionId: 's1',
         source: 'current',
-        origin: { step: 'impl-be', attempt: 1 },
+        origin: { step: 'impl-be', attempt: 1, at: '2026-12-08T10:30:00.000Z' },
         provider: 'claude',
         model: 'opus',
       },
@@ -162,10 +175,14 @@ describe('sessionChoices', () => {
         reviewer,
       );
 
-      expect(choices.preferred).toEqual(fresh);
-      expect(choices.reuse).toEqual([
-        expect.objectContaining({ sessionId: 's1', source: 'current', refusal: 'session-policy' }),
-      ]);
+      // Not offered at all, and still refused when a start names it.
+      expect(choices).toEqual({ preferred: fresh, reuse: [] });
+      expect(
+        chosenCandidate(runOf([['impl-be', 'implementer', 's1']]), reviewer, {
+          kind: 'reuse',
+          sessionId: 's1',
+        }),
+      ).toMatchObject({ refusal: 'session-policy' });
     });
 
     it('the second implementation prefers its group, while the current Session is another one', () => {
@@ -180,12 +197,12 @@ describe('sessionChoices', () => {
         expect.objectContaining({
           sessionId: 's2',
           source: 'current',
-          origin: { step: 'review-be', attempt: 1 },
+          origin: { step: 'review-be', attempt: 1, at: '2026-12-08T11:30:00.000Z' },
         }),
         expect.objectContaining({
           sessionId: 's1',
-          source: 'group',
-          origin: { step: 'impl-be', attempt: 1 },
+          source: 'earlier',
+          origin: { step: 'impl-be', attempt: 1, at: '2026-12-08T10:30:00.000Z' },
         }),
       ]);
       expect(choices.reuse.every((candidate) => candidate.refusal === undefined)).toBe(true);
@@ -201,10 +218,9 @@ describe('sessionChoices', () => {
 
       expect(choices.preferred).toEqual(reuse('s2'));
       expect(choices.reuse).toEqual([
-        expect.objectContaining({ sessionId: 's1', source: 'current', refusal: 'session-policy' }),
-        expect.objectContaining({ sessionId: 's2', source: 'group' }),
+        expect.objectContaining({ sessionId: 's2', source: 'earlier' }),
       ]);
-      expect(choices.reuse[1]).not.toHaveProperty('refusal');
+      expect(choices.reuse[0]).not.toHaveProperty('refusal');
     });
   });
 
@@ -228,14 +244,11 @@ describe('sessionChoices', () => {
     ]);
     expect(choose(definition, fixed, 'review-be', reviewer)).toMatchObject({
       preferred: reuse('s2'),
-      reuse: [
-        { sessionId: 's1', source: 'current', refusal: 'session-policy' },
-        { sessionId: 's2', source: 'group', origin: { step: 'review-be', attempt: 1 } },
-      ],
+      reuse: [{ sessionId: 's2', source: 'earlier', origin: { step: 'review-be', attempt: 1 } }],
     });
   });
 
-  it('E: a group per step starts each step new and returns to its own Session', () => {
+  it('E: a group per step still starts new for another role, then returns to its own Session', () => {
     const definition = definitionWith({
       'impl-be': 'impl-be',
       'review-be': 'review-be',
@@ -297,15 +310,174 @@ describe('sessionChoices', () => {
     ).toMatchObject({ refusal: 'session-policy' });
   });
 
-  it('fresh: no Session can be continued; a provider the role does not list is refused', () => {
+  it("continues the role's newest Session whichever step or group it worked in", () => {
+    const definition = definitionWith({ 'review-be': 'review-be', 'review-fe': 'review-fe' });
+    const run = runOf([
+      ['review-fe', 'reviewer', 's1'],
+      ['impl-be', 'implementer', 's2'],
+      ['review-be', 'reviewer', 's3'],
+      ['impl-be', 'implementer', 's2'],
+    ]);
+    const choices = choose(definition, run, 'review-fe', reviewer);
+
+    // s1 did this very step, s3 is the reviewer's newest; the author's s2 is never offered.
+    expect(choices.preferred).toEqual(reuse('s3'));
+    expect(choices.reuse.map((entry) => entry.sessionId)).toEqual(['s3', 's1']);
+  });
+
+  it('a step without a group prefers the Session of its own archetype', () => {
+    const run = runOf([
+      ['impl-be', 'implementer', 's1'],
+      ['review-be', 'reviewer', 's2'],
+    ]);
+
+    expect(choose(definitionWith({}), run, 'impl-be', implementer).preferred).toEqual(reuse('s1'));
+  });
+
+  it('prefers an older Session of the role over a newer one the definitions refuse', () => {
+    const run = runOf([
+      ['review-be', 'reviewer', 's1'],
+      ['review-fe', 'reviewer', 's2'],
+      // Another role continued the newer review Session: it is not the reviewer's own any more.
+      ['impl-fe', 'implementer-ui', 's2'],
+    ]);
+
+    expect(choose(definitionWith({}), run, 'review-be', reviewer)).toMatchObject({
+      preferred: reuse('s1'),
+      reuse: [{ sessionId: 's1' }],
+    });
+  });
+
+  describe('how the latest attempt in a Session ended', () => {
+    const definition = definitionWith({});
+    const decided = { at: 't', actor: { class: 'human' } } as never;
+
+    it('interrupted: listed, never the default', () => {
+      const interrupted = { outcome: { kind: 'interrupted' } } as const;
+      const afterReview = runOf([
+        ['impl-be', 'implementer', 's1'],
+        ['impl-be', 'implementer', 's2', interrupted],
+        ['review-be', 'reviewer', 's3'],
+      ]);
+      const choices = choose(definition, afterReview, 'impl-be', implementer);
+      expect(choices.preferred).toEqual(reuse('s1'));
+      expect(choices.reuse.map((entry) => entry.sessionId)).toEqual(['s3', 's2', 's1']);
+
+      // The role's only Session: a new one.
+      const only = runOf([
+        ['impl-be', 'implementer', 's2', interrupted],
+        ['review-be', 'reviewer', 's3'],
+      ]);
+      expect(choose(definition, only, 'impl-be', implementer).preferred).toEqual(fresh);
+
+      // Continued since then by a later attempt: the default again.
+      const later = runOf([
+        ['impl-be', 'implementer', 's2', interrupted],
+        ['review-be', 'reviewer', 's3'],
+        ['impl-be', 'implementer', 's2'],
+      ]);
+      expect(choose(definition, later, 'impl-be', implementer).preferred).toEqual(reuse('s2'));
+    });
+
+    it.each([
+      [
+        'rejected by the owner',
+        {
+          outcome: { kind: 'transition', transition: 'done', artifacts: [] },
+          confirmation: { state: 'rejected', ...(decided as object), feedback: 'Again.' },
+        },
+      ],
+      ['returned by the owner', { outcome: { kind: 'returned', to: 'impl-be' } }],
+      ['taken over', { outcome: { kind: 'taken-over' } }],
+    ])('%s: the default for the rework', (_name, ended) => {
+      const run = runOf([
+        ['impl-be', 'implementer', 's1'],
+        ['impl-be', 'implementer', 's2', ended as never],
+      ]);
+
+      expect(choose(definition, run, 'impl-be', implementer).preferred).toEqual(reuse('s2'));
+    });
+  });
+
+  describe('chosen again without the Sessions that are gone', () => {
+    const definition = definitionWith({});
+    const candidatesOf = (run: WorkflowRun, stepId: string, role: AgentArchetype) =>
+      sessionCandidates({
+        run,
+        definition,
+        step: definition.steps.find((entry) => entry.id === stepId) as WorkStep,
+        archetype: role,
+      });
+
+    it("the default is the role's next one, then a new Session; the gone ones stay listed", () => {
+      const candidates = candidatesOf(
+        runOf([
+          ['impl-be', 'implementer', 's1'],
+          ['impl-be', 'implementer', 's2'],
+          ['review-be', 'reviewer', 's3'],
+        ]),
+        'impl-be',
+        implementer,
+      );
+      const ids = ['s3', 's2', 's1'];
+
+      for (const [gone, preferred] of [
+        [[], reuse('s2')],
+        [['s2'], reuse('s1')],
+        [['s1', 's2'], fresh],
+      ] as const) {
+        const choices = chooseSessions(candidates, new Set(gone));
+        expect(choices.preferred).toEqual(preferred);
+        expect(choices.reuse.map((entry) => entry.sessionId)).toEqual(ids);
+      }
+    });
+
+    it('a refused one is the default only while it exists', () => {
+      const candidates = candidatesOf(
+        runOf([
+          ['review-be', 'reviewer', 's2'],
+          ['impl-fe', 'implementer-ui', 's2'],
+        ]),
+        'review-fe',
+        reviewer,
+      );
+
+      expect(chooseSessions(candidates).preferred).toEqual(reuse('s2'));
+      expect(chooseSessions(candidates, new Set(['s2']))).toEqual({ preferred: fresh, reuse: [] });
+    });
+  });
+
+  it('lists at most the limit, keeps the preferred one and counts the rest', () => {
+    const others = Array.from(
+      { length: SESSION_CHOICE_LIMIT + 3 },
+      (_, index) => ['review-be', 'reviewer', `r${String(index)}`] as const,
+    );
+    const run = runOf([['impl-be', 'implementer', 's1'], ...others]);
+    const choices = choose(definitionWith({}), run, 'impl-be', implementer);
+
+    expect(choices.reuse).toHaveLength(SESSION_CHOICE_LIMIT);
+    expect(choices.reuse[0]?.sessionId).toBe(`r${String(SESSION_CHOICE_LIMIT + 2)}`);
+    expect(choices.reuse.at(-1)?.sessionId).toBe('s1');
+    expect(choices.preferred).toEqual(reuse('s1'));
+    expect(choices.omitted).toBe(4);
+  });
+
+  it('fresh: no Session is offered; a provider the role does not list is refused', () => {
     const definition = definitionWith({});
     const run = runOf([['impl-be', 'implementer', 's1']]);
-    expect(choose(definition, run, 'impl-fe', archetype('x', 'fresh')).reuse[0]).toMatchObject({
-      refusal: 'session-policy',
+    expect(choose(definition, run, 'impl-be', archetype('implementer', 'fresh'))).toEqual({
+      preferred: fresh,
+      reuse: [],
     });
-    const codexOnly: AgentArchetype = { ...implementerUi, providers: [{ provider: 'codex' }] };
-    expect(choose(definition, run, 'impl-fe', codexOnly).reuse[0]).toMatchObject({
-      refusal: 'provider-not-allowed',
+    const codexOnly: AgentArchetype = { ...implementer, providers: [{ provider: 'codex' }] };
+    // The role's only Session: listed with why, never replaced by a new one on its own.
+    expect(choose(definition, run, 'impl-be', codexOnly)).toMatchObject({
+      preferred: reuse('s1'),
+      reuse: [{ sessionId: 's1', refusal: 'provider-not-allowed' }],
+    });
+    expect(choose(definition, run, 'impl-fe', { ...codexOnly, id: 'implementer-ui' })).toEqual({
+      preferred: fresh,
+      reuse: [],
     });
   });
 

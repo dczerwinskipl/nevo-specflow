@@ -9626,7 +9626,7 @@
                                             {
                                               "type": "string",
                                               "enum": [
-                                                "group"
+                                                "earlier"
                                               ]
                                             }
                                           ]
@@ -9636,7 +9636,8 @@
                                           "required": [
                                             "step",
                                             "stepTitle",
-                                            "attempt"
+                                            "attempt",
+                                            "at"
                                           ],
                                           "properties": {
                                             "step": {
@@ -9650,6 +9651,9 @@
                                             "attempt": {
                                               "type": "integer",
                                               "minimum": 1
+                                            },
+                                            "at": {
+                                              "type": "string"
                                             }
                                           }
                                         },
@@ -9679,7 +9683,19 @@
                                             {
                                               "type": "string",
                                               "enum": [
+                                                "session-archived"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
                                                 "session-busy"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "session-outcome-unknown"
                                               ]
                                             },
                                             {
@@ -9729,10 +9745,31 @@
                                               "type": "string"
                                             }
                                           }
+                                        },
+                                        "context": {
+                                          "type": "object",
+                                          "required": [
+                                            "occupiedTokens",
+                                            "capacityTokens"
+                                          ],
+                                          "properties": {
+                                            "occupiedTokens": {
+                                              "type": "integer",
+                                              "minimum": 0
+                                            },
+                                            "capacityTokens": {
+                                              "type": "integer",
+                                              "minimum": 1
+                                            }
+                                          }
                                         }
                                       }
                                     },
                                     "maxItems": 1000
+                                  },
+                                  "omitted": {
+                                    "type": "integer",
+                                    "minimum": 1
                                   }
                                 }
                               },
@@ -10194,7 +10231,7 @@
                                             {
                                               "type": "string",
                                               "enum": [
-                                                "group"
+                                                "earlier"
                                               ]
                                             }
                                           ]
@@ -10204,7 +10241,8 @@
                                           "required": [
                                             "step",
                                             "stepTitle",
-                                            "attempt"
+                                            "attempt",
+                                            "at"
                                           ],
                                           "properties": {
                                             "step": {
@@ -10218,6 +10256,9 @@
                                             "attempt": {
                                               "type": "integer",
                                               "minimum": 1
+                                            },
+                                            "at": {
+                                              "type": "string"
                                             }
                                           }
                                         },
@@ -10247,7 +10288,19 @@
                                             {
                                               "type": "string",
                                               "enum": [
+                                                "session-archived"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
                                                 "session-busy"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "session-outcome-unknown"
                                               ]
                                             },
                                             {
@@ -10297,10 +10350,31 @@
                                               "type": "string"
                                             }
                                           }
+                                        },
+                                        "context": {
+                                          "type": "object",
+                                          "required": [
+                                            "occupiedTokens",
+                                            "capacityTokens"
+                                          ],
+                                          "properties": {
+                                            "occupiedTokens": {
+                                              "type": "integer",
+                                              "minimum": 0
+                                            },
+                                            "capacityTokens": {
+                                              "type": "integer",
+                                              "minimum": 1
+                                            }
+                                          }
                                         }
                                       }
                                     },
                                     "maxItems": 1000
+                                  },
+                                  "omitted": {
+                                    "type": "integer",
+                                    "minimum": 1
                                   }
                                 }
                               },
@@ -10950,7 +11024,7 @@
                                             {
                                               "type": "string",
                                               "enum": [
-                                                "group"
+                                                "earlier"
                                               ]
                                             }
                                           ]
@@ -10960,7 +11034,8 @@
                                           "required": [
                                             "step",
                                             "stepTitle",
-                                            "attempt"
+                                            "attempt",
+                                            "at"
                                           ],
                                           "properties": {
                                             "step": {
@@ -10974,6 +11049,9 @@
                                             "attempt": {
                                               "type": "integer",
                                               "minimum": 1
+                                            },
+                                            "at": {
+                                              "type": "string"
                                             }
                                           }
                                         },
@@ -11003,7 +11081,19 @@
                                             {
                                               "type": "string",
                                               "enum": [
+                                                "session-archived"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
                                                 "session-busy"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "session-outcome-unknown"
                                               ]
                                             },
                                             {
@@ -11053,10 +11143,31 @@
                                               "type": "string"
                                             }
                                           }
+                                        },
+                                        "context": {
+                                          "type": "object",
+                                          "required": [
+                                            "occupiedTokens",
+                                            "capacityTokens"
+                                          ],
+                                          "properties": {
+                                            "occupiedTokens": {
+                                              "type": "integer",
+                                              "minimum": 0
+                                            },
+                                            "capacityTokens": {
+                                              "type": "integer",
+                                              "minimum": 1
+                                            }
+                                          }
                                         }
                                       }
                                     },
                                     "maxItems": 1000
+                                  },
+                                  "omitted": {
+                                    "type": "integer",
+                                    "minimum": 1
                                   }
                                 }
                               },
@@ -11518,7 +11629,7 @@
                                             {
                                               "type": "string",
                                               "enum": [
-                                                "group"
+                                                "earlier"
                                               ]
                                             }
                                           ]
@@ -11528,7 +11639,8 @@
                                           "required": [
                                             "step",
                                             "stepTitle",
-                                            "attempt"
+                                            "attempt",
+                                            "at"
                                           ],
                                           "properties": {
                                             "step": {
@@ -11542,6 +11654,9 @@
                                             "attempt": {
                                               "type": "integer",
                                               "minimum": 1
+                                            },
+                                            "at": {
+                                              "type": "string"
                                             }
                                           }
                                         },
@@ -11571,7 +11686,19 @@
                                             {
                                               "type": "string",
                                               "enum": [
+                                                "session-archived"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
                                                 "session-busy"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "session-outcome-unknown"
                                               ]
                                             },
                                             {
@@ -11621,10 +11748,31 @@
                                               "type": "string"
                                             }
                                           }
+                                        },
+                                        "context": {
+                                          "type": "object",
+                                          "required": [
+                                            "occupiedTokens",
+                                            "capacityTokens"
+                                          ],
+                                          "properties": {
+                                            "occupiedTokens": {
+                                              "type": "integer",
+                                              "minimum": 0
+                                            },
+                                            "capacityTokens": {
+                                              "type": "integer",
+                                              "minimum": 1
+                                            }
+                                          }
                                         }
                                       }
                                     },
                                     "maxItems": 1000
+                                  },
+                                  "omitted": {
+                                    "type": "integer",
+                                    "minimum": 1
                                   }
                                 }
                               },
@@ -15024,7 +15172,7 @@
                                             {
                                               "type": "string",
                                               "enum": [
-                                                "group"
+                                                "earlier"
                                               ]
                                             }
                                           ]
@@ -15034,7 +15182,8 @@
                                           "required": [
                                             "step",
                                             "stepTitle",
-                                            "attempt"
+                                            "attempt",
+                                            "at"
                                           ],
                                           "properties": {
                                             "step": {
@@ -15048,6 +15197,9 @@
                                             "attempt": {
                                               "type": "integer",
                                               "minimum": 1
+                                            },
+                                            "at": {
+                                              "type": "string"
                                             }
                                           }
                                         },
@@ -15077,7 +15229,19 @@
                                             {
                                               "type": "string",
                                               "enum": [
+                                                "session-archived"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
                                                 "session-busy"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "session-outcome-unknown"
                                               ]
                                             },
                                             {
@@ -15127,10 +15291,31 @@
                                               "type": "string"
                                             }
                                           }
+                                        },
+                                        "context": {
+                                          "type": "object",
+                                          "required": [
+                                            "occupiedTokens",
+                                            "capacityTokens"
+                                          ],
+                                          "properties": {
+                                            "occupiedTokens": {
+                                              "type": "integer",
+                                              "minimum": 0
+                                            },
+                                            "capacityTokens": {
+                                              "type": "integer",
+                                              "minimum": 1
+                                            }
+                                          }
                                         }
                                       }
                                     },
                                     "maxItems": 1000
+                                  },
+                                  "omitted": {
+                                    "type": "integer",
+                                    "minimum": 1
                                   }
                                 }
                               },
@@ -15592,7 +15777,7 @@
                                             {
                                               "type": "string",
                                               "enum": [
-                                                "group"
+                                                "earlier"
                                               ]
                                             }
                                           ]
@@ -15602,7 +15787,8 @@
                                           "required": [
                                             "step",
                                             "stepTitle",
-                                            "attempt"
+                                            "attempt",
+                                            "at"
                                           ],
                                           "properties": {
                                             "step": {
@@ -15616,6 +15802,9 @@
                                             "attempt": {
                                               "type": "integer",
                                               "minimum": 1
+                                            },
+                                            "at": {
+                                              "type": "string"
                                             }
                                           }
                                         },
@@ -15645,7 +15834,19 @@
                                             {
                                               "type": "string",
                                               "enum": [
+                                                "session-archived"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
                                                 "session-busy"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "session-outcome-unknown"
                                               ]
                                             },
                                             {
@@ -15695,10 +15896,31 @@
                                               "type": "string"
                                             }
                                           }
+                                        },
+                                        "context": {
+                                          "type": "object",
+                                          "required": [
+                                            "occupiedTokens",
+                                            "capacityTokens"
+                                          ],
+                                          "properties": {
+                                            "occupiedTokens": {
+                                              "type": "integer",
+                                              "minimum": 0
+                                            },
+                                            "capacityTokens": {
+                                              "type": "integer",
+                                              "minimum": 1
+                                            }
+                                          }
                                         }
                                       }
                                     },
                                     "maxItems": 1000
+                                  },
+                                  "omitted": {
+                                    "type": "integer",
+                                    "minimum": 1
                                   }
                                 }
                               },
@@ -18307,7 +18529,7 @@
                                         {
                                           "type": "string",
                                           "enum": [
-                                            "group"
+                                            "earlier"
                                           ]
                                         }
                                       ]
@@ -18317,7 +18539,8 @@
                                       "required": [
                                         "step",
                                         "stepTitle",
-                                        "attempt"
+                                        "attempt",
+                                        "at"
                                       ],
                                       "properties": {
                                         "step": {
@@ -18331,6 +18554,9 @@
                                         "attempt": {
                                           "type": "integer",
                                           "minimum": 1
+                                        },
+                                        "at": {
+                                          "type": "string"
                                         }
                                       }
                                     },
@@ -18360,7 +18586,19 @@
                                         {
                                           "type": "string",
                                           "enum": [
+                                            "session-archived"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
                                             "session-busy"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "session-outcome-unknown"
                                           ]
                                         },
                                         {
@@ -18410,10 +18648,31 @@
                                           "type": "string"
                                         }
                                       }
+                                    },
+                                    "context": {
+                                      "type": "object",
+                                      "required": [
+                                        "occupiedTokens",
+                                        "capacityTokens"
+                                      ],
+                                      "properties": {
+                                        "occupiedTokens": {
+                                          "type": "integer",
+                                          "minimum": 0
+                                        },
+                                        "capacityTokens": {
+                                          "type": "integer",
+                                          "minimum": 1
+                                        }
+                                      }
                                     }
                                   }
                                 },
                                 "maxItems": 1000
+                              },
+                              "omitted": {
+                                "type": "integer",
+                                "minimum": 1
                               }
                             }
                           },
@@ -18875,7 +19134,7 @@
                                         {
                                           "type": "string",
                                           "enum": [
-                                            "group"
+                                            "earlier"
                                           ]
                                         }
                                       ]
@@ -18885,7 +19144,8 @@
                                       "required": [
                                         "step",
                                         "stepTitle",
-                                        "attempt"
+                                        "attempt",
+                                        "at"
                                       ],
                                       "properties": {
                                         "step": {
@@ -18899,6 +19159,9 @@
                                         "attempt": {
                                           "type": "integer",
                                           "minimum": 1
+                                        },
+                                        "at": {
+                                          "type": "string"
                                         }
                                       }
                                     },
@@ -18928,7 +19191,19 @@
                                         {
                                           "type": "string",
                                           "enum": [
+                                            "session-archived"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
                                             "session-busy"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "session-outcome-unknown"
                                           ]
                                         },
                                         {
@@ -18978,10 +19253,31 @@
                                           "type": "string"
                                         }
                                       }
+                                    },
+                                    "context": {
+                                      "type": "object",
+                                      "required": [
+                                        "occupiedTokens",
+                                        "capacityTokens"
+                                      ],
+                                      "properties": {
+                                        "occupiedTokens": {
+                                          "type": "integer",
+                                          "minimum": 0
+                                        },
+                                        "capacityTokens": {
+                                          "type": "integer",
+                                          "minimum": 1
+                                        }
+                                      }
                                     }
                                   }
                                 },
                                 "maxItems": 1000
+                              },
+                              "omitted": {
+                                "type": "integer",
+                                "minimum": 1
                               }
                             }
                           },
@@ -22939,7 +23235,7 @@
                                     {
                                       "type": "string",
                                       "enum": [
-                                        "group"
+                                        "earlier"
                                       ]
                                     }
                                   ]
@@ -22949,7 +23245,8 @@
                                   "required": [
                                     "step",
                                     "stepTitle",
-                                    "attempt"
+                                    "attempt",
+                                    "at"
                                   ],
                                   "properties": {
                                     "step": {
@@ -22963,6 +23260,9 @@
                                     "attempt": {
                                       "type": "integer",
                                       "minimum": 1
+                                    },
+                                    "at": {
+                                      "type": "string"
                                     }
                                   }
                                 },
@@ -22992,7 +23292,19 @@
                                     {
                                       "type": "string",
                                       "enum": [
+                                        "session-archived"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
                                         "session-busy"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "session-outcome-unknown"
                                       ]
                                     },
                                     {
@@ -23042,10 +23354,31 @@
                                       "type": "string"
                                     }
                                   }
+                                },
+                                "context": {
+                                  "type": "object",
+                                  "required": [
+                                    "occupiedTokens",
+                                    "capacityTokens"
+                                  ],
+                                  "properties": {
+                                    "occupiedTokens": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    "capacityTokens": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    }
+                                  }
                                 }
                               }
                             },
                             "maxItems": 1000
+                          },
+                          "omitted": {
+                            "type": "integer",
+                            "minimum": 1
                           }
                         }
                       },
@@ -23507,7 +23840,7 @@
                                     {
                                       "type": "string",
                                       "enum": [
-                                        "group"
+                                        "earlier"
                                       ]
                                     }
                                   ]
@@ -23517,7 +23850,8 @@
                                   "required": [
                                     "step",
                                     "stepTitle",
-                                    "attempt"
+                                    "attempt",
+                                    "at"
                                   ],
                                   "properties": {
                                     "step": {
@@ -23531,6 +23865,9 @@
                                     "attempt": {
                                       "type": "integer",
                                       "minimum": 1
+                                    },
+                                    "at": {
+                                      "type": "string"
                                     }
                                   }
                                 },
@@ -23560,7 +23897,19 @@
                                     {
                                       "type": "string",
                                       "enum": [
+                                        "session-archived"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
                                         "session-busy"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "session-outcome-unknown"
                                       ]
                                     },
                                     {
@@ -23610,10 +23959,31 @@
                                       "type": "string"
                                     }
                                   }
+                                },
+                                "context": {
+                                  "type": "object",
+                                  "required": [
+                                    "occupiedTokens",
+                                    "capacityTokens"
+                                  ],
+                                  "properties": {
+                                    "occupiedTokens": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    "capacityTokens": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    }
+                                  }
                                 }
                               }
                             },
                             "maxItems": 1000
+                          },
+                          "omitted": {
+                            "type": "integer",
+                            "minimum": 1
                           }
                         }
                       },
@@ -25384,7 +25754,7 @@
                                     {
                                       "type": "string",
                                       "enum": [
-                                        "group"
+                                        "earlier"
                                       ]
                                     }
                                   ]
@@ -25394,7 +25764,8 @@
                                   "required": [
                                     "step",
                                     "stepTitle",
-                                    "attempt"
+                                    "attempt",
+                                    "at"
                                   ],
                                   "properties": {
                                     "step": {
@@ -25408,6 +25779,9 @@
                                     "attempt": {
                                       "type": "integer",
                                       "minimum": 1
+                                    },
+                                    "at": {
+                                      "type": "string"
                                     }
                                   }
                                 },
@@ -25437,7 +25811,19 @@
                                     {
                                       "type": "string",
                                       "enum": [
+                                        "session-archived"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
                                         "session-busy"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "session-outcome-unknown"
                                       ]
                                     },
                                     {
@@ -25487,10 +25873,31 @@
                                       "type": "string"
                                     }
                                   }
+                                },
+                                "context": {
+                                  "type": "object",
+                                  "required": [
+                                    "occupiedTokens",
+                                    "capacityTokens"
+                                  ],
+                                  "properties": {
+                                    "occupiedTokens": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    "capacityTokens": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    }
+                                  }
                                 }
                               }
                             },
                             "maxItems": 1000
+                          },
+                          "omitted": {
+                            "type": "integer",
+                            "minimum": 1
                           }
                         }
                       },
@@ -25952,7 +26359,7 @@
                                     {
                                       "type": "string",
                                       "enum": [
-                                        "group"
+                                        "earlier"
                                       ]
                                     }
                                   ]
@@ -25962,7 +26369,8 @@
                                   "required": [
                                     "step",
                                     "stepTitle",
-                                    "attempt"
+                                    "attempt",
+                                    "at"
                                   ],
                                   "properties": {
                                     "step": {
@@ -25976,6 +26384,9 @@
                                     "attempt": {
                                       "type": "integer",
                                       "minimum": 1
+                                    },
+                                    "at": {
+                                      "type": "string"
                                     }
                                   }
                                 },
@@ -26005,7 +26416,19 @@
                                     {
                                       "type": "string",
                                       "enum": [
+                                        "session-archived"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
                                         "session-busy"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "session-outcome-unknown"
                                       ]
                                     },
                                     {
@@ -26055,10 +26478,31 @@
                                       "type": "string"
                                     }
                                   }
+                                },
+                                "context": {
+                                  "type": "object",
+                                  "required": [
+                                    "occupiedTokens",
+                                    "capacityTokens"
+                                  ],
+                                  "properties": {
+                                    "occupiedTokens": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    "capacityTokens": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    }
+                                  }
                                 }
                               }
                             },
                             "maxItems": 1000
+                          },
+                          "omitted": {
+                            "type": "integer",
+                            "minimum": 1
                           }
                         }
                       },
@@ -27809,7 +28253,7 @@
                                     {
                                       "type": "string",
                                       "enum": [
-                                        "group"
+                                        "earlier"
                                       ]
                                     }
                                   ]
@@ -27819,7 +28263,8 @@
                                   "required": [
                                     "step",
                                     "stepTitle",
-                                    "attempt"
+                                    "attempt",
+                                    "at"
                                   ],
                                   "properties": {
                                     "step": {
@@ -27833,6 +28278,9 @@
                                     "attempt": {
                                       "type": "integer",
                                       "minimum": 1
+                                    },
+                                    "at": {
+                                      "type": "string"
                                     }
                                   }
                                 },
@@ -27862,7 +28310,19 @@
                                     {
                                       "type": "string",
                                       "enum": [
+                                        "session-archived"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
                                         "session-busy"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "session-outcome-unknown"
                                       ]
                                     },
                                     {
@@ -27912,10 +28372,31 @@
                                       "type": "string"
                                     }
                                   }
+                                },
+                                "context": {
+                                  "type": "object",
+                                  "required": [
+                                    "occupiedTokens",
+                                    "capacityTokens"
+                                  ],
+                                  "properties": {
+                                    "occupiedTokens": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    "capacityTokens": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    }
+                                  }
                                 }
                               }
                             },
                             "maxItems": 1000
+                          },
+                          "omitted": {
+                            "type": "integer",
+                            "minimum": 1
                           }
                         }
                       },
@@ -28377,7 +28858,7 @@
                                     {
                                       "type": "string",
                                       "enum": [
-                                        "group"
+                                        "earlier"
                                       ]
                                     }
                                   ]
@@ -28387,7 +28868,8 @@
                                   "required": [
                                     "step",
                                     "stepTitle",
-                                    "attempt"
+                                    "attempt",
+                                    "at"
                                   ],
                                   "properties": {
                                     "step": {
@@ -28401,6 +28883,9 @@
                                     "attempt": {
                                       "type": "integer",
                                       "minimum": 1
+                                    },
+                                    "at": {
+                                      "type": "string"
                                     }
                                   }
                                 },
@@ -28430,7 +28915,19 @@
                                     {
                                       "type": "string",
                                       "enum": [
+                                        "session-archived"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
                                         "session-busy"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "session-outcome-unknown"
                                       ]
                                     },
                                     {
@@ -28480,10 +28977,31 @@
                                       "type": "string"
                                     }
                                   }
+                                },
+                                "context": {
+                                  "type": "object",
+                                  "required": [
+                                    "occupiedTokens",
+                                    "capacityTokens"
+                                  ],
+                                  "properties": {
+                                    "occupiedTokens": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    "capacityTokens": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    }
+                                  }
                                 }
                               }
                             },
                             "maxItems": 1000
+                          },
+                          "omitted": {
+                            "type": "integer",
+                            "minimum": 1
                           }
                         }
                       },
@@ -30465,7 +30983,7 @@
                                       {
                                         "type": "string",
                                         "enum": [
-                                          "group"
+                                          "earlier"
                                         ]
                                       }
                                     ]
@@ -30475,7 +30993,8 @@
                                     "required": [
                                       "step",
                                       "stepTitle",
-                                      "attempt"
+                                      "attempt",
+                                      "at"
                                     ],
                                     "properties": {
                                       "step": {
@@ -30489,6 +31008,9 @@
                                       "attempt": {
                                         "type": "integer",
                                         "minimum": 1
+                                      },
+                                      "at": {
+                                        "type": "string"
                                       }
                                     }
                                   },
@@ -30518,7 +31040,19 @@
                                       {
                                         "type": "string",
                                         "enum": [
+                                          "session-archived"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
                                           "session-busy"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "session-outcome-unknown"
                                         ]
                                       },
                                       {
@@ -30568,10 +31102,31 @@
                                         "type": "string"
                                       }
                                     }
+                                  },
+                                  "context": {
+                                    "type": "object",
+                                    "required": [
+                                      "occupiedTokens",
+                                      "capacityTokens"
+                                    ],
+                                    "properties": {
+                                      "occupiedTokens": {
+                                        "type": "integer",
+                                        "minimum": 0
+                                      },
+                                      "capacityTokens": {
+                                        "type": "integer",
+                                        "minimum": 1
+                                      }
+                                    }
                                   }
                                 }
                               },
                               "maxItems": 1000
+                            },
+                            "omitted": {
+                              "type": "integer",
+                              "minimum": 1
                             }
                           }
                         },
@@ -45180,7 +45735,7 @@
                                                   {
                                                     "type": "string",
                                                     "enum": [
-                                                      "group"
+                                                      "earlier"
                                                     ]
                                                   }
                                                 ]
@@ -45190,7 +45745,8 @@
                                                 "required": [
                                                   "step",
                                                   "stepTitle",
-                                                  "attempt"
+                                                  "attempt",
+                                                  "at"
                                                 ],
                                                 "properties": {
                                                   "step": {
@@ -45204,6 +45760,9 @@
                                                   "attempt": {
                                                     "type": "integer",
                                                     "minimum": 1
+                                                  },
+                                                  "at": {
+                                                    "type": "string"
                                                   }
                                                 }
                                               },
@@ -45233,7 +45792,19 @@
                                                   {
                                                     "type": "string",
                                                     "enum": [
+                                                      "session-archived"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
                                                       "session-busy"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "session-outcome-unknown"
                                                     ]
                                                   },
                                                   {
@@ -45283,10 +45854,31 @@
                                                     "type": "string"
                                                   }
                                                 }
+                                              },
+                                              "context": {
+                                                "type": "object",
+                                                "required": [
+                                                  "occupiedTokens",
+                                                  "capacityTokens"
+                                                ],
+                                                "properties": {
+                                                  "occupiedTokens": {
+                                                    "type": "integer",
+                                                    "minimum": 0
+                                                  },
+                                                  "capacityTokens": {
+                                                    "type": "integer",
+                                                    "minimum": 1
+                                                  }
+                                                }
                                               }
                                             }
                                           },
                                           "maxItems": 1000
+                                        },
+                                        "omitted": {
+                                          "type": "integer",
+                                          "minimum": 1
                                         }
                                       }
                                     },
@@ -45748,7 +46340,7 @@
                                                   {
                                                     "type": "string",
                                                     "enum": [
-                                                      "group"
+                                                      "earlier"
                                                     ]
                                                   }
                                                 ]
@@ -45758,7 +46350,8 @@
                                                 "required": [
                                                   "step",
                                                   "stepTitle",
-                                                  "attempt"
+                                                  "attempt",
+                                                  "at"
                                                 ],
                                                 "properties": {
                                                   "step": {
@@ -45772,6 +46365,9 @@
                                                   "attempt": {
                                                     "type": "integer",
                                                     "minimum": 1
+                                                  },
+                                                  "at": {
+                                                    "type": "string"
                                                   }
                                                 }
                                               },
@@ -45801,7 +46397,19 @@
                                                   {
                                                     "type": "string",
                                                     "enum": [
+                                                      "session-archived"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
                                                       "session-busy"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "session-outcome-unknown"
                                                     ]
                                                   },
                                                   {
@@ -45851,10 +46459,31 @@
                                                     "type": "string"
                                                   }
                                                 }
+                                              },
+                                              "context": {
+                                                "type": "object",
+                                                "required": [
+                                                  "occupiedTokens",
+                                                  "capacityTokens"
+                                                ],
+                                                "properties": {
+                                                  "occupiedTokens": {
+                                                    "type": "integer",
+                                                    "minimum": 0
+                                                  },
+                                                  "capacityTokens": {
+                                                    "type": "integer",
+                                                    "minimum": 1
+                                                  }
+                                                }
                                               }
                                             }
                                           },
                                           "maxItems": 1000
+                                        },
+                                        "omitted": {
+                                          "type": "integer",
+                                          "minimum": 1
                                         }
                                       }
                                     },
@@ -47518,7 +48147,7 @@
                                                       {
                                                         "type": "string",
                                                         "enum": [
-                                                          "group"
+                                                          "earlier"
                                                         ]
                                                       }
                                                     ]
@@ -47528,7 +48157,8 @@
                                                     "required": [
                                                       "step",
                                                       "stepTitle",
-                                                      "attempt"
+                                                      "attempt",
+                                                      "at"
                                                     ],
                                                     "properties": {
                                                       "step": {
@@ -47542,6 +48172,9 @@
                                                       "attempt": {
                                                         "type": "integer",
                                                         "minimum": 1
+                                                      },
+                                                      "at": {
+                                                        "type": "string"
                                                       }
                                                     }
                                                   },
@@ -47571,7 +48204,19 @@
                                                       {
                                                         "type": "string",
                                                         "enum": [
+                                                          "session-archived"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
                                                           "session-busy"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "session-outcome-unknown"
                                                         ]
                                                       },
                                                       {
@@ -47621,10 +48266,31 @@
                                                         "type": "string"
                                                       }
                                                     }
+                                                  },
+                                                  "context": {
+                                                    "type": "object",
+                                                    "required": [
+                                                      "occupiedTokens",
+                                                      "capacityTokens"
+                                                    ],
+                                                    "properties": {
+                                                      "occupiedTokens": {
+                                                        "type": "integer",
+                                                        "minimum": 0
+                                                      },
+                                                      "capacityTokens": {
+                                                        "type": "integer",
+                                                        "minimum": 1
+                                                      }
+                                                    }
                                                   }
                                                 }
                                               },
                                               "maxItems": 1000
+                                            },
+                                            "omitted": {
+                                              "type": "integer",
+                                              "minimum": 1
                                             }
                                           }
                                         },
@@ -48086,7 +48752,7 @@
                                                       {
                                                         "type": "string",
                                                         "enum": [
-                                                          "group"
+                                                          "earlier"
                                                         ]
                                                       }
                                                     ]
@@ -48096,7 +48762,8 @@
                                                     "required": [
                                                       "step",
                                                       "stepTitle",
-                                                      "attempt"
+                                                      "attempt",
+                                                      "at"
                                                     ],
                                                     "properties": {
                                                       "step": {
@@ -48110,6 +48777,9 @@
                                                       "attempt": {
                                                         "type": "integer",
                                                         "minimum": 1
+                                                      },
+                                                      "at": {
+                                                        "type": "string"
                                                       }
                                                     }
                                                   },
@@ -48139,7 +48809,19 @@
                                                       {
                                                         "type": "string",
                                                         "enum": [
+                                                          "session-archived"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
                                                           "session-busy"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "session-outcome-unknown"
                                                         ]
                                                       },
                                                       {
@@ -48189,10 +48871,31 @@
                                                         "type": "string"
                                                       }
                                                     }
+                                                  },
+                                                  "context": {
+                                                    "type": "object",
+                                                    "required": [
+                                                      "occupiedTokens",
+                                                      "capacityTokens"
+                                                    ],
+                                                    "properties": {
+                                                      "occupiedTokens": {
+                                                        "type": "integer",
+                                                        "minimum": 0
+                                                      },
+                                                      "capacityTokens": {
+                                                        "type": "integer",
+                                                        "minimum": 1
+                                                      }
+                                                    }
                                                   }
                                                 }
                                               },
                                               "maxItems": 1000
+                                            },
+                                            "omitted": {
+                                              "type": "integer",
+                                              "minimum": 1
                                             }
                                           }
                                         },
@@ -73703,7 +74406,7 @@
                                                               {
                                                                 "type": "string",
                                                                 "enum": [
-                                                                  "group"
+                                                                  "earlier"
                                                                 ]
                                                               }
                                                             ]
@@ -73713,7 +74416,8 @@
                                                             "required": [
                                                               "step",
                                                               "stepTitle",
-                                                              "attempt"
+                                                              "attempt",
+                                                              "at"
                                                             ],
                                                             "properties": {
                                                               "step": {
@@ -73727,6 +74431,9 @@
                                                               "attempt": {
                                                                 "type": "integer",
                                                                 "minimum": 1
+                                                              },
+                                                              "at": {
+                                                                "type": "string"
                                                               }
                                                             }
                                                           },
@@ -73756,7 +74463,19 @@
                                                               {
                                                                 "type": "string",
                                                                 "enum": [
+                                                                  "session-archived"
+                                                                ]
+                                                              },
+                                                              {
+                                                                "type": "string",
+                                                                "enum": [
                                                                   "session-busy"
+                                                                ]
+                                                              },
+                                                              {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                  "session-outcome-unknown"
                                                                 ]
                                                               },
                                                               {
@@ -73806,10 +74525,31 @@
                                                                 "type": "string"
                                                               }
                                                             }
+                                                          },
+                                                          "context": {
+                                                            "type": "object",
+                                                            "required": [
+                                                              "occupiedTokens",
+                                                              "capacityTokens"
+                                                            ],
+                                                            "properties": {
+                                                              "occupiedTokens": {
+                                                                "type": "integer",
+                                                                "minimum": 0
+                                                              },
+                                                              "capacityTokens": {
+                                                                "type": "integer",
+                                                                "minimum": 1
+                                                              }
+                                                            }
                                                           }
                                                         }
                                                       },
                                                       "maxItems": 1000
+                                                    },
+                                                    "omitted": {
+                                                      "type": "integer",
+                                                      "minimum": 1
                                                     }
                                                   }
                                                 },
@@ -74271,7 +75011,7 @@
                                                               {
                                                                 "type": "string",
                                                                 "enum": [
-                                                                  "group"
+                                                                  "earlier"
                                                                 ]
                                                               }
                                                             ]
@@ -74281,7 +75021,8 @@
                                                             "required": [
                                                               "step",
                                                               "stepTitle",
-                                                              "attempt"
+                                                              "attempt",
+                                                              "at"
                                                             ],
                                                             "properties": {
                                                               "step": {
@@ -74295,6 +75036,9 @@
                                                               "attempt": {
                                                                 "type": "integer",
                                                                 "minimum": 1
+                                                              },
+                                                              "at": {
+                                                                "type": "string"
                                                               }
                                                             }
                                                           },
@@ -74324,7 +75068,19 @@
                                                               {
                                                                 "type": "string",
                                                                 "enum": [
+                                                                  "session-archived"
+                                                                ]
+                                                              },
+                                                              {
+                                                                "type": "string",
+                                                                "enum": [
                                                                   "session-busy"
+                                                                ]
+                                                              },
+                                                              {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                  "session-outcome-unknown"
                                                                 ]
                                                               },
                                                               {
@@ -74374,10 +75130,31 @@
                                                                 "type": "string"
                                                               }
                                                             }
+                                                          },
+                                                          "context": {
+                                                            "type": "object",
+                                                            "required": [
+                                                              "occupiedTokens",
+                                                              "capacityTokens"
+                                                            ],
+                                                            "properties": {
+                                                              "occupiedTokens": {
+                                                                "type": "integer",
+                                                                "minimum": 0
+                                                              },
+                                                              "capacityTokens": {
+                                                                "type": "integer",
+                                                                "minimum": 1
+                                                              }
+                                                            }
                                                           }
                                                         }
                                                       },
                                                       "maxItems": 1000
+                                                    },
+                                                    "omitted": {
+                                                      "type": "integer",
+                                                      "minimum": 1
                                                     }
                                                   }
                                                 },
@@ -86378,7 +87155,7 @@
                                           {
                                             "type": "string",
                                             "enum": [
-                                              "group"
+                                              "earlier"
                                             ]
                                           }
                                         ]
@@ -86388,7 +87165,8 @@
                                         "required": [
                                           "step",
                                           "stepTitle",
-                                          "attempt"
+                                          "attempt",
+                                          "at"
                                         ],
                                         "properties": {
                                           "step": {
@@ -86402,6 +87180,9 @@
                                           "attempt": {
                                             "type": "integer",
                                             "minimum": 1
+                                          },
+                                          "at": {
+                                            "type": "string"
                                           }
                                         }
                                       },
@@ -86431,7 +87212,19 @@
                                           {
                                             "type": "string",
                                             "enum": [
+                                              "session-archived"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
                                               "session-busy"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "session-outcome-unknown"
                                             ]
                                           },
                                           {
@@ -86481,10 +87274,31 @@
                                             "type": "string"
                                           }
                                         }
+                                      },
+                                      "context": {
+                                        "type": "object",
+                                        "required": [
+                                          "occupiedTokens",
+                                          "capacityTokens"
+                                        ],
+                                        "properties": {
+                                          "occupiedTokens": {
+                                            "type": "integer",
+                                            "minimum": 0
+                                          },
+                                          "capacityTokens": {
+                                            "type": "integer",
+                                            "minimum": 1
+                                          }
+                                        }
                                       }
                                     }
                                   },
                                   "maxItems": 1000
+                                },
+                                "omitted": {
+                                  "type": "integer",
+                                  "minimum": 1
                                 }
                               }
                             },
@@ -86946,7 +87760,7 @@
                                           {
                                             "type": "string",
                                             "enum": [
-                                              "group"
+                                              "earlier"
                                             ]
                                           }
                                         ]
@@ -86956,7 +87770,8 @@
                                         "required": [
                                           "step",
                                           "stepTitle",
-                                          "attempt"
+                                          "attempt",
+                                          "at"
                                         ],
                                         "properties": {
                                           "step": {
@@ -86970,6 +87785,9 @@
                                           "attempt": {
                                             "type": "integer",
                                             "minimum": 1
+                                          },
+                                          "at": {
+                                            "type": "string"
                                           }
                                         }
                                       },
@@ -86999,7 +87817,19 @@
                                           {
                                             "type": "string",
                                             "enum": [
+                                              "session-archived"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
                                               "session-busy"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "session-outcome-unknown"
                                             ]
                                           },
                                           {
@@ -87049,10 +87879,31 @@
                                             "type": "string"
                                           }
                                         }
+                                      },
+                                      "context": {
+                                        "type": "object",
+                                        "required": [
+                                          "occupiedTokens",
+                                          "capacityTokens"
+                                        ],
+                                        "properties": {
+                                          "occupiedTokens": {
+                                            "type": "integer",
+                                            "minimum": 0
+                                          },
+                                          "capacityTokens": {
+                                            "type": "integer",
+                                            "minimum": 1
+                                          }
+                                        }
                                       }
                                     }
                                   },
                                   "maxItems": 1000
+                                },
+                                "omitted": {
+                                  "type": "integer",
+                                  "minimum": 1
                                 }
                               }
                             },
@@ -88239,7 +89090,7 @@
                                               {
                                                 "type": "string",
                                                 "enum": [
-                                                  "group"
+                                                  "earlier"
                                                 ]
                                               }
                                             ]
@@ -88249,7 +89100,8 @@
                                             "required": [
                                               "step",
                                               "stepTitle",
-                                              "attempt"
+                                              "attempt",
+                                              "at"
                                             ],
                                             "properties": {
                                               "step": {
@@ -88263,6 +89115,9 @@
                                               "attempt": {
                                                 "type": "integer",
                                                 "minimum": 1
+                                              },
+                                              "at": {
+                                                "type": "string"
                                               }
                                             }
                                           },
@@ -88292,7 +89147,19 @@
                                               {
                                                 "type": "string",
                                                 "enum": [
+                                                  "session-archived"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
                                                   "session-busy"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "session-outcome-unknown"
                                                 ]
                                               },
                                               {
@@ -88342,10 +89209,31 @@
                                                 "type": "string"
                                               }
                                             }
+                                          },
+                                          "context": {
+                                            "type": "object",
+                                            "required": [
+                                              "occupiedTokens",
+                                              "capacityTokens"
+                                            ],
+                                            "properties": {
+                                              "occupiedTokens": {
+                                                "type": "integer",
+                                                "minimum": 0
+                                              },
+                                              "capacityTokens": {
+                                                "type": "integer",
+                                                "minimum": 1
+                                              }
+                                            }
                                           }
                                         }
                                       },
                                       "maxItems": 1000
+                                    },
+                                    "omitted": {
+                                      "type": "integer",
+                                      "minimum": 1
                                     }
                                   }
                                 },
@@ -88807,7 +89695,7 @@
                                               {
                                                 "type": "string",
                                                 "enum": [
-                                                  "group"
+                                                  "earlier"
                                                 ]
                                               }
                                             ]
@@ -88817,7 +89705,8 @@
                                             "required": [
                                               "step",
                                               "stepTitle",
-                                              "attempt"
+                                              "attempt",
+                                              "at"
                                             ],
                                             "properties": {
                                               "step": {
@@ -88831,6 +89720,9 @@
                                               "attempt": {
                                                 "type": "integer",
                                                 "minimum": 1
+                                              },
+                                              "at": {
+                                                "type": "string"
                                               }
                                             }
                                           },
@@ -88860,7 +89752,19 @@
                                               {
                                                 "type": "string",
                                                 "enum": [
+                                                  "session-archived"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
                                                   "session-busy"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "session-outcome-unknown"
                                                 ]
                                               },
                                               {
@@ -88910,10 +89814,31 @@
                                                 "type": "string"
                                               }
                                             }
+                                          },
+                                          "context": {
+                                            "type": "object",
+                                            "required": [
+                                              "occupiedTokens",
+                                              "capacityTokens"
+                                            ],
+                                            "properties": {
+                                              "occupiedTokens": {
+                                                "type": "integer",
+                                                "minimum": 0
+                                              },
+                                              "capacityTokens": {
+                                                "type": "integer",
+                                                "minimum": 1
+                                              }
+                                            }
                                           }
                                         }
                                       },
                                       "maxItems": 1000
+                                    },
+                                    "omitted": {
+                                      "type": "integer",
+                                      "minimum": 1
                                     }
                                   }
                                 },
@@ -99821,7 +100746,7 @@
                                           {
                                             "type": "string",
                                             "enum": [
-                                              "group"
+                                              "earlier"
                                             ]
                                           }
                                         ]
@@ -99831,7 +100756,8 @@
                                         "required": [
                                           "step",
                                           "stepTitle",
-                                          "attempt"
+                                          "attempt",
+                                          "at"
                                         ],
                                         "properties": {
                                           "step": {
@@ -99845,6 +100771,9 @@
                                           "attempt": {
                                             "type": "integer",
                                             "minimum": 1
+                                          },
+                                          "at": {
+                                            "type": "string"
                                           }
                                         }
                                       },
@@ -99874,7 +100803,19 @@
                                           {
                                             "type": "string",
                                             "enum": [
+                                              "session-archived"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
                                               "session-busy"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "session-outcome-unknown"
                                             ]
                                           },
                                           {
@@ -99924,10 +100865,31 @@
                                             "type": "string"
                                           }
                                         }
+                                      },
+                                      "context": {
+                                        "type": "object",
+                                        "required": [
+                                          "occupiedTokens",
+                                          "capacityTokens"
+                                        ],
+                                        "properties": {
+                                          "occupiedTokens": {
+                                            "type": "integer",
+                                            "minimum": 0
+                                          },
+                                          "capacityTokens": {
+                                            "type": "integer",
+                                            "minimum": 1
+                                          }
+                                        }
                                       }
                                     }
                                   },
                                   "maxItems": 1000
+                                },
+                                "omitted": {
+                                  "type": "integer",
+                                  "minimum": 1
                                 }
                               }
                             },
@@ -100389,7 +101351,7 @@
                                           {
                                             "type": "string",
                                             "enum": [
-                                              "group"
+                                              "earlier"
                                             ]
                                           }
                                         ]
@@ -100399,7 +101361,8 @@
                                         "required": [
                                           "step",
                                           "stepTitle",
-                                          "attempt"
+                                          "attempt",
+                                          "at"
                                         ],
                                         "properties": {
                                           "step": {
@@ -100413,6 +101376,9 @@
                                           "attempt": {
                                             "type": "integer",
                                             "minimum": 1
+                                          },
+                                          "at": {
+                                            "type": "string"
                                           }
                                         }
                                       },
@@ -100442,7 +101408,19 @@
                                           {
                                             "type": "string",
                                             "enum": [
+                                              "session-archived"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
                                               "session-busy"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "session-outcome-unknown"
                                             ]
                                           },
                                           {
@@ -100492,10 +101470,31 @@
                                             "type": "string"
                                           }
                                         }
+                                      },
+                                      "context": {
+                                        "type": "object",
+                                        "required": [
+                                          "occupiedTokens",
+                                          "capacityTokens"
+                                        ],
+                                        "properties": {
+                                          "occupiedTokens": {
+                                            "type": "integer",
+                                            "minimum": 0
+                                          },
+                                          "capacityTokens": {
+                                            "type": "integer",
+                                            "minimum": 1
+                                          }
+                                        }
                                       }
                                     }
                                   },
                                   "maxItems": 1000
+                                },
+                                "omitted": {
+                                  "type": "integer",
+                                  "minimum": 1
                                 }
                               }
                             },
@@ -101666,7 +102665,7 @@
                                               {
                                                 "type": "string",
                                                 "enum": [
-                                                  "group"
+                                                  "earlier"
                                                 ]
                                               }
                                             ]
@@ -101676,7 +102675,8 @@
                                             "required": [
                                               "step",
                                               "stepTitle",
-                                              "attempt"
+                                              "attempt",
+                                              "at"
                                             ],
                                             "properties": {
                                               "step": {
@@ -101690,6 +102690,9 @@
                                               "attempt": {
                                                 "type": "integer",
                                                 "minimum": 1
+                                              },
+                                              "at": {
+                                                "type": "string"
                                               }
                                             }
                                           },
@@ -101719,7 +102722,19 @@
                                               {
                                                 "type": "string",
                                                 "enum": [
+                                                  "session-archived"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
                                                   "session-busy"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "session-outcome-unknown"
                                                 ]
                                               },
                                               {
@@ -101769,10 +102784,31 @@
                                                 "type": "string"
                                               }
                                             }
+                                          },
+                                          "context": {
+                                            "type": "object",
+                                            "required": [
+                                              "occupiedTokens",
+                                              "capacityTokens"
+                                            ],
+                                            "properties": {
+                                              "occupiedTokens": {
+                                                "type": "integer",
+                                                "minimum": 0
+                                              },
+                                              "capacityTokens": {
+                                                "type": "integer",
+                                                "minimum": 1
+                                              }
+                                            }
                                           }
                                         }
                                       },
                                       "maxItems": 1000
+                                    },
+                                    "omitted": {
+                                      "type": "integer",
+                                      "minimum": 1
                                     }
                                   }
                                 },
@@ -102234,7 +103270,7 @@
                                               {
                                                 "type": "string",
                                                 "enum": [
-                                                  "group"
+                                                  "earlier"
                                                 ]
                                               }
                                             ]
@@ -102244,7 +103280,8 @@
                                             "required": [
                                               "step",
                                               "stepTitle",
-                                              "attempt"
+                                              "attempt",
+                                              "at"
                                             ],
                                             "properties": {
                                               "step": {
@@ -102258,6 +103295,9 @@
                                               "attempt": {
                                                 "type": "integer",
                                                 "minimum": 1
+                                              },
+                                              "at": {
+                                                "type": "string"
                                               }
                                             }
                                           },
@@ -102287,7 +103327,19 @@
                                               {
                                                 "type": "string",
                                                 "enum": [
+                                                  "session-archived"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
                                                   "session-busy"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "session-outcome-unknown"
                                                 ]
                                               },
                                               {
@@ -102337,10 +103389,31 @@
                                                 "type": "string"
                                               }
                                             }
+                                          },
+                                          "context": {
+                                            "type": "object",
+                                            "required": [
+                                              "occupiedTokens",
+                                              "capacityTokens"
+                                            ],
+                                            "properties": {
+                                              "occupiedTokens": {
+                                                "type": "integer",
+                                                "minimum": 0
+                                              },
+                                              "capacityTokens": {
+                                                "type": "integer",
+                                                "minimum": 1
+                                              }
+                                            }
                                           }
                                         }
                                       },
                                       "maxItems": 1000
+                                    },
+                                    "omitted": {
+                                      "type": "integer",
+                                      "minimum": 1
                                     }
                                   }
                                 },
@@ -115420,7 +116493,7 @@
                                                                                   {
                                                                                     "type": "string",
                                                                                     "enum": [
-                                                                                      "group"
+                                                                                      "earlier"
                                                                                     ]
                                                                                   }
                                                                                 ]
@@ -115430,7 +116503,8 @@
                                                                                 "required": [
                                                                                   "step",
                                                                                   "stepTitle",
-                                                                                  "attempt"
+                                                                                  "attempt",
+                                                                                  "at"
                                                                                 ],
                                                                                 "properties": {
                                                                                   "step": {
@@ -115444,6 +116518,9 @@
                                                                                   "attempt": {
                                                                                     "type": "integer",
                                                                                     "minimum": 1
+                                                                                  },
+                                                                                  "at": {
+                                                                                    "type": "string"
                                                                                   }
                                                                                 }
                                                                               },
@@ -115473,7 +116550,19 @@
                                                                                   {
                                                                                     "type": "string",
                                                                                     "enum": [
+                                                                                      "session-archived"
+                                                                                    ]
+                                                                                  },
+                                                                                  {
+                                                                                    "type": "string",
+                                                                                    "enum": [
                                                                                       "session-busy"
+                                                                                    ]
+                                                                                  },
+                                                                                  {
+                                                                                    "type": "string",
+                                                                                    "enum": [
+                                                                                      "session-outcome-unknown"
                                                                                     ]
                                                                                   },
                                                                                   {
@@ -115523,10 +116612,31 @@
                                                                                     "type": "string"
                                                                                   }
                                                                                 }
+                                                                              },
+                                                                              "context": {
+                                                                                "type": "object",
+                                                                                "required": [
+                                                                                  "occupiedTokens",
+                                                                                  "capacityTokens"
+                                                                                ],
+                                                                                "properties": {
+                                                                                  "occupiedTokens": {
+                                                                                    "type": "integer",
+                                                                                    "minimum": 0
+                                                                                  },
+                                                                                  "capacityTokens": {
+                                                                                    "type": "integer",
+                                                                                    "minimum": 1
+                                                                                  }
+                                                                                }
                                                                               }
                                                                             }
                                                                           },
                                                                           "maxItems": 1000
+                                                                        },
+                                                                        "omitted": {
+                                                                          "type": "integer",
+                                                                          "minimum": 1
                                                                         }
                                                                       }
                                                                     },
@@ -115988,7 +117098,7 @@
                                                                                   {
                                                                                     "type": "string",
                                                                                     "enum": [
-                                                                                      "group"
+                                                                                      "earlier"
                                                                                     ]
                                                                                   }
                                                                                 ]
@@ -115998,7 +117108,8 @@
                                                                                 "required": [
                                                                                   "step",
                                                                                   "stepTitle",
-                                                                                  "attempt"
+                                                                                  "attempt",
+                                                                                  "at"
                                                                                 ],
                                                                                 "properties": {
                                                                                   "step": {
@@ -116012,6 +117123,9 @@
                                                                                   "attempt": {
                                                                                     "type": "integer",
                                                                                     "minimum": 1
+                                                                                  },
+                                                                                  "at": {
+                                                                                    "type": "string"
                                                                                   }
                                                                                 }
                                                                               },
@@ -116041,7 +117155,19 @@
                                                                                   {
                                                                                     "type": "string",
                                                                                     "enum": [
+                                                                                      "session-archived"
+                                                                                    ]
+                                                                                  },
+                                                                                  {
+                                                                                    "type": "string",
+                                                                                    "enum": [
                                                                                       "session-busy"
+                                                                                    ]
+                                                                                  },
+                                                                                  {
+                                                                                    "type": "string",
+                                                                                    "enum": [
+                                                                                      "session-outcome-unknown"
                                                                                     ]
                                                                                   },
                                                                                   {
@@ -116091,10 +117217,31 @@
                                                                                     "type": "string"
                                                                                   }
                                                                                 }
+                                                                              },
+                                                                              "context": {
+                                                                                "type": "object",
+                                                                                "required": [
+                                                                                  "occupiedTokens",
+                                                                                  "capacityTokens"
+                                                                                ],
+                                                                                "properties": {
+                                                                                  "occupiedTokens": {
+                                                                                    "type": "integer",
+                                                                                    "minimum": 0
+                                                                                  },
+                                                                                  "capacityTokens": {
+                                                                                    "type": "integer",
+                                                                                    "minimum": 1
+                                                                                  }
+                                                                                }
                                                                               }
                                                                             }
                                                                           },
                                                                           "maxItems": 1000
+                                                                        },
+                                                                        "omitted": {
+                                                                          "type": "integer",
+                                                                          "minimum": 1
                                                                         }
                                                                       }
                                                                     },

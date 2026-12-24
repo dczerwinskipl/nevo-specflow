@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Trans, useTranslation } from 'react-i18next';
+import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -50,14 +50,23 @@ import { focusInitial } from '../focusInitial';
 import type { WorkflowSubjectRef } from '../api';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 import { AgentBlocker } from './AgentBlocker';
+import { HoldSessionLine } from './CheckoutHoldNote';
 import {
   AgentSession,
-  ContinuedSession,
   type AgentCatalogue,
   type FreshChoice,
   type SessionMode,
 } from '../../../sessions';
-import { initialSelection, reuseName, sameSelection, shownReuse } from './sessionChoice';
+import {
+  choosable,
+  initialReuse,
+  initialSelection,
+  reuseOf,
+  reuseSelection,
+  temporarilyUnavailable,
+} from './sessionChoice';
+import { SessionPicker } from './SessionPicker';
+import { useSessionWait } from './useSessionWait';
 import { NO_AGENT_REASONS, archetypeTitle, optionOfRefusal } from './agentOption';
 import { useAgentStart, type AgentStartOutcome } from './useAgentStart';
 import type { StartedSessionIntent } from './startedSessionIntent';
@@ -69,9 +78,6 @@ import { useOperationProgress } from '../../../../shared/operations/progress/use
 import { carriedEffort } from './carriedEffort';
 import { providerChecking } from './agentAttempt';
 import { usePolling } from './usePolling';
-import { productIcons } from '../../../../shared/product-icons';
-
-const CODE = <span className="font-mono whitespace-nowrap text-content-primary" />;
 
 export interface AgentStartDialogProps {
   readonly subject: WorkflowSubjectRef;
@@ -106,8 +112,6 @@ export interface AgentStartDialogProps {
    * a chosen Session looked like, kept when the check no longer lists it.
    */
   readonly knownReuse?: readonly SessionReuseOption[] | undefined;
-  /** The Session the owner opened the dialog from: the one "Continue here" names. */
-  readonly viewedSessionId?: string | undefined;
   /**
    * Switch agent… (ADR 0036): the stopped attempt A that ends `interrupted`, its work committed as
    * work in progress, before the agent picked here starts the step's next attempt in a new Session.
@@ -126,39 +130,76 @@ function sessionModeOf(option: AgentOption): SessionMode {
     : 'fresh';
 }
 
-function reuseSelectionOf(entry: SessionReuseOption): SessionSelection {
-  return { kind: 'reuse', sessionId: entry.sessionId };
+/**
+ * The Sessions the dialog lists. A chosen Session the Runtime no longer lists stays: an explicit
+ * choice is never replaced by another one on its own. When the Runtime left older Sessions out of a
+ * long list, it may only be one of them, so it stays as it was last seen and the start judges it;
+ * otherwise the step may not continue it any more and it is unavailable.
+ */
+function listedSessions(
+  options: SessionOptions,
+  selection: SessionSelection | undefined,
+  /** The last entry seen for the selected Session (its real agent and origin). */
+  last: SessionReuseOption | undefined,
+): readonly SessionReuseOption[] {
+  if (selection?.kind !== 'reuse' || last === undefined || reuseOf(options, selection)) {
+    return options.reuse;
+  }
+
+  if (options.omitted) {
+    return [...options.reuse, last];
+  }
+
+  const { reason: _reason, detail: _detail, ...seen } = last;
+
+  return [...options.reuse, { ...seen, available: false }];
+}
+
+/** A refusal that names only its reason keeps the agent and the Sessions the check offered. */
+function withChoicesOf(
+  refusal: Extract<AgentOption, { kind: 'unavailable' }>,
+  checked: AgentOption | undefined,
+): AgentOption {
+  if (refusal.launch || !checked) {
+    return refusal;
+  }
+
+  const { launch, session, providerRequired, modelRequired } = checked;
+
+  return {
+    ...(launch ? { launch } : {}),
+    ...(session ? { session } : {}),
+    ...(providerRequired ? { providerRequired } : {}),
+    ...(modelRequired ? { modelRequired } : {}),
+    ...refusal,
+  };
 }
 
 /**
- * The Sessions the dialog offers to continue: the shown ones, and the selected one (the owner's
- * choice, or the only one left when nothing else can start). A chosen
- * Session the Runtime no longer lists stays as it was last seen, unavailable: an explicit
- * choice is never replaced by another one on its own.
+ * What holds the checkout, when that is why nothing can start in it: whatever is selected waits. Its
+ * Session is the holder the Runtime names, else (a Turn without an agent attempt has none) the listed
+ * Session that is busy.
  */
-function offeredReuse(
-  options: SessionOptions,
-  picked: SessionSelection | undefined,
-  /** The last entry seen for the picked Session (its real agent and origin). */
-  last: SessionReuseOption | undefined,
-): readonly SessionReuseOption[] {
-  const shown = shownReuse(options);
-  const offered = options.reuse.filter(
-    (entry) =>
-      shown.includes(entry) || (picked?.kind === 'reuse' && picked.sessionId === entry.sessionId),
-  );
-  if (
-    picked?.kind !== 'reuse' ||
-    last === undefined ||
-    offered.some((entry) => entry.sessionId === picked.sessionId)
-  ) {
-    return offered;
+function checkoutHoldOf(option: AgentOption | undefined, specId: string) {
+  if (option?.kind !== 'unavailable' || option.reason !== 'checkout-busy') {
+    return undefined;
   }
 
-  // As it was last seen, now unavailable: shown as chosen, with why, never startable.
-  const { reason: _reason, detail: _detail, ...seen } = last;
+  const { holder, cause } = option;
+  const unknown = holder
+    ? holder.kind === 'agent-outcome-unknown'
+    : cause === 'holder-outcome-unknown';
+  const listed = holder
+    ? undefined
+    : option.session?.reuse.find(
+        ({ reason }) => reason === (unknown ? 'session-outcome-unknown' : 'session-busy'),
+      );
+  const session =
+    holder && 'subject' in holder
+      ? { specId: holder.subject.specId, sessionId: holder.sessionId }
+      : listed && { specId, sessionId: listed.sessionId };
 
-  return [...offered, { ...seen, available: false }];
+  return { unknown, session };
 }
 
 /** The dialog links nowhere: a gate of the next attempt is named, its fix is on its page. */
@@ -196,7 +237,7 @@ function markBlockedProvider(
 
 /**
  * Run with agent (or Hand to agent, from the owner's own attempt): what happens, what blocks the start (read from the Runtime when the dialog opens,
- * before anything is sent), the Session the attempt runs in and the commit disclosure. The footer is
+ * before anything is sent) and the Session the attempt runs in. The footer is
  * Cancel and the one primary action, disabled while anything blocks; Check again is inside the
  * blocker's alert. A refusal of the start that names the agent (or the dirty checkout) shows the same
  * blocker; any other refusal is explained by its code.
@@ -212,7 +253,6 @@ export function AgentStartDialog({
   intent,
   initialSession,
   knownReuse,
-  viewedSessionId,
   switchFrom,
 }: AgentStartDialogProps) {
   const [pickerInteractionActive, setPickerInteractionActive] = useState(false);
@@ -312,7 +352,23 @@ export function AgentStartDialog({
   const resolvedNotes =
     switchFrom?.attemptId !== undefined ? notesResolvedBy(notes.entries, switchFrom.attemptId) : [];
 
-  const refusedOption = start.isError ? optionOfRefusal(start.error) : undefined;
+  const refusal = start.isError ? optionOfRefusal(start.error) : undefined;
+  // The Runtime judged the chosen Session again at the start and refused it: said in the dialog, and
+  // the check is read again, so the list shows how the Sessions are now and not only at the refusal.
+  const sessionRefused =
+    refusal?.kind === 'unavailable' &&
+    refusal.reason === 'session-unavailable' &&
+    start.variables?.session?.kind === 'reuse';
+  // An agent took the checkout first: the dialog waits for it as it does before a start. (A switch
+  // reads another check, which its own Check again repeats.)
+  const checkoutRefused =
+    !switching && refusal?.kind === 'unavailable' && refusal.reason === 'checkout-busy';
+  const refusedOption =
+    (sessionRefused || checkoutRefused) && check.dataUpdatedAt > start.submittedAt
+      ? undefined
+      : checkoutRefused
+        ? withChoicesOf(refusal, check.data?.agent)
+        : refusal;
   const option: AgentOption | undefined =
     refusedOption ?? (switching ? successor?.agent : check.data?.agent);
   const launch = option?.launch;
@@ -343,25 +399,22 @@ export function AgentStartDialog({
   const selection: SessionSelection | undefined = sessionOptions
     ? (pickedSession ?? initialSelection(sessionOptions))
     : undefined;
-  // The shown Sessions, and the selected one: the owner's explicit choice, or the only choice left
-  // when nothing else can start (said as blocked, with its reason).
-  const reuseChoices = sessionOptions
-    ? offeredReuse(
+  const sessions = sessionOptions
+    ? listedSessions(
         sessionOptions,
         selection,
-        selection?.kind === 'reuse'
-          ? (sessionOptions.reuse.find((entry) => entry.sessionId === selection.sessionId) ??
-              seenReuse.current.get(selection.sessionId))
-          : undefined,
+        selection?.kind === 'reuse' ? seenReuse.current.get(selection.sessionId) : undefined,
       )
     : [];
   const continued =
     selection?.kind === 'reuse'
-      ? reuseChoices.find((entry) => entry.sessionId === selection.sessionId)
+      ? sessions.find((entry) => entry.sessionId === selection.sessionId)
       : undefined;
   // A chosen Session the dialog never saw (no agent, no title to show): still chosen, never a new
   // Session's layout or start in its place.
   const keptUnseen = selection?.kind === 'reuse' && continued === undefined;
+  // With no Session that could be continued, now or later, there is no choice to show.
+  const sessionChoice = selection?.kind === 'reuse' || sessions.some(choosable);
   const fresh = mode === 'fresh' && continued === undefined && !keptUnseen;
   const reusingSession = !switching && selection?.kind === 'reuse';
   const startStages = start.isPending
@@ -517,15 +570,10 @@ export function AgentStartDialog({
     setChosen(providerDrafts.select(pickerChoice, next));
   };
 
-  // The Session the owner chose cannot be continued now (said in the Session section, with why):
-  // never another Session in its place. A refused start for it says the same.
-  const continuedRefused =
-    continued !== undefined &&
-    (!continued.available ||
-      (option?.kind === 'unavailable' && option.reason === 'session-unavailable'));
   // A provider that is not ready only blocks the agent the workflow
   // preselected: for a new Session the owner may pick a ready one (D18), and the start checks it
   // again. A continued Session has no picker.
+  const checkoutHold = switching ? undefined : checkoutHoldOf(option, subject.specId);
   const pickable =
     option?.kind === 'unavailable' &&
     option.reason === 'provider-not-ready' &&
@@ -537,14 +585,23 @@ export function AgentStartDialog({
   // picker's empty choice, not a blocker.
   const blocked =
     option?.kind === 'unavailable' &&
+    // The whole dialog waits for the checkout and says so once.
+    checkoutHold === undefined &&
+    // The selected Session says on its card why it cannot be continued; the new Session's agent is
+    // not what it waits for.
     !(option.reason === 'session-unavailable' && continued !== undefined) &&
+    !(
+      option.reason === 'provider-not-ready' &&
+      refusedOption === undefined &&
+      continued?.available === false
+    ) &&
     (refusedOption !== undefined || !(pickable && chosenReady));
   const canStart =
     !start.isPending &&
     refusedOption === undefined &&
     !keptUnseen &&
     (continued !== undefined
-      ? option?.kind === 'available' && !continuedRefused
+      ? option?.kind === 'available' && continued.available
       : !modelUnassigned &&
         !agentUnassigned &&
         ((option?.kind === 'available' && chosenReady) || (pickable && chosenReady)));
@@ -560,68 +617,145 @@ export function AgentStartDialog({
   const successorGates = switching && !interrupted ? (successor?.blockers ?? []) : [];
   const successorBlocked =
     switching && (option?.kind === 'unavailable' || successorGates.length > 0);
-  const otherRefusal = start.isError && !refusedOption;
+  const otherRefusal = start.isError && !refusal;
   // The Runtime names the work mode for the launch it resolved; another choice may run in another
   // mode, so it is shown only for that one. A continued Session keeps its own mode.
   const sameAsLaunch =
     !modelUnassigned && choice.providerId === launch?.provider && choice.modelId === launch.model;
   const workModeTitle = option?.kind === 'available' ? option.workMode?.title : undefined;
-  const sessionTitleOf = (sessionId: string) =>
-    workspace?.sessions.find((session) => session.id === sessionId)?.title;
-  // Literal keys, so the catalogue check sees each of them.
-  const reuseLabel = (entry: SessionReuseOption) =>
-    sessionOptions
-      ? {
-          here: t('workflowExecution.agent.session.option.here'),
-          latest: t('workflowExecution.agent.session.option.latest'),
-          earlier: t('workflowExecution.agent.session.option.earlier'),
-        }[reuseName(sessionOptions, entry, viewedSessionId)]
-      : '';
   const role = roleName ?? t('workflowExecution.agent.roleFallback');
   // The role as the definitions name it ("Reviewer"), in the reasons that are about its settings.
   const settingsRole = archetypeName || role;
-  const unavailableWhy = (entry: SessionReuseOption): string =>
-    sessionOptions?.reuse.some((listed) => listed.sessionId === entry.sessionId) === false
-      ? t('workflowExecution.agent.session.unavailable.notOffered')
-      : {
-          'session-policy': t('workflowExecution.agent.session.unavailable.sessionPolicy', {
-            role: settingsRole,
-          }),
-          'provider-not-allowed': t(
-            'workflowExecution.agent.session.unavailable.providerNotAllowed',
-            {
-              role: settingsRole,
-            },
-          ),
-          'session-missing': t('workflowExecution.agent.session.gone'),
-          'session-busy': t('workflowExecution.agent.session.unavailable.sessionBusy'),
-          'provider-not-ready': t('workflowExecution.agent.session.unavailable.providerNotReady'),
-        }[entry.reason ?? 'session-missing'];
-  const unavailableText = (entry: SessionReuseOption): string | undefined => {
-    if (entry.available) {
+  const unavailableWhy = (entry: SessionReuseOption, selected: boolean): string | undefined => {
+    const never = (why: string) =>
+      selected && sessionOptions?.canStartFresh
+        ? `${why} ${t('workflowExecution.agent.session.unavailable.freshInstead')}`
+        : why;
+    if (sessionOptions?.reuse.some((listed) => listed.sessionId === entry.sessionId) === false) {
+      return never(t('workflowExecution.agent.session.unavailable.notOffered'));
+    }
+
+    // It holds the checkout: that is what the dialog says, for every choice.
+    if (temporarilyUnavailable(entry) && entry.sessionId === checkoutHold?.session?.sessionId) {
       return undefined;
     }
 
-    const why = unavailableWhy(entry);
-
-    return sessionOptions?.canStartFresh
-      ? `${why} ${t('workflowExecution.agent.session.unavailable.freshInstead')}`
-      : why;
+    // For now only: the selected one also says what helps, while another choice could start.
+    const helps = selected && checkoutHold === undefined;
+    switch (entry.reason) {
+      case 'session-busy':
+        return [
+          t('workflowExecution.agent.session.unavailable.sessionBusy'),
+          ...(helps ? [t('workflowExecution.agent.session.unavailable.waitOrChoose')] : []),
+        ].join(' ');
+      case 'session-outcome-unknown':
+        return [
+          t('workflowExecution.agent.session.unavailable.outcomeUnknown'),
+          ...(helps ? [t('workflowExecution.agent.session.unavailable.checkOutcome')] : []),
+        ].join(' ');
+      case 'provider-not-ready':
+        return [
+          t('workflowExecution.agent.session.unavailable.providerNotReady'),
+          ...(selected && entry.detail ? [entry.detail] : []),
+        ].join(' ');
+      case 'session-policy':
+        return never(
+          t('workflowExecution.agent.session.unavailable.sessionPolicy', { role: settingsRole }),
+        );
+      case 'provider-not-allowed':
+        return never(
+          t('workflowExecution.agent.session.unavailable.providerNotAllowed', {
+            role: settingsRole,
+          }),
+        );
+      case 'session-archived':
+        return never(t('workflowExecution.agent.session.unavailable.sessionArchived'));
+      case 'session-missing':
+      case undefined:
+        return never(t('workflowExecution.agent.session.gone'));
+    }
   };
 
-  const pickSession = (next: string) => {
-    const picked: SessionSelection =
-      next === 'fresh' ? { kind: 'fresh' } : { kind: 'reuse', sessionId: next };
+  // The checkout is busy (whatever is selected), or the selected Session cannot be continued only for
+  // now: the dialog waits with the choice kept and unlocks the start by itself.
+  const passing = continued !== undefined && temporarilyUnavailable(continued);
+  const waiting = open && !start.isPending && (passing || checkoutHold !== undefined);
+  useSessionWait({
+    waiting,
+    turnOf: !waiting
+      ? undefined
+      : checkoutHold
+        ? checkoutHold.session?.sessionId
+        : passing && continued.reason !== 'provider-not-ready'
+          ? continued.sessionId
+          : undefined,
+    api: managedSessionsApi,
+    read: () => check.refetch(),
+  });
+  // The end of the wait is announced (the button changes without a word).
+  const [waited, setWaited] = useState(false);
+  if (waiting && !waited) {
+    setWaited(true);
+  }
+
+  const pickSession = (picked: SessionSelection) => {
     // A refusal was for the earlier choice; the other one is checked again as the dialog opened.
     if (start.isError) {
       start.reset();
       void check.refetch();
     }
 
+    setWaited(false);
     setPickedSession(picked);
   };
 
-  const branch = workspace?.repoContext?.branch;
+  // New session | Existing session: the existing ones open at the one looked at last, else the default.
+  const [lastReuse, setLastReuse] = useState<SessionSelection>();
+  const pickKind = (kind: string) => {
+    if (kind === 'fresh') {
+      setLastReuse(selection);
+      pickSession({ kind: 'fresh' });
+
+      return;
+    }
+
+    const first = sessionOptions ? initialReuse(sessionOptions) : undefined;
+    const last = lastReuse && sessionOptions ? reuseOf(sessionOptions, lastReuse) : undefined;
+    const next = last && choosable(last) ? last : first;
+    if (next) {
+      pickSession(reuseSelection(next));
+    }
+  };
+
+  // Once the checkout is free, the refusal is over only when the start can run; whatever blocks it
+  // by then is the one message.
+  const startRefused =
+    (checkoutRefused && (checkoutHold !== undefined || canStart)) ||
+    (sessionRefused && (continued !== undefined || !refusedOption));
+  // The holder's Session under the name its card has.
+  const holderListed = sessions.find(
+    (entry) => entry.sessionId === checkoutHold?.session?.sessionId,
+  );
+  // Why nothing can start in the checkout now, in one place whatever is selected.
+  const checkoutWait =
+    checkoutHold === undefined ? undefined : checkoutHold.unknown ? (
+      <>
+        {t('workflowExecution.agent.session.checkout.unknown')}
+        {checkoutHold.session ? (
+          <>
+            {' '}
+            {t('workflowExecution.agent.session.checkout.checkOutcome')}
+            <HoldSessionLine
+              {...checkoutHold.session}
+              title={holderListed && reuseSessionDisplayTitle(t, holderListed)}
+              linkClassName="underline"
+            />
+          </>
+        ) : null}
+      </>
+    ) : (
+      t('workflowExecution.agent.session.checkout.busy')
+    );
 
   const blockerRef = useRef<HTMLDivElement>(null);
   // A refused start leaves focus on the button that was disabled by it; the alert takes it.
@@ -676,6 +810,15 @@ export function AgentStartDialog({
       {
         // Following the start is the intent's (settled by the start itself); this only closes.
         onSuccess: () => onOpenChange(false),
+        onError: (error) => {
+          const refused = optionOfRefusal(error);
+          if (
+            refused?.kind === 'unavailable' &&
+            (refused.reason === 'session-unavailable' || refused.reason === 'checkout-busy')
+          ) {
+            void check.refetch();
+          }
+        },
       },
     );
   };
@@ -808,7 +951,8 @@ export function AgentStartDialog({
           </DialogTitle>
           {launching || !description ? null : <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
-        <DialogBody>
+        {/* The scroll area reaches past the cards, so it does not cut their focus ring. */}
+        <DialogBody className="-mx-1.5 px-1.5">
           <div
             className="grid content-start gap-6"
             data-start-scroll-content=""
@@ -878,6 +1022,29 @@ export function AgentStartDialog({
                 />
               </div>
             ) : null}
+            {checkoutHold && !startRefused && !launching ? (
+              <InlineNote
+                tone={checkoutHold.unknown ? 'attention' : 'info'}
+                role="status"
+                data-checkout-wait=""
+              >
+                {checkoutWait}
+              </InlineNote>
+            ) : null}
+            {startRefused ? (
+              <div ref={blockerRef} tabIndex={-1} className="outline-none">
+                <Alert
+                  role="alert"
+                  tone="attention"
+                  title={t('workflowExecution.agent.session.refusedTitle')}
+                >
+                  {checkoutWait ??
+                    (checkoutRefused
+                      ? t('workflowExecution.agent.session.checkout.freed')
+                      : t('workflowExecution.agent.session.refusedBody'))}
+                </Alert>
+              </div>
+            ) : null}
             {otherRefusal ? <WorkflowRefusalAlert error={start.error} /> : null}
             {launching ? (
               <div
@@ -886,7 +1053,7 @@ export function AgentStartDialog({
               >
                 <span className="text-content-primary">
                   {continued
-                    ? reuseSessionDisplayTitle(t, continued, sessionTitleOf(continued.sessionId))
+                    ? reuseSessionDisplayTitle(t, continued)
                     : reusingSession
                       ? t('workflowExecution.agent.session.earlier')
                       : t('workflowExecution.agent.session.option.fresh')}
@@ -989,23 +1156,8 @@ export function AgentStartDialog({
             ) : null}
             {!launching && option && (!switching || switchReady) ? (
               <>
-                {switching ? null : (
-                  <InlineNote tone="info" icon={productIcons.commit}>
-                    {branch ? (
-                      <Trans
-                        i18nKey="workflowExecution.agent.commit"
-                        values={{ branch }}
-                        components={{ code: CODE }}
-                      />
-                    ) : (
-                      t('workflowExecution.agent.commitNoBranch')
-                    )}
-                  </InlineNote>
-                )}
                 <div className="grid min-w-0 gap-6">
-                  {sessionOptions && selection && (reuseChoices.length > 0 || keptUnseen) ? (
-                    // A new Session or one to continue: the workflow's preferred one is selected
-                    // first, the action that opened the dialog may have chosen another.
+                  {sessionOptions && selection && sessionChoice ? (
                     <div className="grid min-w-0 gap-2">
                       <Typography as="p" variant="label-sm" id={sessionLabelId}>
                         {t('workflowExecution.agent.session.label')}
@@ -1013,77 +1165,43 @@ export function AgentStartDialog({
                       <SegmentedControl
                         className="w-full max-w-full"
                         aria-labelledby={sessionLabelId}
-                        value={selection.kind === 'fresh' ? 'fresh' : selection.sessionId}
-                        onValueChange={pickSession}
+                        value={selection.kind === 'fresh' ? 'fresh' : 'existing'}
+                        onValueChange={pickKind}
                       >
                         <SegmentedControl.Item value="fresh">
                           {t('workflowExecution.agent.session.option.fresh')}
                         </SegmentedControl.Item>
-                        {reuseChoices.map((entry) => (
-                          <SegmentedControl.Item
-                            key={entry.sessionId}
-                            value={entry.sessionId}
-                            // One that cannot be continued now stays in view with why, but is not
-                            // a choice (unless it is already the selected one).
-                            disabled={
-                              !entry.available && !sameSelection(selection, reuseSelectionOf(entry))
-                            }
-                          >
-                            {reuseLabel(entry)}
-                          </SegmentedControl.Item>
-                        ))}
-                        {keptUnseen && selection.kind === 'reuse' ? (
-                          <SegmentedControl.Item value={selection.sessionId}>
-                            {selection.sessionId === viewedSessionId
-                              ? t('workflowExecution.agent.session.option.here')
-                              : t('workflowExecution.agent.session.option.earlier')}
-                          </SegmentedControl.Item>
-                        ) : null}
+                        <SegmentedControl.Item value="existing">
+                          {t('workflowExecution.agent.session.option.existing')}
+                        </SegmentedControl.Item>
                       </SegmentedControl>
-                      {reuseChoices
-                        .filter(
-                          (entry) =>
-                            !entry.available && !sameSelection(selection, reuseSelectionOf(entry)),
-                        )
-                        .map((entry) => (
-                          <Typography
-                            key={entry.sessionId}
-                            as="p"
-                            variant="body-sm"
-                            className="text-content-secondary"
-                          >
-                            {t('workflowExecution.agent.session.unavailable.segment', {
-                              session: reuseLabel(entry),
-                              why: unavailableWhy(entry),
-                            })}
-                          </Typography>
-                        ))}
                     </div>
                   ) : null}
-                  {keptUnseen ? (
-                    <Typography
-                      as="p"
-                      variant="body-sm"
-                      className="text-content-primary"
-                      role="status"
-                    >
-                      {sessionOptions?.canStartFresh
-                        ? `${t('workflowExecution.agent.session.unavailable.notOffered')} ${t('workflowExecution.agent.session.unavailable.freshInstead')}`
-                        : t('workflowExecution.agent.session.unavailable.notOffered')}
-                    </Typography>
-                  ) : continued ? (
-                    <ContinuedSession
-                      option={continued}
-                      sessionTitle={sessionTitleOf(continued.sessionId)}
-                      catalogue={catalogue}
-                      unavailable={
-                        continuedRefused
-                          ? (unavailableText(continued) ??
-                            t('workflowExecution.agent.session.unavailable.sessionBusy'))
-                          : undefined
-                      }
-                      labelled={reuseChoices.length === 0}
-                    />
+                  {sessionOptions && selection?.kind === 'reuse' ? (
+                    <div className="grid min-w-0 gap-4">
+                      {keptUnseen ? (
+                        <Typography
+                          as="p"
+                          variant="body-sm"
+                          className="text-content-primary"
+                          role="status"
+                        >
+                          {sessionOptions.canStartFresh
+                            ? `${t('workflowExecution.agent.session.unavailable.notOffered')} ${t('workflowExecution.agent.session.unavailable.freshInstead')}`
+                            : t('workflowExecution.agent.session.unavailable.notOffered')}
+                        </Typography>
+                      ) : null}
+                      {sessions.length > 0 ? (
+                        <SessionPicker
+                          sessions={sessions}
+                          selectedId={selection.sessionId}
+                          omitted={sessionOptions.omitted}
+                          catalogue={catalogue}
+                          unavailableWhy={unavailableWhy}
+                          onSelect={(sessionId) => pickSession({ kind: 'reuse', sessionId })}
+                        />
+                      ) : null}
+                    </div>
                   ) : (
                     <AgentSession
                       onInteractionActiveChange={setPickerInteractionActive}
@@ -1093,7 +1211,7 @@ export function AgentStartDialog({
                         ? {
                             heading: t('switchAgent.dialog.agentHeading'),
                           }
-                        : reuseChoices.length > 0
+                        : sessionChoice
                           ? { heading: t('workflowExecution.agent.session.agent') }
                           : {})}
                       role={role}
@@ -1105,6 +1223,16 @@ export function AgentStartDialog({
                       workMode={sameAsLaunch ? workModeTitle : undefined}
                       onChoice={choose}
                     />
+                  )}
+                  {/* Only the end of the wait is announced, from a region that is there before it. */}
+                  {switching ? null : (
+                    <p role="status" className="sr-only" data-session-availability="">
+                      {canStart && waited
+                        ? selection?.kind === 'reuse'
+                          ? t('workflowExecution.agent.session.availableNow')
+                          : t('workflowExecution.agent.session.checkout.availableNow')
+                        : null}
+                    </p>
                   )}
                   {switchFrom ? (
                     <Typography as="p" variant="body-sm" className="text-content-secondary">
@@ -1146,6 +1274,11 @@ export function AgentStartDialog({
             <Button
               // Play: the agent starts (every agent start and resume has it).
               leadingIcon="circle-play"
+              // It waits with the checkout or the selected Session: not a dead main action, one that
+              // comes back.
+              variant={
+                checkoutHold || (reusingSession && !continued?.available) ? 'secondary' : 'primary'
+              }
               onClick={() => void submit()}
               disabled={!canStart || !switchReady || busy || successorGates.length > 0 || unsecured}
               aria-busy={busy}

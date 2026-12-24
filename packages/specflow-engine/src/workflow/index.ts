@@ -76,6 +76,8 @@ export {
   type LaunchBlocker,
 } from './continuation/resolve';
 export {
+  chooseSessions,
+  defaultOrder,
   sessionChoices,
   type SessionCandidate,
   type SessionChoices,
@@ -108,6 +110,7 @@ export {
   type AgentWorkLeftBy,
   type AgentOption,
   type AgentUnavailableReason,
+  type SessionOptionCandidate,
   type SessionOptions,
   type SessionReuseOption,
   type SessionUnavailableReason,

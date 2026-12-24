@@ -91,8 +91,9 @@ sequenceDiagram
 1. **Refuse before anything exists.** `startAgentStepExecution`
    (`step-execution/operation.ts`) checks the position the owner was shown (`expected.step`, and
    `expected.attempt` for Continue), the projection's agent option and the Runtime's reasons
-   (`availability.ts`, in this order: the definitions' reason, `demo`, `provider-not-ready`,
-   `checkout-busy` (another agent works in the subject's checkout), `agent-limit` (as many agents
+   (`availability.ts`, in this order: the definitions' reason, `demo`, Sessions that are
+   off, `checkout-busy` (another agent works in the subject's checkout), `provider-not-ready`,
+   `agent-limit` (as many agents
    as the project allows work elsewhere, `sessions.maxConcurrentAgents`), and, from the checkout
    read with the baseline, `profile-missing` (the archetype's agent profile is not a file the agent
    can read there; `detail` is the Engine's sentence), `dirty-baseline` or `baseline-changed`). A refusal is
@@ -571,8 +572,8 @@ Session's brief delivery registry (`briefDeliveries`: the last delivered sha256 
 A change of `task.md` (a new revision) changes `task` (its revision), `task-context` (the file's
 digest, and with it the context digest) and `documents`, so the next Turn sends the three again
 marked updated. The registry belongs to the Session's native conversation, not to an attempt or a
-step, so this holds the same for the next Turn of the attempt, a retry and another step that reuses
-the Session (`sessionGroup`).
+step, so this holds the same for the next Turn of the attempt, a retry and any later attempt that
+continues the Session, whichever step it is of (ADR 0030).
 
 The `delivery` notice follows the header: which sections are left out (each still applies) and the
 read that prints them, `nevo-specflow workflow brief <spec> [--task <id>]`; it is absent from a full

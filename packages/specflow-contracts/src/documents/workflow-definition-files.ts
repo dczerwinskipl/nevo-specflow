@@ -264,10 +264,11 @@ export const WorkflowWorkStepFileSchema = Type.Object(
     /** `tasks`: finishing the step creates the Specification's Tasks from the finish input. */
     produces: Type.Optional(Type.Literal('tasks')),
     /**
-     * The step's session group: a new agent attempt of a step in a group prefers to continue the
-     * Session of the latest agent attempt of any step of the same group in the same run. Only a
-     * preference: the archetype's `sessionPolicy` decides what is allowed. Absent: the step prefers
-     * a new Session. Only on a step an agent may do (checked by the Engine).
+     * The step's session group: a new agent attempt prefers to continue the newest Session of the
+     * same run in which an agent of the step's archetype, or of any step of the same group, worked;
+     * a new Session while there is none. Only a preference: the archetype's `sessionPolicy` decides
+     * what is allowed. Absent: only the archetype's own Sessions count. Only on a step an agent may
+     * do (checked by the Engine).
      */
     sessionGroup: Type.Optional(localId()),
     /**

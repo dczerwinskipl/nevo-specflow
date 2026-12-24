@@ -105,4 +105,40 @@ describe('ChoiceTile', () => {
       true,
     );
   });
+
+  it('shows a row of a longer list as the same choice, without a visible radio', () => {
+    const onSelect = vi.fn<() => void>();
+    render(
+      <ChoiceTileGroup aria-label="Sessions">
+        <ChoiceTile
+          size="row"
+          name="session"
+          value="a"
+          checked={false}
+          onSelect={onSelect}
+          icon={<svg />}
+          title="Review · attempt 2"
+          description="Claude · high"
+        />
+        <ChoiceTile
+          size="row"
+          name="session"
+          value="b"
+          checked={false}
+          disabled
+          onSelect={onSelect}
+          icon={<svg />}
+          title="Review · attempt 1"
+        />
+      </ChoiceTileGroup>,
+    );
+    const first = screen.getByRole('radio', { name: 'Review · attempt 2' });
+    expect(first.className).toBe('sr-only');
+    expect(document.getElementById(first.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'Claude · high',
+    );
+    fireEvent.click(screen.getByText('Claude · high'));
+    fireEvent.click(screen.getByText('Review · attempt 1'));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
 });

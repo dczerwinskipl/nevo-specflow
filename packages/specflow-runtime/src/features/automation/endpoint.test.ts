@@ -45,7 +45,11 @@ beforeEach(async () => {
 afterEach(() => rm(directory, { recursive: true, force: true }));
 
 /** The feature over a Task whose provider stopped the agent on its limit. */
-function setup({ ownsSessions = true, error }: { ownsSessions?: boolean; error?: Error } = {}) {
+function setup({
+  ownsSessions = true,
+  authenticated = true,
+  error,
+}: { ownsSessions?: boolean; authenticated?: boolean; error?: Error } = {}) {
   const calls = { views: 0, ready: 0 };
   let user = manager;
   const view: AutomationView = {
@@ -77,7 +81,11 @@ function setup({ ownsSessions = true, error }: { ownsSessions?: boolean; error?:
   registerSharedContracts(app);
   registerRuntimeErrorHandler(app);
   app.decorateRequest('authz', {
-    getter: () => createRequestAuthorization({ mode: 'subject', subject: user }, policy),
+    getter: () =>
+      createRequestAuthorization(
+        authenticated ? { mode: 'subject', subject: user } : { mode: 'disabled' },
+        policy,
+      ),
   });
   const feature = createAutomationFeature({
     engine: { context: { project: { stateRoot: directory } } } as unknown as SpecFlowEngine,
@@ -141,6 +149,7 @@ it('lets View read and Manage change', async () => {
     queued: [],
     missing: [],
     progress: { completed: 0, total: 0 },
+    capabilities: { manage: false },
   });
   expect((await app.inject(`${URL}/options`)).json()).toEqual({
     specId: SPEC,
@@ -154,12 +163,28 @@ it('lets View read and Manage change', async () => {
   as(stranger);
   expect((await app.inject(URL)).statusCode).toBe(403);
 
+  // The right is granted for the project, which the client does not know.
   as(manager);
+  expect(await read()).toMatchObject({ revision: 0, capabilities: { manage: true } });
   expect((await put({ ...on, tasks: ['b'] })).statusCode).toBe(422);
   const changed = await put(on);
   expect(changed.statusCode).toBe(200);
-  expect(changed.json()).toMatchObject({ revision: 1, state: 'on', tasks: ['a'] });
+  expect(changed.json()).toMatchObject({
+    revision: 1,
+    state: 'on',
+    tasks: ['a'],
+    capabilities: { manage: true },
+  });
   expect((await put(on)).statusCode).toBe(409);
+  as(viewer);
+  expect(await read()).toMatchObject({ revision: 1, capabilities: { manage: false } });
+  await app.close();
+});
+
+it('lets everyone change it without authentication', async () => {
+  const { app, put, read } = setup({ authenticated: false });
+  expect((await read()).capabilities).toEqual({ manage: true });
+  expect((await put(on)).statusCode).toBe(200);
   await app.close();
 });
 

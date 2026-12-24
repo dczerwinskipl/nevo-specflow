@@ -120,6 +120,10 @@ The caller of `on` becomes the person agents are started for. Their `spec.manage
 that could start something (`not-allowed`). The work of somebody whose right was taken away is not started,
 and `on` by another person continues it.
 
+`capabilities.manage` in the answer of `GET` and `PUT` says whether the caller has `spec.manage` for this
+Specification, judged in the same scope as the guard of `PUT`, which checks it again. A client needs no
+project id to know whether to offer the switches.
+
 A reader who may not see usage limits gets `agent-unavailable` instead of `provider-limit`. The time of the
 reset is never part of the state.
 

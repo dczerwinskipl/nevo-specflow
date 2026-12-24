@@ -145,7 +145,8 @@ export type AutomationNeed = Static<typeof AutomationNeedSchema>;
  * - `queued`: those it will start and that could start now;
  * - `missing`: Tasks that were not chosen and that chosen ones need, also indirectly;
  * - `progress`: the completed ones of the chosen Tasks;
- * - `revision`: names the state a change is based on; 0 before it was ever switched on.
+ * - `revision`: names the state a change is based on; 0 before it was ever switched on;
+ * - `capabilities.manage`: whether the caller may change it. A change checks that again.
  */
 export const AutomationSchema = Type.Object(
   {
@@ -162,6 +163,7 @@ export const AutomationSchema = Type.Object(
       { completed: Type.Integer({ minimum: 0 }), total: Type.Integer({ minimum: 0 }) },
       { additionalProperties: false },
     ),
+    capabilities: Type.Object({ manage: Type.Boolean() }, { additionalProperties: false }),
   },
   { $id: 'SpecificationAutomation', additionalProperties: false },
 );

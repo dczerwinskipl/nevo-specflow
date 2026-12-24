@@ -59,12 +59,13 @@ async function answering(reply: FastifyReply, read: () => Promise<unknown>): Pro
   }
 }
 
-/** What a client reads. Who may not see limits reads that the agent is unavailable, nothing more. */
+/** What a caller reads. Who may not see limits reads that the agent is unavailable, nothing more. */
 export function automationOf(
   specId: string,
   record: StoredAutomation | undefined,
-  limitsVisible: boolean,
+  caller: { readonly seesLimits: boolean; readonly manages: boolean },
 ): Automation {
+  const capabilities = { manage: caller.manages };
   if (!record) {
     return {
       specId,
@@ -75,11 +76,12 @@ export function automationOf(
       queued: [],
       missing: [],
       progress: { completed: 0, total: 0 },
+      capabilities,
     };
   }
 
   const shown = <T extends { cause?: AutomationCause }>(entry: T): T =>
-    entry.cause === 'provider-limit' && !limitsVisible
+    entry.cause === 'provider-limit' && !caller.seesLimits
       ? { ...entry, cause: 'agent-unavailable' }
       : entry;
 
@@ -94,6 +96,7 @@ export function automationOf(
     queued: record.queued,
     missing: record.missing,
     progress: record.progress,
+    capabilities,
   };
 }
 
@@ -104,12 +107,12 @@ export const automationEndpoint: FastifyPluginCallback<AutomationRoutesOptions> 
   done,
 ) => {
   const typed = app.withTypeProvider<TypeBoxTypeProvider>();
+  const scopeOf = (specId: string) => specScope(options.projectId?.(), specId);
   const guard = (capability: ResourceCapability<typeof SpecCapabilities>) =>
     requireCapability({
       resource: SpecCapabilities,
       capability,
-      scope: (request) =>
-        specScope(options.projectId?.(), (request.params as { specId: string }).specId),
+      scope: (request) => scopeOf((request.params as { specId: string }).specId),
     });
   const automation = () => {
     if (!options.automation) {
@@ -120,7 +123,14 @@ export const automationEndpoint: FastifyPluginCallback<AutomationRoutesOptions> 
   };
 
   const shownTo = (request: FastifyRequest, specId: string, record?: StoredAutomation) =>
-    automationOf(specId, record, canViewLimits(request.authz, options.projectId?.(), specId));
+    automationOf(specId, record, {
+      seesLimits: canViewLimits(request.authz, options.projectId?.(), specId),
+      manages: request.authz.can({
+        resource: SpecCapabilities,
+        capability: SpecCapabilities.capabilities.Manage,
+        scope: scopeOf(specId),
+      }),
+    });
   const tags = ['Workflow'];
 
   typed.get(
@@ -131,7 +141,7 @@ export const automationEndpoint: FastifyPluginCallback<AutomationRoutesOptions> 
         tags,
         summary: 'Read automation of a Specification',
         description:
-          'As the Runtime last looked at it; nothing is started or decided by this read. `off` with revision 0 before it was ever switched on. Without the right to see provider limits a limit reads `agent-unavailable`. Requires spec.view.',
+          'As the Runtime last looked at it; nothing is started or decided by this read. `off` with revision 0 before it was ever switched on. Without the right to see provider limits a limit reads `agent-unavailable`. `capabilities.manage` says whether the caller may change it. Requires spec.view.',
         params: WorkflowSpecParamsSchema,
         response: { 200: contractRef(AutomationSchema), ...errors },
       },

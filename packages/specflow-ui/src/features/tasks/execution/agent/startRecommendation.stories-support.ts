@@ -11,7 +11,8 @@ type FixtureProps = Parameters<typeof SessionChoiceFixture>[0];
 
 /*
  * The Runtime's answers about the default of a start (ADR 0030 decision 9), one per case of the
- * dialog, on invented data with the models of the shipped reviewer: shared by the stories and the component tests.
+ * dialog, on invented data with the models of the shipped reviewer: shared by the stories and the
+ * component tests. Each is what the rule (`recommendAgent` of the engine) returns for its case.
  */
 
 export const claude: AgentLaunch = {
@@ -61,11 +62,44 @@ export const safeDefault: FixtureProps = {
   agent: { launch: claude, recommendation: { state: 'default', excluded: [] } },
 };
 
-/** The Session with the step's context has used its limit and stays the default, unmarked. */
+/**
+ * The only Session of this step has used its limit and stays the default, unmarked: its context is
+ * worth more than the Session of another step that could work at once.
+ */
 export const sessionAtLimit: FixtureProps = {
-  options: severalSessions,
+  options: {
+    ...severalSessions,
+    reuse: severalSessions.reuse
+      .filter(({ sessionId }) => sessionId !== 's-3')
+      .map((entry) =>
+        entry.sessionId === 's-1'
+          ? {
+              ...entry,
+              origin: {
+                ...entry.origin,
+                step: 'breakdown-review',
+                stepTitle: 'Review the breakdown',
+                attempt: 1,
+              },
+            }
+          : entry,
+      ),
+  },
   limits: 'claudeAtLimit',
   agent: { launch: codex, recommendation: { state: 'default', excluded: [] } },
+};
+
+/** The newest Session has used its limit, an earlier one of this step can work: that one. */
+export const otherSessionWithinLimit: FixtureProps = {
+  options: { ...severalSessions, preferred: { kind: 'reuse', sessionId: 's-3' } },
+  limits: 'claudeAtLimit',
+  agent: {
+    launch: codex,
+    recommendation: {
+      state: 'recommended',
+      excluded: [{ provider: 'claude', reason: 'limit-used-up', until: ahead(140) }],
+    },
+  },
 };
 
 /** The Session everything is known of. */
@@ -248,7 +282,7 @@ export const repeatedFinding: FixtureProps = {
 export const repeatedAtHighestEffort: FixtureProps = {
   ...repeatedFinding,
   agent: {
-    ...repeatedFinding.agent,
+    launch: { ...claude, effort: 'max' },
     recommendation: {
       state: 'recommended',
       reason: 'repeated-finding',
@@ -308,11 +342,11 @@ export const stoppedProvider: FixtureProps = {
   },
 };
 
-/** The same with Sessions of the stopped provider: another one that can work is the default. */
+/** The same with Sessions of the stopped provider: one of this step that can work is the default. */
 export const stoppedSession: FixtureProps = {
   options: {
     ...severalSessions,
-    preferred: { kind: 'reuse', sessionId: 's-2' },
+    preferred: { kind: 'reuse', sessionId: 's-3' },
     reuse: severalSessions.reuse.map((entry) =>
       entry.launch.provider === 'claude'
         ? {

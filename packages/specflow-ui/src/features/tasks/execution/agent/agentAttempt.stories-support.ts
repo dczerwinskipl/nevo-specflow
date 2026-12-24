@@ -966,9 +966,12 @@ const sha = (prefix: string) => prefix + '0'.repeat(40 - prefix.length);
  * nevo-2's Activity history as the live dogfood Runtime records it (2026-11-25, here yesterday):
  * seven agent attempts, the owner's take over and Finish of Design the solution, the owner's
  * Confirm of the second review, then the wait for the Tasks (not listed). Each committed attempt
- * lists what its commit held, grouped as the Engine groups it.
+ * lists what its commit held, grouped as the Engine groups it. `latest`: what else its latest agent
+ * attempt records.
  */
-export function nevo2AttemptsHistory() {
+export function nevo2AttemptsHistory(
+  latest: Pick<SpecAttempt, 'model'> & { readonly reportedModel?: string } = {},
+) {
   const transition = (id: string, feedback: string, result?: string) => ({
     kind: 'transition',
     transition: id,
@@ -1002,10 +1005,12 @@ export function nevo2AttemptsHistory() {
         transitionLabel: 'Breakdown approved',
         ended: 'finished',
         sessionId: 'n2-review-2',
+        ...(latest.model ? { model: latest.model } : {}),
         commit: { state: 'committed', runs: 1, sha: sha('3ca401a'), documents: 2, files: 0 },
         changes: { documents: ['architecture.md', 'decisions.md'] },
       }),
       confirmation: { state: 'confirmed', at: localAt(1, 17, 9), actor: nevo2Owner },
+      ...(latest.reportedModel ? { reportedModel: latest.reportedModel } : {}),
     },
     n2({
       sequence: 7,

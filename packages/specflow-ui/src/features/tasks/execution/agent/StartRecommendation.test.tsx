@@ -19,6 +19,7 @@ import {
   onlyAuthorAvailable,
   onlyAuthorWithinLimit,
   otherProvider,
+  otherSessionWithinLimit,
   preferredUsedUp,
   recommendedSession,
   repeatedAtHighestEffort,
@@ -116,6 +117,14 @@ describe('the default of the start dialog', () => {
     expect(within(dialog).queryByText('Recommended')).toBeNull();
     expect(within(dialog).getAllByText('Limit 100%').length).toBe(1);
     expect(submit().disabled).toBe(false);
+  });
+
+  it('selects an earlier Session of the step that can work instead of one at its limit', async () => {
+    const { dialog, note, started } = await opened(otherSessionWithinLimit);
+
+    expect(await within(dialog).findAllByText('Recommended')).toHaveLength(1);
+    expect(note()).toBeUndefined();
+    expect(await started()).toMatchObject({ session: { kind: 'reuse', sessionId: 's-3' } });
   });
 
   it('selects nobody when all limits are used up; one chosen by hand starts', async () => {

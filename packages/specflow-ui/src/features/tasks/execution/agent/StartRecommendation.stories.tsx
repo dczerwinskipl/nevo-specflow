@@ -13,6 +13,7 @@ import {
   onlyAuthorAvailable,
   onlyAuthorWithinLimit,
   otherProvider,
+  otherSessionWithinLimit,
   preferredUsedUp,
   recommendedSession,
   repeatedFinding,
@@ -74,6 +75,13 @@ export const RecommendedSessionPolish: Story = { ...RecommendedSession, decorato
 
 export const SessionAtLimit: Story = { args: sessionAtLimit };
 export const SessionAtLimitPolish: Story = { ...SessionAtLimit, decorators: pl };
+
+/** The newest Session used its limit, an earlier one of this step can work. */
+export const OtherSessionWithinLimit: Story = { args: otherSessionWithinLimit };
+export const OtherSessionWithinLimitPolish: Story = {
+  ...OtherSessionWithinLimit,
+  decorators: pl,
+};
 
 export const AllLimitsUsedUp: Story = { args: allUsedUp };
 export const AllLimitsUsedUpPolish: Story = { ...AllLimitsUsedUp, decorators: pl };

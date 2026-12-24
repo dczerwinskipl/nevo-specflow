@@ -95,9 +95,9 @@ export const StopCauses: Story = {
   },
 };
 /**
- * Switch agent… on the Specification NOW (owner round 4): the two rows stopped at Claude's usage
- * limit, still exhausted by the limits reading, lead with Switch agent…; the one the owner stopped
- * leads with Resume agent.
+ * Switch agent… on the Specification NOW (owner round 4): the two rows Claude's usage limit stopped
+ * lead with Switch agent…, and so does Claude's row the owner stopped, as the Runtime refuses every
+ * start of Claude until the reset; Codex's row leads with Resume agent.
  */
 export const StoppedSwitchAgent: Story = {
   tags: ['capture'],
@@ -107,7 +107,7 @@ export const StoppedSwitchAgent: Story = {
     const needsYou = await findGroup(canvasElement, 'Needs you');
     await waitFor(
       () =>
-        expect(within(needsYou).getAllByRole('button', { name: 'Switch agent…' })).toHaveLength(2),
+        expect(within(needsYou).getAllByRole('button', { name: 'Switch agent…' })).toHaveLength(3),
       { timeout: 10000 },
     );
     await expect(within(needsYou).getByRole('button', { name: 'Resume agent' })).toBeVisible();

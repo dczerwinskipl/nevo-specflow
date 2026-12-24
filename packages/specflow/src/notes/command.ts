@@ -324,7 +324,7 @@ export function createNotesCommand(context: NotesCommandContext): Command {
       notes
         .command('resolve')
         .description(
-          'Record how an open agent note was handled, with the reason (it reads open again when the Task it names is removed or cancelled)',
+          'Record how an open agent note was handled, with what was done, or what was decided and why (it reads open again when the Task it names is removed or cancelled)',
         )
         .argument('<spec-id>', 'Specification UUID')
         .argument('<note-id>', 'Note id')
@@ -340,7 +340,7 @@ export function createNotesCommand(context: NotesCommandContext): Command {
       )
       .option(
         '--decision <decision-id>',
-        "A decision request: the owner's decision you carried out (its id, from notes read); required for an agent",
+        "A decision request: the owner's decision you carried out (its id, from notes read); required for an agent once the owner decided",
       )
       .option(
         '--ref <path[:line[-endLine]]>',

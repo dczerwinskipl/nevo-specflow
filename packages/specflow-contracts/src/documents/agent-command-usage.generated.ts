@@ -1150,7 +1150,7 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "flags": "--decision <decision-id>",
         "long": "--decision",
         "required": false,
-        "description": "A decision request: the owner's decision you carried out (its id, from notes read); required for an agent"
+        "description": "A decision request: the owner's decision you carried out (its id, from notes read); required for an agent once the owner decided"
       },
       {
         "flags": "--ref <path[:line[-endLine]]>",

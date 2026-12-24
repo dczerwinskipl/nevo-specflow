@@ -248,6 +248,21 @@ describe('the notes of a Task an agent completes', () => {
     });
   });
 
+  it('takes no statement without its text: done, rejected or not done', async () => {
+    const f = await withTasks();
+    await f.note(1, 'api');
+    await f.start();
+    const empty: AgentNoteChange[] = [
+      { ...done, reason: ' ' },
+      { kind: 'reject', reason: ' ' },
+      { kind: 'retarget', targetTaskId: null, reason: ' ' },
+      { kind: 'retarget', targetTaskId: null },
+    ];
+    for (const change of empty) {
+      await expect(f.byAgent(1, change)).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
+    }
+  });
+
   it('asks each of several Tasks for its part, and one that does not do it brings the whole note back', async () => {
     const f = await withTasks();
     const inBoth: AgentNoteChange = { kind: 'plan', taskIds: ['api', 'screen'] };
@@ -419,7 +434,16 @@ describe('the notes of a Task an agent completes', () => {
     }
 
     await f.start();
-    await expect(f.submit()).rejects.toMatchObject({ code: 'WORKFLOW_NOTES_UNACCOUNTED' });
+    // The agent decides here, so its text has to say what it decided and why.
+    await expect(f.submit()).rejects.toMatchObject({
+      code: 'WORKFLOW_NOTES_UNACCOUNTED',
+      message: expect.stringContaining(
+        '--as implemented --reason "<what you decided, and why>"',
+      ) as string,
+    });
+    await expect(f.byAgent(1, { ...done, reason: ' ' })).rejects.toMatchObject({
+      code: 'WORKFLOW_INPUT_INVALID',
+    });
     await f.byAgent(1, done);
     await f.byAgent(2, { kind: 'reopen', reason: 'It needs a schema change.' });
     await f.submit();

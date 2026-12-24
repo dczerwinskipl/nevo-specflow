@@ -252,7 +252,7 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     form: (c) =>
       `notes resolve ${c.specId} <note-id> --as (implemented | task-created | task-updated | already-addressed) (--reason <text> | --reason-file <file>) [--task <task-id>] [--decision <decision-id>] [--ref <path[:line[-endLine]]>]`,
     purpose:
-      'Record how an open agent note was handled, with the reason: implemented (fixed in code in this work), task-created (a Task was created to address it; --task names it), task-updated (an existing Task was actually changed to cover it; --task names it), already-addressed (nothing is left to do). Changing what a note is about (notes edit) does not resolve it. A decision request is resolved only after the owner decided it: --decision names the decision you carried out.',
+      'Record how an open agent note was handled, with the reason: implemented (fixed in code in this work), task-created (a Task was created to address it; --task names it), task-updated (an existing Task was actually changed to cover it; --task names it), already-addressed (nothing is left to do). Changing what a note is about (notes edit) does not resolve it. A decision request is resolved only after the owner decided it: --decision names the decision you carried out; one the owner gave to your Task undecided is yours to settle, and the reason says what you decided and why.',
   },
   'notes reject': {
     placement: 'brokered',

@@ -45,13 +45,18 @@ export const taskNotesCommand = (specId: string, taskId: string): string =>
 function answersOf(specId: string, { note, state }: AgentNoteEntry): string[] {
   const id = `${specId} ${note.id}`;
   const decision = state.decision?.current?.eventId;
+  // A question the owner resolved into the Task without deciding it: the agent of the Task decides.
+  const how =
+    state.decision !== undefined && decision === undefined
+      ? 'what you decided, and why'
+      : 'what you did';
   // A note a resolution gave to the Task, a decision request included, leaves it by reopening.
   const back =
     state.plan?.by === 'resolution' ? `notes reopen ${id}` : `notes edit ${id} --specification`;
 
   return [
     `- ${note.id} "${note.title}"`,
-    `  done: nevo-specflow notes resolve ${id} --as implemented${decision !== undefined ? ` --decision ${decision}` : ''} --reason "<what you did>" (or --as already-addressed)`,
+    `  done: nevo-specflow notes resolve ${id} --as implemented${decision !== undefined ? ` --decision ${decision}` : ''} --reason "<${how}>" (or --as already-addressed)`,
     `  not done: nevo-specflow ${back} --reason "<why>"`,
   ];
 }

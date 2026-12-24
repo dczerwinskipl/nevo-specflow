@@ -1555,7 +1555,7 @@ function renderNotesAccounting(context: StepContext, scope: AgentWriteScope): st
         ? `A finish that completes the Task (${results}) is refused until you have said for ${one ? 'it' : 'each one'} whether it is done. Do it before you finish:`
         : `The step that completes the Task has to say for ${one ? 'it' : 'each one'} whether it is done. Say it now for what this step settles:`
     }`,
-    `- done: \`${resolve} --as implemented --reason "<what you did>"\` (or \`--as already-addressed\`);`,
+    `- done: \`${resolve} --as implemented --reason "<what you did>"\` (or \`--as already-addressed\`); for a decision request the owner gave to this Task without a decision, the reason says what you decided and why;`,
     `- not done: \`nevo-specflow notes edit ${scope.specId} <note-id> --specification --reason "<why>"\`; for a note this Task was created or updated for, \`nevo-specflow notes reopen ${scope.specId} <note-id> --reason "<why>"\`. It goes back to the owner with your reason.`,
     `This brief may show only some of them. List all of them with \`nevo-specflow notes list ${scope.specId} --status open --target-task ${scope.taskId}\`.`,
   ];

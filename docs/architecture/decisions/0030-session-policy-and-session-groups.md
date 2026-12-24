@@ -35,6 +35,8 @@ D18 (which Session), ADR 0019 decision 7 (how an automatic continuation resolves
 definition that still names `session` on a transition or `independent` on an archetype is invalid.
 Decision 3 was amended on 2026-12-23 (owner decision): every compatible Session of the run is a
 choice, and the default is the newest one of the same role, not only of the same group.
+Decisions 3 and 4 were amended and decision 9 was added on 2026-12-24 (owner decisions): the start
+proposes one default, and the archetype's providers are a preference that refuses nothing.
 
 ## Context
 
@@ -63,7 +65,7 @@ choice, and the default is the newest one of the same role, not only of the same
    archetype in a group shared with other archetypes are refused. The shipped Task workflows give
    every work step its own group; `specification-standard` puts requirements and specification in one.
 3. **Choices** (amended 2026-12-23). A new attempt may start in a new Session, or continue any
-   Session of the run that the archetype's `sessionPolicy` and providers allow. They are listed newest
+   Session of the run that the archetype's `sessionPolicy` allows. They are listed newest
    first, by the latest attempt in each; one the definitions refuse is not listed, so `own` never
    offers an author's Session to a reviewer. Each says what it did last and when (`origin`), its
    agent, and whether it can be continued now or why not.
@@ -81,6 +83,13 @@ choice, and the default is the newest one of the same role, not only of the same
      After a rejected, returned or taken-over attempt its Session stays the default for the rework;
    - the default cannot be continued **now** (a Turn runs in it or may still run, its provider is not
      ready): it stays the default and says why; no other Session takes its place;
+   - the provider of the newest Session of the role has **used its limit** (amended 2026-12-24): a
+     Session that took part in this step is the default: one that can work, else one at its limit,
+     without a recommendation, because the loss of its context weighs more. Only when none took part,
+     another Session of the role that can work is, else a new one. A Session whose provider is
+     confirmed to be blocked (decision 9) is never the default;
+   - a finding came back after it was reported fixed: preferred new for the step that corrects it
+     (decision 9), whatever Sessions the role has;
    - the definitions refuse every Session of the role that still exists: the newest is listed with
      the reason and nothing starts in a new one on its own. The start dialog may preselect "New
      session" then, since the default can never be continued (decision 8); starting it is the owner's
@@ -93,10 +102,12 @@ choice, and the default is the newest one of the same role, not only of the same
    ones left out. The bound limits only the list: a start may name any allowed Session of the run.
 
 4. **One resolution.** The Engine judges every Session of the run by the definitions
-   (`session-policy`, `provider-not-allowed`), marks the ones that may be the default, in order, and
-   owns the choice (`chooseSessions`). The Runtime makes the same choice again without the Sessions it
-   knows can never be continued (`neverContinuable`, the one place that separates them from the ones
-   that only cannot be continued now). The Runtime adds what only it knows (`session-missing`,
+   (`session-policy`), marks the ones that may be the default, in order, and owns the choice
+   (`recommendAgent`, decision 9). The Runtime makes that choice with what it knows, and again without
+   the Sessions that can never be continued (`neverContinuable`, the one place that separates them
+   from the ones that only cannot be continued now). The archetype's `providers` are **preferred**
+   providers: they give the order and the recommendation and refuse nothing. Allowed providers, a
+   mandatory limit, would be a separate, optional setting; it does not exist (amended 2026-12-24). The Runtime adds what only it knows (`session-missing`,
    `session-archived`, `session-busy`, `session-outcome-unknown`, `provider-not-ready`) and the agent the Session really runs (its model, effort and
    work mode). The projection, the explicit check and the start use this same resolution. Clients get
    `SessionOptions {preferred, canStartFresh, canReuseCurrent, reuse: SessionReuseOption[], omitted?}` on the
@@ -106,7 +117,7 @@ launch, workMode?, context?}`; `source` is `current` (the run's latest agent att
    the explicit check only and only when its provider reported it (no provider is asked for it); there
    is no `freshOnly` or `independent` flag. `canStartFresh` is the
    definitions' answer (the policy allows a new Session), not the preselected agent's readiness: with
-   that agent down, a new Session still starts with another ready agent the role allows.
+   that agent down, a new Session still starts with another ready agent.
 5. **The start names its Session.** A new attempt's request carries `session: {kind: 'fresh'} |
 {kind: 'reuse', sessionId}` (required; refused with Continue, which always works in its own
    Session, and resuming an attempt never chooses again). The Runtime judges the chosen Session again
@@ -142,7 +153,7 @@ launch, workMode?, context?}`; `source` is `current` (the run's latest agent att
 
    Nothing falls back to a new Session;
    that is the owner's explicit choice, one click away. A Session that can never be continued (policy,
-   provider not allowed, archived, gone) is listed with its reason and cannot be selected; when the
+   archived, gone) is listed with its reason and cannot be selected; when the
    preferred one is such, "New session" is selected. The one exception to listing them: with no
    Session that could be continued now or later, the choice is hidden and only a new Session is
    offered. The menus beside a main action name at most the
@@ -150,6 +161,30 @@ launch, workMode?, context?}`; `source` is `current` (the run's latest agent att
    explicitly is never replaced: when it is no longer offered or can no longer be continued, it stays
    selected with its reason, and the owner changes the choice deliberately. The info line is the
    role's name, with "or manually" when a person may do the step.
+
+9. **One default** (added 2026-12-24). The start proposes one default: a Session, or a new Session
+   with an agent. The Engine owns the rule (`recommendAgent`); the Runtime applies it with readiness
+   and usage limits, the same way in the projection, the check and the start. The default is marked as
+   recommended only when its inputs are known. A preference changes the default and never refuses a
+   start. A start that accepts the default is refused when the default has changed.
+   - The agent of a new Session, in this order: one that can run and has not used its limit; for a step
+     that judges work, another provider than the ones that did the work in this run; one not near its
+     limit; the archetype's own order. When only the author's provider can run and another one is set
+     up here, nothing is preselected.
+   - When a finding came back after it was reported fixed, the default of the step that corrects it is
+     a new Session with the next higher effort.
+   - Usage limits are the stored readings: choosing a default asks no provider and starts nothing. An
+     old or missing reading, or a caller who may not see the limits, gives a default without a
+     recommendation. A used-up limit never refuses a start.
+   - A provider is **blocked** when it stopped a Turn on its own limit and reported a reset that is
+     still ahead, until a later Turn of it completes or a newer reading shows it below its limit. That
+     is a fact and no preference: a new attempt on it is refused like on a provider that is not ready
+     (`provider-not-ready`, cause `provider-limit`, `until`). Continue of an open attempt is not judged
+     by it.
+   - The answer is data (`recommendation` on the agent option: `state`, `reason`, `cause`, `excluded`,
+     `insteadOfSession`); clients word it. A start sends `asRecommended` while the owner changed
+     nothing; when the default is another one by then, it is refused with `recommendation-changed` and
+     the new default before anything is written. A choice made by hand is never replaced.
 
 ## Consequences
 

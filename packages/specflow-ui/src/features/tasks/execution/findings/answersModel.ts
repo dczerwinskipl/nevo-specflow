@@ -127,24 +127,15 @@ export function ownAnswerOf(
 const saidBy = ({ actor }: FindingAnswer, isViewer: (actorId: string) => boolean): boolean =>
   actor.class === 'human' && isViewer(actor.details.actorId);
 
+/** What was said about a finding: an answer, or why a review kept it open. */
+export type FindingWord = FindingAnswer | Finding['remarks'][number];
+
 /**
- * The answers before the last word, newest first: those of the same round (an agent may dispute what
- * a person reported fixed), and for a finding the review kept open those it looked at.
+ * Everything said about a finding, newest first. The first one says where an open finding stands; a
+ * closed one was closed after all of them.
  */
-export function earlierAnswersOf(finding: Finding): readonly FindingAnswer[] {
-  const kept = findingStandingOf(finding).kind === 'not-fixed';
-  const since = finding.remarks.at(kept ? -2 : -1)?.sequence ?? 0;
-  const round = finding.answers.filter(({ sequence }) => sequence > since);
-
-  return (kept ? round : round.slice(0, -1)).toReversed();
-}
-
-/** The answers a closed finding was judged on, newest first: those after the last word of a review. */
-export function answersJudged({ answers, remarks }: Finding): readonly FindingAnswer[] {
-  const since = remarks.at(-1)?.sequence ?? 0;
-
-  return answers.filter(({ sequence }) => sequence > since).toReversed();
-}
+export const wordsAbout = ({ answers, remarks }: Finding): readonly FindingWord[] =>
+  [...answers, ...remarks].sort((a, b) => a.sequence - b.sequence).toReversed();
 
 /**
  * Why an answer was not saved (`workflowExecution.findings.answer.problem.*`). `elsewhere`: another

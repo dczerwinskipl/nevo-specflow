@@ -167,10 +167,13 @@ describe('answering findings in the person’s own step', () => {
   });
 
   it('shows the dispute of an agent first and the person’s own answer under it', async () => {
-    const mine = withAnswers(fifteenFindings, { F1: { at: at(1), fixed: 'Locked.' } });
+    const step = 'implement';
+    const mine = withAnswers(fifteenFindings, { F1: { at: at(1), fixed: 'Locked.' } }, you, {
+      ...{ step, attempt: 1, sequence: 1 },
+    });
     const { read } = runtime(
       withAnswers(mine, { F1: { at: at(9), disputed: 'One process only.' } }, agentActor, {
-        ...{ step: 'implement', attempt: 1, sequence: 1 },
+        ...{ step, attempt: 1, sequence: 2 },
       }),
     );
     show(<Screen named={[['F1']]} />, read);

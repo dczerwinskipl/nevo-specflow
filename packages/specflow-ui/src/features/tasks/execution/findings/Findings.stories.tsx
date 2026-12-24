@@ -217,11 +217,11 @@ const PL_OPEN: Story['play'] = async ({ canvasElement }) => {
   await openFindings(canvasElement, 'Pokaż uwagi z review');
 };
 
-/** An agent works on them: nothing to do, and the menu says why a decision has to wait. */
+/** An agent works on them, and the menu says why a decision has to wait. */
 export const Default: Story = {
   play: async ({ canvasElement }) => {
     const view = await openFindings(canvasElement);
-    await expect(within(view).getByText(/You do not have to do anything/)).toBeVisible();
+    await expect(within(view).getByText('Agent is working on Implementation.')).toBeVisible();
     await userEvent.click(within(view).getByRole('button', { name: 'Actions for F2' }));
     const menu = await within(document.body).findByRole('menu');
     await waitFor(() =>
@@ -332,7 +332,7 @@ export const Fifteen: Story = {
   args: { variant: 'many-working' },
   play: async ({ canvasElement }) => {
     const view = await openFindings(canvasElement);
-    await expect(within(view).getByText(/You do not have to do anything/)).toBeInTheDocument();
+    await expect(within(view).getByText('Agent is working on Implementation.')).toBeInTheDocument();
     await expect(view.querySelectorAll('[data-finding]')).toHaveLength(5);
   },
 };
@@ -872,7 +872,6 @@ export const FromAttentionWorking: Story = {
     const view = await openFindings(canvasElement);
     await waitFor(() => expect(view.querySelector('[data-finding="F9"]')).toHaveFocus());
     await expect(within(view).getByText(/you can decide about them once the agent/)).toBeVisible();
-    await expect(within(view).queryByText(/You do not have to do anything/)).toBeNull();
   },
 };
 export const PolishFromAttentionWorking: Story = {

@@ -56,7 +56,7 @@ describe('what repeats, for the introduction', () => {
     );
 
   it.each([
-    ['an agent works', agent('working'), { key: 'later', count: 1, idle: 'agentWorking' }],
+    ['an agent works', agent('working'), { key: 'later', count: 1 }],
     ['an agent waits for an answer', agent('waiting-for-owner'), { key: 'later', count: 1 }],
     ['an agent is being stopped', agent('stopping'), { key: 'known', count: 1 }],
     ['an agent stopped', agent('stopped'), { key: 'decide', count: 1 }],

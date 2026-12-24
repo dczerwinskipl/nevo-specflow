@@ -1557,8 +1557,10 @@ It opens from Now's **View findings ›** and from the Needs you row about findi
   introduction. When the commit of the decision failed or held files back, a note under the
   introduction says so (`CommitResultNote`, as for notes).
 - **Closed findings** are read when the screen opens (`GET .../workflow/findings`); the projection
-  only counts them. Each says Verified, Unfounded or Risk accepted; its details give the reason and
-  the attempt that closed it or "Closed by the owner". A failed read leaves the open findings in
+  only counts them. Each says Verified, Unfounded or Risk accepted; its details give the reason,
+  when it was closed and by which attempt or "Closed by the owner", then everything that was said about
+  it before, newest first: every answer and every reason a review kept it open. The details of an open
+  finding hold the same history. A failed read leaves the open findings in
   place and offers Retry in the group.
 - **History**: every answer names its author and time itself. The titles of the steps come from the
   workflow history, read again when the polled projection shows a newer attempt, a newer or changed

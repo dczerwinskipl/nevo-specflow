@@ -22,7 +22,7 @@ import { OperationalGroupHeader } from '../../../../shared/operational-list';
 import type { WorkflowSubjectRef } from '../api';
 import type { PostAction } from '../commitResult';
 import { CommitResultNote } from '../CommitResultNote';
-import { isViewer as isViewerActor, personLabel } from '../presentation';
+import { formatWhen, isViewer as isViewerActor, personLabel } from '../presentation';
 import { useViewer } from '../useViewer';
 import { useWorkflowCommands } from '../useWorkflowCommands';
 import { AnswerSummaryBar, type AnswerFilter } from './AnswerSummaryBar';
@@ -31,12 +31,12 @@ import {
   answerProblemOf,
   answerSummaryOf,
   answeredIn,
-  answersJudged,
   needsAnswer,
   ownAnswerOf,
   ownAttemptOf,
   saysTheSame,
   stepToAnswerIn,
+  wordsAbout,
   type OwnAttempt,
 } from './answersModel';
 import {
@@ -49,7 +49,7 @@ import {
 import { FindingAnswerDialog } from './FindingAnswerDialog';
 import { FindingDecisionDialog, type FindingDecisionKind } from './FindingDecisionDialog';
 import { FindingItem } from './FindingItem';
-import { EarlierAnswers, FindingLine, FindingStanding } from './FindingStanding';
+import { EarlierWords, FindingLine, FindingStanding } from './FindingStanding';
 import {
   MARKED_VERIFIED,
   decisionHoldOf,
@@ -204,7 +204,7 @@ export function FindingsView({
   /** The findings the screen was opened for. */
   readonly named?: NamedFindings;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const viewer = useViewer();
   const wayTo = useFindingsWay(subject);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -504,7 +504,8 @@ export function FindingsView({
       return null;
     }
 
-    const { reason, by } = finding.closed ?? {};
+    const { reason, by, at } = finding.closed ?? {};
+    const when = at && formatWhen(t, at, i18n.language, { timeOnlyToday: true });
     const lead = t(`workflowExecution.findings.closed.${finding.state}`);
     const leadClassName =
       finding.state === 'verified' ? 'text-status-success' : 'text-content-primary';
@@ -520,6 +521,7 @@ export function FindingsView({
             <FindingLine
               lead={lead}
               leadClassName={leadClassName}
+              said={by?.kind === 'attempt' ? when : undefined}
               source={
                 reason === MARKED_VERIFIED
                   ? t('workflowExecution.findings.closed.markedVerified')
@@ -527,9 +529,9 @@ export function FindingsView({
               }
             />
             {by?.kind === 'owner' ? (
-              <FindingLine lead={t('workflowExecution.findings.closed.byOwner')} />
+              <FindingLine lead={t('workflowExecution.findings.closed.byOwner')} said={when} />
             ) : null}
-            <EarlierAnswers answers={answersJudged(finding)} />
+            <EarlierWords words={wordsAbout(finding)} />
           </>
         }
         mentions={[
@@ -550,15 +552,10 @@ export function FindingsView({
         : turn?.key;
   const whoseTurn =
     turn && turnKey
-      ? t(
-          repeats?.idle
-            ? `workflowExecution.findings.intro.repeats.${repeats.idle}`
-            : `workflowExecution.findings.intro.turn.${turnKey}`,
-          {
-            step: turn.step,
-            actor: turn.actorId === undefined ? undefined : person(turn.actorId),
-          },
-        )
+      ? t(`workflowExecution.findings.intro.turn.${turnKey}`, {
+          step: turn.step,
+          actor: turn.actorId === undefined ? undefined : person(turn.actorId),
+        })
       : (holdReason ?? t(`workflowExecution.findings.intro.${scope}`));
   const intro = repeats
     ? `${whoseTurn} ${t(`workflowExecution.findings.intro.repeats.${repeats.key}`, { count: repeats.count })}`

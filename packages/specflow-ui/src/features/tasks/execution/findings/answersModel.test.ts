@@ -6,10 +6,10 @@ import {
   answerOfAttempt,
   answerProblemOf,
   answerSummaryOf,
-  earlierAnswersOf,
   ownAnswerOf,
   ownAttemptOf,
   stepToAnswerIn,
+  wordsAbout,
 } from './answersModel';
 import {
   disputed,
@@ -92,9 +92,19 @@ it('changes the viewer’s own answer while it is in force, and saves over what 
     { step: 'implement', attempt: 3, sequence: 4 },
   );
   expect(ownAnswerOf(both!, isViewer)).toBeUndefined();
-  expect(earlierAnswersOf(both!)).toMatchObject([{ at: at(1), actor: you }]);
-  // Kept open by the review: the answer it looked at is told.
-  expect(earlierAnswersOf(notFixed)).toEqual(notFixed.answers);
+  expect(wordsAbout(both!)).toMatchObject([{ at: at(9) }, { at: at(1), actor: you }]);
+  // Later rounds hide nothing: the review's word stands between the answers.
+  const [again] = withAnswers(
+    [notFixed],
+    { [notFixed.id]: { at: at(20), fixed: 'Now both.' } },
+    you,
+    { ...own, sequence: 5 },
+  );
+  expect(wordsAbout(again!).map(({ text }) => text)).toEqual([
+    'Now both.',
+    notFixed.remarks[0]!.text,
+    notFixed.answers[0]!.text,
+  ]);
 });
 
 it.each([

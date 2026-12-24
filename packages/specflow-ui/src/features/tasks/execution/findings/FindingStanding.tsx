@@ -4,7 +4,7 @@ import type { Finding, FindingAnswer } from '@nevo/specflow-contracts/workflow';
 import { useMarkdownLabels } from '../../../../i18n/useMarkdownLabels';
 import { formatWhen, isViewer, personLabel } from '../presentation';
 import { useViewer } from '../useViewer';
-import { earlierAnswersOf } from './answersModel';
+import { wordsAbout, type FindingWord } from './answersModel';
 import { findingStandingOf } from './findingsModel';
 
 /** The problem itself, as its author wrote it: the first paragraph leads, the rest is its detail. */
@@ -78,7 +78,7 @@ export function FindingLine({
 }
 
 /**
- * Where an open finding stands: who said what last, and in full also the answers before it. Once the
+ * Where an open finding stands: who said what last, and in full also all that was said before. Once the
  * workflow ended nobody answers any more: it was left open, and what was said last follows in the
  * details.
  */
@@ -99,18 +99,28 @@ export function FindingStanding({
     <>
       {ended ? <FindingLine lead={t('workflowExecution.findings.state.ended')} /> : null}
       {said ? <LastWord finding={finding} full={full} /> : null}
-      {said && full ? <EarlierAnswers answers={earlierAnswersOf(finding)} /> : null}
+      {said && full ? <EarlierWords words={wordsAbout(finding).slice(1)} /> : null}
     </>
   );
 }
 
-/** Answers something was said after, in full. */
-export function EarlierAnswers({ answers }: { readonly answers: readonly FindingAnswer[] }) {
+/** What something was said after, in full. */
+export function EarlierWords({ words }: { readonly words: readonly FindingWord[] }) {
+  const { t } = useTranslation();
+
   return (
     <>
-      {answers.map((answer) => (
-        <AnswerLine key={`${answer.sequence}-${answer.at}`} answer={answer} full earlier />
-      ))}
+      {words.map((word, index) =>
+        'kind' in word ? (
+          <AnswerLine key={index} answer={word} full earlier />
+        ) : (
+          <FindingLine
+            key={index}
+            lead={t('workflowExecution.findings.state.keptOpen')}
+            source={word.text}
+          />
+        ),
+      )}
     </>
   );
 }

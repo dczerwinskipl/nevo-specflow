@@ -137,11 +137,24 @@ export const closedFindings: readonly Finding[] = [
     ...unanswered,
     id: 'F4',
     text: 'The session store keeps expired entries until a restart.',
+    answers: [
+      { ...answered, kind: 'addressed', text: 'Expired entries are removed at sign-in.' },
+      {
+        step: 'implement',
+        attempt: 3,
+        sequence: 5,
+        actor: you,
+        at: '2026-12-21T12:15:00.000Z',
+        kind: 'disputed',
+        text: 'The preview restarts every night.',
+      },
+    ],
+    remarks: [{ ...reviewed, text: 'Entries of people who never return stay.' }],
     state: 'risk-accepted',
     closed: {
       reason: 'Internal preview only. The store is replaced before release.',
       at: '2026-11-13T13:05:00Z',
-      by: { kind: 'owner', after: 4 },
+      by: { kind: 'owner', after: 5 },
     },
   },
 ];

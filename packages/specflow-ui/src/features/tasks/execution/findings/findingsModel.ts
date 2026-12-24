@@ -268,15 +268,9 @@ export function wayOutOf(
   }
 }
 
-/** The turns whose sentence tells the owner that nothing is expected of them. */
-type IdleTurn = 'agentWorking' | 'personWorking' | 'tasks';
-const isIdle = (key: TurnKey): key is IdleTurn =>
-  key === 'agentWorking' || key === 'personWorking' || key === 'tasks';
-
 /**
  * What the introduction adds when findings repeat: that they do, how many open ones, and what the
- * owner can do about it (`findings.intro.repeats.*`). `idle` is the turn whose "you do not have to do
- * anything" then no longer holds. Undefined: nothing repeats, or the run ended.
+ * owner can do about it (`findings.intro.repeats.*`). Undefined: nothing repeats, or the run ended.
  */
 export function repeatsOf(
   projection: WorkflowActionProjection,
@@ -285,7 +279,6 @@ export function repeatsOf(
   | {
       readonly key: 'decide' | 'later' | 'known';
       readonly count: number;
-      readonly idle?: IdleTurn;
     }
   | undefined {
   const { open = [], signals = [] } = projection.findings ?? {};
@@ -303,7 +296,6 @@ export function repeatsOf(
     key:
       hold === 'agentWorking' ? 'later' : hold || turn?.key === 'youWorking' ? 'known' : 'decide',
     count,
-    ...(turn && isIdle(turn.key) ? { idle: turn.key } : {}),
   };
 }
 

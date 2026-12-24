@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next';
 import type {
-  SessionReuseOption,
+  AgentOption,
   SessionSelection,
   WorkflowActionProjection,
 } from '@nevo/specflow-contracts/workflow';
@@ -24,8 +24,8 @@ export interface NextStepStart {
   readonly archetype: string | undefined;
   /** The Session choice the clicked action preselects in the dialog (ADR 0030). */
   readonly session?: SessionSelection;
-  /** The Sessions to continue as the projection named them, for the dialog to keep a chosen one. */
-  readonly reuse?: readonly SessionReuseOption[];
+  /** The agent option as the projection named it when the owner clicked. */
+  readonly shown?: AgentOption;
 }
 
 /**
@@ -77,7 +77,7 @@ export function nextStepOffer(
       id: next.step.id,
       title,
       archetype: next.agent.launch?.archetype,
-      ...(next.agent.session ? { reuse: next.agent.session.reuse } : {}),
+      shown: next.agent,
     },
     target,
   };

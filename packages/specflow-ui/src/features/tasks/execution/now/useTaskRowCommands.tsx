@@ -17,7 +17,7 @@ import { useResumeBlockedByLimit } from '../agent/switchAgent';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import type {
   AgentStepExecutionResult,
-  SessionReuseOption,
+  AgentOption,
   SessionSelection,
 } from '@nevo/specflow-contracts/workflow';
 import { continuableAttemptOf } from '../agent/agentAttempt';
@@ -46,7 +46,8 @@ interface AgentDialog {
   readonly archetype?: string;
   /** The Session the owner chose in the row's menu; absent: the default. */
   readonly session?: SessionSelection | undefined;
-  readonly reuse?: readonly SessionReuseOption[] | undefined;
+  /** The step's agent option when the owner clicked. */
+  readonly shown?: AgentOption;
   readonly intent: StartedSessionIntent<AgentStartOutcome>;
   /** Switch agent…: the stopped attempt the dialog interrupts first. */
   readonly switchFrom?: SwitchFrom;
@@ -188,7 +189,7 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
         step: { id: next.step.id, title: next.step.title },
         ...(next.agent.launch?.archetype ? { archetype: next.agent.launch.archetype } : {}),
         ...(session ? { session } : {}),
-        ...(next.agent.session ? { reuse: next.agent.session.reuse } : {}),
+        shown: next.agent,
         intent: startIntent(taskId),
       });
     },
@@ -304,7 +305,7 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
       step={dialog.step}
       archetype={dialog.archetype}
       initialSession={dialog.session}
-      knownReuse={dialog.reuse}
+      shown={dialog.shown}
       open
       intent={dialog.intent}
       switchFrom={dialog.switchFrom}

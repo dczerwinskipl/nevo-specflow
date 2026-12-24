@@ -924,7 +924,7 @@ export function WorkflowNow({
           step={{ id: next.step.id, title: next.step.title }}
           archetype={next.agent.launch?.archetype}
           {...(agentSessionSelection ? { initialSession: agentSessionSelection } : {})}
-          {...(next.agent.session ? { knownReuse: next.agent.session.reuse } : {})}
+          shown={next.agent}
           open
           intent={startIntent}
           onOpenChange={(open) => !open && setDialog(undefined)}

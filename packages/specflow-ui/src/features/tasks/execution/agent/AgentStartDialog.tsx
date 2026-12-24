@@ -130,10 +130,11 @@ export interface AgentStartDialogProps {
    */
   readonly initialSession?: SessionSelection | undefined;
   /**
-   * The Sessions to continue as the place that opened the dialog showed them (the projection): what
-   * a chosen Session looked like, kept when the check no longer lists it.
+   * The step's agent option as the place that opened the dialog showed it (the projection): what a
+   * chosen Session looked like, kept when the check no longer lists it, and the Session its main
+   * action stood for, so the dialog says when the default is another one by now.
    */
-  readonly knownReuse?: readonly SessionReuseOption[] | undefined;
+  readonly shown?: AgentOption | undefined;
   /**
    * Switch agent… (ADR 0036): the stopped attempt A that ends `interrupted`, its work committed as
    * work in progress, before the agent picked here starts the step's next attempt in a new Session.
@@ -154,27 +155,32 @@ function sessionModeOf(option: AgentOption): SessionMode {
 
 /**
  * The Sessions the dialog lists. A chosen Session the Runtime no longer lists stays: an explicit
- * choice is never replaced by another one on its own. When the Runtime left older Sessions out of a
- * long list, it may only be one of them, so it stays as it was last seen and the start judges it;
- * otherwise the step may not continue it any more and it is unavailable.
+ * choice is never replaced by another one on its own; so does the one that was the default, to say
+ * why it is not. When the Runtime left older Sessions out of a long list, it may only be one of them,
+ * so it stays as it was last seen and the start judges it; otherwise the step may not continue it any
+ * more and it is unavailable.
  */
 function listedSessions(
   options: SessionOptions,
-  selection: SessionSelection | undefined,
-  /** The last entry seen for the selected Session (its real agent and origin). */
-  last: SessionReuseOption | undefined,
+  /** The last entry seen for each Session that stays (its real agent and origin). */
+  kept: readonly (SessionReuseOption | undefined)[],
 ): readonly SessionReuseOption[] {
-  if (selection?.kind !== 'reuse' || last === undefined || reuseOf(options, selection)) {
-    return options.reuse;
+  const listed = [...options.reuse];
+  for (const last of kept) {
+    if (last && !listed.some((entry) => entry.sessionId === last.sessionId)) {
+      const { reason: _reason, detail: _detail, cause: _cause, until: _until, ...seen } = last;
+      listed.push(options.omitted ? last : { ...seen, available: false });
+    }
   }
 
-  if (options.omitted) {
-    return [...options.reuse, last];
-  }
+  return listed;
+}
 
-  const { reason: _reason, detail: _detail, ...seen } = last;
+/** The Session the main action of the place that opened the dialog stood for. */
+function sessionDefaultOf(shown: AgentOption | undefined): StartDefault | undefined {
+  const value = startDefaultOf(shown);
 
-  return [...options.reuse, { ...seen, available: false }];
+  return value?.kind === 'session' ? value : undefined;
 }
 
 /** A refusal that names only its reason keeps the agent and the Sessions the check offered. */
@@ -247,7 +253,7 @@ export function AgentStartDialog({
   initialChoice,
   intent,
   initialSession,
-  knownReuse,
+  shown,
   switchFrom,
 }: AgentStartDialogProps) {
   const [pickerInteractionActive, setPickerInteractionActive] = useState(false);
@@ -394,7 +400,11 @@ export function AgentStartDialog({
     : chosen === undefined && pickedSession?.kind === 'fresh'
       ? freshDefaultOf(option)
       : undefined;
-  const [seenDefault, setSeenDefault] = useState<StartDefault>();
+  const [seenDefault, setSeenDefault] = useState<StartDefault | undefined>(() =>
+    untouched ? sessionDefaultOf(shown) : undefined,
+  );
+  // The Session that was the default until it changed: still listed, with why it is not any more.
+  const [formerSession, setFormerSession] = useState<SessionReuseOption>();
   const [change, setChange] = useState<{
     readonly before?: StartDefault;
     readonly refused: boolean;
@@ -402,6 +412,7 @@ export function AgentStartDialog({
   if (currentDefault && !(seenDefault && sameDefault(seenDefault, currentDefault))) {
     setSeenDefault(currentDefault);
     if (seenDefault) {
+      setFormerSession(seenDefault.kind === 'session' ? seenDefault.session : formerSession);
       setChange({
         before: seenDefault,
         refused: change?.refused === true && change.before === undefined,
@@ -414,7 +425,9 @@ export function AgentStartDialog({
   // Each Session to continue as last seen (the opener's, then every check's): a chosen one the
   // Runtime stops listing keeps its own agent and title, never the new Session's.
   const seenReuse = useRef(
-    new Map<string, SessionReuseOption>(knownReuse?.map((entry) => [entry.sessionId, entry])),
+    new Map<string, SessionReuseOption>(
+      shown?.session?.reuse.map((entry) => [entry.sessionId, entry]),
+    ),
   );
   useEffect(() => {
     for (const entry of sessionOptions?.reuse ?? []) {
@@ -425,11 +438,10 @@ export function AgentStartDialog({
     ? (pickedSession ?? initialSelection(sessionOptions))
     : undefined;
   const sessions = sessionOptions
-    ? listedSessions(
-        sessionOptions,
-        selection,
+    ? listedSessions(sessionOptions, [
         selection?.kind === 'reuse' ? seenReuse.current.get(selection.sessionId) : undefined,
-      )
+        formerSession,
+      ])
     : [];
   const continued =
     selection?.kind === 'reuse'

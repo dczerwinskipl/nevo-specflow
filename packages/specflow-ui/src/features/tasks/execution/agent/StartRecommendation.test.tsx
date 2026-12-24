@@ -1,0 +1,208 @@
+// @vitest-environment jsdom
+import { focusManager } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AgentStepExecutionRequest } from '@nevo/specflow-contracts/workflow';
+import { stubLayoutApis } from '../../../../../test-support/app/stubLayoutApis';
+import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
+import { SessionChoiceFixture } from './sessionChoice.stories-support';
+import {
+  allUsedUp,
+  changed,
+  codex,
+  noneAvailable,
+  noneSuitable,
+  otherProvider,
+  recommendedSession,
+  repeatedFinding,
+  safeDefault,
+  sessionAtLimit,
+  stoppedProvider,
+  switching,
+} from './startRecommendation.stories-support';
+
+beforeEach(stubLayoutApis);
+afterEach(() => {
+  cleanup();
+  focusManager.setFocused(undefined);
+});
+
+const SPENT = 'This agent has used its limit. Starting may add cost or fail.';
+
+async function opened(props: Parameters<typeof SessionChoiceFixture>[0]) {
+  const start = vi.fn<(request: AgentStepExecutionRequest) => void>();
+  render(
+    <LocalizationProvider instance={createSpecFlowI18n('en')}>
+      <SessionChoiceFixture {...props} onStart={start} />
+    </LocalizationProvider>,
+  );
+  const dialog = await screen.findByRole('dialog');
+  const agent = (name: string) =>
+    within(dialog).findByRole<HTMLInputElement>('radio', { name, description: /./ });
+  const submit = () =>
+    within(dialog).getByRole<HTMLButtonElement>('button', {
+      name: /^(Run|Continue) with agent$/,
+    });
+
+  return {
+    dialog,
+    start,
+    agent,
+    submit,
+    note: () => dialog.querySelector('[data-start-note]')?.textContent,
+    cardOf: async (name: string) =>
+      (await agent(name)).closest('[data-choice-card]')?.textContent ?? '',
+    started: async () => {
+      await waitFor(() => expect(submit().disabled).toBe(false));
+      fireEvent.click(submit());
+      await waitFor(() => expect(start).toHaveBeenCalled());
+
+      return start.mock.lastCall![0];
+    },
+  };
+}
+
+describe('the default of the start dialog', () => {
+  it('marks the recommended agent with its reason and adds no text above the choice', async () => {
+    const { agent, cardOf, note, started } = await opened(otherProvider);
+
+    expect((await agent('Codex')).checked).toBe(true);
+    expect(await cardOf('Codex')).toContain(
+      'Recommended · Another provider than the author of the changes.',
+    );
+    expect(await cardOf('Claude')).toContain('Author of the changes.');
+    expect(note()).toBeUndefined();
+    expect(await started()).toMatchObject({
+      asRecommended: true,
+      session: { kind: 'fresh' },
+      provider: codex.provider,
+      model: codex.model,
+      effort: 'high',
+    });
+  });
+
+  it('selects a safe default without a mark or a message', async () => {
+    const { dialog, agent, note } = await opened(safeDefault);
+
+    expect((await agent('Claude')).checked).toBe(true);
+    expect(within(dialog).queryByText('Recommended')).toBeNull();
+    expect(note()).toBeUndefined();
+  });
+
+  it('marks a recommended Session at its card and accepts it as recommended', async () => {
+    const { dialog, started } = await opened(recommendedSession);
+    const mark = await within(dialog).findByText('Recommended');
+
+    expect(within(mark.closest('label')!).getByRole<HTMLInputElement>('radio').checked).toBe(true);
+    expect(await started()).toMatchObject({
+      asRecommended: true,
+      session: { kind: 'reuse', sessionId: 's-1' },
+    });
+  });
+
+  it('warns about a Session at its limit with the reset, and still starts it', async () => {
+    const { dialog, note, submit } = await opened(sessionAtLimit);
+
+    await waitFor(() => expect(note()).toMatch(/has used its limit.* Reset: \d/));
+    expect(within(dialog).queryByText('Recommended')).toBeNull();
+    expect(within(dialog).getAllByText('Limit 100%').length).toBe(1);
+    expect(submit().disabled).toBe(false);
+  });
+
+  it('selects nobody when all limits are used up; one chosen by hand starts', async () => {
+    const { agent, cardOf, note, submit, started } = await opened(allUsedUp);
+    await agent('Claude');
+
+    await waitFor(async () => expect(await cardOf('Codex')).toContain('Limit 100%'));
+    expect(await cardOf('Codex')).not.toContain('Available');
+    expect(note()).toMatch(/^All agents have used their limits\. Earliest reset: \d/);
+    expect(submit().disabled).toBe(true);
+    expect(submit().className).not.toContain('bg-action-primary');
+
+    fireEvent.click(await agent('Codex'));
+    expect(note()).toBe(SPENT);
+    const request = await started();
+    expect(request).toMatchObject({ provider: 'codex' });
+    expect(request).not.toHaveProperty('asRecommended');
+  });
+
+  it('says why nobody is selected: only the author can run, or nobody can', async () => {
+    const suitable = await opened(noneSuitable);
+    await suitable.agent('Claude');
+    expect(suitable.note()).toBe("Only the author's provider is available now.");
+    expect(await suitable.cardOf('Claude')).toContain('Author of the changes.');
+    expect(within(suitable.dialog).queryByText(/settings name no agent/)).toBeNull();
+    cleanup();
+
+    const { dialog } = await opened(noneAvailable);
+    const alert = await within(dialog).findByRole('alert');
+    expect(within(alert).getByText('No agent can start now')).toBeTruthy();
+    expect(within(alert).getByRole('button', { name: 'Check again' })).toBeTruthy();
+  });
+
+  it('says that the context stays behind when a finding came back', async () => {
+    const { note, cardOf } = await opened(repeatedFinding);
+
+    expect(await cardOf('Claude')).toContain('Recommended · The same finding came back.');
+    expect(note()).toBe('The context of the earlier session is not carried over.');
+  });
+
+  it('shows what changed after a refused start, and starts nothing by itself', async () => {
+    const { dialog, agent, start, started } = await opened(changed);
+    await agent('Claude');
+    await started();
+
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert.textContent).toContain(
+      'The recommendation changed: earlier Claude · Opus 5.6 · high, now Codex · GPT-6.3-Astra · high.',
+    );
+    expect((await agent('Codex')).checked).toBe(true);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(await started()).toMatchObject({ provider: 'codex', asRecommended: true });
+  });
+
+  const { changedTo: laterAgent, ...before } = changed;
+  /** The check is read again when the owner comes back to the window. */
+  const comeBack = () =>
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+
+  it('follows a default that changed while nothing was chosen, says so and starts nothing', async () => {
+    const { agent, note, start } = await opened({ ...before, laterAgent });
+    expect((await agent('Claude')).checked).toBe(true);
+    comeBack();
+
+    await waitFor(async () => expect((await agent('Codex')).checked).toBe(true));
+    expect(note()).toMatch(/^The recommendation changed: earlier Claude .*, now Codex /);
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it('keeps an agent chosen by hand when the default changes, and says nothing', async () => {
+    const { agent, cardOf, note, started } = await opened({ ...before, laterAgent });
+    fireEvent.click(await agent('Antigravity'));
+    comeBack();
+
+    await waitFor(async () => expect(await cardOf('Codex')).toContain('Recommended'));
+    expect((await agent('Antigravity')).checked).toBe(true);
+    expect(note()).toBeUndefined();
+    expect(await started()).not.toHaveProperty('asRecommended');
+  });
+
+  it('warns about an agent its limit stopped even when its reading does not show it', async () => {
+    const { agent, cardOf, note, submit } = await opened(stoppedProvider);
+    fireEvent.click(await agent('Claude'));
+
+    expect(await cardOf('Claude')).toContain('Limit reached');
+    expect(note()).toContain(SPENT);
+    expect(submit().disabled).toBe(false);
+  });
+
+  it('switches to the recommended agent; the stopped one can still be chosen', async () => {
+    const { agent } = await opened(switching);
+
+    expect((await agent('Codex')).checked).toBe(true);
+    expect((await agent('Claude')).disabled).toBe(false);
+  });
+});

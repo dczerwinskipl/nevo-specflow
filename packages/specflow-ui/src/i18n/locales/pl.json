@@ -545,7 +545,9 @@
       "accessSubscription": "Subskrypcja",
       "unavailable": "Niedostępny w tym środowisku",
       "availableDemo": "Dostępny w demo",
-      "available": "Dostępny"
+      "available": "Dostępny",
+      "limitUsedUp": "Limit 100%",
+      "limitReached": "Limit wyczerpany"
     },
     "prerequisite": {
       "workspaceLoading": "Wczytujemy opcje środowiska pracy…",
@@ -2952,6 +2954,25 @@
         "descriptionSpecification": "Kończy Twoją próbę {{attempt}} i przekazuje krok agentowi.",
         "submit": "Przekaż agentowi",
         "submitting": "Przekazywanie…"
+      },
+      "recommendation": {
+        "recommended": "Rekomendacja",
+        "author": "Autor zmian.",
+        "reason": {
+          "other-than-author": "Inny dostawca niż autor zmian.",
+          "repeated-finding": "Ta sama uwaga wróciła."
+        },
+        "changed": "Rekomendacja się zmieniła.",
+        "changedFrom": "Rekomendacja się zmieniła: wcześniej {{before}}, teraz {{now}}.",
+        "startAgain": "Sprawdź wybór i uruchom ponownie.",
+        "none": "brak",
+        "noneSuitable": "Dostępny jest teraz tylko dostawca autora zmian.",
+        "limitsUsedUp": "Wszyscy agenci wykorzystali limity.",
+        "limitsUsedUpUntil": "Wszyscy agenci wykorzystali limity. Najbliższe odnowienie: {{time}}.",
+        "noneAvailable": "Żaden agent nie może teraz rozpocząć pracy",
+        "spent": "Ten agent wykorzystał limit. Start może spowodować dodatkowy koszt albo się nie udać.",
+        "spentUntil": "Ten agent wykorzystał limit. Start może spowodować dodatkowy koszt albo się nie udać. Odnowienie: {{time}}.",
+        "contextLost": "Kontekst wcześniejszej sesji nie zostanie przeniesiony."
       }
     },
     "execution": {

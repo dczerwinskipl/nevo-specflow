@@ -42,7 +42,7 @@ export { invalidateSpecificationSessions } from './associations/queries';
 export { TaskSessionsSection } from './list/TaskSessionsSection';
 // A step run by an agent (workflow-execution.md "Run with agent"): the start screen's agent tiles
 // and the Composer's model picker, over the Runtime's provider catalogue.
-export { AgentPicker } from './start/fields/AgentPicker';
+export { AgentPicker, type AgentMark } from './start/fields/AgentPicker';
 export { AgentConfiguration } from './start/fields/AgentConfiguration';
 // A provider limit's reset time, as the limits say it ("14:30", "Sun 09:00").
 export { formatResetTime } from './limits/limitPresentation';

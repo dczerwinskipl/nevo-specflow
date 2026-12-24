@@ -545,7 +545,9 @@
       "accessSubscription": "Subscription",
       "unavailable": "Unavailable in this environment",
       "availableDemo": "Available in the demo",
-      "available": "Available"
+      "available": "Available",
+      "limitUsedUp": "Limit 100%",
+      "limitReached": "Limit reached"
     },
     "prerequisite": {
       "workspaceLoading": "Loading workspace options…",
@@ -2952,6 +2954,25 @@
         "descriptionSpecification": "Ends your attempt {{attempt}} and hands the step to the agent.",
         "submit": "Hand to agent",
         "submitting": "Handing over…"
+      },
+      "recommendation": {
+        "recommended": "Recommended",
+        "author": "Author of the changes.",
+        "reason": {
+          "other-than-author": "Another provider than the author of the changes.",
+          "repeated-finding": "The same finding came back."
+        },
+        "changed": "The recommendation changed.",
+        "changedFrom": "The recommendation changed: earlier {{before}}, now {{now}}.",
+        "startAgain": "Check the choice and start again.",
+        "none": "none",
+        "noneSuitable": "Only the author's provider is available now.",
+        "limitsUsedUp": "All agents have used their limits.",
+        "limitsUsedUpUntil": "All agents have used their limits. Earliest reset: {{time}}.",
+        "noneAvailable": "No agent can start now",
+        "spent": "This agent has used its limit. Starting may add cost or fail.",
+        "spentUntil": "This agent has used its limit. Starting may add cost or fail. Reset: {{time}}.",
+        "contextLost": "The context of the earlier session is not carried over."
       }
     },
     "execution": {

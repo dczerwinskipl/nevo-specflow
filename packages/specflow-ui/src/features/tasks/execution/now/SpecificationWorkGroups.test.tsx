@@ -347,7 +347,7 @@ describe('SpecificationWorkGroups', () => {
           .map((button) => button.textContent),
       ).toEqual(['Switch agent…', '', '']);
       fireEvent.click(within(row).getByRole('button', { name: 'Switch agent…' }));
-      expect(commands.openSwitch).toHaveBeenCalledWith({ taskId: 'T-3', providerBlocked: true });
+      expect(commands.openSwitch).toHaveBeenCalledWith({ taskId: 'T-3' });
       fireEvent.pointerDown(
         within(row).getByRole('button', { name: 'Other ways to run this step' }),
         {
@@ -364,7 +364,7 @@ describe('SpecificationWorkGroups', () => {
   });
 
   // ADR 0036 (C1 PR 2, owner option a): the provider refused to resume at the last Turn. Switch
-  // agent… leads, the same provider stays preselectable (the provider itself can run), and Resume
+  // agent… leads, and Resume
   // agent stays available in the ⋯ with why it is not the lead.
   it('leads a stopped row with Switch agent… after a refused resume', () => {
     const onOpenTask = vi.fn();
@@ -376,7 +376,6 @@ describe('SpecificationWorkGroups', () => {
     fireEvent.click(within(row).getByRole('button', { name: 'Switch agent…' }));
     expect(commands.openSwitch).toHaveBeenCalledWith({
       taskId: 'T-4',
-      providerBlocked: false,
       whenUnavailable: expect.any(Function) as () => void,
     });
     // The row cannot know whether the interrupt can run: when it cannot, Switch agent… opens the
@@ -432,7 +431,7 @@ describe('SpecificationWorkGroups', () => {
     expect(screen.getByText('The ready tasks could not be read.')).toBeTruthy();
   });
 
-  it('uses nextExecution on Next rows to show step title, target agent, and Continue with agent SplitButton', () => {
+  it('uses nextExecution on Next rows to show step title, target Session, and Continue with agent SplitButton', () => {
     const row = fresh('T-7');
     renderGroups({
       next: {
@@ -485,7 +484,8 @@ describe('SpecificationWorkGroups', () => {
 
     const item = screen.getByRole('link', { name: /Task T-7/ }).closest('li')!;
     expect(item.textContent).toContain('Implementation');
-    expect(item.textContent).toContain('Claude · opus-5-5 · high');
+    // The start may propose another agent: the row names none.
+    expect(item.textContent).not.toContain('Claude');
     expect(within(item).getByRole('button', { name: 'Continue with agent…' })).toBeTruthy();
     expect(within(item).getByRole('button', { name: 'Other ways to run this step' })).toBeTruthy();
 

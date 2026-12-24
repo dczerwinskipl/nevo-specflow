@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { SessionChange } from '@nevo/specflow-contracts/sessions';
+import type { ProviderDescriptor, SessionChange } from '@nevo/specflow-contracts/sessions';
 import type {
   AgentOption,
+  AgentStepExecutionRequest,
   SessionOptions,
   SessionReuseOption,
 } from '@nevo/specflow-contracts/workflow';
@@ -13,6 +14,7 @@ import { managedProviders } from '../../../sessions/start/catalogue/providerDesc
 import { refusal } from '../ProjectWorkflowExecution.stories-support';
 import { workspaceResponse } from '../../pages/ProjectTaskAuthoring.stories-support';
 import { AgentStartDialog } from './AgentStartDialog';
+import type { SwitchFrom } from './switchAgent';
 import { checkoutHeldBySession } from './agentStart.stories-support';
 
 /*
@@ -111,6 +113,12 @@ export interface Held {
   readonly outcome?: 'working' | 'unknown';
 }
 
+/** Everything about the answer a story may set; the rest is the reviewer's usual one. */
+export type OfferedAgent = Partial<Extract<AgentOption, { kind: 'available' }>>;
+
+const answering = (option: AgentOption, answer: OfferedAgent | undefined): AgentOption =>
+  ({ ...option, ...answer }) as AgentOption;
+
 const offeredWith = (options: SessionOptions, held: Held | undefined): AgentOption =>
   held ? checkoutHeldBySession(optionOf(options), held.index, held.outcome) : optionOf(options);
 
@@ -121,16 +129,32 @@ const offeredWith = (options: SessionOptions, held: Held | undefined): AgentOpti
  */
 export function SessionChoiceFixture({
   options,
+  agent,
+  limits = 'typical',
+  providers = managedProviders,
+  changedTo,
+  laterAgent,
+  switchFrom,
+  onStart,
   held,
   takenBy,
 }: {
   readonly options: SessionOptions;
+  readonly agent?: OfferedAgent;
+  readonly limits?: Parameters<typeof providerLimitsScenario>[0];
+  readonly providers?: readonly ProviderDescriptor[];
+  /** The default changes just before a start that accepts it, which is refused. */
+  readonly changedTo?: OfferedAgent;
+  /** What every check after the first one answers. */
+  readonly laterAgent?: OfferedAgent;
+  readonly switchFrom?: SwitchFrom;
+  readonly onStart?: (request: AgentStepExecutionRequest) => void;
   readonly held?: Held;
   readonly takenBy?: Held;
 }) {
   const [{ client, services }] = useState(() => {
     const defaults = createSpecFlowAppServices();
-    let offered = offeredWith(options, held);
+    let offered = answering(offeredWith(options, held), agent);
 
     return {
       client: new QueryClient(),
@@ -172,8 +196,8 @@ export function SessionChoiceFixture({
         },
         managedSessionsApi: {
           ...defaults.managedSessionsApi,
-          providers: () => Promise.resolve({ items: managedProviders }),
-          providerLimits: () => Promise.resolve(providerLimitsScenario('typical')),
+          providers: () => Promise.resolve({ items: [...providers] }),
+          providerLimits: () => Promise.resolve(providerLimitsScenario(limits)),
           async *watch(sessionId, _after, signal) {
             await new Promise<void>((resolve) => {
               window.addEventListener(TURN_ENDED, () => resolve(), { once: true, signal });
@@ -192,9 +216,37 @@ export function SessionChoiceFixture({
         },
         workflowExecutionApi: {
           ...defaults.workflowExecutionApi,
-          checkAgentExecution: () =>
-            Promise.resolve({ position: { step: 'breakdown-review' }, agent: offered }),
-          startAgentExecution: () => {
+          checkAgentExecution: () => {
+            const answer = { position: { step: 'breakdown-review' }, agent: offered };
+            offered = answering(offered, laterAgent);
+
+            return Promise.resolve(answer);
+          },
+          checkAgentInterrupt: () =>
+            Promise.resolve({
+              interrupt: {
+                kind: 'available',
+                work: 'commit',
+                paths: ['src/auth/exchange.ts', 'src/auth/exchange.test.ts'],
+                count: 2,
+                digest: 'd'.repeat(64),
+              },
+              successor: { step: 'breakdown-review', agent: offered },
+            }),
+          startAgentExecution: (_subject, request) => {
+            onStart?.(request);
+            if (changedTo && request.asRecommended) {
+              offered = answering(offered, changedTo);
+
+              return Promise.reject(
+                refusal('WORKFLOW_AGENT_UNAVAILABLE', {
+                  details: {
+                    agent: { ...offered, kind: 'unavailable', reason: 'recommendation-changed' },
+                  },
+                }),
+              );
+            }
+
             if (!takenBy) {
               return new Promise<never>(() => undefined);
             }
@@ -217,6 +269,7 @@ export function SessionChoiceFixture({
           subject={{ specId: 'sso' }}
           step={{ id: 'breakdown-review', title: 'Review the breakdown' }}
           archetype="reviewer"
+          switchFrom={switchFrom}
           open
           onOpenChange={() => undefined}
         />

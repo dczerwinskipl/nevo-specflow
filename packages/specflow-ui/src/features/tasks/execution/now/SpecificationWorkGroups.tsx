@@ -132,7 +132,6 @@ export function SpecificationWorkGroups({
       switchAgent: () =>
         rows.openSwitch.mutate({
           taskId: work.taskId,
-          providerBlocked: rows.resumeBlockedOf(work) !== undefined,
           ...(refused ? { whenUnavailable: () => onOpenTask(work.taskId, 'now') } : {}),
         }),
       switching: rows.openSwitch.isPending && rows.openSwitch.variables?.taskId === work.taskId,
@@ -522,7 +521,12 @@ function NextWorkRow({
             <NowFacts parts={[row.stepTitle ?? row.typeTitle, state]} />
           </span>
           {target && !starting ? (
-            <ExecutionTargetLine specId={specId} target={target} linkSession={false} />
+            <ExecutionTargetLine
+              specId={specId}
+              target={target}
+              linkSession={false}
+              showAgent={false}
+            />
           ) : null}
         </div>
       }

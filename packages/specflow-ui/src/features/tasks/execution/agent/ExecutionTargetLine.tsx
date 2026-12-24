@@ -20,6 +20,7 @@ export function ExecutionTargetLine({
   target,
   linkSession = true,
   showWorkMode = false,
+  showAgent = true,
   layout = 'inline',
   className,
 }: {
@@ -28,6 +29,11 @@ export function ExecutionTargetLine({
   /** Render an existing Session's name as a link (false when already inside that Session). */
   readonly linkSession?: boolean;
   readonly showWorkMode?: boolean;
+  /**
+   * Name the agent. The Task list does not: its rows know no readiness and no usage limits, so the
+   * start may propose another agent.
+   */
+  readonly showAgent?: boolean;
   readonly layout?: 'inline' | 'stacked';
   readonly className?: string;
 }) {
@@ -152,7 +158,9 @@ export function ExecutionTargetLine({
     );
 
   const agentLabel = target.launch
-    ? compactAgentLabel(target.launch, titles, target.reuseOption?.sessionId)
+    ? !showAgent
+      ? ''
+      : compactAgentLabel(target.launch, titles, target.reuseOption?.sessionId)
     : target.agentNeedsConfiguration
       ? t('workflowExecution.execution.target.agentToChoose')
       : '';

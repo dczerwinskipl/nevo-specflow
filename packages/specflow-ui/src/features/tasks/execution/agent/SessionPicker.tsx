@@ -24,6 +24,8 @@ export function SessionPicker({
   omitted,
   catalogue,
   unavailableWhy,
+  recommendedId,
+  limitUsedUp,
   onSelect,
 }: {
   readonly sessions: readonly SessionReuseOption[];
@@ -36,6 +38,10 @@ export function SessionPicker({
    * the dialog says it (the Session's agent holds the checkout).
    */
   readonly unavailableWhy: (entry: SessionReuseOption, selected: boolean) => string | undefined;
+  /** The Session the Runtime recommends. */
+  readonly recommendedId?: string | undefined;
+  /** Whether the provider has used its limit; its Sessions can still be continued. */
+  readonly limitUsedUp: (provider: string) => boolean;
   readonly onSelect: (sessionId: string) => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -116,6 +122,19 @@ export function SessionPicker({
                         <span className="whitespace-nowrap">{fact}</span>
                       </Fragment>
                     ))}
+                    {limitUsedUp(entry.launch.provider) ? (
+                      <>
+                        {' · '}
+                        <span className="whitespace-nowrap text-status-attention">
+                          {t('create.provider.limitUsedUp')}
+                        </span>
+                      </>
+                    ) : null}
+                    {entry.sessionId === recommendedId ? (
+                      <span className="mt-0.5 block text-content-primary">
+                        {t('workflowExecution.agent.recommendation.recommended')}
+                      </span>
+                    ) : null}
                     {why ? <span className="mt-0.5 block">{why}</span> : null}
                   </>
                 }

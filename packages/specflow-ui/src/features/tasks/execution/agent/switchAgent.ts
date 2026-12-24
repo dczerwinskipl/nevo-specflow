@@ -6,18 +6,14 @@ import type {
   AgentInterruptUnavailableReason,
   AgentTurnEnd,
 } from '@nevo/specflow-contracts/workflow';
+import { providerLimitState } from '@nevo/specflow-contracts/sessions';
 import { useAppServices } from '../../../../app/useAppServices';
-import {
-  formatResetTime,
-  selectLimitWindows,
-  useProviderLimitsState,
-  type LimitsReading,
-} from '../../../sessions';
+import { formatResetTime, useProviderLimitsState, type LimitsReading } from '../../../sessions';
 
 /**
  * The provider limit that stopped an attempt is still exhausted now, by the same limits reading the
- * agent picker shows (`GET /api/session-providers/limits`): a non-stale account window of that
- * provider fully used. `resetsAt`: when the last of those windows resets, when known. A reading the
+ * agent picker shows (`GET /api/session-providers/limits`) and by the same judgement as its
+ * "Limit 100%" (`providerLimitState`). `resetsAt`: when it can be used again, when known. A reading the
  * picker does not have (none yet, refused, no window) blocks nothing: only a cause of the past is
  * then known, and Resume agent stays the way on (owner, 2026-12-15 round 4: the primary action
  * follows current availability, not the historical cause).
@@ -31,25 +27,15 @@ export function exhaustedLimitOf(
     return undefined;
   }
 
-  const exhausted = (selectLimitWindows(reading, now)?.shown ?? []).filter(
-    (entry) => entry.percentage >= 100 && !entry.stale && entry.window.scope !== 'model',
-  );
-  if (exhausted.length === 0) {
-    return undefined;
-  }
+  const { state, until } = providerLimitState(reading, now);
 
-  const resets = exhausted.map((entry) => entry.resetsAt);
-  const last = resets.every((at): at is string => at !== undefined)
-    ? resets.reduce((latest, at) => (Date.parse(at) > Date.parse(latest) ? at : latest))
-    : undefined;
-
-  return last ? { resetsAt: last } : {};
+  return state === 'used-up' ? { ...(until ? { resetsAt: until } : {}) } : undefined;
 }
 
 /**
  * The stopped attempt A a Switch agent… ends (ADR 0036), as the screen that opened the dialog shows
- * it: the dialog names A, its agent and why it stopped, and preselects another agent while A's
- * provider cannot run (round 2 Q14).
+ * it: the dialog names A, its agent and why it stopped. The agent it selects is the default of the
+ * next attempt, as in every start (ADR 0030 decision 9).
  */
 export interface SwitchFrom {
   readonly step: string;
@@ -64,8 +50,6 @@ export interface SwitchFrom {
   readonly cause?: string | undefined;
   /** The kind of the limit that stopped A, when it was a provider limit (a rate limit is not a usage limit). */
   readonly limit?: 'usage' | 'rate' | 'budget' | 'unspecified' | undefined;
-  /** A's provider cannot run now (its limit is still exhausted): another agent is preselected. */
-  readonly providerBlocked?: boolean | undefined;
   /**
    * Switch agent, set work aside… / discard work… (ADR 0037): A's files are set aside or discarded
    * (secured on a private ref and set back), not committed; Restore brings them back.

@@ -23,6 +23,8 @@ import type {
   SessionReuseOption,
   SessionSelection,
 } from '@nevo/specflow-contracts/workflow';
+import { providerLimitState } from '@nevo/specflow-contracts/sessions';
+import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { useAppServices } from '../../../../app/useAppServices';
 import { invalidateAfterTaskChange } from '../../authoring/queries';
 import { message } from '../../../../i18n/message';
@@ -42,9 +44,9 @@ import {
   agentCanStart,
   restoreProviderDraft,
   startCatalogueFromProviders,
-  startableAgents,
   useProviderDrafts,
-  type StartCatalogue,
+  useProviderLimitsState,
+  type AgentMark,
 } from '../../../sessions';
 import { focusInitial } from '../focusInitial';
 import type { WorkflowSubjectRef } from '../api';
@@ -71,12 +73,20 @@ import { useSessionWait } from './useSessionWait';
 import { NO_AGENT_REASONS, archetypeTitle, optionOfRefusal } from './agentOption';
 import { useAgentStart, type AgentStartOutcome } from './useAgentStart';
 import type { StartedSessionIntent } from './startedSessionIntent';
-import { agentDisplayName } from '../../../../shared/agents/agentDisplayName';
 import { reuseSessionDisplayTitle } from './executionTarget';
 import { agentStartProgressLabel, agentStartProgressSteps } from './agentStartProgress';
 import { OperationProgress } from '../../../../shared/operations/progress/OperationProgress';
 import { useOperationProgress } from '../../../../shared/operations/progress/useOperationProgress';
 import { carriedEffort } from './carriedEffort';
+import { StartNote } from './StartNote';
+import {
+  launchLabel,
+  sameDefault,
+  startDefaultLabel,
+  startDefaultOf,
+  withDefaultOf,
+  type StartDefault,
+} from './startDefault';
 import { providerChecking } from './agentAttempt';
 import { usePolling } from './usePolling';
 
@@ -171,11 +181,14 @@ function withChoicesOf(
     return refusal;
   }
 
-  const { launch, session, providerRequired, modelRequired } = checked;
+  const { launch, session, recommendation, stoppedProviders, providerRequired, modelRequired } =
+    checked;
 
   return {
     ...(launch ? { launch } : {}),
     ...(session ? { session } : {}),
+    ...(recommendation ? { recommendation } : {}),
+    ...(stoppedProviders ? { stoppedProviders } : {}),
     ...(providerRequired ? { providerRequired } : {}),
     ...(modelRequired ? { modelRequired } : {}),
     ...refusal,
@@ -211,36 +224,6 @@ function checkoutHoldOf(option: AgentOption | undefined, specId: string) {
 
 /** The dialog links nowhere: a gate of the next attempt is named, its fix is on its page. */
 const NO_LINKS: NowLinks = {};
-
-/** A's provider, while its limit is still exhausted: shown unavailable, with the limit as why. */
-function markBlockedProvider(
-  catalogue: StartCatalogue,
-  blocked: SwitchFrom | undefined,
-): StartCatalogue {
-  if (!blocked) {
-    return catalogue;
-  }
-
-  return {
-    ...catalogue,
-    providers: catalogue.providers.map((provider) =>
-      provider.id === blocked.provider
-        ? {
-            ...provider,
-            available: false,
-            // Named by its kind: a rate limit is not a usage limit (#249).
-            status: {
-              usage: message('switchAgent.limitHint.usage'),
-              rate: message('switchAgent.limitHint.rate'),
-              budget: message('switchAgent.limitHint.budget'),
-              unspecified: message('switchAgent.limitHint.unspecified'),
-            }[blocked.limit ?? 'unspecified'],
-            ...(blocked.cause ? { reason: blocked.cause } : {}),
-          }
-        : provider,
-    ),
-  };
-}
 
 /**
  * Run with agent (or Hand to agent, from the owner's own attempt): what happens, what blocks the start (read from the Runtime when the dialog opens,
@@ -330,7 +313,7 @@ export function AgentStartDialog({
     gcTime: 0,
     staleTime: 0,
     retry: false,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: true,
   });
   const interruptOption = interruptCheck.data?.interrupt;
   // Switch agent, set work aside… / discard work… (ADR 0037): A's files are set back and kept
@@ -376,8 +359,14 @@ export function AgentStartDialog({
       : checkoutRefused
         ? withChoicesOf(refusal, check.data?.agent)
         : refusal;
+  // The default a start was refused with (it changed) stands until a check read after it.
+  const [renewed, setRenewed] = useState<{ readonly agent: AgentOption; readonly at: number }>();
+  const checkedOption = switching ? successor?.agent : check.data?.agent;
   const option: AgentOption | undefined =
-    refusedOption ?? (switching ? successor?.agent : check.data?.agent);
+    refusedOption ??
+    (renewed && checkedOption && (switching || check.dataUpdatedAt <= renewed.at)
+      ? withDefaultOf(checkedOption, renewed.agent)
+      : checkedOption);
   const launch = option?.launch;
   const archetypeName = archetypeTitle(launch?.archetype ?? archetype ?? '');
   // The Runtime names no role when it knows no agent for the step: the copy then says "an agent".
@@ -391,6 +380,24 @@ export function AgentStartDialog({
   // the active attempt has no choice (its own Session).
   const [pickedSession, setPickedSession] = useState<SessionSelection | undefined>(initialSession);
   const sessionLabelId = useId();
+  // While the owner changed nothing the dialog follows the default, and says when it became another.
+  const untouched = chosen === undefined && pickedSession === undefined;
+  const currentDefault = untouched ? startDefaultOf(option) : undefined;
+  const [seenDefault, setSeenDefault] = useState<StartDefault>();
+  const [change, setChange] = useState<{
+    readonly before?: StartDefault;
+    readonly refused: boolean;
+  }>();
+  if (currentDefault && !(seenDefault && sameDefault(seenDefault, currentDefault))) {
+    setSeenDefault(currentDefault);
+    if (seenDefault) {
+      setChange({
+        before: seenDefault,
+        refused: change?.refused === true && change.before === undefined,
+      });
+    }
+  }
+
   // A continuation always runs in a new Session (Session reuse is not offered to it).
   const sessionOptions = switching ? undefined : option?.session;
   // Each Session to continue as last seen (the opener's, then every check's): a chosen one the
@@ -466,10 +473,7 @@ export function AgentStartDialog({
   const catalogue: AgentCatalogue = providers.data
     ? {
         status: 'ready',
-        catalogue: markBlockedProvider(
-          startCatalogueFromProviders(providers.data.items),
-          switchFrom?.providerBlocked ? switchFrom : undefined,
-        ),
+        catalogue: startCatalogueFromProviders(providers.data.items),
         providers: providers.data.items,
         limits: {
           queryKey: [{ specId: subject.specId }],
@@ -492,42 +496,19 @@ export function AgentStartDialog({
             ?.models.find((model) => model.modelId === launch.model)?.efforts,
         )
       : undefined;
-  const launchEffort = carried ?? launch?.effort;
-  // Switch agent… while A's provider cannot run: another agent that can start is preselected, with
-  // why (round 2 Q14); the owner may still pick any agent.
-  const alternative =
-    switchFrom?.providerBlocked &&
-    launch?.provider === switchFrom.provider &&
-    catalogue.status === 'ready'
-      ? startableAgents(catalogue.catalogue).find((provider) => provider.id !== switchFrom.provider)
-      : undefined;
-  // The alternative's model is its first offered; the effort the owner last ran this work with on
-  // it is carried, as for the role's own agent (the role's other candidates are not in the check).
-  const alternativeModel = alternative?.models[0];
-  const alternativeEffort =
-    alternative && alternativeModel
-      ? carriedEffort(
-          workspace?.sessions,
-          subject,
-          { providerId: alternative.id, modelId: alternativeModel.id },
-          alternativeModel.efforts,
-        )
-      : undefined;
+  // After a finding came back the Runtime asks for more effort: what ran before is not carried.
+  const recommendation = option?.recommendation;
+  const launchEffort =
+    recommendation?.reason === 'repeated-finding' ? launch?.effort : (carried ?? launch?.effort);
   const choice: FreshChoice =
     chosen ??
-    (alternative
+    (launch
       ? {
-          providerId: alternative.id,
-          modelId: alternativeModel?.id ?? '',
-          ...(alternativeEffort ? { effort: alternativeEffort } : {}),
+          providerId: launch.provider,
+          modelId: launch.model,
+          ...(launchEffort ? { effort: launchEffort } : {}),
         }
-      : launch
-        ? {
-            providerId: launch.provider,
-            modelId: launch.model,
-            ...(launchEffort ? { effort: launchEffort } : {}),
-          }
-        : { providerId: '', modelId: '' });
+      : { providerId: '', modelId: '' });
   const providerDrafts = useProviderDrafts<FreshChoice>((remembered) =>
     catalogue.status === 'ready'
       ? restoreProviderDraft(
@@ -575,6 +556,7 @@ export function AgentStartDialog({
   const choose = (next: FreshChoice) => {
     // A refusal was for the earlier choice: another one is checked again by its own start.
     start.reset();
+    setChange(undefined);
     setChosen(providerDrafts.select(pickerChoice, next));
   };
 
@@ -626,6 +608,69 @@ export function AgentStartDialog({
   const successorBlocked =
     switching && (option?.kind === 'unavailable' || successorGates.length > 0);
   const otherRefusal = start.isError && !refusal;
+  // The limits the picker shows, for the selected agent whatever Session it works in.
+  const now = useNow();
+  const limits = useProviderLimitsState(
+    open && catalogue.status === 'ready' ? catalogue.limits : undefined,
+  );
+  const usedUpOf = (provider: string): { readonly until?: string } | undefined => {
+    const { state, until } = providerLimitState(limits.readings?.get(provider), now);
+
+    return state === 'used-up'
+      ? { ...(until ? { until } : {}) }
+      : option?.stoppedProviders?.find((entry) => entry.provider === provider);
+  };
+
+  // A limit that was used up or renewed may change the default: the check is read again. It never
+  // starts anything and never replaces a choice of the owner.
+  const limitStates =
+    limits.readings &&
+    [...limits.readings]
+      .map(([provider, reading]) => `${provider}:${providerLimitState(reading, now).state}`)
+      .sort()
+      .join();
+  const seenLimits = useRef<string>(undefined);
+  const mayRead = open && !start.isPending && !interrupt.isPending && !interrupted;
+  const readCheck = switching ? interruptCheck.refetch : check.refetch;
+  useEffect(() => {
+    if (limitStates === undefined || !mayRead) {
+      return;
+    }
+
+    if (seenLimits.current !== undefined && seenLimits.current !== limitStates) {
+      void readCheck();
+    }
+
+    seenLimits.current = limitStates;
+  }, [limitStates, mayRead, readCheck]);
+
+  // What the default is worth is said at the agent or the Session it is about.
+  const freshDefault = sessionOptions?.preferred.kind !== 'reuse';
+  const recommended = recommendation?.state === 'recommended';
+  const marks = new Map<string, AgentMark>(
+    recommendation?.excluded
+      .filter(({ reason }) => reason === 'author')
+      .map(({ provider }) => [
+        provider,
+        { text: t('workflowExecution.agent.recommendation.author') },
+      ]),
+  );
+  if (recommended && freshDefault && launch) {
+    marks.set(launch.provider, {
+      recommended: true,
+      ...(recommendation.reason
+        ? { text: t(`workflowExecution.agent.recommendation.reason.${recommendation.reason}`) }
+        : {}),
+    });
+  }
+
+  const selectedProvider = continued?.launch.provider ?? (fresh ? choice.providerId : '');
+  const spent = selectedProvider ? usedUpOf(selectedProvider) : undefined;
+  // The agent's own limit bars show the reset; a Session's card and a stopped agent have none.
+  const resetShown =
+    continued === undefined &&
+    providerLimitState(limits.readings?.get(selectedProvider), now).state === 'used-up';
+  const noDefault = recommendation?.state === 'none' && fresh && agentUnassigned;
   // The Runtime names the work mode for the launch it resolved; another choice may run in another
   // mode, so it is shown only for that one. A continued Session keeps its own mode.
   const sameAsLaunch =
@@ -708,6 +753,7 @@ export function AgentStartDialog({
     }
 
     setWaited(false);
+    setChange(undefined);
     setPickedSession(picked);
   };
 
@@ -760,6 +806,7 @@ export function AgentStartDialog({
     );
 
   const blockerRef = useRef<HTMLDivElement>(null);
+  const noteRef = useRef<HTMLDivElement>(null);
   // A refused start leaves focus on the button that was disabled by it; the alert takes it.
   useEffect(() => {
     if (start.isError) {
@@ -767,6 +814,11 @@ export function AgentStartDialog({
       target?.focus();
     }
   }, [start.isError, start.error]);
+  useEffect(() => {
+    if (change?.refused) {
+      noteRef.current?.focus();
+    }
+  }, [change?.refused]);
 
   // In a switch the check is the interrupt's (with the next agent's option and gates).
   const checkAgain = () => {
@@ -800,20 +852,46 @@ export function AgentStartDialog({
       : selection
         ? { session: selection }
         : {};
+    // The default as it was shown: refused when it is another one by now.
+    const { preferred } = option?.session ?? { preferred: { kind: 'fresh' as const } };
+    const acceptsDefault =
+      untouched &&
+      recommendation !== undefined &&
+      (selection?.kind === 'reuse'
+        ? preferred.kind === 'reuse' && preferred.sessionId === selection.sessionId
+        : fresh &&
+          catalogue.status === 'ready' &&
+          preferred.kind === 'fresh' &&
+          sameAsLaunch &&
+          choice.effort === launch?.effort);
     start.mutate(
-      fresh && catalogue.status === 'ready'
-        ? {
-            ...session,
-            provider: choice.providerId,
-            model: choice.modelId,
-            ...(choice.effort ? { effort: choice.effort } : {}),
-          }
-        : session,
+      {
+        ...(fresh && catalogue.status === 'ready'
+          ? {
+              ...session,
+              provider: choice.providerId,
+              model: choice.modelId,
+              ...(choice.effort ? { effort: choice.effort } : {}),
+            }
+          : session),
+        ...(acceptsDefault ? { asRecommended: true as const } : {}),
+      },
       {
         // Following the start is the intent's (settled by the start itself); this only closes.
         onSuccess: () => onOpenChange(false),
         onError: (error) => {
           const refused = optionOfRefusal(error);
+          if (refused?.kind === 'unavailable' && refused.reason === 'recommendation-changed') {
+            setRenewed({ agent: refused, at: Date.now() });
+            setChange({ refused: true });
+            start.reset();
+            if (!switching) {
+              void check.refetch();
+            }
+
+            return;
+          }
+
           if (
             refused?.kind === 'unavailable' &&
             (refused.reason === 'session-unavailable' || refused.reason === 'checkout-busy')
@@ -1077,42 +1155,17 @@ export function AgentStartDialog({
                       : t('workflowExecution.agent.session.option.fresh')}
                 </span>
                 {continued ? (
-                  <span>
-                    {agentDisplayName({
-                      provider: continued.launch.provider,
-                      model: continued.launch.model,
-                      ...(continued.launch.effort ? { effort: continued.launch.effort } : {}),
-                      catalogue:
-                        catalogue.status === 'ready'
-                          ? {
-                              provider: (id) =>
-                                catalogue.providers.find((p) => p.providerId === id)?.title,
-                              model: (pid, mid) =>
-                                catalogue.providers
-                                  .find((p) => p.providerId === pid)
-                                  ?.models.find((m) => m.modelId === mid)?.title,
-                            }
-                          : undefined,
-                    })}
-                  </span>
+                  <span>{launchLabel(continued.launch, catalogue)}</span>
                 ) : choice.providerId ? (
                   <span>
-                    {agentDisplayName({
-                      provider: choice.providerId,
-                      model: choice.modelId,
-                      ...(choice.effort ? { effort: choice.effort } : {}),
-                      catalogue:
-                        catalogue.status === 'ready'
-                          ? {
-                              provider: (id) =>
-                                catalogue.providers.find((p) => p.providerId === id)?.title,
-                              model: (pid, mid) =>
-                                catalogue.providers
-                                  .find((p) => p.providerId === pid)
-                                  ?.models.find((m) => m.modelId === mid)?.title,
-                            }
-                          : undefined,
-                    })}
+                    {launchLabel(
+                      {
+                        provider: choice.providerId,
+                        model: choice.modelId,
+                        ...(choice.effort ? { effort: choice.effort } : {}),
+                      },
+                      catalogue,
+                    )}
                   </span>
                 ) : null}
               </div>
@@ -1174,6 +1227,25 @@ export function AgentStartDialog({
             ) : null}
             {!launching && option && (!switching || switchReady) ? (
               <>
+                {!blocked && !checkoutHold && !startRefused ? (
+                  <div ref={noteRef} tabIndex={-1} className="outline-none empty:hidden">
+                    <StartNote
+                      changed={
+                        change && {
+                          before: change.before && startDefaultLabel(t, change.before, catalogue),
+                          now: currentDefault && startDefaultLabel(t, currentDefault, catalogue),
+                          refused: change.refused,
+                        }
+                      }
+                      none={noDefault ? recommendation : undefined}
+                      spentLimit={spent && (resetShown ? {} : spent)}
+                      contextLost={fresh && recommendation?.insteadOfSession !== undefined}
+                      now={now}
+                      checking={switching ? interruptCheck.isFetching : check.isFetching}
+                      onCheckAgain={checkAgain}
+                    />
+                  </div>
+                ) : null}
                 <div className="grid min-w-0 gap-6">
                   {sessionOptions && selection && sessionChoice ? (
                     <div className="grid min-w-0 gap-2">
@@ -1216,6 +1288,12 @@ export function AgentStartDialog({
                           omitted={sessionOptions.omitted}
                           catalogue={catalogue}
                           unavailableWhy={unavailableWhy}
+                          recommendedId={
+                            recommended && sessionOptions.preferred.kind === 'reuse'
+                              ? sessionOptions.preferred.sessionId
+                              : undefined
+                          }
+                          limitUsedUp={(provider) => usedUpOf(provider) !== undefined}
                           onSelect={(sessionId) => pickSession({ kind: 'reuse', sessionId })}
                         />
                       ) : null}
@@ -1238,6 +1316,9 @@ export function AgentStartDialog({
                       choice={pickerChoice}
                       modelUnassigned={modelUnassigned}
                       agentUnassigned={agentUnassigned}
+                      unassignedSaid={noDefault}
+                      marks={marks}
+                      stopped={option.stoppedProviders?.map((entry) => entry.provider)}
                       workMode={sameAsLaunch ? workModeTitle : undefined}
                       onChoice={choose}
                     />
@@ -1295,7 +1376,11 @@ export function AgentStartDialog({
               // It waits with the checkout or the selected Session: not a dead main action, one that
               // comes back.
               variant={
-                checkoutHold || (reusingSession && !continued?.available) ? 'secondary' : 'primary'
+                checkoutHold ||
+                (reusingSession && !continued?.available) ||
+                (fresh && (agentUnassigned || modelUnassigned))
+                  ? 'secondary'
+                  : 'primary'
               }
               onClick={() => void submit()}
               disabled={!canStart || !switchReady || busy || successorGates.length > 0 || unsecured}

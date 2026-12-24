@@ -304,7 +304,6 @@ export function StepContinueNotice({
                 provider: view.provider,
                 ...(cause ? { cause } : {}),
                 ...(view.turn.end?.limit ? { limit: view.turn.end.limit.kind } : {}),
-                providerBlocked: limitBlocks,
               }),
             act: true,
             ...(view.interrupt.kind === 'unavailable'

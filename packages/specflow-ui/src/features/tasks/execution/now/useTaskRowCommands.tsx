@@ -197,7 +197,6 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
   const openSwitch = useMutation({
     mutationFn: async (input: {
       readonly taskId: string;
-      readonly providerBlocked: boolean;
       /**
        * Where to go instead when the interrupt cannot run now (the row cannot know it before it
        * reads the Task): after a refused resume, the Task's Now, where Resume agent leads.
@@ -236,7 +235,6 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
           provider: view.provider,
           ...(cause ? { cause } : {}),
           ...(view.turn.end?.limit ? { limit: view.turn.end.limit.kind } : {}),
-          providerBlocked: input.providerBlocked,
         },
       });
     },

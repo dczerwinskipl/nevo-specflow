@@ -1,0 +1,100 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, userEvent, within } from 'storybook/test';
+import { withLocale } from '../../../../i18n/StoryLocalization';
+import { SessionChoiceFixture } from './sessionChoice.stories-support';
+import {
+  allUsedUp,
+  changed,
+  noneAvailable,
+  noneSuitable,
+  otherProvider,
+  recommendedSession,
+  repeatedFinding,
+  safeDefault,
+  sessionAtLimit,
+  stoppedProvider,
+  switching,
+} from './startRecommendation.stories-support';
+
+/*
+ * The default of a start in the shared start dialog (ADR 0030 decision 9): the recommended agent or
+ * Session is selected and marked at its card; text above the choice appears only for what the choice
+ * cannot show.
+ */
+const meta = {
+  title: 'SpecFlow/Screens/Start recommendation',
+  component: SessionChoiceFixture,
+  decorators: [withLocale('en')],
+  parameters: { layout: 'fullscreen' },
+  args: otherProvider,
+} satisfies Meta<typeof SessionChoiceFixture>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const wait = { timeout: 10000 };
+const pl = [withLocale('pl')];
+const openedDialog = () => within(document.body).findByRole('dialog', {}, wait);
+const agentOf = async (dialog: HTMLElement, name: string) =>
+  within(dialog).findByRole('radio', { name }, wait);
+
+/** The usual case: no text above the choice, the reason at the agent. */
+export const OtherProvider: Story = {
+  play: async () => {
+    const dialog = await openedDialog();
+    await expect(await agentOf(dialog, 'Codex')).toBeChecked();
+    await expect(dialog.querySelector('[data-start-note]')).toBeNull();
+  },
+};
+export const OtherProviderPolish: Story = { ...OtherProvider, decorators: pl };
+
+export const SafeDefault: Story = { args: safeDefault };
+export const SafeDefaultPolish: Story = { ...SafeDefault, decorators: pl };
+
+export const RecommendedSession: Story = { args: recommendedSession };
+export const RecommendedSessionPolish: Story = { ...RecommendedSession, decorators: pl };
+
+export const SessionAtLimit: Story = { args: sessionAtLimit };
+export const SessionAtLimitPolish: Story = { ...SessionAtLimit, decorators: pl };
+
+export const AllLimitsUsedUp: Story = { args: allUsedUp };
+export const AllLimitsUsedUpPolish: Story = { ...AllLimitsUsedUp, decorators: pl };
+
+export const NoSuitableAgent: Story = { args: noneSuitable };
+export const NoSuitableAgentPolish: Story = { ...NoSuitableAgent, decorators: pl };
+
+export const NoAgentAvailable: Story = { args: noneAvailable };
+export const NoAgentAvailablePolish: Story = { ...NoAgentAvailable, decorators: pl };
+
+export const RepeatedFinding: Story = { args: repeatedFinding };
+export const RepeatedFindingPolish: Story = { ...RepeatedFinding, decorators: pl };
+
+/** The start that accepted the earlier default was refused. */
+export const Changed: Story = {
+  args: changed,
+  play: async () => {
+    const dialog = await openedDialog();
+    await expect(await agentOf(dialog, 'Claude')).toBeChecked();
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: /^(Run with agent|Uruchom agenta)$/ }),
+    );
+    await within(dialog).findByRole('alert', {}, wait);
+    await expect(await agentOf(dialog, 'Codex')).toBeChecked();
+  },
+};
+export const ChangedPolish: Story = { ...Changed, decorators: pl };
+
+export const SwitchAgent: Story = { args: switching };
+export const SwitchAgentPolish: Story = { ...SwitchAgent, decorators: pl };
+
+/** An agent its provider's limit stopped, chosen by hand: a warning, no refusal. */
+export const StoppedAgentChosen: Story = {
+  args: stoppedProvider,
+  play: async () => {
+    const dialog = await openedDialog();
+    await userEvent.click(await agentOf(dialog, 'Claude'));
+    await expect(
+      within(dialog).getByRole('button', { name: /^(Run with agent|Uruchom agenta)$/ }),
+    ).toBeEnabled();
+  },
+};
+export const StoppedAgentChosenPolish: Story = { ...StoppedAgentChosen, decorators: pl };

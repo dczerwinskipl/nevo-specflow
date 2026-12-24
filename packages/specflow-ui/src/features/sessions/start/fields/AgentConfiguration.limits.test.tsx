@@ -118,7 +118,7 @@ describe('AgentPicker limits', () => {
 
     const codex = screen.getByRole('radio', { name: 'Codex' });
     expect((codex as HTMLInputElement).disabled).toBe(false);
-    expect(within(tile('Codex')).getByText('Available')).toBeTruthy();
+    expect(within(tile('Codex')).getByText('Limit 100%')).toBeTruthy();
     fireEvent.click(codex);
     expect(onSelect).toHaveBeenCalledWith('codex');
   });

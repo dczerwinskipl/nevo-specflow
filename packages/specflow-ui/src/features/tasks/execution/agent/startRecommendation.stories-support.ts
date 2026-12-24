@@ -1,0 +1,189 @@
+import type { AgentLaunch } from '@nevo/specflow-contracts/workflow';
+import { managedProviders } from '../../../sessions/start/catalogue/providerDescriptors.stories-support';
+import { onlyFresh } from './agentStart.stories-support';
+import {
+  severalSessions,
+  type OfferedAgent,
+  type SessionChoiceFixture,
+} from './sessionChoice.stories-support';
+
+type FixtureProps = Parameters<typeof SessionChoiceFixture>[0];
+
+/*
+ * The Runtime's answers about the default of a start (ADR 0030 decision 9), one per case of the
+ * dialog, on invented data: shared by the stories and the component tests.
+ */
+
+export const claude: AgentLaunch = {
+  archetype: 'reviewer',
+  provider: 'claude',
+  model: 'opus',
+  effort: 'high',
+};
+export const codex: AgentLaunch = { ...claude, provider: 'codex', model: 'gpt-6.3-astra' };
+
+const ahead = (minutes: number) => {
+  const at = new Date(Date.now() + minutes * 60_000);
+  at.setSeconds(0, 0);
+
+  return at.toISOString();
+};
+
+const nobody: OfferedAgent = {
+  launch: { archetype: 'reviewer', provider: '', model: '' },
+  providerRequired: true,
+  modelRequired: true,
+};
+
+/** The first review: another provider than the one that wrote the work. */
+export const otherProvider: FixtureProps = {
+  options: onlyFresh,
+  agent: {
+    launch: codex,
+    recommendation: {
+      state: 'recommended',
+      reason: 'other-than-author',
+      excluded: [{ provider: 'claude', reason: 'author' }],
+    },
+  },
+};
+
+/** The limits are not known: the safe default, unmarked. */
+export const safeDefault: FixtureProps = {
+  options: onlyFresh,
+  limits: 'hidden',
+  agent: { launch: claude, recommendation: { state: 'default', excluded: [] } },
+};
+
+/** The Session with the step's context has used its limit and stays the default, unmarked. */
+export const sessionAtLimit: FixtureProps = {
+  options: severalSessions,
+  limits: 'claudeAtLimit',
+  agent: { launch: codex, recommendation: { state: 'default', excluded: [] } },
+};
+
+/** The Session everything is known of. */
+export const recommendedSession: FixtureProps = {
+  options: severalSessions,
+  agent: { launch: codex, recommendation: { state: 'recommended', excluded: [] } },
+};
+
+export const allUsedUp: FixtureProps = {
+  options: onlyFresh,
+  limits: 'allAtLimit',
+  agent: {
+    ...nobody,
+    recommendation: {
+      state: 'none',
+      cause: 'limits-used-up',
+      excluded: [
+        { provider: 'claude', reason: 'limit-used-up', until: ahead(140) },
+        { provider: 'codex', reason: 'limit-used-up', until: ahead(65) },
+        { provider: 'antigravity', reason: 'limit-used-up', until: ahead(200) },
+      ],
+    },
+  },
+};
+
+const signedOut = (...ids: readonly string[]) =>
+  managedProviders.map((provider) =>
+    ids.includes(provider.providerId)
+      ? { ...provider, readiness: 'authenticationRequired' as const }
+      : provider,
+  );
+
+/** Only the author's provider can run, and another one could after a sign-in. */
+export const noneSuitable: FixtureProps = {
+  options: onlyFresh,
+  providers: signedOut('codex', 'antigravity'),
+  agent: {
+    ...nobody,
+    recommendation: {
+      state: 'none',
+      cause: 'none-suitable',
+      excluded: [
+        { provider: 'codex', reason: 'not-ready' },
+        { provider: 'antigravity', reason: 'not-ready' },
+        { provider: 'claude', reason: 'author' },
+      ],
+    },
+  },
+};
+
+export const noneAvailable: FixtureProps = {
+  options: onlyFresh,
+  providers: signedOut('claude', 'codex', 'antigravity'),
+  agent: {
+    ...nobody,
+    recommendation: {
+      state: 'none',
+      cause: 'none-available',
+      excluded: [
+        { provider: 'claude', reason: 'not-ready' },
+        { provider: 'codex', reason: 'not-ready' },
+        { provider: 'antigravity', reason: 'not-ready' },
+      ],
+    },
+  },
+};
+
+/** A finding came back: a new Session with more effort instead of the one with the context. */
+export const repeatedFinding: FixtureProps = {
+  options: { ...severalSessions, preferred: { kind: 'fresh' } },
+  agent: {
+    launch: { ...claude, effort: 'xhigh' },
+    recommendation: {
+      state: 'recommended',
+      reason: 'repeated-finding',
+      excluded: [],
+      insteadOfSession: 's-1',
+    },
+  },
+};
+
+/** Claude is accepted and reaches its limit before the start. */
+export const changed: FixtureProps = {
+  options: onlyFresh,
+  agent: { launch: claude, recommendation: { state: 'recommended', excluded: [] } },
+  changedTo: {
+    launch: codex,
+    recommendation: {
+      state: 'recommended',
+      excluded: [{ provider: 'claude', reason: 'limit-near' }],
+    },
+  },
+};
+
+/** Switch agent… after Claude stopped on its usage limit. */
+export const switching: FixtureProps = {
+  options: onlyFresh,
+  limits: 'claudeAtLimit',
+  switchFrom: {
+    step: 'breakdown-review',
+    attempt: 2,
+    agent: 'Claude · Opus 5.6',
+    provider: 'claude',
+    limit: 'usage',
+  },
+  agent: {
+    launch: codex,
+    recommendation: {
+      state: 'recommended',
+      excluded: [{ provider: 'claude', reason: 'provider-limit', until: ahead(140) }],
+    },
+    stoppedProviders: [{ provider: 'claude', until: ahead(140) }],
+  },
+};
+
+/** The provider stopped on its limit, which its last reading does not show. */
+export const stoppedProvider: FixtureProps = {
+  options: onlyFresh,
+  agent: {
+    launch: codex,
+    recommendation: {
+      state: 'recommended',
+      excluded: [{ provider: 'claude', reason: 'provider-limit', until: ahead(140) }],
+    },
+    stoppedProviders: [{ provider: 'claude', until: ahead(140) }],
+  },
+};

@@ -7,6 +7,7 @@ import type { AgentLaunch, SessionReuseOption } from '@nevo/specflow-contracts/w
 import { SessionProviderIcon } from '../../shared/SessionProviderIcon';
 import type { ProviderLimitsSource } from '../../limits/useProviderLimits';
 import { agentCanStart, type StartCatalogue } from '../catalogue/startCatalogue';
+import type { AgentMark } from '../fields/AgentPicker';
 import { AgentConfiguration } from '../fields/AgentConfiguration';
 import { offeredEffort } from './providerDraft';
 import { agentDisplayName } from '../../../../shared/agents/agentDisplayName';
@@ -168,6 +169,9 @@ export function AgentSession({
   choice,
   modelUnassigned = false,
   agentUnassigned = false,
+  unassignedSaid = false,
+  marks,
+  stopped,
   workMode,
   onChoice,
   modelTriggerRef,
@@ -198,6 +202,12 @@ export function AgentSession({
    * its model for this start.
    */
   readonly agentUnassigned?: boolean;
+  /** The caller says why no agent is selected, so the section does not. */
+  readonly unassignedSaid?: boolean;
+  /** What is said at single agents (`AgentPicker`). */
+  readonly marks?: ReadonlyMap<string, AgentMark>;
+  /** The providers their own limit stops now, whatever their last reading says. */
+  readonly stopped?: readonly string[] | undefined;
   /**
    * The work mode the Runtime named for this choice. Absent: the one it will use (`workModeFor`, the
    * rule the start itself applies), so the card names the mode of every choice.
@@ -253,6 +263,8 @@ export function AgentSession({
                 sideBySide={sideBySide}
                 dense={dense}
                 limits={ready.limits}
+                marks={marks}
+                stopped={stopped}
                 onSelect={(providerId) => {
                   const next = ready.providers.find(
                     (candidate) => candidate.providerId === providerId,
@@ -309,7 +321,7 @@ export function AgentSession({
                 : t('workflowExecution.agent.session.catalogueFailed', { agent: agentLine, role })}
             </Typography>
           )}
-          {agentUnassigned && ready ? (
+          {agentUnassigned && !unassignedSaid && ready ? (
             <Typography as="p" variant="body-sm" className="text-content-primary" role="status">
               {t('workflowExecution.agent.session.agentUnassigned', { role })}
             </Typography>

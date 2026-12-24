@@ -1055,7 +1055,6 @@ function useAgentAttemptNowParts({
       provider: view.provider,
       ...(stopped ? { cause: stopped.text } : {}),
       ...(view.turn.end?.limit ? { limit: view.turn.end.limit.kind } : {}),
-      providerBlocked: limitBlocks,
     };
     const resumeCommand: RowCommand | undefined =
       applying || (resumeRefused && lead !== 'resume')

@@ -15,6 +15,7 @@ import {
   specificationWithTasks,
   startSpecification,
   task,
+  withoutRunDefinitions,
   work,
 } from './operations.test-support';
 
@@ -122,7 +123,7 @@ describe('attention derived from the state', () => {
     expect(item).not.toHaveProperty('unassigned');
   });
 
-  it('asks the owner to review a run whose pinned workflow changed, and says so', async () => {
+  it('asks the owner to act on a run without its definition once the loaded one changed, and says so', async () => {
     const dependencies = memoryDependencies(catalogue);
     await work(dependencies, specification, {}, agent('antigravity', 'session-g'));
     const edited = memoryDependencies({
@@ -135,7 +136,7 @@ describe('attention derived from the state', () => {
           : definition;
       },
     });
-    Object.assign(edited, { store: dependencies.store });
+    Object.assign(edited, { store: withoutRunDefinitions(dependencies.store) });
 
     const inspection = await inspectExecution(edited, SPEC);
     expect(inspection.attention).toMatchObject([

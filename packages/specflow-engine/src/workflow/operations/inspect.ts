@@ -13,6 +13,7 @@ import {
 import { specificationDecisionEntries } from './decision-facts';
 import { deriveAttention } from './attention';
 import { pinnedDefinitionIfUnchanged } from './loaded-execution';
+import { carryingDefinition } from './pinned-definition';
 import type { ExecutionSnapshot } from '../state/store';
 import { forOneRead } from './task-references';
 
@@ -132,7 +133,11 @@ export async function inspectSnapshot(
     }
   }
 
-  const specification = snapshot.specification?.value;
+  const stored = snapshot.specification?.value;
+  const specification = stored && {
+    ...stored,
+    run: carryingDefinition(catalogue, stored.run),
+  };
   const specificationHandoff = specification ? handoffOf(specification.run) : undefined;
   const changed = (run: WorkflowRun) =>
     pinnedDefinitionIfUnchanged(catalogue, run) ? {} : { definitionChanged: true as const };

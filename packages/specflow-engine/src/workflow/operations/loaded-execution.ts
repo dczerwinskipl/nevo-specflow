@@ -1,8 +1,8 @@
-import { assertPinned, assertPositionJustified, isPositionJustified } from '@nevo/workflow';
+import { isPositionJustified } from '@nevo/workflow';
 import type { ExecutionCatalogue } from '../definitions/catalogue';
 import type { WorkflowDefinition } from '../definitions/model';
 import { WorkflowError } from '../errors';
-import { unchangedDefinition } from './pinned-definition';
+import { carryingDefinition, definitionOfRun, pinnedDefinition } from './pinned-definition';
 import {
   brokenTask,
   executionTaskOf,
@@ -84,7 +84,7 @@ export interface ExecutionHolds {
   heldSuspensions?(specId: string): Promise<readonly AttemptCommitPathHold[]>;
 }
 
-/** One subject of a snapshot with the definition its run is pinned to. */
+/** One subject of a snapshot with its run, carrying the definition it is executed with. */
 export interface LoadedSubject {
   readonly subject: WorkflowSubject;
   readonly run: WorkflowRun;
@@ -93,29 +93,7 @@ export interface LoadedSubject {
   readonly task?: ExecutionTask;
 }
 
-/**
- * The definition the run is pinned to. The run's position is checked against its history with it
- * (`assertPositionJustified`), so no operation or inspection interprets an unjustified position.
- */
-export function pinnedDefinition(
-  catalogue: ExecutionCatalogue,
-  run: WorkflowRun,
-): WorkflowDefinition {
-  const definition = catalogue.workflow(run.workflow.id);
-  if (!definition) {
-    throw new WorkflowError(
-      'WORKFLOW_DEFINITION_CHANGED',
-      `The workflow "${run.workflow.id}" the run is pinned to is not defined any more.`,
-    );
-  }
-
-  assertPinned(run.workflow, definition);
-  assertPositionJustified(run, definition);
-
-  return definition;
-}
-
-export { pinnedDefinitionIfUnchanged } from './pinned-definition';
+export { pinnedDefinition, pinnedDefinitionIfUnchanged } from './pinned-definition';
 
 /** The Tasks of a snapshot: the usable ones and the broken ones. */
 export interface ExecutionTasks {
@@ -131,9 +109,10 @@ export interface ExecutionTasks {
  * index entry without its folder or manifest, a run record whose Task is not registered, a run that
  * contradicts the Task's status), or when its
  * stored position does not follow from its history under its pinned definition
- * (`isPositionJustified`).
+ * (`isPositionJustified`). Every joined run carries its definition while that is available
+ * (`carryingDefinition`).
  *
- * A Task whose pinned workflow is missing or changed is not broken (its next operation fails with
+ * A Task whose definition is not available is not broken (its next operation fails with
  * `WORKFLOW_DEFINITION_CHANGED`). A broken Task is left out of `tasks`, so
  * every decision treats it alike: it never starts, finishes or changes status, is never closed, keeps
  * the Specification's wait open and blocks its dependents.
@@ -149,7 +128,7 @@ export function executionTasks(
       .map((issue) => issue.taskId),
   );
   const justified = (run: WorkflowRun) => {
-    const definition = unchangedDefinition(catalogue, run);
+    const definition = definitionOfRun(catalogue, run);
 
     return !definition || isPositionJustified(run, definition);
   };
@@ -161,7 +140,13 @@ export function executionTasks(
     if (reported.has(manifest.id) || (record && !justified(record.run))) {
       broken.add(manifest.id);
     } else {
-      tasks.push(executionTaskOf(snapshot.specId, manifest, record?.run));
+      tasks.push(
+        executionTaskOf(
+          snapshot.specId,
+          manifest,
+          record && carryingDefinition(catalogue, record.run),
+        ),
+      );
     }
   }
 
@@ -213,7 +198,11 @@ export function loadTask(
   }
 
   return {
-    task: executionTaskOf(snapshot.specId, manifest.value, run?.value.run),
+    task: executionTaskOf(
+      snapshot.specId,
+      manifest.value,
+      run && carryingDefinition(catalogue, run.value.run),
+    ),
     manifest,
     ...(run ? { run } : {}),
   };
@@ -238,16 +227,19 @@ export function loadSubject(
       );
     }
 
+    const run = carryingDefinition(catalogue, specification.value.run);
+
     return {
       subject,
-      run: specification.value.run,
+      run,
       revision: specification.revision,
-      definition: pinnedDefinition(catalogue, specification.value.run),
+      definition: pinnedDefinition(catalogue, run),
     };
   }
 
-  const { task, run } = loadTask(catalogue, snapshot, subject.taskId);
-  if (!run) {
+  const { task, run: stored } = loadTask(catalogue, snapshot, subject.taskId);
+  const run = task.run;
+  if (!run || !stored) {
     throw new WorkflowError(
       'WORKFLOW_POSITION_INVALID',
       `The Task "${subject.taskId}" has not started.`,
@@ -256,9 +248,9 @@ export function loadSubject(
 
   return {
     subject,
-    run: run.value.run,
-    revision: run.revision,
-    definition: pinnedDefinition(catalogue, run.value.run),
+    run,
+    revision: stored.revision,
+    definition: pinnedDefinition(catalogue, run),
     task,
   };
 }

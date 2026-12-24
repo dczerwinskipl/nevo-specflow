@@ -14,6 +14,7 @@ import {
 } from '../state/model';
 import type { ExecutionChange, ExecutionSnapshot } from '../state/store';
 import { executionTasks, findTask } from './loaded-execution';
+import { carryingDefinition } from './pinned-definition';
 
 /**
  * The records one operation reads and rewrites, collected into a single {@link ExecutionChange}.
@@ -32,10 +33,16 @@ export class ExecutionWorkingSet {
   private readonly createdTasks: string[] = [];
   private readonly broken: ReadonlySet<string>;
   private readonly snapshot: ExecutionSnapshot;
+  private readonly catalogue: ExecutionCatalogue;
 
   constructor(snapshot: ExecutionSnapshot, catalogue: ExecutionCatalogue) {
     this.snapshot = snapshot;
-    this.specificationRecord = snapshot.specification?.value;
+    this.catalogue = catalogue;
+    const specification = snapshot.specification?.value;
+    this.specificationRecord = specification && {
+      ...specification,
+      run: carryingDefinition(catalogue, specification.run),
+    };
     const { tasks, broken } = executionTasks(catalogue, snapshot);
     for (const task of tasks) {
       this.taskRecords.set(task.taskId, task);
@@ -156,7 +163,9 @@ export class ExecutionWorkingSet {
         documents.push({ taskId, path: TASK_MAIN_DOCUMENT.path, text: initialTaskDocument(task) });
       }
 
-      if (task.run && !isDeepStrictEqual(stored.run?.value.run, task.run)) {
+      // Compared with its definition: a run whose steps did not change is not written for it alone.
+      const storedRun = stored.run && carryingDefinition(this.catalogue, stored.run.value.run);
+      if (task.run && !isDeepStrictEqual(storedRun, task.run)) {
         runs.push({
           taskId,
           expected: stored.run?.revision ?? null,

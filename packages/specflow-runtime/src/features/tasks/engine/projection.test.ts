@@ -87,6 +87,7 @@ function task(taskId: string, extra: Record<string, unknown> = {}) {
 const active = task('build', {
   run: {
     workflow: { id: 'implement', version: 1, revision: 'pin' },
+    definition: workflow,
     position: { state: 'active', step: 'review', attempt: 1 },
     attempts: [
       {
@@ -133,7 +134,7 @@ function basis(tasks: unknown[]): InspectionBasis {
 }
 
 describe('Engine Task projection', () => {
-  it('projects an active run with the executors, transitions and hand-off of its pinned definition', () => {
+  it('projects an active run with the executors, transitions and hand-off of the definition it started with', () => {
     const entry = {
       ...active,
       handoff: {
@@ -187,7 +188,7 @@ describe('Engine Task projection', () => {
     });
   });
 
-  it('has no execution or history once the pinned definition changed', () => {
+  it('has no execution or history without the definition of its run', () => {
     const changed = { ...active, definitionChanged: true };
 
     expect(executionFactsOf(basis([changed]), changed as never)).toBeUndefined();

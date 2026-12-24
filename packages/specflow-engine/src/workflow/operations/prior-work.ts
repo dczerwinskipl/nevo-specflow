@@ -3,7 +3,6 @@ import {
   handoffRecordOf,
   handoffRecordsOf,
   historyOf,
-  isPinnedTo,
   isReturnRecord,
   type Handoff,
   type ReturnRecord,
@@ -13,6 +12,7 @@ import {
 
 import type { ExecutionCatalogue } from '../definitions/catalogue';
 import { recordedFindingsOf, type FindingChange, type UnrecordedFinding } from '../findings/model';
+import { definitionOfRun } from './pinned-definition';
 import {
   agentAttemptBindingOf,
   taskPosition,
@@ -327,11 +327,9 @@ function titleOf(
   run: WorkflowRun,
   step: string,
 ): string | undefined {
-  const definition = catalogue.workflow(run.workflow.id);
+  const definition = definitionOfRun(catalogue, run);
 
-  return definition && isPinnedTo(run.workflow, definition)
-    ? findStep(definition, step)?.title
-    : undefined;
+  return definition && findStep(definition, step)?.title;
 }
 
 function actorOf(record: AttemptRecord): PriorAttemptActor | undefined {
@@ -433,7 +431,7 @@ function interruptedChainIn(
  * The agent attempts of `step` before attempt `before` that ended without a result, newest first, back
  * to the step's last ordinary finish: that one said what still held. A suspension (an escalating
  * transition) judges no work, so the walk goes on behind it, without what it recorded itself. A step
- * whose definition changed since cannot tell a suspension: any finish ends the walk.
+ * whose definition is not available cannot tell a suspension: any finish ends the walk.
  */
 function endedWithoutResultOf(
   catalogue: PriorWorkInput['catalogue'],
@@ -441,9 +439,8 @@ function endedWithoutResultOf(
   step: string,
   before: number,
 ): EndedWithoutResult[] {
-  const definition = catalogue.workflow(run.workflow.id);
-  const described =
-    definition && isPinnedTo(run.workflow, definition) ? findStep(definition, step) : undefined;
+  const definition = definitionOfRun(catalogue, run);
+  const described = definition && findStep(definition, step);
   const escalates = (transitionId: string) =>
     described?.kind === 'work' &&
     described.transitions.find((transition) => transition.id === transitionId)?.annotations

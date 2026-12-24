@@ -313,15 +313,25 @@ describe('openAgentAttemptsOf', () => {
     startedAt: '2026-12-01T10:00:00.000Z',
     ...extra,
   });
+  const definition = {
+    steps: [
+      { id: 'implement', title: 'Implementation' },
+      { id: 'review', title: 'Review' },
+    ],
+  };
   const task = (taskId: string, run: object | undefined, definitionChanged = false) => ({
-    record: { taskId, title: `Task ${taskId}`, type: 'feature', run },
+    record: {
+      taskId,
+      title: `Task ${taskId}`,
+      type: 'feature',
+      run: run && { ...run, definition },
+    },
     definitionChanged,
   });
   const basis = (tasks: readonly object[]) =>
     ({
       reading: { inspection: { tasks } },
       catalogue: {
-        workflow: () => ({ steps: [{ id: 'implement', title: 'Implementation' }] }),
         taskType: () => undefined,
       },
     }) as unknown as Pick<InspectionBasis, 'reading' | 'catalogue'>;
@@ -403,17 +413,22 @@ describe('openOwnerAttemptsOf', () => {
     ({
       reading: { inspection: { tasks } },
       catalogue: {
-        workflow: () => ({
-          steps: [
-            { id: 'implement', title: 'Implementation' },
-            { id: 'review', title: 'Review' },
-          ],
-        }),
         taskType: () => undefined,
       },
     }) as unknown as Pick<InspectionBasis, 'reading' | 'catalogue'>;
+  const definition = {
+    steps: [
+      { id: 'implement', title: 'Implementation' },
+      { id: 'review', title: 'Review' },
+    ],
+  };
   const task = (taskId: string, run: object | undefined, definitionChanged = false) => ({
-    record: { taskId, title: `Task ${taskId}`, type: 'feature', run },
+    record: {
+      taskId,
+      title: `Task ${taskId}`,
+      type: 'feature',
+      run: run && { ...run, definition },
+    },
     definitionChanged,
   });
   const pin = { id: 'feature', version: '1' };

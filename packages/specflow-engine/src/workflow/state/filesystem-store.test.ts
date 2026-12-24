@@ -35,6 +35,7 @@ import {
   seedExecutionCatalogue,
   specification as operationSpecification,
   specificationWithTasks,
+  withoutRunDefinitions,
   startSpecification,
   task as operationTask,
   TWO_TASKS,
@@ -171,6 +172,7 @@ describe('filesystem workflow store', () => {
 
     const changedDefinition = {
       ...restarted,
+      store: withoutRunDefinitions(restarted.store),
       reloadCatalogue: () => Promise.resolve({ ...catalogue, workflow: () => undefined }),
     };
     await expect(reevaluateWait(changedDefinition, request)).rejects.toMatchObject({

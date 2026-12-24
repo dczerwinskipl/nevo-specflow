@@ -2,6 +2,7 @@ import { findStep } from '@nevo/workflow';
 
 import { runReadRequest } from '../../../project/request-verification-memo';
 import type { WorkflowDependencies } from '../../operations/loaded-execution';
+import { definitionOfRun } from '../../operations/pinned-definition';
 import {
   agentAttemptBindingOf,
   type AgentAttemptBinding,
@@ -13,8 +14,7 @@ import type { AgentAttemptJournal } from '../journal/model';
 /**
  * The agent attempt a Session was made for: the first attempt of the Specification's runs whose
  * agent actor names the Session (a reused Session also works on later attempts; it was made for
- * the first), with the step's title in the pinned workflow (its id when the workflow no longer
- * defines it) and the Task's title for a Task subject.
+ * the first), with the step's title in the run's workflow (its id when no definition names it) and the Task's title for a Task subject.
  */
 export interface AgentSessionOrigin {
   readonly subject: WorkflowSubject;
@@ -52,7 +52,9 @@ async function sessionAttemptRecords(
     subject: WorkflowSubject,
     task?: { readonly id: string; readonly title: string },
   ) => {
-    const definition = workflow.catalogue.workflow(run.workflow.id);
+    // Only a title is read: for an old run without its definition the loaded one still names the step.
+    const definition =
+      definitionOfRun(workflow.catalogue, run) ?? workflow.catalogue.workflow(run.workflow.id);
     for (const record of run.attempts) {
       const actor = record.actor;
       const sessionId = actor?.class === 'agent' ? actor.details.sessionId : undefined;

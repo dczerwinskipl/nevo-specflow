@@ -21,14 +21,17 @@ export function startDefaultOf(option: AgentOption | undefined): StartDefault | 
     return undefined;
   }
 
-  const { launch, session } = option;
+  const { session } = option;
   const reuse = session && reuseOf(session, initialSelection(session));
 
-  return reuse
-    ? { kind: 'session', session: reuse }
-    : launch.provider === ''
-      ? { kind: 'none' }
-      : { kind: 'agent', launch };
+  return reuse ? { kind: 'session', session: reuse } : freshDefaultOf(option);
+}
+
+/** The agent of a new Session, whatever Session is the default. */
+export function freshDefaultOf(option: AgentOption | undefined): StartDefault | undefined {
+  const launch = option?.launch;
+
+  return launch && (launch.provider === '' ? { kind: 'none' } : { kind: 'agent', launch });
 }
 
 export function sameDefault(a: StartDefault, b: StartDefault): boolean {

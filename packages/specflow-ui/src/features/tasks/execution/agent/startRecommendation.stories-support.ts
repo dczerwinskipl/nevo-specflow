@@ -34,6 +34,8 @@ const nobody: OfferedAgent = {
   providerRequired: true,
   modelRequired: true,
 };
+/** The same while none of them can run, also not when chosen by hand. */
+const nobodyRuns = { kind: 'unavailable', reason: 'provider-not-ready' } as const;
 
 /** The first review: another provider than the one that wrote the work. */
 export const otherProvider: FixtureProps = {
@@ -115,6 +117,7 @@ export const noneAvailable: FixtureProps = {
   providers: signedOut('claude', 'codex', 'antigravity'),
   agent: {
     ...nobody,
+    ...nobodyRuns,
     recommendation: {
       state: 'none',
       cause: 'none-available',
@@ -124,6 +127,31 @@ export const noneAvailable: FixtureProps = {
         { provider: 'antigravity', reason: 'not-ready' },
       ],
     },
+  },
+};
+
+/** Their own limits stopped all of them: nothing can be chosen until the first reset. */
+export const allStopped: FixtureProps = {
+  options: onlyFresh,
+  agent: {
+    ...nobody,
+    ...nobodyRuns,
+    cause: 'provider-limit',
+    until: ahead(65),
+    recommendation: {
+      state: 'none',
+      cause: 'limits-used-up',
+      excluded: [
+        { provider: 'claude', reason: 'provider-limit', until: ahead(140) },
+        { provider: 'codex', reason: 'provider-limit', until: ahead(65) },
+        { provider: 'antigravity', reason: 'provider-limit', until: ahead(200) },
+      ],
+    },
+    stoppedProviders: [
+      { provider: 'claude', until: ahead(140) },
+      { provider: 'codex', until: ahead(65) },
+      { provider: 'antigravity', until: ahead(200) },
+    ],
   },
 };
 

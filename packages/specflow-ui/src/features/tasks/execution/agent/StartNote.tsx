@@ -50,6 +50,8 @@ export function StartNote({
   const { t, i18n } = useTranslation();
   const time = (at: string) => formatResetTime(at, i18n.language, now);
   const reset = none?.cause === 'limits-used-up' ? earliestReset(none.excluded) : undefined;
+  // One the provider itself stopped, or that is not ready, is no choice; a used-up limit alone is.
+  const choice = none?.excluded.some(({ reason }) => reason === 'limit-used-up');
   const lines: string[] = [];
 
   if (changed) {
@@ -68,8 +70,17 @@ export function StartNote({
   } else if (none?.cause === 'limits-used-up') {
     lines.push(
       reset
-        ? t('workflowExecution.agent.recommendation.limitsUsedUpUntil', { time: time(reset) })
-        : t('workflowExecution.agent.recommendation.limitsUsedUp'),
+        ? t(
+            choice
+              ? 'workflowExecution.agent.recommendation.limitsUsedUpUntil'
+              : 'workflowExecution.agent.recommendation.limitsStoppedUntil',
+            { time: time(reset) },
+          )
+        : t(
+            choice
+              ? 'workflowExecution.agent.recommendation.limitsUsedUp'
+              : 'workflowExecution.agent.recommendation.limitsStopped',
+          ),
     );
   }
 

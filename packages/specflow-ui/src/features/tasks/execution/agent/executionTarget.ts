@@ -18,7 +18,18 @@ export type TargetSessionKind = 'new-session' | 'current-session' | 'existing-se
 
 const CONFIG_REASONS = new Set<string>(['provider-not-chosen', 'model-missing']);
 
+/** None of the role's agents can run now, also not one the owner chooses: nothing to configure. */
+const nobodyCanStart = (agent: AgentOption): boolean =>
+  agent.kind === 'unavailable' &&
+  agent.reason === 'provider-not-ready' &&
+  agent.cause !== 'sessions-disabled' &&
+  agent.providerRequired === true;
+
 function needsAgentConfiguration(agent: AgentOption): boolean {
+  if (nobodyCanStart(agent)) {
+    return false;
+  }
+
   return (
     (agent.kind === 'unavailable' && CONFIG_REASONS.has(agent.reason)) ||
     agent.providerRequired === true ||

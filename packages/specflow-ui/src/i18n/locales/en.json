@@ -547,7 +547,7 @@
       "availableDemo": "Available in the demo",
       "available": "Available",
       "limitUsedUp": "Limit 100%",
-      "limitReached": "Limit reached"
+      "limitReached": "Start blocked by limit"
     },
     "prerequisite": {
       "workspaceLoading": "Loading workspace options…",
@@ -2962,15 +2962,17 @@
         "author": "Author of the changes.",
         "reason": {
           "other-than-author": "Another provider than the author of the changes.",
-          "repeated-finding": "The same finding came back."
+          "repeated-finding": "New session, because the same finding came back."
         },
         "changed": "The recommendation changed.",
         "changedFrom": "The recommendation changed: earlier {{before}}, now {{now}}.",
         "startAgain": "Check the choice and start again.",
         "none": "none",
-        "noneSuitable": "Only the author's provider is available now.",
-        "limitsUsedUp": "All agents have used their limits.",
-        "limitsUsedUpUntil": "All agents have used their limits. Earliest reset: {{time}}.",
+        "noneSuitable": "Only the author's provider is available now. You can still choose it.",
+        "limitsUsedUp": "All agents have used their limits. You can still choose one, but it may add cost or fail.",
+        "limitsUsedUpUntil": "All agents have used their limits. You can still choose one, but it may add cost or fail. Earliest reset: {{time}}.",
+        "limitsStopped": "No agent can start now.",
+        "limitsStoppedUntil": "No agent can start now. Earliest reset: {{time}}.",
         "noneAvailable": "No agent can start now",
         "spent": "This agent has used its limit. Starting may add cost or fail.",
         "spentUntil": "This agent has used its limit. Starting may add cost or fail. Reset: {{time}}.",

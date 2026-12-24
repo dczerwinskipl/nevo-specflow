@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next';
+import { limitResetText } from '../../../sessions';
 import { NO_AGENT_REASONS, type UnavailableAgent } from './agentOption';
 
 /** The blocker an unavailable agent option is explained by (`workflowExecution.agent.blocker.*`). */
@@ -47,12 +48,32 @@ export function providerCheckResult(option: UnavailableAgent): string | undefine
     : undefined;
 }
 
+/** The limit that stopped the agent, or every agent when none is preselected, and its reset. */
+export function providerLimitWhy(option: UnavailableAgent, t: TFunction, locale: string): string {
+  const reset = limitResetText(t, option.until, locale, Date.now());
+  const why =
+    option.launch?.provider === ''
+      ? t('workflowExecution.agent.recommendation.limitsStopped')
+      : t('workflowExecution.agent.blocker.providerNotReady.bodyProviderLimit');
+
+  return reset ? `${why} ${reset}` : why;
+}
+
 /**
  * Why an agent did not start, in one line (Now's refused first step, the activity history): the
  * provider's own check result where that is all there is to say, else the blocker's title in the
- * UI's words, never the Runtime's English sentence.
+ * UI's words, never the Runtime's English sentence. A limit is said with its reset time (`locale`).
  */
-export function agentUnavailableWhy(option: UnavailableAgent, t: TFunction, step: string): string {
+export function agentUnavailableWhy(
+  option: UnavailableAgent,
+  t: TFunction,
+  step: string,
+  locale = 'en',
+): string {
+  if (option.reason === 'provider-not-ready' && option.cause === 'provider-limit') {
+    return providerLimitWhy(option, t, locale);
+  }
+
   return (
     providerCheckResult(option) ??
     t(

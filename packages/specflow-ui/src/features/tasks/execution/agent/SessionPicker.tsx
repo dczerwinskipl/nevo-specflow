@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Icon, Typography } from '@nevo/ui';
+import { Button, Icon, Typography, cn } from '@nevo/ui';
 import type { SessionReuseOption } from '@nevo/specflow-contracts/workflow';
 import { agentDisplayName } from '../../../../shared/agents/agentDisplayName';
 import { ChoiceTile, ChoiceTileGroup } from '../../../../shared/controls/ChoiceTile';
@@ -125,7 +125,12 @@ export function SessionPicker({
                     {entry.cause === 'provider-limit' || limitUsedUp(entry.launch.provider) ? (
                       <>
                         {' · '}
-                        <span className="whitespace-nowrap text-status-attention">
+                        <span
+                          className={cn(
+                            'whitespace-nowrap',
+                            entry.cause !== 'provider-limit' && 'text-status-attention',
+                          )}
+                        >
                           {t(
                             entry.cause === 'provider-limit'
                               ? 'create.provider.limitReached'

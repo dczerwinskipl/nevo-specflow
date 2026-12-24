@@ -4,7 +4,7 @@ import { Alert, Button, Typography } from '@nevo/ui';
 import { useWorkspaces } from '../../../workspaces/read-model';
 import { CopyAction } from '../specification/CopyAction';
 import { NO_AGENT_REASONS, type UnavailableAgent } from './agentOption';
-import { providerCheckResult } from './agentBlockerKey';
+import { providerCheckResult, providerLimitWhy } from './agentBlockerKey';
 import type { CheckoutHold } from '@nevo/specflow-contracts/workflow';
 import { AttemptSessionLine, SubjectLink } from './CheckoutHoldNote';
 
@@ -81,7 +81,7 @@ export function AgentBlocker({
   readonly onCheckAgain?: (() => void) | undefined;
   readonly urgent?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const values = { step, role, startLabel: t('workflowExecution.now.start', { step }) };
   const unnamed = role === undefined;
   let key: string;
@@ -142,13 +142,12 @@ export function AgentBlocker({
         ? 'bodySessionsDisabled'
         : option.cause === 'provider-not-enabled'
           ? 'bodyNotEnabled'
-          : option.cause === 'provider-limit'
-            ? 'bodyProviderLimit'
-            : undefined;
+          : undefined;
     if (option.cause === 'sessions-disabled') {
       hint = 'hintSessionsDisabled';
       setting = 'settingSessionsDisabled';
     } else if (option.cause === 'provider-limit') {
+      detail = providerLimitWhy(option, t, i18n.language);
       hint = 'hintProviderLimit';
     }
   } else if (option.reason === 'session-unavailable') {

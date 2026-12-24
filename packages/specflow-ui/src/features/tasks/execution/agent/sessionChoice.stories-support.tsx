@@ -119,7 +119,10 @@ export interface Held {
 }
 
 /** Everything about the answer a story may set; the rest is the reviewer's usual one. */
-export type OfferedAgent = Partial<Extract<AgentOption, { kind: 'available' }>>;
+export type OfferedAgent = Partial<
+  | Extract<AgentOption, { kind: 'available' }>
+  | Omit<Extract<AgentOption, { kind: 'unavailable' }>, 'session'>
+>;
 
 const answering = (option: AgentOption, answer: OfferedAgent | undefined): AgentOption =>
   ({ ...option, ...answer }) as AgentOption;
@@ -137,6 +140,7 @@ export function SessionChoiceFixture({
   agent,
   limits = 'typical',
   providers = managedProviders,
+  catalogueFails = false,
   changedTo,
   laterAgent,
   switchFrom,
@@ -148,6 +152,8 @@ export function SessionChoiceFixture({
   readonly agent?: OfferedAgent;
   readonly limits?: Parameters<typeof providerLimitsScenario>[0];
   readonly providers?: readonly ProviderDescriptor[];
+  /** The agents' catalogue cannot be read. */
+  readonly catalogueFails?: boolean;
   /** The default changes just before a start that accepts it, which is refused. */
   readonly changedTo?: OfferedAgent;
   /** What every check after the first one answers. */
@@ -201,7 +207,10 @@ export function SessionChoiceFixture({
         },
         managedSessionsApi: {
           ...defaults.managedSessionsApi,
-          providers: () => Promise.resolve({ items: [...providers] }),
+          providers: () =>
+            catalogueFails
+              ? Promise.reject(new Error('unavailable'))
+              : Promise.resolve({ items: [...providers] }),
           providerLimits: () => Promise.resolve(providerLimitsScenario(limits)),
           async *watch(sessionId, _after, signal) {
             await new Promise<void>((resolve) => {

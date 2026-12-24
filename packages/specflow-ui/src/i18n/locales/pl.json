@@ -547,7 +547,7 @@
       "availableDemo": "Dostępny w demo",
       "available": "Dostępny",
       "limitUsedUp": "Limit 100%",
-      "limitReached": "Limit wyczerpany"
+      "limitReached": "Start zablokowany przez limit"
     },
     "prerequisite": {
       "workspaceLoading": "Wczytujemy opcje środowiska pracy…",
@@ -2962,15 +2962,17 @@
         "author": "Autor zmian.",
         "reason": {
           "other-than-author": "Inny dostawca niż autor zmian.",
-          "repeated-finding": "Ta sama uwaga wróciła."
+          "repeated-finding": "Nowa sesja, bo ta sama uwaga wróciła."
         },
         "changed": "Rekomendacja się zmieniła.",
         "changedFrom": "Rekomendacja się zmieniła: wcześniej {{before}}, teraz {{now}}.",
         "startAgain": "Sprawdź wybór i uruchom ponownie.",
         "none": "brak",
-        "noneSuitable": "Dostępny jest teraz tylko dostawca autora zmian.",
-        "limitsUsedUp": "Wszyscy agenci wykorzystali limity.",
-        "limitsUsedUpUntil": "Wszyscy agenci wykorzystali limity. Najbliższe odnowienie: {{time}}.",
+        "noneSuitable": "Dostępny jest teraz tylko dostawca autora zmian. Nadal można go wybrać.",
+        "limitsUsedUp": "Wszyscy agenci wykorzystali limity. Nadal można wybrać agenta, ale start może spowodować dodatkowy koszt albo się nie udać.",
+        "limitsUsedUpUntil": "Wszyscy agenci wykorzystali limity. Nadal można wybrać agenta, ale start może spowodować dodatkowy koszt albo się nie udać. Najbliższe odnowienie: {{time}}.",
+        "limitsStopped": "Żaden agent nie może teraz rozpocząć pracy.",
+        "limitsStoppedUntil": "Żaden agent nie może teraz rozpocząć pracy. Najbliższe odnowienie: {{time}}.",
         "noneAvailable": "Żaden agent nie może teraz rozpocząć pracy",
         "spent": "Ten agent wykorzystał limit. Start może spowodować dodatkowy koszt albo się nie udać.",
         "spentUntil": "Ten agent wykorzystał limit. Start może spowodować dodatkowy koszt albo się nie udać. Odnowienie: {{time}}.",

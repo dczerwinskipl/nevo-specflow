@@ -3,6 +3,7 @@ import { expect, userEvent, within } from 'storybook/test';
 import { withLocale } from '../../../../i18n/StoryLocalization';
 import { SessionChoiceFixture } from './sessionChoice.stories-support';
 import {
+  allStopped,
   allUsedUp,
   changed,
   noneAvailable,
@@ -59,6 +60,10 @@ export const SessionAtLimitPolish: Story = { ...SessionAtLimit, decorators: pl }
 
 export const AllLimitsUsedUp: Story = { args: allUsedUp };
 export const AllLimitsUsedUpPolish: Story = { ...AllLimitsUsedUp, decorators: pl };
+
+/** Nobody can be chosen: every agent waits for its reset. */
+export const AllAgentsStopped: Story = { args: allStopped };
+export const AllAgentsStoppedPolish: Story = { ...AllAgentsStopped, decorators: pl };
 
 export const NoSuitableAgent: Story = { args: noneSuitable };
 export const NoSuitableAgentPolish: Story = { ...NoSuitableAgent, decorators: pl };

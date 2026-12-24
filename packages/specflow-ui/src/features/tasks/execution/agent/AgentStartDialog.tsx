@@ -85,6 +85,7 @@ import {
   launchLabel,
   sameDefault,
   startDefaultLabel,
+  freshDefaultOf,
   startDefaultOf,
   withDefaultOf,
   type StartDefault,
@@ -383,9 +384,14 @@ export function AgentStartDialog({
   // the active attempt has no choice (its own Session).
   const [pickedSession, setPickedSession] = useState<SessionSelection | undefined>(initialSession);
   const sessionLabelId = useId();
-  // While the owner changed nothing the dialog follows the default, and says when it became another.
+  // While the owner changed nothing the dialog follows the default, and says when it became another;
+  // after "New session" was chosen by hand, the same for its agent until one is chosen.
   const untouched = chosen === undefined && pickedSession === undefined;
-  const currentDefault = untouched ? startDefaultOf(option) : undefined;
+  const currentDefault = untouched
+    ? startDefaultOf(option)
+    : chosen === undefined && pickedSession?.kind === 'fresh'
+      ? freshDefaultOf(option)
+      : undefined;
   const [seenDefault, setSeenDefault] = useState<StartDefault>();
   const [change, setChange] = useState<{
     readonly before?: StartDefault;
@@ -544,6 +550,12 @@ export function AgentStartDialog({
   // The agent settings name no agent for the role: nothing is preselected and the owner picks the
   // agent (and its model) for this start; Start waits for it.
   const agentUnassigned = chosen === undefined && option?.providerRequired === true;
+  // Nobody is preselected: the note above the choice says why, also when nobody can start.
+  const noDefault =
+    recommendation?.state === 'none' &&
+    fresh &&
+    agentUnassigned &&
+    (option?.kind === 'available' || option?.reason === 'provider-not-ready');
   const modelUnassigned =
     fresh &&
     (chosenProvider === undefined
@@ -594,7 +606,7 @@ export function AgentStartDialog({
       refusedOption === undefined &&
       continued?.available === false
     ) &&
-    (refusedOption !== undefined || !(pickable && chosenReady));
+    (refusedOption !== undefined || !((pickable && chosenReady) || noDefault));
   const canStart =
     !start.isPending &&
     refusedOption === undefined &&
@@ -683,7 +695,6 @@ export function AgentStartDialog({
     selectedProvider && !stopped.some(({ provider }) => provider === selectedProvider)
       ? usedUpOf(selectedProvider)
       : undefined;
-  const noDefault = recommendation?.state === 'none' && fresh && agentUnassigned;
   // The Runtime names the work mode for the launch it resolved; another choice may run in another
   // mode, so it is shown only for that one. A continued Session keeps its own mode.
   const sameAsLaunch =
@@ -771,6 +782,8 @@ export function AgentStartDialog({
 
     setWaited(false);
     setChange(undefined);
+    // The agent of the picked choice is not another default of the earlier one.
+    setSeenDefault(undefined);
     setPickedSession(picked);
   };
 
@@ -876,14 +889,11 @@ export function AgentStartDialog({
       recommendation !== undefined &&
       (selection?.kind === 'reuse'
         ? preferred.kind === 'reuse' && preferred.sessionId === selection.sessionId
-        : fresh &&
-          catalogue.status === 'ready' &&
-          preferred.kind === 'fresh' &&
-          sameAsLaunch &&
-          choice.effort === launch?.effort);
+        : fresh && preferred.kind === 'fresh' && sameAsLaunch && choice.effort === launch?.effort);
     start.mutate(
       {
-        ...(fresh && catalogue.status === 'ready'
+        // The agent the dialog shows, also while the catalogue is loading or could not be read.
+        ...(fresh && choice.providerId !== ''
           ? {
               ...session,
               provider: choice.providerId,

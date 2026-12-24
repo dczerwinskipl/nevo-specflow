@@ -227,9 +227,13 @@ function acceptanceProjection(
   };
 }
 
+/** The Tasks behind the notes: open notes hold the completion only once no Task has work left. */
+const tasksOf = (situation: Situation) =>
+  notesOf[situation] === dueNotes ? 'completed' : 'waiting';
+
 /** The workspace's decision row (one per Specification), as the Runtime maps the Engine's item. */
 async function workspaceOf(situation: Situation): Promise<SpecificationWorkspaceResponse> {
-  const base = await controlCenterWorkspace('waiting');
+  const base = await controlCenterWorkspace(tasksOf(situation));
   const open = notesOf[situation].filter((entry) => entry.state.status === 'open');
   const waiting = open.filter((entry) => entry.state.decision?.phase === 'awaiting-owner');
   const unexecuted =
@@ -328,7 +332,7 @@ function DecisionStory({ situation, noteId, show, locale }: DecisionStoryArgs) {
       workspace: () => workspaceOf(situation),
       projection: () => projectionOf(situation),
       taskList: (query: Parameters<typeof controlCenterTaskList>[1]) =>
-        controlCenterTaskList('waiting', query),
+        controlCenterTaskList(tasksOf(situation), query),
       history: () => controlCenterHistory('waiting'),
       ...(situation === 'refused-finish' ? { finish: refusedOverNotes } : {}),
       notes: createFixtureAgentNotesApi(notesOf[situation], {

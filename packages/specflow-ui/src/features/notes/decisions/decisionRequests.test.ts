@@ -11,7 +11,13 @@ import {
   withAttention,
 } from '../page/noteEntries.stories-support';
 import { orderNotes } from '../page/noteEntries';
-import { checkoutBusyOf, decisionEvents, decisionPhaseOf, returnBlockOf } from './decisionRequests';
+import {
+  checkoutBusyOf,
+  decisionEvents,
+  decisionPhaseOf,
+  isGiveBack,
+  returnBlockOf,
+} from './decisionRequests';
 
 const step = { id: 'implement', title: 'Implement' };
 
@@ -41,6 +47,21 @@ describe('decision requests', () => {
     expect([...decisionEvents(decidedDecisionNote).values()]).toEqual(['current']);
     expect([...decisionEvents(replacedDecisionNote).values()]).toEqual(['superseded', 'current']);
     expect([...decisionEvents(givenBackDecisionNote).values()]).toEqual(['given-back']);
+  });
+
+  it('marks the decision an agent gave back, not a later one merged from another clone', () => {
+    const [, first, giveBack] = givenBackDecisionNote.events;
+    const [, , second] = replacedDecisionNote.events;
+    // The owner changed the decision in one clone before the agent gave the first one back in another.
+    expect(second!.at < giveBack!.at).toBe(true);
+    const merged = {
+      ...givenBackDecisionNote,
+      events: [givenBackDecisionNote.events[0]!, first!, second!, giveBack!],
+    };
+
+    expect(isGiveBack(merged, giveBack!)).toBe(true);
+    expect(decisionEvents(merged).get(first!.id)).toBe('given-back');
+    expect(decisionEvents(merged).get(second!.id)).not.toBe('given-back');
   });
 
   it('takes BUSY and a refused return from the projection, never guessing', () => {

@@ -48,21 +48,46 @@ export type DecidedAs = 'current' | 'superseded' | 'conflicted' | 'given-back';
 
 /**
  * The `escalate` events with which an agent gave a decided request back to the owner, each with the
- * decision it gave back: the decision before it. Every other `escalate` asks for the first decision.
+ * decision it gave back: the one in force in the changes it follows, never the latest by time (two
+ * clones may be merged). Every other `escalate` asks for a decision.
  */
 function givenBack(entry: AgentNoteEntry): ReadonlyMap<string, string> {
-  const result = new Map<string, string>();
-  let decision: string | undefined;
-  for (const event of entry.events) {
-    if (event.change.kind === 'decide') {
-      decision = event.id;
-    } else if (event.change.kind === 'escalate' && decision !== undefined) {
-      result.set(event.id, decision);
-      decision = undefined;
-    }
-  }
+  const byId = new Map(entry.events.map((event) => [event.id, event]));
+  const known = new Map<string, string | undefined>();
+  /** The decision in force before `event`: none when the changes it joins do not hold the same one. */
+  const before = (event: AgentNoteEvent): string | undefined => {
+    const [first, ...others] = [event.previous, ...(event.supersedes ?? [])].map((id) => {
+      const parent = id === null ? undefined : byId.get(id);
 
-  return result;
+      return parent && after(parent);
+    });
+
+    return others.every((decision) => decision === first) ? first : undefined;
+  };
+
+  const after = (event: AgentNoteEvent): string | undefined => {
+    if (!known.has(event.id)) {
+      const { kind } = event.change;
+      known.set(
+        event.id,
+        kind === 'decide'
+          ? event.id
+          : kind === 'escalate' || kind === 'reject'
+            ? undefined
+            : before(event),
+      );
+    }
+
+    return known.get(event.id);
+  };
+
+  return new Map(
+    entry.events.flatMap((event): [string, string][] => {
+      const decision = event.change.kind === 'escalate' ? before(event) : undefined;
+
+      return decision === undefined ? [] : [[event.id, decision]];
+    }),
+  );
 }
 
 /** Whether the event gave a decided request back to the owner. */

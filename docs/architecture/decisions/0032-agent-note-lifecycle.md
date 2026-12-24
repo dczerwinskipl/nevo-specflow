@@ -325,8 +325,10 @@ problem was handled. Now only a recorded statement closes a note, never the end 
     depend on it. The note is left out with its whole history, since a part of a history says something
     else, and every read names each file (`unreadable`: the note, the path in the repository, why), also
     a change whose note file is missing, a change that names a missing earlier change (`previous` or
-    `supersedes`; the reason names that file and the repair: restore it from Git or, if it is really gone,
-    remove the change that names it), and every change of a note whose changes follow each other in a
+    `supersedes`; the reason names that file and the repair: it may not be committed or pulled yet, as when the
+    owner's commit holds a change that follows the uncommitted one of a running attempt, so get it from the checkout
+    where it was made or restore it from Git; only if it is lost everywhere remove the change that names it, and
+    check the note's status, which goes back to before the missing change), and every change of a note whose changes follow each other in a
     circle. A lost last change, which no other names, cannot be detected. An agent's brief names the files and leaves the
     repair to the owner. The other notes stay usable. While such a file exists, whatever
     the step, the Specification has one attention item, `notes-unreadable`. What the note says is

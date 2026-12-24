@@ -1,9 +1,13 @@
 import { useMemo } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 import type { SpecificationWorkspaceResponse } from '@nevo/specflow-contracts/specs/workspace';
-import type { DecisionFacts, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type {
+  DecisionFacts,
+  NotesGateStatus,
+  WorkflowActionProjection,
+} from '@nevo/specflow-contracts/workflow';
 import { HttpClientError } from '@nevo/http-client';
 import { ApiError } from '../../../api';
 import type { AppLocale } from '../../../i18n';
@@ -23,6 +27,8 @@ import {
   givenBackDecisionNote,
   openNote,
   ownerDecisionNote,
+  plannedNote,
+  reopenedDecisionNote,
   replacedDecisionNote,
   settledDecisionNote,
   unreadableNoteFiles,
@@ -39,6 +45,7 @@ type Situation =
   | 'awaiting'
   | 'decided'
   | 'given-back'
+  | 'task-cancelled'
   | 'no-executor'
   | 'held-confirmation'
   | 'held-person'
@@ -47,6 +54,7 @@ type Situation =
   | 'open-notes-allowed'
   | 'refused-finish'
   | 'unreadable'
+  | 'unreadable-acceptance'
   | 'busy'
   | 'confirmation'
   | 'settled';
@@ -82,6 +90,7 @@ const notesOf: Record<Situation, readonly AgentNoteEntry[]> = {
   settled: [settledDecisionNote, ownerDecisionNote, openNote],
   decided: [replacedDecisionNote, ownerDecisionNote, openNote],
   'given-back': [givenBackDecisionNote, openNote],
+  'task-cancelled': [reopenedDecisionNote, openNote],
   'no-executor': [decidedDecisionNote, openNote],
   'held-confirmation': [decidedDecisionNote, openNote],
   'held-person': [decidedDecisionNote, openNote],
@@ -90,6 +99,7 @@ const notesOf: Record<Situation, readonly AgentNoteEntry[]> = {
   'open-notes-allowed': dueNotes,
   'refused-finish': dueNotes,
   unreadable: [openNote],
+  'unreadable-acceptance': [plannedNote],
   busy: [awaiting, openNote],
   confirmation: [awaiting, openNote],
 };
@@ -121,29 +131,49 @@ function projectionOf(situation: Situation): WorkflowActionProjection {
         }),
       };
     case 'acceptance':
-      return acceptanceProjection(base, {
-        unavailable: 'decisions-open',
-        openDecisions: [
-          {
-            noteId: ownerDecisionNote.note.id,
-            title: ownerDecisionNote.note.title,
-            phase: 'awaiting-owner',
-          },
-          {
-            noteId: decidedDecisionNote.note.id,
-            title: decidedDecisionNote.note.title,
-            phase: 'awaiting-execution',
-          },
-        ],
-      });
+      return acceptanceProjection(
+        base,
+        {
+          unavailable: 'decisions-open',
+          openDecisions: [
+            {
+              noteId: ownerDecisionNote.note.id,
+              title: ownerDecisionNote.note.title,
+              phase: 'awaiting-owner',
+            },
+            {
+              noteId: decidedDecisionNote.note.id,
+              title: decidedDecisionNote.note.title,
+              phase: 'awaiting-execution',
+            },
+          ],
+        },
+        allNotesGate(notesOf.acceptance),
+      );
     case 'open-notes':
-      return acceptanceProjection(base, {
-        unavailable: 'notes-open',
-        openNotes: dueNotes.map(({ note: { id, title } }) => ({ noteId: id, title })),
-      });
+      return acceptanceProjection(
+        base,
+        {
+          unavailable: 'notes-open',
+          openNotes: dueNotes.map(({ note: { id, title } }) => ({ noteId: id, title })),
+        },
+        allNotesGate(dueNotes),
+      );
+    case 'unreadable-acceptance':
+      return acceptanceProjection(
+        base,
+        { unavailable: 'notes-unreadable' },
+        {
+          ...allNotesGate([]),
+          status: 'unsatisfied',
+          openCount: 0,
+          notes: [],
+          unreadable: unreadableNoteFiles.map((file) => file.path),
+        },
+      );
     // Read before the notes were added: only the finish itself is refused.
     case 'refused-finish':
-      return acceptanceProjection(base, {});
+      return acceptanceProjection(base, {}, allNotesGate([]));
     case 'open-notes-allowed':
       return acceptanceProjection(base, {
         openNotes: dueNotes.map(({ note: { id, title } }) => ({ noteId: id, title })),
@@ -167,10 +197,30 @@ function projectionOf(situation: Situation): WorkflowActionProjection {
 
 type Transition = NonNullable<WorkflowActionProjection['actions']['finish']>['transitions'][number];
 
+/** The shipped workflow's `all-notes` gate of its acceptance over these open notes. */
+function allNotesGate(open: readonly AgentNoteEntry[]): NotesGateStatus {
+  return {
+    id: 'all-notes',
+    type: 'notes',
+    label: 'No agent note of the Specification is open',
+    labelDeclared: false,
+    noteScope: 'all',
+    scope: { kind: 'specification', specId: 'sso' },
+    ...(open.length > 0
+      ? {
+          status: 'unsatisfied',
+          openCount: open.length,
+          notes: open.map(({ note: { id, kind, title } }) => ({ noteId: id, kind, title })),
+        }
+      : { status: 'satisfied' }),
+  };
+}
+
 /** At Close, a person's step: "Specification accepted" waits for the notes the Engine names. */
 function acceptanceProjection(
   base: WorkflowActionProjection,
   hold: Pick<Transition, 'unavailable' | 'openDecisions' | 'openNotes'>,
+  gate?: NotesGateStatus,
 ): WorkflowActionProjection {
   const completed = { kind: 'terminal', outcome: 'completed' } as const;
 
@@ -206,6 +256,7 @@ function acceptanceProjection(
           label: 'Specification accepted',
           target: completed,
           feedback: 'optional',
+          ...(gate ? { gates: [gate] } : {}),
         },
       ],
     },
@@ -220,6 +271,7 @@ function acceptanceProjection(
             target: completed,
             feedback: 'optional',
             ...hold,
+            ...(gate ? { gates: [gate] } : {}),
           },
         ],
       },
@@ -263,7 +315,7 @@ async function workspaceOf(situation: Situation): Promise<SpecificationWorkspace
               notes: open,
               reason: 'Open notes block completing the specification.',
             }
-          : situation === 'unreadable'
+          : situation.startsWith('unreadable')
             ? {
                 code: 'notes-unreadable',
                 action: 'review-notes' as const,
@@ -337,7 +389,7 @@ function DecisionStory({ situation, noteId, show, locale }: DecisionStoryArgs) {
       ...(situation === 'refused-finish' ? { finish: refusedOverNotes } : {}),
       notes: createFixtureAgentNotesApi(notesOf[situation], {
         stepTitles,
-        ...(situation === 'unreadable' ? { unreadable: unreadableNoteFiles } : {}),
+        ...(situation.startsWith('unreadable') ? { unreadable: unreadableNoteFiles } : {}),
       }),
     }),
     [situation],
@@ -362,6 +414,7 @@ const meta = {
         'awaiting',
         'decided',
         'given-back',
+        'task-cancelled',
         'no-executor',
         'held-confirmation',
         'held-person',
@@ -370,6 +423,7 @@ const meta = {
         'open-notes-allowed',
         'refused-finish',
         'unreadable',
+        'unreadable-acceptance',
         'busy',
         'confirmation',
         'settled',
@@ -383,6 +437,19 @@ type Story = StoryObj<typeof meta>;
 
 const wait = { timeout: 10_000 };
 
+const nowBlock = async (canvasElement: HTMLElement): Promise<HTMLElement> => {
+  await waitFor(
+    () => expect(canvasElement.querySelector('[data-now-row^="attention:"]')).not.toBeNull(),
+    wait,
+  );
+
+  return canvasElement.querySelector<HTMLElement>('[data-workflow-now]')!;
+};
+
+/** How often the Now block names a note. */
+const timesNamed = (now: HTMLElement, { note }: AgentNoteEntry) =>
+  now.innerText.split(note.title).length - 1;
+
 /** Needs you: one decision row for the Specification, the oldest request named. */
 export const NeedsYou: Story = {
   tags: ['contract'],
@@ -395,9 +462,23 @@ export const NeedsYou: Story = {
 /** Nothing waits for the owner; a decision in place has no step to carry it out. */
 export const NoExecutor: Story = { args: { situation: 'no-executor' } };
 /** "Specification accepted" waits for the open decision requests. */
-export const AcceptanceBlocked: Story = { args: { situation: 'acceptance' } };
+export const AcceptanceBlocked: Story = {
+  tags: ['contract'],
+  args: { situation: 'acceptance' },
+  play: async ({ canvasElement }) => {
+    const now = await nowBlock(canvasElement);
+    await within(now).findByText(new RegExp(ownerDecisionNote.note.title), {}, wait);
+    // One is in Needs you; the other waits for an agent, so only "Done when" can name it.
+    await expect(timesNamed(now, ownerDecisionNote)).toBe(1);
+    await expect(timesNamed(now, decidedDecisionNote)).toBe(1);
+    await expect(within(now).getByText(/1 more note is open/)).toBeVisible();
+  },
+};
 
-/** Open notes hold the completion: one Needs you entry for all of them, no message in Now. */
+/**
+ * Open notes hold the completion of the shipped workflow: one Needs you entry for all of them; its
+ * gate does not list them again.
+ */
 export const CompletionHeldByOpenNotes: Story = {
   tags: ['contract'],
   args: { situation: 'open-notes' },
@@ -407,7 +488,12 @@ export const CompletionHeldByOpenNotes: Story = {
     await expect(title).toBeVisible();
     await expect(canvas.getByText('They block completing the specification')).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Review' })).toBeVisible();
-    await expect(canvasElement.querySelector('[data-now-completion-held]')).toBeNull();
+    const now = await nowBlock(canvasElement);
+    await expect(now.querySelector('[data-now-completion-held]')).toBeNull();
+    await expect(now.querySelector('[data-now-done-when]')).toBeNull();
+    for (const entry of dueNotes) {
+      await expect(timesNamed(now, entry)).toBe(0);
+    }
   },
 };
 
@@ -429,6 +515,16 @@ export const NoteFileUnreadable: Story = {
     await expect(canvas.getByRole('button', { name: 'Review' })).toBeVisible();
   },
 };
+/** The same at the shipped workflow's acceptance: its gate does not repeat the entry. */
+export const AcceptanceNoteFileUnreadable: Story = {
+  tags: ['contract'],
+  args: { situation: 'unreadable-acceptance' },
+  play: async ({ canvasElement }) => {
+    const now = await nowBlock(canvasElement);
+    await expect(within(now).getByText('1 note cannot be read')).toBeVisible();
+    await expect(now.querySelector('[data-now-done-when]')).toBeNull();
+  },
+};
 /** Notes names the file and why, above the notes that can be read. */
 export const NotesWithUnreadableFile: Story = {
   tags: ['contract'],
@@ -438,8 +534,20 @@ export const NotesWithUnreadableFile: Story = {
     const [file] = unreadableNoteFiles;
     await expect(await canvas.findByText(file!.path, {}, wait)).toBeVisible();
     await expect(canvas.getByText(file!.reason)).toBeVisible();
-    await expect(canvas.getByRole('button', { name: 'Copy path' })).toBeVisible();
+    await expect(canvas.getAllByRole('button', { name: 'Copy path' })[0]).toBeVisible();
     await expect(canvas.getAllByText(openNote.note.title)[0]).toBeVisible();
+  },
+};
+
+/** No other note needs the owner: said without a mark that all is well. */
+export const NotesOnlyUnreadableFile: Story = {
+  tags: ['contract'],
+  args: { situation: 'unreadable-acceptance', noteId: '' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText('No other note needs you', {}, wait)).toBeVisible();
+    await expect(canvas.queryByText('Nothing needs you')).toBeNull();
+    await expect(canvas.getByRole('button', { name: 'Show planned' })).toBeVisible();
   },
 };
 
@@ -461,6 +569,10 @@ export const NoteGivenBack: Story = {
     await expect(canvas.getByText(/An allowlist of issuers does not help/)).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Decide' })).toBeVisible();
   },
+};
+/** Given to a Task that was cancelled: why it waits for the owner again. */
+export const NoteTaskCancelled: Story = {
+  args: { situation: 'task-cancelled', noteId: reopenedDecisionNote.note.id },
 };
 /** Open notes hold the completion: Postpone offers only outside the Specification. */
 export const NotePostponeAtCompletion: Story = {
@@ -501,7 +613,7 @@ export const NoteBusy: Story = { args: { situation: 'busy', noteId: awaiting.not
 export const NoteAwaitingConfirmation: Story = {
   args: { situation: 'confirmation', noteId: awaiting.note.id },
 };
-/** An ordinary open note: Ask for my decision. */
+/** An ordinary open note: Requires decision. */
 export const NoteOrdinary: Story = { args: { noteId: openNote.note.id } };
 /** The list alone (a phone opens the list first): decision requests first, New note. */
 export const NotesList: Story = { args: { noteId: '' } };

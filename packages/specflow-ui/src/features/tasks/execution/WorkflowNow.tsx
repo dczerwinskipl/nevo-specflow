@@ -102,6 +102,8 @@ export interface WorkflowNowProps {
     readonly agentHeldBy?: string;
     /** The Tasks' active works, when the Now is not at its wait step (there they follow the progress). */
     readonly activeWorks?: ReactNode;
+    /** The notes its Needs you rows show, which the block names once. */
+    readonly notesInNeedsYou?: NowBlockProps['notesInNeedsYou'];
     readonly titleNote?: ReactNode;
   };
 }
@@ -834,7 +836,7 @@ export function WorkflowNow({
         // A gate's action is not repeated in the list when it is a button of the action row.
         gateActionFor={
           gateAction && !mainGateAction
-            ? (gate) => (gate === secondaryGateStatus ? undefined : finishGateAction(gate))
+            ? (gate) => (gate.id === secondaryGateStatus?.id ? undefined : finishGateAction(gate))
             : undefined
         }
         {...(gateDocument ? { gateDocument } : {})}
@@ -880,6 +882,7 @@ export function WorkflowNow({
           ? {
               waitingContent: specification.waitingContent,
               activeWorks: specification.activeWorks,
+              notesInNeedsYou: specification.notesInNeedsYou,
               titleNote: specification.titleNote,
             }
           : {})}

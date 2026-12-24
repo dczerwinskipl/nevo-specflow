@@ -19,6 +19,7 @@ import type { NamedFindings } from '../findings/findingsModel';
 import { documentGateFix, draftsGateFix, notesGateFix } from '../presentation';
 import type { AttentionEntry } from '../now/AttentionWorkRow';
 import { NowLastCompleted } from '../now/NowLastCompleted';
+import { notesInNeedsYou } from '../now/heldNotes';
 import { nextWorkOf, taskListDigestOf } from '../now/nowModel';
 import { NOW_STALE_REASON_ID, NowStaleProvider } from '../now/nowStale';
 import { PhaseBar } from '../now/PhaseBar';
@@ -396,6 +397,7 @@ function SpecificationNowBlock({
         waitingContent,
         ...(heldBy !== undefined ? { agentHeldBy: heldBy } : {}),
         ...(otherWork ? { activeWorks: otherWork } : {}),
+        notesInNeedsYou: notesInNeedsYou(attention, activeWorks),
         ...(abandonment
           ? {
               // One archive icon, on the title; the reason under it, said once.

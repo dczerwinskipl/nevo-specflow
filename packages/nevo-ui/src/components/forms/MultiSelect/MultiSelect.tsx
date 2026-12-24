@@ -146,7 +146,7 @@ function MultiSelectControl({
   const state = useContext(ComboBoxStateContext);
   const input = useRef<HTMLInputElement>(null);
   const openList = () => {
-    if (state && !state.isOpen) {
+    if (state && !state.isOpen && !disabled) {
       state.open(null, 'manual');
     }
   };
@@ -188,7 +188,9 @@ function MultiSelectControl({
         onClick={openList}
         // Enter takes the only match. React Aria needs an arrow key first and drops the typed text.
         onKeyDownCapture={(event: KeyboardEvent<HTMLInputElement>) => {
-          const only = event.key === 'Enter' && state ? onlyMatch(state) : undefined;
+          // While an input method composes, Enter accepts its text.
+          const enter = event.key === 'Enter' && !event.nativeEvent.isComposing;
+          const only = enter && state ? onlyMatch(state) : undefined;
           if (only !== undefined) {
             event.preventDefault();
             event.stopPropagation();

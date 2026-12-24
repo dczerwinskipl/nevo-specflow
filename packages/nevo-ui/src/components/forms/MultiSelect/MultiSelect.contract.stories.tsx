@@ -45,13 +45,18 @@ const chosen = () =>
     .join();
 const field = () => document.querySelector<HTMLInputElement>('input[role=combobox]')!;
 
-function Cities({ initial = [] }: { initial?: string[] }) {
+function Cities({ disabled, initial = [] }: { disabled?: boolean; initial?: string[] }) {
   const [value, setValue] = useState(initial);
 
   return (
     <Field className="m-4 w-72">
       <Field.Label>Cities</Field.Label>
-      <MultiSelect placeholder="Choose cities" value={value} onValueChange={setValue}>
+      <MultiSelect
+        disabled={disabled}
+        placeholder="Choose cities"
+        value={value}
+        onValueChange={setValue}
+      >
         {cities.map((city) => (
           <ComboboxItem key={city} value={city}>
             {city}
@@ -109,6 +114,51 @@ export const Keyboard: Story = {
     await userEvent.tab();
     await until(() => !listbox() && field().value === '', 'Tab closes and drops the typed text');
     assert(chosen() === 'Gdańsk', 'Unfinished text changes nothing.');
+  },
+};
+
+export const KeyboardRemovesAnyChosenOption: Story = {
+  render: () => <Cities initial={['Gdańsk', 'Kraków', 'Łódź']} />,
+  play: async ({ userEvent }) => {
+    await userEvent.type(field(), 'krak');
+    await until(() => option('Kraków') && !option('Łódź'), 'typing finds a chosen option');
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    await until(() => chosen() === 'Gdańsk,Łódź', 'Enter removes it');
+  },
+};
+
+export const DisabledStaysClosed: Story = {
+  render: () => <Cities disabled initial={['Gdańsk']} />,
+  play: async () => {
+    const control = field().parentElement!;
+    for (const target of [control, field()]) {
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      assert(!listbox(), 'A disabled field opens no list.');
+    }
+  },
+};
+
+/** An input method takes Enter to accept the typed characters. */
+export const EnterOfAnInputMethodChoosesNothing: Story = {
+  render: () => <Cities />,
+  play: async ({ userEvent }) => {
+    await userEvent.type(field(), 'wro');
+    await until(() => option('Wrocław') && !option('Kraków'), 'typing filters');
+    const enter = (isComposing: boolean) =>
+      field().dispatchEvent(
+        new KeyboardEvent('keydown', {
+          bubbles: true,
+          cancelable: true,
+          isComposing,
+          key: 'Enter',
+        }),
+      );
+    enter(true);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert(chosen() === '', 'Enter of the input method chooses nothing.');
+    enter(false);
+    await until(() => chosen() === 'Wrocław', 'the next Enter takes the only match');
   },
 };
 

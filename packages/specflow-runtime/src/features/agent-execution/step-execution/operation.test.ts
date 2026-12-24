@@ -171,6 +171,8 @@ function fakes(
     used?: Record<string, number>;
     /** The Turns the providers stopped on their own limit. */
     limitStops?: { providerId: string; at: string; resetsAt: string }[];
+    /** The providers enabled here (default: those of `offers`). */
+    enabled?: readonly string[];
     /** The efforts of every model of the providers named, in place of `models`. */
     offers?: Record<string, readonly string[]>;
   } = {},
@@ -430,6 +432,7 @@ function fakes(
           })),
         ),
     },
+    providerIds: () => options.enabled ?? Object.keys(options.offers ?? { claude: [] }),
     provider: (id) =>
       options.offers
         ? options.offers[id] &&
@@ -2766,7 +2769,7 @@ describe('the default of a start', () => {
     expect(attempt()?.journal.actor.details).toMatchObject({ provider: 'alpha' });
   });
 
-  it('says that nobody can start when no agent of the role can run, also not by hand', async () => {
+  it('says that nobody can start when no enabled provider can run', async () => {
     const before = continuableFor([], [], { launches });
     const stop = (providerId: string, resetsAt: string) => ({
       providerId,
@@ -2799,6 +2802,21 @@ describe('the default of a start', () => {
     // One the owner may still choose keeps the start open.
     const [open] = await both({ ...known, before, notReady: ['beta'], used: { alpha: 100 } });
     expect(open).toMatchObject({ kind: 'available', providerRequired: true });
+  });
+
+  it('lets the owner choose an enabled provider the role does not name', async () => {
+    const before = continuableFor([], [], { launches: launches.slice(0, 1) });
+    const options = { ...known, before, notReady: ['alpha'] };
+    for (const agent of await both(options)) {
+      expect(agent).toMatchObject({ kind: 'available', providerRequired: true });
+    }
+
+    const { execution, attempt } = fakes(options);
+    await execution.startAgentStepExecution(fresh('beta'));
+    expect(attempt()?.journal.actor.details).toMatchObject({ provider: 'beta' });
+
+    const [none] = await both({ ...options, notReady: ['alpha', 'beta'] });
+    expect(none).toMatchObject({ kind: 'unavailable', reason: 'provider-not-ready' });
   });
 
   it.each([

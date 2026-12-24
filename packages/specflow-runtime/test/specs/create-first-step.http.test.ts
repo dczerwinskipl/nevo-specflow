@@ -17,6 +17,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { authCookieNames } from '../../src/features/auth/authentication/http/cookies';
 import { InMemoryAuthenticationStore } from '../../src/features/auth/authentication/store/in-memory-store';
+import { redactFirstStepNotStarted } from '../../src/features/agent-execution/step-execution/checkout-hold';
 import { createOperationProgressRegistry } from '../../src/features/operations';
 import type { FirstStepStarter } from '../../src/features/specs';
 import { createFileFirstStepIntentStore } from '../../src/features/specs/create/first-step-store';
@@ -660,6 +661,115 @@ describe('a Create in flight when the Runtime died (real Git)', () => {
       code: response.json<{ code: string }>().code,
     });
   }, 240000);
+
+  it.each([
+    {
+      name: 'a provider limit',
+      agent: {
+        kind: 'unavailable',
+        reason: 'provider-not-ready',
+        cause: 'provider-limit',
+        until: '2026-12-24T22:00:00.000Z',
+        detail: 'Secret: stopped on its limit.',
+      },
+      seen: { agent: { cause: 'provider-limit', until: '2026-12-24T22:00:00.000Z' } },
+    },
+    {
+      name: 'who holds the checkout',
+      agent: {
+        kind: 'unavailable',
+        reason: 'checkout-busy',
+        detail: 'Secret Feature is being worked on.',
+        holder: {
+          kind: 'agent-working',
+          subject: { specId: 'secret-spec', title: 'Secret Feature' },
+          sessionId: 'secret-session',
+        },
+      },
+      seen: { agent: { holder: { subject: { specId: 'secret-spec' } } } },
+    },
+  ] as const)(
+    'tells $name to the creator who may see it, never on the progress stream',
+    async ({ agent, seen }) => {
+      const engine = await project();
+      const store = new InMemoryAuthenticationStore();
+      const cookieOf = (userId: string) => ({
+        cookie: `${authCookieNames(passwordConfig().server.port).session}=${store.createSession({
+          userId,
+          authenticatedWith: { kind: 'password' },
+        })}`,
+      });
+      const config = passwordConfig();
+      if (config.authentication.mode !== 'required') {
+        throw new Error('Users are required.');
+      }
+
+      const users = { ...config.authentication.users, other: { name: 'Other' } };
+      const app = await createRuntimeApp(
+        {
+          ...config,
+          authentication: { ...config.authentication, users },
+          authorization: {
+            assignments: [
+              { userId: 'demo-user', role: 'admin', scope: {} },
+              { userId: 'other', role: 'developer', scope: {} },
+            ],
+          },
+        },
+        {
+          auth: { store },
+          specs: {
+            engine,
+            firstStepStarter: {
+              start: () => Promise.reject(new Error('refused')),
+              refusal: () => ({ code: 'WORKFLOW_AGENT_UNAVAILABLE', agent, detail: agent.detail }),
+              redact: (result, reader) =>
+                redactFirstStepNotStarted(result, { ...reader, projectId: 'project' }),
+            },
+          },
+          operations: { registry: createOperationProgressRegistry() },
+        },
+      );
+      apps.push(app);
+      await app.ready();
+
+      const creator = cookieOf('demo-user');
+      const operationId = randomUUID();
+      const create = () =>
+        app.inject({
+          method: 'POST',
+          url: '/api/specs',
+          headers: creator,
+          payload: {
+            ...ARCHETYPE_REQUEST,
+            operationId,
+            title: 'New Spec',
+            target: { kind: 'existing', workspaceId: engine.workspace.workspaceId },
+            firstStep,
+          },
+        });
+      const inspection = `/api/specs/create/operations/${operationId}`;
+
+      // The retry publishes the result again.
+      for (let run = 0; run < 2; run++) {
+        const created = await create();
+        expect(created.statusCode).toBe(201);
+        expect(created.json()).toMatchObject({ firstStep: seen });
+
+        for (const headers of [cookieOf('other'), creator]) {
+          const stream = await app.inject({ url: `${inspection}/events`, headers });
+          expect(stream.statusCode).toBe(200);
+          expect(stream.body).toContain('not-started');
+          expect(stream.body).not.toMatch(/secret|limit|22:00/i);
+        }
+      }
+
+      // The creator's page reads the inspection for the result: it answers each what they may see.
+      const own = await app.inject({ url: inspection, headers: creator });
+      expect(own.json()).toMatchObject({ status: 'completed', firstStep: seen });
+    },
+    240000,
+  );
 
   it('redacts stored firstStep checkout-busy holders on Create inspection and workflow actions without spec.view (#257)', async () => {
     const engine = await project();

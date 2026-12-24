@@ -322,14 +322,12 @@ export function withReuseFacts(option: SessionReuseOption, facts: ReuseFacts): S
   const described: SessionReuseOption = own
     ? {
         ...known,
-        launch:
-          own.model === undefined
-            ? option.launch
-            : {
-                ...launch,
-                model: own.model,
-                ...(own.effort !== undefined ? { effort: own.effort } : {}),
-              },
+        // Its own selection, also when that names no model: never what an earlier attempt recorded.
+        launch: {
+          ...launch,
+          model: own.model ?? '',
+          ...(own.effort !== undefined ? { effort: own.effort } : {}),
+        },
         ...(own.workMode ? { workMode: own.workMode } : {}),
       }
     : known;

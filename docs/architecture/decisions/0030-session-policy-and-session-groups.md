@@ -170,9 +170,9 @@ launch, workMode?, context?}`; `source` is `current` (the run's latest agent att
    - The agent of a new Session, in this order: one that can run and has not used its limit; for a step
      that judges work, another provider than the ones that did the work in this run; one not near its
      limit; the archetype's own order. When only the author's provider can run and another one is set
-     up here, nothing is preselected. When none of the archetype's agents can run, also not one chosen
-     by hand, the option is `unavailable` (`provider-not-ready`), so that nobody takes the step for one
-     that can start.
+     up here, nothing is preselected. When no enabled provider can run, also not one the archetype does
+     not name, the option is `unavailable` (`provider-not-ready`), so that nobody takes the step for
+     one that can start.
    - When a finding came back after it was reported fixed, the default of the step that corrects it is
      a new Session with the next higher effort.
    - Usage limits are the stored readings: choosing a default asks no provider and starts nothing. An

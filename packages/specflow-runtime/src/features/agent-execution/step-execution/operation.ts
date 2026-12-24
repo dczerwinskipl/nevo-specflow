@@ -85,6 +85,7 @@ export type AgentStepSessions = Pick<
   SessionCoordinator,
   | 'available'
   | 'provider'
+  | 'providerIds'
   | 'validate'
   | 'create'
   | 'start'
@@ -522,15 +523,20 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   }
 
   /**
-   * Why nobody can start when no agent is preselected: none of the role's agents can run now, also not
-   * one the owner chooses. `undefined` while one of them can (used-up limits, only the author), or for
-   * a role that prefers none. The earliest reset is said when a limit stops one of them.
+   * Why nobody can start when no agent is preselected: no enabled provider can run now, so there is
+   * none the owner could choose either. The role's list is a preference: one it does not name counts
+   * too. `undefined` while one can run (used-up limits, only the author). The earliest reset is said
+   * when a limit stops one of them.
    */
   function nobodyRunnable(
     launches: readonly AgentLaunch[],
     limitsOf: ProviderLimitsOf,
   ): AgentRuntimeFacts['provider'] {
-    const facts = launches.map(({ provider }) => runnableFacts(provider, limitsOf));
+    const known = new Set([
+      ...launches.map(({ provider }) => provider),
+      ...(dependencies.sessions()?.providerIds() ?? []),
+    ]);
+    const facts = [...known].map((provider) => runnableFacts(provider, limitsOf));
     if (facts.some((entry) => !entry || entry.ready || entry.checking)) {
       return undefined;
     }
@@ -846,7 +852,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     const facts: AgentRuntimeFacts = {
       sessions: dependencies.sessions() !== undefined,
       // No agent preselected (`providerRequired`): the owner's choice is judged at the start, and
-      // there is none when none of the role's agents can run.
+      // there is none when no enabled provider can run.
       ...(launchProvider && !freshBlocked ? { provider: launchProvider } : {}),
       ...(workspaceId !== undefined
         ? {

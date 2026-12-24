@@ -515,6 +515,8 @@ export function createSessionCoordinator(
       available ? registry.get(providerId)?.describe() : undefined,
     available: (providerId: string) =>
       available && registry.get(providerId)?.describe().readiness === 'ready',
+    /** The providers enabled in this Runtime, ready or not. */
+    providerIds: (): readonly string[] => (available ? [...registry.keys()] : []),
     /** Some enabled provider is ready now (its last known readiness; no discovery is run). */
     usable: () =>
       available && [...registry.values()].some((driver) => driver.describe().readiness === 'ready'),

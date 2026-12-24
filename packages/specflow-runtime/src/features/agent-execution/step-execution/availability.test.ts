@@ -288,6 +288,10 @@ describe('a Session a new attempt could continue, as the Runtime judges it (ADR 
       launch: { archetype: 'implementer', provider: 'claude', model: 'claude-opus-5-5' },
       workMode,
     });
+    // It names none: the model an earlier attempt recorded is not said to be its own.
+    expect(withReuseFacts(option, { exists: true, own: {} })).toMatchObject({
+      launch: { archetype: 'implementer', provider: 'claude', model: '' },
+    });
   });
 
   it.each<[string, Parameters<typeof withReuseFacts>[1], SessionReuseOption['reason']]>([

@@ -85,6 +85,8 @@ export interface CreateFirstStep {
     specId: string,
     authz?: RequestAuthorization,
   ): Promise<CreateFirstStepResult | undefined>;
+  /** The result as anyone may see it, for a place that does not know who reads it. */
+  withoutCaller(result: CreateFirstStepResult, specId: string): Promise<CreateFirstStepResult>;
   /** The stored intent of an operation (inspection, operations list). */
   read(
     operationId: string,
@@ -407,6 +409,7 @@ export function createFirstStep(options: {
       return intent;
     },
     settle,
+    withoutCaller: (result, specId) => redactResult(result, specId),
     read: async (operationId, authz) => {
       const intent = await store.read(operationId);
       if (intent?.result?.status !== 'not-started') {

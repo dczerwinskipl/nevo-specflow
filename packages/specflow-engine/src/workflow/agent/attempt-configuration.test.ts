@@ -1,17 +1,29 @@
 // What an agent attempt worked with (ADR 0041): recorded by its start, kept when the archetype or the
 // profile changes afterwards.
+import { mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { sha256Hex } from '../../hash';
 import type { ExecutionCatalogue } from '../definitions/catalogue';
 import type { AgentArchetype } from '../definitions/model';
+import { answerFinding } from '../operations/answer-finding';
+import { listFindings } from '../operations/decide-finding';
+import { finishStep } from '../operations/finish';
 import {
   SPEC,
+  owner,
   positionOf,
   seedExecutionCatalogue,
   specification,
+  startSpecification,
   work,
 } from '../operations/operations.test-support';
+import { returnToStep } from '../operations/return';
+import { createFilesystemWorkflowStore } from '../state/filesystem-store';
+import { withoutDefinition, writeRunFiles } from '../state/run-files.test-support';
 import { agentAttemptBindingOf, type AgentActor } from '../state/model';
 import { readWorkflowHistory } from './history/workflow';
 import { memoryAgentDependencies } from './memory.test-support';
@@ -258,6 +270,83 @@ describe('the configuration an agent attempt records', () => {
     // The same retry again starts it with the same settings.
     await retry();
     expect(await recorded()).toEqual(changes);
+  });
+
+  it('keeps the answers a person saved in a run of the version before, through every later Turn', async () => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'saved-answers-')));
+    const directory = join(root, 'specs', 'one');
+    await mkdir(directory, { recursive: true });
+    await mkdir(join(root, 'state'));
+    const { now, start, workflow, dependencies } = setup();
+    // The owner answers F1, raised by the second step, in their open attempt of the first one.
+    await work(workflow, specification, {}, owner);
+    await work(
+      workflow,
+      specification,
+      { findings: [{ place: 'a.md', severity: 'blocking', text: 'The limit is missing.' }] },
+      owner,
+    );
+    await returnToStep(workflow, {
+      subject: specification,
+      step: 'requirements',
+      feedback: 'Once more.',
+      actor: owner,
+    });
+    await startSpecification(workflow, owner);
+    await answerFinding(workflow, {
+      subject: specification,
+      finding: 'F1',
+      answer: { kind: 'addressed', text: 'Added by hand.' },
+      actor: owner,
+    });
+    const findings = async () => (await listFindings(workflow, specification)).findings;
+    const saved = await findings();
+    expect(saved).toMatchObject([{ answers: [{ text: 'Added by hand.', actor: owner }] }]);
+
+    // The same run as SpecFlow stored it before runs carried their definition.
+    const { value } = (await workflow.store.read(SPEC)).specification!;
+    await writeRunFiles(directory, withoutDefinition(value));
+    const state = () => readFile(join(directory, '.execution', 'specification.yaml'), 'utf8');
+    expect(await state()).toMatch(/^version: 4$/mu);
+    const store = createFilesystemWorkflowStore({
+      stateRoot: join(root, 'state'),
+      specificationDirectory: () => Promise.resolve(directory),
+    });
+    Object.assign(workflow, { store });
+    Object.assign(dependencies.workflow, { store });
+    expect(await findings()).toEqual(saved);
+
+    await finishStep(workflow, {
+      subject: specification,
+      step: 'requirements',
+      attempt: 2,
+      input: {},
+      actor: owner,
+    });
+    expect(await state()).toMatch(/^version: 5$/mu);
+    // From here on the run is read with the definition it carries.
+    Object.assign(workflow.catalogue, { workflow: () => undefined });
+
+    await start('specification', 0);
+    now.applied = { ...applied, workMode: { mode: 'read-only' } };
+    expect((await start('specification', 1, 2)).result.kind).toBe('resumed');
+    now.archetype = { instructions: 'Decide yourself.' };
+    const retried = await resumeAgentTurnContext(dependencies, {
+      subject: specification,
+      attemptId: ATTEMPTS[0],
+      invocationId: INVOCATIONS[1],
+      applied: now.applied,
+    });
+
+    expect(retried.findings?.open).toEqual(saved);
+    expect(await findings()).toEqual(saved);
+    const { attempts } = (await workflow.store.read(SPEC)).specification!.value.run;
+    expect(attempts.at(-2)?.hostData).toEqual(value.run.attempts.at(-1)?.hostData);
+    expect(agentAttemptBindingOf(attempts.at(-1))?.configurationChanges).toMatchObject([
+      { workMode: { mode: 'read-only' } },
+      { instructions: 'Decide yourself.', removed: ['profile'] },
+    ]);
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   });
 
   it('refuses a start whose profile changed after the agent was told about it', async () => {

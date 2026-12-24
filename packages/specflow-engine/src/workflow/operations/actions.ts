@@ -1251,14 +1251,26 @@ export function inspectActionsWithCandidates(
   );
 }
 
+/** The dependencies of ONE read whose attention and `notes` gates judge the same read of the notes. */
+function withNotesReadOnce(dependencies: ActionDependencies): ActionDependencies {
+  const { store } = dependencies;
+  let files: ReturnType<typeof store.readNotes> | undefined;
+
+  // The read is about one Specification.
+  return {
+    ...dependencies,
+    store: { ...store, readNotes: (specId) => (files ??= store.readNotes(specId)) },
+  };
+}
+
 function readActions(
   outer: ActionDependencies,
   subject: WorkflowSubject,
   extend: (projection: ActionProjection, snapshot: ExecutionSnapshot) => ActionProjection,
 ): Promise<ActionProjection> {
   return outer.serialize(async () => {
-    // One read: every reference lookup is asked once (`readScopedReferences`).
-    const dependencies = forOneRead(outer);
+    // One read: every reference lookup is asked once (`readScopedReferences`), and the notes too.
+    const dependencies = withNotesReadOnce(forOneRead(outer));
     const snapshot = await dependencies.store.read(subject.specId);
     const wait = await outer.holds?.attemptCommit?.(subject.specId);
     const held = (await outer.holds?.heldSuspensions?.(subject.specId)) ?? [];

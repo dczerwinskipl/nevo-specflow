@@ -234,6 +234,26 @@ describe('the notes gate of the breakdown (scope: specification)', () => {
     });
   });
 
+  it('reads the notes once for one projection, for the attention and the gate alike', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    await toBreakdown(dependencies);
+    await seedWrittenDrafts(dependencies, ['api']);
+    await record(dependencies, [note(1)]);
+    const readNotes = dependencies.store.readNotes.bind(dependencies.store);
+    let reads = 0;
+    dependencies.store.readNotes = (specId) => {
+      reads += 1;
+
+      return readNotes(specId);
+    };
+
+    for (const expected of [1, 2]) {
+      const { actions } = await inspectActions(dependencies, specification);
+      expect(JSON.stringify(actions?.finish)).toContain(noteId(1));
+      expect(reads).toBe(expected);
+    }
+  });
+
   it('judges a note past the first 500', async () => {
     const dependencies = memoryDependencies(catalogue);
     await toBreakdown(dependencies);

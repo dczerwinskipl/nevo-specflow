@@ -42,9 +42,10 @@ requirements. Clients must not infer available actions from raw Task state or th
 definition. Commands recheck authorization and the current workflow position.
 
 `GET .../workflow/history?configuration=true` adds to each agent attempt what it worked with, as its
-start recorded it: `archetype`, `instructions`, `profile` (path, hash and text), `sessionPolicy`,
+start recorded it: `archetype`, `instructions` (hash and text), `profile` (path, hash and text), `sessionPolicy`,
 `permissions` (the tool rules and whether they are the archetype's or the default ones), `workMode` and
-`effort`. An attempt started before this was recorded has none. `tasks list|inspect --json` prints the
+`effort`. A text that was not committed when the Turn started is not in the record: `textLeftOut: true`
+stands in its place. A profile with neither has lost its file. An attempt started before this was recorded has none. `tasks list|inspect --json` prints the
 same record, without the profile text, as `hostData.configuration` of the attempt. `changes` lists what
 later Turns of the attempt were started with instead (`hostData.configurationChanges` in the CLI).
 

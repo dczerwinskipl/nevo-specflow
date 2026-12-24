@@ -676,7 +676,7 @@ describe('workflow action routes', () => {
     const { port, calls } = fakePort();
     const configuration = {
       archetype: { id: 'writer', title: 'Writer' },
-      instructions: 'Ask first.',
+      instructions: { sha256: 'b'.repeat(64), textLeftOut: true as const },
       profile: { path: '.agents/writer.md', sha256: 'a'.repeat(64), text: '# Writer\n' },
       sessionPolicy: 'own' as const,
       permissions: { source: 'default' as const, allow: ['Read'] },

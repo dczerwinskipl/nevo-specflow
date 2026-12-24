@@ -130,12 +130,23 @@ export const ActorSchema = Type.Union([
 const uuid = () =>
   Type.String({ pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' });
 
+const digest = () => Type.String({ pattern: '^[0-9a-f]{64}$' });
+
 /** What a Turn of an agent attempt was started with (`AgentAttemptConfiguration`). */
 const turnConfiguration = {
   archetype: optional(closed({ id: Type.String(), title: Type.String() })),
-  instructions: optional(Type.String()),
+  instructions: optional(
+    Type.Union([
+      closed({ sha256: digest(), text: Type.String() }),
+      closed({ sha256: digest(), textLeftOut: Type.Literal(true) }),
+    ]),
+  ),
   profile: optional(
-    closed({ path: Type.String(), sha256: Type.String({ pattern: '^[0-9a-f]{64}$' }) }),
+    closed({
+      path: Type.String(),
+      sha256: digest(),
+      textLeftOut: optional(Type.Literal(true)),
+    }),
   ),
   permissions: optional(
     closed({
@@ -154,6 +165,7 @@ const turnConfiguration = {
       title: optional(Type.String()),
     }),
   ),
+  sessionPolicy: optional(Type.Union(SESSION_POLICIES.map((policy) => Type.Literal(policy)))),
 };
 
 /** The host data of an agent attempt started for agent step execution (`AgentAttemptBinding`). */
@@ -170,12 +182,7 @@ const AgentAttemptBindingSchema = closed({
   ),
   // Only in a run that carries its definition: the state version of such a run keeps out a SpecFlow
   // that does not know the field, so the entries keep their version.
-  configuration: optional(
-    closed({
-      ...turnConfiguration,
-      sessionPolicy: optional(Type.Union(SESSION_POLICIES.map((policy) => Type.Literal(policy)))),
-    }),
-  ),
+  configuration: optional(closed(turnConfiguration)),
   configurationChanges: optional(
     Type.Array(
       closed({
@@ -187,6 +194,7 @@ const AgentAttemptBindingSchema = closed({
               Type.Literal('archetype'),
               Type.Literal('instructions'),
               Type.Literal('profile'),
+              Type.Literal('sessionPolicy'),
             ]),
           ),
         ),

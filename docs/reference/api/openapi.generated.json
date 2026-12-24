@@ -33672,7 +33672,24 @@
                           }
                         },
                         "instructions": {
-                          "type": "string"
+                          "type": "object",
+                          "required": [
+                            "sha256"
+                          ],
+                          "properties": {
+                            "sha256": {
+                              "type": "string"
+                            },
+                            "text": {
+                              "type": "string"
+                            },
+                            "textLeftOut": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            }
+                          }
                         },
                         "profile": {
                           "type": "object",
@@ -33689,6 +33706,12 @@
                             },
                             "text": {
                               "type": "string"
+                            },
+                            "textLeftOut": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
                             }
                           }
                         },
@@ -33811,7 +33834,24 @@
                                 }
                               },
                               "instructions": {
-                                "type": "string"
+                                "type": "object",
+                                "required": [
+                                  "sha256"
+                                ],
+                                "properties": {
+                                  "sha256": {
+                                    "type": "string"
+                                  },
+                                  "text": {
+                                    "type": "string"
+                                  },
+                                  "textLeftOut": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
+                                  }
+                                }
                               },
                               "profile": {
                                 "type": "object",
@@ -33828,6 +33868,12 @@
                                   },
                                   "text": {
                                     "type": "string"
+                                  },
+                                  "textLeftOut": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
                                   }
                                 }
                               },
@@ -33898,6 +33944,28 @@
                                   }
                                 }
                               },
+                              "sessionPolicy": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "any"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "own"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "fresh"
+                                    ]
+                                  }
+                                ]
+                              },
                               "removed": {
                                 "type": "array",
                                 "items": {
@@ -33918,6 +33986,12 @@
                                       "type": "string",
                                       "enum": [
                                         "profile"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "sessionPolicy"
                                       ]
                                     }
                                   ]

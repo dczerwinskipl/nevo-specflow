@@ -28,7 +28,7 @@ export type AppliedTurnSettings = Pick<AgentAttemptConfiguration, 'permissions' 
 
 export interface TurnConfiguration {
   readonly configuration: AgentAttemptConfiguration;
-  /** The text of the profile `configuration` names. */
+  /** The text of the profile `configuration` names; absent when it is left out. */
   readonly profile?: RunProfile;
 }
 
@@ -36,7 +36,13 @@ export interface TurnConfiguration {
  * The configuration of a Turn of `step`, from the values it is started with: the archetype and the
  * profile its brief is rendered from, and what the Runtime applies. The profile text is the file whose
  * digest the brief names; one that changed in between refuses the Turn, so the record never says
- * something else than the agent was told. Writes nothing.
+ * something else than the agent was told.
+ *
+ * The texts of the profile and of the archetype's instructions go into the record, which is committed
+ * with the run, only when they are committed already: when the text given to the agent is the one in
+ * the `HEAD` it belongs to, the Specification's checkout for the profile, the Project Home for the
+ * instructions. Otherwise the record has their digest and says that the text was left out. A Git that
+ * cannot tell is "not confirmed", never a refusal. Writes nothing.
  */
 export async function configurationOf(
   catalogue: AgentAttemptDependencies['workflow']['catalogue'],
@@ -56,28 +62,90 @@ export async function configurationOf(
     );
   }
 
-  const profile = text === undefined ? undefined : runProfileOf(text);
+  const instructions = archetype?.instructions;
+  const [profile, role] = await Promise.all([
+    briefed && text !== undefined
+      ? recordedText(text, source.committedText(subject.specId, briefed.path))
+      : undefined,
+    archetype && instructions !== undefined
+      ? recordedText(instructions, source.committedInstructions(archetype.id))
+      : undefined,
+  ]);
 
   return {
     configuration: {
       ...(archetype
         ? {
             archetype: { id: archetype.id, title: archetype.title },
-            ...(archetype.instructions !== undefined
-              ? { instructions: archetype.instructions }
+            ...(role
+              ? {
+                  instructions: role.committed
+                    ? role.text
+                    : { sha256: role.text.sha256, textLeftOut: true },
+                }
               : {}),
             sessionPolicy: sessionPolicyOf(archetype),
           }
         : {}),
-      ...(briefed && profile ? { profile: { path: briefed.path, sha256: profile.sha256 } } : {}),
+      ...(briefed && profile
+        ? {
+            profile: {
+              path: briefed.path,
+              sha256: profile.text.sha256,
+              ...(profile.committed ? {} : { textLeftOut: true }),
+            },
+          }
+        : {}),
       ...applied,
     },
-    ...(profile ? { profile } : {}),
+    ...(profile?.committed ? { profile: profile.text } : {}),
   };
 }
 
-/** What a brief says about the agent's role; a Turn can be without each of them. */
-const BRIEFED = ['archetype', 'instructions', 'profile'] as const;
+/**
+ * `given` with its digest, and whether it is the `committed` text. Both are compared with LF line ends,
+ * the form that is stored, so a checkout with CRLF is still the committed text and nothing else than a
+ * committed text is ever stored.
+ */
+async function recordedText(given: string, committed: Promise<string | undefined>) {
+  const text = runProfileOf(given);
+  const head = await committed;
+
+  return { text, committed: head !== undefined && runProfileOf(head).sha256 === text.sha256 };
+}
+
+/**
+ * Whether `last` says already what `next` does. The same text counts as said although this Turn could
+ * not confirm it; a text left out before and confirmed now is recorded with this Turn, and the earlier
+ * record stays without it.
+ */
+function said(
+  key: keyof AgentAttemptConfiguration,
+  last: AgentAttemptConfiguration,
+  next: AgentAttemptConfiguration,
+): boolean {
+  if (key === 'instructions') {
+    return (
+      isDeepStrictEqual(last.instructions, next.instructions) ||
+      (next.instructions?.textLeftOut === true &&
+        last.instructions?.sha256 === next.instructions.sha256)
+    );
+  }
+
+  if (key === 'profile') {
+    return (
+      isDeepStrictEqual(last.profile, next.profile) ||
+      (next.profile?.textLeftOut === true &&
+        last.profile?.path === next.profile.path &&
+        last.profile.sha256 === next.profile.sha256)
+    );
+  }
+
+  return isDeepStrictEqual(last[key], next[key]);
+}
+
+/** What a Turn has of the agent's role; it can be without each of them. */
+const OF_ROLE = ['archetype', 'instructions', 'profile', 'sessionPolicy'] as const;
 const APPLIED = ['permissions', 'workMode'] as const;
 
 /** What `next` is started with that the attempt's record does not say; `undefined` when nothing. */
@@ -95,9 +163,9 @@ function changeOf(
   }
 
   const differs = (key: keyof AgentAttemptConfiguration) =>
-    next[key] !== undefined && !isDeepStrictEqual(last[key], next[key]);
-  const changed = [...BRIEFED, ...APPLIED].filter(differs);
-  const removed = BRIEFED.filter((key) => last[key] !== undefined && next[key] === undefined);
+    next[key] !== undefined && !said(key, last, next);
+  const changed = [...OF_ROLE, ...APPLIED].filter(differs);
+  const removed = OF_ROLE.filter((key) => last[key] !== undefined && next[key] === undefined);
 
   return changed.length + removed.length === 0
     ? undefined

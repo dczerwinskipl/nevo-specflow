@@ -108,17 +108,33 @@ export type AgentWorkMode = 'read-only' | 'workspace-write' | 'unrestricted';
  * and `launch` (effort, Session): recorded once, from the values its first Turn was started with, and
  * never read from the definitions again (ADR 0041), so the history tells how the agent was
  * instructed also after they change. A later Turn started with other settings adds an
- * {@link AgentConfigurationChange}. SpecFlow puts no secret and no environment value in it; the texts
- * are those of the archetype and the profile file, as their authors wrote them.
+ * {@link AgentConfigurationChange}. SpecFlow puts no secret and no environment value in it. The texts of
+ * the archetype and the profile are in it only when they were committed already where they come from;
+ * otherwise it has their digest and `textLeftOut`.
  */
 export interface AgentAttemptConfiguration {
   /** The agent archetype of the step, with the title it had. */
   readonly archetype?: { readonly id: string; readonly title: string };
   /** The archetype's own instructions, as given in the brief. */
-  readonly instructions?: string;
-  /** The profile the brief told the agent to follow; its text is the run's `RunProfile` `sha256`. */
-  readonly profile?: { readonly path: string; readonly sha256: string };
-  /** The session policy the Session of the attempt was judged with. */
+  readonly instructions?: {
+    readonly sha256: string;
+    /** Exactly one of `text` and `textLeftOut` is there. */
+    readonly text?: string;
+    readonly textLeftOut?: true;
+  };
+  /**
+   * The profile the brief told the agent to follow; its text is the run's `RunProfile` `sha256`, unless
+   * it was left out on purpose.
+   */
+  readonly profile?: {
+    readonly path: string;
+    readonly sha256: string;
+    readonly textLeftOut?: true;
+  };
+  /**
+   * The archetype's session policy (`any` when it names none): the Session of the attempt was judged
+   * with it, and it decides whether the agent may read an earlier attempt's conversation.
+   */
   readonly sessionPolicy?: SessionPolicy;
   /**
    * The tool rules the Turn was allowed without a prompt: the archetype's for the provider, or the
@@ -138,13 +154,13 @@ export interface AgentAttemptConfiguration {
 
 /**
  * What a later Turn of an agent attempt (Continue, or the first one completed after a crash) was
- * started with that the record before it does not say: only the settings that differ. The session
- * policy is judged once, for the attempt.
+ * started with that the record before it does not say: only the settings that differ. A changed session
+ * policy is recorded too, although the Session was chosen with the first one.
  */
-export interface AgentConfigurationChange extends Omit<AgentAttemptConfiguration, 'sessionPolicy'> {
+export interface AgentConfigurationChange extends AgentAttemptConfiguration {
   readonly at: string;
   /** What the record before names and this Turn was started without. */
-  readonly removed?: readonly ('archetype' | 'instructions' | 'profile')[];
+  readonly removed?: readonly ('archetype' | 'instructions' | 'profile' | 'sessionPolicy')[];
 }
 
 /** The binding of an attempt started for agent step execution; `undefined` for any other attempt. */

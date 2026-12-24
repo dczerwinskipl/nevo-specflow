@@ -112,6 +112,8 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
     checkoutFile: () => Promise.resolve(undefined),
     singleFile: () => Promise.resolve(undefined),
     singleFileText: () => Promise.resolve(undefined),
+    committedText: () => Promise.resolve(undefined),
+    committedInstructions: () => Promise.resolve(undefined),
     // The commits of attempts as their memory journals record them.
     attemptCommits: async (_specId, attemptIds) => {
       state.attemptCommitBatches.push([...attemptIds]);

@@ -72,7 +72,7 @@ export type WorkflowHistoryItem =
       readonly feedback?: string;
     };
 
-/** `text`: absent when the run no longer holds the profile's file. */
+/** `text`: absent when it was left out on purpose (`textLeftOut`) or the run no longer holds its file. */
 type ProfileWithText = NonNullable<AgentAttemptConfiguration['profile']> & {
   readonly text?: string;
 };
@@ -176,7 +176,7 @@ async function configurationsOf(
   const found = new Map<number, WorkflowHistoryConfiguration>();
   const withText = async <T extends Pick<AgentAttemptConfiguration, 'profile'>>(settings: T) => {
     const { profile } = settings;
-    if (!profile) {
+    if (!profile || profile.textLeftOut) {
       return settings;
     }
 

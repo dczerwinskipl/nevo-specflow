@@ -76,6 +76,16 @@ export interface AgentContextSource {
    */
   singleFileText(specId: string, path: string, sha256: string): Promise<string | undefined>;
   /**
+   * The text of `path` in the `HEAD` of the Specification's checkout; absent when it is not there or
+   * Git cannot tell. Never throws.
+   */
+  committedText(specId: string, path: string): Promise<string | undefined>;
+  /**
+   * The instructions the agent archetype `archetypeId` has in the `HEAD` of the Project Home, where
+   * the definitions belong; absent as for `committedText`. Never throws.
+   */
+  committedInstructions(archetypeId: string): Promise<string | undefined>;
+  /**
    * The commits of the agent attempts `attemptIds` of the Specification, from their local journals
    * (`attemptCommitOf`), by attempt id: `unknown` when this Project Home has no journal of one. One
    * batch: the Specification is resolved once. Lock-free.

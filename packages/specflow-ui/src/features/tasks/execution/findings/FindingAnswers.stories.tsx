@@ -374,7 +374,10 @@ export const ChangedElsewhere: Story = {
   play: async ({ canvasElement }) => {
     await open(canvasElement);
     await press(label.fix('F1'));
-    await body().findByRole('alert', undefined, wait);
+    await waitFor(
+      () => expect(document.querySelector('[data-finding="F1"] [role="alert"]')).toBeVisible(),
+      wait,
+    );
   },
 };
 

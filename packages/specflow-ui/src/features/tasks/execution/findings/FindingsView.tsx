@@ -277,15 +277,19 @@ export function FindingsView({
     }
   };
 
-  // Saved in its row: the answer's new control is there only after the render that shows it.
-  const savedRef = useRef<string | undefined>(undefined);
+  // Saved in its row: the answer's new control is there only after the render that shows the answer,
+  // which can follow the one that ends the saving. Until then the focus is given again.
+  const savedRef = useRef<{ readonly id: string; readonly before?: Finding }>(undefined);
   useEffect(() => {
-    const id = savedRef.current;
-    if (id !== undefined && !savingAnswers.has(id)) {
-      savedRef.current = undefined;
-      focusAnswer(id);
+    const saved = savedRef.current;
+    if (saved && !savingAnswers.has(saved.id)) {
+      if (!saved.before || findings?.open.find(({ id }) => id === saved.id) !== saved.before) {
+        savedRef.current = undefined;
+      }
+
+      focusAnswer(saved.id);
     }
-  }, [savingAnswers]);
+  }, [savingAnswers, findings]);
   if (!findings) {
     return null;
   }
@@ -372,7 +376,7 @@ export function FindingsView({
     setRefusedAnswers(({ [id]: _, ...rest }) =>
       refused ? { ...rest, [id]: { ...refused, seenAt } } : rest,
     );
-    savedRef.current = id;
+    savedRef.current = refused ? { id } : { id, before: finding };
     setSavingAnswers((ids) => new Set([...ids].filter((other) => other !== id)));
   };
 

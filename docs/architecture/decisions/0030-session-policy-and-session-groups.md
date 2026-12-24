@@ -177,11 +177,12 @@ launch, workMode?, context?}`; `source` is `current` (the run's latest agent att
      old or missing reading, or a caller who may not see the limits, gives a default without a
      recommendation. A used-up limit never refuses a start.
    - A provider is **blocked** when it stopped a Turn on its own limit and reported a reset that is
-     still ahead, until a later Turn of it completes or a newer reading shows it below its limit. It is
-     never the default. The owner may still start it by hand, in a new Session or an existing one,
-     because the account may allow extra use: the option names it (`stoppedProviders`, with `until`)
-     and the client warns. Only a provider that is really not ready (not signed in, not installed)
-     cannot start.
+     still ahead, until a later Turn of it completes or a newer reading shows it below its limit. That
+     is a fact and no preference: a new attempt on it is refused like on a provider that is not ready
+     (`provider-not-ready`, cause `provider-limit`, `until`), in a new Session and in an existing one,
+     also when the owner chose it by hand. The option names such providers (`stoppedProviders`). A stop
+     without a reported reset is only a past event and blocks nothing, so no provider is locked for
+     good. Continue of an open attempt is not judged by it.
    - The answer is data (`recommendation` on the agent option: `state`, `reason`, `cause`, `excluded`,
      `insteadOfSession`); clients word it. A start sends `asRecommended` while the owner changed
      nothing; when the default is another one by then, it is refused with `recommendation-changed` and

@@ -269,6 +269,12 @@ export const SessionReuseOptionSchema = Type.Object({
   reason: Type.Optional(literals(SESSION_UNAVAILABLE_REASONS)),
   /** What blocks it, in plain words, when the Runtime knows more than the reason. */
   detail: Type.Optional(Type.String()),
+  /**
+   * `provider-not-ready` only: its provider stopped a Turn on its own limit, which resets at `until`
+   * (`AGENT_UNAVAILABLE_CAUSES`).
+   */
+  cause: Type.Optional(Type.Literal('provider-limit')),
+  until: Type.Optional(Type.String()),
   /** The agent the continued Session runs: its own provider, model and effort. */
   launch: AgentLaunchSchema,
   /** The provider work mode the continued Session runs in, with its title, when known. */
@@ -365,6 +371,8 @@ export type AgentWorkLeftBy = Static<typeof AgentWorkLeftBySchema>;
  *
  * - `sessions-disabled` (`provider-not-ready`): managed agent Sessions are off in this Runtime;
  * - `provider-not-enabled` (`provider-not-ready`): the provider the launch names is not enabled;
+ * - `provider-limit` (`provider-not-ready`): the provider stopped its last decisive Turn on its own
+ *   limit, which resets at `until`; no Turn succeeded and no newer reading shows it free since;
  * - `attempt-working` (`checkout-busy`): Continue while this attempt's agent still works;
  * - `attempt-outcome-unknown` (`checkout-busy`): Continue while SpecFlow cannot tell whether this
  *   attempt's agent still runs (its own Session is where to check);
@@ -374,6 +382,7 @@ export type AgentWorkLeftBy = Static<typeof AgentWorkLeftBySchema>;
 export const AGENT_UNAVAILABLE_CAUSES = [
   'sessions-disabled',
   'provider-not-enabled',
+  'provider-limit',
   'attempt-working',
   'attempt-outcome-unknown',
   'holder-outcome-unknown',
@@ -452,8 +461,8 @@ export type AgentRecommendation = Static<typeof AgentRecommendationSchema>;
 
 /**
  * A provider that stopped its last decisive Turn on its own limit, which resets at `until`; no Turn
- * succeeded and no newer reading shows it free since. It is never the default of a start, but the
- * owner may start it by hand (ADR 0030): a client warns that the start may cost extra or fail.
+ * succeeded and no newer reading shows it free since. No new attempt starts on it until then
+ * (`cause: provider-limit`). A used-up limit alone, without such a stop, refuses nothing.
  */
 export const StoppedProviderSchema = Type.Object({
   provider: Type.String(),
@@ -474,6 +483,8 @@ export const AgentUnavailableOptionSchema = Type.Object({
    * to fix; a client reads the option again by itself instead of asking the owner to fix it.
    */
   checking: Type.Optional(Type.Literal(true)),
+  /** `cause: provider-limit`: when the limit resets, as the provider reported it. */
+  until: Type.Optional(Type.String()),
   /**
    * `dirty-baseline`, `baseline-changed`, `owner-work-uncommitted`, `owner-state-uncommitted`: the
    * paths (the first of `count`), checkout-relative.

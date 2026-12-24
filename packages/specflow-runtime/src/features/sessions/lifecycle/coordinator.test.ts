@@ -109,7 +109,14 @@ describe('Session coordinator', () => {
         limit: { kind: 'usage' as const, resetsAt },
       },
     };
-    let ends: typeof stopped | { kind: 'outcome'; outcome: 'completed' | 'cancelled' } = stopped;
+    const withoutReset = {
+      ...stopped,
+      error: { ...stopped.error, limit: { kind: 'usage' as const } },
+    };
+    let ends:
+      | typeof stopped
+      | typeof withoutReset
+      | { kind: 'outcome'; outcome: 'completed' | 'cancelled' } = stopped;
     const { sessionId } = await setup(() => Promise.resolve(ends));
     const run = async () => {
       const { turnId } = await runtime!.start('actor', sessionId, {
@@ -132,6 +139,10 @@ describe('Session coordinator', () => {
     await run();
     expect(await runtime!.limitStops(now)).toEqual(held);
     ends = { kind: 'outcome', outcome: 'completed' };
+    await run();
+    expect(await runtime!.limitStops(now)).toEqual([]);
+    // Nothing would ever end it.
+    ends = withoutReset;
     await run();
     expect(await runtime!.limitStops(now)).toEqual([]);
   });

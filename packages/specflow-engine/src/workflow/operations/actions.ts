@@ -243,6 +243,9 @@ export interface SessionReuseOption {
   readonly available: boolean;
   readonly reason?: SessionUnavailableReason;
   readonly detail?: string;
+  /** `provider-not-ready` (Runtime): its provider stopped a Turn on its limit, until `until`. */
+  readonly cause?: 'provider-limit';
+  readonly until?: string;
   readonly launch: AgentLaunch;
   readonly workMode?: { readonly providerModeId: string; readonly title: string };
   readonly context?: { readonly occupiedTokens: number; readonly capacityTokens: number };
@@ -328,11 +331,14 @@ export type AgentOption =
       readonly cause?:
         | 'sessions-disabled'
         | 'provider-not-enabled'
+        | 'provider-limit'
         | 'attempt-working'
         | 'attempt-outcome-unknown'
         | 'holder-outcome-unknown';
       /** `provider-not-ready`: the Runtime is still checking the provider (it passes by itself). */
       readonly checking?: true;
+      /** `provider-limit`: when the limit resets, as the provider reported it. */
+      readonly until?: string;
       /**
        * `dirty-baseline`, `baseline-changed`, `owner-work-uncommitted`, `owner-state-uncommitted`:
        * the first paths of `count`.

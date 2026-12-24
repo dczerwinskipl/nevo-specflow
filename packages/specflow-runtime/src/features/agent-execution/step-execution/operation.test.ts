@@ -2815,7 +2815,8 @@ describe('the default of a start', () => {
     ).rejects.toMatchObject(invalidInput);
   });
 
-  it('is never an agent its limit stopped; by hand it starts, with the stop told', async () => {
+  it('does not start an agent whose provider stopped on its limit, and says until when', async () => {
+    const stopped = { reason: 'provider-not-ready', cause: 'provider-limit', until: RESETS };
     const options = {
       ...known,
       used: {},
@@ -2825,7 +2826,7 @@ describe('the default of a start', () => {
     };
     expect((await both(options))[0]).toMatchObject({
       launch: { provider: 'beta' },
-      session: { preferred: { kind: 'fresh' }, reuse: [{ available: true }] },
+      session: { preferred: { kind: 'fresh' }, reuse: [{ available: false, ...stopped }] },
       stoppedProviders: [{ provider: 'alpha', until: RESETS }],
       recommendation: {
         state: 'default',
@@ -2834,10 +2835,14 @@ describe('the default of a start', () => {
       },
     });
 
-    for (const start of [fresh('alpha'), { ...reusing(START, 's'), authz: owner }]) {
-      const { execution, attempt } = fakes(options);
-      await execution.startAgentStepExecution(start);
-      expect(attempt()?.journal.actor.details).toMatchObject({ provider: 'alpha' });
-    }
+    const { execution, calls } = fakes(options);
+    expect(await refusalOf(execution.startAgentStepExecution(fresh('alpha')))).toMatchObject({
+      ...stopped,
+      stoppedProviders: [{ provider: 'alpha', until: RESETS }],
+    });
+    expect(
+      await refusalOf(execution.startAgentStepExecution({ ...reusing(START, 's'), authz: owner })),
+    ).toMatchObject({ ...stopped, reason: 'session-unavailable' });
+    expect(calls).not.toContain('engine.start new');
   });
 });

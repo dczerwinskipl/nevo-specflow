@@ -72,7 +72,8 @@ export function FindingAnswerDialog({
   const [refused, setRefused] = useState<RefusedAnswer>();
   /** The answer whose response was lost: it may have been saved all the same. */
   const [unconfirmed, setUnconfirmed] = useState<AnswerInput>();
-  const seenAt = answerOfAttempt(finding, own)?.at ?? null;
+  /** The answer the last save was made over; before one, the answer the dialog opened with. */
+  const [seenAt, setSeenAt] = useState(answerOfAttempt(finding, own)?.at ?? null);
   const now = live && answerOfAttempt(live, own);
   const at = live ? (now?.at ?? null) : seenAt;
   const told = (problem: RefusedAnswer['problem']): RefusedAnswer => ({
@@ -82,14 +83,18 @@ export function FindingAnswerDialog({
   });
   const landed =
     !saving && at !== seenAt && unconfirmed !== undefined && saysTheSame(now, unconfirmed);
-  // Text typed since stays: the next save replaces the answer that turned out to be saved.
-  const allSaved = landed && text.trim() === (unconfirmed?.text ?? '');
-  const reportSaved = useEffectEvent(onSaved);
-  useEffect(() => {
-    if (allSaved) {
-      reportSaved();
+  // Text typed since stays: the next save replaces the answer that turned out to be saved. Typing
+  // never closes the dialog, only the read that shows the answer does.
+  const settle = useEffectEvent(() => {
+    if (text.trim() === (unconfirmed?.text ?? '')) {
+      onSaved();
     }
-  }, [allSaved]);
+  });
+  useEffect(() => {
+    if (landed) {
+      settle();
+    }
+  }, [landed]);
   // What the projection shows meanwhile counts before a save is even tried.
   const problem = saving
     ? undefined
@@ -129,6 +134,7 @@ export function FindingAnswerDialog({
     }
 
     setSaving(true);
+    setSeenAt(at);
     const said = text.trim();
     const answer: AnswerInput =
       kind === 'disputed' ? { kind, text: said } : { kind, ...(said ? { text: said } : {}) };

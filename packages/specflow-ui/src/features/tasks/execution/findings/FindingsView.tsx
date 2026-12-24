@@ -645,7 +645,11 @@ export function FindingsView({
         // Left by the person, not removed with its row: that is known only after the render.
         const row = rowOf(target);
         requestAnimationFrame(() => {
-          if (row?.isConnected && !row.contains(document.activeElement)) {
+          if (
+            row?.isConnected &&
+            focusedRef.current === row.dataset.finding &&
+            !row.contains(document.activeElement)
+          ) {
             focusedRef.current = undefined;
           }
         });

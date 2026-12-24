@@ -338,9 +338,19 @@ describe('an answer that is not saved', () => {
     set(withAnswers(fifteenFindings, { F1: { at: at(31), disputed: 'Allowed by D3.' } }));
     await client.invalidateQueries({ queryKey: ['specifications'] });
     await waitFor(() => expect(within(dialog).queryByRole('alert')).toBeNull());
+    type(dialog, /Reason/, 'Allowed by D3.');
+    expect(screen.queryByRole('dialog')).toBe(dialog);
+    type(dialog, /Reason/, 'Allowed by D3 until May.');
+
+    // Lost again: the answer shown is still the person's own first one.
+    answerFinding.mockImplementationOnce(() => Promise.reject(lostResponse()));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Dispute' }));
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert.textContent).toContain('did not respond');
+
     fireEvent.click(within(dialog).getByRole('button', { name: 'Dispute' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(answerFinding.mock.calls[1]![1]).toMatchObject({
+    expect(answerFinding.mock.calls[2]![1]).toMatchObject({
       answer: { kind: 'disputed', text: 'Allowed by D3 until May.' },
       expectedAt: at(31),
     });
@@ -350,12 +360,14 @@ describe('an answer that is not saved', () => {
     const { set, read } = runtime();
     const { client } = show('screen', read);
     (await action('Mark as fixed: F1')).focus();
+    (await action('Mark as fixed: F2')).focus();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
 
-    set(withAnswers(fifteenFindings, { F1: { at: at(31), fixed: true } }));
+    set(withAnswers(fifteenFindings, { F2: { at: at(31), fixed: true } }));
     await client.invalidateQueries({ queryKey: ['specifications'] });
 
-    await waitFor(() => expect(row('F1')).toBeNull());
-    const next = await action('Mark as fixed: F2');
+    await waitFor(() => expect(row('F2')).toBeNull());
+    const next = await action('Mark as fixed: F3');
     await waitFor(() => expect(document.activeElement).toBe(next));
   });
 

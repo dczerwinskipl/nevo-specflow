@@ -15,7 +15,13 @@ import {
   type WorkflowDependencies,
 } from '../../operations/loaded-execution';
 import type { WorkflowDefinition, WorkflowTransition } from '../../definitions/model';
-import type { AttemptRecord, WorkflowActor, WorkflowSubject } from '../../state/model';
+import {
+  agentAttemptBindingOf,
+  type AgentAttemptConfiguration,
+  type AttemptRecord,
+  type WorkflowActor,
+  type WorkflowSubject,
+} from '../../state/model';
 import {
   readAgentAttemptHistory,
   type AgentAttemptHistory,
@@ -50,6 +56,11 @@ export type WorkflowHistoryItem =
       readonly confirmation?: WorkflowHistoryConfirmation;
       /** An agent attempt's own history: its step events and the work it left. */
       readonly agent?: AgentAttemptHistory;
+      /**
+       * What an agent attempt worked with, as its start recorded it ({@link AgentAttemptConfiguration}),
+       * with the text of its profile and its effort; only when asked for.
+       */
+      readonly configuration?: WorkflowHistoryConfiguration;
     }
   /** An owner return while no attempt was active. */
   | {
@@ -59,6 +70,12 @@ export type WorkflowHistoryItem =
       readonly to: string;
       readonly feedback?: string;
     };
+
+export interface WorkflowHistoryConfiguration extends AgentAttemptConfiguration {
+  /** `text`: absent when the run no longer holds the profile's file. */
+  readonly profile?: NonNullable<AgentAttemptConfiguration['profile']> & { readonly text?: string };
+  readonly effort?: string;
+}
 
 /** The target of a performed transition, as {@link WorkflowHistoryItem} names it. */
 export type WorkflowHistoryTransitionTarget =
@@ -132,14 +149,54 @@ export function readWorkflowHistory(
   workflow: Pick<WorkflowDependencies, 'catalogue' | 'store'>,
   subject: WorkflowSubject,
   agent?: AgentHistorySources,
+  options: WorkflowHistoryOptions = {},
 ): Promise<WorkflowHistory> {
-  return runReadRequest(() => historyOfSubject(workflow, subject, agent));
+  return runReadRequest(() => historyOfSubject(workflow, subject, agent, options));
+}
+
+export interface WorkflowHistoryOptions {
+  /** Read what each agent attempt worked with: profile texts, so not part of the frequent read. */
+  readonly configuration?: boolean;
+}
+
+/** The recorded configurations of `attempts` by sequence, each profile text read once. */
+async function configurationsOf(
+  store: WorkflowDependencies['store'],
+  subject: WorkflowSubject,
+  attempts: readonly AttemptRecord[],
+): Promise<ReadonlyMap<number, WorkflowHistoryConfiguration>> {
+  const texts = new Map<string, string | undefined>();
+  const found = new Map<number, WorkflowHistoryConfiguration>();
+  for (const record of attempts) {
+    const binding = agentAttemptBindingOf(record);
+    const configuration = binding?.configuration;
+    if (!configuration) {
+      continue;
+    }
+
+    const { profile, ...rest } = configuration;
+    if (profile && !texts.has(profile.sha256)) {
+      const run = subject.kind === 'task' ? { taskId: subject.taskId } : {};
+      texts.set(profile.sha256, await store.readRunProfile(subject.specId, run, profile.sha256));
+    }
+
+    const text = profile && texts.get(profile.sha256);
+    const effort = binding.launch?.effort;
+    found.set(record.sequence, {
+      ...rest,
+      ...(profile ? { profile: { ...profile, ...(text !== undefined ? { text } : {}) } } : {}),
+      ...(effort !== undefined ? { effort } : {}),
+    });
+  }
+
+  return found;
 }
 
 async function historyOfSubject(
   workflow: Pick<WorkflowDependencies, 'catalogue' | 'store'>,
   subject: WorkflowSubject,
   agent: AgentHistorySources | undefined,
+  options: WorkflowHistoryOptions,
 ): Promise<WorkflowHistory> {
   const snapshot = await workflow.store.read(subject.specId);
   const started =
@@ -154,10 +211,14 @@ async function historyOfSubject(
   const history = historyOf(run);
   const shown = history.slice(-WORKFLOW_HISTORY_LIMIT).reverse();
   const omitted = history.slice(0, -WORKFLOW_HISTORY_LIMIT);
+  const attempts = shown.flatMap((record) => (isReturnRecord(record) ? [] : [record]));
+  const configurations = options.configuration
+    ? await configurationsOf(workflow.store, subject, attempts)
+    : undefined;
   const details = agent
     ? await readAgentAttemptHistory(agent, {
         subject,
-        attempts: shown.flatMap((record) => (isReturnRecord(record) ? [] : [record])),
+        attempts,
         history,
         manifests: snapshot.manifests.map((entry) => entry.value),
       })
@@ -174,6 +235,7 @@ async function historyOfSubject(
     }
 
     const detail = details.get(`${record.step}#${String(record.attempt)}`);
+    const configuration = configurations?.get(record.sequence);
     const step = findStep(definition, record.step);
     const decided = record.confirmation;
     const confirmation: WorkflowHistoryConfirmation | undefined =
@@ -206,6 +268,7 @@ async function historyOfSubject(
       ...(target ? { transitionTarget: target } : {}),
       ...(confirmation ? { confirmation } : {}),
       ...(detail ? { agent: detail } : {}),
+      ...(configuration ? { configuration } : {}),
     };
   });
 

@@ -130,6 +130,7 @@ export {
   readWorkflowHistory,
   type WorkflowHistory,
   type WorkflowHistoryItem,
+  type WorkflowHistoryOptions,
 } from './history/workflow';
 export {
   RECENT_RESULTS_LIMIT,

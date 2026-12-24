@@ -27,6 +27,7 @@ import {
   StartWorkflowResultSchema,
   WorkflowActionProjectionSchema,
   WorkflowErrorSchema,
+  WorkflowHistoryQuerySchema,
   WorkflowHistorySchema,
   WorkflowSpecParamsSchema,
   WorkflowTaskParamsSchema,
@@ -207,11 +208,18 @@ export const workflowEndpoint: FastifyPluginCallback<WorkflowRoutesOptions> = (
           tags,
           summary: `Read the workflow history of a ${label}, with its agent attempts' events and work`,
           params,
+          querystring: WorkflowHistoryQuerySchema,
           response: { 200: contractRef(WorkflowHistorySchema), ...errors },
         },
       },
       refusing(async (request, reply) =>
-        reply.code(200).send(toWire(await port.history(subjectOf(request)))),
+        reply.code(200).send(
+          toWire(
+            await port.history(subjectOf(request), {
+              configuration: request.query.configuration === 'true',
+            }),
+          ),
+        ),
       ),
     );
 

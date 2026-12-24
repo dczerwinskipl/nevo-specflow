@@ -94,6 +94,8 @@ function fakes(
     refuseSelection?: string;
     /** The Engine runs work as one operation: `operations` records the calls made inside each. */
     operation?: true;
+    /** The archetype's own tool rules (default: it names none). */
+    allowlist?: readonly string[];
     /** What the subject's projection is before an agent attempt exists (default: ready). */
     before?: ActionProjection;
     /** The checkout's baseline refusal. */
@@ -179,6 +181,8 @@ function fakes(
   /** The provider mode of every Session created, in order. */
   const createdModes: (string | undefined)[] = [];
   const createdTitles: (string | undefined)[] = [];
+  /** The tool rules every Turn was started with, in order. */
+  const startedRules: (readonly string[] | undefined)[] = [];
   const origins: unknown[] = [];
   let selectedSessionMode: 'read-only' | 'workspace-write' | 'unrestricted' = 'workspace-write';
   /** `contextChanged`: the Task context changed since the Turn was bound (the brief refuses). */
@@ -208,7 +212,7 @@ function fakes(
     busyWriter: () => Promise.resolve(options.busyWriter),
     runningAgents: () => Promise.resolve(options.slots?.claims ?? []),
     checkoutHold: () => Promise.resolve(options.hold),
-    archetypeAllowlist: () => Promise.resolve(undefined),
+    archetypeAllowlist: () => Promise.resolve(options.allowlist),
     profileProblem: () => Promise.resolve(undefined),
     workspaceIdOf: () => Promise.resolve(WORKSPACE),
     baseline: (_subject, _workspaceId, expected) => {
@@ -437,6 +441,7 @@ function fakes(
         ...(input.providerModeId !== undefined ? { providerModeId: input.providerModeId } : {}),
       });
       origins.push(turnOptions?.origin);
+      startedRules.push(turnOptions?.agentPermissions?.allow);
       if (failTurnStart) {
         failTurnStart = false;
 
@@ -565,6 +570,7 @@ function fakes(
     },
     delivery,
     createdModes,
+    startedRules,
     createdTitles,
     origins,
     context,
@@ -691,7 +697,7 @@ describe('agent step execution', () => {
       sessionId: derivedId(id, 'session'),
     });
     expect(attempt()?.journal.actor.details.sessionId).toBe(derivedId(id, 'session'));
-    expect(attempt()?.launch).toEqual({ session: 'fresh' });
+    expect(attempt()?.launch).toMatchObject({ session: 'fresh' });
   });
 
   it('runs a start and a Continue each as one Engine operation, from the first check to the Turn', async () => {
@@ -1684,6 +1690,30 @@ describe('Hand to agent', () => {
     const manual = fakes({ autoFor: ['other'] });
     await manual.execution.startAgentStepExecution(request('00000000-0000-4000-8000-0000000000f5'));
     expect(manual.createdModes).toEqual(['acceptEdits']);
+  });
+
+  it('records the tool rules and the work mode the first Turn is started with', async () => {
+    const own = fakes({ autoFor: ['m'], allowlist: ['Bash(nevo-specflow tasks list *)'] });
+    await own.execution.startAgentStepExecution(request('00000000-0000-4000-8000-0000000000e1'));
+    expect(own.attempt()!.launch).toMatchObject({
+      configuration: {
+        permissions: { source: 'archetype', allow: ['Bash(nevo-specflow tasks list *)'] },
+        workMode: { mode: 'workspace-write', providerModeId: 'auto', title: 'Auto' },
+      },
+    });
+    expect(own.startedRules).toEqual([['Bash(nevo-specflow tasks list *)']]);
+    expect(own.createdModes).toEqual(['auto']);
+
+    // An archetype without rules of its own works with the default ones, and says so.
+    const standard = fakes({ allowlist: [] });
+    await standard.execution.startAgentStepExecution(
+      request('00000000-0000-4000-8000-0000000000e2'),
+    );
+    const recorded = standard.attempt()!.launch as unknown as {
+      configuration: { permissions: { source: string; allow: readonly string[] } };
+    };
+    expect(recorded.configuration.permissions.source).toBe('default');
+    expect(recorded.configuration.permissions.allow).toEqual(standard.startedRules[0]);
   });
 
   it("titles the fresh Session by its step and attempt and marks the Turn's request as SpecFlow's brief", async () => {

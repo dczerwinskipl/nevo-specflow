@@ -20,6 +20,7 @@ import type {
   RetryAgentAttemptCommitResult,
   StartResult,
   WorkflowHistory,
+  WorkflowHistoryOptions,
   WorkflowSubject,
 } from '@nevo/specflow-engine';
 
@@ -48,7 +49,7 @@ export interface WorkflowPort {
    */
   return(input: ReturnToStepInput, principal: string): Promise<OwnerReturnResult>;
   /** The subject's Workflow history, an agent attempt with its step events and work (read-only). */
-  history(subject: WorkflowSubject): Promise<WorkflowHistory>;
+  history(subject: WorkflowSubject, options?: WorkflowHistoryOptions): Promise<WorkflowHistory>;
   reevaluateWait(input: ReevaluateWaitInput): Promise<ReevaluateWaitResult>;
   abandon(input: AbandonSpecificationInput): Promise<AbandonSpecificationResult>;
   /** The owner's Retry commit of a finished agent attempt whose commit failed or is pending (D15). */

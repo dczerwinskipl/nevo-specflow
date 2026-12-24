@@ -26,6 +26,7 @@ import type {
   Versioned,
   WorkflowStore,
 } from './store';
+import { parseRunProfile, serializeRunProfile } from './run-profile';
 import { assertNewRunCarriesDefinition } from './run-workflow';
 import {
   assertChangeIdentity,
@@ -46,6 +47,8 @@ interface SpecState {
   documents: Map<string, Map<string, string>>;
   /** The owner's finding decisions by `<taskId>/<finding>` (an empty Task id: the Specification). */
   findingDecisions: Map<string, FindingDecision>;
+  /** The agent profile texts by `<taskId>/<sha256>` (an empty Task id: the Specification). */
+  profiles: Map<string, string>;
   /** The agent notes by id, as stored (their text). */
   notes: Map<string, string>;
   /** The events of the notes' lifecycle by `<noteId>.<eventId>`, as stored (their text). */
@@ -59,6 +62,9 @@ const versioned = <T>(value: T): Versioned<T> => ({
 
 const decisionKey = (decision: Pick<FindingDecision, 'taskId' | 'finding'>): string =>
   `${decision.taskId ?? ''}/${decision.finding}`;
+
+const profileKey = (taskId: string | undefined, sha256: string): string =>
+  `${taskId ?? ''}/${sha256}`;
 
 /** Run `operation` so that a failure rejects, as the filesystem store's do. */
 const settled = <T>(operation: () => T): Promise<T> => Promise.resolve().then(operation);
@@ -85,6 +91,7 @@ export function createMemoryWorkflowStore(): WorkflowStore & {
     runs: new Map(),
     documents: new Map(),
     findingDecisions: new Map(),
+    profiles: new Map(),
     notes: new Map(),
     noteEvents: new Map(),
   });
@@ -171,6 +178,12 @@ export function createMemoryWorkflowStore(): WorkflowStore & {
           }),
         };
       }),
+    readRunProfile: (specId, { taskId }, sha256) =>
+      settled(() => {
+        const text = readState(specId).profiles.get(profileKey(taskId, sha256));
+
+        return text === undefined ? undefined : parseRunProfile(text, sha256);
+      }),
     taskFolderExists: (specId, taskId) =>
       settled(() =>
         folderIds(readState(specId)).some((id) => foldPathKey(id) === foldPathKey(taskId)),
@@ -243,6 +256,10 @@ export function createMemoryWorkflowStore(): WorkflowStore & {
           }
         }
 
+        const profileTexts = (change.profiles ?? []).map(
+          (profile) =>
+            [profileKey(profile.taskId, profile.sha256), serializeRunProfile(profile)] as const,
+        );
         const noteTexts = (change.notes ?? []).map(
           (note) => [note.id, serializeAgentNote(note)] as const,
         );
@@ -319,6 +336,10 @@ export function createMemoryWorkflowStore(): WorkflowStore & {
 
         for (const decision of change.findingDecisions ?? []) {
           state.findingDecisions.set(decisionKey(decision), structuredClone(decision));
+        }
+
+        for (const [key, text] of profileTexts) {
+          state.profiles.set(key, text);
         }
 
         for (const [id, text] of noteTexts) {

@@ -1,13 +1,15 @@
+import { readFile } from 'node:fs/promises';
 import { posix } from 'node:path';
 
 import type { SpecFlowEngine } from '../../../application';
 import { getProjectCatalogue } from '../../../definitions/process-catalogue';
+import { sha256Hex } from '../../../hash';
 import { resolveSpecification } from '../../../specs/discovery';
 import { deriveDocumentTitle } from '../../../specs/documents/document-title';
 import { readRegisteredDocumentSummaries } from '../../../specs/documents/summaries';
 import { readTaskDocuments } from '../../../specs/documents/task-document-reader';
 import { WorkflowError } from '../../errors';
-import { isCheckoutRelative } from '../../checkout-paths';
+import { isCheckoutRelative, regularFileInside } from '../../checkout-paths';
 import { AGENT_CONTEXT_DOCUMENTS_MAX } from '../../limits';
 import type { ContextDocument } from '../../operations/agent-step-context';
 import { checkoutSpelling, fileFact } from './file-fact';
@@ -212,6 +214,13 @@ export function engineAgentContextSource(engine: SpecFlowEngine): AgentContextSo
       const spelled = await checkoutSpelling(workspaceRoot, path);
 
       return spelled === path ? fact : { ...fact, spelled };
+    },
+    async singleFileText(specId, path, sha256) {
+      const { workspaceRoot } = await specificationFolder(specId);
+      const file = await regularFileInside(workspaceRoot, path);
+      const bytes = file && (await readFile(file.absolute));
+
+      return bytes && sha256Hex(bytes) === sha256 ? bytes.toString('utf8') : undefined;
     },
     async checkoutFile(specId, path, budget, section) {
       if (!isCheckoutRelative(path)) {

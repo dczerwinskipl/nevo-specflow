@@ -626,6 +626,49 @@ describe('workflow action routes', () => {
     await app.close();
   });
 
+  it('serves what each agent attempt worked with only when asked for', async () => {
+    const { port, calls } = fakePort();
+    const configuration = {
+      archetype: { id: 'writer', title: 'Writer' },
+      instructions: 'Ask first.',
+      profile: { path: '.agents/writer.md', sha256: 'a'.repeat(64), text: '# Writer\n' },
+      sessionPolicy: 'own' as const,
+      permissions: { source: 'default' as const, allow: ['Read'] },
+      workMode: { mode: 'workspace-write' as const, providerModeId: 'auto', title: 'Auto' },
+      effort: 'high',
+    };
+    port.history = (subject, options) => {
+      calls.last = options;
+
+      return Promise.resolve({
+        subject,
+        items: [
+          {
+            kind: 'attempt',
+            sequence: 1,
+            step: 'draft',
+            stepTitle: 'Draft',
+            attempt: 1,
+            startedAt: '2026-11-21T10:00:00.000Z',
+            configuration,
+          },
+        ],
+      });
+    };
+
+    const app = appWith(port);
+    const get = (query: string) =>
+      app.inject({ method: 'GET', url: `/api/specs/${SPEC}/workflow/history${query}` });
+
+    const response = await get('?configuration=true');
+    expect(calls.last).toEqual({ configuration: true });
+    expect(response.json()).toMatchObject({ items: [{ configuration }] });
+    await get('');
+    expect(calls.last).toEqual({ configuration: false });
+    expect((await get('?configuration=yes')).statusCode).toBe(400);
+    await app.close();
+  });
+
   it("retries a Task attempt's commit as the owner, needs manage, and maps a refusal", async () => {
     const { port, calls } = fakePort();
     const app = appWith(port);

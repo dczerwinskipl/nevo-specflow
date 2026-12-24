@@ -274,6 +274,7 @@ export {
   WORKFLOW_HISTORY_LIMIT,
   type WorkflowHistory,
   type WorkflowHistoryItem,
+  type WorkflowHistoryOptions,
   RECENT_RESULTS_LIMIT,
   recentResultsOf,
   type RecentResult,
@@ -450,6 +451,7 @@ export { TASK_STATUSES, agentAttemptBindingOf } from './state/model';
 export type {
   AgentActor,
   AgentAttemptBinding,
+  AgentAttemptConfiguration,
   AttemptRecord,
   ExecutionTask,
   OwnerActor,

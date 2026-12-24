@@ -177,6 +177,8 @@ describe('inspection during a mutation', () => {
       taskFiles: (specId, taskId) => dependencies.store.taskFiles(specId, taskId),
       taskFolderExists: (specId, taskId) => dependencies.store.taskFolderExists(specId, taskId),
       readNotes: (specId) => dependencies.store.readNotes(specId),
+      readRunProfile: (specId, run, sha256) =>
+        dependencies.store.readRunProfile(specId, run, sha256),
       apply: async (specId, change) => {
         await gate;
 

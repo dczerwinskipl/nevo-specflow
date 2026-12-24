@@ -20,6 +20,7 @@ import {
   type WorkflowSubject,
 } from '../state/model';
 import { assertSameSession } from './actors';
+import type { RunProfile } from '../state/run-profile';
 import type { ExecutionChange, ExecutionSnapshot } from '../state/store';
 import { assertNoHeldSuspension } from './held-suspension';
 import {
@@ -42,6 +43,13 @@ export type StartResult =
     }
   | { readonly kind: 'terminal'; readonly subject: WorkflowSubject };
 
+/** What the admission of a start records with the attempt it activates. */
+export interface AdmittedStart {
+  readonly attemptData?: AgentAttemptBinding;
+  /** The profile text `attemptData.configuration` names, stored with the run. */
+  readonly profile?: RunProfile;
+}
+
 export interface StartOptions {
   /**
    * Who works on the attempt, from trusted Runtime/CLI context (never a request payload). Its class
@@ -63,7 +71,7 @@ export interface StartOptions {
   readonly admit?: (
     step: WorkStep,
     before: { readonly run: WorkflowRun; readonly definition: WorkflowDefinition },
-  ) => Promise<{ readonly attemptData?: AgentAttemptBinding } | void>;
+  ) => Promise<AdmittedStart | void>;
 }
 
 /**
@@ -185,9 +193,11 @@ async function startSubject(
     );
   }
 
-  const attemptData = (
-    await options.admit?.(step, { run: loaded.run, definition: loaded.definition })
-  )?.attemptData;
+  const admitted = await options.admit?.(step, {
+    run: loaded.run,
+    definition: loaded.definition,
+  });
+  const attemptData = admitted?.attemptData;
   // The host data is known only once the start was admitted; the same decision records it.
   const run =
     attemptData !== undefined && !intent.resumed
@@ -201,6 +211,7 @@ async function startSubject(
   if (run !== loaded.run || created) {
     await dependencies.store.apply(subject.specId, {
       ...changeFor(snapshot, loaded, run, created ? null : loaded.revision),
+      ...(intent.resumed ? {} : profilesOf(subject, admitted)),
       summary: `${intent.resumed ? 'resume' : 'start'} step ${step.id}${ofSubject(subject)} (attempt ${intent.attempt})`,
     });
   }
@@ -268,8 +279,8 @@ async function handOverSubject(
     );
   }
 
-  const attemptData = (await options.admit?.(step, { run: current, definition: loaded.definition }))
-    ?.attemptData;
+  const admitted = await options.admit?.(step, { run: current, definition: loaded.definition });
+  const attemptData = admitted?.attemptData;
   const run =
     attemptData !== undefined
       ? decide(loaded.definition, current, { ...command, hostData: attemptData }).nextRun
@@ -277,6 +288,7 @@ async function handOverSubject(
   const attempt = decision.intent.attempt;
   await dependencies.store.apply(subject.specId, {
     ...changeFor(snapshot, loaded, run, loaded.revision),
+    ...profilesOf(subject, admitted),
     summary: `hand step ${step.id}${ofSubject(subject)} to an agent (attempt ${String(position.attempt)} → ${String(attempt)})`,
   });
 
@@ -296,6 +308,19 @@ async function handOverSubject(
       ...executionTasks(dependencies.catalogue, snapshot),
     }),
   };
+}
+
+function profilesOf(
+  subject: WorkflowSubject,
+  admitted: AdmittedStart | void,
+): Pick<ExecutionChange, 'profiles'> {
+  return admitted?.profile
+    ? {
+        profiles: [
+          { ...admitted.profile, ...(subject.kind === 'task' ? { taskId: subject.taskId } : {}) },
+        ],
+      }
+    : {};
 }
 
 function changeFor(

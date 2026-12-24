@@ -93,6 +93,13 @@ import {
   sequenceOfEntryFile,
   type RunState,
 } from './run-history';
+import {
+  isRunProfileDigest,
+  isRunProfileFile,
+  parseRunProfile,
+  runProfileFileName,
+  serializeRunProfile,
+} from './run-profile';
 import { assertNewRunCarriesDefinition, parseRunWorkflow } from './run-workflow';
 import {
   NO_EXECUTION_STATE_COMMITS,
@@ -134,6 +141,8 @@ import {
  *     ADR 0041), written in the change that creates the run and never again. The version of the state
  *     says whether the run has one, so a missing one fails the read, like one that is not the pinned
  *     definition;
+ *   - `<sha256>.profile.yaml` beside those entries: the text of an agent profile attempts of the run
+ *     worked with (`./run-profile.ts`), once per content, created only and read only on request;
  *   - `<finding>.decision.yaml` beside those entries: what the owner decided about a finding of the
  *     run outside a finish (ADR 0040), created only. It is no entry: it changes neither the state
  *     nor its revision, so it never stands in the way of the attempt in progress;
@@ -266,9 +275,17 @@ const decisionTarget = (decision: Pick<FindingDecision, 'taskId' | 'finding'>): 
   ...(decision.taskId !== undefined ? { taskId: decision.taskId } : {}),
   finding: decision.finding,
 });
+const profileTarget = (taskId: string | undefined, sha256: string): JournalTarget => ({
+  target: 'run-profile',
+  ...(taskId !== undefined ? { taskId } : {}),
+  sha256,
+});
 const isEntryFileName = (name: string) => sequenceOfEntryFile(name) !== undefined;
 const isHistoryFileName = (name: string) =>
-  isEntryFileName(name) || isRunWorkflowFile(name) || findingOfDecisionFile(name) !== undefined;
+  isEntryFileName(name) ||
+  isRunWorkflowFile(name) ||
+  isRunProfileFile(name) ||
+  findingOfDecisionFile(name) !== undefined;
 /** The folder of a run's entries, below the Specification directory. */
 const historySegments = (taskId: string | undefined): readonly string[] => [
   EXECUTION_DIRECTORY,
@@ -319,6 +336,8 @@ function pathOfTarget(target: JournalTarget): string {
       return [...historySegments(target.taskId), runEntryFileName(target.sequence)].join('/');
     case 'run-workflow':
       return [...historySegments(target.taskId), EXECUTION_RUN_WORKFLOW_FILE].join('/');
+    case 'run-profile':
+      return [...historySegments(target.taskId), runProfileFileName(target.sha256)].join('/');
     case 'finding-decision':
       return [...historySegments(target.taskId), findingDecisionFileName(target.finding)].join('/');
     case 'task-index':
@@ -438,6 +457,12 @@ function createStore(
           name: EXECUTION_RUN_WORKFLOW_FILE,
           maxBytes: RUN_RECORD_GUARD_BYTES,
         };
+      case 'run-profile':
+        return {
+          folder: historyFolder(folders, target.taskId),
+          name: runProfileFileName(target.sha256),
+          maxBytes: RUN_RECORD_GUARD_BYTES,
+        };
       case 'finding-decision':
         return {
           folder: historyFolder(folders, target.taskId),
@@ -489,7 +514,8 @@ function createStore(
 
   /**
    * The names of the history entries in a folder, in history order, and of the finding decisions
-   * and the run's definition beside them; any other record name is corrupt.
+   * and the run's definition beside them (the agent profile texts are read on their own); any other
+   * record name is corrupt.
    */
   async function listHistory(folder: RecordFolder): Promise<{
     readonly entries: string[];
@@ -502,8 +528,7 @@ function createStore(
     const entries = names.filter(isEntryFileName);
     const decisions = names.filter((name) => findingOfDecisionFile(name) !== undefined);
     const workflow = names.filter(isRunWorkflowFile);
-    const known = new Set([...entries, ...decisions, ...workflow]);
-    const foreign = names.find((name) => !known.has(name));
+    const foreign = names.find((name) => !isHistoryFileName(name));
     if (foreign !== undefined) {
       throw new WorkflowError(
         'WORKFLOW_STATE_CORRUPT',
@@ -1025,6 +1050,17 @@ function createStore(
       );
     }
 
+    for (const profile of change.profiles ?? []) {
+      const target = profileTarget(profile.taskId, profile.sha256);
+      const stored = await readTarget(folders, target);
+      if (stored !== undefined) {
+        parseRunProfile(stored, profile.sha256);
+        continue;
+      }
+
+      writes.push({ ...target, text: serializeRunProfile(profile), expected: null, pre: null });
+    }
+
     for (const decision of change.findingDecisions ?? []) {
       const target = decisionTarget(decision);
       if ((await readTarget(folders, target)) !== undefined) {
@@ -1164,6 +1200,26 @@ function createStore(
         .map(([name, text]) => parseAgentNote(text, noteIdOfFile(name)));
 
       return { notes: notes.sort(byCreation), events: parsedEvents() };
+    },
+
+    async readRunProfile(specId, { taskId }, sha256): Promise<string | undefined> {
+      assertSpecId(specId);
+      if (!isRunProfileDigest(sha256) || (taskId !== undefined && !isValidTaskId(taskId))) {
+        return undefined;
+      }
+
+      const folders = await foldersOf(specId);
+      const target = profileTarget(taskId, sha256);
+      const journalText = await readJournalText(specId, folders);
+      const pending =
+        journalText === undefined
+          ? undefined
+          : parseJournal(journalText, specId).writes.find(
+              (write) => targetKey(write) === targetKey(target),
+            )?.text;
+      const text = pending ?? (await readTarget(folders, target));
+
+      return text === undefined ? undefined : parseRunProfile(text, sha256);
     },
 
     async taskFolderExists(specId, taskId): Promise<boolean> {

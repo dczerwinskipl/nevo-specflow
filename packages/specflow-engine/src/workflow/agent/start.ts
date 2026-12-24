@@ -17,6 +17,7 @@ import {
   agentAttemptBindingOf,
   type AgentActor,
   type AgentAttemptBinding,
+  type AgentAttemptConfiguration,
   type WorkflowRun,
   type WorkflowSubject,
 } from '../state/model';
@@ -25,7 +26,8 @@ import {
   continuesInterrupted,
   type SessionSelection,
 } from '../continuation/sessions';
-import type { WorkflowDefinition, WorkStep } from '../definitions/model';
+import { sessionPolicyOf, type WorkflowDefinition, type WorkStep } from '../definitions/model';
+import { runProfileOf, type RunProfile } from '../state/run-profile';
 import { assertNoAttemptCommitWait } from '../attempt-commit-admission';
 import { admitAgentTurn, assertOwnerStateCommitted } from './boundary';
 import {
@@ -95,7 +97,12 @@ export interface StartAgentAttemptInput {
    * The launch of a new attempt (D18): the Session it works in (a new one, or an existing one the
    * step's Session choices offer, ADR 0030) and the chosen effort. Absent: a new Session.
    */
-  readonly launch?: { readonly session: SessionSelection; readonly effort?: string };
+  readonly launch?: {
+    readonly session: SessionSelection;
+    readonly effort?: string;
+    /** What the Runtime starts the first Turn with, recorded with the attempt's configuration. */
+    readonly configuration?: Pick<AgentAttemptConfiguration, 'permissions' | 'workMode'>;
+  };
 }
 
 export interface StartAgentAttemptResult {
@@ -406,6 +413,10 @@ async function startInOperation(
         }
 
         const contextDigest = agent.taskContext?.digest;
+        // A continued attempt keeps what its start recorded.
+        const applied = fresh
+          ? await configurationOf(dependencies, input, step, agent.profile)
+          : undefined;
         const attemptData: AgentAttemptBinding = {
           kind: 'agent-attempt',
           attemptId,
@@ -419,9 +430,10 @@ async function startInOperation(
                 },
               }
             : {}),
+          ...(applied ? { configuration: applied.configuration } : {}),
         };
 
-        return { attemptData };
+        return { attemptData, ...(applied?.profile ? { profile: applied.profile } : {}) };
       },
     });
 
@@ -467,6 +479,48 @@ async function startInOperation(
       binding,
     };
   });
+}
+
+/**
+ * What a new attempt works with (`AgentAttemptConfiguration`), taken from the values this start uses:
+ * the archetype and the profile its brief is rendered from, and what the Runtime starts the Turn
+ * with. The profile text is the file whose digest the brief names; one that changed in between
+ * refuses the start, so the record never says something else than the agent was told.
+ */
+async function configurationOf(
+  { workflow, context }: AgentAttemptDependencies,
+  input: StartAgentAttemptInput,
+  step: WorkStep,
+  briefed: AgentStepContext['profile'],
+): Promise<{ readonly configuration: AgentAttemptConfiguration; readonly profile?: RunProfile }> {
+  const archetype = workflow.catalogue.archetype(step.annotations.archetype ?? '');
+  const text =
+    briefed && (await context.singleFileText(input.subject.specId, briefed.path, briefed.sha256));
+  if (briefed && text === undefined) {
+    throw new WorkflowError(
+      'WORKFLOW_STATE_CONFLICT',
+      `The agent profile ${briefed.path} changed while the step was starting. Start it again.`,
+    );
+  }
+
+  const profile = text === undefined ? undefined : runProfileOf(text);
+
+  return {
+    configuration: {
+      ...(archetype
+        ? {
+            archetype: { id: archetype.id, title: archetype.title },
+            ...(archetype.instructions !== undefined
+              ? { instructions: archetype.instructions }
+              : {}),
+            sessionPolicy: sessionPolicyOf(archetype),
+          }
+        : {}),
+      ...(briefed && profile ? { profile: { path: briefed.path, sha256: profile.sha256 } } : {}),
+      ...input.launch?.configuration,
+    },
+    ...(profile ? { profile } : {}),
+  };
 }
 
 /**

@@ -3,6 +3,7 @@ import { foldPathKey, validateDocumentPath } from '../../specs/document-rules/do
 import { TASK_MANIFEST_FILE } from '../../tasks/resource/model';
 import { WorkflowError } from '../errors';
 import { isFindingId } from './finding-decision';
+import { isRunProfileDigest } from './run-profile';
 import { isValidTaskId, JOURNAL_GUARD_BYTES } from '../limits';
 
 /**
@@ -18,7 +19,8 @@ import { isValidTaskId, JOURNAL_GUARD_BYTES } from '../limits';
  * (`.execution/history/specification/<sequence>.yaml`,
  * `.execution/history/tasks/<id>/<sequence>.yaml`), the owner's decision about a finding beside those
  * entries (`<finding>.decision.yaml`, created only, ADR 0040), the definition the run started with
- * beside them (`workflow.yaml`, created only, ADR 0041), the Task index (`tasks/index.yaml`), a Task manifest
+ * beside them (`workflow.yaml`, created only, ADR 0041), an agent profile text of the run
+ * (`<sha256>.profile.yaml`, created only, ADR 0041), the Task index (`tasks/index.yaml`), a Task manifest
  * (`tasks/<id>/task.yaml`) and a file of a Task folder (`tasks/<id>/<path>`, the initial `task.md`
  * or a removal), an agent note (`.execution/notes/<id>.yaml`, created only) and an event of a note's
  * lifecycle (`.execution/notes/<noteId>.<eventId>.yaml`, created only, ADR 0032). Only Task targets
@@ -40,6 +42,8 @@ export type JournalTarget =
   | { readonly target: 'run-entry'; readonly taskId?: string; readonly sequence: number }
   /** The definition a run started with; without `taskId`: of the Specification run. */
   | { readonly target: 'run-workflow'; readonly taskId?: string }
+  /** An agent profile text of a run; without `taskId`: of the Specification run. */
+  | { readonly target: 'run-profile'; readonly taskId?: string; readonly sha256: string }
   /** The owner's decision about a finding; without `taskId`: of the Specification run. */
   | { readonly target: 'finding-decision'; readonly taskId?: string; readonly finding: string }
   | { readonly target: 'task-index' }
@@ -96,6 +100,8 @@ export function targetKey(target: JournalTarget): string {
       return `${target.target}:${target.taskId ?? ''}:${String(target.sequence)}`;
     case 'run-workflow':
       return `${target.target}:${target.taskId ?? ''}`;
+    case 'run-profile':
+      return `${target.target}:${target.taskId ?? ''}:${target.sha256}`;
     case 'finding-decision':
       return `${target.target}:${target.taskId ?? ''}:${target.finding}`;
     case 'task-document':
@@ -250,6 +256,16 @@ function isJournalWrite(value: unknown): value is JournalWrite {
         write.expected === null &&
         typeof write.text === 'string' &&
         (write.taskId === undefined || taskId)
+      );
+    case 'run-profile':
+      // Created only: it replaces no file.
+      return (
+        expected &&
+        write.expected === null &&
+        typeof write.text === 'string' &&
+        (write.taskId === undefined || taskId) &&
+        typeof write.sha256 === 'string' &&
+        isRunProfileDigest(write.sha256)
       );
     case 'finding-decision':
       // Created only: it replaces no file.

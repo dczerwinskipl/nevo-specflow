@@ -1,6 +1,8 @@
 import type * as core from '@nevo/workflow';
 import { newRun } from '@nevo/workflow';
 
+import type { SessionPolicy } from '@nevo/specflow-contracts/documents';
+
 import type { TaskManifest } from '../../tasks/resource/model';
 import type { TaskTypes, WorkflowDefinition } from '../definitions/model';
 import { WorkflowError } from '../errors';
@@ -92,6 +94,42 @@ export interface AgentAttemptBinding {
    * a fresh Session or the continued one, and the effort when one was chosen.
    */
   readonly launch?: { readonly session: 'fresh' | 'reuse'; readonly effort?: string };
+  /** What the attempt worked with; absent for an attempt started before it was recorded. */
+  readonly configuration?: AgentAttemptConfiguration;
+}
+
+/** Execution authority of an agent's Session; provider-neutral. */
+export type AgentWorkMode = 'read-only' | 'workspace-write' | 'unrestricted';
+
+/**
+ * The execution configuration an agent attempt started with, besides its actor (provider and model)
+ * and `launch` (effort, Session): recorded once, from the values its first Turn was started with, and
+ * never read from the definitions again (ADR 0041), so the history tells how the agent was
+ * instructed also after they change. It holds no secret and no environment value.
+ */
+export interface AgentAttemptConfiguration {
+  /** The agent archetype of the step, with the title it had. */
+  readonly archetype?: { readonly id: string; readonly title: string };
+  /** The archetype's own instructions, as given in the brief. */
+  readonly instructions?: string;
+  /** The profile the brief told the agent to follow; its text is the run's `RunProfile` `sha256`. */
+  readonly profile?: { readonly path: string; readonly sha256: string };
+  /** The session policy the Session of the attempt was judged with. */
+  readonly sessionPolicy?: SessionPolicy;
+  /**
+   * The tool rules the Turn was allowed without a prompt: the archetype's for the provider, or the
+   * product's default when it lists none.
+   */
+  readonly permissions?: {
+    readonly source: 'archetype' | 'default';
+    readonly allow: readonly string[];
+  };
+  /** The mode the Session worked in: the provider's own mode with its title, when it has modes. */
+  readonly workMode?: {
+    readonly mode: AgentWorkMode;
+    readonly providerModeId?: string;
+    readonly title?: string;
+  };
 }
 
 /** The binding of an attempt started for agent step execution; `undefined` for any other attempt. */

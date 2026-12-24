@@ -12,6 +12,7 @@ import {
   type SpecificationExecutionRecord,
   type TaskRunRecord,
 } from './model';
+import { runProfileOf } from './run-profile';
 import type { ExecutionChange, ExecutionSnapshot, WorkflowStore } from './store';
 
 /**
@@ -458,6 +459,24 @@ export function describeWorkflowStoreContract(name: string, create: () => Workfl
         }),
       ).rejects.toMatchObject({ code: 'WORKFLOW_STATE_CORRUPT' });
       expect((await store.read(SPEC)).specification?.value).toEqual(next);
+    });
+
+    it('keeps an agent profile text of a run once per content, beside its history', async () => {
+      const store = await seeded();
+      const profile = runProfileOf('# Writer\r\nAsk first.\r\n');
+      const read = (taskId?: string) =>
+        store.readRunProfile(SPEC, taskId === undefined ? {} : { taskId }, profile.sha256);
+      expect(await read()).toBeUndefined();
+
+      await store.apply(SPEC, { profiles: [profile, { ...profile, taskId: 'web' }] });
+      // Another attempt with the same profile brings it again.
+      await store.apply(SPEC, { profiles: [profile] });
+
+      expect(await read()).toBe('# Writer\nAsk first.\n');
+      expect(await read('web')).toBe('# Writer\nAsk first.\n');
+      expect(await read('api')).toBeUndefined();
+      // Nothing is decided with it: the runs read as before.
+      expect((await store.read(SPEC)).specification?.value).toEqual(record('requirements'));
     });
 
     it('keeps the findings of a result, and creates the owner’s decisions beside the history (ADR 0040)', async () => {

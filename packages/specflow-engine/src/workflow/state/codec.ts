@@ -11,6 +11,7 @@ import {
   FINDING_TEXT_MAX_LENGTH,
   FindingIdSchema,
   FindingSeveritySchema,
+  SESSION_POLICIES,
 } from '@nevo/specflow-contracts/documents';
 
 import { sha256Hex } from '../../hash';
@@ -26,7 +27,12 @@ import {
   TASKS_PER_SPECIFICATION_MAX,
 } from '../limits';
 import type { FindingDecision } from './finding-decision';
-import type { SpecificationExecutionRecord, TaskRunRecord, WorkflowRun } from './model';
+import type {
+  AgentWorkMode,
+  SpecificationExecutionRecord,
+  TaskRunRecord,
+  WorkflowRun,
+} from './model';
 import { parsedOnce } from './parsed-texts';
 import { openPersistedSchema } from './persisted-schema';
 import {
@@ -132,6 +138,35 @@ const AgentAttemptBindingSchema = closed({
     closed({
       session: Type.Union([Type.Literal('fresh'), Type.Literal('reuse')]),
       effort: optional(Type.String({ minLength: 1, maxLength: 64 })),
+    }),
+  ),
+  // Only in a run that carries its definition: the state version of such a run keeps out a SpecFlow
+  // that does not know the field, so the entries keep their version.
+  configuration: optional(
+    closed({
+      archetype: optional(closed({ id: Type.String(), title: Type.String() })),
+      instructions: optional(Type.String()),
+      profile: optional(
+        closed({ path: Type.String(), sha256: Type.String({ pattern: '^[0-9a-f]{64}$' }) }),
+      ),
+      sessionPolicy: optional(Type.Union(SESSION_POLICIES.map((policy) => Type.Literal(policy)))),
+      permissions: optional(
+        closed({
+          source: Type.Union([Type.Literal('archetype'), Type.Literal('default')]),
+          allow: Type.Array(Type.String()),
+        }),
+      ),
+      workMode: optional(
+        closed({
+          mode: Type.Union(
+            (['read-only', 'workspace-write', 'unrestricted'] satisfies AgentWorkMode[]).map(
+              (mode) => Type.Literal(mode),
+            ),
+          ),
+          providerModeId: optional(Type.String()),
+          title: optional(Type.String()),
+        }),
+      ),
     }),
   ),
 });

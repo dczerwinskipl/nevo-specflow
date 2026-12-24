@@ -20,6 +20,7 @@ import {
   workflowPath,
   writeRunFiles,
 } from './run-files.test-support';
+import { runProfileFileName, runProfileOf } from './run-profile';
 import { parseRunWorkflow, serializeRunWorkflow } from './run-workflow';
 import { creating, manifest, record, runRecord, SPEC } from './store-contract.test-support';
 
@@ -221,6 +222,32 @@ describe('the stored definition of a run, in the filesystem store', () => {
     expect(await readdir(join(directory, '.execution/history/specification'))).toEqual([
       'workflow.yaml',
     ]);
+    expect((await specification()).value).toEqual(record('requirements'));
+  });
+
+  it('finishes a profile text a crash left in the journal, and refuses an edited one alone', async () => {
+    await store().apply(SPEC, start);
+    const profile = runProfileOf('Ask first.\n');
+    const crashing = createFilesystemWorkflowStoreForTest(options(), () =>
+      Promise.reject(new Error('Crash')),
+    );
+    await expect(crashing.apply(SPEC, { profiles: [profile] })).rejects.toThrow('Crash');
+    const read = () => store().readRunProfile(SPEC, {}, profile.sha256);
+    expect(await read()).toBe(profile.text);
+
+    await store().apply(SPEC, {});
+    const path = join(
+      directory,
+      '.execution/history/specification',
+      runProfileFileName(profile.sha256),
+    );
+    expect(await read()).toBe(profile.text);
+    await editFile(path, (text) => text.replace('Ask', 'Do'));
+
+    await expect(read()).rejects.toMatchObject({ code: 'WORKFLOW_STATE_CORRUPT' });
+    expect((await specification()).value).toEqual(record('requirements'));
+    await rm(path);
+    expect(await read()).toBeUndefined();
     expect((await specification()).value).toEqual(record('requirements'));
   });
 

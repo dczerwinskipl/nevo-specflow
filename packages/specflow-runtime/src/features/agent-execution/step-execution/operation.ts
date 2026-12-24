@@ -28,12 +28,14 @@ import {
   type SessionReuseOption,
   type SessionSelection,
   type WorkflowSubject,
+  type AgentAttemptConfiguration,
   type AgentAttemptJournal,
   type AgentOwnerMessage,
   pendingAgentOwnerMessages,
 } from '@nevo/specflow-engine';
 
 import type { AgentStepExecutionStep } from '@nevo/specflow-contracts/operations';
+import { partitionAgentPermissionRules } from '@nevo/specflow-contracts/documents';
 import { defaultAgentAllowlist } from '@nevo/specflow-contracts/runtime';
 
 import type { RequestAuthorization } from '../../auth';
@@ -90,6 +92,11 @@ export type AgentStepSessions = Pick<
   | 'homeSpecOf'
   | 'runsInvocation'
 >;
+
+/** What the provider is asked to run a Turn with. */
+type SessionTurnSelection = Parameters<AgentStepSessions['validate']>[0];
+
+type AttemptPermissions = NonNullable<AgentAttemptConfiguration['permissions']>;
 
 /** What the owner's message to an open attempt became (`ownerMessage`). */
 export interface AttemptMessageResult {
@@ -1188,15 +1195,50 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       : { blocker: { kind: 'unavailable', reason: 'agent-limit', detail } };
   }
 
-  async function allowlistOf(actor: AgentActor): Promise<readonly string[]> {
+  /** The tool rules of a Turn: the archetype's allowlist for this provider, else the default (D20). */
+  async function permissionsOf(actor: AgentActor): Promise<AttemptPermissions> {
     const own = await engine.archetypeAllowlist(
       actor.details.archetype ?? '',
       actor.details.provider,
     );
 
+    // An absent or empty allow means no list of its own.
     return own !== undefined && own.length > 0
-      ? own
-      : defaultAgentAllowlist(actor.details.provider);
+      ? { source: 'archetype', allow: own }
+      : { source: 'default', allow: defaultAgentAllowlist(actor.details.provider) };
+  }
+
+  /**
+   * What a new attempt's first Turn is started with, as the attempt records it: the rules the
+   * Runtime applies (one it does not recognise is ignored by the Turn, `planPermissionAllowlist`)
+   * and the mode of its Session.
+   */
+  function startConfigurationOf(
+    sessions: AgentStepSessions,
+    permissions: AttemptPermissions,
+    selection: SessionTurnSelection | undefined,
+  ): Pick<AgentAttemptConfiguration, 'permissions' | 'workMode'> {
+    const title =
+      selection &&
+      sessionWorkMode(sessions.provider(selection.providerId), selection.providerModeId)?.title;
+
+    return {
+      permissions: {
+        source: permissions.source,
+        allow: partitionAgentPermissionRules(permissions.allow).accepted,
+      },
+      ...(selection
+        ? {
+            workMode: {
+              mode: selection.mode,
+              ...(selection.providerModeId !== undefined
+                ? { providerModeId: selection.providerModeId }
+                : {}),
+              ...(title !== undefined ? { title } : {}),
+            },
+          }
+        : {}),
+    };
   }
 
   /** The provider mode a fresh Session of `actor` is created in (`workModeFor`), as a selection field. */
@@ -1605,7 +1647,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   /**
    * Prevent at the boundary: the provider refuses the Turn's provider, mode and model before the
    * Engine starts an attempt, so a refusal leaves no attempt without a Session. A fresh Session is
-   * checked with what it would be created with; a reused one with its own selection.
+   * checked with what it would be created with; a reused one with its own selection. Returns the
+   * selection it checked.
    */
   async function refuseUnrunnable(
     sessions: AgentStepSessions,
@@ -1615,10 +1658,10 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       readonly subject: WorkflowSubject;
       readonly fresh: boolean;
     },
-  ): Promise<void> {
+  ): Promise<SessionTurnSelection | undefined> {
     const { launch, actor, subject, fresh } = turn;
     const sessionId = actor.details.sessionId ?? '';
-    let selection: Parameters<AgentStepSessions['validate']>[0] | undefined;
+    let selection: SessionTurnSelection | undefined;
     if (fresh) {
       selection = {
         providerId: launch.provider,
@@ -1639,7 +1682,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     }
 
     if (!selection) {
-      return;
+      return undefined;
     }
 
     try {
@@ -1654,6 +1697,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         error.message,
       );
     }
+
+    return selection;
   }
 
   /** Creates the fresh Session, joins a Task, and dispatches the Turn unless it exists already. */
@@ -1674,6 +1719,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       readonly brief?: AgentBrief;
       /** The owner's pending messages the Turn's request carries, in the order sent. */
       readonly carried?: readonly AgentOwnerMessage[];
+      /** The tool rules the start recorded; absent for a retry, which reads the current ones. */
+      readonly permissions?: AttemptPermissions;
       /** Mode captured with the queued messages this Turn carries. */
       readonly mode?: AgentOwnerMessage['mode'];
       readonly providerModeId?: string;
@@ -1765,9 +1812,10 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         {
           ids: { turnId, invocationId },
           agentAttempt: { attemptId: bound.attemptId },
-          // The archetype's allowlist for this provider, else the default (D20): only for this
-          // Turn. An absent or empty allow means no list of its own.
-          agentPermissions: { allow: await allowlistOf(bound.actor) },
+          // Only for this Turn.
+          agentPermissions: {
+            allow: (bound.permissions ?? (await permissionsOf(bound.actor))).allow,
+          },
           // The request is SpecFlow's brief, marked so a client shows it as such (the agent's
           // message is unchanged).
           origin: {
@@ -2093,7 +2141,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     }
 
     const fresh = !continuing && request.session?.kind === 'fresh';
-    await refuseUnrunnable(sessions, { launch, actor, subject, fresh });
+    const selection = await refuseUnrunnable(sessions, { launch, actor, subject, fresh });
+    const permissions = await permissionsOf(actor);
     const workspaceId = await engine.workspaceIdOf(subject.specId);
     if (workspaceId === undefined) {
       throw new WorkflowError('WORKFLOW_SUBJECT_NOT_FOUND', 'The Specification is not available.');
@@ -2119,6 +2168,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
             launch: {
               session: request.session ?? { kind: 'fresh' },
               ...(launch.effort !== undefined ? { effort: launch.effort } : {}),
+              configuration: startConfigurationOf(sessions, permissions, selection),
             },
           }),
     });
@@ -2132,6 +2182,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       attempt: brief.attempt,
       actor,
       fresh,
+      permissions,
       ...(launch.effort !== undefined ? { effort: launch.effort } : {}),
       kind: continuing ? 'continued' : 'started',
     });

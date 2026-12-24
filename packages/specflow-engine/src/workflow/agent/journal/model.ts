@@ -18,7 +18,7 @@ import { assertFinishInputShape } from '../../input-schema';
 import { RESOURCE_BYTES_MAX } from '../../limits';
 import type { FinishStepInput } from '../../operations/finish';
 import { ActorSchema } from '../../state/codec';
-import type { AgentActor, OwnerActor, WorkflowSubject } from '../../state/model';
+import type { AgentActor, AgentWorkMode, OwnerActor, WorkflowSubject } from '../../state/model';
 
 /**
  * The local journal of one agent attempt started for agent step execution, keyed by the attempt's `attemptId`
@@ -31,8 +31,6 @@ export const AGENT_ATTEMPT_JOURNAL_VERSION = 1;
 /** The refusal of a proposal the owner's return overtook. A journal-only code, not a workflow error code. */
 export const RETURN_REQUESTED_CODE = 'WORKFLOW_RETURN_REQUESTED';
 export const AGENT_ATTEMPT_RELATIVE_DIR = 'engine/operations/agent-attempt';
-/** Execution authority recorded with a queued owner message; provider-neutral. */
-export type AgentWorkMode = 'read-only' | 'workspace-write' | 'unrestricted';
 /** One attempt records at most this many owner messages (`AgentOwnerMessage`). */
 export const AGENT_OWNER_MESSAGES_MAX = 40;
 /** One attempt takes at most this many Turns (each Continue is one). */

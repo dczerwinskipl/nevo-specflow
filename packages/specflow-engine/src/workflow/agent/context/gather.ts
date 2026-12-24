@@ -71,6 +71,11 @@ export interface AgentContextSource {
     budget: HashBudget,
   ): Promise<(ContextFileFact & { readonly spelled?: string }) | undefined>;
   /**
+   * The text of that file while it still is the one of digest `sha256` (`singleFile`); absent once it
+   * changed.
+   */
+  singleFileText(specId: string, path: string, sha256: string): Promise<string | undefined>;
+  /**
    * The commits of the agent attempts `attemptIds` of the Specification, from their local journals
    * (`attemptCommitOf`), by attempt id: `unknown` when this Project Home has no journal of one. One
    * batch: the Specification is resolved once. Lock-free.

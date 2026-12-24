@@ -400,6 +400,70 @@ export const AGENT_UNAVAILABLE_CAUSES = [
 ] as const;
 export type AgentUnavailableCause = (typeof AGENT_UNAVAILABLE_CAUSES)[number];
 
+/**
+ * What the default of a start (`launch`, `session.preferred`) is worth. It never refuses a start and
+ * disables no agent: the owner may always choose another one.
+ *
+ * - `recommended`: the default can run, and its model and usage limits are known;
+ * - `default`: a default without a recommendation, something about it is not known;
+ * - `none`: nothing is preselected, `cause` says why.
+ */
+export const AGENT_RECOMMENDATION_STATES = ['recommended', 'default', 'none'] as const;
+export type AgentRecommendationState = (typeof AGENT_RECOMMENDATION_STATES)[number];
+
+/**
+ * What a person cannot see in the choice itself:
+ *
+ * - `other-than-author`: a new Session with another provider than the ones that did the work this
+ *   step judges;
+ * - `repeated-finding`: a new Session because a finding came back after it was reported fixed.
+ */
+export const AGENT_RECOMMENDATION_REASONS = ['other-than-author', 'repeated-finding'] as const;
+export type AgentRecommendationReason = (typeof AGENT_RECOMMENDATION_REASONS)[number];
+
+/**
+ * - `none-suitable`: only a provider that did the judged work can run now;
+ * - `limits-used-up`: every agent that could run has used its limit;
+ * - `none-available`: no agent of the role can run now.
+ */
+export const AGENT_RECOMMENDATION_CAUSES = [
+  'none-suitable',
+  'limits-used-up',
+  'none-available',
+] as const;
+export type AgentRecommendationCause = (typeof AGENT_RECOMMENDATION_CAUSES)[number];
+
+/**
+ * Why a provider is not the default: it did the judged work, its limit is used up or nearly
+ * (`limit-used-up`, `limit-near`), it stopped a Turn on its limit (`provider-limit`), or it is not
+ * ready.
+ */
+export const AGENT_EXCLUSION_REASONS = [
+  'author',
+  'limit-used-up',
+  'limit-near',
+  'provider-limit',
+  'not-ready',
+] as const;
+export type AgentExclusionReason = (typeof AGENT_EXCLUSION_REASONS)[number];
+
+export const AgentRecommendationSchema = Type.Object({
+  state: literals(AGENT_RECOMMENDATION_STATES),
+  /** Only with `recommended`. */
+  reason: Type.Optional(literals(AGENT_RECOMMENDATION_REASONS)),
+  /** Only with `none`. */
+  cause: Type.Optional(literals(AGENT_RECOMMENDATION_CAUSES)),
+  /** The providers passed over, each once. For diagnostics; `until`: when it ends, when known. */
+  excluded: array(
+    Type.Object({
+      provider: Type.String(),
+      reason: literals(AGENT_EXCLUSION_REASONS),
+      until: Type.Optional(Type.String()),
+    }),
+  ),
+});
+export type AgentRecommendation = Static<typeof AgentRecommendationSchema>;
+
 /** An agent that cannot do the step now, with the reason and the facts that explain it. */
 export const AgentUnavailableOptionSchema = Type.Object({
   kind: Type.Literal('unavailable'),
@@ -427,6 +491,8 @@ export const AgentUnavailableOptionSchema = Type.Object({
   launch: Type.Optional(AgentLaunchSchema),
   /** A new attempt's Session choices, as on the available option, when the launch resolves. */
   session: Type.Optional(SessionOptionsSchema),
+  /** What the default of a new attempt is worth; absent for Continue and a role without agents. */
+  recommendation: Type.Optional(AgentRecommendationSchema),
   /**
    * What the launch leaves for the owner to choose, as on the available option: a blocker of the
    * start now (a busy checkout, the agent limit, a pending commit) does not change it.
@@ -448,6 +514,8 @@ export const AgentOptionSchema = Type.Union([
      * Continue of an active attempt, which always works in its own Session.
      */
     session: Type.Optional(SessionOptionsSchema),
+    /** What the default of a new attempt is worth; absent for Continue and a role without agents. */
+    recommendation: Type.Optional(AgentRecommendationSchema),
     /**
      * `unchecked`: the projection does not read the checkout (it runs no Git), so a dirty baseline is
      * not known here; `GET .../workflow/agent-execution/check` answers it, and the start judges it.

@@ -930,6 +930,12 @@ export const AgentStepExecutionRequestSchema = Type.Object(
     model: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
     effort: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
     /**
+     * The owner accepts the default they were shown (its Session, provider, model and effort) and
+     * chose nothing else: the start is refused when the default is another one by now. Absent: the
+     * owner's own choice, which no changed default refuses.
+     */
+    asRecommended: Type.Optional(Type.Literal(true)),
+    /**
      * The owner's note to the agent, sent after the brief in the same Turn (a Continue's note goes
      * into the attempt's own Turn, with its scope; it never widens it) and recorded on the Turn in
      * the attempt journal.

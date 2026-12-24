@@ -736,19 +736,12 @@ describe('Run with agent dialog', () => {
     });
 
     const dialog = await openDialog();
-    expect(sessionsOf(dialog).map((radio) => radio.value)).toEqual([
-      's-0',
-      's-1',
-      's-2',
-      's-3',
-      's-4',
-      's-7',
-    ]);
+    expect(sessionsOf(dialog).map((radio) => radio.value)).toEqual(['s-0', 's-1', 's-2', 's-7']);
     expect(within(dialog).queryByText(/Older sessions not listed/)).toBeNull();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Show 3 more' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Show 5 more' }));
     expect(sessionsOf(dialog)).toHaveLength(9);
     // The button is gone with its click: focus goes on to the first Session it revealed.
-    expect(document.activeElement).toBe(sessionsOf(dialog)[5]);
+    expect(document.activeElement).toBe(sessionsOf(dialog)[3]);
     expect(within(dialog).getByText('Older sessions not listed: 2.')).toBeTruthy();
   });
 
@@ -784,7 +777,7 @@ describe('Run with agent dialog', () => {
   it('keeps focus in the list when none of the Sessions it reveals can be chosen', async () => {
     const reuse = Array.from({ length: 7 }, (_, index) =>
       reuseOption(`s-${String(index)}`, 'earlier', {
-        ...(index >= 5 ? { available: false, reason: 'session-archived' as const } : {}),
+        ...(index >= 3 ? { available: false, reason: 'session-archived' as const } : {}),
       }),
     );
     const option: AgentOption = {
@@ -801,7 +794,7 @@ describe('Run with agent dialog', () => {
       startAgentExecution: never,
     });
     const dialog = await openDialog();
-    fireEvent.click(within(dialog).getByRole('button', { name: /^Show 2 more/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Show 4 more/ }));
     expect(document.activeElement).toBe(sessionsOf(dialog)[1]);
   });
 

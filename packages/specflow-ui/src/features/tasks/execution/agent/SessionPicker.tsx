@@ -11,7 +11,7 @@ import { reuseSessionDisplayTitle } from './executionTarget';
 import { choosable } from './sessionChoice';
 
 /** Sessions listed before "Show N more"; the selected one is always among the listed. */
-const SHOWN = 5;
+const SHOWN = 3;
 
 /**
  * The Sessions a new attempt may continue (ADR 0030), newest first, on the agent picker's card: the

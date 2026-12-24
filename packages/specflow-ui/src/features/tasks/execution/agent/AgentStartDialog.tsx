@@ -134,8 +134,10 @@ function sessionModeOf(option: AgentOption): SessionMode {
 }
 
 /**
- * The Sessions the dialog lists. A chosen Session the Runtime no longer lists stays as it was last
- * seen, unavailable: an explicit choice is never replaced by another one on its own.
+ * The Sessions the dialog lists. A chosen Session the Runtime no longer lists stays: an explicit
+ * choice is never replaced by another one on its own. When the Runtime left older Sessions out of a
+ * long list, it may only be one of them, so it stays as it was last seen and the start judges it;
+ * otherwise the step may not continue it any more and it is unavailable.
  */
 function listedSessions(
   options: SessionOptions,
@@ -145,6 +147,10 @@ function listedSessions(
 ): readonly SessionReuseOption[] {
   if (selection?.kind !== 'reuse' || last === undefined || reuseOf(options, selection)) {
     return options.reuse;
+  }
+
+  if (options.omitted) {
+    return [...options.reuse, last];
   }
 
   const { reason: _reason, detail: _detail, ...seen } = last;

@@ -1,7 +1,8 @@
 import { Type, type Static } from 'typebox';
 
 import { NamedTaskTitlesSchema } from '../../tasks/task-list';
-import { HandoffSchema, WorkflowActorSchema } from '../../workflow/projection';
+import { WorkflowActorSchema } from '../../workflow/actor';
+import { HandoffSchema } from '../../workflow/projection';
 import { WorkspaceAttentionSchema } from '../workspace';
 import { SpecOverviewItemSchema } from './common';
 

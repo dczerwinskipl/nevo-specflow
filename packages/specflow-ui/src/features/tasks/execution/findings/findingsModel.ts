@@ -1,5 +1,6 @@
 import type {
   Finding,
+  FindingAnswer,
   FindingChange,
   FindingSignal,
   FinishWorkflowRequest,
@@ -11,12 +12,8 @@ import type {
 /** Where an open finding stands: who said something about it last. */
 export type FindingStanding =
   | { readonly kind: 'not-fixed'; readonly text: string }
-  | {
-      readonly kind: 'disputed';
-      readonly text: string;
-      readonly by: { readonly step: string; readonly attempt: number };
-    }
-  | { readonly kind: 'reported-fixed'; readonly text: string }
+  /** No text: a person marked it fixed without a note. */
+  | { readonly kind: 'disputed' | 'reported-fixed'; readonly answer: FindingAnswer }
   | { readonly kind: 'waiting' };
 
 export function findingStandingOf(finding: Finding): FindingStanding {
@@ -30,13 +27,7 @@ export function findingStandingOf(finding: Finding): FindingStanding {
     return { kind: 'waiting' };
   }
 
-  return answer.kind === 'disputed'
-    ? {
-        kind: 'disputed',
-        text: answer.text,
-        by: { step: answer.step, attempt: answer.attempt },
-      }
-    : { kind: 'reported-fixed', text: answer.text };
+  return { kind: answer.kind === 'disputed' ? 'disputed' : 'reported-fixed', answer };
 }
 
 export type RaisedFinding = Extract<FindingChange, { change: 'raised' }>;
@@ -277,15 +268,9 @@ export function wayOutOf(
   }
 }
 
-/** The turns whose sentence tells the owner that nothing is expected of them. */
-type IdleTurn = 'agentWorking' | 'personWorking' | 'tasks';
-const isIdle = (key: TurnKey): key is IdleTurn =>
-  key === 'agentWorking' || key === 'personWorking' || key === 'tasks';
-
 /**
  * What the introduction adds when findings repeat: that they do, how many open ones, and what the
- * owner can do about it (`findings.intro.repeats.*`). `idle` is the turn whose "you do not have to do
- * anything" then no longer holds. Undefined: nothing repeats, or the run ended.
+ * owner can do about it (`findings.intro.repeats.*`). Undefined: nothing repeats, or the run ended.
  */
 export function repeatsOf(
   projection: WorkflowActionProjection,
@@ -294,7 +279,6 @@ export function repeatsOf(
   | {
       readonly key: 'decide' | 'later' | 'known';
       readonly count: number;
-      readonly idle?: IdleTurn;
     }
   | undefined {
   const { open = [], signals = [] } = projection.findings ?? {};
@@ -312,7 +296,6 @@ export function repeatsOf(
     key:
       hold === 'agentWorking' ? 'later' : hold || turn?.key === 'youWorking' ? 'known' : 'decide',
     count,
-    ...(turn && isIdle(turn.key) ? { idle: turn.key } : {}),
   };
 }
 
@@ -471,10 +454,17 @@ export function findingsMarkOf({
     ...finding.answers.map(({ sequence }) => sequence),
     ...finding.remarks.map(({ sequence }) => sequence),
   ]);
-
-  return [attempt, Math.max(0, ...said), ...(findings ? Object.values(findings.closed) : [])].join(
-    '|',
+  // A person saves, replaces and removes answers within one attempt: only their times tell.
+  const answers = (findings?.open ?? []).flatMap((finding) =>
+    finding.answers.map(({ at }) => `${finding.id}@${at}`),
   );
+
+  return [
+    attempt,
+    Math.max(0, ...said),
+    ...(findings ? Object.values(findings.closed) : []),
+    ...answers,
+  ].join('|');
 }
 
 /** The attempts of a run by step and number, as far as the history is read. */
@@ -589,11 +579,12 @@ export const findingVersionOf = ({
     severity,
     sequence,
     answers.at(-1)?.sequence,
+    answers.at(-1)?.at,
     remarks.at(-1)?.sequence,
   ]);
 
 /** One finding a result waits for, with the owner's answer as far as it still counts. */
-export interface FindingAnswer {
+export interface OutcomeAnswer {
   readonly id: string;
   /** Left out while the projection names the finding without its data. */
   readonly finding?: Finding;
@@ -614,8 +605,8 @@ export function findingAnswersOf(
   findings: readonly Finding[],
   drafts: Readonly<Record<string, FindingOutcomeDraft>>,
   maxLength: number,
-): readonly FindingAnswer[] {
-  return ids.map((id): FindingAnswer => {
+): readonly OutcomeAnswer[] {
+  return ids.map((id): OutcomeAnswer => {
     const finding = findings.find((candidate) => candidate.id === id);
     if (!finding) {
       return { id, draft: EMPTY_OUTCOME, problem: 'unread' };
@@ -631,7 +622,7 @@ export function findingAnswersOf(
 
 /** The entries a finish sends for the findings that hold its result back. */
 export function outcomeEntries(
-  answers: readonly FindingAnswer[],
+  answers: readonly OutcomeAnswer[],
 ): NonNullable<FinishWorkflowRequest['findings']> {
   return answers.flatMap(({ id, draft }): NonNullable<FinishWorkflowRequest['findings']> => {
     switch (draft.outcome) {

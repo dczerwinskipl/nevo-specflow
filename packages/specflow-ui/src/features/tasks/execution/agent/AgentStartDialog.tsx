@@ -48,6 +48,7 @@ import {
 } from '../../../sessions';
 import { focusInitial } from '../focusInitial';
 import type { WorkflowSubjectRef } from '../api';
+import type { AnswerSummary } from '../findings/answersModel';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 import { AgentBlocker } from './AgentBlocker';
 import { HoldSessionLine } from './CheckoutHoldNote';
@@ -89,7 +90,13 @@ export interface AgentStartDialogProps {
    * Hand to agent (`actions.handToAgent`): the owner's attempt that ends; the agent goes on with
    * the step in the next attempt. Absent: Run with agent starts a new attempt of the ready step.
    */
-  readonly handOver?: { readonly attempt: number } | undefined;
+  readonly handOver?:
+    | {
+        readonly attempt: number;
+        /** The answers to findings the agent gets with it. */
+        readonly answers?: AnswerSummary | undefined;
+      }
+    | undefined;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   /**
@@ -420,6 +427,7 @@ export function AgentStartDialog({
   const startStages = start.isPending
     ? agentStartProgressSteps(startProgress.steps, { reusing: reusingSession })
     : [];
+  const given = handOver?.answers;
   const copy = handOver
     ? {
         title: t('workflowExecution.agent.hand.title', { step: step.title || step.id }),
@@ -958,6 +966,22 @@ export function AgentStartDialog({
             data-start-scroll-content=""
             aria-busy={switching ? interruptCheck.isFetching : check.isPending}
           >
+            {!launching && given && given.fixed + given.disputed > 0 ? (
+              <Typography
+                as="p"
+                variant="body-sm"
+                className="text-content-secondary"
+                data-hand-answers=""
+              >
+                {t('workflowExecution.findings.answer.hand.given', {
+                  fixed: given.fixed,
+                  disputed: given.disputed,
+                })}
+                {given.waiting.length > 0
+                  ? ` ${t('workflowExecution.findings.answer.hand.left', { number: given.waiting.length })}`
+                  : null}
+              </Typography>
+            ) : null}
             {switchFrom ? (
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                 <Typography as="p" variant="body-md" className="text-content-primary">

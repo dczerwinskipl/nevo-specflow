@@ -32,8 +32,8 @@ export type AttributionArea =
   | { readonly kind: 'specification'; readonly registered: boolean };
 
 /**
- * One uncommitted write of the Engine to a path: a ledger entry (`operationIds` the newest it keeps,
- * `operationCount` how many there were) or an unsettled document change (one operation). Its
+ * One uncommitted write of the Engine to a path: a ledger entry (`operationIds` the ones it keeps,
+ * `operationCount` with the forgotten ones) or an unsettled document change (one operation). Its
  * `executions` name the agent Turns (execution claims) that made its operations; an operation
  * without one was not an agent's. `latest` marks the write whose post-image the path must have.
  */

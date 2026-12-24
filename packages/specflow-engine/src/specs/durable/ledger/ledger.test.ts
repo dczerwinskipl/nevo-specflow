@@ -136,18 +136,52 @@ describe('applyLedgerUpsert', () => {
     expect(next).toMatchObject({ branch: null, head: null });
   });
 
-  it('keeps the newest 50 operation ids and the true count', () => {
+  /** One operation after the other on the given paths, and the entry of the first path. */
+  const saved = (operations: readonly { paths: readonly string[]; executionId?: string }[]) => {
     let record: LedgerRecord | undefined;
     const ids: string[] = [];
-    for (let index = 0; index < LEDGER_MAX_OPERATION_IDS + 5; index += 1) {
-      const change = upsert({ paths: [{ path: 'a.md', postSha256: image(String(index)) }] });
+    for (const [index, { paths, ...by }] of operations.entries()) {
+      const change = upsert({
+        ...by,
+        paths: paths.map((path) => ({ path, postSha256: image(String(index)) })),
+      });
       ids.push(change.operationId);
       record = applyLedgerUpsert(record, SUBJECT, change);
     }
 
-    const [entry] = record!.entries;
-    expect(entry!.operationIds).toEqual(ids.slice(-LEDGER_MAX_OPERATION_IDS));
-    expect(entry!.operationCount).toBe(LEDGER_MAX_OPERATION_IDS + 5);
+    return { ids, entry: record!.entries.find(({ path }) => path === operations[0]!.paths[0])! };
+  };
+
+  const times = <T>(count: number, value: T): T[] => Array.from({ length: count }, () => value);
+
+  it('keeps 50 operation ids, and counts the forgotten ones that wrote other paths too', () => {
+    const { ids, entry } = saved(times(LEDGER_MAX_OPERATION_IDS + 5, { paths: ['a.md', 'b.md'] }));
+
+    expect(entry.operationIds).toEqual(ids.slice(-LEDGER_MAX_OPERATION_IDS));
+    expect(entry.operationCount).toBe(LEDGER_MAX_OPERATION_IDS + 5);
+  });
+
+  it('forgets nothing when a path alone is saved any number of times', () => {
+    const { ids, entry } = saved([
+      { paths: ['a.md', 'b.md'] },
+      ...times(LEDGER_MAX_OPERATION_IDS + 5, { paths: ['a.md'] }),
+    ]);
+
+    // The operation that ties a.md to b.md stays, so what must be committed together is still known.
+    expect(entry.operationIds).toEqual([ids[0], ...ids.slice(-(LEDGER_MAX_OPERATION_IDS - 1))]);
+    expect(entry.operationCount).toBe(LEDGER_MAX_OPERATION_IDS);
+  });
+
+  it('never lets a save of one author stand for the only one of another', () => {
+    const executionId = randomUUID();
+    const { ids, entry } = saved([
+      { paths: ['a.md'], executionId },
+      ...times(LEDGER_MAX_OPERATION_IDS + 5, { paths: ['a.md'] }),
+    ]);
+
+    expect(entry.operationIds[0]).toBe(ids[0]);
+    expect(entry.executions).toEqual([{ operationId: ids[0], executionId }]);
+    expect(entry.operationCount).toBe(LEDGER_MAX_OPERATION_IDS);
   });
 
   it('refuses a 201st distinct path before changing anything, but still updates a known one', () => {

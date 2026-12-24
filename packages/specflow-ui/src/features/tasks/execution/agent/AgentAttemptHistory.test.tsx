@@ -37,6 +37,7 @@ function renderAttempt(
       ...defaults.workflowExecutionApi,
       findings: vi.fn(never),
       decideFinding: vi.fn(never),
+      answerFinding: vi.fn(never),
       retryAttemptCommit: options.retryAttemptCommit ?? vi.fn(never),
     },
   });

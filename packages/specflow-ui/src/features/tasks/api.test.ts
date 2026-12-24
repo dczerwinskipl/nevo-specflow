@@ -25,6 +25,17 @@ describe('Task feature HTTP and query identity', () => {
       input,
       { operation: 'workflow.findings-decision' },
     );
+
+    const answer = {
+      ...{ step: 'implement', attempt: 2, finding: 'F2' },
+      ...{ answer: { kind: 'addressed' as const }, expectedAt: null },
+    };
+    await api.answerFinding({ specId: 'spec 1', taskId: 'TASK/02' }, answer);
+    expect(transport.post).toHaveBeenLastCalledWith(
+      '/api/specs/spec%201/tasks/TASK%2F02/workflow/findings/answer',
+      answer,
+      { operation: 'workflow.findings-answer' },
+    );
   });
 
   it('preserves the Specification-scoped cache invalidation hierarchy', () => {

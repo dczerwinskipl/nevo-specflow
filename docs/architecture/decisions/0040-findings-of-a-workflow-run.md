@@ -24,7 +24,8 @@ related:
 
 ## Status
 
-Current. Owner decision of 2026-12-23. It extends the routing table of
+Current. Owner decision of 2026-12-23, amended the same day: a person's answers are saved while they
+work, before they finish the step (point 12). It extends the routing table of
 [ADR 0026](0026-agent-step-execution.md): a finding about the judged work has its own place in the
 finish instead of the feedback text.
 
@@ -40,9 +41,10 @@ place to answer one point, and the owner had none to accept one risk without pas
 1. **A finding belongs to one run** and has a place, a severity (`blocking`, `minor`), a text and an
    id (`F1`, `F2`, ...) that the Engine assigns. The run of a Specification and the run of each Task
    have their own findings.
-2. **It changes only with a finish or a decision of the owner.** The entries of a finish are recorded
+2. **Its state changes only with a finish or a decision of the owner.** The entries of a finish are recorded
    in its result and take effect exactly with it. A result that waits for the owner's confirmation,
-   a rejected one and an attempt that ended without a result change no finding. A refused finish
+   a rejected one and an attempt that ended without a result change no finding; only the answers a
+   person saved in their attempt (point 12) do not depend on its result. A refused finish
    applies none of its entries. The entries of a result the owner rejected are not lost: the next
    attempt of the step gets them, marked as not in effect, and says again what still holds. The entries
    of a refused finish of an attempt that then ended without a result are given to the next attempt
@@ -90,6 +92,19 @@ place to answer one point, and the owner had none to accept one risk without pas
     workflows in use declare their verdicts and no run in progress is pinned to one that does not; a
     judging step without verdicts would then judge nothing.
 
+12. **A person's answers are saved while they work.** In the attempt they work on, a person says that
+    they fixed an open finding of another step, with or without a note, or disputes it with a reason.
+    - It is saved in the record of that attempt at once, so it is the same on every device and after a
+      restart, and it stays however the attempt ends: finished, returned, interrupted or handed to an
+      agent. The next agent reads it in its brief and does not correct the same thing again.
+    - It is an answer like one of a finish: it closes nothing, satisfies no gate and finishes nothing.
+      The step that raised the finding still verifies it.
+    - Every answer names its author and time. While the attempt is open its author replaces or removes
+      it; after that nobody does. An agent may dispute an earlier fix with a reason, which is added
+      after it, and never changes or removes it.
+    - A finish of the same person that answers the finding again replaces the saved answer.
+    - An agent keeps answering with its finish only.
+
 ## Alternatives considered
 
 - **Keep the points in the feedback and carry all earlier feedback.** The brief grows with every round
@@ -100,6 +115,10 @@ place to answer one point, and the owner had none to accept one risk without pas
   ([ADR 0031](0031-agent-notes.md)); a finding is part of a judgement and holds back its result.
 - **Fill undeclared verdicts of a step from the feedback its results need.** One forgotten declaration
   would silently give a result a meaning its author did not write. The step is reported instead.
+- **Keep a person's answers in the browser until they finish.** They would be lost on another device
+  and when the rest of the work is handed to an agent, which would correct the same findings again.
+- **A separate draft of a finish, or one file per answer.** Either is a second store that has to follow
+  the attempt through every way it can end. The record of the attempt does that already.
 - **Restrict a repeated review to the corrections.** It would hide real problems the first review
   missed.
 
@@ -108,6 +127,10 @@ place to answer one point, and the owner had none to accept one risk without pas
 - **A verdict does not say whose work the step judges.** The results cannot tell a step that reviews from
   one that does the work and may send it back. The agent brief therefore only says what to do if the step
   changes the work or judges it.
+- **A saved answer has no commit of its own.** Like the start of the step it is part of the run record,
+  which the next owner's commit of the run takes. Until then it is not in another clone.
+- **An older SpecFlow does not read a run with saved answers.** It refuses the run record. Runs without
+  them are stored as before.
 - **The entries of a refused finish exist only in the local journal of the attempt.** In another clone,
   or when the journal was removed, the next attempt does not get them.
 
@@ -117,6 +140,7 @@ place to answer one point, and the owner had none to accept one risk without pas
 - Finishing with a passing result needs a verdict on each blocking finding the step raised. One finish
   can settle all of them: its entries are bounded by their total size, never by their number.
 - Runs recorded before this decision have no findings and read as before.
+- A fix that was reported and later disputed still counts as a reported fix in the signals.
 - The owner lists and decides them on the "Review findings" screen or with `workflow findings`; the
   finish form asks for an outcome of each open finding that holds a result back.
 - Declaring a verdict or changing the thresholds of the signals in a workflow definition is a new revision

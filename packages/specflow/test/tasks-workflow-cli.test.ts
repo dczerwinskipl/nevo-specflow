@@ -296,8 +296,25 @@ describe('tasks and workflow against a real project', () => {
       ...finish('review', 1, '--result', 'fail', '--feedback', 'See F1.'),
       ...['--findings-file', findings],
     );
+    const findingCommand = (name: string, ...rest: string[]) => [
+      ...['workflow', 'findings', name, specId, 'F1', ...of],
+      ...rest,
+    ];
+    const early = await cli(root, findingCommand('mark-fixed'));
+    expect(early.exit).toBe(1);
+    expect(early.err.join('\n')).toMatch(/WORKFLOW_POSITION_INVALID.*Start it first/su);
     await ok('workflow', 'start', specId, ...of);
+    await ok(...findingCommand('mark-fixed', '--note', 'Fixed by hand.'));
+    await ok(...findingCommand('dispute', '--reason', 'It never failed.'));
+    expect((await ok(...findingCommand('clear-answer'))).out.join('\n')).toContain(
+      'Removed your answer: finding F1',
+    );
+    expect((await ok(...findingCommand('mark-fixed'))).out[0]).toMatch(/^Saved: .* is addressed$/u);
     await ok(...finish('implement', 2));
+    const listed = await ok('workflow', 'findings', 'list', specId, ...of);
+    expect(listed.out.join('\n')).toMatch(
+      /^ {2}addressed \(the owner, implement#2, \d{4}-[^)]+\)$/mu,
+    );
     await ok('workflow', 'start', specId, ...of);
 
     const refused = await cli(

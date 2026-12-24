@@ -22,11 +22,34 @@ import { OperationalGroupHeader } from '../../../../shared/operational-list';
 import type { WorkflowSubjectRef } from '../api';
 import type { PostAction } from '../commitResult';
 import { CommitResultNote } from '../CommitResultNote';
-import { personLabel } from '../presentation';
+import { formatWhen, isViewer as isViewerActor, personLabel } from '../presentation';
 import { useViewer } from '../useViewer';
+import { useWorkflowCommands } from '../useWorkflowCommands';
+import { AnswerSummaryBar, type AnswerFilter } from './AnswerSummaryBar';
+import {
+  answerOfAttempt,
+  answerProblemOf,
+  answerSummaryOf,
+  answeredIn,
+  needsAnswer,
+  ownAnswerOf,
+  ownAttemptOf,
+  saysTheSame,
+  stepToAnswerIn,
+  wordsAbout,
+  type OwnAttempt,
+} from './answersModel';
+import {
+  AnswerItems,
+  FindingAnswerActions,
+  type AnswerInput,
+  type AnswerKind,
+  type RefusedAnswer,
+} from './FindingAnswerActions';
+import { FindingAnswerDialog } from './FindingAnswerDialog';
 import { FindingDecisionDialog, type FindingDecisionKind } from './FindingDecisionDialog';
 import { FindingItem } from './FindingItem';
-import { FindingLine, FindingStanding } from './FindingStanding';
+import { EarlierWords, FindingLine, FindingStanding } from './FindingStanding';
 import {
   MARKED_VERIFIED,
   decisionHoldOf,
@@ -58,12 +81,20 @@ function FindingMenu({
   id,
   holdReason,
   wayOut,
+  startFirst,
   onDecide,
 }: {
   readonly id: string;
   readonly holdReason: string | undefined;
   /** Where the reason is dealt with, when that is known. */
   readonly wayOut: { readonly label: string; readonly go: () => void } | undefined;
+  /** The title of the step a person starts first to answer the finding, and the way there. */
+  readonly startFirst:
+    | {
+        readonly step: string;
+        readonly way: { readonly label: string; readonly go: () => void } | undefined;
+      }
+    | undefined;
   /** `opener`: the menu's own button, which takes the focus back after a cancelled decision. */
   readonly onDecide: (kind: FindingDecisionKind, opener: HTMLElement | null) => void;
 }) {
@@ -83,7 +114,19 @@ function FindingMenu({
           aria-label={t('workflowExecution.findings.menu.label', { id })}
         />
       </MenuTrigger>
-      <MenuContent align="end" aria-describedby={held ? noteId : undefined}>
+      <MenuContent align="end" aria-describedby={held || startFirst ? noteId : undefined}>
+        {startFirst ? (
+          <>
+            <AnswerItems disabled />
+            {startFirst.way ? (
+              <MenuItem onSelect={startFirst.way.go}>{startFirst.way.label}</MenuItem>
+            ) : null}
+            <MenuNote id={noteId}>
+              {t('workflowExecution.findings.answer.startFirst', { step: startFirst.step })}
+            </MenuNote>
+            <MenuSeparator />
+          </>
+        ) : null}
         <MenuItem disabled={held} onSelect={() => onDecide('accept', openerRef.current)}>
           {t('workflowExecution.findings.menu.accept')}
         </MenuItem>
@@ -161,7 +204,7 @@ export function FindingsView({
   /** The findings the screen was opened for. */
   readonly named?: NamedFindings;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const viewer = useViewer();
   const wayTo = useFindingsWay(subject);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -173,6 +216,30 @@ export function FindingsView({
   // What the commit of the latest decision left to say, until the next decision.
   const [postActions, setPostActions] = useState<readonly PostAction[]>([]);
   const returnFocusRef = useRef<HTMLElement | null>(null);
+  const { answerFinding } = useWorkflowCommands(subject);
+  const [editing, setEditing] = useState<{
+    readonly finding: Finding;
+    readonly kind: AnswerKind;
+    readonly text: string;
+    readonly own: OwnAttempt;
+  }>();
+  const [savingAnswers, setSavingAnswers] = useState<ReadonlySet<string>>(new Set());
+  const [refusedAnswers, setRefusedAnswers] = useState<
+    Readonly<
+      Record<
+        string,
+        RefusedAnswer & {
+          readonly attempt: OwnAttempt;
+          readonly seenAt: string | null;
+          readonly answer: AnswerInput;
+        }
+      >
+    >
+  >({});
+  const [chosenFilter, setChosenFilter] = useState<AnswerFilter>();
+  // The list keeps to what needs an answer after the last one was given here: it does not turn into
+  // the full one under the person.
+  const [handled, setHandled] = useState<ReadonlySet<string>>(new Set());
   // What the reader opened or closed; a group they did not touch follows `openGroupsOf`.
   const [touchedGroups, setTouchedGroups] = useState<
     Readonly<Partial<Record<FindingGroupKey, boolean>>>
@@ -212,16 +279,84 @@ export function FindingsView({
 
     return () => cancelAnimationFrame(frame);
   }, [lead]);
+  /**
+   * The control that was used is gone after a save: the focus stays with the finding's answer, or goes
+   * to the next finding once the answered one left the list, and to the introduction after the last.
+   */
+  const focusAnswer = (id: string) => {
+    const focused = document.activeElement;
+    const row = rootRef.current?.querySelector<HTMLElement>(`[data-finding="${id}"]`);
+    if (focused && focused !== document.body && !row?.contains(focused)) {
+      return;
+    }
+
+    const rows = [
+      ...(rootRef.current?.querySelectorAll<HTMLElement>('[data-finding]') ?? []),
+    ].filter((other) => other.querySelector('[data-finding-answer] button'));
+    const target = row ?? rows[Math.min(nextRowRef.current, rows.length - 1)];
+    (
+      target?.querySelector<HTMLElement>('[data-finding-answer] button') ??
+      target ??
+      introRef.current
+    )?.focus();
+  };
+
+  /** The place in the list of the finding whose answer is saved: the next one moves there. */
+  const nextRowRef = useRef(0);
+  const markRow = (id: string) => {
+    const rows = [...(rootRef.current?.querySelectorAll<HTMLElement>('[data-finding]') ?? [])];
+    nextRowRef.current = Math.max(
+      0,
+      rows.findIndex((row) => row.dataset.finding === id),
+    );
+  };
+
+  // Saved in its row: the answer's new control is there only after the render that shows the answer,
+  // which can follow the one that ends the saving. Until then the focus is given again.
+  const savedRef = useRef<{ readonly id: string; readonly before?: Finding }>(undefined);
+  useEffect(() => {
+    const saved = savedRef.current;
+    if (saved && !savingAnswers.has(saved.id)) {
+      if (!saved.before || findings?.open.find(({ id }) => id === saved.id) !== saved.before) {
+        savedRef.current = undefined;
+      }
+
+      focusAnswer(saved.id);
+    }
+  }, [savingAnswers, findings]);
+  // A row can also leave the list with a later read (a lost response, another device): the focus it
+  // held goes on in the same way.
+  const focusedRef = useRef<string>(undefined);
+  useEffect(() => {
+    const id = focusedRef.current;
+    if (id !== undefined && !rootRef.current?.querySelector(`[data-finding="${id}"]`)) {
+      focusedRef.current = undefined;
+      focusAnswer(id);
+    }
+  }, [findings]);
   if (!findings) {
     return null;
   }
 
+  const rowOf = (target: EventTarget) =>
+    target instanceof Element ? target.closest<HTMLElement>('[data-finding]') : null;
   const scope = subject.taskId === undefined ? 'specification' : 'task';
   const person = (actorId: string) => personLabel(t, actorId, viewer);
-  const turn = findingsTurnOf(
-    projection,
-    (actorId) => person(actorId) === t('workflowExecution.actor.you'),
-  );
+  const isViewer = (actorId: string) => isViewerActor(actorId, viewer);
+  const turn = findingsTurnOf(projection, isViewer);
+  const own = ownAttemptOf(projection, isViewer);
+  const summary = answerSummaryOf(findings.open, own);
+  const nextStep = turn?.key === 'ready' ? stepToAnswerIn(projection) : undefined;
+  const leadOpen = findings.open.find(({ id }) => id === lead);
+  // What still needs the person comes first; a finding the screen was opened for is never hidden.
+  const filter: AnswerFilter =
+    chosenFilter ??
+    (summary &&
+    (summary.waiting.length > 0 || handled.size > 0) &&
+    !(leadOpen && !needsAnswer(leadOpen) && !handled.has(leadOpen.id))
+      ? 'needed'
+      : 'all');
+  const onlyNeeded = summary !== undefined && filter === 'needed';
   const hold = decisionHoldOf(projection);
   const ended = hold === 'ended';
   const holdReason = hold ? t(`workflowExecution.findings.hold.${hold}`) : undefined;
@@ -231,9 +366,41 @@ export function FindingsView({
     return way && go ? { label: t(`workflowExecution.findings.way.${way.kind}`), go } : undefined;
   };
 
+  /** Why the viewer's answer was not saved, unless the finding shows since that it was. */
+  const refusalOf = (finding: Finding) => {
+    const kept = refusedAnswers[finding.id];
+    if (kept?.problem !== 'unknown') {
+      return kept;
+    }
+
+    const stored = answerOfAttempt(finding, kept.attempt);
+    if ((stored?.at ?? null) !== kept.seenAt && saysTheSame(stored, kept.answer)) {
+      return undefined;
+    }
+
+    // Nothing can be saved again in an attempt that ended.
+    return own?.step === kept.attempt.step && own.attempt === kept.attempt.attempt
+      ? kept
+      : { ...kept, problem: 'ended' as const };
+  };
+
   const introWay = leadTo(introWayOf(projection, turn));
   const wayOut = leadTo(wayOutOf(projection));
-  const groups = findingGroupsOf(findings);
+  const groups = findingGroupsOf(
+    onlyNeeded
+      ? {
+          open: findings.open.filter(
+            (finding) =>
+              answeredIn(finding, own) &&
+              // An answer that is being saved, or was not, is told at its row.
+              (needsAnswer(finding) ||
+                savingAnswers.has(finding.id) ||
+                refusalOf(finding) !== undefined),
+          ),
+          closed: { verified: 0, rejected: 0, 'risk-accepted': 0 },
+        }
+      : findings,
+  );
   const hasLead = (list: readonly { readonly id: string }[]) => list.some(({ id }) => id === lead);
   const openGroups = openGroupsOf([
     ...(ended
@@ -245,6 +412,91 @@ export function FindingsView({
     ['pending', groups.pending.length, false],
     ['closed', groups.closed, Boolean(named[0]?.length) && !hasLead(findings.open)],
   ]);
+  /** One that needed an answer has it now; a changed answer leaves the list as it is. */
+  const setAnswered = (id: string) => {
+    if (findings.open.some((finding) => finding.id === id && needsAnswer(finding))) {
+      setHandled((ids) => new Set(ids).add(id));
+    }
+  };
+
+  /** Saves over the answer the person saw; resolves to what refused it. */
+  const saveAnswer = async (
+    id: string,
+    attempt: OwnAttempt,
+    answer: AnswerInput,
+    expectedAt: string | null,
+  ): Promise<RefusedAnswer | undefined> => {
+    try {
+      await answerFinding.mutateAsync({
+        step: attempt.step,
+        attempt: attempt.attempt,
+        finding: id,
+        answer,
+        expectedAt,
+      });
+      setAnswered(id);
+
+      return undefined;
+    } catch (error) {
+      return { problem: answerProblemOf(error), error, step: attempt.title };
+    }
+  };
+
+  const saveInRow = async (finding: Finding, attempt: OwnAttempt, answer: AnswerInput) => {
+    const { id } = finding;
+    markRow(id);
+    const seenAt = answerOfAttempt(finding, attempt)?.at ?? null;
+    setSavingAnswers((ids) => new Set(ids).add(id));
+    setAnswered(id);
+    const refused = await saveAnswer(id, attempt, answer, seenAt);
+    setRefusedAnswers(({ [id]: _, ...rest }) =>
+      refused ? { ...rest, [id]: { ...refused, attempt, seenAt, answer } } : rest,
+    );
+    savedRef.current = refused ? { id } : { id, before: finding };
+    setSavingAnswers((ids) => new Set([...ids].filter((other) => other !== id)));
+  };
+
+  /** The answer line under an open finding: the viewer's actions, and what was not saved. */
+  const answerLine = (finding: Finding) => {
+    const { id } = finding;
+    const offered = answeredIn(finding, own);
+    const mine = ownAnswerOf(finding, isViewer);
+    const last = own && answerOfAttempt(finding, own);
+    const refused = refusalOf(finding);
+    if (!offered && !refused) {
+      return null;
+    }
+
+    return (
+      <FindingAnswerActions
+        id={id}
+        own={mine}
+        removable={mine !== undefined && mine === last}
+        offered={offered}
+        saving={savingAnswers.has(id)}
+        refused={
+          // Told as changed elsewhere only once the row shows that change.
+          refused?.problem === 'elsewhere' && (last?.at ?? null) === refused.seenAt
+            ? { ...refused, problem: 'failed' }
+            : refused
+        }
+        onSave={(answer) => own && void saveInRow(finding, own, answer)}
+        onEdit={(kind) => {
+          if (own) {
+            markRow(id);
+            setRefusedAnswers(({ [id]: _, ...rest }) => rest);
+            setEditing({
+              finding,
+              kind,
+              text: mine?.kind === kind ? (mine.text ?? '') : '',
+              own,
+            });
+          }
+        }}
+      />
+    );
+  };
+
   const groupProps = (group: FindingGroupKey) => {
     const expanded = touchedGroups[group] ?? openGroups.has(group);
 
@@ -270,7 +522,7 @@ export function FindingsView({
         const change = pendingChangeOf(findings, finding.id);
         const standing = (full: boolean) => (
           <>
-            <FindingStanding finding={finding} ended={ended} full={full} history={history} />
+            <FindingStanding finding={finding} ended={ended} full={full} />
             {change ? (
               <FindingLine
                 lead={t(`workflowExecution.findings.pending.${change.change}`)}
@@ -295,6 +547,11 @@ export function FindingsView({
                   id={finding.id}
                   holdReason={holdReason}
                   wayOut={wayOut}
+                  startFirst={
+                    nextStep && answeredIn(finding, nextStep)
+                      ? { step: nextStep.title, way: introWay }
+                      : undefined
+                  }
                   onDecide={(kind, opener) => {
                     returnFocusRef.current = opener;
                     setPostActions([]);
@@ -303,7 +560,9 @@ export function FindingsView({
                 />
               )
             }
-          />
+          >
+            {ended ? null : answerLine(finding)}
+          </FindingItem>
         );
       })}
     </Rows>
@@ -313,7 +572,8 @@ export function FindingsView({
       return null;
     }
 
-    const { reason, by } = finding.closed ?? {};
+    const { reason, by, at } = finding.closed ?? {};
+    const when = at && formatWhen(t, at, i18n.language, { timeOnlyToday: true });
     const lead = t(`workflowExecution.findings.closed.${finding.state}`);
     const leadClassName =
       finding.state === 'verified' ? 'text-status-success' : 'text-content-primary';
@@ -329,6 +589,7 @@ export function FindingsView({
             <FindingLine
               lead={lead}
               leadClassName={leadClassName}
+              said={by?.kind === 'attempt' ? when : undefined}
               source={
                 reason === MARKED_VERIFIED
                   ? t('workflowExecution.findings.closed.markedVerified')
@@ -336,8 +597,9 @@ export function FindingsView({
               }
             />
             {by?.kind === 'owner' ? (
-              <FindingLine lead={t('workflowExecution.findings.closed.byOwner')} />
+              <FindingLine lead={t('workflowExecution.findings.closed.byOwner')} said={when} />
             ) : null}
+            <EarlierWords words={wordsAbout(finding)} />
           </>
         }
         mentions={[
@@ -350,23 +612,49 @@ export function FindingsView({
 
   // Whose turn it is comes first: it answers whether the owner has to do anything.
   const repeats = repeatsOf(projection, turn);
-  const whoseTurn = turn
-    ? t(
-        repeats?.idle
-          ? `workflowExecution.findings.intro.repeats.${repeats.idle}`
-          : `workflowExecution.findings.intro.turn.${turn.key}`,
-        {
+  const turnKey =
+    turn?.key === 'youWorking' && summary?.waiting.length === 0
+      ? 'youAnswered'
+      : nextStep && findings.open.some((finding) => answeredIn(finding, nextStep))
+        ? 'readyToAnswer'
+        : turn?.key;
+  const whoseTurn =
+    turn && turnKey
+      ? t(`workflowExecution.findings.intro.turn.${turnKey}`, {
           step: turn.step,
           actor: turn.actorId === undefined ? undefined : person(turn.actorId),
-        },
-      )
-    : (holdReason ?? t(`workflowExecution.findings.intro.${scope}`));
+        })
+      : (holdReason ?? t(`workflowExecution.findings.intro.${scope}`));
   const intro = repeats
     ? `${whoseTurn} ${t(`workflowExecution.findings.intro.repeats.${repeats.key}`, { count: repeats.count })}`
     : whoseTurn;
 
   return (
-    <div ref={rootRef} className="grid min-w-0 gap-3 p-4" data-findings-view="">
+    <div
+      ref={rootRef}
+      className="grid min-w-0 gap-3 p-4"
+      data-findings-view=""
+      onFocus={({ target }) => {
+        const id = rowOf(target)?.dataset.finding;
+        focusedRef.current = id;
+        if (id !== undefined) {
+          markRow(id);
+        }
+      }}
+      onBlur={({ target }) => {
+        // Left by the person, not removed with its row: that is known only after the render.
+        const row = rowOf(target);
+        requestAnimationFrame(() => {
+          if (
+            row?.isConnected &&
+            focusedRef.current === row.dataset.finding &&
+            !row.contains(document.activeElement)
+          ) {
+            focusedRef.current = undefined;
+          }
+        });
+      }}
+    >
       <div className="grid min-w-0 justify-items-start gap-1 text-body-sm">
         <Typography
           ref={introRef}
@@ -389,6 +677,21 @@ export function FindingsView({
           postActions={postActions}
           done={t('workflowExecution.findings.decision.done')}
         />
+      ) : null}
+      {summary ? (
+        <AnswerSummaryBar
+          summary={summary}
+          filter={filter}
+          onFilterChange={(value) => {
+            setHandled(new Set());
+            setChosenFilter(value);
+          }}
+        />
+      ) : null}
+      {onlyNeeded && groups.blocking.length + groups.minor.length === 0 ? (
+        <Typography as="p" variant="body-sm" role="status" className="text-content-secondary">
+          {t('workflowExecution.findings.answer.summary.none')}
+        </Typography>
       ) : null}
       {ended ? (
         // Nothing can be solved any more, so how serious each one was no longer asks for anything.
@@ -468,6 +771,31 @@ export function FindingsView({
             event.preventDefault();
             const opener = returnFocusRef.current;
             (opener?.isConnected ? opener : introRef.current)?.focus();
+          }}
+        />
+      ) : null}
+      {editing ? (
+        <FindingAnswerDialog
+          key={`${editing.finding.id}-${editing.kind}`}
+          {...editing}
+          live={findings.open.find(({ id }) => id === editing.finding.id)}
+          current={own?.step === editing.own.step && own.attempt === editing.own.attempt}
+          onSave={async (answer, expectedAt) => {
+            const refused = await saveAnswer(editing.finding.id, editing.own, answer, expectedAt);
+            if (!refused) {
+              setEditing(undefined);
+            }
+
+            return refused;
+          }}
+          onSaved={() => {
+            setAnswered(editing.finding.id);
+            setEditing(undefined);
+          }}
+          onClose={() => setEditing(undefined)}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            requestAnimationFrame(() => focusAnswer(editing.finding.id));
           }}
         />
       ) : null}

@@ -29,6 +29,7 @@ import { RefusalAlert } from './RefusalAlert';
 import { StashDropFailed, stashDropFailedText } from '../execution/secured-work/stashDropFailed';
 import { TaskNow, type LifecyclePrimary } from '../execution/TaskNow';
 import type { FeedbackRef } from '../execution/feedback/feedbackRef';
+import type { NamedFindings } from '../execution/findings/findingsModel';
 import type { OpenCommitChanges } from '../execution/changes/commitChanges';
 import { CopyableIdentifier } from '../../../shared/clipboard/CopyableIdentifier';
 import { productIcons } from '../../../shared/product-icons';
@@ -59,7 +60,7 @@ export interface TaskAuthoringViewProps {
   /** Opens the Task history at an attempt, its feedback open. */
   readonly onOpenFeedback?: (ref: FeedbackRef) => void;
   /** Opens the Task's review findings ("View findings"). */
-  readonly onOpenFindings?: () => void;
+  readonly onOpenFindings?: (named?: NamedFindings) => void;
   /** Opens a committed attempt's changes from Now ("View changes"). */
   readonly onViewChanges?: OpenCommitChanges;
   readonly onReload: () => void;

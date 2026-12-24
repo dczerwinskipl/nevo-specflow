@@ -251,6 +251,16 @@ describe('a round without progress', () => {
     expect(
       signalsOf(byOwner(1, [unanswered[0]!, ['implement', disputed('F1')], ['review']])),
     ).toMatchObject([{ kind: 'no-progress' }]);
+    // The same for an answer they saved before they finished.
+    const saved = byOwner(1, [
+      ['review', raised('F1', 'a.ts'), raised('F2', 'b.ts', 'minor')],
+      ['implement'],
+      ['review'],
+    ]);
+    expect(signalsOf(saved)).toEqual([]);
+    const mark = { finding: 'F2', kind: 'addressed', at: AT, actor: owner } as const;
+    saved[1] = { ...saved[1]!, hostData: { kind: 'finding-progress', marks: [mark] } };
+    expect(signalsOf(saved)).toMatchObject([{ kind: 'no-progress' }]);
     // An earlier round by hand ends the count, not the signal of the later one.
     expect(signalsOf(byOwner(1, [...unanswered, ['implement'], ['review']]))).toEqual([
       { kind: 'no-progress', step: 'review', findings: ['F1'], rounds: 1 },

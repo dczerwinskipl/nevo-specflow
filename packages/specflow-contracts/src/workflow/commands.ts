@@ -5,6 +5,7 @@ import {
   TASKS_PER_SPECIFICATION_MAX,
 } from '../documents/task-resource-files';
 import { SpecIdSchema, TaskIdSchema } from '../identifiers';
+import { WorkflowActorSchema } from './actor';
 import {
   ATTENTION_REASONS,
   AgentAttemptWorkSchema,
@@ -21,7 +22,6 @@ import {
   OpenTaskSchema,
   UndecidedTaskSchema,
   OpenDecisionSchema,
-  WorkflowActorSchema,
   WorkflowAttemptRefSchema,
   WorkflowRunPositionSchema,
   WorkflowStepSchema,
@@ -492,6 +492,51 @@ export const DecideFindingResultSchema = Type.Object({
   postActions: Type.Optional(Type.Array(PostActionResultSchema)),
 });
 export type DecideFindingResult = Static<typeof DecideFindingResultSchema>;
+
+/**
+ * A person answers an open finding of another step in the attempt they work on, before they finish it:
+ * they fixed it (the text is optional), or they dispute it with a reason. `answer: null` removes their
+ * own answer. The answer closes nothing and stays however the attempt ends.
+ */
+export const AnswerFindingRequestSchema = Type.Object(
+  {
+    step: StepId,
+    attempt: Type.Integer({ minimum: 1 }),
+    finding: FindingIdSchema,
+    answer: Type.Union([
+      Type.Object(
+        {
+          kind: Type.Literal('addressed'),
+          text: Type.Optional(Type.String({ maxLength: FINDING_TEXT_MAX_LENGTH })),
+        },
+        { additionalProperties: false },
+      ),
+      Type.Object(
+        {
+          kind: Type.Literal('disputed'),
+          text: Type.String({ minLength: 1, maxLength: FINDING_TEXT_MAX_LENGTH }),
+        },
+        { additionalProperties: false },
+      ),
+      Type.Null(),
+    ]),
+    /**
+     * The `at` of the finding's latest answer of this attempt as the client shows it, `null` when it
+     * shows none. Another one is refused (`WORKFLOW_STATE_CONFLICT`): it was saved elsewhere since.
+     */
+    expectedAt: Type.Union([Type.String({ maxLength: 40 }), Type.Null()]),
+  },
+  { additionalProperties: false },
+);
+export type AnswerFindingRequest = Static<typeof AnswerFindingRequestSchema>;
+
+export const AnswerFindingResultSchema = Type.Object({
+  subject: WorkflowSubjectSchema,
+  finding: FindingSchema,
+  /** The answer was saved, or removed, already; nothing changed. */
+  replayed: Type.Optional(Type.Literal(true)),
+});
+export type AnswerFindingResult = Static<typeof AnswerFindingResultSchema>;
 
 /** Every finding of a subject's run, the closed ones included, in the order it was raised. */
 export const FindingListSchema = Type.Object({

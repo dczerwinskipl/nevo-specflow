@@ -17,7 +17,7 @@ export const LEDGER_VERSION = 1;
  * that would add one more is refused before it writes.
  */
 export const LEDGER_MAX_PATHS = 200;
-/** Operation ids kept per path (the newest); `operationCount` keeps the true number. */
+/** Operation ids kept per path; `operationCount` says whether one was forgotten (`boundedOperations`). */
 export const LEDGER_MAX_OPERATION_IDS = 50;
 /**
  * Distinct agent Turns {@link LedgerAuthors} names per path; one more makes the entry `unattributed`
@@ -52,7 +52,10 @@ export interface LedgerEntry {
   readonly postSha256: string | null;
   /** Operations that changed the path, oldest first, at most {@link LEDGER_MAX_OPERATION_IDS}. */
   readonly operationIds: readonly string[];
-  /** How many operations changed the path (>= `operationIds.length`). */
+  /**
+   * `operationIds.length` and the forgotten operations, about which nothing is known any more. An
+   * operation a kept one stands for is not counted (`boundedOperations`).
+   */
   readonly operationCount: number;
   readonly recordedAt: string;
   readonly reason: LedgerReason;

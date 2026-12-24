@@ -69,7 +69,7 @@ export function operationsRevisionOf(
 /**
  * The paths that must travel together with `seed`: an operation's file and its registry change are
  * never split, so every path that shares an operation id with a selected path is selected too, and
- * so on transitively. Sorted. Entries keep at most their newest `LEDGER_MAX_OPERATION_IDS`
+ * so on transitively. Sorted. Entries keep at most `LEDGER_MAX_OPERATION_IDS`
  * operation ids, so an entry whose `operationCount` exceeds its ids has forgotten operations that may
  * have touched other paths. When any entry of the scope is truncated that way, closure cannot be
  * proven: the answer is `unprovable` with the truncated paths, and the caller refuses (only a

@@ -41,6 +41,7 @@ function renderTaskNow(
       stopAgentExecution: vi.fn(never),
       findings: vi.fn(never),
       decideFinding: vi.fn(never),
+      answerFinding: vi.fn(never),
       retryAttemptCommit: vi.fn(never),
       confirmResult: vi.fn(never),
       takeOverAgentExecution: vi.fn(never),

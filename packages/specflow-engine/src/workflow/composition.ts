@@ -75,6 +75,7 @@ import {
 } from './operations/execution-read';
 import { guardCloseReservations } from './state/close-guard';
 import { listCloseJournals } from '../specs/lifecycle';
+import { readAutomation } from './automation';
 import { listAgentNotes, readAgentNote } from './notes';
 
 /**
@@ -379,6 +380,9 @@ function asReadRequest<Args extends unknown[], Result>(
 
 /** {@link readExecution} without Git (Workspace and Task reads). */
 export const readExecutionForRead = asReadRequest(readExecution);
+
+/** {@link readAutomation} without Git (what automation decides from; the start itself is verified). */
+export const readAutomationForRead = asReadRequest(readAutomation);
 
 /** {@link readSpecificationListing} without Git (the Specs list rows). */
 export const readSpecificationListingForRead = asReadRequest(readSpecificationListing);

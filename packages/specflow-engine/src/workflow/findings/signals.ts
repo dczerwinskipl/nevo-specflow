@@ -120,17 +120,11 @@ export function repeatedReturns(
     ...decisions.map((decision) => decision.after),
   );
   const results = run.attempts.filter(isResultInEffect);
-  const verdictOf = (record: AttemptRecord) => {
-    const step = definition.steps.find((candidate) => candidate.id === record.step);
-
-    return step && record.outcome?.kind === 'transition'
-      ? transitionVerdict(step, { id: record.outcome.transition })
-      : undefined;
-  };
-
-  const passed = results.findLast((record) => verdictOf(record) === 'passes')?.sequence ?? 0;
+  const passed =
+    results.findLast((record) => verdictOf(definition, record) === 'passes')?.sequence ?? 0;
   const returned = results.filter(
-    (record) => record.sequence > Math.max(settled, passed) && verdictOf(record) === 'returns',
+    (record) =>
+      record.sequence > Math.max(settled, passed) && verdictOf(definition, record) === 'returns',
   );
   const last = returned.at(-1);
   if (!last || last !== results.at(-1) || returned.length < returnsToOwner(definition)) {
@@ -152,6 +146,30 @@ export function repeatedReturns(
     rounds: returned.length,
   };
 }
+
+function verdictOf(definition: WorkflowDefinition, record: AttemptRecord) {
+  const step = definition.steps.find((candidate) => candidate.id === record.step);
+
+  return step && record.outcome?.kind === 'transition'
+    ? transitionVerdict(step, { id: record.outcome.transition })
+    : undefined;
+}
+
+/** Whether the newest result in effect sent the work back. */
+export function lastResultReturns(
+  definition: WorkflowDefinition,
+  run: Pick<WorkflowRun, 'attempts'>,
+): boolean {
+  const last = run.attempts.findLast(isResultInEffect);
+
+  return last !== undefined && verdictOf(definition, last) === 'returns';
+}
+
+/** Whether a result of the workflow can send work back, so that its rounds are counted. */
+export const returnsWork = (definition: WorkflowDefinition): boolean =>
+  definition.steps.some((step) =>
+    step.transitions.some((transition) => transitionVerdict(step, transition) === 'returns'),
+  );
 
 const isOpen = (finding: Finding): boolean => finding.state === 'open';
 

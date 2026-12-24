@@ -159,33 +159,42 @@ export function readExecution(
   return outer.serialize(async () => {
     // One read: every reference lookup is asked once (`readScopedReferences`).
     const dependencies = forOneRead(outer);
-    const snapshot = await dependencies.store.read(specId);
-    const listed = snapshot.manifests.map((entry) => entry.value.id);
-    const wanted =
-      options.tasks === 'all' ? listed : options.tasks.filter((taskId) => listed.includes(taskId));
-    const { inspection, projections } = await inspectSnapshot(dependencies, snapshot, wanted);
-    const actions = new Map<string, ActionProjection>();
-    const facts = new Map<string, TaskFacts>();
-    for (const entry of inspection.tasks) {
-      const taskId = entry.record.taskId;
-      const projection = projections.get(taskId);
-      if (projection && wanted.includes(taskId)) {
-        actions.set(taskId, projection);
-        facts.set(taskId, taskFactsOf(entry, projection));
-      }
-    }
 
-    return {
-      inspection,
-      actions,
-      facts,
-      broken: brokenFactsOf(snapshot, inspection),
-      ...progressAndPreparation(
-        inspection.tasks.map((entry) => entry.record),
-        inspection.brokenTasks.length,
-      ),
-    };
+    return deriveReading(dependencies, await dependencies.store.read(specId), options);
   });
+}
+
+/** {@link readExecution} of a snapshot already read (inside `serialize`). */
+export async function deriveReading(
+  dependencies: ActionDependencies,
+  snapshot: ExecutionSnapshot,
+  options: ReadExecutionOptions,
+): Promise<ExecutionReading> {
+  const listed = snapshot.manifests.map((entry) => entry.value.id);
+  const wanted =
+    options.tasks === 'all' ? listed : options.tasks.filter((taskId) => listed.includes(taskId));
+  const { inspection, projections } = await inspectSnapshot(dependencies, snapshot, wanted);
+  const actions = new Map<string, ActionProjection>();
+  const facts = new Map<string, TaskFacts>();
+  for (const entry of inspection.tasks) {
+    const taskId = entry.record.taskId;
+    const projection = projections.get(taskId);
+    if (projection && wanted.includes(taskId)) {
+      actions.set(taskId, projection);
+      facts.set(taskId, taskFactsOf(entry, projection));
+    }
+  }
+
+  return {
+    inspection,
+    actions,
+    facts,
+    broken: brokenFactsOf(snapshot, inspection),
+    ...progressAndPreparation(
+      inspection.tasks.map((entry) => entry.record),
+      inspection.brokenTasks.length,
+    ),
+  };
 }
 
 /**

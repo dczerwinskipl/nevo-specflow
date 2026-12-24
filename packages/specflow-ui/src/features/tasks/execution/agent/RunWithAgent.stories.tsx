@@ -81,7 +81,8 @@ export const NewSession: Story = {
     await expect(within(dialog).getByText('Run with agent: Implementation')).toBeVisible();
     await expect(within(dialog).queryByText(/t-04/)).toBeNull();
     await expect(await within(dialog).findByRole('radio', { name: /Claude/ }, wait)).toBeChecked();
-    await expect(within(dialog).getByText('nevo-1/single-sign-on')).toBeVisible();
+    // Nothing about the commit or its branch stands above the choice.
+    await expect(within(dialog).queryByText(/nevo-1\/single-sign-on/)).toBeNull();
     // The work mode the Runtime names for this launch.
     await expect(dialog.querySelector('[data-agent-setting-fact]')).toHaveTextContent(
       'Work mode: Auto',

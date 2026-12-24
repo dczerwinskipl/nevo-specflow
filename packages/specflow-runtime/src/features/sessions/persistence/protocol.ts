@@ -177,6 +177,11 @@ export type StoreCommand =
    */
   | { op: 'turn-ending'; sessionId: string; turnId: string }
   /**
+   * The providers whose latest Turn stopped on their own limit with its reset still ahead of `now`
+   * (`ProviderLimitStop[]`), unless a later Turn of the provider completed.
+   */
+  | { op: 'limit-stops'; now: number }
+  /**
    * The questions of the Turn the owner answered but whose answers never reached the agent (their
    * Work did not complete: the Turn ended before the native batch was answered), in the order
    * asked; `WorkSummary['question'][]`.
@@ -437,6 +442,13 @@ export interface StoredSession {
 export interface BriefDelivery {
   sections: { section: string; sha256: string | null }[];
 }
+/** A Turn its provider stopped on its own limit: when it ended and when the limit resets. */
+export interface ProviderLimitStop {
+  readonly providerId: string;
+  readonly at: string;
+  readonly resetsAt: string;
+}
+
 export interface StoredTurn {
   nativeContextMode?: 'reserved' | 'provider-assigned';
   effectBinding?: string;

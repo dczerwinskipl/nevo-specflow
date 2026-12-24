@@ -97,6 +97,44 @@ describe('Session coordinator', () => {
     expect(await runtime!.turnEnding(sessionId, randomUUID())).toEqual({ session: true });
     expect(await runtime!.turnEnding(randomUUID(), turnId)).toEqual({ session: false });
   });
+  it('names a provider its own limit stops, until the reset or a later Turn that completes', async () => {
+    const resetsAt = '2099-01-01T00:00:00.000Z';
+    const stopped = {
+      kind: 'outcome' as const,
+      outcome: 'failed' as const,
+      error: {
+        code: 'PROVIDER_FAILED' as const,
+        message: 'Limit.',
+        reason: 'provider-limit',
+        limit: { kind: 'usage' as const, resetsAt },
+      },
+    };
+    let ends: typeof stopped | { kind: 'outcome'; outcome: 'completed' | 'cancelled' } = stopped;
+    const { sessionId } = await setup(() => Promise.resolve(ends));
+    const run = async () => {
+      const { turnId } = await runtime!.start('actor', sessionId, {
+        requestId: randomUUID(),
+        message: 'Start',
+      });
+      await waitFor(async () =>
+        expect((await runtime!.turnEnding(sessionId, turnId)).ending).toBeDefined(),
+      );
+    };
+
+    const now = Date.now();
+    const held = [{ providerId: 'mock', at: expect.any(String) as string, resetsAt }];
+
+    expect(await runtime!.limitStops(now)).toEqual([]);
+    await run();
+    expect(await runtime!.limitStops(now)).toEqual(held);
+    expect(await runtime!.limitStops(Date.parse(resetsAt))).toEqual([]);
+    ends = { kind: 'outcome', outcome: 'cancelled' };
+    await run();
+    expect(await runtime!.limitStops(now)).toEqual(held);
+    ends = { kind: 'outcome', outcome: 'completed' };
+    await run();
+    expect(await runtime!.limitStops(now)).toEqual([]);
+  });
   it('records a Turn the Runtime shutdown stopped as interrupted with its own code, not as a stop request', async () => {
     const { sessionId } = await setup(async (_i, emit, _signal, question) => {
       await emit({ kind: 'work-open', key: 'q', workKind: 'interaction', title: 'Question' });

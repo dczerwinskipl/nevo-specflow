@@ -25,6 +25,7 @@ import {
 } from '../persistence/associations';
 import type {
   DriverFact,
+  ProviderLimitStop,
   SnapshotSource,
   StartAdmission,
   StoreCommand,
@@ -1188,6 +1189,8 @@ export function createSessionCoordinator(
           readonly stopRequested?: true;
         };
       }>({ op: 'turn-ending', sessionId, turnId }),
+    /** The providers their own limit still stops at `now`, from their latest Turns (local store). */
+    limitStops: (now: number) => call<readonly ProviderLimitStop[]>({ op: 'limit-stops', now }),
     /** Whether the Session has the Turn `turnId` (a Turn start that may have been admitted). */
     hasTurn: (sessionId: string, turnId: string) =>
       call<boolean>({ op: 'has-turn', sessionId, turnId }),

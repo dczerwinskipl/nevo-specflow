@@ -7,7 +7,7 @@ instructions: 'Implement exactly the scope of the step and the Task, following t
 preferredProvider: claude
 providers:
   - provider: claude
-    model: claude-sonnet-5-5
+    model: sonnet
     effort: medium
   - provider: codex
     model: gpt-6.3-astra

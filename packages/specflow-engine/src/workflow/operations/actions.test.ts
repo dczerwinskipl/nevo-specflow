@@ -257,7 +257,7 @@ describe('Specification positions', () => {
       facts: {
         archetype: 'spec-writer',
         launches: expect.arrayContaining([
-          expect.objectContaining({ provider: 'claude', model: 'claude-opus-5-5' }),
+          expect.objectContaining({ provider: 'claude', model: 'opus' }),
         ]) as unknown,
         authors: [],
         stepSessions: [],
@@ -530,7 +530,7 @@ describe('Task positions', () => {
             launch: {
               archetype: 'implementer',
               provider: 'claude',
-              model: 'claude-sonnet-5-5',
+              model: 'sonnet',
               effort: 'medium',
             },
             session: {

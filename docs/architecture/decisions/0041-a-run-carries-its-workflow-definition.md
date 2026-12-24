@@ -77,7 +77,9 @@ the same file to another revision, which stopped two runs whose files were uncha
    A configured model can be an alias that names another version over time. When the provider reports the
    model a Turn runs as, the attempt keeps it as `reportedModel` beside the configured one, written when
    the Turn ends; the latest report counts. The field is optional and changes no version of the data. A
-   report that is missing or cannot be stored delays nothing.
+   missing report, or a run SpecFlow refuses to interpret, delays nothing. Any other failure of that
+   write stops the settlement of the Turn, as every write of the run's state does; recovery repeats it
+   and completes a write a crash left half published.
 
    The history shows what the Turns were started with, not every edit of the project's definitions. A
    session policy changed while a Turn runs decides at once whether its agent may read an earlier

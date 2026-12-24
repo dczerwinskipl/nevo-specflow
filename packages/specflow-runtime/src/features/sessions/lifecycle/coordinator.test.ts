@@ -97,9 +97,15 @@ describe('Session coordinator', () => {
     expect(await runtime!.turnEnding(sessionId, randomUUID())).toEqual({ session: true });
     expect(await runtime!.turnEnding(randomUUID(), turnId)).toEqual({ session: false });
   });
-  it('keeps the model the provider said a Turn runs on, readable with its ending', async () => {
+  it.each([
+    ['claude-haiku-4-5', { reportedModel: 'claude-haiku-4-5' }],
+    // No plain line of text: as if nothing was reported, and the Turn goes on.
+    ['claude\nhaiku', {}],
+    ['claude\u001b[31m', {}],
+    ['claude\u2028haiku', {}],
+  ])('keeps the model %j a provider said a Turn runs on, with its ending', async (model, kept) => {
     const { sessionId } = await setup(async (_invocation, emit) => {
-      await emit({ kind: 'model', model: 'claude-haiku-4-5' });
+      await emit({ kind: 'model', model });
 
       return { kind: 'outcome' as const, outcome: 'completed' as const };
     });
@@ -110,7 +116,7 @@ describe('Session coordinator', () => {
     await waitFor(async () =>
       expect(await runtime!.turnEnding(sessionId, turnId)).toEqual({
         session: true,
-        reportedModel: 'claude-haiku-4-5',
+        ...kept,
         ending: { outcome: 'completed' },
       }),
     );

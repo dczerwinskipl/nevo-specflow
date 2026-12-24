@@ -233,7 +233,9 @@ export function createProviderFacts({
       }
     }
 
-    if (f.kind === 'model') {
+    // Free text of the provider that ends in a committed file and on the screen: one that is no plain
+    // line counts as not reported.
+    if (f.kind === 'model' && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u.test(f.model)) {
       t.reportedModel = f.model;
     }
 

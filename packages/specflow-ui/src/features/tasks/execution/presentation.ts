@@ -47,6 +47,13 @@ export function personLabel(t: TFunction, actorId: string, viewer: Viewer = {}):
   return actorId.replace(/^(local|user):/, '');
 }
 
+/**
+ * A name that stands alone ("Approved · you · 2 minutes ago"). The shared "you" is worded to follow
+ * "by" ("przez ciebie"), so the viewer gets the word for this place.
+ */
+export const nameAlone = (t: TFunction, name: string): string =>
+  name === t('workflowExecution.actor.you') ? t('workflowExecution.actor.youAlone') : name;
+
 /** The titles a Session carries for what it ran, as the Runtime names them. */
 export interface SessionTitles {
   readonly providerTitle?: string | undefined;

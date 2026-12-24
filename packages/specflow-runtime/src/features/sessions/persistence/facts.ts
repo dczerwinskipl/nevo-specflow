@@ -152,6 +152,10 @@ export function createProviderFacts({
         );
       }
 
+      if (f.limitId !== undefined) {
+        t.limitId = f.limitId;
+      }
+
       settle(s, t, f.outcome, f.error);
 
       return true;

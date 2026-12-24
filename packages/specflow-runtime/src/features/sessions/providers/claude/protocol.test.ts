@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DriverFact } from '../../persistence/protocol';
 import { validateDriverFact } from '../facts';
-import { createClaudeProtocol } from './protocol';
+import { claudeLimitHasRoom, claudeLimitWindowId, createClaudeProtocol } from './protocol';
 
 const sessionId = 'b6d81fa6-d1fc-4841-8241-bc1ae33cbb1f';
 function fixture(allowedTools?: readonly string[], freshContext = false) {
@@ -755,7 +755,28 @@ describe('Claude full-message protocol', () => {
         reason: 'provider-limit',
         limit: { kind: 'usage', resetsAt: new Date(1798794000 * 1000).toISOString() },
       },
+      limitId: 'five_hour',
     });
+  });
+  it('judges a stop by a reading of the same limit only', () => {
+    const window = (type: string, used: string) => ({
+      windowId: claudeLimitWindowId(type),
+      scope: 'account' as const,
+      unit: 'percent' as const,
+      used,
+      windowSeconds: 18000,
+    });
+    const free = [window('five_hour', '20'), window('seven_day', '99.5')];
+    expect(claudeLimitHasRoom('five_hour', free)).toBe(true);
+    expect(claudeLimitHasRoom('seven_day', free)).toBe(true);
+    // A limit the account's reading does not carry: the other windows say nothing about it.
+    expect(claudeLimitHasRoom('seven_day_opus', free)).toBe(false);
+    expect(claudeLimitHasRoom('overage', free)).toBe(false);
+    expect(claudeLimitHasRoom('five_hour', [window('five_hour', '100')])).toBe(false);
+    expect(
+      claudeLimitHasRoom('five_hour', [window('five_hour', '5'), window('seven_day', '100')]),
+    ).toBe(false);
+    expect(claudeLimitHasRoom('five_hour', [])).toBe(false);
   });
   it('reads the authentication_failed error kind as sign-in required, billing_error as a provider error', async () => {
     for (const [kind, code] of [

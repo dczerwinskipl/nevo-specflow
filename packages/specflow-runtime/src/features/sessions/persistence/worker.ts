@@ -39,7 +39,7 @@ import { createFingerprint, createSessionAssociations } from './associations';
 import { createSessionCatalogue } from './catalogue';
 import { RUNTIME_STOPPED } from '@nevo/specflow-contracts/sessions';
 import { answeredQuestion } from './answered-question';
-import { limitStops } from './limit-stops';
+import { recordedLimitStops } from './limit-stops';
 import { admitBriefDelivery, readBriefDeliveries, settleBriefDelivery } from './brief-deliveries';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -930,7 +930,7 @@ export async function runSessionWorker(): Promise<void> {
     }
 
     if (c.op === 'limit-stops') {
-      return limitStops(
+      return recordedLimitStops(
         { get, all },
         {
           now: c.now,

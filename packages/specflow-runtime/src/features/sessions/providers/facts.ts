@@ -185,6 +185,7 @@ const schema = Type.Union([
           closed,
         ),
       ),
+      limitId: Type.Optional(text(64)),
     },
     closed,
   ),

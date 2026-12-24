@@ -26,6 +26,7 @@ import {
 import type {
   DriverFact,
   ProviderLimitStop,
+  RecordedLimitStop,
   SnapshotSource,
   StartAdmission,
   StoreCommand,
@@ -190,9 +191,13 @@ export function createSessionCoordinator(
     await bounded((signal) => driver.validate(selection, signal));
   }
 
-  /** The providers their own limit stops at `now`, under the account each runs as (`limitStops`). */
-  function limitStops(now: number) {
-    return call<readonly ProviderLimitStop[]>({
+  /**
+   * The providers whose agents cannot start at `now`, and until when: the one answer every start,
+   * recommendation and screen uses. The store knows what was recorded, the provider's driver which
+   * reading ends its stop; of several stops of a provider the last reset counts.
+   */
+  async function limitStops(now: number): Promise<readonly ProviderLimitStop[]> {
+    const recorded = await call<readonly RecordedLimitStop[]>({
       op: 'limit-stops',
       now,
       accounts: [...registry].flatMap(([providerId, driver]) => {
@@ -201,6 +206,19 @@ export function createSessionCoordinator(
         return account ? [{ providerId, account }] : [];
       }),
     });
+    const held = new Map<string, ProviderLimitStop>();
+    for (const { limitId, windows, ...stop } of recorded) {
+      const over =
+        limitId !== undefined &&
+        windows !== undefined &&
+        registry.get(stop.providerId)?.limitHasRoom?.(limitId, windows) === true;
+      const known = held.get(stop.providerId);
+      if (!over && (!known || Date.parse(stop.resetsAt) > Date.parse(known.resetsAt))) {
+        held.set(stop.providerId, stop);
+      }
+    }
+
+    return [...held.values()];
   }
 
   /**

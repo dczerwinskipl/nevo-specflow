@@ -131,6 +131,8 @@ export type DriverFact =
       kind: 'outcome';
       outcome: TurnOutcome;
       error?: TurnError;
+      /** The limit that ended the Turn, by the provider's own name for it (`StoredTurn.limitId`). */
+      limitId?: string;
     }
   /** `stop`: who ended the provider process and why, as far as the driver has evidence. */
   | { kind: 'lost'; message: string; stop?: TurnStop }
@@ -177,8 +179,9 @@ export type StoreCommand =
    */
   | { op: 'turn-ending'; sessionId: string; turnId: string }
   /**
-   * The providers their own limit stops at `now` (`ProviderLimitStop[]`, `limitStops`). `accounts`:
-   * the account each provider runs under now; one whose account is not known is left out.
+   * The Turns a provider ended on a limit that may still hold at `now` (`RecordedLimitStop[]`,
+   * `recordedLimitStops`). `accounts`: the account each provider runs under now; one whose account
+   * is not known is left out.
    */
   | {
       op: 'limit-stops';
@@ -446,11 +449,18 @@ export interface StoredSession {
 export interface BriefDelivery {
   sections: { section: string; sha256: string | null }[];
 }
-/** A Turn its provider stopped on its own limit: when it ended and when the limit resets. */
+/** A provider its own limit stops: when it ended a Turn on it and until when no agent can start. */
 export interface ProviderLimitStop {
   readonly providerId: string;
   readonly at: string;
   readonly resetsAt: string;
+}
+/** A recorded stop with what only its provider can judge (`SessionDriver.limitHasRoom`). */
+export interface RecordedLimitStop extends ProviderLimitStop {
+  /** Absent when the provider named no limit, or the Turn ended before Runtime recorded it. */
+  readonly limitId?: string;
+  /** The account's limit windows, when all of them were observed after the stop. */
+  readonly windows?: readonly TelemetryLimitWindow[];
 }
 
 export interface StoredTurn {
@@ -461,6 +471,11 @@ export interface StoredTurn {
   cancelRequested: boolean;
   /** Read-only only because another writer held the checkout (`StoredSession.toldReadOnly`). */
   readOnlyFallback?: true;
+  /**
+   * The limit that ended the Turn, by the provider's own name for it. Read by that provider's driver
+   * only and never shown. Absent when the provider named none, and for Turns recorded before.
+   */
+  limitId?: string;
   /** Absent for Turns created before Runtime maintained it (never backfilled). */
   work?: WorkAggregate;
   /** The Turn's latest `work-summary` entry, which carries the current Work digest. */

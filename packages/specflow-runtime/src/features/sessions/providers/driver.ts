@@ -4,6 +4,7 @@ import type {
   ProviderDescriptor,
   RespondInteraction,
   TelemetryGroup,
+  TelemetryLimitWindow,
   TurnStop,
 } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact, MeasurementFact } from '../persistence/protocol';
@@ -159,6 +160,12 @@ export interface SessionDriver {
   /** `recheck`: discover the executable again from scratch and probe again (an explicit recheck). */
   refresh?(signal: AbortSignal, options?: { recheck?: boolean }): Promise<ProviderDescriptor>;
   contextScope?(): string;
+  /**
+   * Whether `windows`, read from the account after the provider ended a Turn on the limit `limitId`
+   * (its own name, from the `outcome` fact), show that agents can run again. Which reading is
+   * evidence for which limit is known only here. Absent: no reading ends a stop before its reset.
+   */
+  limitHasRoom?(limitId: string, windows: readonly TelemetryLimitWindow[]): boolean;
   /**
    * Ends the driver's own background work (a discovery the Runtime started at start or behind a
    * read): aborts it and resolves once its provider processes have settled. Later reads start none.

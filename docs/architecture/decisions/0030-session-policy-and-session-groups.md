@@ -182,19 +182,27 @@ launch, workMode?, context?}`; `source` is `current` (the run's latest agent att
      old or missing reading, or a caller who may not see the limits, gives a default without a
      recommendation. A used-up limit never refuses a start.
    - A provider is **blocked** when it stopped a Turn on its own limit and reported a reset that is
-     still ahead, until a later Turn of it completes or a newer reading shows it below its limit. That
-     is a fact and no preference: a new attempt on it is refused like on a provider that is not ready
-     (`provider-not-ready`, cause `provider-limit`, `until`), in a new Session and in an existing one,
-     also when the owner chose it by hand. The option names such providers (`stoppedProviders`). A stop
-     without a reported reset is only a past event and blocks nothing, so no provider is locked for
-     good. Continue of an open attempt is not judged by it.
-   - A caller without `session.view-provider-limits` is not refused on a stopped provider, because the
-     refusal would tell them the limit; the provider itself then stops the Turn again. For the same
-     reason a stored refusal (Create's first step) is shown to them as a provider that is not ready.
-   - Known limitation: a stop is recorded for the provider, not for the limit that caused it. After a
-     stop on the limit of one model, the whole provider is held until a newer reading, a completed Turn
-     or the reset; and a newer reading of the account's limits releases it although that model is still
-     limited.
+     still ahead. That is a fact and no preference: no agent starts on it, wherever the start comes from
+     (a step in a new or an existing Session, also when chosen by hand, Continue of an open attempt, a
+     Session outside a workflow, resolving a branch update). The Runtime's Sessions give the one answer,
+     whether an agent of the provider can start now and until when not; every start is refused by it
+     before anything is written, and the recommendation and the screens show it. A Turn that already
+     runs is left alone.
+   - The hold ends at the reset, or earlier on evidence: the provider runs under another account; a Turn
+     of that account that started after the stop completed; or a newer reading of the account's limits
+     shows room for the same limit. Which reading is evidence for which limit is decided by the
+     provider's driver (`limitHasRoom`), from the provider's own name of the limit kept with the stopped
+     Turn. A stop whose limit is not known, or is not part of the reading (the weekly limit of one
+     Claude model), is not ended by a reading.
+   - A caller without `session.view-provider-limits` is refused too, and told only that the agent is
+     unavailable (cause `agent-unavailable`), without the reason, the limit or its reset. A caller who
+     has it gets the cause `provider-limit` and `until`, and the option names such providers
+     (`stoppedProviders`).
+   - Known limitation: the whole provider is held, also by the limit of one model.
+   - Known limitation: bought usage (credits beyond the plan) does not end the hold yet. It would be
+     further evidence for the provider's driver, with a preference whether it counts.
+   - A stop without a reported reset is only a past event and blocks nothing, so no provider is locked
+     for good.
    - Known limitation: Codex does not report a reset with the Turn it stops, so its stop blocks nothing.
      Only its limits reading, once it shows a used-up limit, keeps it from being the default; until then
      Codex may still be proposed and stop again.

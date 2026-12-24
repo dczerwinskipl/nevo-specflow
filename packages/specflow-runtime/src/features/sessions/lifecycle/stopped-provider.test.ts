@@ -20,6 +20,8 @@ const limited = {
     limit: { kind: 'usage' as const, resetsAt: RESETS },
   },
 };
+/** The same stop, on a limit the provider named. */
+const named = (limitId: string) => ({ ...limited, limitId });
 const completed = { kind: 'outcome' as const, outcome: 'completed' as const };
 const unavailable = {
   code: 'PROVIDER_UNAVAILABLE',
@@ -39,7 +41,7 @@ afterEach(async () => {
 
 async function fixture() {
   root = await mkdtemp(join(tmpdir(), 'session-stopped-provider-'));
-  let ends: typeof limited | typeof completed = completed;
+  let ends: typeof limited | ReturnType<typeof named> | typeof completed = completed;
   let account = 'account-a';
   let held: Promise<void> | undefined;
   const start = vi.fn<SessionDriver['start']>((invocation, emit) => ({
@@ -60,6 +62,8 @@ async function fixture() {
     describe: () => ({ ...createMockDriver().describe(), providerId: 'controlled' }),
     validate: () => undefined,
     contextScope: () => account,
+    limitHasRoom: (limitId, windows) =>
+      windows.some(({ windowId, used }) => windowId === limitId && Number(used) < 100),
     start,
   };
   const store: SessionStore = await openSessionStore({ directory: root, projectId: 'project' });
@@ -93,9 +97,29 @@ async function fixture() {
     setHeld: (until: Promise<void> | undefined) => {
       held = until;
     },
-    /** A Turn the provider ends on its own limit. */
-    stop: async (sessionId: string) => {
-      ends = limited;
+    /** The account's reading of one window. */
+    observe: (of: string, windowId: string, used: string) =>
+      store.call({
+        op: 'provider-limits-observe',
+        providerId: 'controlled',
+        account: of,
+        measurements: [
+          {
+            kind: 'measurement',
+            metric: 'limits',
+            sampleId: randomUUID(),
+            value: {
+              windows: [
+                { windowId, scope: 'account', unit: 'percent', used, windowSeconds: 18_000 },
+              ],
+            },
+          },
+        ],
+        observedAt: new Date().toISOString(),
+      }),
+    /** A Turn the provider ends on its own limit, `five` unless said otherwise; `''` names none. */
+    stop: async (sessionId: string, limitId = 'five') => {
+      ends = limitId ? named(limitId) : limited;
       const { turnId } = await sessions.start('actor', sessionId, turn());
       await ended(sessionId, turnId);
       ends = completed;
@@ -124,7 +148,7 @@ describe('a provider its own limit stopped', () => {
   });
 
   it('answers a repeated request and leaves a running Turn alone', async () => {
-    const { sessions, start, create, turn, ended, setHeld, stop } = await fixture();
+    const { sessions, start, create, turn, ended, setHeld, observe, stop } = await fixture();
     const createId = randomUUID();
     const running = await create(createId);
     const stopped = await create();
@@ -140,15 +164,17 @@ describe('a provider its own limit stopped', () => {
     await expect(create(createId)).resolves.toEqual(running);
     expect((await sessions.snapshot(running.sessionId, 'actor')).activeTurn?.turnId).toBe(turnId);
 
-    // It completes, which shows that the provider runs again.
+    // It completes: it started before the stop, so that shows nothing about the limit.
     hold.resolve();
     await ended(running.sessionId, turnId);
+    await expect(sessions.assertStartable('controlled')).rejects.toMatchObject(unavailable);
+    await observe('account-a', 'five', '40');
     await expect(sessions.assertStartable('controlled')).resolves.toBeUndefined();
     expect((await sessions.providers())[0]).not.toHaveProperty('startHeld');
   });
 
   it('starts again under another account, or once a newer reading of the account shows room', async () => {
-    const { sessions, store, create, turn, ended, setAccount, stop } = await fixture();
+    const { sessions, store, create, turn, ended, setAccount, observe, stop } = await fixture();
     const { sessionId } = await create();
     await stop(sessionId);
 
@@ -157,33 +183,8 @@ describe('a provider its own limit stopped', () => {
     setAccount('account-a');
     await expect(create()).rejects.toMatchObject(unavailable);
 
-    const observe = (account: string, used: string) =>
-      store.call({
-        op: 'provider-limits-observe',
-        providerId: 'controlled',
-        account,
-        measurements: [
-          {
-            kind: 'measurement',
-            metric: 'limits',
-            sampleId: randomUUID(),
-            value: {
-              windows: [
-                {
-                  windowId: 'five',
-                  scope: 'account',
-                  unit: 'percent',
-                  used,
-                  windowSeconds: 18_000,
-                },
-              ],
-            },
-          },
-        ],
-        observedAt: new Date().toISOString(),
-      });
-    await observe('account-b', '10');
-    await observe('account-a', '100');
+    await observe('account-b', 'five', '10');
+    await observe('account-a', 'five', '100');
     await expect(create()).rejects.toMatchObject(unavailable);
     // A refresh that failed says nothing about the limit.
     await store.call({
@@ -193,8 +194,30 @@ describe('a provider its own limit stopped', () => {
     });
     await expect(create()).rejects.toMatchObject(unavailable);
 
-    await observe('account-a', '40');
+    await observe('account-a', 'five', '40');
     const { turnId } = await sessions.start('actor', sessionId, turn());
     await ended(sessionId, turnId);
+  });
+
+  it.each([
+    ['of a limit the reading does not carry', 'model-weekly'],
+    ['whose limit is not known', ''],
+  ])('is not started by a reading of other limits, for a stop %s', async (_what, limitId) => {
+    const { sessions, create, observe, stop } = await fixture();
+    const { sessionId } = await create();
+    await stop(sessionId, limitId);
+
+    await observe('account-a', 'five', '20');
+    await expect(sessions.assertStartable('controlled')).rejects.toMatchObject(unavailable);
+  });
+
+  it('stays held by one limit when a reading ends the stop of another', async () => {
+    const { sessions, create, observe, stop } = await fixture();
+    const [first, second] = [await create(), await create()];
+    await stop(first.sessionId);
+    await observe('account-a', 'five', '20');
+    await expect(sessions.assertStartable('controlled')).resolves.toBeUndefined();
+    await stop(second.sessionId, 'model-weekly');
+    await expect(sessions.assertStartable('controlled')).rejects.toMatchObject(unavailable);
   });
 });

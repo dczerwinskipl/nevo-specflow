@@ -69,7 +69,7 @@ import {
   stateTextOf,
   writeRunFiles,
 } from './run-files.test-support';
-import type { AgentNoteEvent } from '@nevo/specflow-contracts/documents';
+import type { AgentNote, AgentNoteEvent } from '@nevo/specflow-contracts/documents';
 import {
   agentNote,
   agentNoteEvent,
@@ -685,41 +685,67 @@ describe('filesystem workflow store: identity of the stored records', () => {
     await expect(store().read(SPEC)).rejects.toMatchObject(corrupt);
 
     await writeJournal([write]);
-    expect(await store().readNotes(SPEC)).toEqual({ notes: [note], events: [event] });
+    expect(await store().readNotes(SPEC)).toEqual({
+      notes: [note],
+      events: [event],
+      unreadable: [],
+    });
     await store().apply(SPEC, {});
     expect(await exists(journalPath())).toBe(false);
-    expect(await store().readNotes(SPEC)).toEqual({ notes: [note], events: [event] });
+    expect(await store().readNotes(SPEC)).toEqual({
+      notes: [note],
+      events: [event],
+      unreadable: [],
+    });
   });
 
-  it('leaves out only notes that are closed for certain when a completion asks, and fails closed on the rest', async () => {
+  it('names each note file that does not read back and leaves out its note alone, closed or open', async () => {
     const target = await seedSpecification();
-    const plain = agentNote('0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d', '2026-12-10T08:00:00.000Z');
-    const request = agentNote('1c9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d', '2026-12-10T08:30:00.000Z');
-    const resolve = agentNoteEvent(
-      '00000000-0000-4000-8000-000000000001',
-      plain.id,
-      '2026-12-10T09:00:00.000Z',
-    );
-    const escalate: AgentNoteEvent = {
-      ...agentNoteEvent('00000000-0000-4000-8000-000000000002', request.id, request.createdAt),
-      schemaVersion: 2,
-      change: { kind: 'escalate', reason: 'Keep SAML for two tenants?' },
-    };
-    await target.apply(SPEC, { notes: [plain] });
-    // A note without an event is open: it may hold the completion.
-    expect(await store().readNotes(SPEC, 'completion')).toEqual({ notes: [plain], events: [] });
-
-    await target.apply(SPEC, { notes: [request], noteEvents: [resolve, escalate] });
-    // The closed note is not read: a corrupt file of it goes unnoticed.
+    const [closed, open, readable, lost] = [1, 2, 3, 4].map((n) =>
+      agentNote(
+        `0b9a8c7d-6e5f-4a3b-9c2d-00000000000${String(n)}`,
+        `2026-12-10T08:0${String(n)}:00.000Z`,
+      ),
+    ) as [AgentNote, AgentNote, AgentNote, AgentNote];
+    const event = (n: number, note: AgentNote) =>
+      agentNoteEvent(
+        `00000000-0000-4000-8000-00000000000${String(n)}`,
+        note.id,
+        '2026-12-10T09:00:00.000Z',
+      );
+    const events = [event(1, closed), event(3, readable), event(4, lost)] as const;
+    await target.apply(SPEC, { notes: [closed, open, readable, lost], noteEvents: events });
     const notesFolder = join(executionDirectory(), 'notes');
-    await writeFile(join(notesFolder, `${plain.id}.yaml`), 'not: [a note');
-    await expect(store().readNotes(SPEC)).rejects.toMatchObject(corrupt);
-    expect(await store().readNotes(SPEC, 'completion')).toEqual({
-      notes: [request],
-      events: [escalate],
-    });
-    await writeFile(join(notesFolder, `${request.id}.yaml`), 'not: [a note');
-    await expect(store().readNotes(SPEC, 'completion')).rejects.toMatchObject(corrupt);
+    await writeFile(join(notesFolder, `${closed.id}.yaml`), 'not: [a note');
+    await writeFile(join(notesFolder, `${open.id}.yaml`), 'title: only a title');
+    await rm(join(notesFolder, `${lost.id}.yaml`));
+
+    const files = await store().readNotes(SPEC);
+    expect(files).toMatchObject({ notes: [readable], events: [events[1]] });
+    expect(files.unreadable).toEqual([
+      {
+        noteId: closed.id,
+        path: expect.stringMatching(
+          new RegExp(`\\.execution/notes/${closed.id}\\.yaml$`),
+        ) as string,
+        reason: expect.any(String) as string,
+      },
+      {
+        noteId: open.id,
+        path: expect.stringContaining(`${open.id}.yaml`) as string,
+        reason: expect.any(String) as string,
+      },
+      {
+        noteId: lost.id,
+        path: expect.stringContaining(`${lost.id}.${events[2].id}.yaml`) as string,
+        reason: 'The file of the note it changes is missing.',
+      },
+    ]);
+    // Neither the path nor the reason tells where the machine keeps the repository.
+    for (const { path, reason } of files.unreadable) {
+      expect(`${path} ${reason}`).not.toContain(executionDirectory());
+      expect(path).not.toMatch(/\\\\|^[A-Za-z]:|^\//);
+    }
   });
 
   it('refuses completion while a note holds a decision without its escalate, and while a decision event lost its note file (#328 S2)', async () => {

@@ -3,7 +3,9 @@ import type { AgentNoteCounts, AgentNoteEntry } from '@nevo/specflow-contracts/d
 
 import { WorkflowError } from '../errors';
 import type { WorkflowDependencies } from '../operations/loaded-execution';
-import type { ExecutionSnapshot, WorkflowStore } from '../state/store';
+import type { CompletionNotes } from '../state/completion-notes';
+import { assertNoteReadable } from '../state/note-files';
+import type { ExecutionSnapshot, UnreadableNoteFile, WorkflowStore } from '../state/store';
 import { attentionContextOf, withAttention } from './attention';
 import { eventsByNote, foldAgentNote, needsTaskStatuses, noteTasksOf } from '../state/note-fold';
 
@@ -33,6 +35,8 @@ export interface AgentNoteFilter {
 export interface AgentNoteList {
   readonly notes: readonly AgentNoteEntry[];
   readonly counts: AgentNoteCounts;
+  /** The note files that do not read back, whatever the filter: their notes are in no list or count. */
+  readonly unreadable: readonly UnreadableNoteFile[];
 }
 
 /**
@@ -46,13 +50,25 @@ export async function readAgentNoteEntries(
   specId: string,
   snapshot?: ExecutionSnapshot,
 ): Promise<readonly AgentNoteEntry[]> {
-  const { notes, events } = await store.readNotes(specId);
+  return (await readAgentNotes(store, specId, snapshot)).entries;
+}
+
+/** {@link readAgentNoteEntries} with the note files that do not read back. */
+export async function readAgentNotes(
+  store: Pick<WorkflowStore, 'read' | 'readNotes'>,
+  specId: string,
+  snapshot?: ExecutionSnapshot,
+): Promise<CompletionNotes> {
+  const { notes, events, unreadable } = await store.readNotes(specId);
   const grouped = eventsByNote(events);
   const tasks = notes.some((note) => needsTaskStatuses(note, grouped.get(note.id) ?? []))
     ? noteTasksOf(snapshot ?? (await store.read(specId)))
     : undefined;
 
-  return notes.map((note) => foldAgentNote(note, grouped.get(note.id) ?? [], tasks));
+  return {
+    entries: notes.map((note) => foldAgentNote(note, grouped.get(note.id) ?? [], tasks)),
+    unreadable,
+  };
 }
 
 /** What the note reads need of the workflow. */
@@ -66,7 +82,7 @@ type AgentNoteReader = Pick<WorkflowDependencies, 'store' | 'serialize' | 'catal
 async function entriesWithAttention(
   dependencies: AgentNoteReader,
   specId: string,
-): Promise<{ readonly entries: readonly AgentNoteEntry[]; readonly ended: boolean }> {
+): Promise<CompletionNotes & { readonly ended: boolean }> {
   const { store, catalogue } = dependencies;
   const files = await store.readNotes(specId);
   const grouped = eventsByNote(files.events);
@@ -93,6 +109,7 @@ async function entriesWithAttention(
     entries: files.notes.map((note) =>
       withAttention(foldAgentNote(note, eventsOf(note.id), tasks), context),
     ),
+    unreadable: files.unreadable,
     ended: context.ended,
   };
 }
@@ -153,7 +170,7 @@ export function listAgentNotes(
   }
 
   return dependencies.serialize(async () => {
-    const { entries, ended } = await entriesWithAttention(dependencies, specId);
+    const { entries, unreadable, ended } = await entriesWithAttention(dependencies, specId);
     const counts = { open: 0, done: 0, rejected: 0, outside: 0, attention: 0, planned: 0 };
     const decisions = { awaitingOwner: 0, awaitingExecution: 0 };
     for (const entry of entries) {
@@ -174,6 +191,7 @@ export function listAgentNotes(
     return {
       notes: entries.filter((entry) => matchesAgentNoteFilter(entry, filter, ended)),
       counts: { ...counts, decisions },
+      unreadable,
     };
   });
 }
@@ -187,9 +205,9 @@ export async function readAgentNote(
   specId: string,
   noteId: string,
 ): Promise<AgentNoteEntry> {
-  const entry = (await listAgentNotes(dependencies, specId)).notes.find(
-    (candidate) => candidate.note.id === noteId,
-  );
+  const { notes, unreadable } = await listAgentNotes(dependencies, specId);
+  assertNoteReadable({ unreadable }, noteId);
+  const entry = notes.find((candidate) => candidate.note.id === noteId);
   if (entry === undefined) {
     throw new WorkflowError(
       'WORKFLOW_SUBJECT_NOT_FOUND',

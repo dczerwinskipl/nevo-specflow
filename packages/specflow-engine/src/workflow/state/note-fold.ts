@@ -122,7 +122,8 @@ interface RecordedState {
   readonly statusEventId?: string;
   /**
    * The owner's decision in force on a decision request (its `decide` event id): set by `decide`,
-   * kept by `resolve`, `reopen`, `escalate` and `retarget`, cleared by `reject` (#328 S2).
+   * kept by `resolve`, `reopen`, `escalate` and `retarget`, cleared by `reject` (#328 S2) and by a
+   * Task that gives the request back or takes back its answer: the owner decides again.
    */
   readonly decision?: string;
   /**
@@ -174,7 +175,7 @@ const allHandled = (plan: RecordedPlan): boolean => plan.handled.length === plan
  * its part): the note is the Task's work again. `undefined` when none did, so also for an outcome
  * the owner or anyone else decided. One exception: a decision request is always about the whole
  * Specification (`foldAgentNote` gives it no target), so one that is taken back goes to the owner,
- * not to the Task.
+ * not to the Task, and no earlier decision stays in force for another agent to carry out.
  */
 function withdrawn(state: RecordedState, taskId: string): RecordedState | undefined {
   const { stated } = state;
@@ -191,12 +192,7 @@ function withdrawn(state: RecordedState, taskId: string): RecordedState | undefi
   }
 
   return stated !== undefined && 'taskId' in stated && stated.taskId === taskId
-    ? {
-        ...OPEN,
-        outcome: withDecision(OPEN.outcome, state.decision),
-        target: { taskId },
-        ...(state.decision !== undefined ? { decision: state.decision } : {}),
-      }
+    ? { ...OPEN, target: { taskId } }
     : undefined;
 }
 
@@ -400,12 +396,16 @@ function applied(event: AgentNoteEvent, prior: RecordedState): RecordedState {
         return { ...again, statusEventId: event.id };
       }
 
+      // Its own Task gives the note back: it is not about that Task any more, and a decision it was to
+      // carry out is the owner's to take again, never another agent's to carry out instead.
+      if (prior.givenTo !== undefined && prior.givenTo === author) {
+        return { ...OPEN, target: {}, statusEventId: event.id, ...declinedBy(event) };
+      }
+
       return {
         ...OPEN,
         outcome: withDecision(OPEN.outcome, prior.decision),
-        // Its own Task gives the note back: it is not about that Task any more either.
-        target:
-          prior.givenTo !== undefined && prior.givenTo === authorTaskId(event) ? {} : prior.target,
+        target: prior.target,
         statusEventId: event.id,
         ...declinedBy(event),
         ...decision,
@@ -545,7 +545,7 @@ export function escalationEventId(noteId: string): string {
 
 /**
  * Whether a note's history makes it a decision request (#328 S2): any event in the decision
- * vocabulary (`isDecisionEventChange`), the same definition the Store's narrow read selects by.
+ * vocabulary (`isDecisionEventChange`).
  */
 export function isDecisionRequest(events: readonly AgentNoteEvent[]): boolean {
   return events.some((event) => isDecisionEventChange(event.change));

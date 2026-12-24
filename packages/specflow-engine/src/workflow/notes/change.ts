@@ -39,6 +39,7 @@ import {
   statedByTask,
   type AgentNoteTasks,
 } from '../state/note-fold';
+import { assertNoteReadable } from '../state/note-files';
 
 /**
  * Who changes a note: an agent Turn (an attempt's, or a Session's ad-hoc Turn, from the trusted
@@ -352,7 +353,9 @@ async function recordChange(
   const { by, noteId, eventId } = request;
   const specId = specIdOf(by);
   const change = normalizedChange(request.change);
-  const { notes, events } = await dependencies.store.readNotes(specId);
+  const files = await dependencies.store.readNotes(specId);
+  const { notes, events } = files;
+  assertNoteReadable(files, noteId);
   const note = notes.find((candidate) => candidate.id === noteId);
   if (note === undefined) {
     throw new WorkflowError(
@@ -554,6 +557,15 @@ export function judgedEvent(
               `This Turn works on Task ${byTask}, so naming it says nothing about the agent note "${noteId}"; resolve it as implemented or already-addressed when the work is done.`,
             );
           }
+        }
+
+        // Whoever a decision was handed to carries it out or gives it back to the owner: an agent of
+        // a Task never passes it on to another one, decided or not.
+        if (byTask !== undefined && decision !== undefined && change.taskId !== undefined) {
+          throw new WorkflowError(
+            'WORKFLOW_OWNER_DECISION_REQUIRED',
+            `The agent note "${noteId}" is a decision request given to this Task; only the owner gives it to another one. Resolve it with what you decided and why, or give it back to the owner (notes reopen ${specIdOf(by)} ${noteId} --reason <why>).`,
+          );
         }
 
         assertDecisionResolution(noteId, decision, change.decision, owner || statesOutcome);
@@ -952,9 +964,7 @@ async function decisionReturnChange(
     snapshot,
     returnRequest,
     // The decision is part of the change: the return judges completion with it in place.
-    files !== undefined
-      ? { notes: files.notes, events: [...files.events, request.event] }
-      : undefined,
+    files !== undefined ? { ...files, events: [...files.events, request.event] } : undefined,
   );
 
   return { ...plan.change, noteEvents: [request.event] };

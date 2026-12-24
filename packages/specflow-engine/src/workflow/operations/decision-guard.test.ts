@@ -7,7 +7,7 @@ import { MemoryDefinitionSource } from '../../specs/definitions/test-support';
 import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../definitions/catalogue';
 import { addAgentNote } from '../notes/add';
 import { changeAgentNote } from '../notes/change';
-import { readAgentNoteEntries } from '../notes/read';
+import { listAgentNotes, readAgentNoteEntries } from '../notes/read';
 import { abandonSpecification } from './abandon';
 import { inspectActions } from './actions';
 import { completionHold, type AdvanceContext } from './advance';
@@ -39,6 +39,8 @@ let catalogue: ExecutionCatalogue;
 let waitCompletes: ExecutionCatalogue;
 /** The seed without its wait: the reviewed breakdown goes straight to Acceptance (Tasks open). */
 let withoutWait: ExecutionCatalogue;
+/** The seed with a first step that can end the run `completed`, before there is any Task. */
+let completesAtOnce: ExecutionCatalogue;
 /** `waitCompletes` in a workflow that lets the run complete with open notes. */
 let openNotesAllowed: ExecutionCatalogue;
 
@@ -66,6 +68,25 @@ beforeAll(async () => {
   );
   withoutWait = resolveExecutionCatalogue(
     await loadDefinitions(new MemoryDefinitionSource(skipped), createDefaultDefinitionRegistry()),
+  );
+  const direct = await seedDefinitionFiles();
+  direct[SEED_BREAKDOWN_WORKFLOW] = (direct[SEED_BREAKDOWN_WORKFLOW] ?? '').replace(
+    '        label: Requirements agreed\n',
+    `        label: Requirements agreed
+        result: agreed
+        to: { step: specification }
+        continuation: auto
+      - id: enough
+        label: Nothing to build
+        result: enough
+        to: { terminal: completed }
+      - id: again
+        label: Agreed again
+        result: again
+`,
+  );
+  completesAtOnce = resolveExecutionCatalogue(
+    await loadDefinitions(new MemoryDefinitionSource(direct), createDefaultDefinitionRegistry()),
   );
 });
 
@@ -399,6 +420,74 @@ describe('the completion guard of open notes', () => {
 
     await abandonSpecification(dependencies, { specId: SPEC, reason: 'Dropped.', actor: owner });
     expect(await positionOf(dependencies, specification)).toMatchObject({ outcome: 'abandoned' });
+  });
+
+  it('keeps a wait that would complete while a note file does not read back, whatever the workflow allows', async () => {
+    const dependencies = memoryDependencies(openNotesAllowed);
+    const readNotes = dependencies.store.readNotes.bind(dependencies.store);
+    dependencies.store.readNotes = async (specId) => ({
+      ...(await readNotes(specId)),
+      unreadable: [{ noteId: NOTE, path: 'notes/n.yaml', reason: 'It is not YAML.' }],
+    });
+    await specificationWithTasks(dependencies);
+    await cancel(dependencies, 'screen');
+    // The last Task's change succeeds; the Specification stays on its wait and says why.
+    await cancel(dependencies, 'api');
+
+    expect(await positionOf(dependencies, specification)).toMatchObject({ step: 'implementation' });
+    expect(
+      (await inspectExecution(dependencies, SPEC)).attention.map((entry) => entry.reason),
+    ).toEqual(['notes-unreadable']);
+    await expect(
+      reevaluateWait(dependencies, {
+        specId: SPEC,
+        step: 'implementation',
+        attempt: 1,
+        actor: owner,
+      }),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_STATE_CORRUPT' });
+  });
+
+  /** The notes the `notes-open` item counts, and the ones the attention view lists. */
+  const counted = async (dependencies: Dependencies) => ({
+    item: (await inspectExecution(dependencies, SPEC)).attention
+      .filter((item) => item.reason === 'notes-open')
+      .flatMap((item) => item.notes?.map((entry) => entry.noteId) ?? []),
+    view: (await listAgentNotes(dependencies, SPEC, { view: 'attention' })).notes.map(
+      (entry) => entry.note.id,
+    ),
+  });
+
+  it('counts only notes the attention view lists, also postponed ones at a completing step without Tasks', async () => {
+    const dependencies = memoryDependencies(completesAtOnce);
+    await startSpecification(dependencies, claude);
+    await note(dependencies);
+    const postponed = await postpone(dependencies, 'later');
+
+    expect(await counted(dependencies)).toEqual({ item: [NOTE], view: [NOTE] });
+    expect(postponed.entry.state.postponed?.due).toBeUndefined();
+  });
+
+  it('does not raise the item at a completing work step while a Task is open', async () => {
+    const dependencies = memoryDependencies(withoutWait);
+    await specificationWithTasks(dependencies);
+    await note(dependencies);
+    await postpone(dependencies, 'later');
+    await startSpecification(dependencies, owner);
+    expect(await counted(dependencies)).toEqual({ item: [], view: [] });
+
+    await cancel(dependencies, 'screen');
+    await cancel(dependencies, 'api');
+    expect(await counted(dependencies)).toEqual({ item: [NOTE], view: [NOTE] });
+  });
+
+  it('keeps a note postponed before the breakdown put off while the Specification has no Tasks', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    await startSpecification(dependencies, claude);
+    await note(dependencies);
+    await postpone(dependencies, 'later');
+
+    expect(await counted(dependencies)).toEqual({ item: [], view: [] });
   });
 
   it('completes with open notes when the workflow allows it, says how many and closes none', async () => {

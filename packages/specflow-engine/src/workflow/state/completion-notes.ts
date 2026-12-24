@@ -1,77 +1,42 @@
-import type { AgentNoteEntry, AgentNoteEvent } from '@nevo/specflow-contracts/documents';
+import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 
 import { WorkflowError } from '../errors';
-import { eventsByNote, foldAgentNote, isDecisionRequest, type AgentNoteTasks } from './note-fold';
-import type { AgentNoteFiles } from './store';
+import { unreadableNoteFilesCount, unreadableNoteFilesText } from './note-files';
+import { eventsByNote, foldAgentNote, type AgentNoteTasks } from './note-fold';
+import type { AgentNoteFiles, UnreadableNoteFile } from './store';
 
 /**
  * The notes a completion of the Specification waits for: open decision requests
- * (`decision-requests.ts`), always, and every other open note nobody accounted for, unless the
- * workflow allows it (`openNotesAtCompletion`). A note given to a Task that still works waits for that
- * Task, not for the completion. Closed notes and notes outside the Specification never hold it. Pure.
+ * (`decision-requests.ts`) and note files that do not read back, always, and every other open note
+ * nobody accounted for, unless the workflow allows it (`openNotesAtCompletion`). A note given to a
+ * Task that still works waits for that Task, not for the completion. Closed notes and notes outside
+ * the Specification never hold it. Pure.
  */
 
-/** Whether a change closes its note whatever the Tasks do, when it is the last one. */
-function closes({ change }: AgentNoteEvent): boolean {
-  return (
-    change.kind === 'reject' ||
-    (change.kind === 'resolve' && change.taskId === undefined) ||
-    (change.kind === 'postpone' && change.until === 'outside')
-  );
+/** What the completion check and the Specification's attention know of its notes. */
+export interface CompletionNotes {
+  /** Every readable note, folded. */
+  readonly entries: readonly AgentNoteEntry[];
+  /** The note files that do not read back: what they say is unknown, so they hold the completion. */
+  readonly unreadable: readonly UnreadableNoteFile[];
 }
 
-/**
- * Whether a completion may wait for a note with these events (its own, all of them): what the narrow
- * read selects by. Closed for certain is only a note with one last event that closes it and no plan in
- * its history (an agent's resolution may be the part of one Task). A decision request is always
- * selected: a settled one still says that its escalated Task was answered.
- */
-export function mayHoldCompletion(events: readonly AgentNoteEvent[]): boolean {
-  const named = new Set(events.flatMap((event) => [event.previous, ...(event.supersedes ?? [])]));
-  const heads = events.filter((event) => !named.has(event.id));
-
-  return (
-    heads.length !== 1 ||
-    !closes(heads[0]!) ||
-    events.some((event) => event.change.kind === 'plan') ||
-    isDecisionRequest(events)
-  );
-}
-
-/**
- * The notes of `files` a completion may wait for, folded with `tasks` (the Tasks of the state the
- * check is about). Oldest first.
- */
-export function completionEntriesOf(
-  files: AgentNoteFiles,
-  tasks: AgentNoteTasks,
-): readonly AgentNoteEntry[] {
+/** The notes of `files` folded with `tasks` (the Tasks of the state the check is about), oldest first. */
+export function completionNotesOf(files: AgentNoteFiles, tasks: AgentNoteTasks): CompletionNotes {
   const grouped = eventsByNote(files.events);
 
-  return files.notes.flatMap((note) => {
-    const own = grouped.get(note.id) ?? [];
-
-    return mayHoldCompletion(own) ? [foldAgentNote(note, own, tasks)] : [];
-  });
+  return {
+    entries: files.notes.map((note) => foldAgentNote(note, grouped.get(note.id) ?? [], tasks)),
+    unreadable: files.unreadable,
+  };
 }
 
-/**
- * Refuse notes read for the completion guard when events of a note that may hold it name a file that
- * is missing (`WORKFLOW_STATE_CORRUPT`): the note cannot be folded, so the guard fails closed, as for
- * a note that does not read back. Read-only projections (attention) do not call this: they leave such
- * an event out.
- */
-export function assertCompletionNotesWhole(files: AgentNoteFiles): void {
-  const noteIds = new Set(files.notes.map((note) => note.id));
-  const orphan = [...eventsByNote(files.events)].find(
-    ([noteId, events]) => !noteIds.has(noteId) && mayHoldCompletion(events),
-  );
-  if (orphan !== undefined) {
-    const [noteId, events] = orphan;
-
-    throw new WorkflowError(
+/** A Specification transition to `terminal completed` refused while note files do not read back. */
+export class NotesUnreadableError extends WorkflowError {
+  constructor(files: readonly UnreadableNoteFile[]) {
+    super(
       'WORKFLOW_STATE_CORRUPT',
-      `The event "${events[0]!.id}" names the agent note "${noteId}", whose file is missing; the Specification cannot complete until the note is restored or the event removed. Nothing was changed.`,
+      `The Specification cannot complete while ${unreadableNoteFilesCount(files)}: ${unreadableNoteFilesText(files)}. Restore or correct ${files.length === 1 ? 'the file' : 'the files'}; nothing was changed.`,
     );
   }
 }

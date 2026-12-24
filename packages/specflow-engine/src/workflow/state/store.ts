@@ -198,16 +198,13 @@ export interface WorkflowStore {
   taskFolderExists(specId: string, taskId: string): Promise<boolean>;
   /**
    * The Specification's agent notes (oldest first) and the events of their lifecycle, with a pending
-   * change laid over. Separate from {@link read}: no workflow operation plans against them (#333). A
-   * note or an event that does not read back fails closed (`WORKFLOW_STATE_CORRUPT`). Any number is
-   * read: the limits are refusals on write only, and merged checkouts may hold more.
-   *
-   * With `only: 'completion'` the read may leave out every note a completion of the Specification
-   * certainly does not wait for (`mayHoldCompletion`: closed, whatever the Tasks do), and their
-   * events: a store reads the event files first and the note files of the others only. Every one of those (with all its events) is still read, from the files as they are now (no cache), and one that does
-   * not read back fails closed the same way.
+   * change laid over, from the files as they are now (no cache). Separate from {@link read}: no
+   * workflow operation plans against them (#333). A file that does not read back leaves its note out
+   * and is named in `unreadable`: the caller reports it, and what must know every note (a completion,
+   * a `notes` gate) fails closed on it. Any number is read: the limits are refusals on write only,
+   * and merged checkouts may hold more.
    */
-  readNotes(specId: string, only?: 'completion'): Promise<AgentNoteFiles>;
+  readNotes(specId: string): Promise<AgentNoteFiles>;
 }
 
 /** What {@link WorkflowStore.readNotes} reads: the notes, oldest first, and every event of them. */
@@ -215,6 +212,18 @@ export interface AgentNoteFiles {
   readonly notes: readonly AgentNote[];
   /** In no particular order; the fold (`workflow/state/note-fold.ts`) orders them. */
   readonly events: readonly AgentNoteEvent[];
+  /** The files that do not read back, by path. Their notes are in neither list. */
+  readonly unreadable: readonly UnreadableNoteFile[];
+}
+
+/** A file of the notes folder that does not read back. */
+export interface UnreadableNoteFile {
+  /** The note the file belongs to, from its name. */
+  readonly noteId: string;
+  /** Relative to the repository root, with `/` separators; never a path of the machine. */
+  readonly path: string;
+  /** What is wrong with it (the parser's or the schema's words). */
+  readonly reason: string;
 }
 
 /** Enough to name what is in a Task folder besides its registered documents. */

@@ -4,6 +4,7 @@ import {
   type LaunchBlocker,
 } from '../continuation/resolve';
 import type { FindingSignal } from '../findings/signals';
+import type { UnreadableNoteFile } from '../state/store';
 import type { WorkflowSubject } from '../state/model';
 import type { BlockingTask } from '../tasks/tasks';
 
@@ -32,7 +33,9 @@ export { BLOCKING_TASK_CAUSES, type BlockingTask, type BlockingTaskCause } from 
  *   Specification agent step comes to carry it out (`notes`). At most one of the two per
  *   Specification, beside its workflow item: the one exception to one item per subject;
  * - `notes-open`: the step the Specification is at completes it, and open notes nobody accounted for
- *   hold that (`notes`, `WORKFLOW_NOTES_OPEN`). Beside its workflow item too.
+ *   hold that (`notes`, `WORKFLOW_NOTES_OPEN`). Beside its workflow item too;
+ * - `notes-unreadable`: files of the notes do not read back (`noteFiles`), at any step. They hold the
+ *   completion only, so the item stands beside the workflow item too.
  */
 export const ATTENTION_ITEM_REASONS = [
   ...ATTENTION_REASONS,
@@ -50,6 +53,7 @@ export const ATTENTION_ITEM_REASONS = [
   'decision-required',
   'decision-unexecuted',
   'notes-open',
+  'notes-unreadable',
   'findings-repeat',
 ] as const;
 export type AttentionItemReason = (typeof ATTENTION_ITEM_REASONS)[number];
@@ -110,9 +114,9 @@ export type AttentionActor = 'owner' | 'agent';
  * pinned definitions, the current archetypes and (for start blockers) the action projection on
  * every read, so it always describes the subject's current state, whatever changed it (an
  * operation, a branch switch, a pull). At most one item exists per subject (plus at most one
- * decision item, #328 S2, and one `notes-open` item per Specification, and one item per run whose findings repeat, ADR 0040), none
- * (but these) for a subject that is being worked on, and fixing
- * the cause removes it by construction.
+ * decision item, #328 S2, one `notes-open` and one `notes-unreadable` item per Specification, and one
+ * item per run whose findings repeat, ADR 0040), none (but these) for a subject that is being worked
+ * on, and fixing the cause removes it by construction.
  */
 export interface AttentionItem {
   readonly subject: WorkflowSubject;
@@ -151,6 +155,8 @@ export interface AttentionItem {
    * `notes-open`: the open notes that hold the completion, oldest first.
    */
   readonly notes?: readonly { readonly noteId: string; readonly title: string }[];
+  /** `notes-unreadable`: the files (paths in the repository) and why each does not read back. */
+  readonly noteFiles?: readonly UnreadableNoteFile[];
   /** `findings-repeat`: the patterns that repeat (always set, never empty). */
   readonly findingSignals?: readonly FindingSignal[];
   readonly archetype?: string;

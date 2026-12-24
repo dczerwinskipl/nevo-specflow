@@ -107,10 +107,14 @@ export function gateLine(gate: GateStatus): string {
     const count = gate.openCount ?? 0;
     const names = (gate.notes ?? []).map((note) => note.noteId);
     const more = count > names.length ? ` and ${String(count - names.length)} more` : '';
-    const why =
-      gate.status === 'satisfied'
-        ? ''
-        : ` (${String(count)} open: ${names.join(', ')}${more}; see notes list --status open${gate.noteScope === 'all' ? '' : ' --specification'})`;
+    const unreadable = (gate.unreadable ?? []).map((path) => `cannot read ${path}`);
+    const open =
+      count > 0 || unreadable.length === 0
+        ? [
+            `${String(count)} open: ${names.join(', ')}${more}; see notes list --status open${gate.noteScope === 'all' ? '' : ' --specification'}`,
+          ]
+        : [];
+    const why = gate.status === 'satisfied' ? '' : ` (${[...unreadable, ...open].join('; ')})`;
 
     return `[${gate.status === 'satisfied' ? 'x' : ' '}] gate ${gate.id}: ${gate.label}${why}`;
   }
@@ -418,6 +422,12 @@ export function actionLines(projection: ActionProjection, reader?: AgentReader):
       if (transition.unavailable === 'decisions-open') {
         lines.push(
           '  hint: decide each one (notes decide), and let an agent carry it out and resolve it, or resolve or reject it yourself',
+        );
+      }
+
+      if (transition.unavailable === 'notes-unreadable') {
+        lines.push(
+          '  hint: files of the agent notes cannot be read; notes list names them. Restore or correct each file',
         );
       }
 

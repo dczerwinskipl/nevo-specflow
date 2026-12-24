@@ -29,9 +29,11 @@ import {
   type WorkflowRun,
   type WorkflowSubject,
 } from '../state/model';
-import type { ExecutionSnapshot } from '../state/store';
+import type { ExecutionSnapshot, UnreadableNoteFile } from '../state/store';
 import type { SpecificationAttemptCommitWait } from '../../specs/uncommitted/attempts';
-import { openNotesOf } from '../state/completion-notes';
+import { openNotesOf, type CompletionNotes } from '../state/completion-notes';
+import { unreadableNoteFilesCount, unreadableNoteFilesText } from '../state/note-files';
+import { openNotesHoldCompletion } from './completion-point';
 import { heldTasksAnswered, openDecisionsOf, type OpenDecision } from '../state/decision-requests';
 import {
   completes,
@@ -63,14 +65,17 @@ import type { StartBlocker } from './start-blockers';
  *   (its next operation fails with `WORKFLOW_DEFINITION_CHANGED`);
  * - nothing for a subject that is being worked on, has not started or has ended, and for a Task
  *   that is neither `ready` nor such a hold;
- * - with `decisions` (the notes a completion may wait for, `completionEntriesOf`) and a run that
+ * - with `notes` (`specificationCompletionNotes`) and a run that
  *   has not ended, one decision item beside the Specification's workflow item (#328 S2):
  *   `decision-required` while a request waits for the owner, else `decision-unexecuted` while a
  *   decision is not carried out and no agent step comes to carry it out (`decisionExecutorOf` is
  *   `none`); a wait that would settle to `completed` is then held, so `wait-ready-to-settle` gives
  *   way to it;
  * - with them too, one `notes-open` item while the step the Specification is at completes it and
- *   open notes nobody accounted for hold that. A wait's `wait-ready-to-settle` gives way to it;
+ *   open notes nobody accounted for hold that (`openNotesHoldCompletion`). A wait's
+ *   `wait-ready-to-settle` gives way to it;
+ * - with them too, one `notes-unreadable` item while a note file does not read back, wherever the run
+ *   is and also before it starts: it is a defect of its own;
  * - one item per run that has not ended whose findings repeat (`findings-repeat`, ADR 0040), beside
  *   any other item and whatever the run is doing, since the next round may start on its own.
  *
@@ -83,7 +88,7 @@ import type { StartBlocker } from './start-blockers';
 export function deriveAttention(
   catalogue: ExecutionCatalogue,
   snapshot: ExecutionSnapshot,
-  decisions?: readonly AgentNoteEntry[],
+  notes?: CompletionNotes,
   /**
    * The suspensions held for the owner in the checkout (`held-suspension` waits, #328): each one of
    * this Specification is an `awaiting-confirmation` item of its subject. Absent: none read.
@@ -94,6 +99,9 @@ export function deriveAttention(
   >[] = [],
 ): AttentionItem[] {
   const specification = snapshot.specification?.value;
+  const decisions = notes?.entries;
+  const unreadable =
+    specification?.run.position.state === 'terminal' ? [] : (notes?.unreadable ?? []);
   const { tasks, broken } = executionTasks(catalogue, snapshot);
   const items: AttentionItem[] = broken.map((taskId) =>
     item({ kind: 'task', specId: snapshot.specId, taskId }, 'task-broken', {}),
@@ -129,8 +137,10 @@ export function deriveAttention(
     const open =
       decisions !== undefined && position.state !== 'terminal' ? openDecisionsOf(decisions) : [];
     decisionItem = decisionAttention(subject, open, definition, run);
-    notesItem = notesAttention(subject, decisions, definition, run, () =>
-      waitRecoveryBlockers(tasks, broken),
+    notesItem = notesAttention(
+      subject,
+      decisions,
+      definition !== undefined && openNotesHoldCompletion(definition, run, tasks, broken),
     );
     findingsItem = findingsAttention(snapshot, subject, definition, run);
     const step =
@@ -164,7 +174,10 @@ export function deriveAttention(
         // A wait that would settle to `completed` stays while decision requests or notes hold it:
         // their items say what to do instead.
         const completing = transition !== undefined && completes(transition.target);
-        if (!completing || (open.length === 0 && notesItem === undefined)) {
+        if (
+          !completing ||
+          (open.length === 0 && unreadable.length === 0 && notesItem === undefined)
+        ) {
           items.push(
             item(subject, transition ? 'wait-ready-to-settle' : 'wait-transition-missing', {
               step: position.step,
@@ -192,6 +205,10 @@ export function deriveAttention(
 
   if (decisionItem !== undefined) {
     items.push(decisionItem);
+  }
+
+  if (unreadable.length > 0) {
+    items.push(unreadableNotesItem(snapshot.specId, unreadable));
   }
 
   if (notesItem !== undefined) {
@@ -320,43 +337,30 @@ function decisionAttention(
 }
 
 /**
- * The Specification's one item about open notes nobody accounted for: only while the step it is at
- * completes it (a wait once every Task is closed: `blockers` are the Tasks it still waits for), so
- * they hold it now. None when the workflow allows them (`openNotesAtCompletion`).
+ * The Specification's one item about open notes nobody accounted for, only while they hold its
+ * completion now (`holds`: `openNotesHoldCompletion`).
  */
 function notesAttention(
   subject: WorkflowSubject,
   entries: readonly AgentNoteEntry[] | undefined,
-  definition: WorkflowDefinition | undefined,
-  run: WorkflowRun,
-  blockers: () => readonly string[],
+  holds: boolean,
 ): AttentionItem | undefined {
-  const { position } = run;
-  if (
-    entries === undefined ||
-    definition === undefined ||
-    position.state === 'terminal' ||
-    position.state === 'not-started' ||
-    definition.annotations.openNotesAtCompletion === 'allow'
-  ) {
-    return undefined;
-  }
+  const notes = entries !== undefined && holds ? openNotesOf(entries) : [];
 
-  const step = findStep(definition, position.step);
-  const notes = openNotesOf(entries);
-  if (
-    notes.length === 0 ||
-    !step?.transitions.some((transition) => completes(transition.target)) ||
-    (step.kind === 'wait' && blockers().length > 0)
-  ) {
-    return undefined;
-  }
-
-  return item(subject, 'notes-open', {
-    notes,
-    message: `${count(notes.length, 'unaccounted note blocks', 'unaccounted notes block')} completing the specification: ${titles(notes)}. Resolve, reject or plan each one, or postpone it outside the specification.`,
-  });
+  return notes.length > 0
+    ? item(subject, 'notes-open', {
+        notes,
+        message: `${count(notes.length, 'unaccounted note blocks', 'unaccounted notes block')} completing the specification: ${titles(notes)}. Resolve, reject or plan each one, or postpone it outside the specification.`,
+      })
+    : undefined;
 }
+
+/** The Specification's one item about note files that do not read back. */
+const unreadableNotesItem = (specId: string, files: readonly UnreadableNoteFile[]): AttentionItem =>
+  item({ kind: 'specification', specId }, 'notes-unreadable', {
+    noteFiles: files,
+    message: `${unreadableNoteFilesCount(files)}: ${unreadableNoteFilesText(files)}. This blocks completing the specification; restore or correct ${files.length === 1 ? 'the file' : 'the files'}.`,
+  });
 
 /**
  * The run's one item about findings that repeat (ADR 0040): it says what repeats and offers a return
@@ -650,6 +654,7 @@ const ACTIONS_OF: Readonly<
   'decision-required': ['open-decision'],
   'decision-unexecuted': ['carry-out-decision'],
   'notes-open': ['review-notes'],
+  'notes-unreadable': ['review-notes'],
   'findings-repeat': ['review-findings'],
 };
 

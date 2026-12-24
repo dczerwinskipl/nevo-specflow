@@ -56,6 +56,13 @@ const entry: AgentNoteEntry = {
   },
   events: [],
 };
+const unreadable = [
+  {
+    noteId: '1c9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d',
+    path: 'docs/specs/one/.execution/notes/1c9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d.yaml',
+    reason: 'It is not YAML.',
+  },
+];
 const counts = { open: 1, done: 0, rejected: 0, outside: 0, attention: 1, planned: 0 };
 
 describe('agent note routes', () => {
@@ -72,7 +79,7 @@ describe('agent note routes', () => {
         list: (specId, filter) => {
           calls.push([specId, filter]);
 
-          return Promise.resolve({ notes: [entry], counts });
+          return Promise.resolve({ notes: [entry], counts, unreadable });
         },
         read: (_specId, noteId) =>
           noteId === note.id
@@ -84,7 +91,7 @@ describe('agent note routes', () => {
     const list = await app.inject(`/api/specs/${SPEC}/notes?targetTaskId=api&status=open`);
     expect(list.statusCode).toBe(200);
     expect(list.headers['cache-control']).toBe('no-store');
-    expect(list.json()).toEqual({ notes: [entry], counts });
+    expect(list.json()).toEqual({ notes: [entry], counts, unreadable });
     await app.inject(`/api/specs/${SPEC}/notes?scope=specification&view=attention`);
     expect(calls).toEqual([
       [SPEC, { targetTaskId: 'api', status: 'open' }],
@@ -116,7 +123,7 @@ describe('agent note routes', () => {
     }));
     app.register(agentNotesEndpoint, {
       port: {
-        list: () => Promise.resolve({ notes: many, counts }),
+        list: () => Promise.resolve({ notes: many, counts, unreadable: [] }),
         read: () => Promise.resolve(entry),
       },
     });
@@ -138,7 +145,7 @@ describe('agent note routes', () => {
     const changes: Parameters<NonNullable<AgentNotesPort['change']>>[0][] = [];
     app.register(agentNotesEndpoint, {
       port: {
-        list: () => Promise.resolve({ notes: [], counts }),
+        list: () => Promise.resolve({ notes: [], counts, unreadable: [] }),
         read: () => Promise.resolve(entry),
         change: (request) => {
           changes.push(request);
@@ -234,7 +241,7 @@ describe('agent note routes', () => {
     };
     app.register(agentNotesEndpoint, {
       port: {
-        list: () => Promise.resolve({ notes: [], counts }),
+        list: () => Promise.resolve({ notes: [], counts, unreadable: [] }),
         read: () => Promise.resolve(entry),
         changeMany: (request) => {
           requests.push(request);
@@ -290,7 +297,7 @@ describe('agent note routes', () => {
         list: (_specId, filter) => {
           lists.push(filter);
 
-          return Promise.resolve({ notes: [], counts });
+          return Promise.resolve({ notes: [], counts, unreadable: [] });
         },
         read: () => Promise.resolve(entry),
         add: (request) => {

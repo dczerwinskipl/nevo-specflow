@@ -51,7 +51,7 @@ const tasksOf = (task: typeof live | typeof cancelled | typeof ended): AgentNote
   new Map([['api', task]]);
 
 describe('noteAttention', () => {
-  const running = { ended: false, noExecutor: false };
+  const running = { ended: false, noExecutor: false, holdsCompletion: false };
 
   it.each<[string, AgentNoteEntry, string | undefined]>([
     ['nobody looked at it', entry([]), 'new'],
@@ -72,8 +72,24 @@ describe('noteAttention', () => {
     expect(noteAttention(given, { ...running, ended: true })).toBeUndefined();
   });
 
+  it('counts a postponed note as due while it holds the completion', () => {
+    const holding = { ...running, holdsCompletion: true };
+
+    expect(noteAttention(entry([later]), holding)).toEqual({
+      kind: 'review',
+      reason: 'postponed-due',
+    });
+    expect(noteAttention(entry([plan]), holding)).toBeUndefined();
+  });
+
   it('needs the owner for a decision no step will carry out', () => {
-    expect(noteAttention(entry([escalate, decide]), { ended: false, noExecutor: true })).toEqual({
+    expect(
+      noteAttention(entry([escalate, decide]), {
+        ended: false,
+        noExecutor: true,
+        holdsCompletion: false,
+      }),
+    ).toEqual({
       kind: 'decide',
       reason: 'decision-not-carried-out',
     });

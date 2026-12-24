@@ -1,11 +1,9 @@
 import { findStep } from '@nevo/workflow';
 
-import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
-
 import type { ExecutionCatalogue } from '../definitions/catalogue';
 import type { WorkflowDefinition, WorkflowStep } from '../definitions/model';
 import { WorkflowError } from '../errors';
-import { completionEntriesOf } from '../state/completion-notes';
+import { completionNotesOf, type CompletionNotes } from '../state/completion-notes';
 import type { WorkflowRun } from '../state/model';
 import { noteTasksOf } from '../state/note-fold';
 import type { ExecutionSnapshot, WorkflowStore } from '../state/store';
@@ -199,34 +197,17 @@ export function assertDecisionReturn(
 }
 
 /**
- * The notes a completion of `snapshot`'s Specification may wait for (`completionEntriesOf`) for its
- * attention, read only while its run has not ended; `undefined` otherwise. Read in the caller's
- * `serialize` section, like the snapshot, with the store's narrow read (the event files, then every
- * note file but those of notes closed for certain).
- *
- * Read-only projections only: a note that does not read back (`WORKFLOW_STATE_CORRUPT`) leaves the
- * attention without its decision item rather than failing the Specification's rows and projections
- * (the Notes page reports it). The completion guard reads them itself and fails closed.
+ * The notes of `snapshot`'s Specification for its attention, folded with its Tasks, and the note files
+ * that do not read back; `undefined` once its run ended. Read in the caller's `serialize` section, like
+ * the snapshot.
  */
-export async function specificationCompletionEntries(
+export async function specificationCompletionNotes(
   store: Pick<WorkflowStore, 'readNotes'>,
   snapshot: ExecutionSnapshot,
-): Promise<readonly AgentNoteEntry[] | undefined> {
-  const run = snapshot.specification?.value.run;
-  if (run === undefined || run.position.state === 'terminal') {
+): Promise<CompletionNotes | undefined> {
+  if (snapshot.specification?.value.run.position.state === 'terminal') {
     return undefined;
   }
 
-  try {
-    return completionEntriesOf(
-      await store.readNotes(snapshot.specId, 'completion'),
-      noteTasksOf(snapshot),
-    );
-  } catch (error) {
-    if (error instanceof WorkflowError && error.code === 'WORKFLOW_STATE_CORRUPT') {
-      return undefined;
-    }
-
-    throw error;
-  }
+  return completionNotesOf(await store.readNotes(snapshot.specId), noteTasksOf(snapshot));
 }

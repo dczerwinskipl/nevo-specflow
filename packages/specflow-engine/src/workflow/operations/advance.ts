@@ -6,7 +6,6 @@ import {
   type WorkflowDecision,
   type WorkflowIntent,
 } from '@nevo/workflow';
-import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 
 import type { ExecutionCatalogue } from '../definitions/catalogue';
 import type { SpecFlowAnnotations, WorkflowDefinition } from '../definitions/model';
@@ -31,10 +30,11 @@ import {
   type WorkflowSubject,
 } from '../state/model';
 import {
-  assertCompletionNotesWhole,
-  completionEntriesOf,
+  completionNotesOf,
   NotesOpenError,
+  NotesUnreadableError,
   openNotesOf,
+  type CompletionNotes,
 } from '../state/completion-notes';
 import { DecisionsOpenError, openDecisionsOf } from '../state/decision-requests';
 import { noteTasksOf } from '../state/note-fold';
@@ -70,42 +70,51 @@ export const completes = (target: { readonly kind: string; readonly outcome?: st
   target.kind === 'terminal' && target.outcome === 'completed';
 
 /**
- * Whether an operation on `run` may end it `terminal completed`: a transition of the step it is at,
- * of a step one of them enters (a wait step settles in the same change), or of one of `also` (a
- * return's target) completes it.
+ * Whether an operation on `run` may end it `terminal completed`: a transition of the step it is at
+ * completes it, or it enters a wait step (or `also`, a return's target, is one) that does. Only a wait
+ * step settles in the change that enters it, so a work step behind one is never followed.
  */
 function mayComplete(
   definition: WorkflowDefinition,
   run: WorkflowRun,
   also: readonly string[],
 ): boolean {
-  const position = run.position;
-  const start = [
-    ...(position.state === 'terminal' || position.state === 'not-started' ? [] : [position.step]),
-    ...also,
-  ];
-  const steps = new Set(start);
-  for (const id of start) {
-    for (const transition of findStep(definition, id)?.transitions ?? []) {
-      if (transition.target.kind === 'step') {
-        steps.add(transition.target.step);
+  const { position } = run;
+  const visited = new Set<string>();
+  const waiting = [...also];
+  const completing = (id: string) =>
+    (findStep(definition, id)?.transitions ?? []).some(({ target }) => {
+      if (target.kind === 'step') {
+        waiting.push(target.step);
+      }
+
+      return completes(target);
+    });
+  if (
+    position.state !== 'terminal' &&
+    position.state !== 'not-started' &&
+    completing(position.step)
+  ) {
+    return true;
+  }
+
+  for (let id = waiting.pop(); id !== undefined; id = waiting.pop()) {
+    if (!visited.has(id) && findStep(definition, id)?.kind === 'wait') {
+      visited.add(id);
+      if (completing(id)) {
+        return true;
       }
     }
   }
 
-  return [...steps].some((id) =>
-    (findStep(definition, id)?.transitions ?? []).some((transition) =>
-      completes(transition.target),
-    ),
-  );
+  return false;
 }
 
 /**
  * The Specification's notes for {@link AdvanceContext.completionNotes}: read (inside the caller's
  * `serialize` section) only when an operation on `snapshot` may end the Specification's run
- * `terminal completed` (`also`: a return's target step), so other operations never read them; and
- * then only the ones a completion may wait for (the store's narrow read). A note that does not read back fails
- * the operation (`WORKFLOW_STATE_CORRUPT`): the guard never completes unchecked.
+ * `terminal completed` (`also`: a return's target step), so other operations never read them. A file
+ * that does not read back holds the completion ({@link completionHold}), not the operation.
  */
 export async function readCompletionNotes(
   store: Pick<WorkflowStore, 'readNotes'>,
@@ -121,29 +130,32 @@ export async function readCompletionNotes(
   const definition = pinnedDefinitionIfUnchanged(catalogue, run);
 
   return definition !== undefined && mayComplete(definition, run, also)
-    ? store.readNotes(snapshot.specId, 'completion')
+    ? store.readNotes(snapshot.specId)
     : undefined;
 }
 
 /** What holds a completion of the Specification: the reason a wait stays, and the refusal of a finish. */
 export interface CompletionHold {
-  readonly reason: 'decisions-open' | 'notes-open';
-  readonly refusal: DecisionsOpenError | NotesOpenError;
+  readonly reason: 'decisions-open' | 'notes-unreadable' | 'notes-open';
+  readonly refusal: DecisionsOpenError | NotesUnreadableError | NotesOpenError;
 }
 
 /**
  * The notes that hold a completion of the planned state: open decision requests first (#328 S2), then
- * the other open notes nobody accounted for, unless the workflow allows them
- * (`openNotesAtCompletion`). The notes of `context.completionNotes` are folded with the
+ * note files that do not read back (any of them may be a decision request), then the other open notes
+ * nobody accounted for, unless the workflow allows them (`openNotesAtCompletion`). The notes of `context.completionNotes` are folded with the
  * Tasks as the working set leaves them (a cancelled Task reopens a request carried out as that Task).
- * Fails closed when they were not loaded, or an event of one names a note whose file is missing
- * (`assertCompletionNotesWhole`).
+ * Fails closed when they were not loaded.
  */
 export function completionHold(context: AdvanceContext): CompletionHold | undefined {
-  const entries = plannedCompletionEntries(context);
+  const { entries, unreadable } = plannedCompletionNotes(context);
   const decisions = openDecisionsOf(entries);
   if (decisions.length > 0) {
     return { reason: 'decisions-open', refusal: new DecisionsOpenError(decisions) };
+  }
+
+  if (unreadable.length > 0) {
+    return { reason: 'notes-unreadable', refusal: new NotesUnreadableError(unreadable) };
   }
 
   const open = openNotesOf(entries);
@@ -176,11 +188,11 @@ export function notesLeftOpen(context: AdvanceContext): number | undefined {
     return undefined;
   }
 
-  return openNotesOf(plannedCompletionEntries(context)).length || undefined;
+  return openNotesOf(plannedCompletionNotes(context).entries).length || undefined;
 }
 
-/** The notes a completion may wait for, folded with the planned Tasks; fails closed. */
-function plannedCompletionEntries(context: AdvanceContext): readonly AgentNoteEntry[] {
+/** The notes folded with the planned Tasks; fails closed when they were not read. */
+function plannedCompletionNotes(context: AdvanceContext): CompletionNotes {
   if (context.completionNotes === undefined) {
     throw new WorkflowError(
       'WORKFLOW_STATE_CORRUPT',
@@ -188,9 +200,7 @@ function plannedCompletionEntries(context: AdvanceContext): readonly AgentNoteEn
     );
   }
 
-  assertCompletionNotesWhole(context.completionNotes);
-
-  return completionEntriesOf(
+  return completionNotesOf(
     context.completionNotes,
     noteTasksOf(context.set.base(), context.set.tasks()),
   );
@@ -198,8 +208,8 @@ function plannedCompletionEntries(context: AdvanceContext): readonly AgentNoteEn
 
 /**
  * Refuse a Specification change that ends its run `terminal completed` while notes hold it
- * ({@link completionHold}: `WORKFLOW_DECISIONS_OPEN`, `WORKFLOW_NOTES_OPEN`), on the planned
- * state. Asked after the open Tasks and before the exit gates, like
+ * ({@link completionHold}: `WORKFLOW_DECISIONS_OPEN`, `WORKFLOW_STATE_CORRUPT`,
+ * `WORKFLOW_NOTES_OPEN`), on the planned state. Asked after the open Tasks and before the exit gates, like
  * {@link assertNoOpenTasksAtCompletion}.
  */
 export function assertNoNotesHoldCompletion(

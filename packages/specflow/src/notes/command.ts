@@ -280,6 +280,7 @@ export function createNotesCommand(context: NotesCommandContext): Command {
         const decisions = found.counts.decisions;
         emit(options, found, [
           ...noteListLines(found.notes),
+          ...found.unreadable.map((file) => `Cannot read ${file.path}: ${file.reason}`),
           `Open ${String(found.counts.open)} (${String(found.counts.attention)} need the owner, ${String(found.counts.planned)} planned), done ${String(found.counts.done)}, rejected ${String(found.counts.rejected)}, outside this Specification ${String(found.counts.outside)} (all notes).`,
           ...(decisions !== undefined && decisions.awaitingOwner + decisions.awaitingExecution > 0
             ? [

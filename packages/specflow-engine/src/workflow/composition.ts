@@ -108,6 +108,13 @@ async function specificationDirectory(engine: SpecFlowEngine, specId: string): P
   );
 }
 
+/** That directory relative to the checkout root, with `/` separators. */
+async function specificationPath(engine: SpecFlowEngine, specId: string): Promise<string> {
+  const { specification } = await availableSpecification(engine, specId);
+
+  return specification.relativeManifestPath.split(/[\\/]/u).slice(0, -1).join('/');
+}
+
 /** The registered checkout that owns a Specification (its workspace or worktree). */
 export interface SpecificationCheckout {
   readonly workspaceId: string;
@@ -290,6 +297,7 @@ export function engineExecutionStore(
       createFilesystemWorkflowStore({
         stateRoot: engine.context.project.stateRoot,
         specificationDirectory: (specId) => specificationDirectory(engine, specId),
+        specificationPath: (specId) => specificationPath(engine, specId),
         commits: {
           admit: (specId, paths, operationId) =>
             admitExecutionStateChange(engine, specId, paths, operationId, {

@@ -27,8 +27,48 @@ import { RESOURCE_BYTES_MAX } from '../limits';
  * validates the text it produces the same way, so a note that would not read back is never stored.
  */
 
-function corrupt(name: string): never {
-  throw new WorkflowError('WORKFLOW_STATE_CORRUPT', `The agent note "${name}" is not valid.`);
+/** A file of the notes folder that does not read back; `reason` says why, without its path. */
+export class InvalidNoteFileError extends WorkflowError {
+  readonly reason: string;
+
+  constructor(name: string, reason: string) {
+    super('WORKFLOW_STATE_CORRUPT', `The agent note "${name}" is not valid: ${reason}`);
+    this.reason = reason;
+  }
+}
+
+/** Longest reason kept: a parser's or the schema's first sentence. */
+const REASON_LENGTH_MAX = 300;
+
+/** The value of a record's YAML text; the parser's first line says where it broke. */
+function parsedYaml(name: string, text: string): unknown {
+  try {
+    return parse(text);
+  } catch (error) {
+    const [line = ''] = (error instanceof Error ? error.message : '').split('\n');
+
+    throw new InvalidNoteFileError(
+      name,
+      `Not valid YAML: ${line.replace(/:$/u, '')}.`.slice(0, REASON_LENGTH_MAX),
+    );
+  }
+}
+
+/** Refuses a parsed value that is not the record its file is named after. */
+function corrupt(
+  name: string,
+  schema: typeof AgentNoteSchema | typeof AgentNoteEventSchema,
+  value: unknown,
+): never {
+  const [first] = [...Value.Errors(schema, value)];
+
+  throw new InvalidNoteFileError(
+    name,
+    (first !== undefined
+      ? `${first.instancePath || '/'} ${first.message}.`
+      : 'Its id or schema version does not match its file name and content.'
+    ).slice(0, REASON_LENGTH_MAX),
+  );
 }
 
 function invalid(
@@ -92,19 +132,13 @@ function readableVersion(event: AgentNoteEvent): boolean {
 
 /** The note in `text`, which must be the note `id`. */
 export function parseAgentNote(text: string, id: string): AgentNote {
-  let value: unknown;
-  try {
-    value = parse(text);
-  } catch {
-    corrupt(id);
-  }
-
+  const value = parsedYaml(id, text);
   if (
     !Value.Check(AgentNoteSchema, value) ||
     value.id !== id ||
     value.schemaVersion !== agentNoteSchemaVersion(value)
   ) {
-    corrupt(id);
+    corrupt(id, AgentNoteSchema, value);
   }
 
   return value;
@@ -131,20 +165,14 @@ export function serializeAgentNote(note: AgentNote): string {
  * anything else fails closed (`WORKFLOW_STATE_CORRUPT`).
  */
 export function parseAgentNoteEvent(text: string, noteId: string, eventId: string): AgentNoteEvent {
-  let value: unknown;
-  try {
-    value = parse(text);
-  } catch {
-    corrupt(`${noteId}.${eventId}`);
-  }
-
+  const value = parsedYaml(`${noteId}.${eventId}`, text);
   if (
     !Value.Check(AgentNoteEventSchema, value) ||
     value.id !== eventId ||
     value.noteId !== noteId ||
     !readableVersion(value)
   ) {
-    corrupt(`${noteId}.${eventId}`);
+    corrupt(`${noteId}.${eventId}`, AgentNoteEventSchema, value);
   }
 
   return value;

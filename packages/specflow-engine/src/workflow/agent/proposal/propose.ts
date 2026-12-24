@@ -8,7 +8,8 @@ import {
   unaccountedNotes,
   unaccountedNotesMessage,
 } from '../../notes/accounting';
-import { readAgentNoteEntries } from '../../notes/read';
+import { readAgentNotes } from '../../notes/read';
+import { unreadableNoteFilesCount, unreadableNoteFilesText } from '../../state/note-files';
 import { finishDigest } from '../../operations/actors';
 import { completes } from '../../operations/advance';
 import { planFinish, type FinishStepInput } from '../../operations/finish';
@@ -305,24 +306,22 @@ async function judgedTaskNotes(
   }
 
   const completing = completes(transition.target);
-  let entries: Awaited<ReturnType<typeof readAgentNoteEntries>>;
-  try {
-    entries = await readAgentNoteEntries(workflow.store, subject.specId, snapshot);
-  } catch (error) {
-    // Notes that cannot be read stop only the result that has to account for them.
-    if (completing) {
-      throw error;
-    }
-
-    return undefined;
-  }
-
+  // A file that does not read back stops no Task: it holds the Specification's completion, and its
+  // note comes back to the owner once the file is repaired. The answer names it.
+  const { entries, unreadable } = await readAgentNotes(workflow.store, subject.specId, snapshot);
   const notes = unaccountedNotes(entries, subject.taskId);
   if (completing) {
     assertNotesAccounted(subject.specId, subject.taskId, notes);
   }
 
-  return unaccountedNotesMessage(subject.specId, subject.taskId, notes, completing);
+  const messages = [
+    unaccountedNotesMessage(subject.specId, subject.taskId, notes, completing),
+    unreadable.length > 0
+      ? `${unreadableNoteFilesCount(unreadable)}, so they were not checked: ${unreadableNoteFilesText(unreadable)}. Leave the repair to the owner.`
+      : undefined,
+  ].filter((message) => message !== undefined);
+
+  return messages.length > 0 ? messages.join('\n') : undefined;
 }
 
 /** The proposal's `taskHolds`: the holds its Task decisions are made against. */

@@ -99,12 +99,21 @@ export const AgentNoteParamsSchema = Type.Object(
 
 /**
  * Every note of a Specification matching the query, oldest first; the list is never cut. `counts`
- * cover every note of the Specification, whatever the query.
+ * cover every note of the Specification, whatever the query. `unreadable`: the note files that do not
+ * read back, whatever the query; their notes are in neither. Absent when every file reads.
  */
 export const AgentNoteListResponseSchema = Type.Object(
   {
     notes: Type.Array(AgentNoteEntrySchema),
     counts: AgentNoteCountsSchema,
+    unreadable: Type.Optional(
+      Type.Array(
+        Type.Object(
+          { noteId: AgentNoteIdSchema, path: Type.String(), reason: Type.String() },
+          { additionalProperties: false },
+        ),
+      ),
+    ),
   },
   { additionalProperties: false },
 );

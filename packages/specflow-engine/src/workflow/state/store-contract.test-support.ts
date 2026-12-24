@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import { TASK_MAIN_DOCUMENT, type TaskManifest } from '../../tasks/resource/model';
 import type { FindingDecision } from './finding-decision';
 import { FEEDBACK_MAX } from '../limits';
-import { completionEntriesOf } from './completion-notes';
 import type { AttemptRecord, SpecificationExecutionRecord, TaskRunRecord } from './model';
 import type { ExecutionChange, ExecutionSnapshot, WorkflowStore } from './store';
 
@@ -553,8 +552,12 @@ export function describeWorkflowStoreContract(name: string, create: () => Workfl
       await store.apply(SPEC, { notes: [second] });
 
       expect(applied.operationId).toEqual(expect.any(String));
-      expect(await store.readNotes(SPEC)).toEqual({ notes: [second, first], events: [] });
-      expect(await store.readNotes(OTHER_SPEC)).toEqual({ notes: [], events: [] });
+      expect(await store.readNotes(SPEC)).toEqual({
+        notes: [second, first],
+        events: [],
+        unreadable: [],
+      });
+      expect(await store.readNotes(OTHER_SPEC)).toEqual({ notes: [], events: [], unreadable: [] });
       expect(await store.read(SPEC)).toEqual(before);
     });
 
@@ -570,7 +573,11 @@ export function describeWorkflowStoreContract(name: string, create: () => Workfl
       const applied = await store.apply(SPEC, { noteEvents: [event], operationId: event.id });
 
       expect(applied.operationId).toBe(event.id);
-      expect(await store.readNotes(SPEC)).toEqual({ notes: [first], events: [event] });
+      expect(await store.readNotes(SPEC)).toEqual({
+        notes: [first],
+        events: [event],
+        unreadable: [],
+      });
       expect(await store.read(SPEC)).toEqual(before);
       await expect(
         store.apply(SPEC, {
@@ -583,67 +590,6 @@ export function describeWorkflowStoreContract(name: string, create: () => Workfl
         }),
       ).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
       expect((await store.readNotes(SPEC)).events).toEqual([event]);
-    });
-
-    it('reads every note a completion waits for when asked, a partial or inconsistent history included (#328 S2)', async () => {
-      const store = create();
-      const note = (id: string, minute: number) =>
-        agentNote(id, `2026-12-10T08:${String(minute).padStart(2, '0')}:00.000Z`);
-      const plain = note('0a000000-0000-4000-8000-000000000001', 1);
-      const escalated = note('0a000000-0000-4000-8000-000000000002', 2);
-      // A decision without its escalate, and a resolution naming a decision without either (a fork
-      // or an older write): the history still makes each one a decision request.
-      const decidedOnly = note('0a000000-0000-4000-8000-000000000003', 3);
-      const carriedOnly = note('0a000000-0000-4000-8000-000000000004', 4);
-      const postponed = note('0a000000-0000-4000-8000-000000000005', 5);
-      const at = '2026-12-10T09:00:00.000Z';
-      const v2 = (event: AgentNoteEvent): AgentNoteEvent => ({ ...event, schemaVersion: 2 });
-      const events = [
-        agentNoteEvent('0b000000-0000-4000-8000-000000000001', plain.id, at),
-        v2(
-          agentNoteEvent('0b000000-0000-4000-8000-000000000002', escalated.id, at, {
-            kind: 'escalate',
-            reason: 'Keep SAML?',
-          }),
-        ),
-        v2(
-          agentNoteEvent('0b000000-0000-4000-8000-000000000003', decidedOnly.id, at, {
-            kind: 'decide',
-            instruction: 'Drop SAML.',
-            route: { kind: 'in-place' },
-          }),
-        ),
-        v2(
-          agentNoteEvent('0b000000-0000-4000-8000-000000000004', carriedOnly.id, at, {
-            kind: 'resolve',
-            resolution: 'already-addressed',
-            reason: 'Carried out.',
-            decision: '0b000000-0000-4000-8000-0000000000ff',
-          }),
-        ),
-        {
-          ...agentNoteEvent('0b000000-0000-4000-8000-000000000005', postponed.id, at, {
-            kind: 'postpone',
-            until: 'later',
-          }),
-          schemaVersion: 3 as const,
-        },
-      ];
-      await store.apply(SPEC, { notes: [plain, escalated, decidedOnly, carriedOnly, postponed] });
-      await store.apply(SPEC, { noteEvents: events });
-
-      const requests = (files: Awaited<ReturnType<WorkflowStore['readNotes']>>) =>
-        completionEntriesOf(files, new Map()).map((entry) => entry.note.id);
-      const narrow = await store.readNotes(SPEC, 'completion');
-      // One definition: the narrow read selects exactly the notes the guard folds.
-      expect(requests(narrow)).toEqual(requests(await store.readNotes(SPEC)));
-      expect(requests(narrow)).toEqual([
-        escalated.id,
-        decidedOnly.id,
-        carriedOnly.id,
-        postponed.id,
-      ]);
-      expect(narrow.events).toEqual(expect.arrayContaining(events.slice(1)));
     });
 
     it('never rewrites a note', async () => {

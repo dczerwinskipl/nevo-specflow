@@ -8,6 +8,7 @@ import {
 import { WorkflowError, type WorkflowErrorCode } from '../errors';
 import type { WorkflowDependencies } from '../operations/loaded-execution';
 import type { PostActionResult } from '../operations/post-actions';
+import { assertNoteReadable } from '../state/note-files';
 import { eventsByNote, foldAgentNote, noteTasksOf } from '../state/note-fold';
 import { ownOperationIds } from '../state/store';
 import type { AgentNoteOwner } from './add';
@@ -161,6 +162,16 @@ async function recordChanges(
   const notes = request.notes.map(({ noteId, revision }): ChangedAgentNote => {
     const note = files.notes.find((candidate) => candidate.id === noteId);
     if (note === undefined) {
+      try {
+        assertNoteReadable(files, noteId);
+      } catch (error) {
+        if (error instanceof WorkflowError) {
+          return { noteId, kind: 'refused', code: error.code, message: error.message };
+        }
+
+        throw error;
+      }
+
       return {
         noteId,
         kind: 'refused',

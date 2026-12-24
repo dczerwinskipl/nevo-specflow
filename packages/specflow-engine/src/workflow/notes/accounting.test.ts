@@ -10,7 +10,6 @@ import { memoryAgentDependencies } from '../agent/memory.test-support';
 import { proposeAgentFinish } from '../agent/proposal/propose';
 import { startAgentAttempt } from '../agent/start';
 import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../definitions/catalogue';
-import { WorkflowError } from '../errors';
 import { abandonSpecification } from '../operations/abandon';
 import { inspectActions } from '../operations/actions';
 import {
@@ -454,6 +453,53 @@ describe('the notes of a Task an agent completes', () => {
     });
   });
 
+  it.each([
+    ['undecided', []],
+    ['decided', [{ kind: 'decide', instruction: 'Cover it.', route: { kind: 'in-place' } }]],
+  ] satisfies [string, AgentNoteChange[]][])(
+    'lets the Task’s agent do a delegated decision or give it back to the owner, never pass it on (%s)',
+    async (_phase, decided) => {
+      const f = await withTasks();
+      await f.note(1);
+      await f.byOwner(1, { kind: 'escalate', reason: 'Which way?' });
+      for (const change of decided) {
+        await f.byOwner(1, change);
+      }
+
+      await f.byOwner(1, intoApi);
+      await f.start();
+      const decision = (await listAgentNotes(f.workflow, SPEC)).notes[0]!.state.decision?.current;
+      const named = decision !== undefined ? { decision: decision.eventId } : {};
+      const passingOn: AgentNoteChange[] = [
+        { ...intoApi, resolution: 'task-updated', taskId: 'screen', ...named },
+        { ...intoApi, resolution: 'task-created', taskId: 'screen', ...named },
+        { kind: 'reject', reason: 'Not ours.' },
+        { kind: 'plan', taskIds: ['screen'] },
+        { kind: 'postpone', until: 'later' },
+        { kind: 'decide', instruction: 'The screen does it.', route: { kind: 'in-place' } },
+      ];
+      for (const change of passingOn) {
+        await expect(f.byAgent(1, change), change.kind).rejects.toMatchObject({
+          code: 'WORKFLOW_OWNER_DECISION_REQUIRED',
+        });
+      }
+
+      for (const change of [
+        { kind: 'retarget', targetTaskId: 'screen', reason: 'The screen does it.' },
+        { kind: 'escalate', reason: 'Which way, again?' },
+      ] satisfies AgentNoteChange[]) {
+        await expect(f.byAgent(1, change), change.kind).rejects.toMatchObject({
+          code: 'WORKFLOW_NOTE_STATE_INVALID',
+        });
+      }
+
+      // Given back, it waits for the owner, not for another agent.
+      await f.byAgent(1, { kind: 'reopen', reason: 'It needs a schema change.' });
+      expect(await f.states()).toEqual({ 'Note 1': ['open', 'decision-requested'] });
+      await f.submit();
+    },
+  );
+
   it('leaves a note escalated after it was given to a Task to the owner', async () => {
     const f = await withTasks();
     await f.note(1);
@@ -488,27 +534,30 @@ describe('the notes of a Task an agent completes', () => {
     await expect(f.submit()).rejects.toMatchObject({ code: 'WORKFLOW_NOTES_UNACCOUNTED' });
   });
 
-  it('stops only a result that completes the Task while the notes cannot be read', async () => {
+  it('stops no result of a Task while a note file does not read back, and names the file', async () => {
     const unreadable = async (step: 'implement' | 'review') => {
       const f = await withTasks(catalogue, step);
       await f.start();
       const readNotes = f.workflow.store.readNotes.bind(f.workflow.store);
-      // The narrow read of the completion check (`only`) is another one, with its own rules.
-      f.workflow.store.readNotes = (specId, only) =>
-        only !== undefined
-          ? readNotes(specId, only)
-          : Promise.reject(new WorkflowError('WORKFLOW_STATE_CORRUPT', 'A note is not readable.'));
+      f.workflow.store.readNotes = async (specId) => ({
+        ...(await readNotes(specId)),
+        unreadable: [
+          { noteId: 'n', path: 'spec/.execution/notes/n.yaml', reason: 'It is not YAML.' },
+        ],
+      });
 
       return f;
     };
 
-    expect(await (await unreadable('implement')).submit('done')).toMatchObject({
-      kind: 'recorded',
-      notices: [],
-    });
-    await expect((await unreadable('review')).submit()).rejects.toMatchObject({
-      code: 'WORKFLOW_STATE_CORRUPT',
-    });
+    for (const [step, result] of [
+      ['implement', 'done'],
+      ['review', undefined],
+    ] as const) {
+      expect(await (await unreadable(step)).submit(result)).toMatchObject({
+        kind: 'recorded',
+        notices: [{ message: expect.stringContaining('notes/n.yaml (It is not YAML.)') as string }],
+      });
+    }
   });
 });
 

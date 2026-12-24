@@ -257,6 +257,8 @@ export const WorkflowContinuationSchema = Type.Union([
        * requests are open (#328 S2): it stays on the wait step until they are settled.
        */
       Type.Literal('decisions-open'),
+      /** The same while files of the agent notes do not read back. */
+      Type.Literal('notes-unreadable'),
       /** The same while notes nobody accounted for are open. */
       Type.Literal('notes-open'),
     ]),

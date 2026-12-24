@@ -5808,13 +5808,21 @@
       "copyPath": "Kopiuj ścieżkę",
       "pathCopied": "Ścieżka skopiowana",
       "copyFailed": "Nie udało się skopiować do schowka",
+      "details": "Szczegóły",
+      "advice": {
+        "missing_one": "Przywróć brakujący plik z Gita lub checkoutu, w którym powstał. Jeśli nie można go odzyskać, historia notatki wymaga ręcznej naprawy.",
+        "missing_few": "Przywróć brakujące pliki z Gita lub checkoutu, w którym powstały. Jeśli nie można ich odzyskać, historia notatki wymaga ręcznej naprawy.",
+        "missing_many": "Przywróć brakujące pliki z Gita lub checkoutu, w którym powstały. Jeśli nie można ich odzyskać, historia notatki wymaga ręcznej naprawy.",
+        "missing_other": "Przywróć brakujące pliki z Gita lub checkoutu, w którym powstały. Jeśli nie można ich odzyskać, historia notatki wymaga ręcznej naprawy.",
+        "circle": "Przywróć pliki tej notatki z Gita."
+      },
       "cause": {
-        "note-missing": "Brakuje pliku notatki, której dotyczy ta zmiana. Może nie być jeszcze zatwierdzony lub pobrany: weź go z checkoutu, w którym powstał, albo przywróć z Gita. Tylko jeśli nigdzie go nie ma, usuń ten plik.",
-        "changes-missing_one": "Brakuje wcześniejszej zmiany, po której następuje ten plik: {{files}}. Może nie być jeszcze zatwierdzona lub pobrana: weź jej plik z checkoutu, w którym powstała, albo przywróć z Gita. Tylko jeśli nigdzie jej nie ma, usuń ten plik i sprawdź status notatki, bo wróci do stanu sprzed brakującej zmiany.",
-        "changes-missing_few": "Brakuje wcześniejszych zmian, po których następuje ten plik: {{files}}. Mogą nie być jeszcze zatwierdzone lub pobrane: weź ich pliki z checkoutu, w którym powstały, albo przywróć z Gita. Tylko jeśli nigdzie ich nie ma, usuń ten plik i sprawdź status notatki, bo wróci do stanu sprzed brakujących zmian.",
-        "changes-missing_many": "Brakuje wcześniejszych zmian, po których następuje ten plik: {{files}}. Mogą nie być jeszcze zatwierdzone lub pobrane: weź ich pliki z checkoutu, w którym powstały, albo przywróć z Gita. Tylko jeśli nigdzie ich nie ma, usuń ten plik i sprawdź status notatki, bo wróci do stanu sprzed brakujących zmian.",
-        "changes-missing_other": "Brakuje wcześniejszych zmian, po których następuje ten plik: {{files}}. Mogą nie być jeszcze zatwierdzone lub pobrane: weź ich pliki z checkoutu, w którym powstały, albo przywróć z Gita. Tylko jeśli nigdzie ich nie ma, usuń ten plik i sprawdź status notatki, bo wróci do stanu sprzed brakujących zmian.",
-        "circle": "Zmiany notatki tworzą zamknięty krąg. Przywróć pliki tej notatki z Gita."
+        "note-missing": "Brakuje pliku notatki, której dotyczy ta zmiana.",
+        "changes-missing_one": "Brakuje wcześniejszej zmiany, po której następuje ten plik: {{files}}.",
+        "changes-missing_few": "Brakuje wcześniejszych zmian, po których następuje ten plik: {{files}}.",
+        "changes-missing_many": "Brakuje wcześniejszych zmian, po których następuje ten plik: {{files}}.",
+        "changes-missing_other": "Brakuje wcześniejszych zmian, po których następuje ten plik: {{files}}.",
+        "circle": "Zmiany notatki tworzą zamknięty krąg."
       }
     },
     "completion": {
@@ -5868,10 +5876,6 @@
         "title_few": "Odłóż {{count}} notatki",
         "title_many": "Odłóż {{count}} notatek",
         "title_other": "Odłóż {{count}} notatki",
-        "description_one": "Nie będzie już wymagać Twojej uwagi.",
-        "description_few": "Nie będą już wymagać Twojej uwagi.",
-        "description_many": "Nie będą już wymagać Twojej uwagi.",
-        "description_other": "Nie będą już wymagać Twojej uwagi.",
         "submit_one": "Odłóż",
         "submit_few": "Odłóż {{count}} notatki",
         "submit_many": "Odłóż {{count}} notatek",

@@ -1134,7 +1134,7 @@ export const unreadableNoteFiles: NonNullable<AgentNoteListResponse['unreadable'
     noteId: '5d6e7f80-9a0b-4c1d-8e2f-3a4b5c6d7e8f',
     path: 'docs/specs/single-sign-on/.execution/notes/5d6e7f80-9a0b-4c1d-8e2f-3a4b5c6d7e8f.99036406-85ce-4e3c-b1cb-692e95fe4c6b.yaml',
     reason:
-      "The earlier change it follows is missing: 5d6e7f80-9a0b-4c1d-8e2f-3a4b5c6d7e8f.16fd499a-9332-49e9-b806-f63b01b74fbd.yaml. It may not be committed or pulled yet: get it from the checkout where it was made, or restore it from Git. Only if it is lost everywhere, remove this file and check the note's status, which goes back to before the missing change.",
+      'The earlier change it follows is missing: 5d6e7f80-9a0b-4c1d-8e2f-3a4b5c6d7e8f.16fd499a-9332-49e9-b806-f63b01b74fbd.yaml. Restore the missing file from Git or from the checkout where it was made. If it cannot be recovered, the history of the note needs a manual repair.',
     cause: {
       code: 'changes-missing',
       files: ['5d6e7f80-9a0b-4c1d-8e2f-3a4b5c6d7e8f.16fd499a-9332-49e9-b806-f63b01b74fbd.yaml'],

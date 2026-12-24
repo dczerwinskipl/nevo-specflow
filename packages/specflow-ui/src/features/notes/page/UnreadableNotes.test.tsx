@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import { NotesListEmpty } from './NotesList';
@@ -31,12 +31,42 @@ describe('UnreadableNotes', () => {
       </LocalizationProvider>,
     );
 
+    const details = screen.getByRole('button', { name: 'Szczegóły' });
+    expect(details.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('button', { name: 'Kopiuj ścieżkę' })).toBeNull();
+    // Two files are gone: the note's own and the earlier change.
+    expect(screen.getByText(/^Przywróć brakujące pliki z Gita lub checkoutu/)).toBeTruthy();
+    expect(screen.getByText('Przywróć pliki tej notatki z Gita.')).toBeTruthy();
+
+    fireEvent.click(details);
+    expect(details.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getAllByRole('button', { name: 'Kopiuj ścieżkę' })).toHaveLength(4);
     const text = document.querySelector('[data-unreadable-notes]')!.textContent;
     expect(text).toContain('Not valid YAML: bad indent (line 1, column 9).');
     expect(text).toContain(`Brakuje wcześniejszej zmiany, po której następuje ten plik: ${LOST}.`);
     expect(text).toContain('Zmiany notatki tworzą zamknięty krąg.');
     expect(text).toContain('Brakuje pliku notatki, której dotyczy ta zmiana.');
     expect(text).not.toMatch(/missing|circle/);
+  });
+
+  it('names a missing file once, and gives no advice for a file with an error in it', () => {
+    const show = (files: Parameters<typeof UnreadableNotes>[0]['files']) =>
+      render(
+        <LocalizationProvider instance={createSpecFlowI18n('en')}>
+          <UnreadableNotes specEnded={false} files={files} />
+        </LocalizationProvider>,
+      );
+    const lost = { reason: 'Missing.', cause: { code: 'changes-missing' as const, files: [LOST] } };
+    show([
+      { ...file('a'), ...lost },
+      { ...file('b'), ...lost },
+    ]);
+    expect(screen.getByText(/^Restore the missing file from Git/)).toBeTruthy();
+    cleanup();
+
+    show([{ ...file('a'), reason: 'Not valid YAML.' }]);
+    expect(screen.queryByText(/from Git/)).toBeNull();
+    expect(screen.getByText(/^The specification cannot complete/)).toBeTruthy();
   });
 });
 

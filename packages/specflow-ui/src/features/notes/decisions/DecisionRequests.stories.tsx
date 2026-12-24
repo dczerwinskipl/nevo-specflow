@@ -526,14 +526,19 @@ export const AcceptanceNoteFileUnreadable: Story = {
     await expect(now.querySelector('[data-now-done-when]')).toBeNull();
   },
 };
-/** Notes names the file and why, above the notes that can be read. */
+/** Notes says what to do above the notes that can be read; the files and why are under Details. */
 export const NotesWithUnreadableFile: Story = {
   tags: ['contract'],
   args: { situation: 'unreadable', noteId: '' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const [file] = unreadableNoteFiles;
-    await expect(await canvas.findByText(file!.path, {}, wait)).toBeVisible();
+    const details = await canvas.findByRole('button', { name: 'Details' }, wait);
+    await expect(canvas.getByText(/^Restore the missing file from Git/)).toBeVisible();
+    await expect(details).toHaveAttribute('aria-expanded', 'false');
+    await expect(canvas.getByText(file!.path)).not.toBeVisible();
+    await userEvent.click(details);
+    await waitFor(() => expect(canvas.getByText(file!.path)).toBeVisible());
     await expect(canvas.getByText(file!.reason)).toBeVisible();
     await expect(canvas.getAllByRole('button', { name: 'Copy path' })[0]).toBeVisible();
     await expect(canvas.getAllByText(openNote.note.title)[0]).toBeVisible();

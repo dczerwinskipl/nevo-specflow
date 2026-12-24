@@ -59,6 +59,8 @@ export interface NotesDialogProps {
 export function NotesDialog({ kind, notes, pending, onOpenChange, ...body }: NotesDialogProps) {
   const { t } = useTranslation();
   const open = kind !== null && notes.length > 0;
+  // Several notes to postpone, none left out: the title and the choices say it all.
+  const undescribed = kind === 'postpone' && notes.length > 1 && !body.leftOut;
 
   return (
     <Dialog
@@ -70,7 +72,11 @@ export function NotesDialog({ kind, notes, pending, onOpenChange, ...body }: Not
         }
       }}
     >
-      <DialogContent closeLabel={t('common.close')} onOpenAutoFocus={focusInitial}>
+      <DialogContent
+        closeLabel={t('common.close')}
+        onOpenAutoFocus={focusInitial}
+        {...(undescribed ? { 'aria-describedby': undefined } : {})}
+      >
         {open ? (
           <NotesForm
             key={kind}
@@ -113,6 +119,14 @@ function NotesForm({
   const eligible = tasks.filter((task) => !task.cancelled && !task.finished);
   const noTask = kind === 'plan' && eligible.length === 0;
   const count = notes.length;
+  const about = count === 1 ? t('agentNotes.dialog.note', { title: notes[0]!.note.title }) : null;
+  // The choices of Postpone explain it, so its dialog is described by the note it is about.
+  const description = [
+    kind === 'postpone' ? about : t(`agentNotes.batch.${kind}.description`, { count }),
+    leftOut > 0 ? t('agentNotes.batch.leftOut', { count: leftOut }) : null,
+  ]
+    .filter(Boolean)
+    .join(' ');
   // Postponed notes come back once no Task has work left: "later" would bring them back at once.
   const noWorkLeft = tasks.length > 0 && eligible.length === 0;
   const alreadyLater = notes.every((entry) => entry.state.postponed?.until === 'later');
@@ -173,19 +187,18 @@ function NotesForm({
         <DialogTitle data-initial-focus="" tabIndex={-1} className="outline-none">
           {t(`agentNotes.batch.${kind}.title`, { count })}
         </DialogTitle>
-        <DialogDescription>
-          {t(`agentNotes.batch.${kind}.description`, { count })}
-          {leftOut > 0 ? ` ${t('agentNotes.batch.leftOut', { count: leftOut })}` : null}
-        </DialogDescription>
+        {description ? (
+          <DialogDescription className="[overflow-wrap:anywhere]">{description}</DialogDescription>
+        ) : null}
       </DialogHeader>
       <DialogBody>
         <form ref={formRef} id={formId} noValidate onSubmit={submit} className="grid gap-5">
-          {count === 1 ? (
+          {about && kind !== 'postpone' ? (
             <Typography
               variant="body-sm"
               className="text-content-secondary [overflow-wrap:anywhere]"
             >
-              {t('agentNotes.dialog.note', { title: notes[0]!.note.title })}
+              {about}
             </Typography>
           ) : null}
           {error ? <ChangeFailure error={error} /> : null}

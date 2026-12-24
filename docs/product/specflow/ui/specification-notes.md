@@ -76,9 +76,11 @@ that fails keeps the notes shown; only a first read that fails shows the error.
   planned**; beside an alert about files that cannot be read it says **No other note needs you**, without
   the check mark. A list that cannot be read shows the Sessions list's alert with **Retry**.
 - When single note files cannot be read, an alert above the list says so in every view ("1 note cannot be
-  read") with each file's path in the repository, an action that copies it, and why it cannot be read: for a missing
-  note, a missing earlier change or changes in a circle, what to do, in the language of the page (`cause`): get the missing file from the checkout where it was made or from Git, and remove the file that names it only when it is lost everywhere; else the
-  parser's own words (`reason`). The other notes stay usable. The page does not open or repair such a file: the owner restores or corrects it
+  read"), that it blocks completing the Specification, and, for a missing note, a missing earlier change or changes in
+  a circle, what to do: restore the missing file from Git or from the checkout where it was made, and when it cannot
+  be recovered, repair the history of the note by hand. **Details**, closed at first, has each file's path in the
+  repository, an action that copies it, and why it cannot be read: what is missing, in the language of the page
+  (`cause`), else the parser's own words (`reason`). The other notes stay usable. The page does not open or repair such a file: the owner restores or corrects it
   in the repository.
 
 The Runtime decides which notes need the owner (`state.attention`), which Tasks they are given to

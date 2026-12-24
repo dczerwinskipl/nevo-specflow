@@ -18,7 +18,13 @@ afterEach(() => {
 const working: NoteDialogTask = { id: 'T-1', title: 'API', cancelled: false, finished: false };
 const finished: NoteDialogTask = { id: 'T-2', title: 'Docs', cancelled: false, finished: true };
 
-function open(kind: NotesDialogKind, tasks: readonly NoteDialogTask[], leftOut = 0, holds = false) {
+function open(
+  kind: NotesDialogKind,
+  tasks: readonly NoteDialogTask[],
+  leftOut = 0,
+  holds = false,
+  notes = [openNote, reopenedNote],
+) {
   const onSubmit = vi.fn();
   render(
     <RouterContextProvider
@@ -27,7 +33,7 @@ function open(kind: NotesDialogKind, tasks: readonly NoteDialogTask[], leftOut =
       <LocalizationProvider instance={createSpecFlowI18n('en')}>
         <NotesDialog
           kind={kind}
-          notes={[openNote, reopenedNote]}
+          notes={notes}
           leftOut={leftOut}
           tasks={tasks}
           holdsCompletion={holds}
@@ -46,6 +52,18 @@ function open(kind: NotesDialogKind, tasks: readonly NoteDialogTask[], leftOut =
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 
 describe('NotesDialog', () => {
+  it('describes Postpone by the note it is about, and several notes by no text', () => {
+    open('postpone', [working], 0, false, [openNote]);
+    const describedBy = () => screen.getByRole('dialog').getAttribute('aria-describedby');
+    expect(document.getElementById(describedBy()!)?.textContent).toBe(
+      `Note: ${openNote.note.title}`,
+    );
+    cleanup();
+
+    open('postpone', [working]);
+    expect(describedBy()).toBeNull();
+  });
+
   it('postpones for later without a reason, and outside only with one', () => {
     const onSubmit = open('postpone', [working], 3);
     expect(

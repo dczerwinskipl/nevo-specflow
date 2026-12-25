@@ -50,10 +50,9 @@ function VersionFact({ shown, latest }: { shown: ShownArtifact; latest: number }
   const showLatest = () => {
     const block = blockOf(artifactAddress(shown.artifactId, latest));
     if (block) {
-      block.scrollIntoView({
-        block: fitsFreeArea(block) ? 'center' : 'start',
-        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-      });
+      // At once, as to the latest message: a smooth scroll keeps its first target, and closing the
+      // panel meanwhile lays the text out again, so the version would stop under the header.
+      block.scrollIntoView({ block: fitsFreeArea(block) ? 'center' : 'start' });
       block.focus({ preventScroll: true });
     } else {
       open.artifact({ ...shown, version: latest });

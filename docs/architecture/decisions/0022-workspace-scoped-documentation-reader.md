@@ -115,11 +115,10 @@ workspace response carries the bound `workspaceId`.
 - **Runtime egress.** The Runtime MUST embed only through the `ai.embeddings` (and `ai.reranking`)
   of its own (trusted) Project Home configuration, and MUST NOT read AI settings or local
   configuration from a selected worktree. Semantic search is enabled for a workspace when the
-  checkout does not explicitly prohibit it (`docs.search.semantic: false`), either the checkout's
-  `docs.search.semantic` or Project Home's local `docs.search.semantic` enables it (with Project
-  Home's local value able to enable when omitted or disable locally), and the Runtime has a trusted
-  `ai.embeddings`. A checkout can therefore prohibit semantic search for itself (`false`) but never
-  redirect where document text is sent.
+  effective `docs.search.semantic` is `true` and the Runtime has a trusted `ai.embeddings`.
+  Project Home's local value takes precedence over the checkout's project value, including an
+  explicit `false`; when neither is set, the default is `false`. This is a configuration preference,
+  not an enforced policy. A checkout cannot redirect where document text is sent.
 - **CLI.** In a linked worktree, `nevo-specflow docs` keeps `docs.root`, `docs.yaml` and
   project-level `docs.search.semantic` checkout-specific, while inheriting the effective Project
   Home AI infrastructure (`ai.embeddings`, `ai.reranking`) and workstation `docs.search.semantic`
@@ -194,8 +193,7 @@ workspace response carries the bound `workspaceId`.
   CLI, without cross-worktree disclosure.
 - Project-scoped access is a tightening: Specification- or Session-scoped users who could search the
   documentation no longer can.
-- A worktree's branch cannot change where the Runtime sends documentation; it can only prohibit
-  semantic search (`docs.search.semantic: false`). In a linked worktree, the CLI inherits Project
+- A worktree's branch cannot change where the Runtime sends documentation; its semantic search preference is subject to Project Home's local override. In a linked worktree, the CLI inherits Project
   Home's effective AI infrastructure (`ai.embeddings`, `ai.reranking`) and workstation
   `docs.search.semantic` by default, while allowing a conscious, untracked worktree-local
   `.nevo/local/config.yaml` override.

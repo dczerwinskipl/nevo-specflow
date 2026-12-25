@@ -3661,7 +3661,7 @@
       "status": "current",
       "file": "docs/architecture/decisions/0043-session-artifacts.md",
       "read_when": [],
-      "summary": "An artifact is a model of its own, independent of its format and of the provider. Every Turn, also one that only reads, gets a port with three operations: publish, list and read. The port is not the broker of agent step execution. References from Sessions are the only thing that keeps an artifact, a person reads it only through a Session they may view, and each provider carries the same three tools in the way it supports.",
+      "summary": "An artifact is a model of its own, independent of its format and of the provider. Every Turn, also one that only reads, gets a port with three operations: publish, list and read. The port is not the broker of agent step execution. References from Sessions are the only thing that keeps an artifact, a person reads it only through a Session they may view, and each provider carries the same three tools in the way it supports. HTML is untrusted: it runs only in a sandboxed frame, isolated by the headers of its own response, with no SpecFlow operation, token or cookie.",
       "related": [
         "architecture.ai.provider-boundary",
         "adr.0026-agent-step-execution",
@@ -3680,7 +3680,10 @@
         "read-only",
         "plan-mode",
         "mcp",
-        "access-control"
+        "access-control",
+        "html",
+        "isolation",
+        "csp"
       ]
     },
     {

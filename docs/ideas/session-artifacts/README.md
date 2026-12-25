@@ -461,11 +461,13 @@ Vary: Accept-Encoding, Sec-Fetch-Dest
   text "Open this preview in SpecFlow."; without that header the script stops a page that has no parent
   before the content is parsed.
 - The base style: no margin, transparent inline, 4 px of padding inline for focus rings, and `[data-page]`,
-  which marks a whole screen that fills the window in the full preview.
+  which marks a whole screen that fills the window in the full preview. Anything else gets there a centred
+  column of the width of the conversation, with padding, and a single narrower element stands in its middle.
 - The script sets the theme (`data-theme` and `color-scheme` on the root), reports size, the first error and
   an unused Escape, keeps links and submitted forms from leaving the page (Chromium would replace it with
   an error page), and lets `focus()` and `scrollIntoView()` act only while the frame has the focus. A
-  dialog or popover that a script opens before that opens without taking the focus. The script is a
+  dialog or popover that a script opens before that opens without taking the focus, and a dialog it closes
+  does not take the focus back. The script is a
   convenience: whatever a frame sends is untrusted.
 - **Known limit, Firefox:** a script that runs while the person types elsewhere can still take the focus
   with `select()` on a field, `window.focus()`, or a scripted click on a label or on a button that opens a

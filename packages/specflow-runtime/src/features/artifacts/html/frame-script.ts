@@ -43,7 +43,7 @@ export const ARTIFACT_FRAME_SCRIPT = `(() => {
     const before = location.href;
     location.hash = target;
     // The same section again is no navigation, so nothing would scroll.
-    if (location.href === before) document.querySelector(':target')?.scrollIntoView();
+    if (location.href === before) (document.querySelector(':target') ?? (/^#(top)?$/i.test(target) ? root : null))?.scrollIntoView();
   });
   addEventListener('submit', (event) => {
     const method = event.submitter?.getAttribute('formmethod') ?? event.target.getAttribute('method');
@@ -54,14 +54,16 @@ export const ARTIFACT_FRAME_SCRIPT = `(() => {
     const native = type.prototype[method];
     type.prototype[method] = function (options) { if (document.hasFocus()) native.call(this, options); };
   }
-  // Opened by a script, a dialog or a popover would take it in Firefox: while inert it has nothing to focus.
-  for (const [type, method] of [[HTMLDialogElement, 'show'], [HTMLDialogElement, 'showModal'], [HTMLElement, 'showPopover'], [HTMLElement, 'togglePopover']]) {
+  // Opened by a script, a dialog or a popover would take it in Firefox; closed by one, a dialog gives it back
+  // to what opened it, in every browser. While inert there is nothing to focus.
+  for (const [type, method, page] of [[HTMLDialogElement, 'show'], [HTMLDialogElement, 'showModal'], [HTMLDialogElement, 'close', root], [HTMLElement, 'showPopover'], [HTMLElement, 'togglePopover']]) {
     const native = type.prototype[method];
     type.prototype[method] = function (...options) {
       if (document.hasFocus()) return native.apply(this, options);
-      const { inert } = this;
-      this.inert = true;
-      try { return native.apply(this, options); } finally { this.inert = inert; }
+      const held = page ?? this;
+      const { inert } = held;
+      held.inert = true;
+      try { return native.apply(this, options); } finally { held.inert = inert; }
     };
   }
 

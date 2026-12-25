@@ -186,10 +186,9 @@ Invoke the package's Turbo test target to prepare these prerequisites; direct Vi
 assume the necessary builds already exist. Tests that intentionally rebuild from scratch must
 use an isolated workspace rather than mutate the invoking checkout's outputs.
 
-Storybook stories are the exception to "defer on PRs": a pull request that changes
-`packages/nevo-ui` runs the full Storybook corpus, and one that changes `packages/specflow-ui`
-runs all of its stories (see [CI](../repository/ci.md)). Do not rely on `main` to catch a
-design-system contract or accessibility regression.
+Storybook stories are the exception to "defer on PRs": a pull request runs every story file whose
+code it changes, directly or through what the story imports (see [CI](../repository/ci.md)). Do not
+rely on `main` to catch a design-system contract or accessibility regression.
 
 ## Determinism
 
@@ -203,9 +202,8 @@ must not embed incidental timestamps.
 ### Storybook play functions
 
 Storybook play functions run in a shared browser. The full corpus is executed on `main` and
-nightly; pull requests run a path-scoped set (all stories for a changed UI package, or directly
-changed stories in other packages), as defined by `engineering.repository.ci`. A play function must therefore be
-order independent and load independent:
+nightly; pull requests run the story files their changes reach, as defined by
+`engineering.repository.ci`. A play function must therefore be order independent and load independent:
 
 - no fixed sleeps or timeouts as synchronization: wait on the condition (`findBy*`, `waitFor`,
   a polling helper with a clear failure message);

@@ -107,7 +107,7 @@ jobs:
           import { pathToFileURL } from 'node:url';
 
           // Packages split into several jobs (vitest --shard), audited above.
-          const { shardsOf } = await import(
+          const { shardsOf, shardValues } = await import(
             pathToFileURL(`${process.cwd()}/tools/ci-package-shards.mjs`).href
           );
 
@@ -127,8 +127,7 @@ jobs:
 
           // These packages run subprocess/transport/browser integration tests.
           // Keep them for main/nightly/manual runs, not the PR feedback loop.
-          // Storybook is scoped by changed path instead (tools/ci-storybook-scope.mjs):
-          // nevo-ui => full corpus, specflow-ui => its stories, otherwise nothing extra.
+          // Storybook runs the stories whose code the PR changes (tools/ci-storybook-scope.mjs).
           const isPr = process.env.GITHUB_EVENT_NAME === 'pull_request';
           const storybook = 'nevo-repo-storybook';
           const deferredOnPr = new Set(['@nevo/specflow', '@nevo/specflow-runtime', storybook]);
@@ -161,14 +160,17 @@ jobs:
                 [
                   'tools/ci-storybook-scope.mjs',
                   process.env.TURBO_SCM_BASE,
-                  process.env.TURBO_SCM_HEAD,
+                  // The checked out merge of the PR: what the test jobs run.
+                  'HEAD',
                 ],
                 { encoding: 'utf8' },
               ),
             );
-            console.log(`Storybook PR scope: ${JSON.stringify(scope)}`);
+            console.log(`Storybook PR scope: ${JSON.stringify(scope, null, 2)}`);
             if (scope.mode !== 'none') {
-              tests.push(toTest(storybook, scope.filters));
+              tests.push(
+                ...shardValues(scope.parts).map((shard) => toTest(storybook, scope.filters, shard)),
+              );
             }
           }
 
@@ -200,31 +202,21 @@ jobs:
         run: |
           pnpm turbo run build --filter=@nevo/specflow-engine^...
           pnpm --filter @nevo/specflow-engine test:unit
-      # PR: all stories of a changed design-system / SpecFlow UI package, or the
-      # directly changed stories (scope planned by tools/ci-storybook-scope.mjs).
-      - name: Test nevo-repo-storybook (PR scope)
-        if: github.event_name == 'pull_request' && matrix.package == 'nevo-repo-storybook'
-        env:
-          STORYBOOK_FILTERS: ${{ matrix.filters }}
-        shell: bash
-        # Space-separated vitest path filters; empty runs the whole corpus.
-        run: |
-          read -r -a filters <<< "$STORYBOOK_FILTERS"
-          # turbo keeps the ^build dependency; args after -- reach `vitest run --project=storybook`.
-          pnpm exec turbo run test --filter=nevo-repo-storybook -- "${filters[@]}"
-      - name: Test ${{ matrix.package }} (full on main / nightly)
-        if: github.event_name != 'pull_request' || (matrix.package != '@nevo/specflow-engine' && matrix.package != 'nevo-repo-storybook')
+      - name: Test ${{ matrix.package }}
+        if: github.event_name != 'pull_request' || matrix.package != '@nevo/specflow-engine'
         env:
           PACKAGE: ${{ matrix.package }}
+          FILTERS: ${{ matrix.filters }}
           SHARD: ${{ matrix.shard }}
         shell: bash
-        # A split package runs one part; args after -- reach its `vitest run`.
+        # Args after -- reach the package's `vitest run`: the story files of a PR (none = the whole
+        # suite) and the part of a split suite. turbo keeps the ^build dependency.
         run: |
+          read -r -a arguments <<< "$FILTERS"
           if [ -n "$SHARD" ]; then
-            pnpm exec turbo run test --filter="$PACKAGE" -- "--shard=$SHARD"
-          else
-            pnpm exec turbo run test --filter="$PACKAGE"
+            arguments+=("--shard=$SHARD")
           fi
+          pnpm exec turbo run test --filter="$PACKAGE" -- "${arguments[@]}"
 
   # Cheap one-OS packaged boundary on relevant PRs. Main retains the
   # comprehensive Ubuntu/Windows/macOS smoke matrix after merge.

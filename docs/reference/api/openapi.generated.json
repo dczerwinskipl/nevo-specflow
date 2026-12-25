@@ -427,6 +427,12 @@
                   {
                     "type": "string",
                     "enum": [
+                      "decision-not-carried-out"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
                       "specification-returned"
                     ]
                   },
@@ -679,6 +685,12 @@
                       "type": "string",
                       "enum": [
                         "decision-request"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "decision-not-carried-out"
                       ]
                     },
                     {
@@ -1244,6 +1256,42 @@
                         "minLength": 1,
                         "maxLength": 4000
                       },
+                      "givenBack": {
+                        "type": "boolean",
+                        "enum": [
+                          true
+                        ]
+                      },
+                      "recommendation": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "none"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "text",
+                              "reason"
+                            ],
+                            "properties": {
+                              "text": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 500
+                              },
+                              "reason": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 300
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
                       "recommendedReturn": {
                         "type": "object",
                         "required": [
@@ -1333,9 +1381,209 @@
                             "additionalProperties": false
                           }
                         ]
+                      },
+                      "answer": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "recommendation"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "delegated"
+                            ]
+                          }
+                        ]
                       }
                     },
                     "additionalProperties": false
+                  },
+                  "carrier": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "step",
+                          "title"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "step"
+                            ]
+                          },
+                          "step": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "title": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "kind"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "automation"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "state",
+                          "startedBy",
+                          "sessionId",
+                          "provider",
+                          "startedAt"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "session"
+                            ]
+                          },
+                          "state": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "working"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "asks"
+                                ]
+                              }
+                            ]
+                          },
+                          "startedBy": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "automation"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "owner"
+                                ]
+                              }
+                            ]
+                          },
+                          "sessionId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "provider": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "startedAt": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "reason"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "owner"
+                            ]
+                          },
+                          "reason": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "automation-off"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "automation-paused"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "not-carried-out"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "no-agent"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "awaiting-confirmation"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "person-working"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "no-step"
+                                ]
+                              }
+                            ]
+                          },
+                          "sessionId": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "step": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "title": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ]
                   },
                   "conflict": {
                     "type": "object",
@@ -25514,7 +25762,9 @@
             "type": "object",
             "required": [
               "returns",
-              "executor"
+              "executor",
+              "carrier",
+              "requests"
             ],
             "properties": {
               "returns": {
@@ -25633,6 +25883,401 @@
                     }
                   }
                 ]
+              },
+              "carrier": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "step",
+                      "title"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "step"
+                        ]
+                      },
+                      "step": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "title": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "kind"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "automation"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "state",
+                      "startedBy",
+                      "sessionId",
+                      "provider",
+                      "startedAt"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "session"
+                        ]
+                      },
+                      "state": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "working"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "asks"
+                            ]
+                          }
+                        ]
+                      },
+                      "startedBy": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "automation"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "owner"
+                            ]
+                          }
+                        ]
+                      },
+                      "sessionId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "provider": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "startedAt": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "reason"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "owner"
+                        ]
+                      },
+                      "reason": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "automation-off"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "automation-paused"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "not-carried-out"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "no-agent"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "awaiting-confirmation"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "person-working"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "no-step"
+                            ]
+                          }
+                        ]
+                      },
+                      "sessionId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "step": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "title": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "requests": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "noteId",
+                    "title",
+                    "decisionId",
+                    "carrier"
+                  ],
+                  "properties": {
+                    "noteId": {
+                      "type": "string",
+                      "title": "AgentNoteId",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "decisionId": {
+                      "type": "string",
+                      "title": "AgentNoteEventId",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    },
+                    "carrier": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "kind",
+                            "step",
+                            "title"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "step"
+                              ]
+                            },
+                            "step": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            "title": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "kind"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "automation"
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "kind",
+                            "state",
+                            "startedBy",
+                            "sessionId",
+                            "provider",
+                            "startedAt"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "session"
+                              ]
+                            },
+                            "state": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "working"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "asks"
+                                  ]
+                                }
+                              ]
+                            },
+                            "startedBy": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "automation"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "owner"
+                                  ]
+                                }
+                              ]
+                            },
+                            "sessionId": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "provider": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "startedAt": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "kind",
+                            "reason"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "owner"
+                              ]
+                            },
+                            "reason": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "automation-off"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "automation-paused"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not-carried-out"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "no-agent"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "awaiting-confirmation"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "person-working"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "no-step"
+                                  ]
+                                }
+                              ]
+                            },
+                            "sessionId": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "step": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            "title": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  }
+                }
               }
             }
           },
@@ -79546,6 +80191,42 @@
                                         "minLength": 1,
                                         "maxLength": 4000
                                       },
+                                      "givenBack": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
+                                      },
+                                      "recommendation": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "none"
+                                            ]
+                                          },
+                                          {
+                                            "type": "object",
+                                            "required": [
+                                              "text",
+                                              "reason"
+                                            ],
+                                            "properties": {
+                                              "text": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 500
+                                              },
+                                              "reason": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 300
+                                              }
+                                            },
+                                            "additionalProperties": false
+                                          }
+                                        ]
+                                      },
                                       "recommendedReturn": {
                                         "type": "object",
                                         "required": [
@@ -79635,9 +80316,209 @@
                                             "additionalProperties": false
                                           }
                                         ]
+                                      },
+                                      "answer": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "recommendation"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "delegated"
+                                            ]
+                                          }
+                                        ]
                                       }
                                     },
                                     "additionalProperties": false
+                                  },
+                                  "carrier": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind",
+                                          "step",
+                                          "title"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "step"
+                                            ]
+                                          },
+                                          "step": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 200
+                                          },
+                                          "title": {
+                                            "type": "string",
+                                            "minLength": 1
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "automation"
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind",
+                                          "state",
+                                          "startedBy",
+                                          "sessionId",
+                                          "provider",
+                                          "startedAt"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "session"
+                                            ]
+                                          },
+                                          "state": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "working"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "asks"
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          "startedBy": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "automation"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "owner"
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          "sessionId": {
+                                            "type": "string",
+                                            "minLength": 1
+                                          },
+                                          "provider": {
+                                            "type": "string",
+                                            "minLength": 1
+                                          },
+                                          "startedAt": {
+                                            "type": "string",
+                                            "minLength": 1
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind",
+                                          "reason"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "owner"
+                                            ]
+                                          },
+                                          "reason": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "automation-off"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "automation-paused"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "not-carried-out"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "no-agent"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "awaiting-confirmation"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "person-working"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "no-step"
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          "sessionId": {
+                                            "type": "string",
+                                            "minLength": 1
+                                          },
+                                          "step": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 200
+                                          },
+                                          "title": {
+                                            "type": "string",
+                                            "minLength": 1
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      }
+                                    ]
                                   },
                                   "conflict": {
                                     "type": "object",
@@ -80361,6 +81242,36 @@
                                           "minLength": 1,
                                           "maxLength": 200
                                         },
+                                        "recommendation": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "none"
+                                              ]
+                                            },
+                                            {
+                                              "type": "object",
+                                              "required": [
+                                                "text",
+                                                "reason"
+                                              ],
+                                              "properties": {
+                                                "text": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 500
+                                                },
+                                                "reason": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 300
+                                                }
+                                              },
+                                              "additionalProperties": false
+                                            }
+                                          ]
+                                        },
                                         "stepTitle": {
                                           "type": "string",
                                           "minLength": 1,
@@ -80432,6 +81343,27 @@
                                           "type": "string",
                                           "minLength": 1,
                                           "maxLength": 200
+                                        },
+                                        "answer": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "recommendation"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "delegated"
+                                              ]
+                                            }
+                                          ]
+                                        },
+                                        "escalation": {
+                                          "type": "string",
+                                          "title": "AgentNoteEventId",
+                                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                                         }
                                       },
                                       "additionalProperties": false
@@ -81437,6 +82369,42 @@
                                       "minLength": 1,
                                       "maxLength": 4000
                                     },
+                                    "givenBack": {
+                                      "type": "boolean",
+                                      "enum": [
+                                        true
+                                      ]
+                                    },
+                                    "recommendation": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "none"
+                                          ]
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "text",
+                                            "reason"
+                                          ],
+                                          "properties": {
+                                            "text": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 500
+                                            },
+                                            "reason": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 300
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        }
+                                      ]
+                                    },
                                     "recommendedReturn": {
                                       "type": "object",
                                       "required": [
@@ -81526,9 +82494,209 @@
                                           "additionalProperties": false
                                         }
                                       ]
+                                    },
+                                    "answer": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "recommendation"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "delegated"
+                                          ]
+                                        }
+                                      ]
                                     }
                                   },
                                   "additionalProperties": false
+                                },
+                                "carrier": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "kind",
+                                        "step",
+                                        "title"
+                                      ],
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "step"
+                                          ]
+                                        },
+                                        "step": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200
+                                        },
+                                        "title": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "kind"
+                                      ],
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "automation"
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "kind",
+                                        "state",
+                                        "startedBy",
+                                        "sessionId",
+                                        "provider",
+                                        "startedAt"
+                                      ],
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "session"
+                                          ]
+                                        },
+                                        "state": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "working"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "asks"
+                                              ]
+                                            }
+                                          ]
+                                        },
+                                        "startedBy": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "automation"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "owner"
+                                              ]
+                                            }
+                                          ]
+                                        },
+                                        "sessionId": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "provider": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "startedAt": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "kind",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "owner"
+                                          ]
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "automation-off"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "automation-paused"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "not-carried-out"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "no-agent"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "awaiting-confirmation"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "person-working"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "no-step"
+                                              ]
+                                            }
+                                          ]
+                                        },
+                                        "sessionId": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "step": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200
+                                        },
+                                        "title": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    }
+                                  ]
                                 },
                                 "conflict": {
                                   "type": "object",
@@ -82252,6 +83420,36 @@
                                         "minLength": 1,
                                         "maxLength": 200
                                       },
+                                      "recommendation": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "none"
+                                            ]
+                                          },
+                                          {
+                                            "type": "object",
+                                            "required": [
+                                              "text",
+                                              "reason"
+                                            ],
+                                            "properties": {
+                                              "text": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 500
+                                              },
+                                              "reason": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 300
+                                              }
+                                            },
+                                            "additionalProperties": false
+                                          }
+                                        ]
+                                      },
                                       "stepTitle": {
                                         "type": "string",
                                         "minLength": 1,
@@ -82323,6 +83521,27 @@
                                         "type": "string",
                                         "minLength": 1,
                                         "maxLength": 200
+                                      },
+                                      "answer": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "recommendation"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "delegated"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "escalation": {
+                                        "type": "string",
+                                        "title": "AgentNoteEventId",
+                                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                                       }
                                     },
                                     "additionalProperties": false
@@ -83420,6 +84639,42 @@
                                             "minLength": 1,
                                             "maxLength": 4000
                                           },
+                                          "givenBack": {
+                                            "type": "boolean",
+                                            "enum": [
+                                              true
+                                            ]
+                                          },
+                                          "recommendation": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "none"
+                                                ]
+                                              },
+                                              {
+                                                "type": "object",
+                                                "required": [
+                                                  "text",
+                                                  "reason"
+                                                ],
+                                                "properties": {
+                                                  "text": {
+                                                    "type": "string",
+                                                    "minLength": 1,
+                                                    "maxLength": 500
+                                                  },
+                                                  "reason": {
+                                                    "type": "string",
+                                                    "minLength": 1,
+                                                    "maxLength": 300
+                                                  }
+                                                },
+                                                "additionalProperties": false
+                                              }
+                                            ]
+                                          },
                                           "recommendedReturn": {
                                             "type": "object",
                                             "required": [
@@ -83509,9 +84764,209 @@
                                                 "additionalProperties": false
                                               }
                                             ]
+                                          },
+                                          "answer": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "recommendation"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "delegated"
+                                                ]
+                                              }
+                                            ]
                                           }
                                         },
                                         "additionalProperties": false
+                                      },
+                                      "carrier": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "required": [
+                                              "kind",
+                                              "step",
+                                              "title"
+                                            ],
+                                            "properties": {
+                                              "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "step"
+                                                ]
+                                              },
+                                              "step": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 200
+                                              },
+                                              "title": {
+                                                "type": "string",
+                                                "minLength": 1
+                                              }
+                                            },
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "object",
+                                            "required": [
+                                              "kind"
+                                            ],
+                                            "properties": {
+                                              "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "automation"
+                                                ]
+                                              }
+                                            },
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "object",
+                                            "required": [
+                                              "kind",
+                                              "state",
+                                              "startedBy",
+                                              "sessionId",
+                                              "provider",
+                                              "startedAt"
+                                            ],
+                                            "properties": {
+                                              "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "session"
+                                                ]
+                                              },
+                                              "state": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "working"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "asks"
+                                                    ]
+                                                  }
+                                                ]
+                                              },
+                                              "startedBy": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "automation"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "owner"
+                                                    ]
+                                                  }
+                                                ]
+                                              },
+                                              "sessionId": {
+                                                "type": "string",
+                                                "minLength": 1
+                                              },
+                                              "provider": {
+                                                "type": "string",
+                                                "minLength": 1
+                                              },
+                                              "startedAt": {
+                                                "type": "string",
+                                                "minLength": 1
+                                              }
+                                            },
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "object",
+                                            "required": [
+                                              "kind",
+                                              "reason"
+                                            ],
+                                            "properties": {
+                                              "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "owner"
+                                                ]
+                                              },
+                                              "reason": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "automation-off"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "automation-paused"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "not-carried-out"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "no-agent"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "awaiting-confirmation"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "person-working"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "no-step"
+                                                    ]
+                                                  }
+                                                ]
+                                              },
+                                              "sessionId": {
+                                                "type": "string",
+                                                "minLength": 1
+                                              },
+                                              "step": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 200
+                                              },
+                                              "title": {
+                                                "type": "string",
+                                                "minLength": 1
+                                              }
+                                            },
+                                            "additionalProperties": false
+                                          }
+                                        ]
                                       },
                                       "conflict": {
                                         "type": "object",
@@ -84873,6 +86328,42 @@
                                       "minLength": 1,
                                       "maxLength": 4000
                                     },
+                                    "givenBack": {
+                                      "type": "boolean",
+                                      "enum": [
+                                        true
+                                      ]
+                                    },
+                                    "recommendation": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "none"
+                                          ]
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "text",
+                                            "reason"
+                                          ],
+                                          "properties": {
+                                            "text": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 500
+                                            },
+                                            "reason": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 300
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        }
+                                      ]
+                                    },
                                     "recommendedReturn": {
                                       "type": "object",
                                       "required": [
@@ -84962,9 +86453,209 @@
                                           "additionalProperties": false
                                         }
                                       ]
+                                    },
+                                    "answer": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "recommendation"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "delegated"
+                                          ]
+                                        }
+                                      ]
                                     }
                                   },
                                   "additionalProperties": false
+                                },
+                                "carrier": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "kind",
+                                        "step",
+                                        "title"
+                                      ],
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "step"
+                                          ]
+                                        },
+                                        "step": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200
+                                        },
+                                        "title": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "kind"
+                                      ],
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "automation"
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "kind",
+                                        "state",
+                                        "startedBy",
+                                        "sessionId",
+                                        "provider",
+                                        "startedAt"
+                                      ],
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "session"
+                                          ]
+                                        },
+                                        "state": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "working"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "asks"
+                                              ]
+                                            }
+                                          ]
+                                        },
+                                        "startedBy": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "automation"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "owner"
+                                              ]
+                                            }
+                                          ]
+                                        },
+                                        "sessionId": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "provider": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "startedAt": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "kind",
+                                        "reason"
+                                      ],
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "owner"
+                                          ]
+                                        },
+                                        "reason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "automation-off"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "automation-paused"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "not-carried-out"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "no-agent"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "awaiting-confirmation"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "person-working"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "no-step"
+                                              ]
+                                            }
+                                          ]
+                                        },
+                                        "sessionId": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "step": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200
+                                        },
+                                        "title": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    }
+                                  ]
                                 },
                                 "conflict": {
                                   "type": "object",
@@ -85688,6 +87379,36 @@
                                         "minLength": 1,
                                         "maxLength": 200
                                       },
+                                      "recommendation": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "none"
+                                            ]
+                                          },
+                                          {
+                                            "type": "object",
+                                            "required": [
+                                              "text",
+                                              "reason"
+                                            ],
+                                            "properties": {
+                                              "text": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 500
+                                              },
+                                              "reason": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 300
+                                              }
+                                            },
+                                            "additionalProperties": false
+                                          }
+                                        ]
+                                      },
                                       "stepTitle": {
                                         "type": "string",
                                         "minLength": 1,
@@ -85759,6 +87480,27 @@
                                         "type": "string",
                                         "minLength": 1,
                                         "maxLength": 200
+                                      },
+                                      "answer": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "recommendation"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "delegated"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "escalation": {
+                                        "type": "string",
+                                        "title": "AgentNoteEventId",
+                                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                                       }
                                     },
                                     "additionalProperties": false
@@ -85965,14 +87707,14 @@
         }
       }
     },
-    "/api/specs/{specId}/notes/{noteId}/decide": {
+    "/api/specs/{specId}/notes/{noteId}/carry-out": {
       "post": {
-        "operationId": "postSpecsBySpecIdNotesByNoteIdDecide",
-        "summary": "Decide on a decision request",
+        "operationId": "postSpecsBySpecIdNotesByNoteIdCarryOut",
+        "summary": "Start an agent that carries out a decision",
         "tags": [
           "Workflow"
         ],
-        "description": "The owner's decision on an open decision request (#328 S2; an escalated note): the instruction the agent that carries it out follows, and the route: in-place (the next Specification agent step or a Specification Session carries it out; decisions.executor of the action projection says which), or return to a checkpoint (decisions.returns), applied with the decision in one change, the instruction as the return's feedback. Deciding again replaces the current decision. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is open and escalated; with a return: 409 WORKFLOW_RETURN_NOT_ALLOWED for another step, WORKFLOW_POSITION_INVALID while a result waits for confirmation or an agent attempt is active (take it over or return it first). One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout (details.sessionId names its Session), WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. A resolution of a decision request may name the decision it carried out (decision: the decide event id); 409 WORKFLOW_NOTE_STATE_INVALID when that is not the current one. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
+        "description": "Starts a new Session of the Specification whose agent carries out the owner's decision on a decision request, while state.decision.carrier of the note is the owner or automation: the same Session automation starts by itself. decision is the decide event id the caller saw. Without provider and model the agent that asked does it. The Session writes only what its scope allows: documents of the Specification, new draft Tasks and notes. 409 WORKFLOW_NOTE_STATE_INVALID when the decision changed, is carried out, or a step or another agent does it; 409 WORKFLOW_AGENT_UNAVAILABLE with why the agent cannot start now (details.agent). requestId makes the request idempotent. Requires spec.manage, spec.start-session, session.create and session.execute-write. Cache-Control: no-store.",
         "requestBody": {
           "required": true,
           "content": {
@@ -85981,61 +87723,310 @@
                 "type": "object",
                 "required": [
                   "requestId",
-                  "instruction",
-                  "route"
+                  "decision"
                 ],
                 "properties": {
                   "requestId": {
                     "type": "string",
                     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                   },
-                  "instruction": {
+                  "decision": {
+                    "type": "string",
+                    "title": "AgentNoteEventId",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "provider": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 4000
+                    "maxLength": 200
                   },
-                  "route": {
-                    "anyOf": [
-                      {
-                        "type": "object",
-                        "required": [
-                          "kind"
-                        ],
-                        "properties": {
-                          "kind": {
-                            "type": "string",
-                            "enum": [
-                              "in-place"
-                            ]
-                          }
-                        },
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "object",
-                        "required": [
-                          "kind",
-                          "step"
-                        ],
-                        "properties": {
-                          "kind": {
-                            "type": "string",
-                            "enum": [
-                              "return"
-                            ]
-                          },
-                          "step": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 200
-                          }
-                        },
-                        "additionalProperties": false
-                      }
-                    ]
+                  "model": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "effort": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
                   }
                 },
                 "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "title": "AgentNoteId",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path",
+            "name": "noteId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "sessionId",
+                    "turnId"
+                  ],
+                  "properties": {
+                    "sessionId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "turnId": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`, or `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY` for a malformed or empty JSON body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/specs/{specId}/notes/{noteId}/decide": {
+      "post": {
+        "operationId": "postSpecsBySpecIdNotesByNoteIdDecide",
+        "summary": "Decide on a decision request",
+        "tags": [
+          "Workflow"
+        ],
+        "description": "The owner's decision on an open decision request (#328 S2; an escalated note): the instruction the agent that carries it out follows, and the route: in-place (state.decision.carrier of the note says who carries it out), or return to a checkpoint (decisions.returns), applied with the decision in one change, the instruction as the return's feedback. Or an answer to the request named by escalation: recommendation accepts what the agent recommends, text and route as they are; delegated leaves the decision to the agent that carries it out. An answer is refused 409 WORKFLOW_NOTE_STATE_INVALID when a newer request replaced that one. Deciding again replaces the current decision. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is open and escalated; with a return: 409 WORKFLOW_RETURN_NOT_ALLOWED for another step, WORKFLOW_POSITION_INVALID while a result waits for confirmation or an agent attempt is active (take it over or return it first). One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout (details.sessionId names its Session), WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. A resolution of a decision request may name the decision it carried out (decision: the decide event id); 409 WORKFLOW_NOTE_STATE_INVALID when that is not the current one. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "requestId",
+                      "instruction",
+                      "route"
+                    ],
+                    "properties": {
+                      "requestId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                      },
+                      "instruction": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4000
+                      },
+                      "route": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "kind"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "in-place"
+                                ]
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "kind",
+                              "step"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "return"
+                                ]
+                              },
+                              "step": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "requestId",
+                      "answer",
+                      "escalation"
+                    ],
+                    "properties": {
+                      "requestId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                      },
+                      "answer": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "recommendation"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "delegated"
+                            ]
+                          }
+                        ]
+                      },
+                      "escalation": {
+                        "type": "string",
+                        "title": "AgentNoteEventId",
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
               }
             }
           }
@@ -86192,7 +88183,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "Escalate an open note to the owner (#328 S2) with a required reason (what is to be decided). The owner recommends no checkpoint (an agent does, through its broker): a recommendedReturn is refused with 400 WORKFLOW_INPUT_INVALID; the owner decides with a return instead. The note is then about the whole Specification, and its completion waits for it. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is open and not a decision request already. One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout (details.sessionId names its Session), WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. A resolution of a decision request may name the decision it carried out (decision: the decide event id); 409 WORKFLOW_NOTE_STATE_INVALID when that is not the current one. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
+        "description": "Escalate an open note to the owner (#328 S2) with a required reason (what is to be decided). The owner recommends nothing (an agent does, through its broker): a recommendation or recommendedReturn is refused with 400 WORKFLOW_INPUT_INVALID; the owner decides instead. The note is then about the whole Specification, and its completion waits for it. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is open and not a decision request already. One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout (details.sessionId names its Session), WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. A resolution of a decision request may name the decision it carried out (decision: the decide event id); 409 WORKFLOW_NOTE_STATE_INVALID when that is not the current one. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
         "requestBody": {
           "required": true,
           "content": {
@@ -86217,6 +88208,36 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 200
+                  },
+                  "recommendation": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "none"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "text",
+                          "reason"
+                        ],
+                        "properties": {
+                          "text": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 500
+                          },
+                          "reason": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 300
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ]
                   }
                 },
                 "additionalProperties": false
@@ -95266,6 +97287,27 @@
                                 "attempt": {
                                   "type": "integer",
                                   "minimum": 1
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "kind",
+                                "sessionId"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "session"
+                                  ]
+                                },
+                                "sessionId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200
                                 }
                               },
                               "additionalProperties": false

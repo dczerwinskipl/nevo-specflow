@@ -196,14 +196,14 @@ export const agentNotesEndpoint: FastifyPluginCallback<AgentNotesRoutesOptions> 
       body: EscalateAgentNoteBodySchema,
       summary: 'Turn an agent note into a decision request',
       description:
-        'Escalate an open note to the owner (#328 S2) with a required reason (what is to be decided). The owner recommends no checkpoint (an agent does, through its broker): a recommendedReturn is refused with 400 WORKFLOW_INPUT_INVALID; the owner decides with a return instead. The note is then about the whole Specification, and its completion waits for it. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is open and not a decision request already.',
+        'Escalate an open note to the owner (#328 S2) with a required reason (what is to be decided). The owner recommends nothing (an agent does, through its broker): a recommendation or recommendedReturn is refused with 400 WORKFLOW_INPUT_INVALID; the owner decides instead. The note is then about the whole Specification, and its completion waits for it. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is open and not a decision request already.',
     },
     {
       action: 'decide',
       body: DecideAgentNoteBodySchema,
       summary: 'Decide on a decision request',
       description:
-        "The owner's decision on an open decision request (#328 S2; an escalated note): the instruction the agent that carries it out follows, and the route: in-place (the next Specification agent step or a Specification Session carries it out; decisions.executor of the action projection says which), or return to a checkpoint (decisions.returns), applied with the decision in one change, the instruction as the return's feedback. Deciding again replaces the current decision. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is open and escalated; with a return: 409 WORKFLOW_RETURN_NOT_ALLOWED for another step, WORKFLOW_POSITION_INVALID while a result waits for confirmation or an agent attempt is active (take it over or return it first).",
+        "The owner's decision on an open decision request (#328 S2; an escalated note): the instruction the agent that carries it out follows, and the route: in-place (state.decision.carrier of the note says who carries it out), or return to a checkpoint (decisions.returns), applied with the decision in one change, the instruction as the return's feedback. Or an answer to the request named by escalation: recommendation accepts what the agent recommends, text and route as they are; delegated leaves the decision to the agent that carries it out. An answer is refused 409 WORKFLOW_NOTE_STATE_INVALID when a newer request replaced that one. Deciding again replaces the current decision. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is open and escalated; with a return: 409 WORKFLOW_RETURN_NOT_ALLOWED for another step, WORKFLOW_POSITION_INVALID while a result waits for confirmation or an agent attempt is active (take it over or return it first).",
     },
     {
       action: 'plan',

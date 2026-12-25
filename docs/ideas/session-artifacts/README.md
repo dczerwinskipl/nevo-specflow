@@ -194,8 +194,8 @@ product in colours, spacing and buttons. It is a small sample, of one model and 
 
 ### How the role reaches an ordinary conversation
 
-The UX Designer is already a skill of this project (`.agents/skills/nevo-agents-ux-designer`), so an
-ordinary conversation needs no choice of a role [owner]. Checked on 2026-12-25:
+The UX Designer is already a skill of this project (`.agents/skills/nevo-agents-ux-designer`) [owner].
+An ordinary conversation can use it, so no choice of a role on the start screen is proposed. Checked on 2026-12-25:
 
 | Provider    | Project skills in a conversation started by SpecFlow                                |
 | ----------- | ----------------------------------------------------------------------------------- |

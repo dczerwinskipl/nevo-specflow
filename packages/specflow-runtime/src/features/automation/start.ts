@@ -61,8 +61,12 @@ export function judgeOption(option: AgentOption): StartJudgement {
     return { kind: 'start', start: { session: preferred } };
   }
 
-  // Every agent of the role that can run has used its limit. That passes by itself.
-  if (option.recommendation?.cause === 'limits-used-up') {
+  // Every agent of the role that can run, or that did not do the work to judge, has used its limit. That
+  // passes by itself.
+  if (
+    option.recommendation?.cause === 'limits-used-up' ||
+    option.recommendation?.suitableAfterLimit
+  ) {
     return stopped('provider-limit');
   }
 

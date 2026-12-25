@@ -81,7 +81,10 @@ standing: `waiting` when it passes by itself (another agent in the checkout, no 
 being checked), `stopped` when something has to be repaired (uncommitted changes, a provider that refuses,
 an agent whose outcome nobody knows) or every recommended agent has used its limit (`provider-limit`; it goes
 on after the reset), or the Task is left to the owner when no agent or Session can be
-chosen without them.
+chosen without them. It is also `provider-limit`, and no choice for the owner, when only the author of the
+work to judge could run and another agent of the role has merely used its limit (`suitableAfterLimit` of the
+recommendation, which no client reads). Who switched automation on without the right to see limits has none to
+go by: that Task is left to the owner.
 
 A Task whose own agent cannot start (`provider-limit`, `agent-unavailable`) is passed over in that look, with
 the Tasks that depend on it, whether its check or its start said so. The next possible start is tried

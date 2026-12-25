@@ -372,6 +372,27 @@ describe('the agent of a new Session', () => {
     expect(start.session.preferred).toEqual(fresh);
   });
 
+  it.each<[string, Partial<RecommendationFacts>, Conditions, true | undefined]>([
+    ['another agent has only used its limit', { authors: ['p1'] }, { p2: down, p3: usedUp }, true],
+    ['its provider stopped it', { authors: ['p1'] }, { p2: { blocked: {} }, p3: down }, true],
+    [
+      'only another author has used its limit',
+      { authors: ['p1', 'p3'] },
+      { p2: down, p3: usedUp },
+      undefined,
+    ],
+    [
+      'the others cannot run for another reason',
+      { authors: ['p1'] },
+      { p2: down, p3: down },
+      undefined,
+    ],
+  ])('says whether a reset brings a suitable agent: %s', (_name, facts, conditions, after) => {
+    const { recommendation } = recommend(facts, conditions);
+    expect(recommendation?.cause).toBe('none-suitable');
+    expect(recommendation?.suitableAfterLimit).toBe(after);
+  });
+
   it('names the author among those passed over when only the author could run', () => {
     const start = recommend({ authors: ['p1'] }, { p2: down, p3: usedUp });
     expect(start.recommendation?.excluded).toContainEqual({ provider: 'p1', reason: 'author' });

@@ -846,7 +846,13 @@ describe('stops', () => {
     expect((await record()).standing).toMatchObject({ cause: 'checkout-busy' });
   });
 
-  it('stops while every agent has used its limit, and starts after the reset', async () => {
+  it.each([
+    ['every agent has used its limit', { cause: 'limits-used-up' as const }],
+    [
+      'every agent but the author of the judged work has',
+      { cause: 'none-suitable' as const, suitableAfterLimit: true as const },
+    ],
+  ])('stops while %s, and starts after the reset', async (_name, why) => {
     const w = world();
     const loop = w.loop();
     w.state.option = {
@@ -855,7 +861,7 @@ describe('stops', () => {
       providerRequired: true,
       recommendation: {
         state: 'none',
-        cause: 'limits-used-up',
+        ...why,
         excluded: [{ provider: 'one', reason: 'limit-used-up' }],
       },
     };

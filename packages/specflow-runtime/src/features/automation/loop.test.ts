@@ -706,6 +706,30 @@ describe('stops', () => {
     });
   });
 
+  it('stops while every agent has used its limit, and starts after the reset', async () => {
+    const w = world();
+    const loop = w.loop();
+    w.state.option = {
+      ...available,
+      launch: { archetype: 'any', provider: '', model: '' },
+      providerRequired: true,
+      recommendation: {
+        state: 'none',
+        cause: 'limits-used-up',
+        excluded: [{ provider: 'one', reason: 'limit-used-up' }],
+      },
+    };
+    await switchOn(loop);
+    expect(w.sent).toHaveLength(0);
+    const { standing, needsYou } = await record();
+    expect(standing).toMatchObject({ kind: 'stopped', cause: 'provider-limit' });
+    expect(needsYou).toEqual([]);
+
+    w.state.option = available;
+    await loop.look(SPEC);
+    expect(w.sent).toHaveLength(1);
+  });
+
   it.each([
     ['checkout-busy', {}, 'waiting', 'checkout-busy'],
     [

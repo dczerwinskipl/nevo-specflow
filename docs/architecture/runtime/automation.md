@@ -74,7 +74,8 @@ somebody else.
 The start check of agent step execution gives the recommended agent and Session. What it says becomes the
 standing: `waiting` when it passes by itself (another agent in the checkout, no free place, a provider still
 being checked), `stopped` when something has to be repaired (uncommitted changes, a provider that refuses,
-an agent whose outcome nobody knows), or the Task is left to the owner when no agent or Session can be
+an agent whose outcome nobody knows) or every recommended agent has used its limit (`provider-limit`; it goes
+on after the reset), or the Task is left to the owner when no agent or Session can be
 chosen without them.
 
 A start is made at most once:

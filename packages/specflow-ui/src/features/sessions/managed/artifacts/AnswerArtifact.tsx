@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  IconButton,
+  Icon,
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
+  cn,
+  hitAreaBlockClassName,
   useWorkspaceCapabilities,
   type MarkdownDocumentEmbeds,
 } from '@nevo/ui';
@@ -38,7 +40,7 @@ function VersionFact({ shown, latest }: { shown: ShownArtifact; latest: number }
   };
 
   return (
-    <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-body-sm text-content-muted">
+    <p className="flex shrink-0 flex-wrap items-center gap-x-1.5 text-body-sm text-content-muted">
       <span>{t('managedSession.artifacts.version', { version: shown.version })}</span>
       {shown.version < latest && (
         <>
@@ -52,23 +54,32 @@ function VersionFact({ shown, latest }: { shown: ShownArtifact; latest: number }
   );
 }
 
+/** The name says what opens, also under a text, which has no look of its own. */
 function OpenBeside({ shown }: { shown: ShownArtifact }) {
   const { t } = useTranslation();
   const open = useOpenArtifact();
+  const label = t('managedSession.artifacts.openBesideNamed', { title: shown.title });
 
   return (
     <TooltipProvider delayDuration={400}>
       <Tooltip>
         <TooltipTrigger asChild>
-          <IconButton
-            aria-label={t('managedSession.artifacts.openBesideNamed', { title: shown.title })}
-            icon="panel-right"
-            size="xs"
-            variant="ghost"
+          <button
+            type="button"
+            aria-label={label}
+            // As high as Copy under the answer, with its icon on the same line down.
+            className={cn(
+              hitAreaBlockClassName,
+              'flex h-control-height-inline min-w-0 cursor-pointer items-center gap-1.5 rounded-control-inline px-[5px] text-body-sm text-content-muted hover:bg-surface-hover hover:text-content-primary focus-visible:outline-2 focus-visible:outline-focus-ring',
+            )}
             onClick={() => open.artifact(shown)}
-          />
+          >
+            <Icon name="panel-right" size="sm" aria-hidden="true" className="shrink-0" />
+            <span className="truncate">{shown.title}</span>
+          </button>
         </TooltipTrigger>
-        <TooltipContent>{t('managedSession.artifacts.openBeside')}</TooltipContent>
+        {/* The whole name: the button may cut it. */}
+        <TooltipContent className="[overflow-wrap:anywhere]">{label}</TooltipContent>
       </Tooltip>
     </TooltipProvider>
   );

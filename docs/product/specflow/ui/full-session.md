@@ -777,7 +777,8 @@ version. The answer refers to one version on a line of its own (`![Title](artifa
 is at most as wide as the text and as tall as 70% of the window; a diagram uses the shared diagram
 viewer with its full screen; Markdown is shown whole. One quiet row under it has:
 
-- **Open beside the conversation**, where the panel stands beside it (not on a phone);
+- the artifact's name, which opens it beside the conversation, where the panel stands beside it (not
+  on a phone);
 - the version, only once there are two. An older one says "Version 1 · Show version 2". The link
   scrolls to the newer version in its message and moves the focus there, or opens that version from the
   panel when the message is not loaded.

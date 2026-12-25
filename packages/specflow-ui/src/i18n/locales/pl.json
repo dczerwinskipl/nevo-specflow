@@ -2064,7 +2064,6 @@
       "versions": "Wersje",
       "showVersion": "Pokaż wersję {{version}}",
       "fromSession": "z sesji „{{title}}”",
-      "openBeside": "Otwórz obok rozmowy",
       "openBesideNamed": "Otwórz obok rozmowy: {{title}}",
       "loading": "Wczytywanie podglądu…",
       "unavailable": "Artefakt „{{title}}” nie jest dostępny.",

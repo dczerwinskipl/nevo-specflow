@@ -2064,7 +2064,6 @@
       "versions": "Versions",
       "showVersion": "Show version {{version}}",
       "fromSession": "from session “{{title}}”",
-      "openBeside": "Open beside the conversation",
       "openBesideNamed": "Open beside the conversation: {{title}}",
       "loading": "Loading preview…",
       "unavailable": "The artifact “{{title}}” is not available.",

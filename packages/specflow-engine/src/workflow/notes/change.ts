@@ -1010,7 +1010,10 @@ export function decisionFeedback(
   note: { readonly id: string; readonly title: string },
   instruction: string,
 ): string {
-  return `Owner decision on note ${note.id} "${note.title}": ${instruction}`;
+  // An agent may have written the title: on one line it cannot pose as the owner's words.
+  const title = note.title.replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, ' ').trim();
+
+  return `Owner decision on note ${note.id} "${title}": ${instruction}`;
 }
 
 /**

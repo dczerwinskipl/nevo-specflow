@@ -418,7 +418,7 @@ export function SpecificationWorkGroups({
             nextCount > nexts.length && onOpenReadyTasks ? (
               <TextAction
                 chevron="navigate"
-                className="text-body-sm"
+                className="min-h-6 text-body-sm"
                 onClick={() =>
                   onOpenReadyTasks(typeof next === 'object' && (next.continuations ?? 0) > 0)
                 }

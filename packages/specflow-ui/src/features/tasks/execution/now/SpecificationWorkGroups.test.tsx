@@ -6,6 +6,7 @@ import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
 import type { AttentionItem } from '../../../specs/read-model';
 import type { AutomationInNow } from '../automation/AutomationRow';
+import { OutcomeStillUnknown } from '../refusal';
 import type { AttentionEntry } from './AttentionWorkRow';
 import { needsYouAttention } from './AttentionWorkRow';
 import type { NextWork } from './nowModel';
@@ -498,6 +499,18 @@ describe('SpecificationWorkGroups', () => {
         .getAllByRole('button')
         .map((button) => button.textContent || button.getAttribute('aria-label')),
     ).toEqual(['Check outcome', 'More for Task T-1']);
+  });
+
+  it('says that a check proved nothing, only while the outcome is unknown', () => {
+    commands.failures.set('T-1', new OutcomeStillUnknown(undefined));
+    renderGroups({ activeWorks: [work('T-1', 'outcome-unknown')] });
+    expect(screen.getByRole('alert').textContent).toBe(
+      'SpecFlow still cannot tell whether the agent is working. You can check again later.',
+    );
+
+    cleanup();
+    renderGroups({ activeWorks: [work('T-1', 'stopped')] });
+    expect(screen.queryByText(/still cannot tell/)).toBeNull();
   });
 
   // Without a record of the attempt there is no Turn to check, and nothing says that it holds the checkout.

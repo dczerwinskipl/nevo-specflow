@@ -21,6 +21,7 @@ import type {
   SessionSelection,
 } from '@nevo/specflow-contracts/workflow';
 import { continuableAttemptOf } from '../agent/agentAttempt';
+import { checkTurnOutcome } from '../agent/checkTurnOutcome';
 import { workflowRefusalOf } from '../refusal';
 
 /**
@@ -137,7 +138,11 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
         throw new SessionMissing();
       }
 
-      await managedSessionsApi.reconcile(view.sessionId, view.turn.turnId, newId());
+      await checkTurnOutcome(
+        managedSessionsApi,
+        { sessionId: view.sessionId, turnId: view.turn.turnId },
+        newId(),
+      );
     },
     ...reporting,
     onSettled: refresh,

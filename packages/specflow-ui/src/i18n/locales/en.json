@@ -3591,6 +3591,7 @@
     },
     "refusal": {
       "generic": "The workflow did not change. Try again.",
+      "outcomeStillUnknown": "SpecFlow still cannot tell whether the agent is working. You can check again later.",
       "outcomeUnknown": "The answer was lost; the change may have been made. Reload before trying again.",
       "outcomeUnknownRetrySafe": "The answer was lost; the step may have finished. Finishing again with the same input is safe: nothing is recorded twice.",
       "definitionChanged": "The workflow definition changed or cannot be found. If nothing started yet, review the new one and confirm again. A run that already started needs the definition it started with restored.",

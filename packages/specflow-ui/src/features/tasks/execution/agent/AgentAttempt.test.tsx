@@ -41,6 +41,7 @@ import {
   type AttemptCase,
 } from './agentAttempt.stories-support';
 import { SESSION_ID, agentOptions } from './agentStart.stories-support';
+import { lostAnswer, stillUnknownAnswer } from './checkTurnOutcome.test-support';
 
 afterEach(cleanup);
 
@@ -280,6 +281,28 @@ describe('an agent working on a step', () => {
     await waitFor(() =>
       expect(reconcile).toHaveBeenCalledWith(SESSION_ID, 'turn-1', expect.any(String) as string),
     );
+  });
+
+  it('says that the outcome is still unknown, until the attempt shows another state', async () => {
+    const reconcile = vi.fn(() => Promise.reject(stillUnknownAnswer()));
+    const { showAfterRead } = renderNow('unknown', {}, { reconcile });
+    fireEvent.click(screen.getByRole('button', { name: 'Check outcome' }));
+
+    await screen.findByText(
+      'SpecFlow still cannot tell whether the agent is working. You can check again later.',
+    );
+    expect(screen.queryByText(/The answer was lost/)).toBeNull();
+
+    showAfterRead(agentAttemptProjection('stopped'));
+    expect(screen.queryByText(/still cannot tell/)).toBeNull();
+  });
+
+  it('says that the answer of a check was lost when none arrived', async () => {
+    renderNow('unknown', {}, { reconcile: vi.fn(() => Promise.reject(lostAnswer())) });
+    fireEvent.click(screen.getByRole('button', { name: 'Check outcome' }));
+
+    await screen.findByText(/The answer was lost/);
+    expect(screen.queryByText(/still cannot tell/)).toBeNull();
   });
 });
 

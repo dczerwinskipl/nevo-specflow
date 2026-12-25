@@ -762,7 +762,10 @@ function useAgentAttemptNowParts({
     ? commands.stop.error
     : commands.continueAttempt.isError
       ? commands.continueAttempt.error
-      : commands.checkOutcome.isError
+      : commands.checkOutcome.isError &&
+          // "Still unknown" is not true any more once the attempt shows another state.
+          (stage.stage === 'unknown' ||
+            !workflowRefusalOf(commands.checkOutcome.error).stillUnknown)
         ? commands.checkOutcome.error
         : undefined;
   const refusal = continueRefusal(view);

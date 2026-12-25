@@ -3591,6 +3591,7 @@
     },
     "refusal": {
       "generic": "Przepływ się nie zmienił. Spróbuj ponownie.",
+      "outcomeStillUnknown": "SpecFlow nadal nie wie, czy agent pracuje. Możesz sprawdzić ponownie później.",
       "outcomeUnknown": "Odpowiedź zaginęła; zmiana mogła zostać wprowadzona. Odśwież przed ponowną próbą.",
       "outcomeUnknownRetrySafe": "Odpowiedź zaginęła; krok mógł się zakończyć. Ponowne zakończenie z tymi samymi danymi jest bezpieczne: nic nie zostanie zapisane dwa razy.",
       "definitionChanged": "Definicja przepływu się zmieniła albo nie można jej znaleźć. Jeśli nic jeszcze nie ruszyło, przejrzyj nową i potwierdź ponownie. Rozpoczęta praca potrzebuje przywrócenia definicji, na której się rozpoczęła.",

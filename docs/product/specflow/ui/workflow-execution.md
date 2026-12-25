@@ -931,7 +931,9 @@ of the provider after a restart.
   saved or committed in this checkout (this specification's steps, documents and tasks, those of other
   specifications in the same checkout, and changes to the project's workflow definitions;
   specifications in their own worktrees go on). **Check outcome** asks the machine running SpecFlow
-  again; if that does not help, the owner ends the agent's process there and checks again. Distinct from Stopping: nobody asked it to stop, and it
+  again. While nothing proves the outcome, the page and the Specification's row say "SpecFlow still cannot
+  tell whether the agent is working. You can check again later."; only an answer that did not arrive is
+  called lost. If checking does not help, the owner ends the agent's process there and checks again. Distinct from Stopping: nobody asked it to stop, and it
   blocks its whole checkout, not one step. The ⋯ menu is gone and the inspector's Return waits
   until the outcome is known. An agent SpecFlow stopped itself
   (it refused the agent's output) is shown here only when its process tree cannot be proven ended;

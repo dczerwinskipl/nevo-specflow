@@ -332,10 +332,12 @@ export function SpecificationWorkGroups({
         {...(subject ? { subject } : {})}
       />
     ) : undefined;
-  const failureNote = (taskId: string) => {
+  const failureNote = (taskId: string, state?: ActiveWork['state']) => {
     const error = rows.failureOf(taskId);
+    // "Still unknown" is not true any more once the row shows another state.
+    const outdated = state !== 'outcome-unknown' && workflowRefusalOf(error).stillUnknown;
 
-    return error === undefined ? undefined : <RowFailureNote error={error} />;
+    return error === undefined || outdated ? undefined : <RowFailureNote error={error} />;
   };
 
   const workRow = ({ key, work, commands }: (typeof inProgress)[number]) => (
@@ -355,7 +357,7 @@ export function SpecificationWorkGroups({
             )
           : undefined
       }
-      notice={failureNote(work.taskId)}
+      notice={failureNote(work.taskId, work.state)}
     />
   );
 

@@ -1,8 +1,9 @@
 import { WORKFLOW_EFFECTS, type WorkflowEffect } from '@nevo/specflow-contracts/documents';
 import { describe, expect, it } from 'vitest';
 
+import { describeTransitions } from '../operations/step-context';
 import { effectAuthorityOf, requiresOwnerConfirmation } from './effect-authority';
-import type { WorkflowTransition } from './model';
+import type { WorkflowStep, WorkflowTransition } from './model';
 
 const transition = (
   annotations: Partial<WorkflowTransition['annotations']> = {},
@@ -35,5 +36,20 @@ describe('effect authority', () => {
     ['the owner confirmation marker', { confirmation: 'owner' as const }, true],
   ])('requires owner confirmation for %s: %s', (_name, annotations, expected) => {
     expect(requiresOwnerConfirmation(transition(annotations))).toBe(expected);
+  });
+
+  it('is described with each result, so the agent knows before it finishes', () => {
+    const step = {
+      id: 'review',
+      kind: 'work',
+      transitions: [
+        { ...transition({ confirmation: 'owner' }), id: 'approved', result: 'pass' },
+        { ...transition(), id: 'returned', result: 'fail' },
+      ],
+    } as unknown as WorkflowStep;
+    const [approved, returned] = describeTransitions({ steps: [step] }, step);
+
+    expect(approved).toMatchObject({ id: 'approved', ownerConfirms: true });
+    expect(returned).not.toHaveProperty('ownerConfirms');
   });
 });

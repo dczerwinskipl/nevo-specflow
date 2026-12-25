@@ -467,7 +467,10 @@ step's escalating result, or asks in the Session where there is none. In a Task 
 `--recommend-return` for a request that affects other Tasks too: without it, automation holds only this
 Task and those that depend on it
 ([ADR 0042](../decisions/0042-automation-of-a-specification.md)). The feedback row asks for every
-assumption the agent made. The note row says to continue,
+assumption the agent made. Where the owner confirms a result (`ownerConfirms`, from
+[owner confirmation](../workflow/workflow-agent-attempts.md#owner-confirmation)), a row says that this is the
+owner's approval of the work: the feedback says what they approve, and no decision request asks for the same
+approval. The note row says to continue,
 and that a `notes` gate counts the note where the step declares one. The owner's note handling text
 (`notes-handling`) stands beside the table unchanged.
 

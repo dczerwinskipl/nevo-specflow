@@ -181,12 +181,28 @@ export interface ClaimedSessions {
 
 export const RUNTIME_ACTOR = 'runtime-agent-execution';
 
+/** What a Session says of its Turn; `undefined`: nothing about its outcome. */
+async function sessionTurnOf(
+  sessions: ClaimedSessions,
+  sessionId: string,
+): Promise<'no-session' | 'unknown' | undefined> {
+  const recorded = await sessions.turnEnding(sessionId, '');
+  if (!recorded?.session) {
+    return recorded && 'no-session';
+  }
+
+  const { activeTurn } = await sessions.snapshot(sessionId, RUNTIME_ACTOR);
+
+  return activeTurn?.state === 'unknown' ? 'unknown' : undefined;
+}
+
 /**
  * The unsettled claims, `unknown` also where only the Session tells that nobody knows the outcome: its
  * Turn is unknown (a Runtime that stopped leaves the claim as it was), or an attempt without a journal
  * has no Session either. With its journal such an attempt is one whose Session is still being made. The
  * one place that decides it: the state of an attempt without a journal and every hold of a checkout go by
- * these claims.
+ * these claims. A Session that cannot be read now tells nothing, least of all that it is gone: the claim
+ * keeps its phase, so one failed read never breaks the pages of the whole checkout.
  */
 export async function withKnownOutcome<T extends HoldingClaim>(
   claims: readonly T[],
@@ -198,11 +214,11 @@ export async function withKnownOutcome<T extends HoldingClaim>(
       return false;
     }
 
-    if ((await sessions.turnEnding(ownerId, ''))?.session !== true) {
-      return attempt !== undefined && (await journal(attempt.attemptId)) === undefined;
-    }
+    const turn = await sessionTurnOf(sessions, ownerId).catch(() => undefined);
 
-    return (await sessions.snapshot(ownerId, RUNTIME_ACTOR)).activeTurn?.state === 'unknown';
+    return turn === 'no-session'
+      ? attempt !== undefined && (await journal(attempt.attemptId)) === undefined
+      : turn === 'unknown';
   };
 
   return Promise.all(

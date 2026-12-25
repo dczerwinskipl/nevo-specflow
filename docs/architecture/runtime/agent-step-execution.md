@@ -768,7 +768,14 @@ and the attempt's journal, without Git. Whether the outcome is unknown is decide
 (`withKnownOutcome`) for the hold, the check of a start and an attempt without a journal: the claim says
 so, the Session says so of its Turn (a Runtime that stopped leaves the claim as it was), or the attempt
 has neither a journal nor a Session. An attempt with a journal and no Session yet is being started and
-stays `agent-working`. A Session's own Turn has no attempt: when no attempt holds
+stays `agent-working`. When the Session cannot be read now, the claim alone decides.
+
+Known limit: a claim whose attempt journal and Session were both removed by hand cannot be settled in the
+product, also not by a restart. Its checkout stays held, with an unknown outcome, until those files are
+back: a Session with an unsettled Turn cannot be deleted in the product, so this needs a change of the
+local state by hand.
+
+A Session's own Turn has no attempt: when no attempt holds
 the checkout, the Specification's projection names that Turn instead (`sessionTurn: true`, the
 claim's Session), even on the Specification's own projection, so owner writes that the Turn would
 block show BUSY before they are submitted. The claim names only the Session, not the Specification

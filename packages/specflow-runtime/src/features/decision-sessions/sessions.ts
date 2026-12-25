@@ -2,7 +2,7 @@ import { workModeFor } from '@nevo/specflow-contracts/sessions';
 import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 import { WorkflowError, carryOutAgentOf, type DecisionTry } from '@nevo/specflow-engine';
 
-import { derivedId, type AgentStepExecution } from '../agent-execution';
+import { derivedId, oneLine, type AgentStepExecution } from '../agent-execution';
 import type { RequestAuthorization } from '../auth';
 import type { SessionCoordinator } from '../sessions';
 import { AgentUnavailableError, WorkflowUnavailableError } from '../workflow';
@@ -15,10 +15,26 @@ export interface DecisionSessionsDependencies {
   readonly sessions: () =>
     | Pick<
         SessionCoordinator,
-        'provider' | 'validate' | 'create' | 'start' | 'hasSession' | 'hasTurn' | 'snapshot'
+        | 'provider'
+        | 'validate'
+        | 'create'
+        | 'start'
+        | 'hasSession'
+        | 'hasTurn'
+        | 'turnEnding'
+        | 'snapshot'
       >
     | undefined;
   readonly agents: Pick<AgentStepExecution, 'checkSession' | 'permissionsFor'>;
+  /**
+   * The check that the decision is still in force, for the admission of its Turn: it runs there with the
+   * project's control lock held, so it takes none.
+   */
+  readonly inForce: (
+    decision: Pick<CarryOutRequest, 'specId' | 'noteId' | 'decisionId'>,
+  ) => Promise<() => Promise<void>>;
+  /** Has the waiting commits of the checkout made; throws why an agent cannot start when they are not. */
+  readonly commitsMade: (specId: string) => Promise<void>;
   readonly now?: () => Date;
 }
 
@@ -26,7 +42,7 @@ export interface CarryOutRequest {
   readonly specId: string;
   readonly noteId: string;
   readonly decisionId: string;
-  /** The same request again answers with the Session it started. */
+  /** The same request of the owner again answers with the Session it started. */
   readonly requestId: string;
   readonly startedBy: DecisionStart['startedBy'];
   readonly principal: string;
@@ -41,22 +57,32 @@ export type DecisionSessions = ReturnType<typeof createDecisionSessions>;
 
 const READER = 'runtime-decision-sessions';
 
+/** How often automation starts an agent for one decision when none ever ran, and how long it waits between. */
+const AUTOMATIC_STARTS_MAX = 3;
+const START_AGAIN_MS = 60_000;
+
+/** `not-started`: it is proven that no agent ran for the start, so it was no try. */
+type StartState = DecisionTry['state'] | 'not-started';
+
 /**
  * The Sessions that carry out the owner's decisions no step of the workflow does. One way to start
  * them, for automation and for the owner. A start is written down before it is made, and a decision
- * has at most one at work.
+ * has at most one at work. Automation makes one try per decision; a start no agent ran for is none.
  */
 export function createDecisionSessions({
   store,
   readNote,
   sessions: coordinator,
   agents,
+  inForce,
+  commitsMade,
   now = () => new Date(),
 }: DecisionSessionsDependencies) {
   /** The Turns whose start is being made in this Runtime. */
   const starting = new Set<string>();
 
-  async function stateOf(start: DecisionStart): Promise<DecisionTry['state']> {
+  /** What became of a start; `turns`: those of every start of its decision. */
+  async function stateOf(start: DecisionStart, turns: ReadonlySet<string>): Promise<StartState> {
     if (start.refused) {
       return 'refused';
     }
@@ -70,32 +96,90 @@ export function createDecisionSessions({
       return 'ended';
     }
 
-    if (!(await sessions.hasTurn(start.sessionId, start.turnId))) {
-      return 'refused';
+    const { sessionId, turnId } = start;
+    if (!(await sessions.hasTurn(sessionId, turnId))) {
+      // Without its Session nothing is proven: it may have been deleted after its agent ran.
+      return (await sessions.hasSession(sessionId)) ? 'not-started' : 'refused';
     }
 
     // Also a later Turn: the owner may have sent the agent on.
-    const { activeTurn, interaction } = await sessions.snapshot(start.sessionId, READER);
-    if (activeTurn === undefined || activeTurn.state === 'unknown') {
-      return 'ended';
+    const { activeTurn, interaction, entries } = await sessions.snapshot(sessionId, READER);
+    if (activeTurn !== undefined && activeTurn.state !== 'unknown') {
+      return interaction?.turnId === activeTurn.turnId ? 'asks' : 'working';
     }
 
-    return interaction?.turnId === activeTurn.turnId ? 'asks' : 'working';
+    const { ending } = await sessions.turnEnding(sessionId, turnId);
+    const neverRan =
+      activeTurn === undefined &&
+      ending?.neverDispatched === true &&
+      // The owner did not want this agent, or had one work in its Session by hand.
+      !ending.stopRequested &&
+      entries.every((entry) => turns.has(entry.turnId));
+
+    return neverRan ? 'not-started' : 'ended';
   }
 
-  /** The last start of each decision and what became of it. Takes no lock of the project. */
+  /**
+   * The last start of a decision that counts, and those of automation after it no agent ran for, the
+   * latest first.
+   */
+  async function judged(starts: readonly DecisionStart[], decisionId: string) {
+    const own = starts.filter((start) => start.decisionId === decisionId);
+    const turns = new Set(own.map((start) => start.turnId));
+    const notStarted: DecisionStart[] = [];
+    for (const start of own.toReversed()) {
+      const state = await stateOf(start, turns);
+      if (state !== 'not-started') {
+        return { last: { start, state }, notStarted };
+      }
+
+      if (start.startedBy === 'automation') {
+        notStarted.push(start);
+      }
+    }
+
+    return { notStarted };
+  }
+
+  /** The last try of each decision and what became of it. Takes no lock of the project. */
   async function tries(specId: string): Promise<ReadonlyMap<string, DecisionTry>> {
-    const last = new Map((await store.read(specId)).map((start) => [start.decisionId, start]));
+    const starts = await store.read(specId);
+    const found = new Map<string, DecisionTry>();
+    await Promise.all(
+      [...new Set(starts.map((start) => start.decisionId))].map(async (decisionId) => {
+        const { last, notStarted } = await judged(starts, decisionId);
+        const [latest] = notStarted;
+        const counts =
+          last ??
+          (latest && notStarted.length >= AUTOMATIC_STARTS_MAX
+            ? { start: latest, state: 'refused' as const }
+            : undefined);
+        if (counts) {
+          const { startedBy, sessionId, provider, startedAt } = counts.start;
+          found.set(decisionId, { state: counts.state, startedBy, sessionId, provider, startedAt });
+        }
+      }),
+    );
 
-    return new Map(
-      await Promise.all(
-        [...last].map(async ([decisionId, start]) => {
-          const { startedBy, sessionId, provider, startedAt } = start;
-          const state = await stateOf(start);
+    return found;
+  }
 
-          return [decisionId, { state, startedBy, sessionId, provider, startedAt }] as const;
-        }),
-      ),
+  /** Refuses a start of automation that comes too soon after one no agent ran for, with its reason. */
+  async function assertNotTooSoon(notStarted: readonly DecisionStart[]): Promise<void> {
+    const [latest] = notStarted;
+    // Also after the clock was set back, instead of waiting until it has caught up.
+    if (
+      latest === undefined ||
+      Math.abs(now().getTime() - Date.parse(latest.startedAt)) >= START_AGAIN_MS
+    ) {
+      return;
+    }
+
+    const ending = (await coordinator()?.turnEnding(latest.sessionId, latest.turnId))?.ending;
+
+    throw new AgentUnavailableError(
+      { kind: 'unavailable', reason: notStartedReason(ending?.error) },
+      ending?.error?.message ?? 'The agent did not start. It is started again in a moment.',
     );
   }
 
@@ -151,21 +235,31 @@ export function createDecisionSessions({
       ...(effort !== undefined ? { effort } : {}),
     };
     await sessions.validate(selection, { specId });
+    await commitsMade(specId);
 
     return { sessions, entry, decision, archetype, selection };
   }
 
   async function carryOut(
     request: CarryOutRequest,
-  ): Promise<{ readonly sessionId: string; readonly turnId: string }> {
-    const { specId, noteId, decisionId, requestId, principal, startedBy } = request;
-    const sessionId = derivedId(requestId, 'session');
+  ): Promise<{ readonly sessionId: string; readonly turnId: string; readonly again?: true }> {
+    const { specId, noteId, decisionId, principal, startedBy } = request;
+    // Automation makes one try, in one Session, but starts again when no agent ran for the last start.
+    const before =
+      startedBy === 'automation'
+        ? (await store.read(specId)).filter(
+            (start) => start.decisionId === decisionId && start.startedBy === startedBy,
+          ).length
+        : 0;
+    const requestId = before > 0 ? `${request.requestId}:${String(before)}` : request.requestId;
+    const sessionId = derivedId(request.requestId, 'session');
     const turnId = derivedId(requestId, 'turn');
-    if (await coordinator()?.hasTurn(sessionId, turnId)) {
+    if (startedBy === 'owner' && (await coordinator()?.hasTurn(sessionId, turnId))) {
       return { sessionId, turnId };
     }
 
     const { sessions, entry, decision, archetype, selection } = await prepare(request);
+    const admissible = await inForce(request);
     const { allow } = await agents.permissionsFor({ archetype, provider: selection.providerId });
     await request.stillWanted?.();
     const reserved: DecisionStart = {
@@ -179,14 +273,17 @@ export function createDecisionSessions({
     };
     let isReserved = false;
     const reserve = async (starts: readonly DecisionStart[]) => {
-      const last = starts.findLast((start) => start.decisionId === decisionId);
-      const state = last && (await stateOf(last));
-      if (state === 'working' || state === 'asks') {
+      const { last, notStarted } = await judged(starts, decisionId);
+      if (last?.state === 'working' || last?.state === 'asks') {
         throw stateInvalid('An agent is carrying out this decision already.');
       }
 
-      if (startedBy === 'automation' && last) {
-        throw stateInvalid('Automation started an agent for this decision before.');
+      if (startedBy === 'automation') {
+        if (last || notStarted.length >= AUTOMATIC_STARTS_MAX) {
+          throw stateInvalid('Automation started an agent for this decision before.');
+        }
+
+        await assertNotTooSoon(notStarted);
       }
 
       starting.add(turnId);
@@ -201,9 +298,9 @@ export function createDecisionSessions({
         await sessions.create(
           principal,
           {
-            requestId: derivedId(requestId, 'session-request'),
+            requestId: derivedId(request.requestId, 'session-request'),
             ...selection,
-            title: entry.note.title,
+            title: oneLine(entry.note.title),
           },
           { specId, taskIds: [], origin: 'user' },
           { sessionId },
@@ -221,6 +318,7 @@ export function createDecisionSessions({
         {
           ids: { turnId, invocationId: derivedId(requestId, 'invocation') },
           mustWrite: true,
+          admissible,
           agentPermissions: { allow },
         },
       );
@@ -247,33 +345,42 @@ export function createDecisionSessions({
       }
     }
 
-    return { sessionId, turnId };
+    return { sessionId, turnId, ...(before > 0 ? { again: true } : {}) };
   }
 
   /** Writes down that automation has no agent for the decision: the owner chooses one. */
   async function leaveToOwner(specId: string, noteId: string, decisionId: string): Promise<void> {
-    await store.update(specId, (starts) =>
-      Promise.resolve(
-        starts.some((start) => start.decisionId === decisionId)
-          ? starts
-          : [
-              ...starts,
-              {
-                decisionId,
-                noteId,
-                sessionId: derivedId(decisionId, 'session'),
-                turnId: derivedId(decisionId, 'turn'),
-                provider: 'none',
-                startedBy: 'automation',
-                startedAt: now().toISOString(),
-                refused: true,
-              },
-            ],
-      ),
+    await store.update(specId, async (starts) =>
+      (await judged(starts, decisionId)).last
+        ? starts
+        : [
+            ...starts,
+            {
+              decisionId,
+              noteId,
+              sessionId: derivedId(decisionId, 'session'),
+              turnId: derivedId(decisionId, 'turn'),
+              provider: 'none',
+              startedBy: 'automation',
+              startedAt: now().toISOString(),
+              refused: true,
+            },
+          ],
     );
   }
 
   return { tries, carryOut, leaveToOwner };
+}
+
+/** Why the agent of a start never ran, as the reason another one cannot start yet. */
+function notStartedReason(
+  error: { readonly code: string; readonly reason?: string } | undefined,
+): 'agent-limit' | 'provider-not-ready' | 'checkout-busy' {
+  if (error?.reason === 'agent-limit') {
+    return error.reason;
+  }
+
+  return error?.code.startsWith('PROVIDER_') ? 'provider-not-ready' : 'checkout-busy';
 }
 
 const stateInvalid = (message: string) => new WorkflowError('WORKFLOW_NOTE_STATE_INVALID', message);

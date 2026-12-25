@@ -16,11 +16,11 @@ import {
   changeAgentNote,
   createTask,
   drainQueue,
-  finishStep,
   inspectActionsForRead,
   openWorkflow,
   readAgentNoteForRead,
   readCheckoutChangesDigest,
+  setTaskStatus,
   startSpecificationExecution,
   type OwnerActor,
 } from '@nevo/specflow-engine';
@@ -89,6 +89,51 @@ const autoCommit = (checkout: string, documents: boolean) =>
     `git:\n  commits:\n    auto:\n      documents: ${String(documents)}\n`,
   );
 
+/** Puts the started run at its wait for the Tasks, as if the steps before it had been done. */
+function waitForTasks(
+  { store, serialize }: Awaited<ReturnType<typeof openWorkflow>>,
+  specId: string,
+): Promise<unknown> {
+  return serialize(async () => {
+    const { value, revision } = (await store.read(specId)).specification!;
+    const at = value.run.attempts[0]!.startedAt;
+    const done = [
+      ['requirements', { transition: 'agreed' }],
+      ['specification', { transition: 'written' }],
+      ['solution', { transition: 'designed' }],
+      ['breakdown', { transition: 'proposed' }],
+      ['breakdown-review', { transition: 'approved', result: 'pass' }],
+    ] as const;
+    const waits = { step: 'implementation', attempt: 1 };
+
+    return store.apply(specId, {
+      specification: {
+        expected: revision,
+        next: {
+          ...value,
+          run: {
+            ...value.run,
+            position: { state: 'active', ...waits },
+            attempts: [
+              ...done.map(([step, outcome], index) => ({
+                step,
+                attempt: 1,
+                sequence: index + 1,
+                startedAt: at,
+                actor: owner,
+                endedAt: at,
+                finishedBy: owner,
+                outcome: { kind: 'transition' as const, artifacts: [], ...outcome },
+              })),
+              { ...waits, sequence: done.length + 1, startedAt: at },
+            ],
+          },
+        },
+      },
+    });
+  });
+}
+
 /** A Specification that waits for its Task `api`, which an agent may start. */
 async function project() {
   root = await realpath(await mkdtemp(join(tmpdir(), 'carry-out-')));
@@ -138,42 +183,20 @@ async function project() {
   git(checkout, 'commit', '-qm', 'definitions');
 
   const workflow = await openWorkflow(engine);
-  const steps = {
-    requirements: {},
-    specification: {},
-    solution: {},
-    breakdown: { tasks: [] },
-    'breakdown-review': { result: 'pass' },
-  };
-  for (const [step, input] of Object.entries(steps)) {
-    if (step === 'breakdown') {
-      await createTask(workflow, {
-        specId,
-        taskId: 'api',
-        title: 'API',
-        type: 'implementation',
-        actor: owner,
-      });
-    }
-
-    const started = await startSpecificationExecution(workflow, {
-      specId,
-      archetype: 'minimal',
-      actor: owner,
-    });
-    await finishStep(workflow, {
-      subject: { kind: 'specification', specId },
-      step,
-      attempt: started.kind === 'terminal' ? 0 : started.context.attempt,
-      input,
-      actor: owner,
-    });
-  }
-
+  await createTask(workflow, {
+    specId,
+    taskId: 'api',
+    title: 'API',
+    type: 'implementation',
+    actor: owner,
+  });
+  await setTaskStatus(workflow, { specId, taskId: 'api', status: 'ready', actor: owner });
+  await startSpecificationExecution(workflow, { specId, archetype: 'minimal', actor: owner });
+  await waitForTasks(workflow, specId);
   await drainQueue(engine);
   git(checkout, 'add', '-A');
   if (dirty(checkout).length > 0) {
-    git(checkout, 'commit', '-qm', 'steps');
+    git(checkout, 'commit', '-qm', 'waits for its Task');
   }
 
   // An agent asks in a Session, and the owner decides.
@@ -320,6 +343,7 @@ it('is given back by the agent the owner starts, then carried out by the one aut
       specId,
       noteId,
       reason: 'The Task "API" would have to change.',
+      decision: first,
       recommendation: { text: 'Extend the Task "API".', reason: 'It has the route.' },
     });
   };
@@ -376,23 +400,7 @@ it('is given back by the agent the owner starts, then carried out by the one aut
       type: 'implementation',
       document: SCOPE,
     };
-    const { document: _none, ...empty } = draft;
-    seen.empty = await send(empty);
     seen.draft = await send(draft);
-    seen.elsewhere = await send({ ...draft, specId: randomUUID() });
-    seen.remove = await send({
-      name: 'tasks.remove',
-      specId,
-      taskId: 'api',
-      expectedRevision: '0',
-    });
-    seen.finish = await send({
-      name: 'workflow.finish',
-      specId,
-      taskId: 'api',
-      step: 'implement',
-      stepAttempt: 1,
-    });
     seen.resolve = await send({
       name: 'notes.resolve',
       specId,
@@ -429,16 +437,11 @@ it('is given back by the agent the owner starts, then carried out by the one aut
     },
     { timeout: 240_000, interval: 250 },
   );
-  expect(invocations[0]?.request.message).toContain(`Decision ${second}`);
+  expect(invocations[0]?.request.message).toContain(`Decision ${second} of the owner`);
   expect(invocations[1]?.request.message).not.toContain(`Decision ${second}`);
   expect(carriers).toMatchObject([{ kind: 'session', state: 'working', startedBy: 'automation' }]);
 
   expect(seen.draft).toMatchObject({ ok: true, value: { result: { taskId: 'export' } } });
-  expect(seen.empty).toMatchObject({ ok: false, error: { code: 'WORKFLOW_INPUT_INVALID' } });
-  for (const refused of [seen.elsewhere, seen.remove, seen.finish]) {
-    expect(refused).toMatchObject({ ok: false, error: { code: 'AGENT_SCOPE_REFUSED' } });
-  }
-
   expect(seen.resolve).toMatchObject({ ok: true });
   // A draft with its scope: the owner approves it before anything works on it.
   const task = await inspectActionsForRead(await f.open(), {

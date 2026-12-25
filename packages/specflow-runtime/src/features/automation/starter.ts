@@ -173,8 +173,8 @@ export function createStarter({
   }
 
   /**
-   * Starts an agent for a decision no step carries out, once per decision. The decision Sessions write
-   * the start down before it is made.
+   * Starts an agent for a decision no step carries out, once per decision (a start no agent ran for is
+   * made again). The decision Sessions write the start down before it is made.
    */
   async function carryOut(
     record: StoredAutomation,
@@ -195,7 +195,7 @@ export function createStarter({
       }
 
       try {
-        const { turnId } = await decisions.carryOut({
+        const { turnId, again } = await decisions.carryOut({
           specId,
           noteId,
           decisionId,
@@ -210,10 +210,13 @@ export function createStarter({
           },
         });
         hold(agents.turnAdmitted(turnId));
-        await update(
-          specId,
-          (stored) => stored && { ...stored, decisionStarts: (stored.decisionStarts ?? 0) + 1 },
-        );
+        // No agent ran for the start before, so the two count as one.
+        if (!again) {
+          await update(
+            specId,
+            (stored) => stored && { ...stored, decisionStarts: (stored.decisionStarts ?? 0) + 1 },
+          );
+        }
 
         return { kind: 'started' };
       } catch (error) {

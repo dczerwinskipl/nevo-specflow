@@ -2,6 +2,7 @@ import { join } from 'node:path';
 
 import type { AutomationState } from '@nevo/specflow-contracts/automation';
 import {
+  assertDecisionInForce,
   readAgentNoteForRead,
   type DecisionAutomation,
   type SpecFlowEngine,
@@ -11,6 +12,7 @@ import type { FastifyBaseLogger } from 'fastify';
 
 import type { RuntimeFeature } from '../runtime-feature';
 import type { ProjectIdSource } from '../specs';
+import { commitsMade } from './commits';
 import { decisionSessionsEndpoint } from './endpoint';
 import {
   createDecisionSessions,
@@ -21,7 +23,7 @@ import { DECISION_SESSIONS_RELATIVE_DIR, createDecisionStartStore } from './stor
 
 export interface DecisionSessionsFeatureOptions extends Omit<
   DecisionSessionsDependencies,
-  'store' | 'readNote'
+  'store' | 'readNote' | 'inForce' | 'commitsMade'
 > {
   readonly engine: SpecFlowEngine;
   readonly openWorkflow: () => Promise<WorkflowDependencies>;
@@ -55,6 +57,12 @@ export function createDecisionSessionsFeature(
   const decisions = createDecisionSessions({
     ...dependencies,
     readNote: async (specId, noteId) => readAgentNoteForRead(await openWorkflow(), specId, noteId),
+    inForce: async (decision) => {
+      const workflow = await openWorkflow();
+
+      return () => assertDecisionInForce(workflow, decision);
+    },
+    commitsMade: (specId) => commitsMade(engine, specId),
     store: createDecisionStartStore(() =>
       join(engine.context.project.stateRoot, DECISION_SESSIONS_RELATIVE_DIR),
     ),

@@ -88,8 +88,8 @@ When no step carries it out, `state.decision.carrier` says who does
 ([ADR 0034](../decisions/0034-decision-requests-are-escalated-agent-notes.md)). `automation` is the next start,
 `session` holds everything while its agent works or asks, and `owner` with `not-carried-out` or `no-agent`
 holds what the request held before the decision (`decision-not-carried-out`).
-The note needs the owner for `owner` and while the agent of `session` asks (`state.attention`), and `counts.attention`
-counts it then.
+The note needs the owner for `owner` (except while the step the run is at waits for confirmation or for a person,
+which asks by itself) and while the agent of `session` asks (`state.attention`), and `counts.attention` counts it then.
 
 `findings-repeat` holds a Task right after the return that raised a
 [signal](../workflow/workflow-findings.md#signals-about-findings-that-repeat). When the owner starts one
@@ -177,9 +177,17 @@ names the note and the `decide` event the caller saw.
   the limit of agents. The caller needs `spec.manage`, `spec.start-session`, `session.create` and
   `session.execute-write`.
 - **One try.** The start is written to `runtime/decision-sessions/<specId>.json` in the local state before it is
-  made. Automation starts nothing for a decision that has an entry. The entry is removed only when the Session
-  store shows that no Turn was started. An entry without a Turn after a restart counts as `no-agent`. While a
-  provider is busy or at its limit nothing is written, and automation tries again at a later look.
+  made. Automation starts nothing for a decision an agent may have worked on: an unknown outcome, a Turn the
+  owner stopped and a Session deleted since all count.
+- **A start no agent ran for is no try.** The Session store proves it: the Session has no such Turn, or the Turn
+  ended `neverDispatched`. Automation starts again in the same Session, at least a minute later. Until then the
+  standing says why it waits (`checkout-busy`, `agent-limit`, `agent-unavailable`). After three such starts the
+  carrier is the owner with `no-agent`. A start of the owner that never ran leaves the carrier as it was.
+- **Waiting commits** of the checkout are made before a Session is opened, for up to 15 seconds. When one failed,
+  nothing is started and automation stops with `uncommitted-changes` until it is repaired.
+- **The decision in force** is checked again in the section that admits the Turn (`assertDecisionInForce`). A
+  decision that was replaced, given back or settled since the start was asked for ends that Turn as never
+  started.
 - **What it leaves.** Documents, drafts and notes are SpecFlow's own writes: the commit policy commits them, and
   without automatic commits they do not keep the next agent from starting. Code it changed against its
   instructions does: the next start stops with `uncommitted-changes`, and the check names the files.

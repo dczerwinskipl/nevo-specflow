@@ -108,7 +108,9 @@ stops where the owner is needed.
     own in a new Session of the Specification, before anything else starts: what starts next may build on it.
     It is the agent that asked, in the mode a new Session of a step gets. Automation tries once per decision.
     When no agent can be started, or it ended without settling the request, the owner is asked, and starts the
-    same kind of Session. An agent that is only busy or at its limit is waited for; that is no try.
+    same kind of Session. An agent that is only busy or at its limit is waited for; that is no try. Neither is a
+    start whose Turn provably never reached an agent: automation starts again, three times at most. Anything
+    else counts, so no second agent does what a first one may have done.
 
 ## Alternatives considered
 

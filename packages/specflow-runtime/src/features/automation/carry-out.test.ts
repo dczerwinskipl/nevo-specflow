@@ -58,6 +58,29 @@ describe('a decision no step carries out', () => {
     expect(w.carriedOut).toMatchObject([{ decisionId: 'decision-2' }]);
   });
 
+  it('is not counted again when no agent ran for the start before', async () => {
+    const w = decided();
+    w.state.carriedOutAgain = true;
+    await switchOn(w.loop());
+    expect(w.carriedOut).toHaveLength(1);
+    expect((await record())?.decisionStarts).toBeUndefined();
+  });
+
+  it.each([
+    ['owner-state-uncommitted', { kind: 'stopped', cause: 'uncommitted-changes' }],
+    ['agent-limit', { kind: 'waiting', cause: 'agent-limit' }],
+    ['provider-not-ready', { kind: 'stopped', cause: 'agent-unavailable' }],
+  ] as const)('says why its agent cannot start (%s)', async (reason, standing) => {
+    const w = decided();
+    w.state.onCarryOut = () => {
+      throw new Refusal('WORKFLOW_AGENT_UNAVAILABLE', { kind: 'unavailable', reason });
+    };
+
+    await switchOn(w.loop());
+    expect(await record()).toMatchObject({ standing });
+    expect(w.leftToOwner).toEqual([]);
+  });
+
   it('waits for a busy checkout and is tried again', async () => {
     const w = decided();
     const loop = w.loop();

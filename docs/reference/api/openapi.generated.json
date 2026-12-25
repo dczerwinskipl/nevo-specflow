@@ -79425,7 +79425,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "The non-blocking observations agents recorded (ADR 0031), each with its state and history (ADR 0032), oldest first. The list holds every matching note and is never cut. status filters by the effective status (default all; a note resolved by creating or updating a Task reads open and planned in it until somebody records what happened to it, and open again when the Task ends without that or is gone); view keeps the open notes that need the owner (attention: state.attention says why) or the other open ones (planned: they are given to Tasks, a step carries out their decision, or they are postponed); targetTaskId keeps the notes about that Task, scope=specification those about the whole Specification (not both: 422 WORKFLOW_INPUT_INVALID); decision keeps the decision requests (#328 S2): open ones awaiting-owner or awaiting-execution, or any. counts cover every note of the Specification by effective status (attention and planned split the open ones), and the open decision requests by phase (counts.decisions), whatever the filters. unreadable names the note files that do not read back (their path in the repository and why), whatever the filters: their notes are in neither the list nor the counts, and they hold the completion of the Specification. Requires spec.view at trusted Specification scope. Cache-Control: no-store.",
+        "description": "The non-blocking observations agents recorded (ADR 0031), each with its state and history (ADR 0032), oldest first. The list holds every matching note and is never cut. status filters by the effective status (default all; a note resolved by creating or updating a Task reads open and planned in it until somebody records what happened to it, and open again when the Task ends without that or is gone); view keeps the open notes that need the owner (attention: state.attention says why) or the other open ones (planned: they are given to Tasks, a step, automation or an agent at work carries out their decision, or they are postponed); targetTaskId keeps the notes about that Task, scope=specification those about the whole Specification (not both: 422 WORKFLOW_INPUT_INVALID); decision keeps the decision requests (#328 S2): open ones awaiting-owner or awaiting-execution, or any. counts cover every note of the Specification by effective status (attention and planned split the open ones), and the open decision requests by phase (counts.decisions), whatever the filters. unreadable names the note files that do not read back (their path in the repository and why), whatever the filters: their notes are in neither the list nor the counts, and they hold the completion of the Specification. Requires spec.view at trusted Specification scope. Cache-Control: no-store.",
         "parameters": [
           {
             "schema": {
@@ -81189,6 +81189,11 @@
                                               "additionalProperties": false
                                             }
                                           ]
+                                        },
+                                        "decision": {
+                                          "type": "string",
+                                          "title": "AgentNoteEventId",
+                                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                                         },
                                         "stepTitle": {
                                           "type": "string",
@@ -83373,6 +83378,11 @@
                                             "additionalProperties": false
                                           }
                                         ]
+                                      },
+                                      "decision": {
+                                        "type": "string",
+                                        "title": "AgentNoteEventId",
+                                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                                       },
                                       "stepTitle": {
                                         "type": "string",
@@ -87345,6 +87355,11 @@
                                           }
                                         ]
                                       },
+                                      "decision": {
+                                        "type": "string",
+                                        "title": "AgentNoteEventId",
+                                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                      },
                                       "stepTitle": {
                                         "type": "string",
                                         "minLength": 1,
@@ -88174,6 +88189,11 @@
                         "additionalProperties": false
                       }
                     ]
+                  },
+                  "decision": {
+                    "type": "string",
+                    "title": "AgentNoteEventId",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                   }
                 },
                 "additionalProperties": false

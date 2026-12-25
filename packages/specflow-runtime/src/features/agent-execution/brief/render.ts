@@ -1319,7 +1319,7 @@ function decisionRequestLines(entry: StepNote, read: string, scope: AgentWriteSc
     noteText(current.instruction, BRIEF_NOTE_BODY_BUDGET, read),
     ...(scope.operations.includes('notes.escalate')
       ? [
-          `  Carry it out, or give it back to the owner: \`nevo-specflow notes escalate ${scope.specId} ${oneLine(entry.note.id)} --reason "<why, in one or two sentences>" (--recommend "<what you would decide>" --because "<why>" | --no-recommendation)\`.`,
+          `  Carry it out, or give it back to the owner: \`nevo-specflow notes escalate ${scope.specId} ${oneLine(entry.note.id)} --reason "<why, in one or two sentences>" (--recommend "<what you would decide>" --because "<why>" | --no-recommendation) --decision ${oneLine(current.eventId)}\`.`,
         ]
       : []),
   ];

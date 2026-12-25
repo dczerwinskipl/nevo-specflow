@@ -111,6 +111,8 @@ export function world(steps: string[] = ['one', 'two'], specId = SPEC) {
     carryOut: undefined as AutomationCarryOut | undefined,
     /** Runs when an agent is asked for the decision, before it is still wanted; it may throw. */
     onCarryOut: undefined as (() => void | Promise<void>) | undefined,
+    /** No agent ran for the start of automation before. */
+    carriedOutAgain: false,
     now: '2026-12-24T12:00:00.000Z',
     /** The Specification cannot be read. */
     unreadable: undefined as Error | undefined,
@@ -308,7 +310,11 @@ export function world(steps: string[] = ['one', 'two'], specId = SPEC) {
       carriedOut.push(request);
       state.carryOut = undefined;
 
-      return { sessionId: 'session', turnId: 'turn' };
+      return {
+        sessionId: 'session',
+        turnId: 'turn',
+        ...(state.carriedOutAgain ? { again: true as const } : {}),
+      };
     },
     leaveToOwner(_specId, _noteId, decisionId) {
       leftToOwner.push(decisionId);

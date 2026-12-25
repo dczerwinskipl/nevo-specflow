@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { cn, hitAreaClassName, Icon, Popover, PopoverContent, PopoverTrigger } from '@nevo/ui';
 import { NevoMark } from '@nevo/ui/brand';
 import { productIcons } from '../../../shared/product-icons';
-import { SessionProviderIcon } from '../../sessions';
 import type { SettingLevel, SettingLevelName } from './settingLevels';
 
 const FilesContext = createContext<Settings['files'] | undefined>(undefined);
@@ -12,21 +11,11 @@ const FilesContext = createContext<Settings['files'] | undefined>(undefined);
 /** Gives the origins of a page the names of the configuration files. */
 export const SettingFilesProvider = FilesContext.Provider;
 
-/** An agent program that decides a default in place of SpecFlow. */
-export interface DefaultingProgram {
-  readonly providerId: string;
-  readonly name: string;
-}
-
-function LevelIcon({ name, program }: { name: SettingLevelName; program?: DefaultingProgram }) {
-  if (name !== 'default') {
-    return <Icon name={productIcons.settingLevel[name]} size="sm" className="size-4" />;
-  }
-
-  return program ? (
-    <SessionProviderIcon providerId={program.providerId} />
-  ) : (
+function LevelIcon({ name }: { name: SettingLevelName }) {
+  return name === 'default' ? (
     <NevoMark size="sm" className="size-4" />
+  ) : (
+    <Icon name={productIcons.settingLevel[name]} size="sm" className="size-4" />
   );
 }
 
@@ -35,10 +24,9 @@ interface LevelsProps {
   readonly levels: readonly SettingLevel<ReactNode>[];
   /** The project's file that holds the value, when it is not its configuration file. */
   readonly file?: string;
-  readonly program?: DefaultingProgram;
 }
 
-function Levels({ levels, file, program }: LevelsProps) {
+function Levels({ levels, file }: LevelsProps) {
   const { t } = useTranslation();
   const files = useContext(FilesContext);
   const fileOf = { local: files?.local, project: file ?? files?.project };
@@ -48,13 +36,11 @@ function Levels({ levels, file, program }: LevelsProps) {
       {levels.map(({ name, state, value }) => (
         <li key={name} className="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-3 py-2.5">
           <span className="flex h-[1lh] items-center">
-            <LevelIcon name={name} program={program} />
+            <LevelIcon name={name} />
           </span>
           <div className="grid gap-0.5">
             <div className="flex items-start justify-between gap-x-4">
-              <span className="text-content-primary">
-                {name === 'default' && program ? program.name : t(`settings.origin.name.${name}`)}
-              </span>
+              <span className="text-content-primary">{t(`settings.origin.name.${name}`)}</span>
               {state === 'none' ? null : (
                 <span
                   className={cn(
@@ -67,20 +53,20 @@ function Levels({ levels, file, program }: LevelsProps) {
                 </span>
               )}
             </div>
-            <div
-              className={cn(
-                'text-body-md',
-                state === 'used' && 'font-medium text-content-primary',
-                state === 'none' && 'text-content-muted',
-              )}
-            >
-              {state === 'none' ? t('settings.origin.noValue') : value}
-            </div>
+            {state === 'refused' ? null : (
+              <div
+                className={cn(
+                  'text-body-md',
+                  state === 'used' && 'font-medium text-content-primary',
+                  state === 'none' && 'text-content-muted',
+                )}
+              >
+                {state === 'none' ? t('settings.origin.noValue') : value}
+              </div>
+            )}
             {state === 'none' ? null : (
               <div className="text-content-muted">
-                {name === 'default'
-                  ? t(program ? 'settings.origin.byProgram' : 'settings.origin.builtIn')
-                  : fileOf[name]}
+                {name === 'default' ? t('settings.origin.builtIn') : fileOf[name]}
               </div>
             )}
           </div>
@@ -98,7 +84,6 @@ export function SettingOrigin({
   label,
   levels,
   file,
-  program,
 }: LevelsProps & {
   /** The name of the setting. */
   readonly label: string;
@@ -109,7 +94,7 @@ export function SettingOrigin({
     return null;
   }
 
-  const name = used === 'default' && program ? program.name : t(`settings.origin.name.${used}`);
+  const name = t(`settings.origin.name.${used}`);
 
   return (
     <Popover>
@@ -121,12 +106,12 @@ export function SettingOrigin({
           'flex w-full cursor-pointer items-center gap-1.5 rounded-control-inline text-left text-body-sm text-content-secondary outline-none hover:text-content-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring aria-expanded:text-content-primary',
         )}
       >
-        <LevelIcon name={used} program={program} />
+        <LevelIcon name={used} />
         <span className="hidden min-w-0 flex-1 truncate @min-[36rem]/settings:block">{name}</span>
         <Icon name="chevron-down" size="sm" className="size-3 shrink-0" />
       </PopoverTrigger>
       <PopoverContent align="end" aria-label={label} className="w-[28rem]">
-        <Levels levels={levels} file={file} program={program} />
+        <Levels levels={levels} file={file} />
       </PopoverContent>
     </Popover>
   );

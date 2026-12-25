@@ -588,17 +588,19 @@ describe('GET /api/settings', () => {
     });
   });
 
-  it('leaves out a replaced project value that is not valid', async () => {
+  it('says that a replaced project value is not valid, without the value', async () => {
     await withApp(projectApp, async (running) => {
       await write(
         '.nevo/config.yaml',
         PROJECT.replace('git:\n', "git:\n  worktrees: { baseRef: '' }\n"),
       );
 
-      expect((await settingsOf(running)).git).toMatchObject({
+      const { git } = await settingsOf(running);
+      expect(git).toMatchObject({
         status: 'available',
-        baseRef: { value: 'main', source: 'local' },
+        baseRef: { value: 'main', source: 'local', projectRefused: true },
       });
+      expect(git).not.toHaveProperty('baseRef.projectValue');
     });
   });
 

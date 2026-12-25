@@ -22,7 +22,7 @@ export interface SettingInput<T> {
  * A value in use with the file it comes from. The value is never worked out here: its owner merged
  * the layers, and this only looks which file sets the key. So a value the owner dropped (an API key
  * variable of a replaced endpoint) is `unset`, although the project file has one. `projectValue` is
- * what the file holds, unchecked: `withoutInvalidReplacedValues` drops one the contract refuses.
+ * what the file holds, unchecked: `withoutInvalidReplacedValues` turns one the contract refuses into `projectRefused`.
  */
 export function settingOf<T>(input: SettingInput<T>): Setting<T> {
   const { documents, path, value } = input;

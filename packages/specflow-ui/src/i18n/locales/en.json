@@ -6201,11 +6201,11 @@
       },
       "state": {
         "used": "In use",
-        "overridden": "Overridden"
+        "overridden": "Overridden",
+        "refused": "Invalid"
       },
       "noValue": "No value",
       "of": "{{setting}}, source: {{source}}",
-      "byProgram": "The program’s own default",
       "builtIn": "Built-in default"
     },
     "value": {
@@ -6388,7 +6388,7 @@
       "scopesHelp": "Each document has one scope.",
       "areas": "Areas",
       "areasHelp": "A document can have several areas.",
-      "limits": "You can set the folder, scopes and areas only in the project.",
+      "limits": "You can set the folder, scopes and areas only in the project. A local docs.root works only in the docs commands.",
       "withoutKey": "No key",
       "withoutThreshold": "No threshold",
       "withoutInstruction": "No instruction",
@@ -6493,7 +6493,7 @@
       "settings": "Settings",
       "use": "Agent",
       "workMode": "Work mode",
-      "defaultMode": "The default mode of {{agent}}",
+      "defaultMode": "The default mode for {{agent}}",
       "mode": {
         "claudeAuto": "Claude Code decides when to ask for approval. Models without Auto run in Accept edits.",
         "codexDefault": "Changes files in its workspace. Asks about the rest.",

@@ -205,7 +205,7 @@ describe('Settings', () => {
     await renderAt('/settings/agents/codex');
     await title('Codex');
     await screen.findByText('The state of the agents could not be checked.');
-    expect(row('Work mode').getByText('The default mode of Codex')).toBeTruthy();
+    expect(row('Work mode').getByText('The default mode for Codex')).toBeTruthy();
     expect(
       row('Program path').getByRole('button', { name: 'Program path, source: SpecFlow' }),
     ).toBeTruthy();
@@ -298,10 +298,12 @@ describe('Settings', () => {
     expect(levels[2]).toMatch(/^SpecFlowIn useUp to 3 agents/);
   });
 
-  it('names the program as the source of its own default, and no source of what is not set', async () => {
+  it('names SpecFlow as the source of the default work mode, and no source of what is not set', async () => {
     const { router } = await renderAt('/settings/agents/codex');
     await title('Codex');
-    expect(row('Work mode').getByRole('button', { name: 'Work mode, source: Codex' })).toBeTruthy();
+    expect(
+      row('Work mode').getByRole('button', { name: 'Work mode, source: SpecFlow' }),
+    ).toBeTruthy();
 
     await act(() => router.navigate({ to: '/settings/$page', params: { page: 'documentation' } }));
     await title('Documentation');
@@ -360,6 +362,7 @@ describe('Settings', () => {
             address: 'http://127.0.0.1:4500',
             host: { value: '127.0.0.1', source: 'project' },
             port: { value: 4500, source: 'local' },
+            tlsEnabled: { value: false, source: 'project' },
           },
         }),
     });
@@ -368,6 +371,53 @@ describe('Settings', () => {
     const levels = await screen.findByRole('dialog', { name: 'Address' });
     expect(within(levels).getByText('http://127.0.0.1:4500')).toBeTruthy();
     expect(within(levels).getByText('http://127.0.0.1')).toBeTruthy();
+  });
+
+  it('shows the address of the project with its own HTTPS setting, not with the one in use', async () => {
+    await renderAt('/settings/server', {
+      read: () =>
+        Promise.resolve({
+          ...repositorySettings,
+          server: {
+            ...repositorySettings.server,
+            address: 'https://127.0.0.1:4318',
+            host: { value: '127.0.0.1', source: 'project' },
+            port: { value: 4318, source: 'project' },
+            tlsEnabled: { value: true, source: 'local', projectValue: false },
+          },
+        }),
+    });
+    await title('Server');
+    // The local file changed the address, although it sets neither the host nor the port.
+    fireEvent.click(screen.getByRole('button', { name: 'Address, source: Local' }));
+    const levels = within(await screen.findByRole('dialog', { name: 'Address' }));
+    expect(levels.getAllByRole('listitem').map((level) => level.textContent)).toEqual([
+      expect.stringMatching(/^LocalIn usehttps:\/\/127\.0\.0\.1:4318/),
+      expect.stringMatching(/^ProjectOverriddenhttp:\/\/127\.0\.0\.1:4318/),
+      expect.stringMatching(/^SpecFlowNo value/),
+    ]);
+  });
+
+  it('says that the project sets a value SpecFlow refuses', async () => {
+    await renderAt('/settings/execution-rules', {
+      read: () =>
+        Promise.resolve({
+          ...repositorySettings,
+          execution: {
+            ...repositorySettings.execution,
+            maxConcurrentAgents: {
+              value: 2,
+              source: 'local',
+              projectRefused: true,
+              defaultValue: 3,
+            },
+          },
+        }),
+    });
+    await title('Shared settings');
+    fireEvent.click(screen.getByRole('button', { name: 'Working at once, source: Local' }));
+    const levels = within(await screen.findByRole('dialog', { name: 'Working at once' }));
+    expect(levels.getAllByRole('listitem')[1]!.textContent).toBe('ProjectInvalid.nevo/config.yaml');
   });
 
   it('says that an address is hidden instead of showing what is left of it', async () => {

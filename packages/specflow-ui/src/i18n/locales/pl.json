@@ -6201,11 +6201,11 @@
       },
       "state": {
         "used": "Używana",
-        "overridden": "Nadpisana"
+        "overridden": "Nadpisana",
+        "refused": "Nieprawidłowa"
       },
       "noValue": "Brak wartości",
       "of": "{{setting}}, źródło: {{source}}",
-      "byProgram": "Domyślne ustawienie programu",
       "builtIn": "Wbudowana wartość domyślna"
     },
     "value": {
@@ -6388,7 +6388,7 @@
       "scopesHelp": "Każdy dokument ma jeden zakres.",
       "areas": "Obszary",
       "areasHelp": "Dokument może mieć kilka obszarów.",
-      "limits": "Folder, zakresy i obszary ustawisz tylko w projekcie.",
+      "limits": "Folder, zakresy i obszary ustawisz tylko w projekcie. Lokalny docs.root działa tylko w poleceniach docs.",
       "withoutKey": "Bez klucza",
       "withoutThreshold": "Bez progu",
       "withoutInstruction": "Bez instrukcji",
@@ -6493,7 +6493,7 @@
       "settings": "Ustawienia",
       "use": "Agent",
       "workMode": "Tryb pracy",
-      "defaultMode": "Domyślny tryb programu {{agent}}",
+      "defaultMode": "Domyślny tryb dla {{agent}}",
       "mode": {
         "claudeAuto": "Claude Code sam decyduje, kiedy pytać o zgodę. Modele bez trybu Auto działają w Accept edits.",
         "codexDefault": "Zmienia pliki w folderze pracy. O resztę pyta.",

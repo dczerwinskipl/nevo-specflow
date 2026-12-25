@@ -49577,6 +49577,12 @@
                                 ]
                               }
                             },
+                            "projectRefused": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            },
                             "defaultValue": {
                               "type": "array",
                               "items": {
@@ -49695,6 +49701,12 @@
                                 "projectValue": {
                                   "type": "boolean"
                                 },
+                                "projectRefused": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
+                                },
                                 "defaultValue": {
                                   "type": "boolean"
                                 }
@@ -49742,6 +49754,12 @@
                                 "projectValue": {
                                   "type": "string",
                                   "minLength": 1
+                                },
+                                "projectRefused": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
                                 },
                                 "defaultValue": {
                                   "type": "string",
@@ -49792,6 +49810,12 @@
                                   "type": "string",
                                   "minLength": 1
                                 },
+                                "projectRefused": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
+                                },
                                 "defaultValue": {
                                   "type": "string",
                                   "minLength": 1
@@ -49841,6 +49865,12 @@
                                   "type": "string",
                                   "minLength": 1
                                 },
+                                "projectRefused": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
+                                },
                                 "defaultValue": {
                                   "type": "string",
                                   "minLength": 1
@@ -49889,6 +49919,12 @@
                                 "projectValue": {
                                   "type": "string",
                                   "minLength": 1
+                                },
+                                "projectRefused": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
                                 },
                                 "defaultValue": {
                                   "type": "string",
@@ -49942,6 +49978,12 @@
                                   "items": {
                                     "type": "string"
                                   }
+                                },
+                                "projectRefused": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
                                 },
                                 "defaultValue": {
                                   "type": "array",
@@ -49998,6 +50040,12 @@
                                     "type": "string"
                                   }
                                 },
+                                "projectRefused": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
+                                },
                                 "defaultValue": {
                                   "type": "array",
                                   "items": {
@@ -50046,6 +50094,12 @@
                                 },
                                 "projectValue": {
                                   "type": "boolean"
+                                },
+                                "projectRefused": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
                                 },
                                 "defaultValue": {
                                   "type": "boolean"
@@ -50160,6 +50214,12 @@
                                 "projectValue": {
                                   "type": "boolean"
                                 },
+                                "projectRefused": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
+                                },
                                 "defaultValue": {
                                   "type": "boolean"
                                 }
@@ -50260,6 +50320,12 @@
                                   "type": "string",
                                   "minLength": 1
                                 },
+                                "projectRefused": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
+                                },
                                 "defaultValue": {
                                   "type": "string",
                                   "minLength": 1
@@ -50309,6 +50375,12 @@
                                   "type": "string",
                                   "minLength": 1
                                 },
+                                "projectRefused": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
+                                },
                                 "defaultValue": {
                                   "type": "string",
                                   "minLength": 1
@@ -50357,6 +50429,12 @@
                                 "projectValue": {
                                   "type": "string",
                                   "minLength": 1
+                                },
+                                "projectRefused": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
                                 },
                                 "defaultValue": {
                                   "type": "string",
@@ -50413,6 +50491,12 @@
                                       "type": "string",
                                       "minLength": 1
                                     },
+                                    "projectRefused": {
+                                      "type": "boolean",
+                                      "enum": [
+                                        true
+                                      ]
+                                    },
                                     "defaultValue": {
                                       "type": "string",
                                       "minLength": 1
@@ -50466,6 +50550,12 @@
                                 "projectValue": {
                                   "type": "number"
                                 },
+                                "projectRefused": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
+                                },
                                 "defaultValue": {
                                   "type": "number"
                                 }
@@ -50513,6 +50603,12 @@
                                 "projectValue": {
                                   "type": "integer",
                                   "minimum": 0
+                                },
+                                "projectRefused": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
                                 },
                                 "defaultValue": {
                                   "type": "integer",
@@ -50563,6 +50659,12 @@
                                   "type": "string",
                                   "minLength": 1
                                 },
+                                "projectRefused": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
+                                },
                                 "defaultValue": {
                                   "type": "string",
                                   "minLength": 1
@@ -50611,6 +50713,12 @@
                                 "projectValue": {
                                   "type": "string",
                                   "minLength": 1
+                                },
+                                "projectRefused": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
                                 },
                                 "defaultValue": {
                                   "type": "string",
@@ -50661,6 +50769,12 @@
                                   "type": "integer",
                                   "minimum": 0
                                 },
+                                "projectRefused": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
+                                },
                                 "defaultValue": {
                                   "type": "integer",
                                   "minimum": 0
@@ -50709,6 +50823,12 @@
                                 "projectValue": {
                                   "type": "integer",
                                   "minimum": 0
+                                },
+                                "projectRefused": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
                                 },
                                 "defaultValue": {
                                   "type": "integer",
@@ -50772,6 +50892,12 @@
                                   "type": "string",
                                   "minLength": 1
                                 },
+                                "projectRefused": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
+                                },
                                 "defaultValue": {
                                   "type": "string",
                                   "minLength": 1
@@ -50818,6 +50944,12 @@
                                 },
                                 "projectValue": {
                                   "type": "number"
+                                },
+                                "projectRefused": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
                                 },
                                 "defaultValue": {
                                   "type": "number"
@@ -50866,6 +50998,12 @@
                                 "projectValue": {
                                   "type": "integer",
                                   "minimum": 0
+                                },
+                                "projectRefused": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
                                 },
                                 "defaultValue": {
                                   "type": "integer",
@@ -50922,6 +51060,12 @@
                                       "type": "string",
                                       "minLength": 1
                                     },
+                                    "projectRefused": {
+                                      "type": "boolean",
+                                      "enum": [
+                                        true
+                                      ]
+                                    },
                                     "defaultValue": {
                                       "type": "string",
                                       "minLength": 1
@@ -50977,6 +51121,12 @@
                                   "type": "integer",
                                   "minimum": 0
                                 },
+                                "projectRefused": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
+                                },
                                 "defaultValue": {
                                   "type": "integer",
                                   "minimum": 0
@@ -51028,6 +51178,12 @@
                             "projectValue": {
                               "type": "string",
                               "minLength": 1
+                            },
+                            "projectRefused": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
                             },
                             "defaultValue": {
                               "type": "string",
@@ -51843,6 +51999,12 @@
                             "projectValue": {
                               "type": "boolean"
                             },
+                            "projectRefused": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            },
                             "defaultValue": {
                               "type": "boolean"
                             }
@@ -51890,6 +52052,12 @@
                             "projectValue": {
                               "type": "integer",
                               "minimum": 0
+                            },
+                            "projectRefused": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
                             },
                             "defaultValue": {
                               "type": "integer",
@@ -51939,6 +52107,12 @@
                             "projectValue": {
                               "type": "string",
                               "minLength": 1
+                            },
+                            "projectRefused": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
                             },
                             "defaultValue": {
                               "type": "string",
@@ -52036,6 +52210,12 @@
                               "projectValue": {
                                 "type": "boolean"
                               },
+                              "projectRefused": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
+                              },
                               "defaultValue": {
                                 "type": "boolean"
                               }
@@ -52083,6 +52263,12 @@
                               "projectValue": {
                                 "type": "string",
                                 "minLength": 1
+                              },
+                              "projectRefused": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
                               },
                               "defaultValue": {
                                 "type": "string",
@@ -52132,6 +52318,12 @@
                               "projectValue": {
                                 "type": "string",
                                 "minLength": 1
+                              },
+                              "projectRefused": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
                               },
                               "defaultValue": {
                                 "type": "string",
@@ -52186,6 +52378,12 @@
                                   "type": "string"
                                 }
                               },
+                              "projectRefused": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
+                              },
                               "defaultValue": {
                                 "type": "array",
                                 "items": {
@@ -52234,6 +52432,12 @@
                               },
                               "projectValue": {
                                 "type": "boolean"
+                              },
+                              "projectRefused": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
                               },
                               "defaultValue": {
                                 "type": "boolean"
@@ -52332,6 +52536,12 @@
                                 }
                               ]
                             },
+                            "projectRefused": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            },
                             "defaultValue": {
                               "anyOf": [
                                 {
@@ -52394,6 +52604,12 @@
                             },
                             "projectValue": {
                               "type": "boolean"
+                            },
+                            "projectRefused": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
                             },
                             "defaultValue": {
                               "type": "boolean"
@@ -52631,6 +52847,12 @@
                               "type": "string",
                               "minLength": 1
                             },
+                            "projectRefused": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            },
                             "defaultValue": {
                               "type": "string",
                               "minLength": 1
@@ -52679,6 +52901,12 @@
                             "projectValue": {
                               "type": "integer",
                               "minimum": 0
+                            },
+                            "projectRefused": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
                             },
                             "defaultValue": {
                               "type": "integer",
@@ -52736,6 +52964,12 @@
                               "type": "string",
                               "minLength": 1
                             },
+                            "projectRefused": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            },
                             "defaultValue": {
                               "type": "string",
                               "minLength": 1
@@ -52782,6 +53016,12 @@
                             },
                             "projectValue": {
                               "type": "boolean"
+                            },
+                            "projectRefused": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
                             },
                             "defaultValue": {
                               "type": "boolean"
@@ -52830,6 +53070,12 @@
                             "projectValue": {
                               "type": "string",
                               "minLength": 1
+                            },
+                            "projectRefused": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
                             },
                             "defaultValue": {
                               "type": "string",
@@ -52880,6 +53126,12 @@
                               "type": "string",
                               "minLength": 1
                             },
+                            "projectRefused": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            },
                             "defaultValue": {
                               "type": "string",
                               "minLength": 1
@@ -52929,6 +53181,12 @@
                               "type": "integer",
                               "minimum": 0
                             },
+                            "projectRefused": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            },
                             "defaultValue": {
                               "type": "integer",
                               "minimum": 0
@@ -52977,6 +53235,12 @@
                             "projectValue": {
                               "type": "integer",
                               "minimum": 0
+                            },
+                            "projectRefused": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
                             },
                             "defaultValue": {
                               "type": "integer",

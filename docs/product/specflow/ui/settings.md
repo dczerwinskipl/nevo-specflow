@@ -79,11 +79,11 @@ contracts keep `archetype`.
 
 A setting has three levels. The strongest one that has a value is in use:
 
-| Level        | Icon       | Meaning                                                                                                                                 |
-| ------------ | ---------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| **Local**    | Laptop     | The computer SpecFlow runs on, not the one the browser is open on. `.nevo/local/config.yaml`, outside the repository.                   |
-| **Project**  | FolderGit2 | The whole team. `.nevo/config.yaml` in the repository, or the file that holds the value (`docs.yaml`, the file of a role).              |
-| **SpecFlow** | Nevo mark  | A built-in default. A default the agent program decides, such as its work mode, has the program's icon and name in place of SpecFlow's. |
+| Level        | Icon       | Meaning                                                                                                                    |
+| ------------ | ---------- | -------------------------------------------------------------------------------------------------------------------------- |
+| **Local**    | Laptop     | The computer SpecFlow runs on, not the one the browser is open on. `.nevo/local/config.yaml`, outside the repository.      |
+| **Project**  | FolderGit2 | The whole team. `.nevo/config.yaml` in the repository, or the file that holds the value (`docs.yaml`, the file of a role). |
+| **SpecFlow** | Nevo mark  | A built-in default, also the work mode SpecFlow takes for an agent program.                                                |
 
 The row names only the level in use, in one column at the right edge: icon, name and a small arrow, on
 a narrow row the icon and the arrow beside the value. Levels never differ by colour. A row where
@@ -91,15 +91,17 @@ nothing is set and nothing applies has no level.
 
 Every level opens the same popover with all three, in this order, each with its value in the words of
 the row, its state (**In use** with a check mark, or **Overridden**) and the file that holds it. The
-SpecFlow level says that it is the built-in default. A value the Runtime hid says so there too.
+SpecFlow level says that it is the built-in default. A project value that is not a value of this
+setting is **Invalid**, without the value; the YAML has it. A value the Runtime hid says so there too.
 
 **No value** is not the same as a setting that does something while nobody sets it. When leaving a
 setting out has a defined effect, that effect is the value of the SpecFlow level, in words: no
 similarity threshold is **No threshold**, and no list of allowed branches is every branch that is not
 protected. **No value** is left for what nothing decides, such as the address of a server or a model.
 One component shows the level and its popover on every page (`SettingOrigin`, used through `ValueRow`).
-For a value made of two settings (an address, the request limit) a half that a level does not set
-comes from the next level below; when no level below sets it, the level shows only its own half.
+For a value made of several settings (an address with its HTTPS setting, the request limit) a part that
+a level does not set comes from the next level below; when no level below sets it, the level shows only
+its own part.
 
 SpecFlow does not send the project's API key to an address the local file sets, and the answer does not
 say that it dropped one. So an API key that is not set for such an address has no origin, and its help

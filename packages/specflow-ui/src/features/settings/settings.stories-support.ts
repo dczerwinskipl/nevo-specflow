@@ -100,7 +100,7 @@ const agent = (
   overrides: Partial<Settings['agents'][number]> = {},
 ): Settings['agents'][number] => ({
   providerId,
-  enabled: project(true, true),
+  enabled: project(true, false),
   defaultModeId: unset,
   executable: unset,
   // Codex skips every message it does not know by itself.
@@ -501,7 +501,7 @@ export const fullSettings: Settings = {
     }),
     agent('codex', { logErrorOutput: host(true, undefined, false) }),
     agent('antigravity', {
-      enabled: host(false, true, true),
+      enabled: host(false, true, false),
       yaml: yaml(
         { sessions: { providers: { antigravity: { enabled: true } } } },
         { sessions: { providers: { antigravity: { enabled: false } } } },

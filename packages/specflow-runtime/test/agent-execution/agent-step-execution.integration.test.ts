@@ -479,6 +479,13 @@ it('a Turn in one of the Sessions of the run holds the checkout: both are said, 
       { timeout: 60_000 },
     );
   await stepIs('solution');
+  // The Turn applies the return, and ends once the owner's commit of it was made. A step started
+  // before that is refused, to be repeated.
+  await vi.waitFor(
+    async () =>
+      expect((await coordinator!.snapshot(sessionId, 'owner')).activeTurn).toBeUndefined(),
+    { timeout: 60_000 },
+  );
   const redone = await startSpecificationExecution(workflow, {
     specId,
     archetype: 'minimal',

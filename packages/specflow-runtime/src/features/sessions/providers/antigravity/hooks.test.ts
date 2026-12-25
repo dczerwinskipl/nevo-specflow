@@ -202,6 +202,20 @@ describe('controlled native hook HTTP/helper boundary', () => {
     expect(secondAccess.close).toHaveBeenCalledTimes(1);
   });
 
+  it('takes the call of a tool with a whole document, and no larger one', async () => {
+    const f = await fixture();
+    const call = (bytes: number) => ({
+      ...f.body(1),
+      toolCall: {
+        name: 'write_to_file',
+        args: { TargetFile: join(f.workspace, 'plan.md'), CodeContent: 'x'.repeat(bytes) },
+      },
+    });
+    await expect(f.post('pre-tool-use', call(256 * 1024))).resolves.toEqual({ decision: 'allow' });
+    await expect(f.post('post-tool-use', call(256 * 1024))).resolves.toEqual({});
+    await expect(f.post('pre-tool-use', call(1024 * 1024))).resolves.toEqual({ decision: 'deny' });
+  });
+
   it('retains reserved ownership and rejects replay of effective arguments before and after receipt', async () => {
     const f = await fixture(true, true);
     const input = {

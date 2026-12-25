@@ -457,6 +457,51 @@ describe('Codex MCP tool call and web search items', () => {
     ]);
     expect(f.facts.at(-1)).toEqual({ kind: 'outcome', outcome: 'completed' });
   });
+  it('names an artifact tool by itself and keeps no content of the artifact', async () => {
+    const f = fixture();
+    await f.start();
+    const publish = {
+      ...mcp,
+      server: 'specflow-artifacts',
+      tool: 'publish_artifact',
+      arguments: { type: 'mermaid', title: 'Flow', content: 'flowchart LR' },
+    };
+    await f.send('item/started', { item: { ...publish, status: 'inProgress' } });
+    await f.send('item/completed', {
+      item: {
+        ...publish,
+        status: 'completed',
+        result: {
+          content: [{ type: 'text', text: 'Published version 1.\n\n![Flow](artifact:x@1)' }],
+        },
+      },
+    });
+    expect(f.facts).toContainEqual(
+      expect.objectContaining({
+        kind: 'action-open',
+        operation: 'publish',
+        title: 'publish_artifact',
+        subject: 'Flow',
+      }),
+    );
+    expect(f.facts.filter((fact) => fact.kind === 'text').map((fact) => fact.text)).toEqual([
+      '{"type":"mermaid","title":"Flow","contentBytes":12}',
+      'Published version 1.\n\n![Flow](artifact:x@1)',
+    ]);
+    // A correction is named by its result alone.
+    expect(f.facts).toContainEqual(
+      expect.objectContaining({ kind: 'action-update', state: 'completed', subject: 'Flow' }),
+    );
+  });
+
+  it('takes an artifact call whose arguments are no object as one without arguments', async () => {
+    const f = fixture();
+    await f.start();
+    const list = { ...mcp, server: 'specflow-artifacts', tool: 'list_artifacts', arguments: [] };
+    await f.send('item/started', { item: { ...list, status: 'inProgress' } });
+    expect(f.facts.filter((fact) => fact.kind === 'text').map((fact) => fact.text)).toEqual(['{}']);
+  });
+
   it('records a failed MCP tool call as failed and keeps the Turn running', async () => {
     const f = fixture();
     await f.start();

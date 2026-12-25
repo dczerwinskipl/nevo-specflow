@@ -1657,7 +1657,6 @@
         "sectionTitle": "Planowane obszary",
         "notYetImplemented": "Ten obszar jest zapowiedzią — jego zawartość dodamy później.",
         "handovers": "Przekazania",
-        "artifacts": "Artefakty",
         "instructions": "Instrukcje",
         "environment": "Środowisko"
       },
@@ -2058,6 +2057,33 @@
       "interaction": "Pytanie lub prośba o zgodę",
       "tool": "Narzędzie"
     },
+    "artifacts": {
+      "title": "Artefakty",
+      "itemTitle": "Artefakt",
+      "version": "Wersja {{version}}",
+      "versions": "Wersje",
+      "showVersion": "Pokaż wersję {{version}}",
+      "fromSession": "z sesji „{{title}}”",
+      "openBesideNamed": "Otwórz obok rozmowy: {{title}}",
+      "loading": "Wczytywanie podglądu…",
+      "unavailable": "Artefakt „{{title}}” nie jest dostępny.",
+      "unavailableUntitled": "Ten artefakt nie jest dostępny.",
+      "failed": "Nie udało się wczytać artefaktu „{{title}}”.",
+      "listFailed": "Nie udało się wczytać artefaktów.",
+      "empty": "Ta sesja nie ma artefaktów.",
+      "deletion": {
+        "goes_one": "Razem z sesją usuniesz jej {{count}} artefakt.",
+        "goes_few": "Razem z sesją usuniesz jej {{count}} artefakty.",
+        "goes_many": "Razem z sesją usuniesz jej {{count}} artefaktów.",
+        "goes_other": "Razem z sesją usuniesz jej {{count}} artefaktu.",
+        "staysNamed": "Artefakt „{{title}}” zostanie, bo pokazuje go też sesja „{{session}}”.",
+        "staysUnnamed": "Artefakt „{{title}}” zostanie, bo pokazuje go też inna sesja.",
+        "stay_one": "{{count}} artefakt zostanie, bo pokazuje go też inna sesja.",
+        "stay_few": "{{count}} artefakty zostaną, bo pokazują je też inne sesje.",
+        "stay_many": "{{count}} artefaktów zostanie, bo pokazują je też inne sesje.",
+        "stay_other": "{{count}} artefaktu zostanie, bo pokazują je też inne sesje."
+      }
+    },
     "toolVerb": {
       "read": "Odczytano plik",
       "edit": "Zmieniono plik",
@@ -2067,8 +2093,11 @@
       "command": "Uruchomiono polecenie",
       "test": "Uruchomiono testy",
       "web": "Pobrano z sieci",
+      "publish": "Opublikowano artefakt",
       "other": "Wywołanie narzędzia",
       "question": "Zadano Ci pytanie",
+      "readArtifact": "Odczytano artefakt",
+      "listArtifacts": "Wylistowano artefakty",
       "andMore": "{{label}} i {{count}} więcej"
     },
     "failureReason": {
@@ -2219,6 +2248,10 @@
         "web_few": "{{count}} strony",
         "web_many": "{{count}} stron",
         "web_other": "{{count}} strony",
+        "publish_one": "{{count}} artefakt",
+        "publish_few": "{{count}} artefakty",
+        "publish_many": "{{count}} artefaktów",
+        "publish_other": "{{count}} artefaktu",
         "other_one": "{{count}} inne działanie",
         "other_few": "{{count}} inne działania",
         "other_many": "{{count}} innych działań",
@@ -2243,7 +2276,10 @@
           "command": "Uruchamia polecenie",
           "test": "Uruchamia testy",
           "web": "Pobiera z sieci",
-          "question": "Zadaje Ci pytanie"
+          "publish": "Publikuje artefakt",
+          "question": "Zadaje Ci pytanie",
+          "readArtifact": "Czyta artefakt",
+          "listArtifacts": "Listuje artefakty"
         },
         "reasoning": "Myśli…",
         "responding": "Pisze odpowiedź",

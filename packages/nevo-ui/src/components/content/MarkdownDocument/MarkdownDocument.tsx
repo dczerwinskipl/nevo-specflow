@@ -1,21 +1,24 @@
 import { useMemo, type ReactNode } from 'react';
-import ReactMarkdown, { type Components } from 'react-markdown';
+import ReactMarkdown, {
+  defaultUrlTransform,
+  type Components,
+  type UrlTransform,
+} from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { cn } from '../../../lib';
 import { Link } from '../../actions/Link';
 import { Typography } from '../../foundations/Typography';
 import { ScrollArea } from '../../layout/ScrollArea';
 import { MarkdownDiagram } from './MarkdownDiagram';
+import {
+  rehypeEmbeds,
+  type MarkdownDocumentEmbeds,
+  type MarkdownDocumentImageProps,
+} from './markdownEmbeds';
 
 export interface MarkdownDocumentLinkProps {
   children: ReactNode;
   href?: string;
-  title?: string;
-}
-
-export interface MarkdownDocumentImageProps {
-  alt?: string;
-  src?: string;
   title?: string;
 }
 
@@ -45,6 +48,14 @@ export interface MarkdownDocumentProps {
    * Omit it to render the default `<img>`.
    */
   renderImage?: (props: MarkdownDocumentImageProps) => ReactNode;
+  /**
+   * Opt-in: images whose address the product owns (a protocol of its own) are shown by the product,
+   * as a block. An owned image alone on its line is rendered by `embeds.render` outside any
+   * paragraph; one inside a line of text, a heading or a table cell shows its alt text, else its
+   * address. Any other address keeps the usual rules, and an owned address is never requested here.
+   * Keep the object stable between renders: a new one mounts the embeds again.
+   */
+  embeds?: MarkdownDocumentEmbeds;
   /**
    * Opt-in source map: emits `data-source-line="<1-based start line>"` on top-level block elements
    * and on every list item, so a product can keep an edit/preview scroll position by source line
@@ -313,6 +324,7 @@ function markdownComponents(
   diagrams: boolean | 'message' = false,
   textSize: 'document' | 'compact' = 'document',
   headingSize: 'document' | 'compact' = 'document',
+  embeds?: MarkdownDocumentEmbeds,
 ): Components {
   const compactHeadings = headingSize === 'compact';
   const body = textSize === 'compact' ? 'body-sm' : 'body-lg';
@@ -502,12 +514,24 @@ function markdownComponents(
         type={type}
       />
     ),
-    img: ({ node: _node, alt, src, title }) =>
-      renderImage ? (
-        (renderImage({ alt, src: typeof src === 'string' ? src : undefined, title }) ?? null)
+    img: ({ node, alt, src: address, title, ...rest }) => {
+      const src = typeof address === 'string' ? address : undefined;
+      if (src && embeds?.owns(src)) {
+        return node?.properties.dataEmbed ? (
+          <div {...sourceLine(rest)} className={cn(block, 'first:mt-0 last:mb-0')}>
+            {embeds.render({ alt, src, title })}
+          </div>
+        ) : (
+          <>{alt && alt.length > 0 ? alt : src}</>
+        );
+      }
+
+      return renderImage ? (
+        (renderImage({ alt, src, title }) ?? null)
       ) : (
-        <img alt={alt ?? ''} className="my-3 h-auto max-w-full" src={src} title={title} />
-      ),
+        <img alt={alt ?? ''} className="my-3 h-auto max-w-full" src={address} title={title} />
+      );
+    },
     table: ({ children, ...rest }) => (
       // A wide table scrolls in its own keyboard-focusable region and never widens the page.
       <ScrollArea
@@ -548,6 +572,7 @@ function markdownComponents(
 
 export function MarkdownDocument({
   className,
+  embeds,
   labels: labelsProp,
   renderImage,
   renderLink,
@@ -601,6 +626,7 @@ export function MarkdownDocument({
         diagrams,
         textSize,
         headingSize,
+        embeds,
       ),
     [
       completedTask,
@@ -620,19 +646,26 @@ export function MarkdownDocument({
       diagrams,
       textSize,
       headingSize,
+      embeds,
     ],
   );
+  const urlTransform: UrlTransform = (url, key, node) =>
+    key === 'src' && node.tagName === 'img' && embeds?.owns(url) ? url : defaultUrlTransform(url);
 
   return (
     <div className={cn('w-full min-w-0 max-w-full [overflow-wrap:anywhere]', className)}>
       <ReactMarkdown
         components={components}
-        rehypePlugins={sourceLines ? [rehypeSourceLines] : []}
+        rehypePlugins={[
+          ...(embeds ? [() => rehypeEmbeds(embeds)] : []),
+          ...(sourceLines ? [rehypeSourceLines] : []),
+        ]}
         remarkPlugins={[
           remarkGfm,
           remarkDropHtmlComments,
           ...(diagrams === 'message' ? [remarkMarkUnclosedFences] : []),
         ]}
+        urlTransform={urlTransform}
       >
         {source}
       </ReactMarkdown>

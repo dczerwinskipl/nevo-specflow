@@ -1,5 +1,5 @@
-import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { randomUUID } from 'node:crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import {
@@ -19,6 +19,7 @@ import {
   McpQuestionEndpoint,
 } from './questions';
 import { McpQuestionTransportLimits } from './limits';
+import { createLoopbackListener, denyRequest } from './loopback';
 export { McpQuestionTransportLimits } from './limits';
 const { serverName, toolName } = McpQuestionEndpoint;
 
@@ -70,11 +71,13 @@ export async function createMcpQuestionTransport(options: {
   signal: AbortSignal;
   /** Adapter-owned paths share the invocation credential, ledger and cleanup. */
   extension?: {
-    paths: readonly string[];
+    /** Each path with the largest body it takes. */
+    paths: Readonly<Record<string, number>>;
     handle(
       path: string,
       envelope: Record<string, unknown>,
       response: ServerResponse,
+      request: IncomingMessage,
     ): Promise<void>;
   };
   onQuestion?: () => void;
@@ -88,7 +91,6 @@ export async function createMcpQuestionTransport(options: {
     invocationId: options.invocation.invocationId,
   });
   const extension = options.extension;
-  const extensionPaths = new Set(extension?.paths);
   if (
     Object.values(binding).some(
       (id) => typeof id !== 'string' || !id || Buffer.byteLength(id) > 256,
@@ -97,15 +99,12 @@ export async function createMcpQuestionTransport(options: {
     throw new SessionError('SESSION_INPUT_INVALID', 'Invalid interaction invocation binding.');
   }
 
-  const authorization = Buffer.from('Bearer ' + randomBytes(32).toString('base64url'));
   const pending = new Map<string, PendingInteraction>();
   const wireRequests = new Map<RpcId, ServerResponse>();
   const seenRequests = new Set<RpcId>();
   const done = deferred<void>();
   let active = false;
   let closed = false;
-  let inFlight = 0;
-  let host = '';
   let closing: Promise<void> | undefined;
   const rpc = new Server({ name: serverName, version: '1.0.0' }, { capabilities: { tools: {} } });
   const transport = new StreamableHTTPServerTransport({
@@ -274,128 +273,20 @@ export async function createMcpQuestionTransport(options: {
       throw new McpError(ErrorCode.InternalError, 'The question could not be delivered.');
     }
   });
-  const server = createServer((request, response) => {
-    void handle(request, response).catch((error) => {
-      fail(error);
-      if (!response.headersSent) {
-        response.writeHead(500);
-      }
-
-      response.end();
-    });
+  const listener = createLoopbackListener({
+    paths: { ...extension?.paths, '/mcp': McpQuestionTransportLimits.requestBytes },
+    handle: (path, envelope, request, response) =>
+      path !== '/mcp' && extension
+        ? extension.handle(path, envelope, response, request)
+        : handleMcp(envelope, request, response),
+    onError: fail,
   });
-  server.maxConnections = McpQuestionTransportLimits.concurrentRequests * 2;
-  server.headersTimeout = McpQuestionTransportLimits.receiveMs;
-  server.requestTimeout = McpQuestionTransportLimits.receiveMs;
-  server.keepAliveTimeout = 1000;
-  server.on('error', fail);
 
-  function deny(response: ServerResponse, status: number) {
-    response.writeHead(status, { connection: 'close', 'cache-control': 'no-store' });
-    response.end();
-  }
-
-  async function handle(request: IncomingMessage, response: ServerResponse) {
-    response.setHeader('cache-control', 'no-store');
-    const path = request.url ?? '';
-    const isMcp = path === '/mcp';
-    const credential = Buffer.from(request.headers.authorization ?? '');
-    if (
-      closed ||
-      (!isMcp && !extensionPaths.has(path)) ||
-      request.headers.host !== host ||
-      request.headers.origin !== undefined ||
-      credential.length !== authorization.length ||
-      !timingSafeEqual(credential, authorization)
-    ) {
-      deny(response, 403);
-
-      return;
-    }
-
-    if (inFlight >= McpQuestionTransportLimits.concurrentRequests) {
-      deny(response, 429);
-
-      return;
-    }
-
-    if (request.method !== 'POST') {
-      deny(response, 405);
-
-      return;
-    }
-
-    inFlight++;
-    let released = false;
-    const release = () => {
-      if (!released) {
-        released = true;
-        inFlight--;
-      }
-    };
-
-    response.once('close', release);
-    response.once('finish', release);
-    const body = await new Promise<Buffer | undefined>((resolve) => {
-      let bytes = 0;
-      const chunks: Buffer[] = [];
-      let finished = false;
-      const timer = setTimeout(() => finish(undefined, 408), McpQuestionTransportLimits.receiveMs);
-      function finish(value?: Buffer, status?: number) {
-        if (finished) {
-          return;
-        }
-
-        finished = true;
-        clearTimeout(timer);
-        if (status) {
-          deny(response, status);
-          request.resume();
-        }
-
-        resolve(value);
-      }
-
-      request.on('data', (chunk: Buffer) => {
-        if (finished) {
-          return;
-        }
-
-        bytes += chunk.length;
-        if (bytes > McpQuestionTransportLimits.requestBytes) {
-          finish(undefined, 413);
-        } else {
-          chunks.push(chunk);
-        }
-      });
-      request.once('end', () => finish(Buffer.concat(chunks)));
-      request.once('error', () => finish(undefined, 400));
-      request.once('aborted', () => finish(undefined));
-    });
-    if (!body || closed) {
-      return;
-    }
-
-    let envelope: Record<string, unknown>;
-    try {
-      const value: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body));
-      if (!value || typeof value !== 'object' || Array.isArray(value)) {
-        throw new Error();
-      }
-
-      envelope = value as Record<string, unknown>;
-    } catch {
-      deny(response, 400);
-
-      return;
-    }
-
-    if (!isMcp && extension) {
-      await extension.handle(path, envelope, response);
-
-      return;
-    }
-
+  async function handleMcp(
+    envelope: Record<string, unknown>,
+    request: IncomingMessage,
+    response: ServerResponse,
+  ) {
     // One transport owns exactly one MCP session for one Invocation. Replacing
     // the session would lose correlation with pending canonical interactions.
     // End the Invocation rather than silently replaying restarted client IDs.
@@ -406,7 +297,7 @@ export async function createMcpQuestionTransport(options: {
       response.once('finish', () => {
         void close().catch(fail);
       });
-      deny(response, 409);
+      denyRequest(response, 409);
 
       return;
     }
@@ -417,19 +308,19 @@ export async function createMcpQuestionTransport(options: {
         (typeof id !== 'string' && (typeof id !== 'number' || !Number.isSafeInteger(id))) ||
         (typeof id === 'string' && Buffer.byteLength(id) > 256)
       ) {
-        deny(response, 400);
+        denyRequest(response, 400);
 
         return;
       }
 
       if (seenRequests.has(id)) {
-        deny(response, 409);
+        denyRequest(response, 409);
 
         return;
       }
 
       if (seenRequests.size >= McpQuestionTransportLimits.requests) {
-        deny(response, 429);
+        denyRequest(response, 429);
 
         return;
       }
@@ -452,8 +343,7 @@ export async function createMcpQuestionTransport(options: {
       // A stalled store must not keep an authenticated question endpoint alive.
       const expiration = [...pending.values()].map(expire);
       const transportClosing = rpc.close();
-      server.closeAllConnections();
-      const listenerClosing = new Promise<void>((resolve) => server.close(() => resolve()));
+      const listenerClosing = listener.close();
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         const settled = await Promise.race([
@@ -500,27 +390,8 @@ export async function createMcpQuestionTransport(options: {
       throw expired();
     }
 
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(
-        () => reject(new Error('Interaction listener startup timed out.')),
-        McpQuestionTransportLimits.setupMs,
-      );
-      server.listen(0, '127.0.0.1', () => {
-        clearTimeout(timer);
-        resolve();
-      });
-      server.once('error', (error) => {
-        clearTimeout(timer);
-        reject(error);
-      });
-    });
+    await listener.listen();
     options.signal.throwIfAborted();
-    const address = server.address();
-    if (!address || typeof address === 'string') {
-      throw new Error('Interaction listener unavailable.');
-    }
-
-    host = '127.0.0.1:' + address.port;
   } catch (error) {
     await close();
 
@@ -529,7 +400,7 @@ export async function createMcpQuestionTransport(options: {
 
   return {
     /** Private transport identity, not a public provider descriptor. */
-    endpoint: { baseUrl: 'http://' + host, authorization: authorization.toString() },
+    endpoint: listener.endpoint,
     get active() {
       return active;
     },

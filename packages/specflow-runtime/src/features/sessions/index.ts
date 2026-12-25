@@ -1,11 +1,12 @@
 export { createSessionsFeature, type SessionsRuntime } from './feature';
+export type { SessionStore } from './persistence/store';
 export {
   checkoutSessions,
   projectSessionStoreDirectory,
   runtimeCheckoutQuiescence,
   sessionStoreCheckoutQuiescence,
 } from './workspace/checkout-quiescence';
-export { runAntigravityHook } from './providers/antigravity/hook-client';
+export { antigravityHookInputBytes, runAntigravityHook } from './providers/antigravity/hook-client';
 export { runAntigravityDiscovery } from './providers/antigravity/discovery/run';
 export {
   DEFAULT_MAX_CONCURRENT_AGENTS,
@@ -24,6 +25,12 @@ export type {
   SessionReferenceOwner,
 } from './reference-owner';
 export type { SessionCoordinator, TurnStartOptions } from './lifecycle/coordinator';
+export type {
+  ArtifactContent,
+  ArtifactTurn,
+  SessionArtifacts,
+  TurnArtifacts,
+} from './turn-artifacts/port';
 export type { AgentAttemptSettlement, AgentTurnAdmission } from './effects/engine';
 export type {
   InvocationCapabilities,
@@ -38,12 +45,23 @@ export type {
   SessionListSummary,
   StoredListSummary,
   StoredAssociation,
+  ListedArtifact,
+  StoredArtifactVersion,
 } from './persistence/protocol';
 export { registerSessionErrorHandling } from './http/error-handling';
-export { SESSION_ROUTE_REFUSALS, sessionBodyErrors, sessionErrors } from './http/route-docs';
+export {
+  SESSION_ROUTE_REFUSALS,
+  capabilityRefusal,
+  sessionBodyErrors,
+  sessionErrors,
+} from './http/route-docs';
 export { listedSession } from './http/projection';
 export type { AgentStepOrigins, SessionStepAttempts } from './http/agent-step';
-export { authorizeSessionCapability, authorizeSessionWrite } from './http/authorization';
+export {
+  authorizeSessionCapability,
+  authorizeSessionIdentity,
+  authorizeSessionWrite,
+} from './http/authorization';
 export { canStartSession, requireStartSession } from './start-authorization';
 export { sessionScope, type SessionScopeIdentity, type SessionCapabilityId } from './scope';
 export { createDemoSessionReferences } from './demo/references';

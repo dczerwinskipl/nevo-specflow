@@ -960,6 +960,7 @@ export function createClaudeDriver(
                 invocation.selection,
                 invocation.providerContext,
                 invocation.permissions,
+                invocation.artifacts !== undefined,
               ),
               environment: withRuntimeEntries(environment, invocation.runtimeEnvironment?.values),
               signal: operationSignal,
@@ -1029,6 +1030,7 @@ export function createClaudeDriver(
                   workspace,
                   expectedVersion,
                   invocation.selection,
+                  invocation.artifacts !== undefined,
                 );
                 if (plugins.length > 0) {
                   options.logBuiltinPlugins?.(plugins, claudeVersion(frame));
@@ -1050,7 +1052,13 @@ export function createClaudeDriver(
             } else if (status) {
               verifyClaudeStatus(frame, invocation.selection, expectedVersion);
             } else if (frame.type === 'system' && frame.subtype === 'init') {
-              verifyClaudeInit(frame, workspace, expectedVersion, invocation.selection);
+              verifyClaudeInit(
+                frame,
+                workspace,
+                expectedVersion,
+                invocation.selection,
+                invocation.artifacts !== undefined,
+              );
             }
           },
         },

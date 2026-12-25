@@ -22,6 +22,7 @@ import {
   validateTelemetrySnapshot,
 } from './telemetry';
 import { CreateContextSessionResultSchema, SessionAssociationReadSchema } from './associations';
+import { SessionArtifactListSchema, SessionArtifactVersionReadSchema } from './artifacts';
 import { SessionListPageSchema } from './list';
 
 export const sessionValidators = {
@@ -43,5 +44,7 @@ export const sessionValidators = {
   reconcileResult: (value: unknown) => Value.Check(ReconcileTurnResultSchema, value),
   createContextResult: (value: unknown) => Value.Check(CreateContextSessionResultSchema, value),
   association: (value: unknown) => Value.Check(SessionAssociationReadSchema, value),
+  artifacts: (value: unknown) => Value.Check(SessionArtifactListSchema, value),
+  artifactVersion: (value: unknown) => Value.Check(SessionArtifactVersionReadSchema, value),
   list: (value: unknown) => Value.Check(SessionListPageSchema, value),
 };

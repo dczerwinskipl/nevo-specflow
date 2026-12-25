@@ -1,5 +1,6 @@
 import { isAbsolute, join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
+import { antigravityHookInputBytes } from './hook-client';
 
 /** Native hooks accept a command string. Only fixed executable paths and a fixed
  * hook role enter this encoded script; native tool input travels through stdin. */
@@ -29,6 +30,7 @@ export function antigravityHooks(options: { systemRoot: string; node: string; he
   const argument = (value: string) =>
     '"' + value.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/g, '$1$1') + '"';
   function command(hook: 'pre-tool-use' | 'post-tool-use' | 'stop') {
+    const inputBytes = String(antigravityHookInputBytes(hook));
     const script = `
 $ErrorActionPreference = 'Stop'
 $OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -38,11 +40,11 @@ try {
 $buffer = [char[]]::new(4096)
 $inputText = [Text.StringBuilder]::new()
 while (($count = [Console]::In.Read($buffer, 0, $buffer.Length)) -gt 0) {
-  if (($inputText.Length + $count) -gt 65536) { throw 'Input limit' }
+  if (($inputText.Length + $count) -gt ${inputBytes}) { throw 'Input limit' }
   $null = $inputText.Append($buffer, 0, $count)
 }
 $json = $inputText.ToString()
-if ([Text.Encoding]::UTF8.GetByteCount($json) -gt 65536) { throw 'Input limit' }
+if ([Text.Encoding]::UTF8.GetByteCount($json) -gt ${inputBytes}) { throw 'Input limit' }
 $start = [Diagnostics.ProcessStartInfo]::new()
 $start.FileName = ${literal(options.node)}
 $start.Arguments = ${literal(argument(options.helper) + ' ' + argument(hook))}

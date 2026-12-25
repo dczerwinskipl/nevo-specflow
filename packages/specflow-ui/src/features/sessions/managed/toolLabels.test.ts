@@ -42,6 +42,18 @@ describe('Work history labels', () => {
     );
   });
 
+  it('says an artifact was read or listed, not a file', () => {
+    const tool = (text: string, operation: 'read' | 'list'): WorkSummary => ({
+      ...base,
+      title: { text, complete: true },
+      operation,
+    });
+
+    expect(workItemTitle(t, tool('read_artifact', 'read'))).toBe('Read artifact');
+    expect(workItemTitle(t, tool('list_artifacts', 'list'))).toBe('Listed artifacts');
+    expect(workItemTitle(t, tool('Read', 'read'))).toBe('Read file');
+  });
+
   it('heads a permission with what the person decided, that it waits, or that it was answered', () => {
     const permission: WorkSummary = {
       ...base,

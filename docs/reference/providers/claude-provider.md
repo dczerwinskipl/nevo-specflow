@@ -147,14 +147,16 @@ model's list is rejected before dispatch.
 ## Launch profile
 
 - `--safe-mode` and the explicit tool inventory above in every mode; `--restricted` is omitted
-  only for `bypassPermissions`. All modes use strict empty MCP, no setting sources, disabled hooks
+  only for `bypassPermissions`. All modes use strict MCP configuration with no server but, in a Turn,
+  SpecFlow's artifact tools over Claude's own control protocol; no setting sources, disabled hooks
   and slash commands, with permission prompts over stdio where the native mode requests them.
 - Fixed settings: no Bash rule of SpecFlow's own (the native mode decides; no `Bash(...)` rule is
   ever forwarded, as allow or ask), only an attempt Turn's scoped read-tool `allow` rules, and
   `CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=1`.
 - User frames are `client_composed: true`, suppressing path-mention and slash-command
   interpretation.
-- Native `system/init` must report the expected version, cwd, mode, tool inventory and no MCP.
+- Native `system/init` must report the expected version, cwd, mode, tool inventory and no MCP
+  server but the one of the artifact tools.
   A `system/status` frame (also before init) must report the selected mode when it reports one;
   a silent fallback to another mode is refused. A refusal names the failing field and Claude
   version; it becomes the provider's unavailable reason and is appended to the Turn's loss message.
@@ -267,7 +269,7 @@ token valid for longer, a read left the file unchanged (measured with Claude Cod
 ## Limits
 
 - Restricted adapter profile, not an OS sandbox or every Claude CLI feature: detached/background
-  execution, external customizations, hooks and MCP stay outside it.
+  execution, external customizations, hooks and other MCP servers stay outside it.
 - Login and settings are owned by the external CLI and must stay consistent while an invocation
   runs.
 - Automated tests use controlled processes and synthetic credentials only

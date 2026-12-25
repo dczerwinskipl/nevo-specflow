@@ -43,6 +43,20 @@ export function createContentStorage({ get, all, run }: StoreDatabase) {
     };
   }
 
+  /** The last `length` bytes of a content, one character per byte: only for matching ASCII. */
+  function tail(id: string, length: number): string {
+    const rows = all(
+      `SELECT data FROM chunks WHERE content=?1 AND offset>=COALESCE((SELECT max(c.offset) FROM chunks c
+        WHERE c.content=?1 AND c.offset<=(SELECT bytes FROM contents WHERE id=?1)-?2),0) ORDER BY offset`,
+      id,
+      length,
+    );
+
+    return Buffer.concat(rows.map((row) => row.data as Uint8Array))
+      .subarray(-length)
+      .toString('latin1');
+  }
+
   function preview(ref: ContentRef): TextPreview {
     const row = get('SELECT preview FROM contents WHERE id=?', ref.contentId)!;
 
@@ -105,5 +119,5 @@ export function createContentStorage({ get, all, run }: StoreDatabase) {
     };
   }
 
-  return { body, preview, read };
+  return { body, tail, preview, read };
 }

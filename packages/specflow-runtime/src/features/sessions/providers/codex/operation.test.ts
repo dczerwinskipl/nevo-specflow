@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import type { DriverFact } from '../../persistence/protocol';
 import type { Invocation } from '../driver';
+import type { CodexArtifactLaunch } from './artifact-channel';
 import { disabledCodexFeatures } from './installation';
 import { createCodexOperation, resumeCodexThread } from './operation';
 import { CodexRpcError } from './rpc';
@@ -25,6 +26,9 @@ function fixture(
     /** `thread/resume` answers with this JSON-RPC error instead of the thread. */
     resumeError?: Record<string, unknown>;
     permissions?: Invocation['permissions'];
+    artifacts?: Invocation['artifacts'];
+    /** The MCP servers the process reports; none by default. */
+    servers?: { name: string; tools: Record<string, unknown> }[];
     commandShell?: Parameters<typeof createCodexOperation>[3]['commandShell'];
     productCli?: Parameters<typeof createCodexOperation>[3]['productCli'];
   } = {},
@@ -33,6 +37,7 @@ function fixture(
   const facts: DriverFact[] = [];
   const stopped: string[] = [];
   const ignored: string[] = [];
+  const launched: (CodexArtifactLaunch | undefined)[] = [];
   const sent: { id?: number | string; method?: string; params?: Record<string, unknown> }[] = [];
   const incoming: string[] = [];
   let ended = false;
@@ -70,6 +75,7 @@ function fixture(
       resume: options.resume === true,
     },
     ...(options.permissions ? { permissions: options.permissions } : {}),
+    ...(options.artifacts ? { artifacts: options.artifacts } : {}),
     beforeDispatch,
   };
   const operation = createCodexOperation(
@@ -103,7 +109,9 @@ function fixture(
 
         return Promise.resolve();
       },
-      launch() {
+      launch(_signal, artifacts) {
+        launched.push(artifacts);
+
         return Promise.resolve({
           write(line: string) {
             const frame = JSON.parse(line) as (typeof sent)[number];
@@ -124,7 +132,7 @@ function fixture(
                   { name: 'code_mode_host', enabled: true },
                 ],
               },
-              'mcpServerStatus/list': { data: [] },
+              'mcpServerStatus/list': { data: options.servers ?? [] },
               'account/read': { account: { type: 'chatgpt' } },
               'model/list': {
                 data: [
@@ -272,6 +280,7 @@ function fixture(
     facts,
     stopped,
     ignored,
+    launched,
     sent,
     beforeDispatch,
     abort,
@@ -958,4 +967,104 @@ it('fails closed on Codex commandExecution/requestApproval when commandShell is 
     params: { threadId: 'native-thread', turn: { id: 'native-turn', status: 'completed' } },
   });
   await f.operation.done;
+});
+
+const artifactPort = () => ({
+  publish: vi.fn(),
+  list: vi.fn(() => Promise.resolve([])),
+  read: vi.fn(),
+});
+const artifactServer = { name: 'specflow-artifacts', tools: { publish_artifact: {} } };
+
+it('serves the artifact tools to its own process while the Turn runs, also when Codex asks', async () => {
+  const port = artifactPort();
+  const f = fixture({ artifacts: port, servers: [artifactServer] });
+  const call = () => {
+    const { settings, environment } = f.launched[0]!;
+
+    return fetch(/http:[^"]+/.exec(settings[0]!)![0], {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + Object.values(environment)[0]!,
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'list_artifacts', arguments: {} },
+      }),
+    });
+  };
+
+  let early: Response | undefined;
+  f.beforeDispatch.mockImplementationOnce(async () => {
+    early = await call();
+  });
+  await f.ready();
+  expect(f.launched[0]!.settings[0]).toContain(
+    'enabled_tools=["publish_artifact","list_artifacts","read_artifact"],default_tools_approval_mode="approve"',
+  );
+  expect(early?.status).toBe(403);
+  expect((await call()).status).toBe(200);
+  expect(port.list).toHaveBeenCalledOnce();
+
+  f.push({
+    method: 'mcpServer/startupStatus/updated',
+    params: { threadId: 'native-thread', name: 'specflow-artifacts', status: 'ready' },
+  });
+  f.push({
+    id: 'approval',
+    method: 'mcpServer/elicitation/request',
+    params: {
+      threadId: 'native-thread',
+      turnId: null,
+      serverName: 'specflow-artifacts',
+      mode: 'form',
+      _meta: { codex_approval_kind: 'mcp_tool_call' },
+      message: 'Allow it?',
+      requestedSchema: { type: 'object', properties: {} },
+    },
+  });
+  await vi.waitFor(() =>
+    expect(f.sent).toContainEqual({
+      id: 'approval',
+      result: { action: 'accept', content: null, _meta: null },
+    }),
+  );
+  f.finish();
+  await f.operation.done;
+  expect(f.facts.at(-1)).toEqual({ kind: 'outcome', outcome: 'completed' });
+  expect(f.ignored).toEqual([]);
+  await expect(call()).rejects.toThrow();
+});
+
+it('refuses the same question about any other MCP server', async () => {
+  const f = fixture({ artifacts: artifactPort(), servers: [artifactServer] });
+  await f.ready();
+  f.push({
+    id: 'approval',
+    method: 'mcpServer/elicitation/request',
+    params: {
+      threadId: 'native-thread',
+      turnId: 'native-turn',
+      serverName: 'other',
+      mode: 'form',
+      _meta: { codex_approval_kind: 'mcp_tool_call' },
+    },
+  });
+  await f.operation.done;
+  expect(f.facts.at(-1)).toMatchObject({ kind: 'outcome', outcome: 'interrupted' });
+});
+
+it.each([
+  ['any server without artifacts', undefined, [artifactServer]],
+  ['another server', artifactPort(), [artifactServer, { name: 'other', tools: {} }]],
+  ['another tool', artifactPort(), [{ ...artifactServer, tools: { delete_artifact: {} } }]],
+])('does not start a Turn with %s', async (_name, artifacts, servers) => {
+  const f = fixture({ servers, ...(artifacts ? { artifacts } : {}) });
+  await f.operation.done;
+  expect(f.beforeDispatch).not.toHaveBeenCalled();
+  expect(f.facts.at(-1)).toMatchObject({ kind: 'outcome', outcome: 'failed' });
 });

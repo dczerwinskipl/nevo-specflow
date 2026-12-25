@@ -448,16 +448,18 @@ describe('data states', () => {
     expect(container.querySelector('.text-status-attention')).toBeTruthy();
   });
 
-  it('groups the four placeholder rows in one flat "Planned areas" section and says they are a preview', () => {
+  it('groups the placeholder rows in one flat "Planned areas" section and says they are a preview', () => {
     renderContext({ scope: { kind: 'standalone' } });
 
     const section = screen.getByText('Planned areas').closest('section')!;
-    for (const label of ['Handovers', 'Artifacts', 'Instructions', 'Environment']) {
+    for (const label of ['Handovers', 'Instructions', 'Environment']) {
       expect(within(section).getByText(label)).toBeTruthy();
     }
 
-    // Files / Changes is no planned area any more: a workflow contributes the real Changes (#418).
-    expect(within(section).queryByText('Files / Changes')).toBeNull();
+    // Areas with a screen of their own are sections, not planned areas.
+    for (const label of ['Files / Changes', 'Artifacts']) {
+      expect(within(section).queryByText(label)).toBeNull();
+    }
 
     // No sub-group headings any more.
     expect(screen.queryByText('Results & resources')).toBeNull();

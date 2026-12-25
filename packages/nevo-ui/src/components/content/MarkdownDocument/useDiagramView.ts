@@ -3,6 +3,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type DragEvent,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
@@ -25,6 +26,9 @@ import {
 
 /** Space between the box edge and the drawing, in pixels. */
 export const diagramInset = 12;
+
+/** How far a pressed mouse or pen moves, in pixels, before the press is a drag and not a click. */
+const dragThreshold = 4;
 
 const sameView = (a: DiagramView, b: DiagramView) =>
   Math.abs(a.scale - b.scale) < 1e-4 && Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5;
@@ -217,8 +221,9 @@ export function useDiagramView(content: Size, mode: 'inline' | 'window', onTap?:
     };
   }, [viewport, update, mode]);
 
-  // A mouse or pen drag pans; touch has its own listeners above.
-  const drag = useRef<{ id: number; x: number; y: number } | undefined>(undefined);
+  // A mouse or pen drag pans; touch has its own listeners above. The pointer is captured only once it
+  // moves: a capture on the press would take the click away from a link of the drawing.
+  const drag = useRef<{ id: number; x: number; y: number; moved: boolean } | undefined>(undefined);
   const pressedBy = useRef<string | undefined>(undefined);
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     pressedBy.current = event.pointerType;
@@ -226,8 +231,7 @@ export function useDiagramView(content: Size, mode: 'inline' | 'window', onTap?:
       return;
     }
 
-    event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
   };
 
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
@@ -236,7 +240,22 @@ export function useDiagramView(content: Size, mode: 'inline' | 'window', onTap?:
       return;
     }
 
-    drag.current = { id: start.id, x: event.clientX, y: event.clientY };
+    if (!start.moved) {
+      if (event.buttons === 0) {
+        // Released outside the box before the pointer was captured.
+        drag.current = undefined;
+
+        return;
+      }
+
+      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) < dragThreshold) {
+        return;
+      }
+
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+
+    drag.current = { id: start.id, x: event.clientX, y: event.clientY, moved: true };
     update((current, g) => panBy(current, event.clientX - start.x, event.clientY - start.y, g));
   };
 
@@ -245,6 +264,9 @@ export function useDiagramView(content: Size, mode: 'inline' | 'window', onTap?:
       drag.current = undefined;
     }
   };
+
+  // The browser's own drag of a link would end the pan.
+  const onDragStart = (event: DragEvent<HTMLDivElement>) => event.preventDefault();
 
   // The browser tells a tap from a scroll and a pinch: neither ends in a click.
   const onClick = (event: MouseEvent<HTMLDivElement>) => {
@@ -292,6 +314,7 @@ export function useDiagramView(content: Size, mode: 'inline' | 'window', onTap?:
     viewportRef: setViewport,
     viewportProps: {
       onClick,
+      onDragStart,
       onKeyDown,
       onPointerDown,
       onPointerMove,

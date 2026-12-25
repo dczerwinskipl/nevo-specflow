@@ -241,6 +241,22 @@ describe('MarkdownDocument diagrams', () => {
     expect(await screen.findByRole('dialog', { name: 'Diagram' })).toBeTruthy();
   });
 
+  it('captures the mouse for a drag only, so a click reaches a link in the drawing', async () => {
+    render(<MarkdownDocument diagrams source={fence('flowchart LR\n  a --> b')} />);
+    await screen.findByRole('img', { name: 'Diagram' });
+    const region = screen.getByRole('group', { name: 'Diagram' });
+    const capture = vi.fn();
+    region.setPointerCapture = capture;
+    const mouse = (type: string, clientX: number) =>
+      fireEvent(region, new MouseEvent(type, { bubbles: true, button: 0, buttons: 1, clientX }));
+
+    mouse('pointerdown', 100);
+    mouse('pointermove', 102);
+    expect(capture).not.toHaveBeenCalled();
+    mouse('pointermove', 110);
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
+
   it('zooms on a pinch whose fingers are on two shapes, and not with a finger outside the drawing', async () => {
     mermaid.render.mockResolvedValueOnce({
       svg: '<svg xmlns="http://www.w3.org/2000/svg" id="shapes" viewBox="0 0 400 200"><g><text>one</text></g><g><text>two</text></g></svg>',

@@ -22,6 +22,7 @@ related:
   - architecture.runtime.agent-step-execution
   - product.specflow.ui.full-session
   - adr.0031-agent-notes
+  - adr.0043-session-artifacts
 ---
 
 # Session artifacts
@@ -325,7 +326,8 @@ answer [owner].
 
 ## Contract of PR 2
 
-Accepted by the owner on 2026-12-25.
+Accepted by the owner on 2026-12-25. The decisions behind it are in
+[ADR 0043](../../architecture/decisions/0043-session-artifacts.md).
 
 ### Storage
 
@@ -375,7 +377,9 @@ the provider adapters today, and a message over the limit ends the Turn.
   source Session appears only to those who may view that one too.
 - An artifact that is missing and one that is not allowed get the same answer.
 - The reference of a message is recorded with the answer of the agent, in the same transaction, and
-  only for an artifact the agent may read.
+  only for a version that exists and that the agent may read.
+- The list says how many other Sessions show an artifact. The number includes those the caller may not
+  view; their titles never appear.
 
 ### Capability of a Turn
 
@@ -392,6 +396,7 @@ to the project.
 - Content is served with a type from a fixed list, `nosniff`, its own restrictive CSP with `sandbox`,
   and the digest as `ETag`.
 - A Session event says that its artifacts changed and the screen reads the list again. Nothing polls.
+  A version published from another Session sends no event to the Sessions that only show the artifact.
 - Only an answer renders artifacts; the text between the agent's operations stays plain.
 - An artifact that cannot be read shows "Artefakt „…” nie jest dostępny."
 

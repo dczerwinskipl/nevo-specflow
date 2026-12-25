@@ -181,10 +181,15 @@ export const NewerVersionInView: Story = {
     });
     const back = () =>
       activePanel(canvasElement).findByRole('button', { name: 'Wróć do: Artefakty' });
+    const scroller = canvasElement.querySelector<HTMLElement>('[data-session-scroller]')!;
+    // The reader goes up to the older answer before pressing anything: the scroll a press makes to
+    // reach its button counts as the layout's while the layout still settles.
+    await scrollOwnerSettled(scroller);
+    readerScrollsTo(scroller, 0);
     await press(opener!);
     await back();
-    // The panel took its width; a scroll while it does counts as the layout's.
-    await scrollOwnerSettled(canvasElement.querySelector<HTMLElement>('[data-session-scroller]')!);
+    // The panel took its width.
+    await scrollOwnerSettled(scroller);
     await press(
       canvasElement
         .querySelector<HTMLElement>('[data-artifact-block]')!

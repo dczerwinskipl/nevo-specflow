@@ -21,6 +21,26 @@ import { assertNotInterrupted } from '../interruption/lock-out';
 import { withHeldSuspensionTakenOver } from '../suspension/held';
 import { currentTurnClaim, isUnsettled } from './claim';
 
+type OnReturned = (request: ReturnToStepInput, operationIds: readonly string[]) => void;
+
+/**
+ * Runs `section` in the control lock, then the owner's commit of each waiting return
+ * {@link settleOwnerOutcome} applied in it, also when the section refused what it was asked for.
+ */
+export async function serializeSettling<T>(
+  { workflow }: AgentAttemptDependencies,
+  section: (onReturned: OnReturned) => Promise<T>,
+): Promise<T> {
+  const applied: Parameters<OnReturned>[] = [];
+  try {
+    return await workflow.serialize(() => section((...entry) => applied.push(entry)));
+  } finally {
+    for (const [request, operationIds] of applied) {
+      await withReturnCommitted(workflow, request, {}, operationIds);
+    }
+  }
+}
+
 /**
  * What the owner's actions leave on an agent attempt journal when the step state moved without the
  * Turn's finalize, applied in a control-lock section the caller holds:
@@ -38,7 +58,7 @@ export async function settleOwnerOutcome(
   dependencies: AgentAttemptDependencies,
   journal: AgentAttemptJournal,
   snapshot: ExecutionSnapshot,
-  onReturned?: (request: ReturnToStepInput, operationIds: readonly string[]) => void,
+  onReturned: OnReturned,
 ): Promise<AgentAttemptJournal> {
   const { workflow } = dependencies;
   const run = loadSubject(workflow.catalogue, snapshot, journal.subject).run;
@@ -91,7 +111,7 @@ export async function settleOwnerOutcome(
       await readReturnNotes(workflow, snapshot, returning),
     );
     const change = await workflow.store.apply(journal.subject.specId, plan.change);
-    onReturned?.(returning, ownOperationIds(change));
+    onReturned(returning, ownOperationIds(change));
 
     return await publish(dependencies, {
       ...journal,
@@ -123,20 +143,13 @@ export function settleAbandonedAgentTurn(
   const operation = workflow.operation ?? ((work) => work());
 
   return operation(async () => {
-    const applied: [ReturnToStepInput, readonly string[]][] = [];
-    await workflow.serialize(async () => {
+    await serializeSettling(dependencies, async (onReturned) => {
       const journal = await dependencies.journal.read(attemptId);
       if (journal && !isAttemptResolved(journal)) {
         const snapshot = await workflow.store.read(journal.subject.specId);
-        await settleOwnerOutcome(dependencies, journal, snapshot, (...entry) =>
-          applied.push(entry),
-        );
+        await settleOwnerOutcome(dependencies, journal, snapshot, onReturned);
       }
     });
-
-    for (const [request, operationIds] of applied) {
-      await withReturnCommitted(workflow, request, {}, operationIds);
-    }
   });
 }
 

@@ -262,8 +262,8 @@ carry `unavailable {reason: attempt-commit-pending | attempt-commit-failed, code
 step's agent option is unavailable with that reason (`detail`: the code), the Task actions and New
 task are `attempt-commit`.
 
-**Owner commits around an attempt.** Reject and a Return (applied now, or by the finalize once the agent's
-Turn stopped) commit the owner's
+**Owner commits around an attempt.** Reject and a Return (applied now, by the finalize once the agent's
+Turn stopped, or by the owner's next Return or Take over when the Turn never ran) commit the owner's
 change at once (`afterOwnerChange`, the ordinary `commit-execution-state` seeded by the change's own
 operation ids, results in `postActions`). A new agent attempt (Run with agent, Hand to agent) starts
 where SpecFlow's own workflow state of the Specification is committed, without a sweep (#259, option
@@ -278,7 +278,9 @@ anything is committed, and again after the start's commit for what that commit h
 an owner's [decision about a finding](workflow-findings.md#the-owners-decision-outside-a-finish) never
 refuse it. A Take over
 commits nothing: the owner's attempt it starts is committed by its finish, and no agent can start
-meanwhile. So no agent entry ever shares a ledger entry with another author through SpecFlow's
+meanwhile. A Runtime that stops between a change and its commit leaves the files of that change
+uncommitted; the owner's next start of the same subject commits them, and until then other starts of the
+Specification are refused `WORKFLOW_OWNER_STATE_UNCOMMITTED`. So no agent entry ever shares a ledger entry with another author through SpecFlow's
 actions.
 
 ### Owner confirmation

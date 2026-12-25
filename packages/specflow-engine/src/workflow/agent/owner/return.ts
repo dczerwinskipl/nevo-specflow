@@ -19,7 +19,7 @@ import {
   type AgentReturnRequest,
 } from '../journal/model';
 import { admitUnderOwnTurn, currentTurnClaim, isUnsettled } from './claim';
-import { settleOwnerOutcome } from './settle';
+import { serializeSettling, settleOwnerOutcome } from './settle';
 import { assertNotInterrupted } from '../interruption/lock-out';
 
 /**
@@ -86,7 +86,7 @@ function returnInSection(
 ): Promise<{ readonly result: OwnerReturnResult; readonly operationIds: readonly string[] }> {
   const { workflow } = dependencies;
 
-  return workflow.serialize(async () => {
+  return serializeSettling(dependencies, async (onReturned) => {
     assertOwner(request.actor, 'returns a run to an earlier step');
     let snapshot = await workflow.store.read(request.subject.specId);
     const activeJournal = async () => {
@@ -99,7 +99,7 @@ function returnInSection(
     let journal = await activeJournal();
     if (journal) {
       // An earlier request whose Turn was abandoned before dispatch applies first.
-      const settled = await settleOwnerOutcome(dependencies, journal, snapshot);
+      const settled = await settleOwnerOutcome(dependencies, journal, snapshot, onReturned);
       if (settled !== journal) {
         snapshot = await workflow.store.read(request.subject.specId);
         journal = await activeJournal();

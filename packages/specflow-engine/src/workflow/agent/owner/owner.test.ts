@@ -301,6 +301,25 @@ describe('an owner action before the Turn ran (D19)', () => {
     ]);
   });
 
+  it.each([
+    ['Take over', (fixture: Awaited<ReturnType<typeof runningAgent>>) => takeOver(fixture)],
+    [
+      'Return that is refused',
+      (fixture: Awaited<ReturnType<typeof runningAgent>>) =>
+        returnDuringAgentAttempt(fixture.dependencies, { ...returnInput, step: 'nowhere' }),
+    ],
+  ])('commits a waiting return that a %s applied first', async (_name, act) => {
+    const fixture = await runningAgent('admitted');
+    await returnDuringAgentAttempt(fixture.dependencies, returnInput);
+    fixture.claims.set(INVOCATION, { phase: 'settled' });
+    fixture.state.ownerChanges.length = 0;
+
+    await expect(act(fixture)).rejects.toThrow();
+    expect(fixture.state.ownerChanges).toMatchObject([
+      { phrase: expect.stringContaining('return to step requirements') as unknown },
+    ]);
+  });
+
   it('records a Take over the journal missed (a crash after the run change) at the next one', async () => {
     const fixture = await runningAgent();
     await turnStops(fixture);

@@ -372,7 +372,7 @@ function ManagedSessionConversation({
   const conversationScroll = useConversationScroll(scrollPosition, scroller, entriesNode, (away) =>
     feed.setAway(away),
   );
-  const { layoutChanged } = conversationScroll;
+  const { layoutChanged, composerEdited } = conversationScroll;
   // The Composer must stay pinned to the viewport bottom at all times — ONLY the conversation
   // scrolls underneath it, never the Composer itself (`position: sticky` everywhere regresses into
   // "the Composer is just another block in the page flow, only visible once scrolled all the way
@@ -415,6 +415,14 @@ function ManagedSessionConversation({
       delete node.dataset.sessionScroller;
     };
   }, [scroller]);
+  // Before the effect below: a commit may both empty the Composer and add the sent message.
+  const shownDraft = useRef(state.draft);
+  useLayoutEffect(() => {
+    if (shownDraft.current !== state.draft) {
+      shownDraft.current = state.draft;
+      composerEdited();
+    }
+  }, [composerEdited, state.draft]);
   // Every commit that changes what the conversation renders (entries, the live Turn, the
   // older-history spinner or its failure above the entries) re-applies the scroll position in that
   // same commit, before paint: following stays pinned to the bottom, reading keeps its entry.

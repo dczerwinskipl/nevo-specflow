@@ -29,8 +29,11 @@ const isEditable = (target: EventTarget | null) =>
  * state from it (leaving it — landing back near the bottom — is always honoured). Nothing here looks
  * at content growth, so a reader who scrolls up while an answer streams in is never mistaken for a
  * layout shift.
+ *
+ * `markLayout` reports a layout change the scroller's box does not show: the Composer inside it being
+ * edited, which shortens the scroll range (for good, or only while its height is measured).
  */
-export function useLayoutInducedScroll(scroller: HTMLElement | null): () => boolean {
+export function useLayoutInducedScroll(scroller: HTMLElement | null) {
   const resizedAt = useRef(Number.NEGATIVE_INFINITY);
   const clientBox = useRef<{ width: number; height: number } | undefined>(undefined);
   const readerInput = useRef(false);
@@ -140,7 +143,11 @@ export function useLayoutInducedScroll(scroller: HTMLElement | null): () => bool
     };
   }, [scroller]);
 
-  return () => {
+  const markLayout = () => {
+    resizedAt.current = performance.now();
+  };
+
+  const isLayoutInduced = () => {
     if (!scroller) {
       return false;
     }
@@ -157,4 +164,6 @@ export function useLayoutInducedScroll(scroller: HTMLElement | null): () => bool
       performance.now() - resizedAt.current < LAYOUT_SETTLE_MS
     );
   };
+
+  return { isLayoutInduced, markLayout };
 }

@@ -17,7 +17,15 @@ function run({ opened = false } = {}) {
   const write = vi.fn();
   const stop = vi.fn();
   class Element {}
-  runInNewContext(ARTIFACT_FRAME_SCRIPT, {
+  const body = {
+    scrollHeight: 120,
+    children: [{ getBoundingClientRect: () => ({ width: 80.5 }) }],
+    style: {} as Record<string, unknown>,
+  };
+  let measure = (): void => undefined;
+  const page = {
+    innerHeight: 120,
+    setTimeout: vi.fn(),
     self,
     top: opened ? self : parent,
     parent,
@@ -25,7 +33,7 @@ function run({ opened = false } = {}) {
     name: '{"theme":"dark","view":"inline"}',
     document: {
       documentElement: root,
-      body: { scrollHeight: 120, children: [{ getBoundingClientRect: () => ({ width: 80.5 }) }] },
+      body,
       querySelector: () => null,
       write,
     },
@@ -33,14 +41,18 @@ function run({ opened = false } = {}) {
     HTMLElement: Element,
     HTMLDialogElement: Element,
     ResizeObserver: class {
+      constructor(callback: () => void) {
+        measure = callback;
+      }
       observe = () => undefined;
     },
     addEventListener: (type: string, listener: (event: object) => void) =>
       listeners.set(type, listener),
     matchMedia: () => ({ matches: false }),
-  });
+  };
+  runInNewContext(ARTIFACT_FRAME_SCRIPT, page);
 
-  return { listeners, posted, root, write, stop };
+  return { listeners, posted, root, write, stop, body, page, measure: () => measure() };
 }
 
 it('says only what the application understands', () => {
@@ -67,7 +79,29 @@ it('says only what the application understands', () => {
     }),
   ).toEqual({ type: 'error', reason: 'blocked', detail: 'https://a.test/x.js' });
   expect(said('keydown', { key: 'Escape' })).toEqual({ type: 'escape' });
+  // Neither stops the content: it caught the refused eval, and the notice only delays a size.
+  expect(
+    said('securitypolicyviolation', { effectiveDirective: 'script-src', blockedURI: 'eval' }),
+  ).toBeUndefined();
+  expect(said('error', { message: 'ResizeObserver loop limit exceeded' })).toBeUndefined();
   expect(run().root.dataset).toEqual({ theme: 'dark', view: 'inline' });
+});
+
+it('stops growing with content that is as tall as its frame', () => {
+  const { listeners, posted, body, page, measure } = run();
+  listeners.get('DOMContentLoaded')!({});
+  // As the application does: the frame gets the height the content says, and 100vh follows it.
+  for (let step = 0; step < 20; step += 1) {
+    page.innerHeight = (posted.at(-1) as { height: number }).height;
+    body.scrollHeight = page.innerHeight + 8;
+    measure();
+  }
+
+  expect((posted.at(-1) as { height: number }).height).toBeLessThan(160);
+
+  body.scrollHeight += 200;
+  measure();
+  expect(posted.at(-1)).toMatchObject({ height: body.scrollHeight });
 });
 
 it('stops a page that is not in a frame before its content', () => {

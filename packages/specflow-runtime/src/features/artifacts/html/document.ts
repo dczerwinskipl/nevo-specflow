@@ -13,7 +13,7 @@ const CONTENT_POLICY =
  * content leave room for focus rings; the application takes them back with the margin of the frame.
  */
 const BASE_STYLE =
-  ':root{color-scheme:light}body{margin:0;display:flow-root;position:relative}[data-view=inline]{overflow:hidden}[data-view=inline] body{background:transparent;padding:4px}[data-view=window] [data-page]{min-height:100vh}[data-view=window]:not(:has([data-page])) body{box-sizing:border-box;width:fit-content;min-width:min(1148px,100%);margin:0 auto;padding:32px 24px}[data-view=window]:not(:has([data-page])) body>:nth-child(1 of :not(script,style)):nth-last-child(1 of :not(script,style)){margin-inline:auto}';
+  ':root{color-scheme:light}body{margin:0;display:flow-root;position:relative}[data-view=inline]{overflow:hidden}[data-view=inline] body{box-sizing:border-box;background:transparent;padding:4px}[data-view=window] [data-page]{min-height:100vh}[data-view=window]:not(:has([data-page])) body{box-sizing:border-box;width:fit-content;min-width:min(1148px,100%);margin:0 auto;padding:32px 24px}[data-view=window]:not(:has([data-page])) body>:nth-child(1 of :not(script,style)):nth-last-child(1 of :not(script,style)){margin-inline:auto}';
 
 const HEAD =
   '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">';

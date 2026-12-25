@@ -24,10 +24,11 @@ export const ARTIFACT_FRAME_SCRIPT = `(() => {
     failed = true;
     post({ type: 'error', reason, detail: String(detail).slice(0, 300) });
   };
-  addEventListener('error', (event) => fail('script', event.message));
+  // Browsers report a delayed size notice as an error too, and a refused eval the content caught itself.
+  addEventListener('error', (event) => { if (!/^ResizeObserver loop/.test(event.message)) fail('script', event.message); });
   addEventListener('unhandledrejection', (event) => fail('script', event.reason?.message ?? event.reason));
   addEventListener('securitypolicyviolation', (event) => {
-    if (event.effectiveDirective.startsWith('script-src')) fail('blocked', event.blockedURI);
+    if (event.effectiveDirective.startsWith('script-src') && !/eval$/.test(event.blockedURI)) fail('blocked', event.blockedURI);
   });
 
   addEventListener('keydown', (event) => {
@@ -68,9 +69,25 @@ export const ARTIFACT_FRAME_SCRIPT = `(() => {
   }
 
   // Not through requestAnimationFrame: a frame outside the window gets none in Chromium.
+  // Content sized by 100vh is always taller than its frame by the same amount, whatever the frame gets: after a
+  // few such steps the frame keeps its height. One late report is for an animation that only looked like it.
   let last = '';
-  const size = () => {
+  let view = 0;
+  let above = 0;
+  let chased = 0;
+  const size = (late) => {
     const height = document.body.scrollHeight;
+    const extra = Math.max(0, height - innerHeight);
+    const resized = view !== innerHeight;
+    if (extra === 0 || extra !== above) chased = 0;
+    else if (resized) chased += 1;
+    view = innerHeight;
+    above = extra;
+    if (chased > 2 && late !== true && root.dataset.view === 'inline') {
+      if (resized && chased === 3) setTimeout(size, 300, true);
+      if (chased > 3) document.body.style.paddingBlock = 0;
+      return;
+    }
     const width = Math.ceil(Math.max(0, ...[...document.body.children].map((child) => child.getBoundingClientRect().width)));
     if (last !== (last = height + ' ' + width)) post({ type: 'size', height, width });
   };

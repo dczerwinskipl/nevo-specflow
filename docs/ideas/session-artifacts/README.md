@@ -467,7 +467,8 @@ Vary: Accept-Encoding, Sec-Fetch-Dest
   an unused Escape, keeps links and submitted forms from leaving the page (Chromium would replace it with
   an error page), and lets `focus()` and `scrollIntoView()` act only while the frame has the focus. A
   dialog or popover that a script opens before that opens without taking the focus, and a dialog it closes
-  does not take the focus back. The script is a
+  does not take the focus back. Content sized by `100vh` would grow with its frame without end, so the
+  script stops reporting after a few such steps. The script is a
   convenience: whatever a frame sends is untrusted.
 - **Known limit, Firefox:** a script that runs while the person types elsewhere can still take the focus
   with `select()` on a field, `window.focus()`, or a scripted click on a label or on a button that opens a

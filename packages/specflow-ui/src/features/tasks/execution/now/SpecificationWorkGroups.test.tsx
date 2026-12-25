@@ -329,6 +329,14 @@ describe('SpecificationWorkGroups', () => {
     ).toEqual(asked);
   });
 
+  it('asks for no commit while an agent holds the checkout: the files may be its work', () => {
+    git.state = { waits: { runWithAgent: true }, files: [{}, {}], attempts: [] };
+    renderGroups({ activeWorks: [work('T-4', 'working')], startHeld: true });
+
+    expect(screen.queryByText(/2 uncommitted files/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Commit changes…' })).toBeNull();
+  });
+
   // T3 review M2: a command that did not happen says why on its row without duplicating the Task link.
   it('says on the row why a command did not happen without duplicating the Task link', async () => {
     const { RowMovedOn } = await import('./useTaskRowCommands');

@@ -114,9 +114,10 @@ export function SpecificationWorkGroups({
   const openSession = useOpenSession();
   const attentionCommands = useAttentionCommands();
   const git = useCheckoutGitState(specId);
-  // An attempt's own commit passes by itself: nothing is asked of the owner while it runs.
+  // Nothing is asked of the owner while an agent holds the checkout (the files may be its work, and
+  // no other agent could start) or while an attempt's own commit runs.
   const blockerFiles =
-    git.state?.waits.runWithAgent && !isCommitRunning(git.state)
+    git.state?.waits.runWithAgent && !startHeld && !isCommitRunning(git.state)
       ? git.state.files.length
       : undefined;
 

@@ -48,14 +48,14 @@ export function followingAfterScroll(
  * The entry the reader is reading: the first one still visible below the scroller's top edge, by
  * its position in the scroller's content (`contentTop`, independent of scrolling) and the
  * `scrollTop` it was seen at. `block` is the paragraph being read inside an entry that starts above
- * that edge, by its source line: a diagram drawn higher up in the same answer moves the paragraph,
- * not the entry.
+ * that edge, by the source line of its outermost block and the `path` to it inside a list or a quote:
+ * a diagram drawn higher up in the same answer moves the paragraph, not the entry.
  */
 export interface ReadingAnchor {
   id: string;
   contentTop: number;
   scrollTop: number;
-  block?: { line: string; contentTop: number };
+  block?: { line: string; path: number[]; contentTop: number };
 }
 
 /**

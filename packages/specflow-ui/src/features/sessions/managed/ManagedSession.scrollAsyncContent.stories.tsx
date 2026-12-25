@@ -11,8 +11,6 @@ import { Environment } from './managedSession.storyHelpers.stories-support';
 import {
   awaySettled,
   distanceFromBottom,
-  expectReadingPosition,
-  firstVisibleEntry,
   followingLongConversation,
   latestPill,
   nextFrames,
@@ -54,7 +52,7 @@ type Scenario = Pick<Story, 'args' | 'play'>;
 const GROWING_ANSWER_TEXT = 'Poniżej schemat przepływu, o który pytałeś.';
 const GROWN_BY_PX = 400;
 
-function growingAnswer(id: string, after: ConversationEntry, below = ''): ConversationEntry {
+function growingAnswer(id: string, after: ConversationEntry): ConversationEntry {
   return {
     id,
     turnId: after.turnId,
@@ -63,7 +61,7 @@ function growingAnswer(id: string, after: ConversationEntry, below = ''): Conver
     kind: 'answer',
     createdAt: after.createdAt,
     text: {
-      text: `${GROWING_ANSWER_TEXT}\n\n\`\`\`text\nadmission -> turn\n\`\`\`${below}`,
+      text: `${GROWING_ANSWER_TEXT}\n\n\`\`\`text\nadmission -> turn\n\`\`\``,
       complete: true,
     },
   };
@@ -94,6 +92,7 @@ async function blockGrows(scroller: HTMLElement, entryId: string, scrollEventInF
 function contentGrowsAboveWhileReading(
   viewport: { width: number; height: number },
   scrollEventInFlight = false,
+  pastTheAnswer = 40,
 ): Scenario {
   const snapshot = longConversationSnapshot();
   const middle = snapshot.entries[Math.floor(snapshot.entries.length / 2)]!;
@@ -118,15 +117,22 @@ function contentGrowsAboveWhileReading(
         scroller.scrollTop +
           entryOf(scroller, growing.id).getBoundingClientRect().bottom -
           scroller.getBoundingClientRect().top +
-          40,
+          pastTheAnswer,
       );
       await awaySettled(canvasElement);
-      const anchor = firstVisibleEntry(scroller);
+      const next = entryOf(scroller, snapshot.entries[snapshot.entries.indexOf(growing) + 1]!.id);
+      const offset = () => next.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+      const before = offset();
 
       await blockGrows(scroller, growing.id, scrollEventInFlight);
       await nextFrames();
-      await expectReadingPosition(scroller, anchor, 'after the answer above grew');
+      await expect(
+        Math.abs(offset() - before),
+        'the entry being read stays where it was',
+      ).toBeLessThanOrEqual(2);
       await expect(latestPill(canvasElement), 'still reading: the pill stays').not.toBeNull();
+      // No button is left half covered by the header for the accessibility check.
+      readerScrollsTo(scroller, scroller.scrollTop + Math.max(0, offset()) + 5);
     },
   };
 }
@@ -148,18 +154,54 @@ export const ScrollPositionContentGrowsAboveWithScrollEventInFlightSplit: Story 
   ...contentGrowsAboveWhileReading(SPLIT, true),
 };
 
-/** One answer longer than the screen: the block that grows is above the paragraph being read. */
-function contentGrowsAboveInTheSameAnswer(viewport: { width: number; height: number }): Scenario {
-  const paragraphs = Array.from(
-    { length: 30 },
-    (_, index) => `Paragraph ${index + 1} of the same answer, below the block that grows.`,
-  );
+/**
+ * The reader's top edge is on the row of actions under an answer: its text is above, so the entry
+ * below is the one being read.
+ */
+export const ScrollPositionContentGrowsAboveTheActionsRow: Story = {
+  tags: ['contract'],
+  ...contentGrowsAboveWhileReading(SPLIT, false, -10),
+};
+
+const READ = 'This is the text being read';
+const BLOCK = ['```text', 'admission -> turn', '```'];
+const REST = Array.from({ length: 30 }, (_, index) => `Part ${index + 2} of the same answer.`);
+
+/** Where the text being read stands in the answer, below the block that grows. */
+const sameAnswer = {
+  paragraph: [...BLOCK, '', READ, '', ...REST.flatMap((text) => [text, ''])],
+  /** An item with blank lines holds paragraphs. */
+  item: [
+    '1. Step',
+    '',
+    ...BLOCK.map((line) => `   ${line}`),
+    '',
+    `   ${READ}`,
+    '',
+    ...REST.flatMap((text, index) => [`${index + 2}. ${text}`, '']),
+  ],
+  /** An item without them holds bare text. */
+  tightItem: [
+    '1. Step',
+    ...BLOCK.map((line) => `   ${line}`),
+    `   ${READ}`,
+    ...REST.map((text, index) => `${index + 2}. ${text}`),
+  ],
+  quote: [
+    ...['Step', '', ...BLOCK, '', READ].map((line) => `> ${line}`),
+    '',
+    ...REST.flatMap((text) => [text, '']),
+  ],
+};
+
+/** One answer longer than the screen: the block that grows is above the text being read. */
+function contentGrowsAboveInTheSameAnswer(
+  viewport: { width: number; height: number },
+  place: keyof typeof sameAnswer,
+): Scenario {
   const snapshot = longConversationSnapshot();
-  const growing = growingAnswer(
-    'growing-answer',
-    snapshot.entries.at(-1)!,
-    `\n\n${paragraphs.join('\n\n')}`,
-  );
+  const growing = growingAnswer('growing-answer', snapshot.entries.at(-1)!);
+  growing.text.text = [GROWING_ANSWER_TEXT, '', ...sameAnswer[place]].join('\n');
   snapshot.entries.push(growing);
   const live = liveFixtureApi(snapshot);
 
@@ -168,19 +210,25 @@ function contentGrowsAboveInTheSameAnswer(viewport: { width: number; height: num
     play: async ({ canvasElement }) => {
       await settleViewport(viewport.width, viewport.height);
       const scroller = await followingLongConversation(canvasElement, GROWING_ANSWER_TEXT);
-      const read = [...entryOf(scroller, growing.id).querySelectorAll('p')].find((paragraph) =>
-        paragraph.textContent.startsWith('Paragraph 5 '),
-      )!;
+      const texts = document.createTreeWalker(
+        entryOf(scroller, growing.id),
+        NodeFilter.SHOW_TEXT,
+        (text) =>
+          text.textContent?.includes(READ) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
+      );
+      const read = document.createRange();
+      read.selectNode(texts.nextNode()!);
       const offset = () => read.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
       readerScrollsTo(scroller, scroller.scrollTop + offset() - 5);
       await awaySettled(canvasElement);
       const before = offset();
+      await expect(Math.abs(before - 5), 'the reader is at the text').toBeLessThanOrEqual(2);
 
       await blockGrows(scroller, growing.id);
       await nextFrames();
       await expect(
         Math.abs(offset() - before),
-        'the paragraph being read stays where it was',
+        'the text being read stays where it was',
       ).toBeLessThanOrEqual(2);
     },
   };
@@ -188,11 +236,23 @@ function contentGrowsAboveInTheSameAnswer(viewport: { width: number; height: num
 
 export const ScrollPositionContentGrowsAboveInTheSameAnswerStacked: Story = {
   tags: ['contract'],
-  ...contentGrowsAboveInTheSameAnswer(STACKED),
+  ...contentGrowsAboveInTheSameAnswer(STACKED, 'paragraph'),
 };
 export const ScrollPositionContentGrowsAboveInTheSameAnswerSplit: Story = {
   tags: ['contract'],
-  ...contentGrowsAboveInTheSameAnswer(SPLIT),
+  ...contentGrowsAboveInTheSameAnswer(SPLIT, 'paragraph'),
+};
+export const ScrollPositionContentGrowsAboveInTheSameItem: Story = {
+  tags: ['contract'],
+  ...contentGrowsAboveInTheSameAnswer(SPLIT, 'item'),
+};
+export const ScrollPositionContentGrowsAboveInTheSameTightItem: Story = {
+  tags: ['contract'],
+  ...contentGrowsAboveInTheSameAnswer(STACKED, 'tightItem'),
+};
+export const ScrollPositionContentGrowsAboveInTheSameQuote: Story = {
+  tags: ['contract'],
+  ...contentGrowsAboveInTheSameAnswer(SPLIT, 'quote'),
 };
 
 function contentGrowsWhileFollowing(

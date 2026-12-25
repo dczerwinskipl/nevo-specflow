@@ -27,28 +27,68 @@ export interface ConversationScroll {
   followLatest: () => void;
 }
 
-const contentTopOf = (node: HTMLElement, element: Element) =>
-  element.getBoundingClientRect().top - node.getBoundingClientRect().top + node.scrollTop;
+function rectOf(part: Node) {
+  if (part instanceof Element) {
+    return part.getBoundingClientRect();
+  }
+
+  const range = document.createRange();
+  range.selectNode(part);
+
+  return range.getBoundingClientRect();
+}
+
+const contentTopOf = (node: HTMLElement, part: Node) =>
+  rectOf(part).top - node.getBoundingClientRect().top + node.scrollTop;
+
+/** A strip this low at the top edge cannot be read: the reader is at what follows it. */
+const UNREADABLE_PX = 8;
+
+/** The outermost blocks of a rendered text; a list also marks its items. */
+const OUTER_BLOCKS = '[data-source-line]:not([data-source-line] *)';
+
+/**
+ * What a list, an item or a quote holds, blank text aside; nothing for any other block. The text of
+ * an item without blank lines is a bare text node, so the parts are nodes, not only elements.
+ */
+const partsOf = (part: Node) =>
+  part instanceof Element && part.matches('ul, ol, li, blockquote')
+    ? [...part.childNodes].filter((child) => child instanceof Element || child.textContent?.trim())
+    : [];
+
+const partAt = (block: Node | undefined, path: readonly number[]) =>
+  path.reduce<Node | undefined>((part, at) => part && partsOf(part)[at], block);
 
 const blockOf = (entry: HTMLElement, line: string) =>
-  entry.querySelector<HTMLElement>(`[data-source-line="${line}"]`);
+  entry.querySelector<HTMLElement>(`[data-source-line="${line}"]`) ?? undefined;
 
-/** The block of `entry` at the scroller's top edge; nothing when the entry itself starts below it. */
-function readBlock(node: HTMLElement, entry: HTMLElement): ReadingAnchor['block'] {
-  const top = node.getBoundingClientRect().top;
-  if (entry.getBoundingClientRect().top >= top) {
+/**
+ * The innermost block at the scroller's top edge, or the first one below it: a paragraph under a
+ * diagram in the same list item moves when the diagram is drawn, its item does not.
+ */
+function readBlock(node: HTMLElement, blocks: ArrayLike<HTMLElement>): ReadingAnchor['block'] {
+  const top = node.getBoundingClientRect().top + UNREADABLE_PX;
+  const firstRead = (parts: ArrayLike<Node>) =>
+    firstBelow(parts.length, (at) => rectOf(parts[at]!).bottom, top);
+  const block = blocks[firstRead(blocks)];
+  const line = block?.dataset.sourceLine;
+  if (!block || line === undefined) {
     return undefined;
   }
 
-  const blocks = entry.querySelectorAll<HTMLElement>('[data-source-line]');
-  const next = firstBelow(blocks.length, (at) => blocks[at]!.getBoundingClientRect().top, top);
-  const crossing = blocks[next - 1];
-  const read = crossing && crossing.getBoundingClientRect().bottom > top ? crossing : blocks[next];
-  const line = read?.dataset.sourceLine;
-  // A list and its first item start on one line: the position is taken from the one found again.
-  const found = line === undefined ? null : blockOf(entry, line);
+  const path: number[] = [];
+  let read: Node = block;
+  for (let parts = partsOf(read); parts.length > 0; parts = partsOf(read)) {
+    const at = firstRead(parts);
+    if (at >= parts.length) {
+      break;
+    }
 
-  return line !== undefined && found ? { line, contentTop: contentTopOf(node, found) } : undefined;
+    path.push(at);
+    read = parts[at]!;
+  }
+
+  return { line, path, contentTop: contentTopOf(node, read) };
 }
 
 function readAnchor(node: HTMLElement): ReadingAnchor | undefined {
@@ -59,7 +99,15 @@ function readAnchor(node: HTMLElement): ReadingAnchor | undefined {
     (at) => entries[at]!.getBoundingClientRect().bottom,
     top,
   );
-  const entry = entries[index];
+  let entry = entries[index];
+  let block: ReadingAnchor['block'];
+  if (entry && entry.getBoundingClientRect().top < top) {
+    const blocks = entry.querySelectorAll<HTMLElement>(OUTER_BLOCKS);
+    block = readBlock(node, blocks);
+    // Only the actions under its text are still in view: the next entry is the one being read.
+    entry = blocks.length > 0 && !block ? (entries[index + 1] ?? entry) : entry;
+  }
+
   if (!entry?.dataset.entryId) {
     return undefined;
   }
@@ -68,7 +116,7 @@ function readAnchor(node: HTMLElement): ReadingAnchor | undefined {
     id: entry.dataset.entryId,
     contentTop: contentTopOf(node, entry),
     scrollTop: node.scrollTop,
-    block: readBlock(node, entry),
+    block,
   };
 }
 
@@ -88,7 +136,7 @@ function anchorNow(node: HTMLElement, at: ReadingAnchor) {
     return undefined;
   }
 
-  const block = at.block && blockOf(entry, at.block.line);
+  const block = at.block && partAt(blockOf(entry, at.block.line), at.block.path);
   const was = block && at.block ? at.block.contentTop : at.contentTop;
 
   return {

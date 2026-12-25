@@ -21,8 +21,8 @@ const columnGap = 32;
  *   stay in view beside it, each `outlineColumnWidth(panelWidth)` wide after a 32 px gap; the group
  *   is centred, so a wider panel gets two equal outer gutters instead of one empty band;
  * - without one, the text alone at its readable measure, centred.
- * The text keeps its place in the tree in both, so a change of width (a turned phone) keeps its
- * state: the zoom and the open full screen of a diagram, the focus.
+ * The text keeps its place in the tree in both, so a column coming or going (a turned phone) keeps
+ * its state, such as the open full screen of a diagram.
  * `lead` is the first line of the content (a note), in the flow above the text. A heading reached
  * with a pointer drops its focus ring (`useHeadingNavigation`).
  */

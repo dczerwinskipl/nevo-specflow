@@ -149,13 +149,15 @@ versions, references and storage live in that service. A provider adapter only c
 - Limits: 1 MiB for HTML, Mermaid and Markdown, 10 MiB for an image (the limits of workspace files
   today), 20 publications in one Turn. A refusal names the limit.
 - **Allowed in every work mode, Plan included [owner].** Publishing changes no file of the project.
-  A Plan Turn gets these three operations and no other write: today a read-only Turn has no
-  capability at all, so it needs a narrow one of its own.
+  A Plan Turn gets these three operations and no other write. Today a read-only Turn (Plan of Claude
+  and Codex) has no capability at all, so it needs a narrow one of its own. Plan of Antigravity runs
+  with the workspace open for writing (#515) and gets the same operations.
 
 ### Transport per provider
 
 The contract is one; only the way the tool reaches the agent differs. A CLI command cannot be the
-common way, because a Plan Turn of Claude and Codex has no shell.
+common way, because a Plan Turn of Claude has no shell, and that of
+Codex runs its commands in a sandbox without network or writes.
 
 | Provider    | Channel                                                    | Verified in Plan (2026-12-25)                                                 |
 | ----------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -276,8 +278,8 @@ navigation are blocked. Two holes were found, and both have a verified fix:
 The wrapped download let nothing out in the same attacks, and its scripts still run.
 
 Other rules: SVG is shown as an image, never as markup. An image at a foreign address in a message is
-a link, not an automatic request. Access to an artifact is the access to a Session that
-refers to it; a document follows the access to its Specification.
+a link, not an automatic request. Who may read a Session that refers to an artifact, or another
+Session of the same Specification, may read the artifact; PR 2 settles the exact rule. A document follows the access to its Specification.
 
 ### Messages between the frame and the application
 

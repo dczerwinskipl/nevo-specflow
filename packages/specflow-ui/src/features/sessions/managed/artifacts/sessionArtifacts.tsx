@@ -12,7 +12,9 @@ export interface SessionArtifacts {
   readonly api: SessionArtifactsApi;
   /** Newest first; absent until the first read, and after a failed one. */
   readonly items: readonly SessionArtifact[] | undefined;
+  /** The last read failed and none succeeded yet; it holds while Retry reads again. */
   readonly failed: boolean;
+  readonly reading: boolean;
   readonly retry: () => void;
 }
 
@@ -45,7 +47,7 @@ export function SessionArtifactsProvider({
 }) {
   const queryClient = useQueryClient();
   const queryKey = useMemo(() => ['session-artifacts', owner, sessionId], [owner, sessionId]);
-  const { data, isError, refetch } = useQuery({
+  const { data, errorUpdateCount, isFetching, refetch } = useQuery({
     queryKey,
     queryFn: ({ signal }) => api!.list(sessionId, signal),
     enabled: !!api && ready,
@@ -61,10 +63,11 @@ export function SessionArtifactsProvider({
         owner,
         api,
         items: data?.items,
-        failed: isError && !data,
+        failed: !data && errorUpdateCount > 0,
+        reading: isFetching,
         retry: () => void refetch(),
       },
-    [api, sessionId, owner, data, isError, refetch],
+    [api, sessionId, owner, data, errorUpdateCount, isFetching, refetch],
   );
 
   return (

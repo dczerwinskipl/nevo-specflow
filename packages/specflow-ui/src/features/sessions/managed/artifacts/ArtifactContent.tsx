@@ -9,9 +9,9 @@ import {
 } from '@nevo/ui';
 import type { SessionArtifactVersionRead } from '@nevo/specflow-contracts/sessions';
 import { useMarkdownLabels } from '../../../../i18n/useMarkdownLabels';
-import { TextAction } from '../../../../shared/actions/TextAction';
 import { ExternalLink, MessageImage, isForeignAddress } from '../messageLinks';
 import { classifyMarkdownHref } from '../workspaceFiles/fileReferences';
+import { ReadFailed } from './ReadFailed';
 import { isArtifactUnavailable, useArtifactVersion, useSessionArtifacts } from './sessionArtifacts';
 
 const quietLine = 'text-body-sm text-content-muted';
@@ -47,19 +47,6 @@ export function ArtifactUnavailable({ title }: { title: string | undefined }) {
   );
 }
 
-function ArtifactFailed({ title, onRetry }: { title: string; onRetry: () => void }) {
-  const { t } = useTranslation();
-
-  return (
-    <p className={quietLine}>
-      {t('managedSession.artifacts.failed', { title })}{' '}
-      <TextAction className="text-body-sm" onClick={onRetry}>
-        {t('common.retry')}
-      </TextAction>
-    </p>
-  );
-}
-
 function ArtifactImage({
   src,
   title,
@@ -71,9 +58,15 @@ function ArtifactImage({
   className?: string | undefined;
   onShown?: (() => void) | undefined;
 }) {
+  const { t } = useTranslation();
   const [state, setState] = useState<'loading' | 'shown' | 'failed'>('loading');
   if (state === 'failed') {
-    return <ArtifactFailed title={title} onRetry={() => setState('loading')} />;
+    return (
+      <ReadFailed
+        text={t('managedSession.artifacts.failed', { title })}
+        onRetry={() => setState('loading')}
+      />
+    );
   }
 
   return (
@@ -153,8 +146,12 @@ export function ArtifactContent({
   /** An image has its height. */
   onShown?: () => void;
 }) {
+  const { t } = useTranslation();
   const artifacts = useSessionArtifacts();
-  const { data, error, refetch } = useArtifactVersion(artifactId, version);
+  const { data, error, errorUpdateCount, isFetching, refetch } = useArtifactVersion(
+    artifactId,
+    version,
+  );
   if (!artifacts || isArtifactUnavailable(error)) {
     return <ArtifactUnavailable title={title} />;
   }
@@ -174,8 +171,12 @@ export function ArtifactContent({
     return <ArtifactText read={data} />;
   }
 
-  return error ? (
-    <ArtifactFailed title={title} onRetry={() => void refetch()} />
+  return errorUpdateCount > 0 ? (
+    <ReadFailed
+      text={t('managedSession.artifacts.failed', { title })}
+      retrying={isFetching}
+      onRetry={() => void refetch()}
+    />
   ) : (
     <ArtifactLoading />
   );

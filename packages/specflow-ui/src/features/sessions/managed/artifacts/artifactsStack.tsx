@@ -22,10 +22,12 @@ import {
 import { translateNow } from '../../../../i18n/message';
 import { TextAction } from '../../../../shared/actions/TextAction';
 import type { OpenSecondaryStack } from '../../extensions/sessionWorkflowNotices';
+import { ContextSkeletonRows } from '../context/ContextSectionFrame';
 import { ArtifactContent } from './ArtifactContent';
 import { ArtifactRow } from './ArtifactRow';
 import { useArtifactsPanel, type ShownArtifact } from './artifactsPanel';
 import { artifactTime } from './artifactTime';
+import { ArtifactsNotRead, useListRetry } from './ReadFailed';
 import { useArtifactVersion, useLatestVersion, useSessionArtifacts } from './sessionArtifacts';
 
 /**
@@ -53,28 +55,40 @@ function ArtifactList() {
     // One answer per request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [panel?.requested]);
-  const items = artifacts?.items ?? [];
+  const { target, retry } = useListRetry<HTMLDivElement>();
+  const items = artifacts?.items;
 
   return (
     <AppContent className="h-full w-full">
       <AppWorkspaceBody scroll="area" contentClassName="flex min-h-full flex-col">
-        {artifacts?.items?.length === 0 ? (
+        {items?.length === 0 ? (
           <EmptyState variant="pane" title={t('managedSession.artifacts.empty')} />
         ) : (
-          <div className="w-full">
-            <InformationList>
-              {items.map((artifact) => (
-                <ArtifactRow
-                  key={artifact.artifactId}
-                  artifact={artifact}
-                  onOpen={() => {
-                    const { artifactId, version, title } = artifact;
-                    panel?.show({ artifactId, version, title });
-                    void stack.navTo('artifact');
-                  }}
-                />
-              ))}
-            </InformationList>
+          <div
+            ref={target}
+            tabIndex={-1}
+            className="w-full outline-none"
+            aria-busy={!items && !artifacts?.failed}
+          >
+            {items ? (
+              <InformationList>
+                {items.map((artifact) => (
+                  <ArtifactRow
+                    key={artifact.artifactId}
+                    artifact={artifact}
+                    onOpen={() => {
+                      const { artifactId, version, title } = artifact;
+                      panel?.show({ artifactId, version, title });
+                      void stack.navTo('artifact');
+                    }}
+                  />
+                ))}
+              </InformationList>
+            ) : artifacts?.failed ? (
+              <ArtifactsNotRead onRetry={retry} />
+            ) : (
+              <ContextSkeletonRows rows={['identity', 'identity', 'identity']} />
+            )}
           </div>
         )}
       </AppWorkspaceBody>

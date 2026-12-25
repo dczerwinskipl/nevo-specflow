@@ -1,10 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import { Icon, InformationList } from '@nevo/ui';
 import type { OpenSecondaryStack } from '../../extensions/sessionWorkflowNotices';
-import { TextAction } from '../../../../shared/actions/TextAction';
 import { ContextSection } from '../context/ContextSectionFrame';
 import { ArtifactRow } from './ArtifactRow';
 import { useOpenArtifact } from './artifactsStack';
+import { ArtifactsNotRead, useListRetry } from './ReadFailed';
 import { useSessionArtifacts } from './sessionArtifacts';
 
 const newest = 3;
@@ -17,15 +17,11 @@ export function ArtifactsSection({ openStack }: { openStack?: OpenSecondaryStack
   const { t } = useTranslation();
   const artifacts = useSessionArtifacts();
   const open = useOpenArtifact(openStack);
+  const { target, retry } = useListRetry<HTMLButtonElement>();
   if (artifacts?.failed) {
     return (
       <ContextSection title={t('managedSession.artifacts.title')}>
-        <p className="py-1 text-body-sm text-content-muted">
-          {t('managedSession.artifacts.listFailed')}{' '}
-          <TextAction className="text-body-sm" onClick={artifacts.retry}>
-            {t('common.retry')}
-          </TextAction>
-        </p>
+        <ArtifactsNotRead onRetry={retry} />
       </ContextSection>
     );
   }
@@ -39,6 +35,7 @@ export function ArtifactsSection({ openStack }: { openStack?: OpenSecondaryStack
     <ContextSection
       title={
         <button
+          ref={target}
           type="button"
           data-focus-ring="delegated"
           // The surface reaches out as the rows' does; the target grows only downwards on touch.

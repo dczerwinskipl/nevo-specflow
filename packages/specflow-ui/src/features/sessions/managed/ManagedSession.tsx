@@ -203,6 +203,7 @@ function EntryRow({
           sessionId={sessionId}
           value={entry.text}
           markdown
+          diagrams
           onGrow={onGrow}
           onOpenWorkspaceFile={onOpenWorkspaceFile}
         />

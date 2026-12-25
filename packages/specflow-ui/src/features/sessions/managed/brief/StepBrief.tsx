@@ -8,6 +8,8 @@ import {
   ScrollArea,
   Typography,
   defineSecondaryStack,
+  type MarkdownDocumentImageProps,
+  type MarkdownDocumentLinkProps,
 } from '@nevo/ui';
 import type { RequestOrigin, TextPreview } from '@nevo/specflow-contracts/sessions';
 import { NevoMark } from '@nevo/ui/brand';
@@ -15,6 +17,7 @@ import { TextAction } from '../../../../shared/actions';
 import { translateNow } from '../../../../i18n/message';
 import { useMarkdownLabels } from '../../../../i18n/useMarkdownLabels';
 import type { ManagedSessionsApi } from '../api';
+import { ExternalLink, MessageImage } from '../messageLinks';
 import { ReadableText } from '../MessageText';
 import { ToolDetailCode } from '../ToolDetailCode';
 import { useCodeWrapPreference } from '../codeWrapPreference';
@@ -117,10 +120,22 @@ function BriefSection({
   );
 }
 
+const renderLink = (link: MarkdownDocumentLinkProps) => <ExternalLink {...link} />;
+const renderImage = (image: MarkdownDocumentImageProps) => <MessageImage {...image} />;
+
+/** A part of the brief; it can hold an earlier agent's words, so its images follow a message's rule. */
 function BriefMarkdown({ source }: { readonly source: string }) {
   const markdownLabels = useMarkdownLabels();
 
-  return <MarkdownDocument source={source} labels={markdownLabels} headingOffset={2} />;
+  return (
+    <MarkdownDocument
+      source={source}
+      labels={markdownLabels}
+      headingOffset={2}
+      renderLink={renderLink}
+      renderImage={renderImage}
+    />
+  );
 }
 
 /**

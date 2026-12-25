@@ -28,6 +28,7 @@ import {
   linkifyWorkspaceFileReferences,
   type WorkspaceFileReference,
 } from './workspaceFiles/fileReferences';
+import { ExternalLink, InsideLink, isForeignAddress, MessageImage } from './messageLinks';
 
 /** Imperative handle exposed by {@link ReadableText}: the one owner of the message's fully
  * resolved text (initial preview plus every auto-stitched page), for actions that need the whole
@@ -40,6 +41,31 @@ export interface ReadableTextHandle {
   copy: () => Promise<boolean>;
 }
 
+/** The shown text of a message as revisions of its content arrive. */
+interface TextIdentity {
+  readonly sessionId: string;
+  readonly value: TextPreview;
+  /** A new one starts the text over. */
+  readonly generation: number;
+}
+
+/**
+ * Whether `next` is the same content, only longer: content is append-only, so what is already
+ * shown stays (with a drawn diagram and its zoom) and only the rest is read.
+ */
+function continuesText(previous: TextIdentity, sessionId: string, next: TextPreview): boolean {
+  const { value } = previous;
+  if (sessionId !== previous.sessionId || next.content?.contentId !== value.content?.contentId) {
+    return false;
+  }
+
+  return (
+    next.content === undefined ||
+    (next.content.byteLength >= value.content!.byteLength &&
+      (value.complete ? next.text.startsWith(value.text) : next.text === value.text))
+  );
+}
+
 export const ReadableText = forwardRef<
   ReadableTextHandle,
   {
@@ -48,6 +74,8 @@ export const ReadableText = forwardRef<
     value: TextPreview;
     /** Session Chat V10: the agent's final answer is borderless-first Markdown, not plain text. */
     markdown?: boolean;
+    /** Draws the Mermaid diagrams of the Markdown, each once its fence is closed. */
+    diagrams?: boolean;
     /** Renders the resolved text itself (the agent's brief, read as labelled parts). */
     render?: (text: string) => ReactNode;
     /**
@@ -65,20 +93,34 @@ export const ReadableText = forwardRef<
     onOpenWorkspaceFile?: (reference: WorkspaceFileReference) => void;
   }
 >(function ReadableText(
-  { api, sessionId, value, markdown = false, render, onGrow, onOpenWorkspaceFile },
+  {
+    api,
+    sessionId,
+    value,
+    markdown = false,
+    diagrams = false,
+    render,
+    onGrow,
+    onOpenWorkspaceFile,
+  },
   ref,
 ) {
-  // Loaded pages, pagination and in-flight reads all belong to one immutable revision.
-  const identity = JSON.stringify([sessionId, value.content?.contentId, value.content?.revision]);
+  const [identity, setIdentity] = useState<TextIdentity>({ sessionId, value, generation: 0 });
+  let generation = identity.generation;
+  if (sessionId !== identity.sessionId || value !== identity.value) {
+    generation += continuesText(identity, sessionId, value) ? 0 : 1;
+    setIdentity({ sessionId, value, generation });
+  }
 
   return (
-    <RevisionText
-      key={identity}
+    <ContentText
+      key={generation}
       ref={ref}
       api={api}
       sessionId={sessionId}
       value={value}
       markdown={markdown}
+      diagrams={diagrams}
       render={render}
       onGrow={onGrow}
       onOpenWorkspaceFile={onOpenWorkspaceFile}
@@ -96,19 +138,20 @@ export const ReadableText = forwardRef<
  * it arrives, so a long answer grows in place instead of leaving the user looking at nothing
  * while every page loads.
  */
-const RevisionText = forwardRef<
+const ContentText = forwardRef<
   ReadableTextHandle,
   {
     api: ManagedSessionsApi;
     sessionId: string;
     value: TextPreview;
     markdown: boolean;
+    diagrams: boolean;
     render?: ((text: string) => ReactNode) | undefined;
     onGrow?: (() => void) | undefined;
     onOpenWorkspaceFile?: ((reference: WorkspaceFileReference) => void) | undefined;
   }
->(function RevisionText(
-  { api, sessionId, value, markdown, render, onGrow, onOpenWorkspaceFile },
+>(function ContentText(
+  { api, sessionId, value, markdown, diagrams, render, onGrow, onOpenWorkspaceFile },
   ref,
 ) {
   const { t } = useTranslation();
@@ -117,19 +160,13 @@ const RevisionText = forwardRef<
   const [rest, setRest] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  // True once every remaining page has been stitched in.
-  const [loaded, setLoaded] = useState(false);
+  // The revision whose every remaining page has been stitched in.
+  const [loadedRevision, setLoadedRevision] = useState<string>();
   const lifetime = useRef<AbortController | undefined>(undefined);
   // The offset the fetch sequence last attempted; a retry resumes there instead of from scratch.
   // Content offsets are UTF-8 byte offsets from the start of the full content and the preview is
   // its byte prefix, so the first request continues exactly where the preview ends.
   const resumeFrom = useRef(utf8Bytes(value.text));
-  useEffect(() => {
-    const controller = new AbortController();
-    lifetime.current = controller;
-
-    return () => controller.abort();
-  }, []);
 
   async function fetchRest(ref: ContentRef) {
     const controller = lifetime.current;
@@ -163,12 +200,13 @@ const RevisionText = forwardRef<
         }
 
         setRest((text) => text + result.text);
-        // Only a page that was accepted moves the resume point forward.
+        // Only a page that was accepted moves the resume point forward; past the last page it is the
+        // end of the text, where a longer revision reads on.
+        resumeFrom.current = result.nextOffset ?? offset + utf8Bytes(result.text);
         offset = result.nextOffset;
-        resumeFrom.current = offset ?? resumeFrom.current;
       }
 
-      setLoaded(true);
+      setLoadedRevision(ref.revision);
     } catch {
       if (!controller.signal.aborted) {
         setFailed(true);
@@ -180,17 +218,24 @@ const RevisionText = forwardRef<
     }
   }
 
+  const revision = value.content?.revision;
   useEffect(() => {
+    const controller = new AbortController();
+    lifetime.current = controller;
     if (!value.complete && value.content) {
+      // A longer revision is read on from the text already shown.
+      resumeFrom.current = Math.max(resumeFrom.current, utf8Bytes(value.text));
       void fetchRest(value.content);
     }
-    // One automatic fetch sequence per revision: `ReadableText` remounts this component (via its
-    // `key`) whenever sessionId/contentId/revision changes, so there is nothing else to react to.
+
+    return () => controller.abort();
+    // One automatic fetch sequence per revision; `ReadableText` remounts this component (via its
+    // `key`) for any other content, so there is nothing else to react to.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [revision]);
 
   const text = value.text + rest;
-  const complete = value.complete || loaded;
+  const complete = value.complete || (revision !== undefined && loadedRevision === revision);
   // Runs in the same commit as every `text` growth (see `onGrow`'s own doc comment above) —
   // `useLayoutEffect`, not `useEffect`, specifically so this fires before the browser paints the
   // newly grown text, not merely sometime after.
@@ -219,79 +264,75 @@ const RevisionText = forwardRef<
     [markdown, onOpenWorkspaceFile, text],
   );
 
-  const renderWorkspaceFileLink = useCallback(
-    ({ children, href, title }: MarkdownDocumentLinkProps) => {
-      if (!onOpenWorkspaceFileRef.current) {
-        return undefined;
-      }
-
-      const classified = classifyMarkdownHref(href);
-      if (classified.kind === 'external') {
-        return undefined;
-      }
-
-      if (classified.kind === 'blocked') {
-        return <span>{children}</span>;
-      }
-
-      const { reference } = classified;
-      const lineSuffix =
-        reference.line !== undefined
-          ? reference.endLine !== undefined && reference.endLine > reference.line
-            ? `:${reference.line}-${reference.endLine}`
-            : `:${reference.line}`
-          : '';
-
+  const renderLink = useCallback(({ children, href, title }: MarkdownDocumentLinkProps) => {
+    const classified = classifyMarkdownHref(href);
+    if (!onOpenWorkspaceFileRef.current || classified.kind === 'external') {
       return (
-        <button
-          type="button"
-          data-workspace-file-ref={reference.path}
-          title={title ?? `${reference.path}${lineSuffix}`}
-          onClick={() => onOpenWorkspaceFileRef.current?.(reference)}
-          className={iconLinkClassName}
-        >
-          <IconLinkContent icon={productIcons.document.item}>{children}</IconLinkContent>
-        </button>
+        <ExternalLink href={href} title={title}>
+          {children}
+        </ExternalLink>
       );
-    },
-    [],
-  );
+    }
 
-  const renderWorkspaceFileImage = useCallback(
-    ({ alt, src, title }: MarkdownDocumentImageProps) => {
-      if (!onOpenWorkspaceFileRef.current || !src) {
-        return src ? (
-          <img alt={alt ?? ''} className="my-3 h-auto max-w-full" src={src} title={title} />
-        ) : null;
-      }
+    if (classified.kind === 'blocked') {
+      return <span>{children}</span>;
+    }
 
-      const classified = classifyMarkdownHref(src);
-      if (classified.kind === 'external') {
-        return <img alt={alt ?? ''} className="my-3 h-auto max-w-full" src={src} title={title} />;
-      }
+    const { reference } = classified;
+    const lineSuffix =
+      reference.line !== undefined
+        ? reference.endLine !== undefined && reference.endLine > reference.line
+          ? `:${reference.line}-${reference.endLine}`
+          : `:${reference.line}`
+        : '';
 
-      if (classified.kind === 'blocked') {
-        return alt ? <span>{alt}</span> : null;
-      }
+    return (
+      <button
+        type="button"
+        data-workspace-file-ref={reference.path}
+        title={title ?? `${reference.path}${lineSuffix}`}
+        onClick={() => onOpenWorkspaceFileRef.current?.(reference)}
+        className={iconLinkClassName}
+      >
+        <IconLinkContent icon={productIcons.document.item}>
+          <InsideLink.Provider value>{children}</InsideLink.Provider>
+        </IconLinkContent>
+      </button>
+    );
+  }, []);
 
-      const { reference } = classified;
+  const renderImage = useCallback((image: MarkdownDocumentImageProps) => {
+    const { alt, src, title } = image;
+    const classified = classifyMarkdownHref(src);
+    if (
+      !src ||
+      isForeignAddress(src) ||
+      !onOpenWorkspaceFileRef.current ||
+      classified.kind === 'external'
+    ) {
+      return <MessageImage {...image} />;
+    }
 
-      return (
-        <button
-          type="button"
-          data-workspace-file-ref={reference.path}
-          title={title ?? reference.path}
-          onClick={() => onOpenWorkspaceFileRef.current?.(reference)}
-          className={iconLinkClassName}
-        >
-          <IconLinkContent icon={productIcons.document.item}>
-            {alt && alt.length > 0 ? alt : reference.path}
-          </IconLinkContent>
-        </button>
-      );
-    },
-    [],
-  );
+    if (classified.kind === 'blocked') {
+      return alt ? <span>{alt}</span> : null;
+    }
+
+    const { reference } = classified;
+
+    return (
+      <button
+        type="button"
+        data-workspace-file-ref={reference.path}
+        title={title ?? reference.path}
+        onClick={() => onOpenWorkspaceFileRef.current?.(reference)}
+        className={iconLinkClassName}
+      >
+        <IconLinkContent icon={productIcons.document.item}>
+          {alt && alt.length > 0 ? alt : reference.path}
+        </IconLinkContent>
+      </button>
+    );
+  }, []);
 
   return (
     <div className="grid min-w-0 gap-2">
@@ -302,9 +343,10 @@ const RevisionText = forwardRef<
           source={markdownSource}
           labels={markdownLabels}
           headingOffset={1}
-          {...(onOpenWorkspaceFile
-            ? { renderLink: renderWorkspaceFileLink, renderImage: renderWorkspaceFileImage }
-            : {})}
+          diagrams={diagrams && 'message'}
+          sourceLines
+          renderLink={renderLink}
+          renderImage={renderImage}
         />
       ) : (
         // `wrap-anywhere`, not `break-words`: a long unbroken token (a JSON blob or a path in an

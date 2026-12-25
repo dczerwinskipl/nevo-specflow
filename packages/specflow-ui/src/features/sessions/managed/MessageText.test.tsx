@@ -8,6 +8,7 @@ import {
   type ContentRef,
   type TextPreview,
 } from '@nevo/specflow-contracts/sessions';
+import { installWorkspaceWidth } from '../../../test-support/workspaceWidth.test-support';
 import type { ManagedSessionsApi } from './api';
 import { ReadableText, type ReadableTextHandle } from './MessageText';
 
@@ -302,7 +303,7 @@ it('copy reports failure after the load failed', async () => {
   expect(writeText).not.toHaveBeenCalled();
 });
 
-it('preserves external Markdown images while converting local workspace image paths to clickable file references', () => {
+it('shows an image at a foreign address as a link, never requesting it, and a workspace image as a file reference', () => {
   const onOpenWorkspaceFile = vi.fn();
   const api = { content: vi.fn() } as unknown as ManagedSessionsApi;
   const { container } = render(
@@ -312,18 +313,75 @@ it('preserves external Markdown images while converting local workspace image pa
       markdown
       onOpenWorkspaceFile={onOpenWorkspaceFile}
       value={{
-        text: '![External](https://example.com/a.png)\n\n![Local](screenshots/home.png)',
+        text: [
+          '![External](https://example.com/a.png)',
+          '![](//example.com/b.png)',
+          '[![Badge](https://example.com/badge.svg)](https://ci.example.com/)',
+          '![Local](screenshots/home.png)',
+        ].join('\n\n'),
         complete: true,
       }}
     />,
   );
 
-  const img = container.querySelector('img[alt="External"]');
-  expect(img).not.toBeNull();
-  expect(img?.getAttribute('src')).toBe('https://example.com/a.png');
+  expect(container.querySelector('img')).toBeNull();
+  const links = screen
+    .getAllByRole('link')
+    .map((link) => [link.textContent.trim(), link.getAttribute('href')]);
+  // The badge is one link, to where it leads: no link inside a link.
+  expect(links).toEqual([
+    ['External', 'https://example.com/a.png'],
+    ['//example.com/b.png', '//example.com/b.png'],
+    ['Badge', 'https://ci.example.com/'],
+  ]);
 
   const localRef = container.querySelector('[data-workspace-file-ref="screenshots/home.png"]');
   expect(localRef).not.toBeNull();
   fireEvent.click(localRef!);
   expect(onOpenWorkspaceFile).toHaveBeenCalledWith({ path: 'screenshots/home.png' });
+});
+
+it('keeps the shown text and its elements while a longer revision of the same content is read', async () => {
+  const text = (length: number) => `First paragraph.\n\n${'word '.repeat(length)}`;
+  const first = runtimeContent(text(1000));
+  const longer = runtimeContent(text(2000));
+  const view = render(
+    <ReadableText api={first.api} sessionId="session" markdown value={first.preview} />,
+  );
+  await waitFor(() => expect(view.container.textContent).toContain('word '.repeat(999).trim()));
+  const paragraph = screen.getByText('First paragraph.');
+  const shown = view.container.textContent.length;
+
+  view.rerender(
+    <ReadableText api={longer.api} sessionId="session" markdown value={longer.preview} />,
+  );
+  expect(view.container.textContent.length).toBeGreaterThanOrEqual(shown);
+  await waitFor(() => expect(view.container.textContent.match(/word/g)).toHaveLength(2000));
+  expect(screen.getByText('First paragraph.')).toBe(paragraph);
+  // Read on from what was shown, not from the start of the content.
+  expect(longer.content.mock.calls[0]?.[2]).toBeGreaterThanOrEqual(5000);
+});
+
+it('draws no diagram unless asked to, and only once its fence is closed', async () => {
+  const api = { content: vi.fn() } as unknown as ManagedSessionsApi;
+  const fence = '```mermaid\nflowchart LR\n  a --> b';
+  const message = (text: string, diagrams: boolean) => (
+    <ReadableText
+      api={api}
+      sessionId="session"
+      markdown
+      diagrams={diagrams}
+      value={{ text, complete: true }}
+    />
+  );
+  installWorkspaceWidth(800);
+  const state = () => container.querySelector('[data-markdown-diagram]');
+  const { container, rerender } = render(message(`${fence}\n\`\`\``, false));
+  expect(state()).toBeNull();
+  rerender(message(fence, true));
+  expect(state()).toBeNull();
+  rerender(message(`${fence}\n\`\`\``, true));
+  await waitFor(() => expect(state()).not.toBeNull());
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });

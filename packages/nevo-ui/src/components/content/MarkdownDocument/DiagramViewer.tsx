@@ -1,5 +1,6 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { IconButton } from '../../actions/IconButton';
+import { useHoldLayout } from '../../behaviors/layoutHold';
 import {
   Dialog,
   DialogContent,
@@ -127,9 +128,20 @@ function DiagramViewport({
 
 /**
  * Full screen: a copy of the drawing under fresh SVG ids (no id is on the page twice, and nothing
- * is drawn again), opening readable (text never below 10 px), with the same zoom and pan.
+ * is drawn again), opening readable (text never below 10 px), with the same zoom and pan. It stays
+ * open when the window's width changes (a turned phone): the layout below waits until it closes.
  */
-function FullScreenDiagram({ svg, labels }: { svg: string; labels: DiagramViewerLabels }) {
+function FullScreenDiagram({
+  svg,
+  labels,
+  onClosed,
+}: {
+  svg: string;
+  labels: DiagramViewerLabels;
+  /** Returns the focus to the document. */
+  onClosed: () => void;
+}) {
+  useHoldLayout();
   // A copy per drawing: an edit redrawn while full screen is open shows there too.
   const copy = useMemo(() => withFreshIds(svg), [svg]);
   const zoom = useDiagramView(naturalSize(copy), 'window');
@@ -139,6 +151,10 @@ function FullScreenDiagram({ svg, labels }: { svg: string; labels: DiagramViewer
       aria-describedby={undefined}
       className="h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] gap-3 p-3"
       closeLabel={labels.diagramClose}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        onClosed();
+      }}
     >
       <DialogHeader className="flex min-h-control-height-compact items-center justify-between gap-3 pr-10">
         <DialogTitle className="pl-2">{labels.diagram}</DialogTitle>
@@ -156,7 +172,8 @@ function FullScreenDiagram({ svg, labels }: { svg: string; labels: DiagramViewer
 
 /**
  * A drawn diagram in the document: fitted to the column (text never below 10 px; a small diagram
- * keeps its natural size), with zoom, pan and full screen in a quiet cluster above the drawing.
+ * keeps its natural size), with zoom, pan and full screen in a quiet cluster above the drawing. A
+ * tap on the drawing opens it full screen too: on a phone a wide one shows only its start.
  */
 export function DiagramViewer({
   svg,
@@ -167,8 +184,9 @@ export function DiagramViewer({
   labels: DiagramViewerLabels;
   sourceLine: { 'data-source-line'?: number };
 }) {
-  const zoom = useDiagramView(naturalSize(svg), 'inline');
   const [fullScreen, setFullScreen] = useState(false);
+  const fullScreenButton = useRef<HTMLButtonElement>(null);
+  const zoom = useDiagramView(naturalSize(svg), 'inline', () => setFullScreen(true));
 
   return (
     <div
@@ -182,6 +200,7 @@ export function DiagramViewer({
           <Dialog open={fullScreen} onOpenChange={setFullScreen}>
             <DialogTrigger asChild>
               <IconButton
+                ref={fullScreenButton}
                 aria-label={labels.diagramFullScreen}
                 title={labels.diagramFullScreen}
                 className={'shrink-0 ' + hitAreaClassName}
@@ -190,7 +209,14 @@ export function DiagramViewer({
                 variant="ghost"
               />
             </DialogTrigger>
-            {fullScreen ? <FullScreenDiagram labels={labels} svg={svg} /> : null}
+            {fullScreen ? (
+              <FullScreenDiagram
+                labels={labels}
+                svg={svg}
+                // Tapped far below the button, the page must not jump up to it.
+                onClosed={() => fullScreenButton.current?.focus({ preventScroll: true })}
+              />
+            ) : null}
           </Dialog>
         </DiagramControls>
       </div>

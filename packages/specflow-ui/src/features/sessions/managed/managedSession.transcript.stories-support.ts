@@ -6,6 +6,7 @@ import type {
   WorkSummary,
 } from '@nevo/specflow-contracts/sessions';
 import type { ManagedSessionsApi } from './api';
+import { diagramFixture } from '../../../test-support/mermaidDiagram.stories-support';
 import { fixtureApi, fixtureSessionId, providerFixture } from './managedSession.stories-support';
 
 /**
@@ -136,6 +137,30 @@ export function normalRunSnapshot(): SessionSnapshot {
       '**Design recorded.** The solution keeps one HTTP surface for demo and project mode. ' +
         'Decisions D10–D12 are in `decisions.md`; `backend.md` now maps every route to its owner.',
     ),
+    entry(firstTurn, 'outcome', 'completed'),
+  ]);
+}
+
+/**
+ * An answer that explains with diagrams: a wide one, a small one and one Mermaid cannot draw, then
+ * an image at a foreign address, on its own and as a badge inside a link.
+ */
+export const diagramAnswer = [
+  '**One Runtime serves the browser and the agents.** The Engine is a library both entry points use.',
+  diagramFixture,
+  'This one has a mistake in its source:',
+  '```mermaid\nflowchart ->\n```',
+  'The same picture is on the project page: ![Runtime overview](https://images.example.com/runtime-overview.png)',
+  '[![Build status](https://images.example.com/badge.svg)](https://ci.example.com/builds)',
+  'The offline commands never start a Runtime, so they work in a checkout without one.',
+].join('\n\n');
+
+export function diagramAnswerSnapshot(): SessionSnapshot {
+  ordinal = 0;
+
+  return snapshot([
+    ...opening(),
+    entry(firstTurn, 'answer', diagramAnswer),
     entry(firstTurn, 'outcome', 'completed'),
   ]);
 }

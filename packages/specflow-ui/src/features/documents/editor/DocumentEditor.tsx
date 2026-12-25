@@ -491,14 +491,10 @@ function PreviewScroller({
         panelWidth={panelWidth}
         lead={lead}
         text={
-          columns ? (
-            text
-          ) : (
-            <>
-              {properties && <DocumentProperties properties={properties} />}
-              {text}
-            </>
-          )
+          <>
+            {!columns && properties ? <DocumentProperties properties={properties} /> : null}
+            {text}
+          </>
         }
         aside={
           columns && contents ? (

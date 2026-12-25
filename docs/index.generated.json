@@ -4505,6 +4505,45 @@
       ]
     },
     {
+      "id": "ideas.session-artifacts",
+      "type": "engineering",
+      "title": "Session artifacts — interactive proposals, images and diagrams in the conversation",
+      "status": "draft",
+      "file": "docs/ideas/session-artifacts/README.md",
+      "read_when": [
+        "planning or implementing artifacts published by an agent in a Session",
+        "changing how a message renders diagrams, images or interactive content",
+        "changing what an agent may do in a Plan Turn",
+        "serving agent-generated HTML"
+      ],
+      "summary": "One specification, four pull requests: an agent publishes HTML, images, diagrams and Markdown into its answer in every work mode, on every provider; the owner judges and iterates in the conversation, answers from inside a proposal, and at the end of a step the agent hands accepted versions over as documents of the Specification, which any provider reads. Records what was verified and what is open.",
+      "related": [
+        "architecture.ai.session-storage-and-lifecycle",
+        "architecture.ai.session-association-and-list",
+        "architecture.runtime.agent-step-execution",
+        "product.specflow.ui.full-session",
+        "adr.0031-agent-notes"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ai",
+        "runtime",
+        "ui",
+        "security",
+        "workflow"
+      ],
+      "tags": [
+        "sessions",
+        "artifacts",
+        "html",
+        "mermaid",
+        "images",
+        "plan-mode",
+        "isolation",
+        "design-tokens"
+      ]
+    },
+    {
       "id": "ideas.specflow-engine.legacy-migration",
       "type": "engineering",
       "title": "Legacy Nevo migration — modules not yet ported",

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppShell, useAppWorkspace } from '../../../app/shell/AppShell';
 import { MarkdownDocument } from './MarkdownDocument';
 import { withFreshIds } from './mermaidDiagram';
 
@@ -155,6 +156,136 @@ describe('MarkdownDocument diagrams', () => {
     expect(full.getAttribute('data-diagram-scale')).toBe(startScale);
   });
 
+  it('draws arriving text once its fence is closed, and keeps that drawing as the text grows', async () => {
+    const arriving = (source: string) => <MarkdownDocument diagrams="message" source={source} />;
+    const body = '```mermaid\nflowchart LR\n  a --> b';
+    const { rerender } = render(arriving(`Intro\n\n${body}`));
+    rerender(arriving(`Intro\n\n${body}\n\`\``));
+    await act(async () => Promise.resolve());
+    expect(screen.getByRole('group', { name: 'Code block' })).toBeTruthy();
+    expect(mermaid.render).not.toHaveBeenCalled();
+
+    rerender(arriving(`Intro\n\n${body}\n\`\`\``));
+    await screen.findByRole('img', { name: 'Diagram' });
+    const region = screen.getByRole('group', { name: 'Diagram' });
+    const drawing = region.querySelector('svg');
+    fireEvent.keyDown(region, { key: '+' });
+
+    // Text below, another diagram still arriving: the first keeps its element and its zoom.
+    rerender(arriving(`Intro\n\n${body}\n\`\`\`\n\nMore text\n\n${body}`));
+    await act(async () => Promise.resolve());
+    expect(screen.getByRole('group', { name: 'Diagram' })).toBe(region);
+    expect(region.querySelector('svg')).toBe(drawing);
+    expect(region.getAttribute('data-diagram-scale')).toBe('1.250');
+    expect(mermaid.render).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['a longer fence around backticks', '````mermaid\ngraph TD\n```\n````', true],
+    ['tildes', '~~~mermaid\ngraph TD\n~~~', true],
+    ['a list item', '- item\n\n  ```mermaid\n  graph TD\n  ```', true],
+    ['a quote', '> ```mermaid\n> graph TD\n> ```', true],
+    ['a shorter closing line', '````mermaid\ngraph TD\n```', false],
+    ['another marker', '```mermaid\ngraph TD\n~~~', false],
+    ['the opening line alone', '```mermaid', false],
+  ])('knows whether the fence is closed: %s', async (_name, source, closed) => {
+    render(<MarkdownDocument diagrams="message" source={source} />);
+    await act(async () => Promise.resolve());
+    expect(mermaid.render).toHaveBeenCalledTimes(closed ? 1 : 0);
+  });
+
+  it('keeps a diagram with an image as code in a message, and draws it in a document', async () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" id="pictured" viewBox="0 0 400 200"><g><image href="https://example.com/a.png"/></g></svg>';
+    mermaid.render.mockResolvedValue({ svg, diagramType: 'flowchart' });
+    const source = fence('flowchart LR\n  a@{ img: "https://example.com/a.png" }');
+    const { container, rerender } = render(<MarkdownDocument diagrams="message" source={source} />);
+    await screen.findByText('Diagram could not be rendered');
+    expect(container.querySelector('image')).toBeNull();
+    expect(screen.getByRole('group', { name: 'Code block' })).toBeTruthy();
+
+    rerender(<MarkdownDocument diagrams source={source} />);
+    await screen.findByRole('img', { name: 'Diagram' });
+    expect(container.querySelector('image')).not.toBeNull();
+  });
+
+  it('opens a link in the drawing in a new tab, and an anchor on the page', async () => {
+    mermaid.render.mockResolvedValueOnce({
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" id="links" viewBox="0 0 400 200"><a href="https://example.com/"><text>away</text></a><a href="#x"><text>here</text></a></svg>',
+      diagramType: 'flowchart',
+    });
+    render(<MarkdownDocument diagrams source={fence('flowchart LR\n  a --> b')} />);
+    const away = (await screen.findByText('away')).closest('a')!;
+    expect(away.getAttribute('target')).toBe('_blank');
+    expect(away.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(screen.getByText('here').closest('a')!.hasAttribute('target')).toBe(false);
+  });
+
+  it('opens full screen on a tap of a finger, not on a mouse click or a link in the drawing', async () => {
+    mermaid.render.mockResolvedValueOnce({
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" id="linked" viewBox="0 0 400 200"><a href="#x"><text>link</text></a><g><text>node</text></g></svg>',
+      diagramType: 'flowchart',
+    });
+    render(<MarkdownDocument diagrams source={fence('flowchart LR\n  a --> b')} />);
+    await screen.findByRole('img', { name: 'Diagram' });
+    const press = (target: Element, pointerType: string) => {
+      const down = new MouseEvent('pointerdown', { bubbles: true, button: 2 });
+      Object.defineProperty(down, 'pointerType', { value: pointerType });
+      fireEvent(target, down);
+      fireEvent.click(target);
+    };
+
+    press(screen.getByText('node'), 'mouse');
+    press(screen.getByText('link'), 'touch');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    press(screen.getByText('node'), 'touch');
+    expect(await screen.findByRole('dialog', { name: 'Diagram' })).toBeTruthy();
+  });
+
+  it('captures the mouse for a drag only, so a click reaches a link in the drawing', async () => {
+    render(<MarkdownDocument diagrams source={fence('flowchart LR\n  a --> b')} />);
+    await screen.findByRole('img', { name: 'Diagram' });
+    const region = screen.getByRole('group', { name: 'Diagram' });
+    const capture = vi.fn();
+    region.setPointerCapture = capture;
+    const mouse = (type: string, clientX: number) =>
+      fireEvent(region, new MouseEvent(type, { bubbles: true, button: 0, buttons: 1, clientX }));
+
+    mouse('pointerdown', 100);
+    mouse('pointermove', 102);
+    expect(capture).not.toHaveBeenCalled();
+    mouse('pointermove', 110);
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
+
+  it('zooms on a pinch whose fingers are on two shapes, and not with a finger outside the drawing', async () => {
+    mermaid.render.mockResolvedValueOnce({
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" id="shapes" viewBox="0 0 400 200"><g><text>one</text></g><g><text>two</text></g></svg>',
+      diagramType: 'flowchart',
+    });
+    render(<MarkdownDocument diagrams source={fence('flowchart LR\n  a --> b')} />);
+    await screen.findByRole('img', { name: 'Diagram' });
+    const region = screen.getByRole('group', { name: 'Diagram' });
+    const scale = () => region.getAttribute('data-diagram-scale');
+    const pinch = (first: Element, second: Element) => {
+      const fingers = (apart: number) => ({
+        touches: [
+          { target: first, clientX: 100 - apart, clientY: 50 },
+          { target: second, clientX: 100 + apart, clientY: 50 },
+        ],
+      });
+      fireEvent.touchStart(first, fingers(20));
+      fireEvent.touchMove(first, fingers(40));
+      fireEvent.touchEnd(first, { touches: [] });
+    };
+
+    const start = scale();
+    pinch(screen.getByText('one'), document.body);
+    expect(scale()).toBe(start);
+    pinch(screen.getByText('one'), screen.getByText('two'));
+    expect(scale()).not.toBe(start);
+  });
+
   it('renames every id of a copied drawing, and only its own prefix', () => {
     const svg =
       '<svg id="nevo-markdown-diagram-1"><style>#nevo-markdown-diagram-1 .a{}</style>' +
@@ -207,5 +338,59 @@ describe('MarkdownDocument diagrams', () => {
     expect(screen.queryByRole('img')).toBeNull();
     expect(screen.getByText('Diagram could not be rendered')).toBeTruthy();
     vi.useRealTimers();
+  });
+});
+
+describe('a full-screen diagram in the application shell', () => {
+  /** Two layouts with the document in another tree, as `AppWorkspace` renders them at its split. */
+  function Layouts() {
+    const wide = (useAppWorkspace().availableWidth ?? 0) >= 840;
+    const article = <MarkdownDocument diagrams source={fence('flowchart LR\n  a --> b')} />;
+
+    return wide ? <section data-testid="wide">{article}</section> : article;
+  }
+
+  it('stays open when the phone is turned, and the layout follows once it closes', async () => {
+    let width = 390;
+    const observers: (() => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          observers.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+        unobserve() {}
+      },
+    );
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(() => new DOMRect(0, 0, width, 800));
+
+    try {
+      render(
+        <AppShell navigation={<nav aria-label="Product">Navigation</nav>}>
+          <Layouts />
+        </AppShell>,
+      );
+      await screen.findByRole('img', { name: 'Diagram' });
+      fireEvent.click(screen.getByRole('button', { name: 'Open diagram full screen' }));
+      screen.getByRole('dialog');
+
+      width = 844;
+      await act(async () => {
+        observers.forEach((notify) => notify());
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      screen.getByRole('dialog');
+      expect(screen.queryByTestId('wide')).toBeNull();
+
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+      await waitFor(() => screen.getByTestId('wide'));
+      expect(screen.queryByRole('dialog')).toBeNull();
+    } finally {
+      rect.mockRestore();
+    }
   });
 });

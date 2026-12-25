@@ -26,7 +26,9 @@ import type { AutomationViews } from './view';
 export interface AutomationRoutesOptions {
   /** Absent: every route answers 503 `WORKFLOW_UNAVAILABLE` (no Engine, the demo). */
   readonly automation?: {
-    readonly loop: Pick<AutomationLoop, 'set'>;
+    /** Rejects for a Specification that does not exist; without Git and without its workflow. */
+    readonly resolve: (specId: string) => Promise<unknown>;
+    readonly loop: Pick<AutomationLoop, 'set' | 'starting'>;
     readonly store: Pick<AutomationStore, 'read'>;
     readonly views: AutomationViews;
     /** Whether this Runtime runs automation; another one only shows it. */
@@ -64,6 +66,7 @@ export function automationOf(
   specId: string,
   record: StoredAutomation | undefined,
   caller: { readonly seesLimits: boolean; readonly manages: boolean },
+  starting = false,
 ): Automation {
   const capabilities = { manage: caller.manages };
   if (!record) {
@@ -96,7 +99,7 @@ export function automationOf(
     needsYou: record.needsYou.map(shown),
     queued: record.queued,
     starts: record.started.length,
-    ...(record.pending ? { starting: true as const } : {}),
+    ...(starting && record.pending ? { starting: true as const } : {}),
     missing: record.missing,
     progress: record.progress,
     capabilities,
@@ -126,14 +129,19 @@ export const automationEndpoint: FastifyPluginCallback<AutomationRoutesOptions> 
   };
 
   const shownTo = (request: FastifyRequest, specId: string, record?: StoredAutomation) =>
-    automationOf(specId, record, {
-      seesLimits: canViewLimits(request.authz, options.projectId?.(), specId),
-      manages: request.authz.can({
-        resource: SpecCapabilities,
-        capability: SpecCapabilities.capabilities.Manage,
-        scope: scopeOf(specId),
-      }),
-    });
+    automationOf(
+      specId,
+      record,
+      {
+        seesLimits: canViewLimits(request.authz, options.projectId?.(), specId),
+        manages: request.authz.can({
+          resource: SpecCapabilities,
+          capability: SpecCapabilities.capabilities.Manage,
+          scope: scopeOf(specId),
+        }),
+      },
+      automation().loop.starting(specId),
+    );
   const tags = ['Workflow'];
 
   typed.get(
@@ -152,8 +160,14 @@ export const automationEndpoint: FastifyPluginCallback<AutomationRoutesOptions> 
     (request, reply) =>
       answering(reply, async () => {
         const { specId } = request.params;
+        const { store, resolve } = automation();
+        const record = await store.read(specId);
+        if (!record) {
+          // Only then: pages read this often, and a record says that the Specification was there.
+          await resolve(specId);
+        }
 
-        return shownTo(request, specId, await automation().store.read(specId));
+        return shownTo(request, specId, record);
       }),
   );
 

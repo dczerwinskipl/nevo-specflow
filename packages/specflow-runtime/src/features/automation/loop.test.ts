@@ -42,6 +42,10 @@ interface Attempt {
   readonly step: string;
   readonly sequence: number;
   readonly requestId: string;
+  /** Made by a person who works on the step themselves. */
+  readonly person?: true;
+  /** The journal of the attempt is gone. */
+  unrecorded?: true;
   /** `unsent`: recorded, but its Turn was never sent. */
   turn: 'working' | 'asks' | 'starting' | 'unsent' | 'finished' | { readonly end: AgentTurnEnd };
 }
@@ -63,7 +67,9 @@ function world(steps: string[] = ['one', 'two']) {
     /** Runs when a start is sent, before the run records it; it may throw. */
     onSend: undefined as (() => void | Promise<void>) | undefined,
     /** Runs once the run recorded the attempt; it may throw. */
-    onRecorded: undefined as (() => void) | undefined,
+    onRecorded: undefined as (() => void | Promise<void>) | undefined,
+    /** Runs before each answer about the agent of an open attempt. */
+    onActivity: undefined as (() => void) | undefined,
     onCheck: undefined as (() => void | Promise<void>) | undefined,
     now: '2026-12-24T12:00:00.000Z',
     /** The Specification cannot be read. */
@@ -77,12 +83,12 @@ function world(steps: string[] = ['one', 'two']) {
   const openAttempt = (): OpenAgentAttempt[] => {
     const attempt = last();
 
-    return attempt && attempt.turn !== 'finished'
+    return attempt && !attempt.person && attempt.turn !== 'finished'
       ? [
           {
             subject: task(attempt.step === 'other' ? 'b' : 'a'),
             step: attempt.step,
-            attempt: 1,
+            attempt: attempt.sequence,
             sequence: attempt.sequence,
             attemptId: `attempt-${String(attempt.sequence)}`,
           },
@@ -93,13 +99,10 @@ function world(steps: string[] = ['one', 'two']) {
   const position = () =>
     steps[attempts.filter((entry) => entry.turn === 'finished' && entry.step !== 'other').length];
 
-  function decide({
-    scope,
-    turns,
-    leftToOwner,
-    passedOver,
-  }: Omit<AutomationInput, 'reading'>): AutomationDecision {
-    const [open] = openAttempt();
+  function decide(
+    [open]: readonly OpenAgentAttempt[],
+    { scope, turns, leftToOwner, passedOver }: Omit<AutomationInput, 'reading'>,
+  ): AutomationDecision {
     const step = position();
     const base = { needsYou: [], queued: [], missing: [] };
     if (open) {
@@ -138,7 +141,11 @@ function world(steps: string[] = ['one', 'two']) {
     }
 
     const left = leftToOwner?.get('a');
-    const needs = state.needs ?? (left ? { taskId: 'a', cause: left } : undefined);
+    const person = last()?.person && last()?.turn !== 'finished';
+    const needs =
+      (person ? { taskId: 'a', cause: 'person-working' as const } : undefined) ??
+      state.needs ??
+      (left ? { taskId: 'a', cause: left } : undefined);
 
     return needs
       ? { ...base, needsYou: [needs], standing: { kind: 'waiting', cause: 'tasks-need-you' } }
@@ -150,18 +157,22 @@ function world(steps: string[] = ['one', 'two']) {
         };
   }
 
-  const view = (): AutomationView => ({
+  const view = (open = openAttempt()): AutomationView => ({
     ended: false,
     specificationReturn: state.specificationReturn,
-    open: openAttempt(),
+    open,
     attemptSince({ step, after }) {
       const found = attempts.find((entry) => entry.step === step && entry.sequence > after);
-      const open = openAttempt().find((entry) => entry.sequence === found?.sequence);
 
-      return found && { sequence: found.sequence, ...(open ? { open } : {}) };
+      return (
+        found && {
+          sequence: found.sequence,
+          ...(found.person ? {} : { attemptId: `attempt-${String(found.sequence)}` }),
+        }
+      );
     },
-    decide,
-    completed: () => (position() === undefined ? 1 : 0),
+    decide: (input) => decide(open, input),
+    completed: (tasks) => (position() === undefined && tasks.includes('a') ? 1 : 0),
     tasks: () => [
       { taskId: 'a', title: 'A', waitsFor: [] },
       { taskId: 'b', title: 'B', waitsFor: [] },
@@ -190,7 +201,7 @@ function world(steps: string[] = ['one', 'two']) {
         known.turn = 'working';
       } else {
         const { step } = request.expected;
-        if (openAttempt().length > 0 || (step !== position() && step !== 'other')) {
+        if ((known && known.turn !== 'finished') || (step !== position() && step !== 'other')) {
           throw new Refusal('WORKFLOW_ATTEMPT_MISMATCH');
         }
 
@@ -201,20 +212,27 @@ function world(steps: string[] = ['one', 'two']) {
           requestId: request.requestId,
           turn: 'unsent',
         });
-        state.onRecorded?.();
+        await state.onRecorded?.();
         last()!.turn = 'working';
       }
 
       return {} as never;
     },
+    startedBy(attemptId, requestId) {
+      const made = attempts.find((entry) => `attempt-${String(entry.sequence)}` === attemptId);
+
+      return Promise.resolve(made?.unrecorded !== true && made?.requestId === requestId);
+    },
     turnActivity() {
-      const attempt = last();
-      const turn = attempt?.turn;
+      state.onActivity?.();
+      const [open] = openAttempt();
+      const attempt = last()!;
+      const turn = attempt.turn;
 
       return Promise.resolve(
-        attempt && {
-          step: attempt.step,
-          attempt: 1,
+        open && {
+          step: open.step,
+          attempt: open.attempt,
           startedAt: 't',
           ...(turn === 'working'
             ? { turn: 'working' }
@@ -245,12 +263,13 @@ function world(steps: string[] = ['one', 'two']) {
       last()!.turn = 'finished';
     },
     /** A start the owner makes by hand. */
-    startByHand: () => {
+    startByHand: (by: Partial<Attempt> = {}) => {
       attempts.push({
         step: position()!,
         sequence: (last()?.sequence ?? 0) + 1,
         requestId: 'by-hand',
         turn: 'working',
+        ...by,
       });
     },
     /** `lookAgainAfterMs`: absent, the timer never comes in a test. */
@@ -606,11 +625,86 @@ describe('no start is made twice', () => {
 
     await switchOn(loop);
     expect(w.attempts.map((entry) => entry.requestId)).toEqual(['by-hand']);
+    expect(await record()).toMatchObject({ started: [] });
     expect((await record()).pending).toBeUndefined();
 
     w.finish();
     await loop.look(SPEC);
     expect(w.attempts.at(-1)).toMatchObject({ step: 'two' });
+    expect(await record()).toMatchObject({ started: [{ step: 'two', sequence: 2 }] });
+  });
+
+  it.each<[string, Partial<Attempt>, object]>([
+    ['whose agent works', {}, { kind: 'running' }],
+    ['whose Turn was not sent', { turn: 'unsent' }, {}],
+    ['of a person', { person: true }, { cause: 'tasks-need-you' }],
+  ])(
+    'takes no start by hand for its own after a stop in between: one %s',
+    async (_name, by, said) => {
+      const w = world();
+      await crashed(w, 'onSend');
+      w.startByHand(by);
+      await w.loop().look(SPEC);
+      expect(w.sent).toHaveLength(0);
+      const { pending, started, standing: found } = await record();
+      expect({ pending, started }).toEqual({ pending: undefined, started: [] });
+      expect(found ?? {}).toMatchObject(said);
+    },
+  );
+
+  it('neither repeats nor counts a start whose attempt has no journal any more', async () => {
+    const w = world();
+    await crashed(w, 'onRecorded');
+    Object.assign(w.attempts[0]!, { turn: 'unsent', unrecorded: true });
+    await w.loop().look(SPEC);
+    expect(w.sent).toHaveLength(0);
+    expect(w.attempts).toHaveLength(1);
+    const { pending, started } = await record();
+    expect({ pending, started }).toEqual({ pending: undefined, started: [] });
+  });
+
+  it.each<[string, Error]>([
+    ['fails', new Error('still not')],
+    ['is refused', new Refusal('WORKFLOW_AGENT_UNAVAILABLE', refused('provider-limit'))],
+  ])('says at once that its second try %s, and why goes to the log', async (_name, error) => {
+    const w = world();
+    w.state.onRecorded = () => {
+      w.state.onSend = () => {
+        throw error;
+      };
+
+      throw new Error('the Session could not be made');
+    };
+
+    // No timer: nothing else would look again.
+    await switchOn(w.loop());
+    expect(await record()).toMatchObject({
+      standing: { kind: 'stopped', cause: 'start-refused', source: 'attempt-1' },
+      started: [{ sequence: 1 }],
+    });
+    expect((await record()).pending).toBeUndefined();
+    expect(w.failures).toContain(error);
+    expect(w.sent).toHaveLength(2);
+  });
+
+  it('goes by the agent when the second try fails after its Turn was sent', async () => {
+    const w = world();
+    w.state.onRecorded = () => {
+      w.state.onSend = () => {
+        w.attempts[0]!.turn = 'working';
+
+        throw new Error('the answer was lost');
+      };
+
+      throw new Error('the Session could not be made');
+    };
+
+    await switchOn(w.loop());
+    expect(await record()).toMatchObject({
+      standing: { kind: 'running' },
+      started: [{ sequence: 1 }],
+    });
+    expect(w.sent).toHaveLength(2);
   });
 
   it('says a start that keeps being refused, instead of repeating it for ever', async () => {
@@ -778,6 +872,59 @@ describe('Pause', () => {
     expect(await record()).toMatchObject({ state: 'paused' });
   });
 
+  it('says that a start is still being made until its agent works, without Continue', async () => {
+    const w = world();
+    const loop = w.loop();
+    const recorded = Promise.withResolvers<void>();
+    const launch = Promise.withResolvers<void>();
+    w.state.onRecorded = () => {
+      recorded.resolve();
+
+      return launch.promise;
+    };
+
+    const looking = switchOn(loop);
+    await recorded.promise;
+    await pause(loop);
+    expect(loop.starting(SPEC)).toBe(true);
+
+    launch.resolve();
+    await looking;
+    expect(loop.starting(SPEC)).toBe(false);
+    expect(await record()).toMatchObject({ state: 'paused' });
+
+    // The start counts once automation goes on.
+    await switchOn(loop, (await record()).revision);
+    expect(await record()).toMatchObject({ started: [{ sequence: 1 }] });
+    expect(w.sent).toHaveLength(1);
+  });
+
+  it('sends nothing for a start a stop cut short, until Continue completes it', async () => {
+    const w = world();
+    const loop = w.loop();
+    w.state.onRecorded = () => {
+      w.state.onRecorded = undefined;
+
+      return new Promise(() => undefined);
+    };
+
+    void switchOn(loop);
+    await vi.waitFor(() => expect(w.attempts).toHaveLength(1));
+    await pause(loop);
+
+    const next = w.loop();
+    await next.lookAtAll();
+    expect(next.starting(SPEC)).toBe(false);
+    expect(w.sent).toHaveLength(1);
+
+    await switchOn(next, (await record()).revision);
+    expect(w.sent.map(({ requestId }) => requestId)).toEqual(
+      Array(2).fill(w.attempts[0]!.requestId),
+    );
+    expect(w.attempts).toMatchObject([{ turn: 'working' }]);
+    expect(await record()).toMatchObject({ started: [{ sequence: 1 }] });
+  });
+
   it('is ended by the owner alone', async () => {
     const w = world();
     const loop = w.loop();
@@ -805,6 +952,38 @@ describe('Pause', () => {
 
     await switchOn(loop, (await record()).revision);
     expect(w.sent).toHaveLength(2);
+  });
+});
+
+describe('an attempt that ends while its agent is read', () => {
+  it('is never told by the agent of the next one', async () => {
+    const w = world(['one', 'one', 'one']);
+    const loop = w.loop();
+    await switchOn(loop);
+    w.state.onActivity = () => {
+      w.state.onActivity = undefined;
+      w.finish();
+      w.startByHand({ turn: { end: { cause: 'provider-limit' } } });
+    };
+
+    await loop.look(SPEC);
+    expect(await record()).toMatchObject({
+      standing: { number: 2, cause: 'provider-limit', source: 'attempt-2' },
+    });
+  });
+
+  it('is not said to have an unknown outcome', async () => {
+    const w = world();
+    const loop = w.loop();
+    await switchOn(loop);
+    w.state.onActivity = () => {
+      w.state.onActivity = undefined;
+      w.finish();
+    };
+
+    await loop.look(SPEC);
+    expect(w.attempts.map((entry) => entry.step)).toEqual(['one', 'two']);
+    expect(await record()).toMatchObject({ standing: { kind: 'running', number: 1 } });
   });
 });
 
@@ -1145,6 +1324,40 @@ describe('the choice', () => {
     await expect(set([])).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
     await expect(set(['a'], 4)).rejects.toMatchObject({ code: 'WORKFLOW_STATE_CONFLICT' });
     expect(await files().list()).toEqual([]);
+  });
+
+  it('counts the completed Tasks again when the choice changes, and only then', async () => {
+    const w = world(['one']);
+    const loop = w.loop();
+    const change = async (state: 'on' | 'paused' | 'off', tasks: string[]) => {
+      const { revision } = await record();
+      const { progress } = await loop.set(
+        SPEC,
+        { state, tasks, expectedRevision: revision },
+        'someone',
+      );
+      expect(progress.completed).toBeLessThanOrEqual(progress.total);
+
+      return progress;
+    };
+
+    await loop.set(SPEC, { state: 'on', tasks: ['a', 'b'], expectedRevision: 0 }, 'someone');
+    await loop.look(SPEC);
+    await change('paused', ['a', 'b']);
+    w.finish();
+    await loop.look(SPEC);
+    expect((await record()).progress).toEqual({ completed: 1, total: 2 });
+
+    // Neither waits for the workflow, which may not even be readable.
+    w.state.unreadable = new Error('git');
+    expect(await change('paused', ['a', 'b'])).toEqual({ completed: 1, total: 2 });
+    expect(await change('off', ['b', 'a'])).toEqual({ completed: 1, total: 2 });
+
+    w.state.unreadable = undefined;
+    expect(await change('on', ['a', 'b'])).toEqual({ completed: 1, total: 2 });
+    expect(await change('paused', ['b'])).toEqual({ completed: 0, total: 1 });
+    expect(await change('paused', ['b', 'a'])).toEqual({ completed: 1, total: 2 });
+    expect(await change('off', [])).toEqual({ completed: 0, total: 0 });
   });
 
   it('keeps the person of the last switch-on when another one pauses', async () => {

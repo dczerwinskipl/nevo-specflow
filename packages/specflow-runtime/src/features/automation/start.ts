@@ -3,6 +3,7 @@ import type { AgentTurnEnd } from '@nevo/specflow-contracts/workflow';
 import type { AgentOption } from '@nevo/specflow-engine';
 
 import type { PendingStart } from './store';
+import type { AttemptSince, AutomationView } from './view';
 
 /**
  * What the check of a start, or its refusal, means for automation:
@@ -27,6 +28,23 @@ export type StartJudgement =
       readonly cause: AutomationCause;
     }
   | { readonly kind: 'changed' };
+
+/**
+ * The attempt `pending` made. A person may have started the step at the same moment, so the first newer
+ * attempt is only its own when the journal names the Turn of this request. Without a journal nothing
+ * proves it: the attempt is then nobody's here, and its history still refuses a second start.
+ */
+export async function attemptOf(
+  pending: PendingStart,
+  view: Pick<AutomationView, 'attemptSince'>,
+  startedBy: (attemptId: string, requestId: string) => Promise<boolean>,
+): Promise<AttemptSince | undefined> {
+  const found = view.attemptSince(pending);
+
+  return found?.attemptId !== undefined && (await startedBy(found.attemptId, pending.requestId))
+    ? found
+    : undefined;
+}
 
 const waiting = (cause: AutomationCause): StartJudgement => ({
   kind: 'held',

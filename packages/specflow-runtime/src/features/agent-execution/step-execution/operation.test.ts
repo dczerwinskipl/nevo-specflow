@@ -904,6 +904,13 @@ describe('agent step execution', () => {
     expect(calls.filter((call) => call.startsWith('session.start'))).toHaveLength(2);
     // The start briefs with the context it recorded; the retry asks the Engine for the bound Turn's.
     expect(messages).toEqual(['started\n', `retried ${derivedId(id, 'invocation')}\n`]);
+
+    expect(await execution.startedBy(retried.attemptId, id)).toBe(true);
+    expect(await execution.startedBy(retried.attemptId, 'by-hand')).toBe(false);
+  });
+
+  it('proves for no request that it started an attempt without a journal', async () => {
+    expect(await fakes().execution.startedBy('attempt-elsewhere', 'any')).toBe(false);
   });
 
   it('refuses the same request id with another payload instead of finishing the earlier choice', async () => {

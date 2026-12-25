@@ -2,6 +2,7 @@ import { join } from 'node:path';
 
 import {
   readCheckoutChangesDigest,
+  resolveSpecificationForRead,
   type SpecFlowEngine,
   type WorkflowDependencies,
 } from '@nevo/specflow-engine';
@@ -30,8 +31,9 @@ export interface AutomationFeatureOptions {
    * the record of automation; one without Sessions, or beside it, does neither.
    */
   readonly ownsSessions: () => boolean;
-  /** Test seam. */
+  /** Test seams. */
   readonly views?: AutomationViews;
+  readonly resolve?: (specId: string) => Promise<unknown>;
 }
 
 export interface AutomationFeature extends RuntimeFeature {
@@ -70,7 +72,8 @@ export function createAutomationFeature(options?: AutomationFeatureOptions): Aut
           app.log.warn({ specId }, 'The automation record cannot be read; automation is off'),
       );
       onFailure = (error) => app.log.warn({ err: error }, 'Automation could not look again');
-      const { check, startAgentStepExecution, turnActivity } = options.agentStepExecution;
+      const { check, startAgentStepExecution, turnActivity, startedBy } =
+        options.agentStepExecution;
       let rechecking = false;
       const recheckProviders = () => {
         if (rechecking) {
@@ -89,7 +92,13 @@ export function createAutomationFeature(options?: AutomationFeatureOptions): Aut
         recheckProviders,
         store,
         views,
-        agents: { check, startAgentStepExecution, turnActivity, refusal: agentStartRefusal },
+        agents: {
+          check,
+          startAgentStepExecution,
+          turnActivity,
+          startedBy,
+          refusal: agentStartRefusal,
+        },
         ...(options.projectId ? { projectId: options.projectId } : {}),
         authorizePrincipal: options.authorizePrincipal,
         changesDigest: (specId) => readCheckoutChangesDigest(options.engine, specId),
@@ -97,7 +106,14 @@ export function createAutomationFeature(options?: AutomationFeatureOptions): Aut
           app.log.warn({ err: error, specId }, 'Automation of a Specification failed'),
       });
       app.register(automationEndpoint, {
-        automation: { loop: active, store, views, runs: options.ownsSessions },
+        automation: {
+          loop: active,
+          store,
+          views,
+          resolve:
+            options.resolve ?? ((specId) => resolveSpecificationForRead(options.engine, specId)),
+          runs: options.ownsSessions,
+        },
         ...(options.projectId ? { projectId: options.projectId } : {}),
       });
       app.addHook('onResponse', (request, reply, done) => {
@@ -116,10 +132,12 @@ export function createAutomationFeature(options?: AutomationFeatureOptions): Aut
         }
 
         void (async () => {
-          await options.providersReady?.();
+          // A start asks its provider itself, so automation goes on without their first check.
+          await options.providersReady?.().catch(onFailure);
           loop = active;
           lookAgain();
-        })().catch((error: unknown) => onFailure(error));
+        })();
+
         done();
       });
       // Before Sessions close: the end of their Turns must not start another agent.

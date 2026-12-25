@@ -1,5 +1,6 @@
 import type { AutomationTaskOption } from '@nevo/specflow-contracts/automation';
 import {
+  agentAttemptBindingOf,
   automationRunOf,
   decideAutomation,
   openAgentAttemptsOf,
@@ -24,18 +25,24 @@ export interface AutomationView {
   readonly specificationReturn: number;
   /** The attempts agents have open. */
   readonly open: readonly OpenAgentAttempt[];
-  /** The first attempt of the step that is newer than `after`. */
+  /** The first attempt of the step that is newer than `after`, whoever started it. */
   attemptSince(start: {
     readonly subject: WorkflowSubject;
     readonly step: string;
     readonly after: number;
-  }): { readonly sequence: number; readonly open?: OpenAgentAttempt } | undefined;
+  }): AttemptSince | undefined;
   /** `decideAutomation`, with the chosen Tasks in the order of the Tasks page. */
   decide(input: Omit<AutomationInput, 'reading'>): AutomationDecision;
   /** How many of these Tasks are completed. */
   completed(tasks: readonly string[]): number;
   /** Every Task, in the order of the Tasks page. */
   tasks(): AutomationTaskOption[];
+}
+
+export interface AttemptSince {
+  readonly sequence: number;
+  /** Absent for an attempt of a person. */
+  readonly attemptId?: string;
 }
 
 export type AutomationViews = (specId: string) => Promise<AutomationView>;
@@ -62,19 +69,17 @@ function automationViewOf(reading: AutomationReading): AutomationView {
     specificationReturn: specificationReturnOf(reading),
     open,
     attemptSince({ subject, step, after }) {
-      const [sequence] = (automationRunOf(reading, subject)?.attempts ?? [])
+      const [found] = (automationRunOf(reading, subject)?.attempts ?? [])
         .filter((entry) => entry.step === step && entry.sequence > after)
-        .map((entry) => entry.sequence)
-        .sort((left, right) => left - right);
-      if (sequence === undefined) {
-        return undefined;
-      }
+        .sort((left, right) => left.sequence - right.sequence);
+      const attemptId = agentAttemptBindingOf(found)?.attemptId;
 
-      const active = open.find(
-        (entry) => sameSubject(entry.subject, subject) && entry.sequence === sequence,
+      return (
+        found && {
+          sequence: found.sequence,
+          ...(attemptId !== undefined ? { attemptId } : {}),
+        }
       );
-
-      return { sequence, ...(active ? { open: active } : {}) };
     },
     decide(input) {
       const order = new Map(rows().map((row, index) => [row.id, index] as const));
@@ -117,8 +122,3 @@ function automationViewOf(reading: AutomationReading): AutomationView {
     },
   };
 }
-
-const sameSubject = (left: WorkflowSubject, right: WorkflowSubject): boolean =>
-  left.kind === 'task'
-    ? right.kind === 'task' && left.taskId === right.taskId
-    : right.kind === 'specification';

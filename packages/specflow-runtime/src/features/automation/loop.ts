@@ -19,14 +19,14 @@ import {
 import type { AgentStepExecution } from '../agent-execution';
 import type { RequestAuthorization } from '../auth';
 import { specScope } from '../specs';
-import { endCause, judgeOption, judgeRefusal, type StartJudgement } from './start';
+import { attemptOf, endCause, judgeOption, judgeRefusal, type StartJudgement } from './start';
 import type { AutomationStore, PendingStart, StoredAutomation } from './store';
 import type { AutomationView, AutomationViews } from './view';
 
 /** The one way an agent starts, with its check. The composition supplies agent step execution. */
 export interface AutomationAgents extends Pick<
   AgentStepExecution,
-  'check' | 'startAgentStepExecution' | 'turnActivity'
+  'check' | 'startAgentStepExecution' | 'turnActivity' | 'startedBy'
 > {
   /** A refusal in the workflow vocabulary; `undefined` for an unexpected failure. */
   refusal(error: unknown): Parameters<typeof judgeRefusal>[0];
@@ -62,6 +62,8 @@ export interface AutomationLoop {
   lookAtAll(): Promise<void>;
   /** The owner's change. The caller looks afterwards. */
   set(specId: string, request: SetAutomationRequest, principal: string): Promise<StoredAutomation>;
+  /** A start is being made now: until it is taken back, fails or its agent works. */
+  starting(specId: string): boolean;
   /** The Runtime is shutting down: no further look and start. */
   stop(): void;
 }
@@ -77,6 +79,8 @@ interface Turns {
   readonly unsent: ReadonlySet<string>;
   /** An attempt whose Turn is being sent now. It counts as working, but its start may still fail. */
   readonly starting?: string;
+  /** An attempt ended while they were read, so what they say is about another state of the run. */
+  readonly outdated: boolean;
 }
 
 /** What the last looks at a Specification saw; it only matters while this Runtime runs. */
@@ -85,6 +89,8 @@ interface Seen {
   failures: number;
   /** An open attempt whose Turn was not sent yet: a start being made, or one that was cut short. */
   unsent?: string;
+  /** The attempt whose start was completed with an error: an unsent Turn of it is no start being made. */
+  failedStart?: string;
   /** The start the uncommitted changes refused, with the digest of the checkout then. */
   refused?: { readonly start: string; readonly changes: string };
 }
@@ -117,6 +123,8 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
   let timer: NodeJS.Timeout | undefined;
   let recheckedAt = Number.NEGATIVE_INFINITY;
   const writes = new Map<string, Promise<unknown>>();
+  /** The Specifications with a start being made. A look makes one at a time. */
+  const startingIn = new Set<string>();
   let stopping = false;
 
   /**
@@ -318,10 +326,14 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
 
     const authz = authorized(record);
     const turns = await turnsOf(view.open);
+    if (turns.outdated && !lastTry) {
+      return 'changed';
+    }
+
     const before = seen.unsent;
     seen.unsent = [...turns.unsent][0] ?? turns.starting;
     if (record.pending) {
-      const settled = await settle(record, record.pending, view, turns);
+      const settled = await settle(record, record.pending, view, turns, seen);
       if (settled === 'started' || settled === 'changed') {
         return settled;
       }
@@ -366,7 +378,12 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
 
       if (!next) {
         const { source } = decision.standing;
-        if (source !== undefined && turns.unsent.has(source) && !(timed && before === source)) {
+        if (
+          source !== undefined &&
+          turns.unsent.has(source) &&
+          seen.failedStart !== source &&
+          !(timed && before === source)
+        ) {
           // Perhaps a start made by hand just now: it is a stop only when it still is one later.
           return 'done';
         }
@@ -506,10 +523,15 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
     const ends = new Map<string, AutomationCause>();
     const unsent = new Set<string>();
     let starting: string | undefined;
-    for (const { attemptId, subject } of open) {
-      const turn =
-        attemptId === undefined ? undefined : await agents.turnActivity(subject, { waiting: true });
-      if (attemptId === undefined || !turn) {
+    let outdated = false;
+    for (const { attemptId, subject, step, attempt } of open) {
+      if (attemptId === undefined) {
+        continue;
+      }
+
+      const turn = await agents.turnActivity(subject, { waiting: true });
+      if (turn?.step !== step || turn.attempt !== attempt) {
+        outdated = true;
         continue;
       }
 
@@ -527,13 +549,13 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
       }
     }
 
-    return { states, ends, unsent, ...(starting !== undefined ? { starting } : {}) };
+    return { states, ends, unsent, outdated, ...(starting !== undefined ? { starting } : {}) };
   }
 
   /**
-   * What became of the last start, from the run: a newer attempt of the step means that it happened,
-   * and it is never made again. When its Turn was never sent, the same request completes it, once; a
-   * busy checkout or no free place is no such try, and the entry stays.
+   * What became of the last start, from the run: its own newer attempt of the step means that it
+   * happened, and it is never made again. When its Turn was never sent, the same request completes it,
+   * once; a busy checkout or no free place is no such try, and the entry stays.
    * Without such an attempt nothing was started, and the decision is simply made again.
    */
   async function settle(
@@ -541,27 +563,34 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
     pending: PendingStart,
     view: AutomationView,
     turns: Turns,
+    seen: Seen,
   ): Promise<StoredAutomation | 'started' | 'changed' | Extract<StartJudgement, { kind: 'held' }>> {
-    const found = view.attemptSince(pending);
-    const cutShort = turns.unsent.has(found?.open?.attemptId ?? '');
+    const found = await attemptOf(pending, view, agents.startedBy);
+    const cutShort = turns.unsent.has(found?.attemptId ?? '');
     if (cutShort && !(await mayGoOn(record))) {
       return 'changed';
     }
 
     // Asked last: the right may have been taken away while the look read the rest.
     const authz = cutShort ? authorized(record) : undefined;
+    let completed = false;
     if (authz) {
       try {
-        await agents.startAgentStepExecution(requestOf(record, pending, authz));
+        await send(record, pending, authz);
+        completed = true;
       } catch (error) {
         if (error instanceof NotWanted) {
           return 'changed';
         }
 
-        const judged = judgeError(record.specId, error);
+        const judged = judgeRefusal(agents.refusal(error));
         if (judged.kind === 'held' && NO_PLACE.has(judged.cause)) {
           return judged;
         }
+
+        // Not tried again. The next look says so, unless the Turn was sent before the error.
+        dependencies.onFailure(record.specId, error);
+        seen.failedStart = found?.attemptId;
       }
     }
 
@@ -574,11 +603,11 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
           ]
         : stored.started,
     }));
-    if (!settled) {
+    if (!settled || (authz && !completed)) {
       return 'changed';
     }
 
-    return authz ? 'started' : settled;
+    return completed ? 'started' : settled;
   }
 
   /** The state just before something is sent: the owner may have paused it since the look began. */
@@ -651,7 +680,7 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
     }
 
     try {
-      await agents.startAgentStepExecution(requestOf(record, pending, authz));
+      await send(record, pending, authz);
 
       return { kind: 'started' };
     } catch (error) {
@@ -663,7 +692,7 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
       }
 
       // An error can come after the attempt was recorded: only the run says whether it was.
-      if ((await views(record.specId)).attemptSince(pending)) {
+      if (await attemptOf(pending, await views(record.specId), agents.startedBy)) {
         dependencies.onFailure(record.specId, error);
 
         return { kind: 'started' };
@@ -672,6 +701,20 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
       await withdraw();
 
       return judgeError(record.specId, error);
+    }
+  }
+
+  /** The one start under way. */
+  async function send(
+    record: StoredAutomation,
+    pending: PendingStart,
+    authz: RequestAuthorization,
+  ): Promise<void> {
+    startingIn.add(record.specId);
+    try {
+      await agents.startAgentStepExecution(requestOf(record, pending, authz));
+    } finally {
+      startingIn.delete(record.specId);
     }
   }
 
@@ -751,9 +794,10 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
     async set(specId, { state, tasks, expectedRevision }, principal) {
       const known = await store.read(specId);
       const added = tasks.filter((taskId) => !known?.scope.tasks.includes(taskId));
-      // Pause and off of a known automation never wait for a reading of the workflow. Without a record
-      // the reading also refuses a Specification that does not exist.
-      const view = state === 'on' || added.length > 0 || !known ? await views(specId) : undefined;
+      const sameChoice = added.length === 0 && known?.scope.tasks.length === tasks.length;
+      // Pause and off with the same choice never wait for a reading of the workflow. Another choice has
+      // its own progress. Without a record the reading also refuses a Specification that does not exist.
+      const view = state === 'on' || !sameChoice ? await views(specId) : undefined;
       if (view) {
         refuseChoice(view, state, tasks, added);
       }
@@ -791,14 +835,13 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
           scope: { tasks: [...tasks], specificationSteps: [] },
           specificationReturn: view?.specificationReturn ?? stored?.specificationReturn ?? 0,
           queued: [],
-          progress: view
-            ? progressOf(view, tasks)
-            : { completed: base.progress.completed, total: tasks.length },
+          progress: view ? progressOf(view, tasks) : base.progress,
         };
       });
 
       return changed!;
     },
+    starting: (specId) => startingIn.has(specId),
     stop() {
       stopping = true;
       clearTimeout(timer);

@@ -147,7 +147,8 @@ export type AutomationNeed = Static<typeof AutomationNeedSchema>;
  * - `queued`: those it will start and that could start now;
  * - `starts`: how many starts it has made. A client that follows the workflow reads it again when this or
  *   anything else here changed: a step can end and the next start between two reads;
- * - `starting`: it is making a start now, so the work of the step before is committed;
+ * - `starting`: a start is being made now and an agent may still begin to work, also after a pause. It ends
+ *   by itself once the agent works or the start failed or was taken back;
  * - `missing`: Tasks that were not chosen and that chosen ones need, also indirectly;
  * - `progress`: the completed ones of the chosen Tasks;
  * - `revision`: names the state a change is based on; 0 before it was ever switched on;

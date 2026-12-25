@@ -81,9 +81,10 @@ stops where the owner is needed.
    `Manage` of that person before every start. Without it nothing starts, and somebody who has it may
    continue. A stored trusted local identity counts only while the Runtime identifies nobody.
 9. **A start is written down before it is made.** The entry holds the request id, the step, the newest
-   history entry of the run and the accepted default. What became of it is read from the run: an attempt
-   newer than that entry means that the start happened, and it is never made again. The same request is
-   sent again only for a recorded attempt whose Turn was never sent. The Engine compares the history entry
+   history entry of the run and the accepted default. What became of it is read from the run: a newer
+   attempt whose Turn belongs to that request means that the start happened, and it is never made again. An
+   attempt somebody else started meanwhile, or whose journal is gone, never counts as automation's. The same
+   request is sent again only for its own recorded attempt whose Turn was never sent. The Engine compares the history entry
    too, so a return the owner made meanwhile refuses the start.
 10. **It resumes nothing.** An interrupted, failed or uncertain attempt, a reached limit and a stopped agent
     are left to the owner. After the owner resumed the agent and its step ended, automation goes on.

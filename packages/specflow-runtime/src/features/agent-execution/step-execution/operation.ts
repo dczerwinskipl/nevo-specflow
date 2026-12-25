@@ -1366,6 +1366,13 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     };
   }
 
+  /** Whether this request started the attempt. An attempt without a journal here proves nothing: `false`. */
+  async function startedBy(attemptId: string, requestId: string): Promise<boolean> {
+    const journal = await engine.journalOf(attemptId);
+
+    return journal?.turns[0]?.invocationId === derivedId(requestId, 'invocation');
+  }
+
   /**
    * Whether Take over can run now: only once the agent's process is proven ended (its last Turn's
    * claim settled, or never admitted) and no return of the attempt waits to apply. A bound Turn
@@ -2832,6 +2839,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     check,
     admission,
     turnActivity,
+    startedBy,
     startAgentStepExecution,
     stopAgentStepExecution,
     returnStep,

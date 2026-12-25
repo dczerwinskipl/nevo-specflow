@@ -35,7 +35,8 @@ Specification; what happens during it causes one more. Automation looks:
 
 - when a Turn starts, asks the owner or ends;
 - after a successful request over HTTP that may change something;
-- once at startup, after the recovery of Sessions and the first check of the providers;
+- once at startup, after the recovery of Sessions and the first check of the providers, also when that
+  check failed (each start asks its provider itself);
 - about once a minute while something holds it or its last look failed, because a change by the CLI, by Git
   in a terminal or of a provider's sign-in announces nothing. Not while an agent works, and not while it is
   paused or off. For uncommitted changes that look runs one `git status` and checks the start again only
@@ -101,7 +102,8 @@ reset of a limit needs no reading: the first look after it starts the Task.
 
 A start is made at most once:
 
-1. The decision is made again from a new reading. When it names another start, the look begins again.
+1. The decision is made again from a new reading. When it names another start, the look begins again. An
+   attempt opened meanwhile holds everything in it, whatever its agent does.
 2. The entry `pending` is written: request id, subject, step, the newest history entry of the run (`after`)
    and the accepted agent and Session. It is not written when the owner paused or changed the choice
    meanwhile. Then the right of the person is asked once more; without it the entry is taken back.
@@ -110,11 +112,19 @@ A start is made at most once:
    asked again inside it, right before the attempt is recorded (`stillWanted`). When one of them changed, no
    attempt is written, the entry is removed, and it does not count as a failed start. From the record of the
    attempt on the start goes on: a pause lets an agent finish its step.
-4. The next look settles the entry from the run. An attempt of that step newer than `after` means that the
-   start happened. Without one nothing was started, and the decision is made again.
+4. The next look settles the entry from the run. The start happened when the first attempt of that step
+   newer than `after` is its own: the journal of the attempt names the Turn of this request (`startedBy`).
+   Only then it counts as a start automation made. An attempt a person started at the same moment, by hand
+   or for an agent, is theirs, and so is one without a journal here: it is not counted and gets no request
+   of automation, and `after` keeps the start from being made a second time. Without an attempt nothing was
+   started, and the decision is made again.
 5. A recorded attempt whose Turn was never sent is completed by the same request, which finds the bound
-   Turn. While the checkout is busy or no place is free the entry stays; after any other refusal the attempt
-   is left to the owner, with the cause `start-refused`, because no agent ran.
+   Turn. While the checkout is busy or no place is free the entry stays. After any other error the entry is
+   removed, the error goes to the log, and the next look says what the attempt is in: `running` when the
+   Turn was sent before the error, otherwise `stopped` with the cause `start-refused`, because no agent ran.
+
+The agents of the open attempts are read after the run. An answer about another attempt means that the run
+went on in between, so the look begins again instead of deciding from it.
 
 An open attempt without a Turn may also be a start somebody makes by hand at that moment. While this Runtime
 makes it, it counts as working, and the timer goes on because it may still fail. Any other becomes a stop
@@ -136,8 +146,14 @@ off and is logged.
 - `queued`, `missing` and `progress` are written also before the check of a next start, so a reader sees the
   end of a step while that check runs. The answer of the routes has `starts`, the number of the starts made.
   Two steps can differ in nothing else: a client reads the workflow again when any of these changed.
-  `starting` is there while the entry `pending` is. A start is made only from a clean checkout, so it also
-  tells a client that the work of the step before is committed, seconds before the agent has its Session.
+- `starting` is there while this Runtime makes a start, from the entry `pending` until the agent works or
+  the start failed or was taken back. It is not stored. A pause does not end it, because an agent may still
+  begin to work, and it needs no Continue to end. An entry a stopped Runtime left behind is no start being
+  made: while automation is paused it is neither sent again nor shown, and Continue settles it. A start is
+  made only from a clean checkout, so `starting` also tells a client that the work of the step before is
+  committed, seconds before the agent has its Session.
+- `progress` is counted again whenever the choice changes. A pause or `off` with the same choice does not
+  read the workflow.
 - A return of the Specification newer than the known one pauses automation (`specification-returned`).
 - Automation switches itself off when no chosen Task is open, when the run of the Specification ended and
   when the Specification no longer exists. A folder that is only missing in the current checkout, such as
@@ -163,7 +179,9 @@ A reader who may not see usage limits gets `agent-unavailable` instead of `provi
 reset is never part of the state.
 
 `PUT` answers 409 for an old revision, 422 for a Task that cannot be chosen, 404 for an unknown
-Specification and 503 in a Runtime without the Session store.
+Specification and 503 in a Runtime without the Session store. Both `GET` routes answer 404 for an unknown
+Specification. The state looks for the Specification only when it has no file, so a Specification that was
+removed while automation was on still has its last state, which the next look switches off.
 
 ## Limits
 

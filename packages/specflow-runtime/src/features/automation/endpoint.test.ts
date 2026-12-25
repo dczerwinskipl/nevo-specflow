@@ -51,7 +51,13 @@ function setup({
   ownsSessions = true,
   authenticated = true,
   error,
-}: { ownsSessions?: boolean; authenticated?: boolean; error?: Error } = {}) {
+  providersReady = () => Promise.resolve(),
+}: {
+  ownsSessions?: boolean;
+  authenticated?: boolean;
+  error?: Error;
+  providersReady?: () => Promise<void>;
+} = {}) {
   const calls = { views: 0, ready: 0 };
   let user = manager;
   const view: AutomationView = {
@@ -108,12 +114,13 @@ function setup({
     providersReady: () => {
       calls.ready += 1;
 
-      return Promise.resolve();
+      return providersReady();
     },
     authorizePrincipal: () =>
       createRequestAuthorization({ mode: 'subject', subject: manager }, policy),
     projectId: () => 'p',
     ownsSessions: () => ownsSessions,
+    resolve: () => (error ? Promise.reject(error) : Promise.resolve()),
     views: () => {
       calls.views += 1;
 
@@ -219,10 +226,18 @@ it('looks at the start and after each successful change, and says a limit only t
 });
 
 it('answers 404 for an unknown Specification and writes nothing', async () => {
-  const { app, put, read } = setup({ error: new SpecificationError('SPEC_NOT_FOUND', 'none') });
+  const { app, put } = setup({ error: new SpecificationError('SPEC_NOT_FOUND', 'none') });
   expect((await put(on)).statusCode).toBe(404);
   expect((await put({ ...on, state: 'off', tasks: [] })).statusCode).toBe(404);
-  expect((await read()).revision).toBe(0);
+  expect((await app.inject(URL)).statusCode).toBe(404);
+  await app.close();
+});
+
+it('looks also when the first check of the providers failed', async () => {
+  const { app, put, read } = setup({ providersReady: () => Promise.reject(new Error('store')) });
+  await put(on);
+  await app.listen({ host: '127.0.0.1', port: 0 });
+  await vi.waitFor(async () => expect((await read()).standing).toBeDefined());
   await app.close();
 });
 
@@ -298,6 +313,9 @@ it('answers how many starts were made, never which', () => {
     after: 2,
     session: { kind: 'fresh' as const },
   };
-  const during = automationOf(SPEC, { ...record, pending }, { seesLimits: true, manages: true });
+  const caller = { seesLimits: true, manages: true };
+  const during = automationOf(SPEC, { ...record, pending }, caller, true);
   expect(during).toEqual({ ...answer, starting: true });
+  // A start left behind by a Runtime that ended, or kept until Continue: nobody makes it now.
+  expect(automationOf(SPEC, { ...record, pending }, caller)).toEqual(answer);
 });

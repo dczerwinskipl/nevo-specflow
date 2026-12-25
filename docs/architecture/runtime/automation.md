@@ -83,6 +83,13 @@ an agent whose outcome nobody knows) or every recommended agent has used its lim
 on after the reset), or the Task is left to the owner when no agent or Session can be
 chosen without them.
 
+A Task whose own agent cannot start (`provider-limit`, `agent-unavailable`) is passed over in that look, with
+the Tasks that depend on it, whether its check or its start said so. The next possible start is tried
+instead. Only when there is none does the standing say `stopped` with the cause of the first Task passed
+over; that Task stays in `queued`, since automation starts it itself later. While it stands so, each look of
+the timer also has the providers checked again in the background, so a provider that works again is used
+without an open page.
+
 A start is made at most once:
 
 1. The decision is made again from a new reading. When it names another start, the look begins again.

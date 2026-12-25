@@ -86,6 +86,8 @@ export interface AutomationInput {
   }[];
   /** Tasks whose start needs the owner, found when the start was prepared. */
   readonly leftToOwner?: ReadonlyMap<string, 'agent-not-chosen' | 'session-unavailable'>;
+  /** Tasks whose own agent cannot start now: they and their dependents are passed over, no others. */
+  readonly passedOver?: ReadonlySet<string>;
 }
 
 /** The next start. */
@@ -145,7 +147,7 @@ export function decideAutomation(input: AutomationInput): AutomationDecision {
 
   // A request holds the dependents also when its own Task completed or was not chosen.
   const needsYou: AutomationNeed[] = [...holds].map(([taskId, hold]) => ({ taskId, ...hold }));
-  const held = new Set(holds.keys());
+  const held = new Set([...holds.keys(), ...(input.passedOver ?? [])]);
   for (const [taskId, hold] of requests.tasks) {
     if (
       !holds.has(taskId) &&

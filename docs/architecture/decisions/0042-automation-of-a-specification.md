@@ -67,6 +67,9 @@ stops where the owner is needed.
      then. One decided with a return holds until it is settled.
    - What concerns one Task (a transition left to the owner, work sent back too often, a missing agent, an
      unmet gate) holds that Task and those that depend on it. The others go on.
+   - An agent that cannot start now, because of its usage limit or its provider, holds only the Task it is
+     recommended for and those that depend on it. A Task with another agent may start meanwhile. An open
+     attempt a limit cut short still holds everything.
 6. **The origin of a request is the attempt that escalated it.** The newest `escalate` event of the note
    names it. A request without a readable origin holds everything.
 7. **Returns have a limit, and so do starts.** The signal `returned-repeatedly`
@@ -116,7 +119,6 @@ stops where the owner is needed.
 ## Known limitations
 
 - **One Runtime.** Another clone neither sees nor continues the automation.
-- **A provider that cannot start holds the whole Specification**, also Tasks another provider would do.
 - **A usage limit that refuses a start before an attempt exists passes by itself**: the timer finds the
   provider free after the reset. A limit reached during a step waits for the owner.
 - **An open attempt of a person does not hold the other Tasks.** The start refuses their uncommitted work;

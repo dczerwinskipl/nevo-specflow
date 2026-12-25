@@ -57,6 +57,8 @@ function world(steps: string[] = ['one', 'two']) {
     manage: true,
     option: available,
     /** The Task is left to the owner for this reason. */
+    /** The agent of a second Task `b` of one step, which may start while `a` is passed over. */
+    other: undefined as AgentOption | undefined,
     needs: undefined as AutomationDecision['needsYou'][number] | undefined,
     /** Runs when a start is sent, before the run records it; it may throw. */
     onSend: undefined as (() => void | Promise<void>) | undefined,
@@ -67,7 +69,7 @@ function world(steps: string[] = ['one', 'two']) {
     unreadable: undefined as Error | undefined,
     changes: 'some',
   };
-  const count = { views: 0, checks: 0 };
+  const count = { views: 0, checks: 0, rechecks: 0 };
   const sent: Parameters<AutomationAgents['startAgentStepExecution']>[0][] = [];
   const failures: unknown[] = [];
   const last = () => attempts.at(-1);
@@ -77,7 +79,7 @@ function world(steps: string[] = ['one', 'two']) {
     return attempt && attempt.turn !== 'finished'
       ? [
           {
-            subject: task('a'),
+            subject: task(attempt.step === 'other' ? 'b' : 'a'),
             step: attempt.step,
             attempt: 1,
             sequence: attempt.sequence,
@@ -87,9 +89,14 @@ function world(steps: string[] = ['one', 'two']) {
       : [];
   };
 
-  const position = () => steps[attempts.filter((entry) => entry.turn === 'finished').length];
+  const position = () =>
+    steps[attempts.filter((entry) => entry.turn === 'finished' && entry.step !== 'other').length];
 
-  function decide({ turns, leftToOwner }: Omit<AutomationInput, 'reading'>): AutomationDecision {
+  function decide({
+    turns,
+    leftToOwner,
+    passedOver,
+  }: Omit<AutomationInput, 'reading'>): AutomationDecision {
     const [open] = openAttempt();
     const step = position();
     const base = { needsYou: [], queued: [], missing: [] };
@@ -109,6 +116,19 @@ function world(steps: string[] = ['one', 'two']) {
 
     if (step === undefined) {
       return { ...base, standing: { kind: 'finished' } };
+    }
+
+    if (passedOver?.has('a')) {
+      const free =
+        state.other !== undefined &&
+        !passedOver.has('b') &&
+        !attempts.some((entry) => entry.step === 'other');
+
+      return {
+        ...base,
+        standing: { kind: 'running' },
+        ...(free ? { next: { subject: task('b'), step: 'other', kind: 'first', after: 0 } } : {}),
+      };
     }
 
     const left = leftToOwner?.get('a');
@@ -142,9 +162,13 @@ function world(steps: string[] = ['one', 'two']) {
     ],
   });
   const agents: AutomationAgents = {
-    async check() {
+    async check(subject) {
       count.checks += 1;
       await state.onCheck?.();
+      if (subject.kind === 'task' && subject.taskId === 'b') {
+        return { position: { step: 'other' }, agent: state.other! };
+      }
+
       const step = position();
 
       return step === undefined
@@ -159,7 +183,7 @@ function world(steps: string[] = ['one', 'two']) {
         known.turn = 'working';
       } else {
         const { step } = request.expected;
-        if (openAttempt().length > 0 || step !== position()) {
+        if (openAttempt().length > 0 || (step !== position() && step !== 'other')) {
           throw new Refusal('WORKFLOW_ATTEMPT_MISMATCH');
         }
 
@@ -229,6 +253,9 @@ function world(steps: string[] = ['one', 'two']) {
           return state.unreadable ? Promise.reject(state.unreadable) : Promise.resolve(view());
         },
         changesDigest: () => Promise.resolve(state.changes),
+        recheckProviders: () => {
+          count.rechecks += 1;
+        },
         ...(lookAgainAfterMs !== undefined ? { lookAgainAfterMs } : {}),
         agents,
         authorizePrincipal: () => ({ can: () => state.manage }) as unknown as RequestAuthorization,
@@ -703,6 +730,56 @@ describe('stops', () => {
     expect(await record()).toMatchObject({
       standing: { kind: 'waiting', cause: 'tasks-need-you' },
       needsYou: [{ taskId: 'a', cause: 'agent-not-chosen' }],
+    });
+  });
+
+  const refused = (cause: 'provider-limit' | 'agent-unavailable') =>
+    ({ kind: 'unavailable', reason: 'provider-not-ready', cause }) as AgentOption;
+
+  it.each(['its check', 'its start'])(
+    'starts a Task with another agent while the provider of the first refuses at %s',
+    async (at) => {
+      const w = world();
+      const loop = w.loop();
+      w.state.other = available;
+      if (at === 'its check') {
+        w.state.option = refused('provider-limit');
+      } else {
+        w.state.onSend = () => {
+          if (w.sent.length === 1) {
+            throw new Refusal('WORKFLOW_AGENT_UNAVAILABLE', refused('provider-limit'));
+          }
+        };
+      }
+
+      await switchOn(loop);
+      expect(w.sent.at(-1)).toMatchObject({ subject: task('b') });
+      expect(await record()).toMatchObject({ standing: { kind: 'running' }, needsYou: [] });
+      expect((await record()).pending?.subject ?? task('b')).toEqual(task('b'));
+
+      // Nothing else is left to start: now the limit is what is said.
+      w.state.option = refused('provider-limit');
+      w.finish();
+      await loop.look(SPEC);
+      expect(await record()).toMatchObject({
+        standing: { kind: 'stopped', cause: 'provider-limit' },
+        needsYou: [],
+        queued: ['a'],
+      });
+
+      w.state.option = available;
+      await loop.look(SPEC);
+      expect(w.sent.at(-1)).toMatchObject({ subject: task('a') });
+    },
+  );
+
+  it('has the providers checked again while one that is not ready holds it', async () => {
+    const w = world();
+    w.state.option = refused('agent-unavailable');
+    await switchOn(w.loop(undefined, 20));
+    await vi.waitFor(() => expect(w.count.rechecks).toBeGreaterThan(0));
+    expect(await record()).toMatchObject({
+      standing: { kind: 'stopped', cause: 'agent-unavailable', number: 1 },
     });
   });
 

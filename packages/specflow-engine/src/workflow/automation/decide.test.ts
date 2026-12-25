@@ -495,6 +495,12 @@ describe('decision requests', () => {
 });
 
 describe('what holds one Task and those that depend on it', () => {
+  it('an agent that cannot start now, without leaving the Task to the owner', async () => {
+    const decision = await decided(await started(), { passedOver: new Set(['a']) });
+    expect(decision).toMatchObject({ next: next('d', 'implement', 'first'), needsYou: [] });
+    expect(decision.queued).toEqual(['d', 'e']);
+  });
+
   it('its work sent back three times, until the owner starts one more round', async () => {
     const workflow = await started();
     await returned(workflow, 'a', 3);

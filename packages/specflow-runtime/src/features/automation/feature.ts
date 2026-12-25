@@ -21,6 +21,8 @@ export interface AutomationFeatureOptions {
   readonly agentStepExecution: AgentStepExecution;
   /** Settles once the agents' providers answered their first check. */
   readonly providersReady?: () => Promise<void>;
+  /** Checks the agents' providers again (their own rules say how much of it runs). */
+  readonly recheckProviders?: () => Promise<unknown>;
   readonly authorizePrincipal: (principal: string) => RequestAuthorization | undefined;
   readonly projectId?: ProjectIdSource;
   /**
@@ -69,7 +71,22 @@ export function createAutomationFeature(options?: AutomationFeatureOptions): Aut
       );
       onFailure = (error) => app.log.warn({ err: error }, 'Automation could not look again');
       const { check, startAgentStepExecution, turnActivity } = options.agentStepExecution;
+      let rechecking = false;
+      const recheckProviders = () => {
+        if (rechecking) {
+          return;
+        }
+
+        rechecking = true;
+        void (async () => options.recheckProviders?.())()
+          .catch((error: unknown) => onFailure(error))
+          .finally(() => {
+            rechecking = false;
+          });
+      };
+
       const active = createAutomationLoop({
+        recheckProviders,
         store,
         views,
         agents: { check, startAgentStepExecution, turnActivity, refusal: agentStartRefusal },

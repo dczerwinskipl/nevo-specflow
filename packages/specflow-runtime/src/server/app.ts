@@ -289,6 +289,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
           providersReady: async () => {
             await agentExecution.firstStepStarter.ready?.();
           },
+          recheckProviders: async () => sessionsHolder.runtime?.coordinator?.providers(),
           authorizePrincipal: (principal) => principals.authorize?.(principal),
           projectId: () => engine.context.project.projectId,
           ownsSessions: () => sessionsHolder.runtime?.coordinator !== undefined,

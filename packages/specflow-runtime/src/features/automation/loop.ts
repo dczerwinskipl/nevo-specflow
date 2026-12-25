@@ -41,6 +41,11 @@ export interface AutomationLoopDependencies {
   readonly authorizePrincipal: (principal: string) => RequestAuthorization | undefined;
   /** Tells cheaply whether the checkout's commit or uncommitted paths changed. */
   readonly changesDigest: (specId: string) => Promise<string | undefined>;
+  /**
+   * Has the providers checked again; never awaited. A start asks its provider itself, but none is made
+   * on one that is known not to be ready.
+   */
+  readonly recheckProviders?: () => void;
   readonly onFailure: (specId: string, error: unknown) => void;
   readonly now?: () => Date;
   /** Test seam: how long after a look that found a hold it looks again. */
@@ -338,16 +343,32 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
     }
 
     const left = new Map<string, 'agent-not-chosen' | 'session-unavailable'>();
+    /** Tasks whose own agent cannot start now: others may, with another one. */
+    const passed = new Map<string, Extract<StartJudgement, { kind: 'held' }>>();
     for (;;) {
-      const decision = view.decide({
+      const input = {
         scope: record.scope,
         turns: turns.states,
         started: record.started,
         leftToOwner: left,
-      });
-      const { next } = decision;
+      };
+      const passedOver = new Set(passed.keys());
+      const { next } = view.decide({ ...input, passedOver });
+      // What is said keeps the Tasks passed over: automation starts them itself later.
+      const decision = view.decide(input);
       const say = (standing: Pick<AutomationStanding, 'kind' | 'cause' | 'source'>) =>
         updateLooked(record, (stored) => said(stored, decision, standing, progress));
+      const [unready] = passed.values();
+      if (!next && unready) {
+        if (timed && [...passed.values()].some(({ cause }) => cause === 'agent-unavailable')) {
+          dependencies.recheckProviders?.();
+        }
+
+        await say({ kind: unready.standing, cause: unready.cause });
+
+        return 'done';
+      }
+
       if (!next) {
         const { source } = decision.standing;
         if (source !== undefined && turns.unsent.has(source) && !(timed && before === source)) {
@@ -390,11 +411,20 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
       const outcome =
         judged.kind !== 'start'
           ? judged
-          : (await stillNext(record, next, turns, left))
+          : (await stillNext(record, next, { ...input, passedOver }))
             ? await start(record, next, judged.start, authz)
             : ({ kind: 'changed' } as const);
       if (outcome.kind === 'started') {
         return 'started';
+      }
+
+      if (
+        outcome.kind === 'held' &&
+        next.subject.kind === 'task' &&
+        AGENT_NOT_READY.has(outcome.cause)
+      ) {
+        passed.set(next.subject.taskId, outcome);
+        continue;
       }
 
       if (outcome.kind === 'held') {
@@ -421,23 +451,14 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
   async function stillNext(
     record: StoredAutomation,
     next: AutomationStart,
-    turns: Turns,
-    leftToOwner: NonNullable<Parameters<AutomationView['decide']>[0]['leftToOwner']>,
+    input: Parameters<AutomationView['decide']>[0],
   ): Promise<boolean> {
     const view = await views(record.specId);
 
     return (
       !view.ended &&
       view.specificationReturn <= record.specificationReturn &&
-      isDeepStrictEqual(
-        view.decide({
-          scope: record.scope,
-          turns: turns.states,
-          started: record.started,
-          leftToOwner,
-        }).next,
-        next,
-      )
+      isDeepStrictEqual(view.decide(input).next, next)
     );
   }
 
@@ -740,6 +761,12 @@ const NO_PLACE: ReadonlySet<AutomationCause> = new Set([
   'checkout-busy',
   'agent-limit',
   'agent-outcome-unknown',
+]);
+
+/** The agent of one Task cannot start: that says nothing about a Task with another agent. */
+const AGENT_NOT_READY: ReadonlySet<AutomationCause> = new Set([
+  'provider-limit',
+  'agent-unavailable',
 ]);
 
 /** The Specification has no work any more. */

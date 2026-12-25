@@ -4516,7 +4516,7 @@
         "changing what an agent may do in a Plan Turn",
         "serving agent-generated HTML"
       ],
-      "summary": "One specification, four pull requests: an agent publishes HTML, images, diagrams and Markdown into its answer in every work mode, on every provider; the owner judges and iterates in the conversation, answers from inside a proposal, and pins an accepted version to the Specification, where later Sessions of any provider read it. Records what was verified and what is open.",
+      "summary": "One specification, four pull requests: an agent publishes HTML, images, diagrams and Markdown into its answer in every work mode, on every provider; the owner judges and iterates in the conversation, answers from inside a proposal, and at the end of a step the agent hands accepted versions over as documents of the Specification, which any provider reads. Records what was verified and what is open.",
       "related": [
         "architecture.ai.session-storage-and-lifecycle",
         "architecture.ai.session-association-and-list",

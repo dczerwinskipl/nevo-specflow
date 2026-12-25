@@ -14,8 +14,8 @@ read_when:
 summary: >
   One specification, four pull requests: an agent publishes HTML, images, diagrams and Markdown into
   its answer in every work mode, on every provider; the owner judges and iterates in the
-  conversation, answers from inside a proposal, and pins an accepted version to the Specification,
-  where later Sessions of any provider read it. Records what was verified and what is open.
+  conversation, answers from inside a proposal, and at the end of a step the agent hands accepted versions over as
+  documents of the Specification, which any provider reads. Records what was verified and what is open.
 related:
   - architecture.ai.session-storage-and-lifecycle
   - architecture.ai.session-association-and-list
@@ -52,10 +52,10 @@ coordinates of a mock, MCP Apps, a separate file manager. Publishing is never a 
 ## What the owner sees
 
 1. **Inline.** A proposal is part of the answer: a sentence, a component, a sentence, the next
-   component. No card, header or frame of ours around each one. Controls (full preview, versions,
-   pin) stay out of the way of the content; their exact form is decided on the mock.
+   component. No card, header or frame of ours around each one. Controls (full preview, versions)
+   stay out of the way of the content; their exact form is decided on the mock.
 2. **Full preview.** The same version in the same renderer, on the whole screen: phone and desktop
-   width, light and dark, versions, address, download, pin.
+   width, light and dark, versions, address, download.
 3. **Variants** are separate artifacts in one answer, each with its own sentence. There is no A/B card.
 4. **A change** ("remove the header, move the button right") publishes the next version of the same
    artifact. The older message keeps showing the version it was written about.
@@ -82,32 +82,38 @@ An artifact is independent of HTML and of the message that shows it [owner].
 - A message refers to an exact version, on a line of its own:
   `![Title](artifact:<id>@<version>)`. A reference to something missing reads as a plain sentence.
 - Ordinary Markdown and Mermaid in an answer stay part of the message. They become artifacts only
-  when the agent publishes them, because they should be versioned, pinned or opened on their own.
+  when the agent publishes them, because they should be versioned, handed over or opened on their own.
 
 ### Lifecycle
 
-| Level         | How it gets there                         | How long it lives                                         |
-| ------------- | ----------------------------------------- | --------------------------------------------------------- |
-| Session       | The agent publishes it                    | As long as the Session; archiving keeps it                |
-| Task          | The owner pins a version, naming the Task | As the Specification                                      |
-| Specification | The owner pins a version                  | In Git with the Specification, independent of the Session |
+There are two separate things [owner, 2026-12-25]. The owner pins nothing by hand.
 
-**Under revision.** On the mock the owner rejected pinning by hand [owner, 2026-12-25]: what the agent
-publishes is an artifact at once, and a correction keeps the name with a new version. The panel shows
-at most the three newest; the full list opens from there, and an artifact opens beside the
-conversation or in a new window. Whether versions go to Git at once or stay in the application's
-storage is open. Until that is settled, the rules below describe the earlier proposal.
+|                | Artifact                                   | Document of the Specification                         |
+| -------------- | ------------------------------------------ | ----------------------------------------------------- |
+| How it arises  | The agent publishes it in the conversation | At the end of a step, the agent hands over a version  |
+| Where it lives | In SpecFlow, with the Session              | In Git with the Specification, independent of Session |
+| What is kept   | Every version                              | The versions the agent chose, under paths it named    |
 
-Pinning, earlier proposal:
+Names: a correction of the same proposal keeps its name and gets the next version; a different
+proposal gets its own name from the agent.
 
-- It is an explicit action of the owner. An agent can only propose it in words.
-- It copies one exact, immutable version into the Specification, in Git. A later version published in
-  a Session never changes the pinned one; pinning that version is a new action.
-- It keeps the origin: artifact, version, title, author, source Session, Task, who pinned it and when.
-- It uses the **existing documents of a Specification**, extended with the formats it lacks, not a
-  second documentation mechanism: the same registry, commit policy, history and reader.
-- An agent of any provider reads it as an ordinary file, in Plan too, without the source Session or
-  the Runtime. The brief of a step lists the pinned artifacts of its Specification and Task.
+Handing over uses the **existing documents of a Specification and gates of a step**:
+
+- A step that needs mocks requires them the way it can require any document today: a `document` exit
+  gate with a document type. Which steps need them is a choice of the project's workflow; the
+  capability itself never makes a step obligatory.
+- Before finishing, the agent names the versions and their paths. `specs documents add` takes an
+  artifact and version as the source, in place of a file: for example `--artifact <id>@2 --path
+mocks/reschedule.html`. The Runtime copies exactly that content and keeps its origin (artifact,
+  version, Session).
+- A next version published later never changes the document. The agent replaces it with the existing
+  `specs documents save`, from a version it names.
+- Where the owner should confirm the choice, the workflow says so with the confirmation of a
+  transition it already has. There is no confirmation specific to artifacts.
+- Outside a workflow step the owner asks for it in the conversation. A Plan Turn can publish but not
+  hand over, because that writes to the project.
+- Any agent reads the document as an ordinary file, in Plan too, without the source Session. A
+  document in HTML opens in the same isolated renderer as an artifact.
 
 Deleting [owner]: an artifact is removed when **nothing refers to it any more**, not because its
 Session is deleted.
@@ -117,7 +123,7 @@ Session is deleted.
   may read the artifact. An identifier typed into a message grants nothing.
 - Deleting a Session removes its references, then the artifacts left with none. The confirmation says
   how many will go. An artifact that another Session shows stays, so its link keeps working.
-- A pinned copy is a file of its own and needs no reference.
+- A document of the Specification is a file of its own and needs no reference.
 - A later Session of the same Specification can list and read the artifacts of the earlier ones.
 
 ## Publishing
@@ -266,7 +272,7 @@ The wrapped download let nothing out in the same attacks, and its scripts still 
 
 Other rules: SVG is shown as an image, never as markup. An image at a foreign address in a message is
 a link, not an automatic request. Access to an artifact is the access to a Session that
-refers to it; a pinned copy follows the access to its Specification.
+refers to it; a document follows the access to its Specification.
 
 ### Messages between the frame and the application
 
@@ -296,7 +302,7 @@ answer [owner].
   the full text that will be sent. So a choice takes one press, and a script cannot speak for the owner.
 - It is sent as an ordinary message of the owner that names the artifact and version it answers, with
   the same rules as the Composer (busy Session, archived Session, permissions).
-- Answers work inline and in the full preview opened from a Session. A pinned artifact opened from
+- Answers work inline and in the full preview opened from a Session. A document opened from
   the Specification has no Session to answer, so it offers none.
 - It does not replace the provider's own question tool.
 
@@ -318,7 +324,7 @@ Each is useful alone. The order is fixed by dependencies.
 | **1. Messages**                | Mermaid in messages, phone fixes, foreign images as links, the four empty tabs removed                                         | A diagram in an answer is readable and can be opened on a phone, also after turning it               |
 | **2. Artifacts**               | Model, storage, versions, the three operations on three providers in every mode, images and Mermaid inline, index in the panel | An agent in Plan publishes a screenshot and a diagram on each provider; no project file changes      |
 | **3. Interactive HTML**        | Isolated renderer, application CSP, `styles`, full preview, own address, download                                              | The attacks listed above fail in all three ways of showing; one file works in light, dark and 390 px |
-| **4. Working with a proposal** | Answers, pinning to the Specification and Task, pinned artifacts in the brief, reading from later Sessions                     | Claude makes three versions, the owner accepts the second, Codex implements exactly that one         |
+| **4. Working with a proposal** | Answers, handing versions over as documents (`specs documents add` from an artifact), reading from later Sessions              | Claude makes three versions, the owner accepts the second, Codex implements exactly that one         |
 
 Project skills for Claude ([above](#how-the-role-reaches-an-ordinary-conversation)) come as a separate
 general change before PR 3, where designing with artifacts starts.
@@ -331,7 +337,8 @@ phone:
 2. several variants of a solution;
 3. a larger prototype in full screen;
 4. the next version after the owner's remarks;
-5. the artifact index and pinning to the Specification;
+5. the artifacts of a Session (the three newest in the panel, the full list, an artifact beside the
+   conversation or in a new window) and the documents handed over at the end of a step;
 6. a form that hands its answer to the agent.
 
 An architecture decision record covers the model, the read-only capability and the isolation. It is
@@ -345,7 +352,7 @@ written with PR 2 and extended in PR 3.
 | Metadata                                | Session database, sidecar tables like the associations      |
 | Content                                 | Files under `.nevo/local/state/`, named by digest           |
 | Transport                               | Each provider adapter, thin, calling the same operations    |
-| Pinned copies and their commits         | The Engine, through the existing document commit path       |
+| Documents and their commits             | The Engine, through the existing document commit path       |
 | Frame, full preview, index              | `specflow-ui`; the diagram viewer stays in Nevo UI          |
 
 ## Verification status

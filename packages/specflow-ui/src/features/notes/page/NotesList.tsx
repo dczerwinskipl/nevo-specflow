@@ -27,6 +27,7 @@ export function NotesList({
   text,
   specId,
   specEnded,
+  held,
   shownId,
   interrupted,
   selection,
@@ -37,6 +38,8 @@ export function NotesList({
   readonly text: NoteText;
   readonly specId: string;
   readonly specEnded: boolean;
+  /** An agent works in the checkout of the Specification. */
+  readonly held: boolean;
   /** The note open beside the list. */
   readonly shownId?: string;
   readonly interrupted: ReadonlyMap<string, InterruptedResolution>;
@@ -85,6 +88,7 @@ export function NotesList({
                       specId={specId}
                       selected={noteId === shownId}
                       specEnded={specEnded}
+                      held={held}
                       {...(mark ? { interrupted: mark } : {})}
                       {...(refusal
                         ? {

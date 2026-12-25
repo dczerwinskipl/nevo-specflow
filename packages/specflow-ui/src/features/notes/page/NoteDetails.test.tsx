@@ -258,9 +258,29 @@ describe('NoteDetails', () => {
         { busy: { sessionId: 'session-impl', work: 'Implement' } },
       );
 
-      expect(shown).toMatch(/<button[^>]*disabled=""[^>]*>(?:<span[^>]*>)*Run with agent(?!…)/);
+      expect(shown).toContain('You can run an agent when the current one finishes.');
+      expect(shown).not.toContain('Run with agent');
       expect(primaryButtons(shown)).toEqual([]);
       expect(shown).not.toContain('an agent turn is running');
+    });
+
+    it.each([
+      ['awaiting-confirmation', 'Decided · after you confirm the result of Design'],
+      ['person-working', 'Decided · after Design is finished'],
+    ] as const)('offers no start the Runtime refuses: %s', (reason, text) => {
+      const shown = carried({ kind: 'owner', reason, step: 'design', title: 'Design' });
+
+      expect(shown).toContain(text);
+      expect(shown).not.toContain('Run with agent');
+      expect(primaryButtons(shown)).toEqual([]);
+    });
+
+    it('leads with Change decision when no agent can carry it out', () => {
+      const shown = carried({ kind: 'owner', reason: 'no-step' });
+
+      expect(shown).toContain('Decided · no agent can carry it out');
+      expect(primaryButtons(shown).join('')).toContain('Change decision');
+      expect(shown).not.toContain('Run with agent');
     });
 
     it('says in its own words that the decision was left to the agent', () => {
@@ -277,9 +297,12 @@ describe('NoteDetails', () => {
     });
 
     it('shows what the agent recommends beside the question', () => {
-      expect(
-        details(recommending(awaitingDecisionNote, { text: 'Drop SAML.', reason: 'Simpler.' })),
-      ).toContain('Drop SAML.');
+      const shown = details(
+        recommending(awaitingDecisionNote, { text: 'Drop SAML.', reason: 'Simpler.' }),
+      );
+
+      expect(shown).toContain('Drop SAML.');
+      expect(shown).toContain('Simpler.');
     });
 
     it('keeps a replaced decision in History, marked, and the decided return as a fact', () => {

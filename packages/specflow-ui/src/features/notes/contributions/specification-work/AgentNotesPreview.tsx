@@ -4,6 +4,7 @@ import { InformationList, TooltipProvider } from '@nevo/ui';
 import { useApplicationCollection } from '../../../../app/navigation/ApplicationLocation';
 import { productIcons } from '../../../../shared/product-icons';
 import { WorkspaceSection } from '../../../../shared/workspace-section';
+import { checkoutBusyOf } from '../../decisions/decisionRequests';
 import { NoteRow } from '../../page/NoteRow';
 import { previewNotes, viewOf } from '../../page/noteEntries';
 import { useNoteText, type NoteNames } from '../../page/useNoteText';
@@ -32,7 +33,8 @@ export function AgentNotesPreview({
   const collection = useApplicationCollection();
   const text = useNoteText(names);
   const { entries, counts } = useAgentNotes(specId);
-  const specEnded = useSpecificationActions(specId).data?.position.kind === 'terminal';
+  const actions = useSpecificationActions(specId).data;
+  const specEnded = actions?.position.kind === 'terminal';
   if (entries.length === 0) {
     return null;
   }
@@ -66,6 +68,7 @@ export function AgentNotesPreview({
               text={text}
               specId={specId}
               specEnded={specEnded}
+              held={checkoutBusyOf(actions) !== undefined}
               clampTitle
               onOpen={(noteId) =>
                 void navigate({

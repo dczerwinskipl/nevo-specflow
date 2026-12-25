@@ -22,6 +22,7 @@ export function NoteRow({
   clampTitle = false,
   ownTaskId,
   specEnded,
+  held = false,
   interrupted,
   checkbox,
   refusal,
@@ -36,6 +37,8 @@ export function NoteRow({
   /** The Task whose screen shows the row. */
   readonly ownTaskId?: string;
   readonly specEnded: boolean;
+  /** An agent works in the checkout of the Specification. */
+  readonly held?: boolean;
   /** Decided by an attempt the owner interrupted (c1-design §6a): its line says so. */
   readonly interrupted?: InterruptedResolution;
   readonly checkbox?: ReactNode;
@@ -75,6 +78,7 @@ export function NoteRow({
             text={text}
             specId={specId}
             specEnded={specEnded}
+            held={held}
             {...(interrupted ? { interrupted } : {})}
             {...(ownTaskId ? { ownTaskId } : {})}
           />

@@ -2,10 +2,50 @@ import type { TFunction } from 'i18next';
 import type { AgentNoteEntry, DecisionCarrier } from '@nevo/specflow-contracts/documents';
 
 /** Everything a carrier's words depend on. */
-export interface DecisionCarrierWords {
+interface DecisionCarrierWords {
   readonly carrier: DecisionCarrier;
   /** An agent works in the checkout: another one cannot be started now. */
   readonly held?: boolean;
+}
+
+/**
+ * What the owner can do now with a decision left to them: start an agent, or, where none can carry it
+ * out, decide again. Nothing (`wait`) until a step ends, or while another agent works.
+ */
+export function ownerMoveOf(
+  carrier: DecisionCarrier | undefined,
+  held: boolean,
+): 'start' | 'change' | 'wait' | undefined {
+  if (carrier?.kind !== 'owner') {
+    return undefined;
+  }
+
+  switch (carrier.reason) {
+    case 'awaiting-confirmation':
+    case 'person-working':
+      return 'wait';
+    case 'no-step':
+      return held ? 'wait' : 'change';
+    default:
+      return held ? 'wait' : 'start';
+  }
+}
+
+/** Why no agent can be started, whoever works in the checkout. */
+function notStartableText(
+  t: TFunction,
+  { reason, step = '', title = step }: Extract<DecisionCarrier, { kind: 'owner' }>,
+): string | undefined {
+  switch (reason) {
+    case 'awaiting-confirmation':
+      return t('agentNotes.decision.carrier.row.awaitingConfirmation', { step: title });
+    case 'person-working':
+      return t('agentNotes.decision.carrier.row.personWorking', { step: title });
+    case 'no-step':
+      return t('agentNotes.decision.carrier.row.noStep');
+    default:
+      return undefined;
+  }
 }
 
 /** One line in a list or on the Overview: that it is decided, and who carries it out. */
@@ -22,12 +62,15 @@ export function carrierRowText(t: TFunction, { carrier, held = false }: Decision
           : 'agentNotes.decision.carrier.row.working',
       );
     case 'owner':
-      return t(
-        held
-          ? 'agentNotes.decision.carrier.row.held'
-          : carrier.reason === 'not-carried-out'
-            ? 'agentNotes.decision.carrier.row.notCarriedOut'
-            : 'agentNotes.decision.carrier.row.start',
+      return (
+        notStartableText(t, carrier) ??
+        t(
+          held
+            ? 'agentNotes.decision.carrier.row.held'
+            : carrier.reason === 'not-carried-out'
+              ? 'agentNotes.decision.carrier.row.notCarriedOut'
+              : 'agentNotes.decision.carrier.row.start',
+        )
       );
   }
 }
@@ -49,11 +92,14 @@ export function carrierNoteText(
           : 'agentNotes.decision.carrier.note.working',
       );
     case 'owner':
-      return held
-        ? t('agentNotes.decision.carrier.note.held')
-        : carrier.reason === 'not-carried-out'
-          ? t('agentNotes.decision.carrier.note.notCarriedOut')
-          : undefined;
+      return (
+        notStartableText(t, carrier) ??
+        (held
+          ? t('agentNotes.decision.carrier.note.held')
+          : carrier.reason === 'not-carried-out'
+            ? t('agentNotes.decision.carrier.note.notCarriedOut')
+            : undefined)
+      );
   }
 }
 

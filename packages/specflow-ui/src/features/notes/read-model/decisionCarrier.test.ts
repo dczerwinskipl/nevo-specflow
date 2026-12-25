@@ -7,7 +7,13 @@ import {
   decidedDecisionNote,
   ownerDecisionNote,
 } from '../page/noteEntries.stories-support';
-import { briefReason, carrierNoteText, carrierRowText, startsAskingAgent } from './decisionCarrier';
+import {
+  briefReason,
+  carrierNoteText,
+  carrierRowText,
+  ownerMoveOf,
+  startsAskingAgent,
+} from './decisionCarrier';
 
 const { t } = createSpecFlowI18n('en');
 const session = (state: 'working' | 'asks'): DecisionCarrier => ({
@@ -18,6 +24,13 @@ const session = (state: 'working' | 'asks'): DecisionCarrier => ({
   provider: 'codex',
   startedAt: '2026-12-25T10:00:00.000Z',
 });
+
+const confirmation: DecisionCarrier = {
+  kind: 'owner',
+  reason: 'awaiting-confirmation',
+  step: 'design',
+  title: 'Design',
+};
 
 describe('who carries a decision out', () => {
   it.each([
@@ -30,6 +43,12 @@ describe('who carries a decision out', () => {
     [session('asks'), 'Agent waits for your answer'],
     [{ kind: 'owner', reason: 'automation-off' }, 'Decided · waiting for an agent'],
     [{ kind: 'owner', reason: 'not-carried-out' }, 'Decided · the agent did not carry it out'],
+    [confirmation, 'Decided · after you confirm the result of Design'],
+    [
+      { kind: 'owner', reason: 'person-working', step: 'design', title: 'Design' },
+      'Decided · after Design is finished',
+    ],
+    [{ kind: 'owner', reason: 'no-step' }, 'Decided · no agent can carry it out'],
   ] satisfies [DecisionCarrier, string][])('is one line of a row: %o', (carrier, text) => {
     expect(carrierRowText(t, { carrier })).toBe(text);
   });
@@ -43,6 +62,22 @@ describe('who carries a decision out', () => {
     expect(carrierNoteText(t, { carrier: { kind: 'automation' }, held: true })).toBe(
       'An agent carries out the decision before the next task.',
     );
+  });
+
+  it('says what a decision waits for, whoever works in the checkout', () => {
+    const text = 'Decided · after you confirm the result of Design';
+
+    expect(carrierNoteText(t, { carrier: confirmation })).toBe(text);
+    expect(carrierRowText(t, { carrier: confirmation, held: true })).toBe(text);
+  });
+
+  it('leaves the owner only what the Runtime accepts from them now', () => {
+    expect(ownerMoveOf({ kind: 'owner', reason: 'not-carried-out' }, false)).toBe('start');
+    expect(ownerMoveOf({ kind: 'owner', reason: 'not-carried-out' }, true)).toBe('wait');
+    expect(ownerMoveOf(confirmation, false)).toBe('wait');
+    expect(ownerMoveOf({ kind: 'owner', reason: 'person-working' }, false)).toBe('wait');
+    expect(ownerMoveOf({ kind: 'owner', reason: 'no-step' }, false)).toBe('change');
+    expect(ownerMoveOf({ kind: 'automation' }, false)).toBeUndefined();
   });
 });
 

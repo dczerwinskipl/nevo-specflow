@@ -30,14 +30,14 @@ import {
 import { productIcons } from '../../../shared/product-icons';
 import type { PostAction } from '../../tasks/execution/commitResult';
 import { CommitResultNote } from '../../tasks/execution/CommitResultNote';
+import { StartFailure } from '../../tasks/execution/decisions/StartFailure';
+import { useCarryOutDecision } from '../../tasks/execution/decisions/useCarryOutDecision';
 import { ChangeFailure, NoteActionDialog, type NoteDialogTask } from '../actions/NoteActionDialog';
 import { NewNoteDialog } from '../actions/NewNoteDialog';
 import { useNoteAdd, type NoteAddInput } from '../actions/useNoteAdd';
 import { useNoteChange, type NoteChangeInput } from '../actions/useNoteChange';
 import { DecideDialog, EscalateDialog } from '../decisions/DecisionDialogs';
-import { startsAskingAgent } from '../decisions/decisionCarrier';
 import type { CheckoutBusy, ReturnBlock } from '../decisions/decisionRequests';
-import { useCarryOutDecision } from '../decisions/useCarryOutDecision';
 import { NotesDialog } from '../batch/NotesDialog';
 import { SelectionPanel } from '../batch/SelectionPanel';
 import { useNoteSelection } from '../batch/useNoteSelection';
@@ -46,7 +46,7 @@ import type { DecisionActionKind, NoteActionKind } from './noteActionKinds';
 import { NoteDetails } from './NoteDetails';
 import { NotesFilter } from './NotesFilter';
 import { NotesList, NotesListEmpty } from './NotesList';
-import { useInterruptedResolutions } from '../read-model';
+import { startsAskingAgent, useInterruptedResolutions } from '../read-model';
 import { UnreadableNotes } from './UnreadableNotes';
 import { groupNotes, viewCounts, type NotesView } from './noteEntries';
 import { useNoteText, type NoteNames } from './useNoteText';
@@ -190,7 +190,11 @@ function NotesWorkspace({
 
   const change = useNoteChange(specId);
   const add = useNoteAdd(specId);
-  const carryOut = useCarryOutDecision(specId);
+  const carryOut = useCarryOutDecision(specId, (id) => {
+    const decision = entries.find((entry) => entry.note.id === id)?.state.decision;
+
+    return decision?.current && { decisionId: decision.current.eventId, carrier: decision.carrier };
+  });
   // What the latest change's commits left to say (its document operation's commit failed; the
   // owner's commit after it failed or held files back), shown by that note's actions as the sibling
   // owner writes show theirs, until the next action is opened.
@@ -396,7 +400,7 @@ function NotesWorkspace({
               change.variables?.noteId === shown.note.id ? (
                 <ChangeFailure error={change.error} />
               ) : startFailure ? (
-                <ChangeFailure error={startFailure} />
+                <StartFailure error={startFailure} />
               ) : committed?.noteId === shown.note.id ? (
                 <CommitResultNote
                   postActions={committed.postActions}
@@ -546,6 +550,7 @@ function NotesWorkspace({
                   text={text}
                   specId={specId}
                   specEnded={specEnded}
+                  held={busy !== undefined}
                   {...(supportsSplit && shown ? { shownId: shown.note.id } : {})}
                   interrupted={interrupted}
                   {...(several.active ? { selection: several } : {})}

@@ -59,6 +59,10 @@ export const Asks: Story = {
   play: async ({ canvasElement }) => {
     const row = await rowIn(canvasElement, 'needs-you');
     await expect(row.getByRole('button', { name: /^Open session/ })).toBeVisible();
+    // Its Session's own question is not a second row.
+    await expect(
+      canvasElement.querySelectorAll('[data-now-group="needs-you"] [data-now-row]'),
+    ).toHaveLength(1);
   },
 };
 /** Automation is off: the owner starts the agent. */
@@ -78,6 +82,28 @@ export const ChooseAgent: Story = { args: { state: 'no-agent' } };
 export const NotCarriedOut: Story = { args: { state: 'not-carried-out' } };
 /** The owner starts the agent, but another one works in the checkout. */
 export const Held: Story = { args: { state: 'held' } };
+/** The owner confirms a result first: the decision waits in Next. */
+export const AwaitingConfirmation: Story = {
+  tags: ['contract'],
+  args: { state: 'awaiting-confirmation' },
+  play: async ({ canvasElement }) => {
+    const row = await rowIn(canvasElement, 'next');
+    await expect(row.getByText(/^Decided · after you confirm/)).toBeVisible();
+    await expect(row.queryByRole('button', { name: /^Run with agent/ })).toBeNull();
+    await expect(within(canvasElement).getByRole('button', { name: /^Confirm/ })).toBeVisible();
+  },
+};
+/** The owner works on a step: the decision waits until it is finished. */
+export const PersonWorking: Story = { args: { state: 'person-working' } };
+/** No agent can carry it out: the owner decides again. */
+export const NoStep: Story = {
+  tags: ['contract'],
+  args: { state: 'no-step' },
+  play: async ({ canvasElement }) => {
+    const row = await rowIn(canvasElement, 'needs-you');
+    await expect(row.getByRole('button', { name: /^Change decision/ })).toBeVisible();
+  },
+};
 /** The agent gave the decision back: its reason, shortened, in the row. */
 export const GivenBack: Story = { args: { state: 'given-back' } };
 
@@ -87,6 +113,11 @@ export const NoteAsks: Story = { args: { state: 'asks', screen: 'note' } };
 export const NoteStart: Story = { args: { state: 'start', screen: 'note' } };
 export const NoteNotCarriedOut: Story = { args: { state: 'not-carried-out', screen: 'note' } };
 export const NoteHeld: Story = { args: { state: 'held', screen: 'note' } };
+export const NoteAwaitingConfirmation: Story = {
+  args: { state: 'awaiting-confirmation', screen: 'note' },
+};
+export const NotePersonWorking: Story = { args: { state: 'person-working', screen: 'note' } };
+export const NoteNoStep: Story = { args: { state: 'no-step', screen: 'note' } };
 export const NoteGivenBack: Story = { args: { state: 'given-back', screen: 'note' } };
 
 /** The agent recommends an answer without going back: Insert puts it in the field. */
@@ -108,6 +139,8 @@ export const DecideStay: Story = {
     );
   },
 };
+/** The longest recommendation an agent may write, with its reason. */
+export const DecideLong: Story = { args: { state: 'recommends-long', screen: 'note' } };
 /** The agent recommends a return: its step is chosen, and leads the list. */
 export const DecideStep: Story = { args: { state: 'recommends-step', screen: 'note' } };
 /** The agent recommends nothing. */

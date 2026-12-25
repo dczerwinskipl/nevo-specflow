@@ -5,8 +5,7 @@ import { Icon } from '@nevo/ui';
 import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 import { useApplicationCollection } from '../../../app/navigation/ApplicationLocation';
 import { productIcons } from '../../../shared/product-icons';
-import { carrierRowText } from '../decisions/decisionCarrier';
-import type { InterruptedResolution } from '../read-model';
+import { carrierRowText, ownerMoveOf, type InterruptedResolution } from '../read-model';
 import { interruptedStatus } from './interruptedMark';
 import { closingEvent, closingTask, noteNext } from './noteEntries';
 import type { NoteText } from './useNoteText';
@@ -66,6 +65,7 @@ export function NoteNextLine({
   specEnded,
   interrupted,
   ownTaskId,
+  held = false,
 }: {
   readonly entry: AgentNoteEntry;
   readonly text: NoteText;
@@ -74,6 +74,8 @@ export function NoteNextLine({
   readonly interrupted?: InterruptedResolution;
   /** The Task whose screen shows the row: named "this Task", without a link. */
   readonly ownTaskId?: string;
+  /** An agent works in the checkout: the owner cannot start another one now. */
+  readonly held?: boolean;
 }): ReactNode {
   const { t } = useTranslation();
   const { state } = entry;
@@ -94,10 +96,16 @@ export function NoteNextLine({
         reason && reason !== 'decision-not-carried-out' && reason !== 'decision-agent-asks'
           ? t(`agentNotes.next.attention.${reason}`)
           : // Decided: the owner starts the agent, or answers it.
-            carrier && carrierRowText(t, { carrier });
+            carrier && carrierRowText(t, { carrier, held });
 
       return line ? (
-        <span className={next === 'decide' ? 'font-medium text-status-attention' : undefined}>
+        <span
+          className={
+            next === 'decide' && ownerMoveOf(carrier, held) !== 'wait'
+              ? 'font-medium text-status-attention'
+              : undefined
+          }
+        >
           {line}
         </span>
       ) : null;

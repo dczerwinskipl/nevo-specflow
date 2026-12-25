@@ -65,3 +65,10 @@ export function optionOfRefusal(error: unknown): AgentOption | undefined {
 
   return undefined;
 }
+
+/** Whether another agent could start where this one cannot: only this provider or model stops it. */
+export const anotherAgentMayStart = (option: UnavailableAgent): boolean =>
+  (NO_AGENT_REASONS as readonly string[]).includes(option.reason) ||
+  (option.reason === 'provider-not-ready' &&
+    !option.checking &&
+    option.cause !== 'sessions-disabled');

@@ -8,6 +8,13 @@ export const checkoutGitKey = (specId: string) => ['git', 'state', specId] as co
 /** How often an open screen reads the checkout again: files change on disk without SpecFlow. */
 const REFRESH_MS = 20_000;
 
+/** Whether SpecFlow commits an agent attempt's work now. A failed commit waits for the owner instead. */
+export const isCommitRunning = ({
+  attempts,
+}: Pick<Extract<CheckoutGitState, { git: 'on' }>, 'attempts'>): boolean =>
+  attempts.some(({ state }) => state === 'commit-pending') &&
+  !attempts.some(({ state }) => state === 'commit-failed');
+
 /**
  * The Git state of a Specification's checkout. `hidden`: Git is off, or this Runtime has no
  * checkout to read (the demo); then nothing about the repository is shown.

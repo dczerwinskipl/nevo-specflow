@@ -194,7 +194,8 @@ dashboard configuration). The Overview renders what the reads deliver.
   "Starting…"; closing the dialog keeps it, and there is no second launch. While any agent's outcome
   is unknown every Run with agent is disabled, the Specification step's own too, and says "Waits
   until ‹Task›'s outcome is known"; the step's manual start stays, never the primary. When agents wait for a clean checkout (`git.waits.runWithAgent`) one note with the file
-  count leads the groups, with **Commit changes…** (the Commit panel).
+  count leads the groups, with **Commit changes…** (the Commit panel). While an agent attempt's own commit
+  runs neither this note nor the Repository block asks for a commit: that passes by itself.
 
   **One primary** per page, by one rule over the rows in order: none while the page is stale or any
   agent's outcome is unknown; else the first command of the first Needs you row that has one
@@ -226,7 +227,8 @@ dashboard configuration). The Overview renders what the reads deliver.
 
   The Tasks list behind Next is the Tasks page's read: on mount, on focus, and again whenever the
   workspace's Task groups (each Task's group, status and attention mark) or its open attempts'
-  states change; it is never polled. A Task whose attempt ends with its next step ready leaves In
+  states change; it is never polled. The checkout is read again when an open attempt changes, beside
+  its own refresh every 20 s. A Task whose attempt ends with its next step ready leaves In
   progress and appears in Next in the same refresh.
 
   An open Overview reads the whole workspace and the
@@ -421,8 +423,9 @@ panel. Where the Runtime has no automation (the demo) nothing about it is shown,
   panel says that saving again replaces that change. A later change is refused again,
   and no other failure lets the next save replace anything.
 
-While it is on, its state is read every 4 s in a visible tab, and a change in it reads the workspace
-and the Tasks again. Each end and start of a step is such a change (`queued`, `starts`), so both pages
+While it is on, its state is read every 4 s in a visible tab, and a change in it reads the workspace,
+the Tasks and the state of the checkout again. Each end and start of a step is such a change (`queued`,
+`starting`, `starts`), so both pages
 follow it within one read. A Task that is worked on is never in Next, also while the two reads end one
 after the other, and "3 other tasks are left" waits for a read made after the last Task was completed. Off or paused, an open Overview reads it with its refresh every 10 s, so it shows
 what somebody else switched on; the Tasks page reads it when the tab gets the focus again.

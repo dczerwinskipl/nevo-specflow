@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../shared/actions';
 import { productIcons } from '../../../shared/product-icons';
 import { WorkspaceSection } from '../../../shared/workspace-section';
-import { useCheckoutGitState } from '../read-model';
+import { isCommitRunning, useCheckoutGitState } from '../read-model';
 
 type On = Extract<CheckoutGitState, { git: 'on' }>;
 
@@ -20,7 +20,8 @@ export interface RepositoryPullRequest {
  * waits is derived from the kinds of files (SpecFlow's saves never hold Run with agent).
  */
 export function blockerLine(t: TFunction, state: On): string | undefined {
-  if (state.files.length === 0 && !state.waits.confirm) {
+  // SpecFlow commits an attempt's work itself: no commit is asked of the owner meanwhile.
+  if ((state.files.length === 0 && !state.waits.confirm) || isCommitRunning(state)) {
     return undefined;
   }
 

@@ -96,6 +96,7 @@ export function automationOf(
     needsYou: record.needsYou.map(shown),
     queued: record.queued,
     starts: record.started.length,
+    ...(record.pending ? { starting: true as const } : {}),
     missing: record.missing,
     progress: record.progress,
     capabilities,

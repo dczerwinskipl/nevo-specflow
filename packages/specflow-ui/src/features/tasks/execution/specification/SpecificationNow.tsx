@@ -29,6 +29,7 @@ import { NOW_STALE_REASON_ID, NowStaleProvider } from '../now/nowStale';
 import { PhaseBar } from '../now/PhaseBar';
 import { phaseBarOf } from '../now/phases';
 import { SpecificationWorkGroups } from '../now/SpecificationWorkGroups';
+import { useCheckoutFollowsWork } from './useCheckoutFollowsWork';
 import {
   SPECIFICATION_NOW_HEADING,
   useSpecificationNowVisible,
@@ -184,6 +185,7 @@ function SpecificationNowBlock({
   const list = useOverviewTaskList(specId, taskListDigestOf({ groups: taskGroups, activeWorks }));
   // Idle Tasks' steps by title, from the task types the Specification projection lists.
   const stepTitleOf = taskStepTitlesOf(projection.specification?.taskTypes);
+  useCheckoutFollowsWork(specId, activeWorks, projection.attemptCommit);
   const { position } = projection;
   const terminal = position.kind === 'terminal';
   const git = useCheckoutGitState(specId);

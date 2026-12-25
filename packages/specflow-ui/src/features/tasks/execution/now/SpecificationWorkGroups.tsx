@@ -5,7 +5,7 @@ import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
 import { DisclosureToggle, TextAction } from '../../../../shared/actions';
 import { productIcons } from '../../../../shared/product-icons';
 import { CommitPanel } from '../../../git';
-import { useCheckoutGitState } from '../../../git/read-model';
+import { isCommitRunning, useCheckoutGitState } from '../../../git/read-model';
 import {
   AutomationRow,
   automationNeedsYou,
@@ -114,7 +114,11 @@ export function SpecificationWorkGroups({
   const openSession = useOpenSession();
   const attentionCommands = useAttentionCommands();
   const git = useCheckoutGitState(specId);
-  const blockerFiles = git.state?.waits.runWithAgent ? git.state.files.length : undefined;
+  // An attempt's own commit passes by itself: nothing is asked of the owner while it runs.
+  const blockerFiles =
+    git.state?.waits.runWithAgent && !isCommitRunning(git.state)
+      ? git.state.files.length
+      : undefined;
 
   const unknown = activeWorks.find((work) => work.state === 'outcome-unknown');
   // Why Next's agent starts wait, said once above its rows (owner, 2026-12-11).

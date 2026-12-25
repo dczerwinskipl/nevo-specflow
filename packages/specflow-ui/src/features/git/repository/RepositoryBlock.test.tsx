@@ -71,6 +71,31 @@ describe('RepositoryBlock', () => {
     expect(kinds()).toBe('1 saved by SpecFlow');
   });
 
+  it.each([
+    ['commit-pending', null],
+    ['commit-failed', 'Commit required to confirm or reject'],
+  ] as const)('says what waits for a commit of the owner: %s', async (attempt, line) => {
+    const files = [
+      { path: 'src/a.ts', status: 'M', kind: 'attempt', attemptId: 'attempt-1' },
+    ] as const;
+    renderBlock({
+      ...state(files),
+      attempts: [
+        {
+          attemptId: 'attempt-1',
+          step: 'implement',
+          attempt: 1,
+          state: attempt,
+          paths: ['src/a.ts'],
+        },
+      ],
+      waits: { runWithAgent: true, close: true, confirm: true },
+    } as CheckoutGitState);
+
+    expect(await screen.findByText('1 uncommitted file')).toBeTruthy();
+    expect(document.querySelector('[data-repository-blocker]')?.textContent ?? null).toBe(line);
+  });
+
   it('links to the Repository screen from its header where one is given', async () => {
     const open = vi.fn();
     renderBlock(state([]), open);

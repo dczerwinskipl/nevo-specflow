@@ -147,6 +147,7 @@ export type AutomationNeed = Static<typeof AutomationNeedSchema>;
  * - `queued`: those it will start and that could start now;
  * - `starts`: how many starts it has made. A client that follows the workflow reads it again when this or
  *   anything else here changed: a step can end and the next start between two reads;
+ * - `starting`: it is making a start now, so the work of the step before is committed;
  * - `missing`: Tasks that were not chosen and that chosen ones need, also indirectly;
  * - `progress`: the completed ones of the chosen Tasks;
  * - `revision`: names the state a change is based on; 0 before it was ever switched on;
@@ -163,6 +164,7 @@ export const AutomationSchema = Type.Object(
     needsYou: Type.Array(AutomationNeedSchema),
     queued: Type.Array(TaskIdSchema),
     starts: Type.Integer({ minimum: 0 }),
+    starting: Type.Optional(Type.Literal(true)),
     missing: Type.Array(TaskIdSchema),
     progress: Type.Object(
       { completed: Type.Integer({ minimum: 0 }), total: Type.Integer({ minimum: 0 }) },

@@ -859,6 +859,12 @@
             "type": "integer",
             "minimum": 0
           },
+          "starting": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
           "missing": {
             "type": "array",
             "items": {

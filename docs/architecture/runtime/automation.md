@@ -123,6 +123,8 @@ off and is logged.
 - `queued`, `missing` and `progress` are written also before the check of a next start, so a reader sees the
   end of a step while that check runs. The answer of the routes has `starts`, the number of the starts made.
   Two steps can differ in nothing else: a client reads the workflow again when any of these changed.
+  `starting` is there while the entry `pending` is. A start is made only from a clean checkout, so it also
+  tells a client that the work of the step before is committed, seconds before the agent has its Session.
 - A return of the Specification newer than the known one pauses automation (`specification-returned`).
 - Automation switches itself off when no chosen Task is open, when the run of the Specification ended and
   when the Specification no longer exists. A folder that is only missing in the current checkout, such as

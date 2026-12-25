@@ -42,7 +42,10 @@ vi.mock('./useTaskRowCommands', () => ({
 }));
 vi.mock('../agent/useOpenSession', () => ({ useOpenSession: () => vi.fn() }));
 const git = vi.hoisted((): { state: unknown } => ({ state: undefined }));
-vi.mock('../../../git/read-model', () => ({ useCheckoutGitState: () => ({ state: git.state }) }));
+vi.mock('../../../git/read-model', async (original) => ({
+  ...(await original<object>()),
+  useCheckoutGitState: () => ({ state: git.state }),
+}));
 vi.mock('../../../git', () => ({ CommitPanel: () => null }));
 vi.mock('../../../../app/useAppServices', () => ({
   useAppServices: () => ({ specificationApi: {} }),
@@ -299,11 +302,31 @@ describe('SpecificationWorkGroups', () => {
   });
 
   it('leads with the checkout blocker, whose Commit changes… is the primary before In progress', () => {
-    git.state = { waits: { runWithAgent: true }, files: [{}, {}] };
+    git.state = { waits: { runWithAgent: true }, files: [{}, {}], attempts: [] };
     renderGroups({ activeWorks: [work('T-4', 'working')] });
 
     expect(screen.getByText(/2 uncommitted files/)).toBeTruthy();
     expect(filled().map((button) => button.textContent)).toEqual(['Commit changes…']);
+  });
+
+  it.each([
+    ['asks for no commit while SpecFlow commits the work of an attempt', ['commit-pending'], []],
+    [
+      'asks for one once such a commit failed',
+      ['commit-pending', 'commit-failed'],
+      ['Commit changes…'],
+    ],
+  ])('%s', (_name, states, asked) => {
+    git.state = {
+      waits: { runWithAgent: true },
+      files: [{}, {}],
+      attempts: states.map((state) => ({ state })),
+    };
+    renderGroups({ activeWorks: [work('T-4', 'working')] });
+
+    expect(
+      screen.queryAllByRole('button', { name: 'Commit changes…' }).map((it) => it.textContent),
+    ).toEqual(asked);
   });
 
   // T3 review M2: a command that did not happen says why on its row without duplicating the Task link.

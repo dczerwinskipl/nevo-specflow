@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Automation, SetAutomationRequest } from '@nevo/specflow-contracts/automation';
 import { useAppServices } from '../../../../app/useAppServices';
+import { checkoutGitKey } from '../../../git/read-model';
 import { invalidateAfterTaskChange } from '../../authoring/queries';
 import { POLL_MS, usePolling } from '../agent/usePolling';
 import { workflowRefusalOf } from '../refusal';
@@ -18,8 +19,8 @@ export type AutomationChange = Omit<SetAutomationRequest, 'expectedRevision'> & 
 };
 
 /** What the pages show of the workflow follows what automation did. */
-const digestOf = ({ revision, standing, queued, starts, progress }: Automation): string =>
-  JSON.stringify([revision, standing?.number, queued, starts, progress.completed]);
+const digestOf = ({ revision, standing, queued, starts, starting, progress }: Automation): string =>
+  JSON.stringify([revision, standing?.number, queued, starts, starting, progress.completed]);
 
 /** How often the state is read until the Runtime looked for the first time after it was switched on. */
 const FIRST_LOOK_POLL_MS = 1000;
@@ -27,7 +28,8 @@ const FIRST_LOOK_POLL_MS = 1000;
 /**
  * Automation of a Specification. `automation` is absent until it was read and where the Runtime has
  * none (the demo): then nothing about it is shown. While it is on it is read every few seconds in a
- * visible tab, and a change in it reads the workspace and the Tasks again; those are not polled for it.
+ * visible tab, and a change in it reads the workspace, the Tasks and the checkout again; those are not
+ * polled for it.
  * Until the first look after it was switched on it is read every second.
  */
 export function useAutomation(specId: string, enabled = true) {
@@ -54,6 +56,7 @@ export function useAutomation(specId: string, enabled = true) {
     seen.current = digest;
     if (before !== undefined && before !== digest) {
       void invalidateAfterTaskChange(queryClient, specId);
+      void queryClient.invalidateQueries({ queryKey: checkoutGitKey(specId) });
       void queryClient.invalidateQueries({ queryKey: automationKeys.options(specId) });
     }
   }, [digest, queryClient, specId]);

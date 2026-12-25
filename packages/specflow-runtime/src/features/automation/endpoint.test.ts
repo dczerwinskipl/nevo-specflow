@@ -288,4 +288,16 @@ it('answers how many starts were made, never which', () => {
   const answer = automationOf(SPEC, record, { seesLimits: true, manages: true });
   expect(answer.starts).toBe(2);
   expect(answer).not.toHaveProperty('started');
+  expect(answer).not.toHaveProperty('starting');
+
+  // The start being made is no start made, and only that there is one is served.
+  const pending = {
+    requestId: 'r',
+    subject,
+    step: 'three',
+    after: 2,
+    session: { kind: 'fresh' as const },
+  };
+  const during = automationOf(SPEC, { ...record, pending }, { seesLimits: true, manages: true });
+  expect(during).toEqual({ ...answer, starting: true });
 });

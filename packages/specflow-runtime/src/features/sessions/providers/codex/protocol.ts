@@ -8,6 +8,7 @@ import {
 import type { DriverFact } from '../../persistence/protocol';
 import {
   artifactTool,
+  artifactToolArguments,
   artifactToolInput,
   artifactToolOperations,
   artifactToolOutput,
@@ -457,7 +458,7 @@ export function createCodexProtocol(
             const title = mcpToolTitle(item);
             tools.set(id, title);
             const artifact = artifactTool(item.server, item.tool);
-            const input = artifact && rpcObject(item.arguments ?? {});
+            const input = artifact && artifactToolArguments(item.arguments);
             const subject = input && artifactToolSubject(input);
             await emit({
               kind: 'action-open',

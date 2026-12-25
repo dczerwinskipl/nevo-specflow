@@ -82,6 +82,19 @@ describe('Antigravity native stream protocol', () => {
         text: '{"type":"mermaid","title":"Flow","contentBytes":12}',
       }),
     );
+    await protocol.frame(
+      step(5, {
+        step_type: 'tool',
+        tool_name: 'call_mcp_tool',
+        tool_info: {
+          parameters: { ...parameters, ToolName: 'read_artifact', Arguments: { id: 'x' } },
+          output: 'The facts\nflowchart LR',
+        },
+      }),
+    );
+    expect(facts).toContainEqual(
+      expect.objectContaining({ channel: 'tool-output', text: 'The facts' }),
+    );
     expect(JSON.stringify(facts)).not.toContain('flowchart');
   });
 

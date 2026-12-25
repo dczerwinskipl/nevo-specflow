@@ -69,11 +69,18 @@ describe('artifact tools', () => {
     expect(artifactToolSubject({ title: ` ${'a'.repeat(5000)}\nb` })).toBe('a'.repeat(120));
     expect(artifactToolOutput('publish_artifact', published.content)).toContain(reference);
 
-    expect((await call('list_artifacts')).content[0]!.text).toContain(artifact.artifactId);
+    const listed = await call('list_artifacts');
+    expect(listed.content[0]!.text).toContain(artifact.artifactId);
+    expect(artifactToolOutput('list_artifacts', listed.content)).toBe('Artifacts: 1');
 
     const read = await call('read_artifact', { id: artifact.artifactId });
     expect(read.content[1]!.text).toBe('# Content');
     expect(artifactToolOutput('read_artifact', read.content)).toBe(read.content[0]!.text);
+    // An adapter may give the whole result as one text, also as one line of JSON.
+    const texts = read.content.map((block) => block.text);
+    for (const whole of [texts.join('\n'), texts.join(' '), JSON.stringify(read)]) {
+      expect(artifactToolOutput('read_artifact', whole)).not.toContain('# Content');
+    }
 
     const long = Buffer.from('x' + 'ł'.repeat(100 * 1024));
     port.read.mockResolvedValueOnce({ artifact, data: long });

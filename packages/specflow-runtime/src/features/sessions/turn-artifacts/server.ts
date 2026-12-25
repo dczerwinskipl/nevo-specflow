@@ -33,7 +33,7 @@ const RETURNED_TEXT_BYTES = 48 * 1024;
 type Content = CallToolResult['content'];
 const text = (value: string): Content[number] => ({ type: 'text', text: value });
 
-/** One line of facts: it alone goes to the transcript of a read (`artifactToolOutput`). */
+/** One line of facts: of a read, it alone goes to the transcript (`artifactToolOutput`). */
 const facts = (artifact: ArtifactVersion) =>
   JSON.stringify({
     id: artifact.artifactId,
@@ -89,7 +89,7 @@ async function call(port: TurnArtifacts, name: ArtifactToolName, input: unknown)
     case 'list_artifacts': {
       const artifacts = await port.list();
 
-      return [text(artifacts.map(facts).join('\n') || 'There are no artifacts yet.')];
+      return [text([`Artifacts: ${String(artifacts.length)}`, ...artifacts.map(facts)].join('\n'))];
     }
 
     case 'read_artifact': {

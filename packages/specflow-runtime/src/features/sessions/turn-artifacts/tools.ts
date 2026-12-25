@@ -101,6 +101,13 @@ export function artifactToolSubject(input: Readonly<Record<string, unknown>>): s
   return title.split(/[\r\n]/, 1)[0]!.slice(0, ArtifactLimits.titleLength) || undefined;
 }
 
+/** The input of a call; what is no object has nothing to show, and the server refuses the call. */
+export function artifactToolArguments(input: unknown): Readonly<Record<string, unknown>> {
+  return typeof input === 'object' && input !== null && !Array.isArray(input)
+    ? (input as Record<string, unknown>)
+    : {};
+}
+
 /** The input a transcript keeps: the content by its size, for the artifact itself holds it. */
 export function artifactToolInput(input: Readonly<Record<string, unknown>>): string {
   const { content, ...rest } = input;
@@ -110,7 +117,26 @@ export function artifactToolInput(input: Readonly<Record<string, unknown>>): str
   );
 }
 
-/** The output a transcript keeps: of a read only its line of facts, never the content. */
+/** Whether a line is the facts of one artifact as `server.ts` writes them, and nothing more. */
+function isFacts(line: string): boolean {
+  try {
+    const facts = JSON.parse(line) as Record<string, unknown>;
+
+    return (
+      Object.keys(facts).join() === 'id,version,type,title,mediaType,bytes' &&
+      Object.values(facts).every((value) => typeof value !== 'object')
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The output a transcript keeps. Of a list and a read only the first line, the number and the facts:
+ * a reader of the Session may not know the other artifacts, and the content is no transcript. An
+ * adapter may wrap a whole result into one line of JSON, so a line that is JSON but no facts is left
+ * out too.
+ */
 export function artifactToolOutput(name: ArtifactToolName, content: unknown): string {
   const blocks: unknown[] = Array.isArray(content) ? content : [{ text: content }];
   const texts = blocks.flatMap((block) => {
@@ -119,5 +145,11 @@ export function artifactToolOutput(name: ArtifactToolName, content: unknown): st
     return typeof value === 'string' ? [value] : [];
   });
 
-  return name === 'read_artifact' ? (texts[0] ?? '').split('\n', 1)[0]! : texts.join('\n');
+  if (name === 'publish_artifact') {
+    return texts.join('\n');
+  }
+
+  const line = (texts[0] ?? '').split('\n', 1)[0]!;
+
+  return /^\s*[[{"]/.test(line) && !isFacts(line) ? 'The result is not kept here.' : line;
 }

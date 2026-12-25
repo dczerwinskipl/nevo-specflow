@@ -488,6 +488,14 @@ describe('Codex MCP tool call and web search items', () => {
     ]);
   });
 
+  it('takes an artifact call whose arguments are no object as one without arguments', async () => {
+    const f = fixture();
+    await f.start();
+    const list = { ...mcp, server: 'specflow-artifacts', tool: 'list_artifacts', arguments: [] };
+    await f.send('item/started', { item: { ...list, status: 'inProgress' } });
+    expect(f.facts.filter((fact) => fact.kind === 'text').map((fact) => fact.text)).toEqual(['{}']);
+  });
+
   it('records a failed MCP tool call as failed and keeps the Turn running', async () => {
     const f = fixture();
     await f.start();

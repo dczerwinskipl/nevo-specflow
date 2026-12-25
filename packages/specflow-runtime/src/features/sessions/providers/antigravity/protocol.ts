@@ -4,6 +4,7 @@ import type { EmitFact } from '../driver';
 import { nativeToolOperation, type NativeToolOperations } from '../tool-operations';
 import {
   artifactTool,
+  artifactToolArguments,
   artifactToolInput,
   artifactToolOperations,
   artifactToolOutput,
@@ -123,9 +124,8 @@ function artifactCall(name: string, parameters: unknown) {
 
   const { ServerName, ToolName, Arguments } = parameters as Record<string, unknown>;
   const tool = artifactTool(ServerName, ToolName);
-  const input = Arguments && typeof Arguments === 'object' && !Array.isArray(Arguments);
 
-  return tool && { tool, input: (input ? Arguments : {}) as Record<string, unknown> };
+  return tool && { tool, input: artifactToolArguments(Arguments) };
 }
 
 /** Native step identity controls deduplication. Incremental ACTIVE text is not

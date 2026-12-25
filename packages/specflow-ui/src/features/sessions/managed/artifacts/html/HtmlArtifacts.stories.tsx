@@ -117,6 +117,13 @@ export const InAnAnswer: Story = {
 
     deliver(frame, { ...size, height: 1e9 });
     await waitFor(() => expect(frame.getBoundingClientRect().height).toBe(8000));
+    // Nobody acted in it, so growing far past the window cuts it; there is nothing to fold after.
+    const canvas = within(canvasElement);
+    await expect(box()).toBe(Math.round(window.innerHeight * 0.72));
+    await expect(canvas.getByRole('button', { name: 'Pokaż całość' })).toBeVisible();
+    deliver(frame, { ...size, height: window.innerHeight * 1.2 });
+    await waitFor(() => expect(box()).toBe(window.innerHeight * 1.2));
+    await expect(canvas.queryByRole('button', { name: 'Pokaż całość' })).toBeNull();
     deliver(frame, { ...size, height: before });
     await waitFor(() => expect(box()).toBe(before));
     // Escape means something in the full preview only.
@@ -143,7 +150,7 @@ export const InAnAnswerPhone: Story = {
   },
 };
 
-/** A proposal taller than the window is cut, and opens around the place the person looks at. */
+/** A proposal clearly taller than the window is cut, and opens where the person looks or acts. */
 export const TallProposal: Story = {
   ...desktop,
   args: tall,
@@ -170,6 +177,61 @@ export const TallProposal: Story = {
     await twoPaints();
     await expect(box.offsetHeight).toBe(Math.round(window.innerHeight * 0.72));
     await expect(Math.abs(close.getBoundingClientRect().top - pressed)).toBeLessThan(1);
+
+    const foldedTop = top();
+    frame.focus();
+    await canvas.findByRole('button', { name: 'Zwiń' });
+    await twoPaints();
+    await expect(box.offsetHeight).toBeGreaterThan(window.innerHeight);
+    await expect(Math.abs(top() - foldedTop)).toBeLessThan(1);
+    deliver(frame, { type: 'size', height: 300, width: 100 });
+    await waitFor(() => expect(canvas.queryByRole('button', { name: 'Zwiń' })).toBeNull());
+  },
+};
+
+/** The content may grow long after the person read on, with the focus still in it. */
+export const GrowsAwayFromTheReader: Story = {
+  ...desktop,
+  args: session(
+    'grows',
+    ['Zaproponuj wybór godziny.', ['Godziny stoją w siatce:', htmlReference(picker)]],
+    [
+      'Opisz sale.',
+      Array.from({ length: 40 }, (_, index) => `Sala ${index + 1} ma okna na dziedziniec.`),
+    ],
+  ),
+  play: async ({ canvasElement }) => {
+    await settleViewport();
+    const read = await within(canvasElement).findByText('Sala 20 ma okna na dziedziniec.');
+    const scroller = scrollerOf(canvasElement);
+    await scrollOwnerSettled(scroller);
+    void fireEvent.wheel(scroller);
+    scroller.scrollTop = 0;
+    const frame = await frameOf(canvasElement, 'Wybór godziny');
+    const box = frame.parentElement!;
+    frame.focus();
+    const grow = async (height: number) => {
+      deliver(frame, { type: 'size', height, width: 100 });
+      await waitFor(() => expect(box.offsetHeight).toBe(height));
+      await twoPaints();
+    };
+
+    void fireEvent.wheel(scroller);
+    read.scrollIntoView({ block: 'center' });
+    await scrollOwnerSettled(scroller);
+    await expect(box.getBoundingClientRect().bottom).toBeLessThan(0);
+    const before = read.getBoundingClientRect().top;
+    await grow(box.offsetHeight + 300);
+    await expect(Math.abs(read.getBoundingClientRect().top - before)).toBeLessThan(1);
+
+    void fireEvent.wheel(scroller);
+    scroller.scrollTop = scroller.scrollHeight;
+    await scrollOwnerSettled(scroller);
+    await grow(box.offsetHeight + 300);
+    await expect(
+      scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop,
+    ).toBeLessThanOrEqual(1);
+    await expect(canvasElement.querySelector('[data-return-to-latest]')).toBeNull();
   },
 };
 
@@ -180,6 +242,23 @@ export const TallProposalPhone: Story = {
     await settleViewport(390, 844);
     await frameOf(canvasElement, 'Lista sal');
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+    // The arrow to the end takes a press only on itself: "Show all" may stand level with it.
+    const scroller = scrollerOf(canvasElement);
+    await scrollOwnerSettled(scroller);
+    void fireEvent.wheel(scroller);
+    scroller.scrollTop = 0;
+    const arrow = await waitFor(() => {
+      const button = canvasElement.querySelector('[data-return-to-latest]');
+      if (!button) {
+        throw new Error('No arrow yet');
+      }
+
+      return button;
+    });
+    const { left, top, width, height } = arrow.getBoundingClientRect();
+    const pressed = (x: number) => document.elementFromPoint(x, top + height / 2);
+    await expect(arrow.contains(pressed(left + width / 2))).toBe(true);
+    await expect(arrow.parentElement!.contains(pressed(left - 40))).toBe(false);
   },
 };
 

@@ -38,7 +38,7 @@ export interface ConversationScroll {
    * under the pointer and the rest moves. Who opens something reads it, so the conversation stops
    * following its end, unless it still ends there.
    */
-  resizeAround: (change: () => void, still: HTMLElement) => void;
+  resizeAround: (change: () => void, still: Element) => void;
 }
 
 /** One block, or a run of text and inline elements beside each other (the text of a tight item). */
@@ -462,7 +462,7 @@ export function useConversationScroll(
   }, [apply, position]);
 
   const resizeAround = useCallback(
-    (change: () => void, still: HTMLElement) => {
+    (change: () => void, still: Element) => {
       const before = still.getBoundingClientRect().top;
       flushSync(change);
       const node = scroller;

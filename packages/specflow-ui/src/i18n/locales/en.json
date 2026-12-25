@@ -2083,7 +2083,7 @@
       "copyFailed": "Could not copy to the clipboard",
       "download": "Download",
       "showInConversation": "Show in the conversation",
-      "notInConversation": "No answer in this conversation shows this version",
+      "notInConversation": "Couldn’t find an answer with this version",
       "showWhole": "Show all",
       "collapse": "Collapse",
       "width": "Width",

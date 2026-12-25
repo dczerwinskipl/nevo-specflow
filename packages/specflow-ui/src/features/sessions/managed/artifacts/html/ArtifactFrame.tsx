@@ -23,7 +23,7 @@ import { ArtifactLoading } from '../ArtifactContent';
 import type { ShownArtifact } from '../artifactsPanel';
 import { ReadFailed } from '../ReadFailed';
 import { useSessionArtifacts } from '../sessionArtifacts';
-import { frozeThePage, watchStart, type StartingFrame } from './frozenFrames';
+import { frozeThePage, watchStart } from './frozenFrames';
 
 export type FrameSize = Pick<Extract<ArtifactFrameMessage, { type: 'size' }>, 'height' | 'width'>;
 /** The first problem of the content: a claim of untrusted text, so it is only ever shown. */
@@ -78,82 +78,91 @@ function StartedFrame({
   const frame = useRef<HTMLIFrameElement>(null);
   // The content reads it before its first paint; what changes later is a message.
   const [name] = useState(() => artifactFrameName({ view, theme }));
-  const start = useRef<StartingFrame>(undefined);
-  const loads = useRef(0);
-  // Known before the next paint: `load` may follow the first message at once.
-  const heard = useRef(false);
-  const inView = useRef(false);
-  const unanswered = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const silence = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const listenForSilence = () => {
-    clearTimeout(silence.current);
-    if (loads.current > 0 && inView.current && !heard.current) {
-      silence.current = setTimeout(() => handlers.current.onFailed(), SILENT_MS);
-    }
-  };
-
-  const comesInView = useEffectEvent((visible: boolean) => {
-    inView.current = visible;
-    listenForSilence();
+  const reportSize = useEffectEvent((size: FrameSize) => {
+    onSize?.(size);
+    onShown();
   });
-  const handlers = useRef({ onSize, onProblem, onEscape, onShown, onFailed });
-  useLayoutEffect(() => {
-    handlers.current = { onSize, onProblem, onEscape, onShown, onFailed };
-  });
+  const reportProblem = useEffectEvent((problem: FrameProblem) => onProblem?.(problem));
+  const pressEscape = useEffectEvent(() => onEscape?.());
+  const fail = useEffectEvent(() => onFailed());
 
   const address = artifactAddress(shown.artifactId, shown.version);
-  // In the commit that adds the frame, so before its first script.
+  // In the commit that adds the frame, so before its first script and its `load`.
   useLayoutEffect(() => {
-    const started = watchStart(address);
-    start.current = started;
-
-    return () => started.end();
-  }, [address]);
-
-  useEffect(() => {
+    const node = frame.current!;
+    const start = watchStart(address);
+    let loaded = false;
+    // Known before the next paint: `load` may follow the first message at once.
+    let heard = false;
+    let inView = false;
+    let problem = false;
     let size: FrameSize | undefined;
     let paint = 0;
-    let problem = false;
-    const viewport = new IntersectionObserver(([entry]) => comesInView(!!entry?.isIntersecting));
-    viewport.observe(frame.current!);
-    unanswered.current = setTimeout(() => handlers.current.onFailed(), UNANSWERED_MS);
+
+    const unanswered = setTimeout(() => fail(), UNANSWERED_MS);
+    let silence: ReturnType<typeof setTimeout> | undefined;
+    const listenForSilence = () => {
+      clearTimeout(silence);
+      if (loaded && inView && !heard) {
+        silence = setTimeout(() => fail(), SILENT_MS);
+      }
+    };
+
+    const load = () => {
+      clearTimeout(unanswered);
+      if (loaded) {
+        // The content left for another page.
+        fail();
+      } else {
+        loaded = true;
+        listenForSilence();
+      }
+    };
+
+    const viewport = new IntersectionObserver(([entry]) => {
+      inView = !!entry?.isIntersecting;
+      listenForSilence();
+    });
+
     const listen = (event: MessageEvent<unknown>) => {
-      const node = frame.current;
-      if (event.source !== node?.contentWindow || event.origin !== 'null') {
+      if (event.source !== node.contentWindow || event.origin !== 'null') {
         return;
       }
 
       const message = parseArtifactFrameMessage(event.data);
       if (message?.type === 'size') {
-        heard.current = true;
-        clearTimeout(unanswered.current);
-        clearTimeout(silence.current);
+        heard = true;
+        clearTimeout(unanswered);
+        clearTimeout(silence);
         // The last one of a paint, however many the content sends.
         size = message;
         paint ||= requestAnimationFrame(() => {
           paint = 0;
-          handlers.current.onSize?.(size!);
-          handlers.current.onShown();
-          start.current?.shown();
+          reportSize(size!);
+          start.shown();
         });
       } else if (message?.type === 'error' && !problem) {
         problem = true;
-        handlers.current.onProblem?.({ reason: message.reason, detail: message.detail });
+        reportProblem({ reason: message.reason, detail: message.detail });
       } else if (message?.type === 'escape' && document.activeElement === node) {
-        handlers.current.onEscape?.();
+        pressEscape();
       }
     };
 
+    viewport.observe(node);
+    node.addEventListener('load', load);
     window.addEventListener('message', listen);
 
     return () => {
-      window.removeEventListener('message', listen);
+      start.end();
       viewport.disconnect();
-      clearTimeout(unanswered.current);
-      clearTimeout(silence.current);
+      node.removeEventListener('load', load);
+      window.removeEventListener('message', listen);
+      clearTimeout(unanswered);
+      clearTimeout(silence);
       cancelAnimationFrame(paint);
     };
-  }, []);
+  }, [address]);
 
   useEffect(() => {
     if (!waiting) {
@@ -188,16 +197,6 @@ function StartedFrame({
           colorScheme: theme,
           // Content without a background stands on ours, or on that of the theme it is shown in.
           ...(theme === resolvedTheme ? {} : { background: 'Canvas' }),
-        }}
-        onLoad={() => {
-          loads.current += 1;
-          clearTimeout(unanswered.current);
-          if (loads.current > 1) {
-            // The content left for another page.
-            onFailed();
-          } else {
-            listenForSilence();
-          }
         }}
       />
     </div>

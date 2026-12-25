@@ -4,7 +4,7 @@ import { createContext, useContext } from 'react';
 export interface ConversationPlace {
   readonly scroller: HTMLElement | null;
   /** Changes a height on the person's press; `still` stays where it is (`useConversationScroll`). */
-  readonly resizeAround: (change: () => void, still: HTMLElement) => void;
+  readonly resizeAround: (change: () => void, still: Element) => void;
   /** Adds to the message being written and takes the person there; absent where none can be written. */
   readonly write?: ((text: string) => void) | undefined;
 }

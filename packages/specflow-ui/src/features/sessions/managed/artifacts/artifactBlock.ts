@@ -68,14 +68,30 @@ function newestLoaded(feed: SessionFeed) {
 /** Nobody waits longer for an answer to appear. */
 const SEARCH_MS = 15_000;
 
+/** What the person does meanwhile matters more than the answer they waited for. */
+function whenPersonActs(signal: AbortSignal) {
+  const acted = new AbortController();
+  for (const type of ['wheel', 'touchmove', 'pointerdown', 'keydown']) {
+    window.addEventListener(type, () => acted.abort(), { capture: true, passive: true, signal });
+  }
+
+  return acted.signal;
+}
+
+/**
+ * `missing`: no answer shows the version, or the history could not be read as far as it. `dropped`:
+ * the person scrolled, pressed or wrote something before it was found.
+ */
+export type Revealed = 'shown' | 'missing' | 'dropped';
+
 /**
  * Brings the answer that shows a version into view, reading the history of the conversation back to
- * it when it is not loaded. `false`: no answer shows it, or the history could not be read.
+ * it when it is not loaded.
  */
 export async function revealArtifact(
   feed: SessionFeed,
   { artifactId, version }: Version,
-): Promise<boolean> {
+): Promise<Revealed> {
   const address = artifactAddress(artifactId, version);
   const loaded = () =>
     feed.getSnapshot().snapshot?.entries.some(
@@ -83,6 +99,8 @@ export async function revealArtifact(
       (entry) => entry.kind === 'answer' && entry.text.text.includes(`(${address})`),
     ) ?? false;
 
+  const search = new AbortController();
+  const dropped = whenPersonActs(search.signal);
   const until = performance.now() + SEARCH_MS;
   if (!loaded() && feed.getSnapshot().detached) {
     await Promise.race([
@@ -91,19 +109,26 @@ export async function revealArtifact(
     ]);
   }
 
-  while (!loaded()) {
+  while (!loaded() && !dropped.aborted) {
     const { snapshot, historyBusy, historyError } = feed.getSnapshot();
     if (!snapshot?.history.hasOlder || historyError || performance.now() > until) {
-      return false;
+      search.abort();
+
+      return 'missing';
     }
 
     await (historyBusy ? nextPaint() : feed.older());
   }
 
-  const block = await rendered(address);
+  const block = dropped.aborted ? undefined : await rendered(address);
+  search.abort();
+  if (dropped.aborted) {
+    return 'dropped';
+  }
+
   if (block) {
     bringIntoView(block);
   }
 
-  return !!block;
+  return block ? 'shown' : 'missing';
 }

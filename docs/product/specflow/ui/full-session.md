@@ -793,9 +793,11 @@ a reference it stops in the middle of is not shown.
 
 **HTML in an answer.** The proposal works in place, in an isolated frame that can reach neither the
 network nor SpecFlow ([decision 0043](../../../architecture/decisions/0043-session-artifacts.md)). It is
-as wide as the text and as tall as its content, and follows it when something inside opens. One taller
-than the window is cut to 72% of it, with **Show all** at the end of the row; what is visible stays
-usable, and it opens in place. The row also has the full preview (beside the name, except on a phone) and
+as wide as the text and as tall as its content, and follows it when something inside opens, without moving
+what the person reads elsewhere. One clearly taller than the window (above 1.25 of its height) is cut to
+72% of it, with **Show all** at the end of the row. What is visible stays usable, and the whole proposal
+opens in place, its top where it was, as soon as the person acts in it by pointer or keyboard. **Collapse**
+shows only while there is something to fold. The row also has the full preview (beside the name, except on a phone) and
 a menu: open in a new window, copy link, download.
 
 - A script that failed, or that the policy blocked, is one line under the proposal, which stays usable.
@@ -813,7 +815,9 @@ a menu: open in a new window, copy link, download.
 phone or desktop width, light or dark for the content alone, and the menu of the row with **Show in the
 conversation**. Under 1100 px width and theme are in that menu. Escape closes it, also when the focus is
 in the content and the content does not use the key; the focus goes back to what opened it. The version
-chosen there stays chosen in the panel. The same preview is a page at
+chosen there stays chosen in the panel; opened from an answer and closed at another version, it moves the
+conversation to the answer with that version. **Show in the conversation** says so when no answer shows the
+version, and stops looking for it once the person scrolls, presses or types. The same preview is a page at
 `/sessions/<session>/artifacts/<artifact>/<version>`, which is what the link and the new window open.
 
 **In the panel.** One **Artifacts** tab per Session. Its root is the list, newest first by the latest

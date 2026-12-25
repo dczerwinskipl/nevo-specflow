@@ -20,9 +20,16 @@ export function ArtifactPage({
   const { data } = useArtifactVersion(artifactId, version);
   const title = data?.artifact.title ?? '';
   useEffect(() => {
-    if (title) {
-      document.title = title;
+    if (!title) {
+      return undefined;
     }
+
+    const before = document.title;
+    document.title = title;
+
+    return () => {
+      document.title = before;
+    };
   }, [title]);
 
   return data?.artifact.type === 'html' ? (

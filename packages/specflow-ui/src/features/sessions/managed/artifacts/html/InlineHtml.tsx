@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '@nevo/ui';
 import { DisclosureToggle } from '../../../../../shared/actions/TextAction';
@@ -7,9 +7,11 @@ import type { ShownArtifact } from '../artifactsPanel';
 import { ArtifactFrame, FrameProblemNote, type FrameProblem } from './ArtifactFrame';
 
 /**
- * A proposal up to one window tall is shown whole, and the conversation scrolls through it. A taller
- * one is cut to this share of the window, so what shows stays usable, and opens in place.
+ * A proposal clearly taller than the window is cut to a share of it, until the person opens it or acts
+ * in it: what they start above may go on below the cut. Any other one is shown whole, and the
+ * conversation scrolls through it.
  */
+const TALL_SHARE = 1.25;
 const CUT_SHARE = 0.72;
 
 /** Whether the element has come near what the conversation shows; from then on it stays so. */
@@ -36,6 +38,56 @@ function useNear(node: HTMLElement | null, scroller: HTMLElement | null) {
   return near;
 }
 
+/**
+ * Calls back when the person takes the focus into the frame. This window sees only that it lost the
+ * focus, and nothing at all when the focus goes from one frame to another, so it looks again while a
+ * frame has it.
+ */
+function useFrameEntered(node: HTMLElement | null, entered: () => void) {
+  const enter = useEffectEvent(entered);
+  useEffect(() => {
+    if (!node) {
+      return undefined;
+    }
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let inside = false;
+    const look = () => {
+      const focused = document.activeElement;
+      const now = node.contains(focused);
+      if (now && !inside) {
+        enter();
+      }
+
+      inside = now;
+      timer = focused instanceof HTMLIFrameElement ? setTimeout(look, 250) : undefined;
+    };
+
+    // Firefox names the frame as the active element only after the event.
+    const left = () => {
+      clearTimeout(timer);
+      inside = false;
+      timer = setTimeout(look);
+    };
+
+    window.addEventListener('blur', left);
+
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('blur', left);
+    };
+  }, [node]);
+}
+
+/** Whether a part of the element shows below the header of the conversation. */
+function inSight(node: HTMLElement, scroller: HTMLElement) {
+  const box = node.getBoundingClientRect();
+  const view = scroller.getBoundingClientRect();
+  const header = parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0;
+
+  return box.bottom > view.top + header && box.top < view.bottom;
+}
+
 /** An HTML version as a part of the answer: as wide as the text and as tall as its content. */
 export function InlineHtml({
   shown,
@@ -54,29 +106,49 @@ export function InlineHtml({
   const [node, setNode] = useState<HTMLDivElement | null>(null);
   const near = useNear(node, place?.scroller ?? null);
   const [height, setHeight] = useState<number>();
-  // Decided once, by the first height: what the person opens inside never makes the frame shrink.
-  const [cut, setCut] = useState<number>();
+  // Of the window at the first height: a phone changes it whenever its address bar hides.
+  const [windowHeight, setWindowHeight] = useState(0);
   const [open, setOpen] = useState(false);
   const [problem, setProblem] = useState<FrameProblem>();
-  const first = useRef(true);
 
-  const change = (apply: () => void, still: HTMLElement) =>
+  const change = (apply: () => void, still: Element) =>
     place ? place.resizeAround(apply, still) : apply();
   const resize = (next: number) => {
-    if (first.current) {
-      first.current = false;
-      setCut(next > window.innerHeight ? Math.round(window.innerHeight * CUT_SHARE) : undefined);
-      setHeight(next);
-      onSettled();
-    } else if (node?.contains(document.activeElement)) {
-      // What the person does inside keeps its place too.
+    if (
+      height !== undefined &&
+      node?.contains(document.activeElement) &&
+      (!place?.scroller || inSight(node, place.scroller))
+    ) {
+      // What the person does inside keeps its place too. Once they read on, the text does.
       change(() => setHeight(next), node);
     } else {
       setHeight(next);
     }
+
+    if (height === undefined) {
+      setWindowHeight(window.innerHeight);
+      onSettled();
+    }
   };
 
-  const clipped = cut !== undefined && !open;
+  // Nothing of the content is left, so nothing is said about it; another start begins anew.
+  const stop = () => {
+    setHeight(undefined);
+    setOpen(false);
+    setProblem(undefined);
+    onSettled();
+  };
+
+  const tall = height !== undefined && height > windowHeight * TALL_SHARE;
+  const clipped = tall && !open;
+  useFrameEntered(node, () => {
+    if (clipped && node) {
+      change(() => setOpen(true), node);
+    } else {
+      setOpen(true);
+    }
+  });
+
   const write = place?.write;
   const named = {
     title: shown.title,
@@ -99,9 +171,9 @@ export function InlineHtml({
             theme={resolvedTheme}
             onSize={(size) => resize(size.height)}
             onProblem={setProblem}
-            onStopped={onSettled}
+            onStopped={stop}
             boxStyle={{
-              height: clipped ? Math.min(cut, height ?? 0) : height,
+              height: clipped ? Math.round(windowHeight * CUT_SHARE) : height,
               ...(clipped
                 ? { maskImage: 'linear-gradient(to bottom, #000 calc(100% - 5rem), transparent)' }
                 : {}),
@@ -121,7 +193,7 @@ export function InlineHtml({
         />
       )}
       {children(
-        cut !== undefined && (
+        tall && (
           <DisclosureToggle
             className="ml-auto shrink-0"
             expanded={open}

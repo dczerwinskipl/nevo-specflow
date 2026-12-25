@@ -43,7 +43,7 @@ beforeEach(() => {
 it('reads the history back to the answer and takes the reader there', async () => {
   const { feed, older } = conversation(['artifact:a@1', 'artifact:a@12', 'artifact:b@1']);
 
-  await expect(revealArtifact(feed, target)).resolves.toBe(true);
+  await expect(revealArtifact(feed, target)).resolves.toBe('shown');
   expect(older).toHaveBeenCalledTimes(2);
   expect(document.activeElement).toBe(document.querySelector('[data-artifact-block]'));
   expect(scrollIntoView).toHaveBeenCalledOnce();
@@ -52,6 +52,19 @@ it('reads the history back to the answer and takes the reader there', async () =
 it('says that no answer shows the version once the history ends', async () => {
   const { feed } = conversation(['artifact:a@2', 'artifact:b@1']);
 
-  await expect(revealArtifact(feed, target)).resolves.toBe(false);
+  await expect(revealArtifact(feed, target)).resolves.toBe('missing');
+  expect(scrollIntoView).not.toHaveBeenCalled();
+});
+
+it('leaves the person where they are once they act before it is found', async () => {
+  const { feed, older } = conversation(['artifact:a@1', 'artifact:b@1', 'artifact:c@1']);
+  older.mockImplementationOnce(() => {
+    window.dispatchEvent(new Event('wheel'));
+
+    return Promise.resolve();
+  });
+
+  await expect(revealArtifact(feed, target)).resolves.toBe('dropped');
+  expect(older).toHaveBeenCalledOnce();
   expect(scrollIntoView).not.toHaveBeenCalled();
 });

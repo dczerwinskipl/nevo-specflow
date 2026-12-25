@@ -39,7 +39,7 @@ function VersionFact({ shown, latest }: { shown: ShownArtifact; latest: number }
   const preview = useArtifactPreview();
   const showLatest = async () => {
     const newest = { ...shown, version: latest };
-    if (!(await preview?.reveal(newest))) {
+    if (((await preview?.reveal(newest)) ?? 'missing') === 'missing') {
       open.artifact(newest);
     }
   };

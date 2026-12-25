@@ -67,7 +67,7 @@ import type { WorkspaceFileReference } from './workspaceFiles/fileReferences';
 import { revealArtifact } from './artifacts/artifactBlock';
 import type { ShownArtifact } from './artifacts/artifactsPanel';
 import { useArtifactStepOnSplit } from './artifacts/artifactsStack';
-import { ArtifactPreviewProvider } from './artifacts/html/previewContext';
+import { ArtifactPreviewProvider, useShowInConversation } from './artifacts/html/previewContext';
 import { SessionArtifactsProvider } from './artifacts/sessionArtifacts';
 import { SessionContext, sessionContextStack } from './context/SessionContext';
 import { SessionContextSourceProvider } from './context/sessionContextValue';
@@ -1027,7 +1027,8 @@ function ManagedSessionConversation({
                       'z-20',
                       localScroll
                         ? 'sticky self-center'
-                        : 'fixed inset-x-0 flex justify-center px-4',
+                        : // Only the arrow takes a press, not the row it stands in.
+                          'pointer-events-none fixed inset-x-0 flex justify-center px-4 *:pointer-events-auto',
                     )}
                     style={{ bottom: `calc(${composerHeight}px + 0.5rem)` }}
                   >
@@ -1727,9 +1728,10 @@ export function ManagedSession({
   const fileStack = useMemo(() => createWorkspaceFileStack(api), [api]);
   const snapshot = state.snapshot;
   const opened = !!snapshot;
+  const showInConversation = useShowInConversation(reveal);
   useEffect(() => {
     if (opened && revealed) {
-      void reveal(revealed);
+      void showInConversation(revealed);
     }
     // Once per visit: what follows is the person's own reading.
     // eslint-disable-next-line react-hooks/exhaustive-deps

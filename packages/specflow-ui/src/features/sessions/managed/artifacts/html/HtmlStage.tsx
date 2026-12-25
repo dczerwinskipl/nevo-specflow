@@ -69,6 +69,7 @@ export function HtmlStage({
           theme={theme ?? resolvedTheme}
           onSize={desktop ? (size) => setPageHeight(size.height) : undefined}
           onProblem={setProblem}
+          onStopped={() => setProblem(undefined)}
           onEscape={onEscape}
           boxClassName={cn(
             !desktop && 'h-full',

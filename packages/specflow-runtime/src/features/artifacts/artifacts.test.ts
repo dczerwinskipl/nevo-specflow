@@ -10,6 +10,9 @@ const PNG = Buffer.concat([
   Buffer.alloc(8),
 ]);
 const SVG = '<?xml version="1.0"?>\n<!-- icon -->\n<svg xmlns="http://www.w3.org/2000/svg"/>';
+/** As drawing programs export it: the doctype declares entities. */
+const DRAWN =
+  '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "svg11.dtd" [\n  <!ENTITY ns_svg "http://www.w3.org/2000/svg">\n]>\n<svg xmlns="&ns_svg;"/>';
 const artifactId = '00000000-0000-4000-8000-000000000001';
 
 let root = '';
@@ -94,6 +97,7 @@ describe('artifacts', () => {
       [{ type: 'markdown', path: 'notes.md' }, 'text/markdown'],
       [{ type: 'mermaid', content: 'flowchart LR\n  a --> b' }, 'text/vnd.mermaid'],
       [{ type: 'image', content: SVG }, 'image/svg+xml'],
+      [{ type: 'image', content: DRAWN }, 'image/svg+xml'],
     ] as const) {
       expect(await publish({ title: 'Any', ...input })).toMatchObject({ mediaType });
     }
@@ -102,6 +106,10 @@ describe('artifacts', () => {
   it('refuses input that is not what it says, with the reason', async () => {
     await writeFile(join(workspace, 'fake.png'), 'not an image');
     await writeFile(join(workspace, 'page.svg'), '<html></html>');
+    await writeFile(
+      join(workspace, 'huge.png'),
+      Buffer.concat([PNG, Buffer.alloc(ArtifactLimits.imageBytes)]),
+    );
     const title = 'Any';
     for (const [input, reason] of [
       [{ type: 'html', title, content: '<p>' }, 'HTML'],
@@ -114,6 +122,7 @@ describe('artifacts', () => {
       [{ type: 'image', title, content: '<html></html>' }, 'not an SVG'],
       [{ type: 'image', title, path: 'page.svg' }, 'not an SVG'],
       [{ type: 'image', title, path: 'fake.png' }, 'extension'],
+      [{ type: 'image', title, path: 'huge.png' }, '10 MiB'],
       [{ type: 'markdown', title, path: 'fake.md' }, 'cannot be published'],
       [{ type: 'markdown', title, content: 'a'.repeat(ArtifactLimits.textBytes + 1) }, '256 KiB'],
     ] as const) {

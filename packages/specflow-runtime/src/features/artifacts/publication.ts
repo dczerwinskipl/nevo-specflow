@@ -80,13 +80,18 @@ function assertNoCapability(text: string): void {
 function isSvg(text: string): boolean {
   let rest = text.replace(/^\uFEFF/u, '').trimStart();
   while (rest.startsWith('<?') || rest.startsWith('<!')) {
-    const close = rest.startsWith('<!--') ? '-->' : '>';
-    const end = rest.indexOf(close);
-    if (end < 0) {
+    // A doctype may declare entities between brackets, as some drawing programs write it.
+    const close = rest.startsWith('<!--')
+      ? /-->/u
+      : /^<!DOCTYPE[^>[]*\[/iu.test(rest)
+        ? /\]\s*>/u
+        : />/u;
+    const end = close.exec(rest);
+    if (!end) {
       return false;
     }
 
-    rest = rest.slice(end + close.length).trimStart();
+    rest = rest.slice(end.index + end[0].length).trimStart();
   }
 
   return /^<svg[\s/>]/u.test(rest);

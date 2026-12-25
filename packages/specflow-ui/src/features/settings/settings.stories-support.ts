@@ -765,6 +765,16 @@ const missingDocsFolder: Settings = {
   },
 };
 
+/** No file sets the shared instructions, so agents read the `AGENTS.md` of the project. */
+const agentsFile: Settings = {
+  ...repositorySettings,
+  execution: {
+    ...repositorySettings.execution,
+    agentInstructions: byDefault('AGENTS.md'),
+    yaml: yaml({ sessions: { enabled: true } }),
+  },
+};
+
 /** The `docs` settings themselves are refused. */
 const refusedDocsSettings: Settings = {
   ...repositorySettings,
@@ -788,5 +798,6 @@ export const settingsSetups = {
   'refused-worktrees-folder': refusedWorktrees,
   'missing-docs-folder': missingDocsFolder,
   'refused-docs-settings': refusedDocsSettings,
+  'agents-file': agentsFile,
 } as const;
 export type SettingsSetup = keyof typeof settingsSetups;

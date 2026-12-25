@@ -1,6 +1,7 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import type {
   AgentRoleInstructions,
@@ -13,6 +14,7 @@ import {
   readAgentDefinitions,
   readProjectDefinitions,
   renderSkill,
+  stampGeneratedSkill,
 } from '@nevo/specflow-engine';
 import cookie from '@fastify/cookie';
 import type { LightMyRequestResponse } from 'fastify';
@@ -188,21 +190,28 @@ const configPaths = () => ({
 
 const readDocuments = () => readConfigurationDocuments(configPaths());
 
-/** The Settings routes behind the real sign-in and roles, over the files of the test. */
-async function projectApp(loaded: LoadedRuntimeConfig, store: InMemoryAuthenticationStore) {
-  const { config } = loaded;
+function projectSource(loaded: LoadedRuntimeConfig) {
   const home = projectHome();
-  const settings = createSettingsFeature({
-    source: {
-      loaded,
-      readDocuments,
-      projectRoot: root,
-      environment: { PROJECT_KEY: 'environment-secret', BLANK_KEY: ' ' },
-      roles: specFlowRoleCapabilities(),
-      git: () => readProjectGit(home.context),
-      definitions: () => readProjectDefinitions(home),
-    },
-  });
+
+  return {
+    loaded,
+    readDocuments,
+    projectRoot: root,
+    environment: { PROJECT_KEY: 'environment-secret', BLANK_KEY: ' ' },
+    roles: specFlowRoleCapabilities(),
+    git: () => readProjectGit(home.context),
+    definitions: () => readProjectDefinitions(home),
+  };
+}
+
+/** The Settings routes behind the real sign-in and roles, over the files of the test. */
+async function projectApp(
+  loaded: LoadedRuntimeConfig,
+  store: InMemoryAuthenticationStore,
+  options: Parameters<typeof createSettingsFeature>[0] = { source: projectSource(loaded) },
+) {
+  const { config } = loaded;
+  const settings = createSettingsFeature(options);
   const app = routeTestApp();
   registerRuntimeErrorHandler(app);
   await app.register(cookie);
@@ -706,7 +715,10 @@ describe('GET /api/settings/file', () => {
 
     await withApp(projectApp, async (running) => {
       expect((await file(running, 'docs/guide.md')).statusCode).toBe(401);
-      expect((await file(running, 'docs/guide.md', 'bob')).statusCode).toBe(403);
+      for (const limited of ['bob', 'eve', 'kim']) {
+        expect((await file(running, 'docs/guide.md', limited)).statusCode, limited).toBe(403);
+      }
+
       const answer = await file(running, 'docs/guide.md', 'ada');
 
       expect(answer.statusCode).toBe(200);
@@ -725,6 +737,8 @@ describe('GET /api/settings/file', () => {
 
   it('says why it refuses a file', async () => {
     await write('.env.md', 'SECRET=1');
+    await write('.nevo/local/scratch/session.md', 'Notes of an agent.');
+    await write('docs/guide.md', '# Guide');
     await write('docs/large.md', 'x'.repeat(1024 * 1024 + 1));
     await symlink(join(root, '.nevo'), join(root, 'linked'), 'junction');
 
@@ -740,7 +754,19 @@ describe('GET /api/settings/file', () => {
 
       expect(await refusal('docs/docs.yaml')).toEqual([403, denied, 'not-markdown']);
       expect(await refusal('../outside.md')).toEqual([403, denied, 'outside']);
+      expect(await refusal('docs/../docs/guide.md')).toEqual([403, denied, 'outside']);
+      expect(await refusal(join(root, 'docs/guide.md'))).toEqual([403, denied, 'outside']);
+      expect(await refusal('/docs/guide.md')).toEqual([403, denied, 'outside']);
+      expect(await refusal(pathToFileURL(join(root, 'docs/guide.md')).href)).toEqual([
+        403,
+        denied,
+        'outside',
+      ]);
       expect(await refusal('.env.md')).toEqual([403, denied, 'excluded']);
+      for (const path of ['.nevo/local/scratch/session.md', '.nevo/./local/scratch/session.md']) {
+        expect(await refusal(path), path).toEqual([403, denied, 'excluded']);
+      }
+
       expect(await refusal('.nevo/local/notes.md')).toEqual([403, denied, 'excluded']);
       expect(await refusal('linked/config.md')).toEqual([403, denied, 'link']);
       expect(await refusal('docs')).toEqual([403, denied, 'not-a-file']);
@@ -960,15 +986,157 @@ instructions:
     });
   });
 
+  it('shows no instruction behind a link', async () => {
+    await rename(join(root, '.nevo/agents/instructions'), join(root, 'elsewhere'));
+    await symlink(join(root, 'elsewhere'), join(root, '.nevo/agents/instructions'), 'junction');
+
+    await withApp(projectApp, async (running) => {
+      const answer = await read(running);
+
+      expect(answer.skill).toMatchObject({
+        definition: { status: 'available', parts: [{ id: 'role' }, { id: 'git' }] },
+      });
+      expect(JSON.stringify(answer)).not.toContain('"text":');
+    });
+  });
+
+  it('keeps the other roles when the folder of the definitions cannot be read', async () => {
+    await build();
+    await write('skills/review.md', '# Review\n');
+    await role('manual', 'profile: skills/review.md\n');
+    await role('bare');
+    await rm(join(root, '.nevo/agents/definitions'), { recursive: true });
+    await write('.nevo/agents/definitions', 'text');
+
+    await withApp(projectApp, async (running) => {
+      expect((await read(running)).skill).toEqual({
+        kind: 'generated',
+        path: GENERATED,
+        file: { status: 'available' },
+        definition: {
+          status: 'invalid',
+          file: '.nevo/agents/definitions',
+          message: '.nevo/agents/definitions is not a folder',
+        },
+      });
+      expect((await read(running, 'manual')).skill).toMatchObject({ kind: 'manual' });
+      expect(await read(running, 'bare')).toEqual({ roleId: 'bare' });
+    });
+  });
+
+  it('hides the credentials of a URL where the message of an invalid definition is cut', async () => {
+    const start = '.nevo/agents/definitions/writer.yaml has unknown field(s): ';
+    // The "@" is past the 300 characters of a message, the password before them.
+    const field = `${'x'.repeat(260 - start.length)}https://me:cut-secret${'y'.repeat(40)}@host`;
+    await write(
+      '.nevo/agents/definitions/writer.yaml',
+      `version: 1\nid: nevo-agents:writer\n"${field}": 1\n`,
+    );
+
+    await withApp(projectApp, async (running) => {
+      const answer = JSON.stringify(await read(running));
+
+      expect(answer).toContain('https://<hidden>@host');
+      expect(answer).not.toContain('cut-secret');
+    });
+  });
+
+  it('knows the skill SpecFlow ships from one whose definition is gone', async () => {
+    const path = '.agents/skills/nevo-specflow/SKILL.md';
+    await write(
+      path,
+      stampGeneratedSkill('---\nname: nevo-specflow\n---', ['# SpecFlow\n\nUse it.']),
+    );
+    await role('shipped', `profile: ${path}\n`);
+
+    await withApp(projectApp, async (running) => {
+      expect((await read(running, 'shipped')).skill).toEqual({
+        kind: 'generated',
+        path,
+        file: { status: 'available' },
+        definition: { status: 'built-in', sections: [{ title: 'SpecFlow', text: 'Use it.' }] },
+      });
+    });
+  });
+
+  it('marks a role with a skill problem in the list of roles', async () => {
+    await role('gone', 'profile: skills/none.md\n');
+    await role('folder', 'profile: skills\n');
+    await role('hidden', 'profile: skills/hidden.md\n');
+    await role('manual', 'profile: skills/review.md\n');
+    await role('broken', 'profile: .claude/skills/nevo-agents-broken/SKILL.md\n');
+    await role('bare');
+    await write('.nevoignore', 'skills/hidden.md\n');
+    await write('skills/hidden.md', '# Hidden\n');
+    await write('skills/review.md', '# Review\n');
+    await write('.nevo/agents/definitions/broken.yaml', 'version: 1\nid: nevo-agents:broken\n');
+    await write('.claude/skills/nevo-agents-broken/SKILL.md', '# Built before\n');
+    await build();
+    // Outdated: said on the page of the role, not in the list.
+    await write('.nevo/agents/instructions/role.md', 'Changed.\n');
+
+    await withApp(projectApp, async (running) => {
+      const problems = async () => {
+        const { definitions } = await settingsOf(running);
+        const roles = definitions.status === 'available' ? definitions.agentRoles : [];
+
+        return Object.fromEntries(roles.map(({ id, skillProblem }) => [id, skillProblem]));
+      };
+
+      expect(await problems()).toEqual({
+        bare: undefined,
+        broken: 'invalid-definition',
+        folder: 'unusable',
+        gone: 'missing',
+        hidden: undefined,
+        manual: undefined,
+        writer: undefined,
+      });
+
+      // Without the file no agent can start, whatever its definition says.
+      await rm(join(root, '.claude/skills/nevo-agents-broken/SKILL.md'));
+      expect(await problems()).toMatchObject({ broken: 'missing' });
+    });
+  });
+
   it('refuses a caller without the capability and an unknown role', async () => {
     const url = (id: string) => `/api/settings/agent-roles/${id}/instructions`;
 
     await withApp(projectApp, async (running) => {
-      expect((await running.read('bob', url('writer'))).statusCode).toBe(403);
+      for (const limited of ['bob', 'eve', 'kim']) {
+        expect((await running.read(limited, url('writer'))).statusCode, limited).toBe(403);
+      }
+
       const unknown = await running.read('ada', url('nobody'));
 
       expect(unknown.statusCode).toBe(404);
       expect(unknown.json()).toMatchObject({ code: 'SETTINGS_AGENT_ROLE_NOT_FOUND' });
     });
+  });
+
+  it('is unavailable without the definitions of the project', async () => {
+    const url = '/api/settings/agent-roles/writer/instructions';
+    await rm(join(root, '.nevo/definitions'), { recursive: true });
+    await write('.nevo/definitions', 'text');
+
+    await withApp(projectApp, async (running) => {
+      const answer = await running.read('ada', url);
+
+      expect(answer.statusCode).toBe(503);
+      expect(answer.json()).toMatchObject({ code: 'SETTINGS_UNAVAILABLE' });
+    });
+  });
+});
+
+it('has neither read in a Runtime composed without configuration files', async () => {
+  const unconfigured: typeof projectApp = (loaded, store) => projectApp(loaded, store, {});
+
+  await withApp(unconfigured, async (running) => {
+    for (const url of ['file?path=AGENTS.md', 'agent-roles/writer/instructions']) {
+      const answer = await running.read('ada', `/api/settings/${url}`);
+
+      expect(answer.statusCode, url).toBe(503);
+      expect(answer.json()).toMatchObject({ code: 'SETTINGS_UNAVAILABLE' });
+    }
   });
 });

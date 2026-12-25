@@ -12,6 +12,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import {
   inspectManagedSkillContent,
   loadAllAgents,
+  PORTABLE_SKILL_NAME,
   PROVIDER_ROOTS,
   providerSkillName,
   renderSkill,
@@ -20,7 +21,7 @@ import {
   type RenderedFile,
 } from '@nevo/specflow-engine';
 
-import { PORTABLE_SKILL_NAME, renderPortableSkillFile } from './portable-skill';
+import { renderPortableSkillFile } from './portable-skill';
 
 export const DEFAULT_PROVIDERS: readonly Provider[] = ['claude', 'codex', 'antigravity'];
 

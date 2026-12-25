@@ -1,19 +1,20 @@
-import { existsSync, lstatSync, readFileSync } from 'node:fs';
-import { basename, extname, join, resolve, sep } from 'node:path';
+import { lstatSync, readFileSync } from 'node:fs';
+import { basename, extname, isAbsolute, join, resolve, sep } from 'node:path';
 
-import { DEFINITION_PROBLEM_MESSAGE_MAX_LENGTH } from '@nevo/specflow-contracts/documents';
 import { parse } from 'yaml';
 
+import { errnoCode, isAbsent } from '../specs/document-rules/errno';
 import {
   DEFINITIONS_ROOT,
   definitionFiles,
+  documentIndexFile,
   loadAgentDefinition,
   loadDocumentIndex,
   providerSkillName,
   requiredDocuments,
   type IndexedDocument,
 } from './load';
-import { PROVIDER_ROOTS, type ContentMode, type LoadedAgent } from './model';
+import { PORTABLE_SKILL_NAME, PROVIDER_ROOTS, type ContentMode, type LoadedAgent } from './model';
 import {
   deliveredInstructions,
   inspectManagedSkillContent,
@@ -30,39 +31,48 @@ export interface RequiredDocument {
   readonly file: string;
 }
 
-/** One file of `.nevo/agents/definitions`: what it defines, or why no skill can be built from it. */
+/** One file of `.nevo/agents/definitions`: what it defines, or why it is not used. */
 export type AgentDefinitionRead = {
-  /** Relative to the project folder. */
+  /** Relative to the project folder; the folder itself when it cannot be read. */
   readonly file: string;
-  /** The folder of its skill. An invalid file without a readable id gives the name of the file. */
-  readonly skillName: string;
+  /**
+   * The folder of its skill. An invalid file without a readable id gives the name of the file.
+   * Absent for the folder: any skill could come from it.
+   */
+  readonly skillName?: string;
 } & (
   | { readonly agent: LoadedAgent; readonly documents: readonly RequiredDocument[] }
+  /** One line that can quote the file, so it is neither shortened nor free of credentials. */
   | { readonly problem: string }
 );
 
 /**
  * Every agent definition of a project, with the rules of `agents build`. A file with an error gives
  * its problem instead of failing the whole read, as the build does. No folder means no definitions.
+ * Unlike the build it follows no link to a definition or to the documentation index.
  */
 export function readAgentDefinitions(projectRoot: string): AgentDefinitionRead[] {
   const root = resolve(projectRoot);
   const folder = join(root, DEFINITIONS_ROOT);
-  if (!existsSync(folder)) {
-    return [];
+  let names: string[];
+  try {
+    if (!isPlain(root, DEFINITIONS_ROOT, 'folder')) {
+      return [];
+    }
+
+    names = definitionFiles(folder);
+  } catch (error) {
+    return [{ file: DEFINITIONS_ROOT, problem: problemOf(root, error) }];
   }
 
   let index: ReadonlyMap<string, IndexedDocument> | undefined;
-  const read = definitionFiles(folder).map((name): AgentDefinitionRead => {
+  const read = names.map((name): AgentDefinitionRead => {
     const file = `${DEFINITIONS_ROOT}/${name}`;
     try {
-      if (!lstatSync(join(folder, name)).isFile()) {
-        throw new Error(`${file}: must be a regular file`);
-      }
-
+      isPlain(root, file, 'file');
       const agent = loadAgentDefinition(root, file);
       if (agent.knowledge.required.length > 0) {
-        index ??= loadDocumentIndex(root);
+        index ??= plainDocumentIndex(root);
       }
 
       return {
@@ -84,11 +94,56 @@ export function readAgentDefinitions(projectRoot: string): AgentDefinitionRead[]
     'agent' in definition && read.some((other) => isDuplicate(definition, other))
       ? {
           file: definition.file,
-          skillName: definition.skillName,
+          skillName: providerSkillName(definition.agent.id),
           problem: `duplicate agent id '${definition.agent.id}'`,
         }
       : definition,
   );
+}
+
+/**
+ * Whether the entry is there, and `false` when nothing is. A link, a file in the place of a folder or
+ * the reverse anywhere below the project folder is refused.
+ */
+function isPlain(root: string, path: string, type: 'file' | 'folder'): boolean {
+  const segments = path.split('/');
+  for (const index of segments.keys()) {
+    const current = segments.slice(0, index + 1).join('/');
+    const expected = index === segments.length - 1 ? type : 'folder';
+    let stat;
+    try {
+      stat = lstatSync(join(root, current));
+    } catch (error) {
+      if (isAbsent(error)) {
+        return false;
+      }
+
+      throw new Error(`${current} cannot be read (${errnoCode(error) ?? 'unknown'})`, {
+        cause: error,
+      });
+    }
+
+    if (stat.isSymbolicLink()) {
+      throw new Error(`${current} is a link, and links are not followed`);
+    }
+
+    if (expected === 'folder' ? !stat.isDirectory() : !stat.isFile()) {
+      throw new Error(`${current} is not a ${expected}`);
+    }
+  }
+
+  return true;
+}
+
+function plainDocumentIndex(root: string): ReadonlyMap<string, IndexedDocument> {
+  const file = documentIndexFile(root);
+  if (file.startsWith('../') || isAbsolute(file)) {
+    throw new Error('docs.root leaves the project folder');
+  }
+
+  isPlain(root, file, 'file');
+
+  return loadDocumentIndex(root);
 }
 
 function isDuplicate(definition: AgentDefinitionRead, other: AgentDefinitionRead): boolean {
@@ -106,6 +161,10 @@ function withTitleAndFile({ id, title, file }: IndexedDocument): RequiredDocumen
 /** The id an invalid definition names, so that its skill still leads to it. */
 function declaredSkillName(path: string): string {
   try {
+    if (!lstatSync(path).isFile()) {
+      return skillNameOfFile(path);
+    }
+
     const document = parse(readFileSync(path, 'utf8')) as { readonly id?: unknown } | null;
     if (typeof document?.id === 'string') {
       return providerSkillName(document.id.trim());
@@ -114,6 +173,10 @@ function declaredSkillName(path: string): string {
     // Not YAML, or an id no skill can be named after: the name of the file is what is left.
   }
 
+  return skillNameOfFile(path);
+}
+
+function skillNameOfFile(path: string): string {
   return `nevo-agents-${basename(path, extname(path))}`;
 }
 
@@ -125,20 +188,38 @@ function problemOf(root: string, error: unknown): string {
     part.replace(/^[^\s:'"]+/u, (path) => path.replaceAll('\\', '/')),
   );
 
-  return [start, ...relativePaths]
-    .join('')
-    .replace(/:$/u, '')
-    .slice(0, DEFINITION_PROBLEM_MESSAGE_MAX_LENGTH);
+  return [start, ...relativePaths].join('').replace(/:$/u, '');
 }
 
-/** The definition a skill is built from; `undefined` for a file that no definition builds. */
+/**
+ * The definition a skill is built from; `undefined` for a file that no definition builds. A valid one
+ * wins over a file with an error that names the same skill.
+ */
 export function definitionOfSkill(
   definitions: readonly AgentDefinitionRead[],
   skillPath: string,
 ): AgentDefinitionRead | undefined {
-  return definitions.find(({ skillName }) =>
-    Object.values(PROVIDER_ROOTS).some((root) => skillPath === `${root}/${skillName}/SKILL.md`),
+  const name = skillNameAt(skillPath);
+  if (!name?.startsWith('nevo-agents-')) {
+    return undefined;
+  }
+
+  const named = definitions.filter(
+    ({ skillName }) => skillName === undefined || skillName === name,
   );
+
+  return named.find((definition) => 'agent' in definition) ?? named[0];
+}
+
+/** Whether the path is that of the skill SpecFlow ships and installs itself, without a definition. */
+export function isPortableSkill(skillPath: string): boolean {
+  return skillNameAt(skillPath) === PORTABLE_SKILL_NAME;
+}
+
+function skillNameAt(skillPath: string): string | undefined {
+  const root = Object.values(PROVIDER_ROOTS).find((folder) => skillPath.startsWith(`${folder}/`));
+
+  return root && /^([^/]+)\/SKILL\.md$/u.exec(skillPath.slice(root.length + 1))?.[1];
 }
 
 /**

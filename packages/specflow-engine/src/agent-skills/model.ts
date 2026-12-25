@@ -7,6 +7,9 @@ export const PROVIDER_ROOTS: Record<Provider, string> = {
   antigravity: '.agents/skills',
 };
 
+/** The skill SpecFlow ships for work outside its Sessions; `agents skill install` writes it. */
+export const PORTABLE_SKILL_NAME = 'nevo-specflow';
+
 /** What a build does with an instruction whose delivery is `auto`: its text, or a link to it. */
 export type ContentMode = 'embed' | 'reference';
 export type Delivery = 'inline' | 'reference' | 'auto';

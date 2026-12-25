@@ -3,10 +3,22 @@ import { Type, type Static } from 'typebox';
 import { closedUnion } from '../documents/vocabulary';
 import { WorkspaceFileErrorCodeSchema } from '../workspaces/files';
 
+export const SettingsFileQuerySchema = Type.Object(
+  {
+    path: Type.String({
+      minLength: 1,
+      maxLength: 4096,
+      description: 'The Markdown file, relative to the project folder.',
+    }),
+  },
+  { additionalProperties: false },
+);
+export type SettingsFileQuery = Static<typeof SettingsFileQuerySchema>;
+
 /**
  * Why Settings does not show a file:
  * - `invalid-path`: the text is not a path of a file;
- * - `outside`: the path leaves the project folder, or has a `..`;
+ * - `outside`: the path is absolute, a URL, or has a `..`;
  * - `excluded`: a file SpecFlow never shows (`.env*`, keys, `.nevo/local`, `.nevoignore`);
  * - `link`: a symbolic link or a junction is on the path, wherever it leads;
  * - `not-a-file`: a folder;

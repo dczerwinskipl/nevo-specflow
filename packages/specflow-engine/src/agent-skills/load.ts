@@ -241,9 +241,13 @@ function resolveConfiguredDocsRoot(repoRoot: string): string {
   return 'docs';
 }
 
+/** The generated documentation index, relative to the project folder. */
+export function documentIndexFile(repoRoot: string): string {
+  return join(resolveConfiguredDocsRoot(repoRoot), 'index.generated.json').replaceAll('\\', '/');
+}
+
 export function loadDocumentIndex(repoRoot: string): Map<string, IndexedDocument> {
-  const docsRoot = resolveConfiguredDocsRoot(repoRoot);
-  const file = join(repoRoot, docsRoot, 'index.generated.json');
+  const file = join(repoRoot, documentIndexFile(repoRoot));
   let parsed: unknown;
   try {
     parsed = JSON.parse(readFileSync(file, 'utf8')) as unknown;

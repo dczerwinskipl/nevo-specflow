@@ -1,6 +1,7 @@
 import { documentOutline } from '../specs/documents/sections';
+import { withoutGeneratedMarker } from './render';
 
-/** One chapter of a skill somebody wrote by hand. */
+/** One chapter of a skill that no definition describes. */
 export interface SkillSection {
   /** The heading as it is written, Markdown included; absent for the text before the first one. */
   readonly title?: string;
@@ -12,9 +13,10 @@ const CHAPTER_HEADING = /^ {0,3}#{1,2}(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/u;
 
 /**
  * The chapters of a skill, one per heading of the first two levels, in the order of the file.
- * Deeper headings stay in the text; the YAML header of the file is left out.
+ * Deeper headings stay in the text; the YAML header and the mark of a build are left out.
  */
-export function skillSections(content: string): SkillSection[] {
+export function skillSections(skill: string): SkillSection[] {
+  const content = withoutGeneratedMarker(skill);
   const lines = content.split(/\r\n?|\n/u);
   const outline = documentOutline(content);
   const starts = outline

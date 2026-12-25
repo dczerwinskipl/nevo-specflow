@@ -19,6 +19,11 @@ export function hasGeneratedMarker(content: string): boolean {
   return GENERATED_MARKER_RE.test(content.replace(/\r\n/g, '\n'));
 }
 
+/** The content of a skill without the line by which SpecFlow knows what it wrote. */
+export function withoutGeneratedMarker(content: string): string {
+  return content.replace(/\r\n/g, '\n').replace(GENERATED_MARKER_RE, '');
+}
+
 export function stampGeneratedSkill(frontmatter: string, bodySections: readonly string[]): string {
   const payload = [frontmatter, ...bodySections]
     .filter((part) => part.trim().length > 0)

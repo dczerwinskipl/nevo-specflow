@@ -87,9 +87,9 @@ export function unusableDefinition(
 }
 
 /**
- * What the details of an entry have to correct. An error: it names a definition that cannot be used,
- * so a step, a Task or the whole Specification does not start. A warning: a note about its own file,
- * which is used in spite of it. The error wins.
+ * What the details of an entry have to correct. An error: it names a definition or a skill file that
+ * cannot be used, so a step, a Task or the whole Specification does not start. A warning: a note about
+ * its own file or about the definition of its skill, which is used in spite of it. The error wins.
  */
 export function problemLevel(
   definitions: Definitions,
@@ -98,17 +98,24 @@ export function problemLevel(
     readonly steps?: WorkflowSettings['steps'];
     readonly workflow?: string;
     readonly taskTypes?: readonly string[];
+    readonly skillProblem?: AgentRoleSettings['skillProblem'];
   },
 ): ProblemLevel | undefined {
-  const { file, steps = [], workflow, taskTypes = [] } = entry;
+  const { file, steps = [], workflow, taskTypes = [], skillProblem } = entry;
+  const noted = problemsOfFile(definitions, file).length > 0 || skillProblem !== undefined;
   const broken =
+    isSkillUnusable(skillProblem) ||
     steps.some(({ role }) => role && unusableDefinition(definitions, 'agent-roles', role.id)) ||
     (workflow !== undefined &&
       unusableDefinition(definitions, 'workflows', workflow) !== undefined) ||
     taskTypes.some((id) => unusableDefinition(definitions, 'task-types', id));
 
-  return broken ? 'error' : problemsOfFile(definitions, file).length > 0 ? 'warning' : undefined;
+  return broken ? 'error' : noted ? 'warning' : undefined;
 }
+
+/** No agent can work by the skill file, so none starts a step in the role. */
+export const isSkillUnusable = (problem: AgentRoleSettings['skillProblem']): boolean =>
+  problem === 'missing' || problem === 'unusable';
 
 export const byId = <T extends { readonly id: string }>(
   items: readonly T[],

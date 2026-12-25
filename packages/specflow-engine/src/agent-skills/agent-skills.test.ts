@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -25,6 +25,11 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 function write(path: string, text: string): void {
   mkdirSync(dirname(join(root, path)), { recursive: true });
   writeFileSync(join(root, path), text, 'utf8');
+}
+
+function moveBehindLink(folder: string): void {
+  renameSync(join(root, folder), join(root, 'elsewhere'));
+  symlinkSync(join(root, 'elsewhere'), join(root, folder), 'junction');
 }
 
 const definition = (id: string, required = '[]') => `
@@ -142,6 +147,69 @@ describe('readAgentDefinitions', () => {
 
     rmSync(join(root, '.nevo'), { recursive: true });
     expect(readAgentDefinitions(root)).toEqual([]);
+  });
+
+  it.each(['a-copy', 'z-copy'])('prefers the valid definition to a broken %s of it', (name) => {
+    write(
+      `.nevo/agents/definitions/${name}.yaml`,
+      definition('writer').replace('role.md', 'gone.md'),
+    );
+
+    expect(writer().id).toBe('nevo-agents:writer');
+  });
+
+  it.each(['.nevo', '.nevo/agents', '.nevo/agents/definitions'])(
+    'reads nothing through a link in the place of %s',
+    (folder) => {
+      moveBehindLink(folder);
+
+      const read = readAgentDefinitions(root);
+
+      expect(read).toEqual([
+        {
+          file: '.nevo/agents/definitions',
+          problem: `${folder} is a link, and links are not followed`,
+        },
+      ]);
+      expect(definitionOfSkill(read, SKILL)).toBe(read[0]);
+      expect(definitionOfSkill(read, 'skills/review.md')).toBeUndefined();
+      expect(definitionOfSkill(read, '.agents/skills/nevo-specflow/SKILL.md')).toBeUndefined();
+    },
+  );
+
+  it('does not read a linked definition, nor the documentation index behind a link', () => {
+    // A junction needs no privilege on Windows; like a link to a file it is a link to lstat.
+    symlinkSync(
+      join(root, '.nevo/agents/instructions'),
+      join(root, '.nevo/agents/definitions/linked.yaml'),
+      'junction',
+    );
+    expect(readAgentDefinitions(root)[0]).toEqual({
+      file: '.nevo/agents/definitions/linked.yaml',
+      skillName: 'nevo-agents-linked',
+      problem: '.nevo/agents/definitions/linked.yaml is a link, and links are not followed',
+    });
+    rmSync(join(root, '.nevo/agents/definitions/linked.yaml'));
+
+    write('.nevo/agents/definitions/writer.yaml', definition('writer', '[guide]'));
+    write('docs/index.generated.json', JSON.stringify({ docs: [] }));
+    moveBehindLink('docs');
+    expect(problems()).toEqual(['docs is a link, and links are not followed']);
+
+    write('.nevo/config.yaml', 'docs: { root: ../other }\n');
+    expect(problems()).toEqual(['docs.root leaves the project folder']);
+  });
+
+  it('says so when the folder is a file', () => {
+    rmSync(join(root, '.nevo/agents/definitions'), { recursive: true });
+    write('.nevo/agents/definitions', 'text');
+
+    expect(readAgentDefinitions(root)).toEqual([
+      {
+        file: '.nevo/agents/definitions',
+        problem: '.nevo/agents/definitions is not a folder',
+      },
+    ]);
   });
 });
 

@@ -100,6 +100,9 @@ export const DocumentTypeSettingsSchema = Type.Object(
   closed,
 );
 
+export const AGENT_ROLE_SKILL_PROBLEMS = ['missing', 'unusable', 'invalid-definition'] as const;
+export type AgentRoleSkillProblem = (typeof AGENT_ROLE_SKILL_PROBLEMS)[number];
+
 export const AgentRoleSettingsSchema = Type.Object(
   {
     id: id(),
@@ -107,6 +110,13 @@ export const AgentRoleSettingsSchema = Type.Object(
     description: Type.String(),
     /** The skill file it works by, relative to the project folder. */
     profile: Type.Optional(Type.String({ minLength: 1 })),
+    /**
+     * What is wrong with that file, for a list of roles: nothing is there (`missing`), an agent cannot
+     * work by what is there (`unusable`), or its definition has an error (`invalid-definition`), so it
+     * cannot be built again. Absent: none of them, or it could not be checked. The cause, an outdated
+     * skill and an edited one are in the instructions of the role.
+     */
+    skillProblem: Type.Optional(closedUnion(AGENT_ROLE_SKILL_PROBLEMS)),
     instructions: Type.Optional(Type.String()),
     /** Absent: no agent is preferred. */
     preferredProvider: Type.Optional(id()),

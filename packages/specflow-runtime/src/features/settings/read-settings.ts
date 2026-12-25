@@ -6,6 +6,7 @@ import {
   DocumentationSettingsSchema,
   GitSettingsSchema,
   SettingsSchema,
+  type DefinitionSettings,
   type GitSettings,
   type Settings,
 } from '@nevo/specflow-contracts/settings';
@@ -15,6 +16,7 @@ import { Value } from 'typebox/value';
 
 import type { ConfigurationDocuments, LoadedRuntimeConfig } from '../../config/types';
 import { isRecord } from '../../config/parsing/value-parsers';
+import { readSkillProblems } from './agent-role-instructions/skill-problems';
 import { signInSettings, usersSettings } from './pages/access';
 import { agentSettings, executionSettings } from './pages/agents';
 import { definitionSettings } from './pages/definitions';
@@ -41,7 +43,7 @@ export interface SettingsSource {
   readonly unreadable: (part: SettingsPart, code: string) => void;
 }
 
-type SettingsPart = 'git' | 'definitions' | 'documentation' | 'configuration';
+type SettingsPart = 'git' | 'definitions' | 'agent-skills' | 'documentation' | 'configuration';
 
 /** `git` and `docs` are not here: the Engine and the documentation reader read them every time. */
 const LOADED_AT_START = ['runtime', 'specs', 'sessions', 'ai'] as const;
@@ -76,7 +78,7 @@ export async function readSettings(source: SettingsSource): Promise<Settings> {
       environment: source.environment,
       failed: (error) => source.unreadable('documentation', codeOf(error)),
     }),
-    definitions: definitionSettings(definitions),
+    definitions,
     execution,
     agents: agentSettings(loaded),
     signIn: signInSettings(loaded),
@@ -143,11 +145,27 @@ async function readGit(source: SettingsSource): Promise<GitSettings> {
   }
 }
 
-async function readDefinitions(source: SettingsSource): Promise<ProjectDefinitions | undefined> {
+async function readDefinitions(source: SettingsSource): Promise<DefinitionSettings> {
   try {
-    return await source.definitions?.();
+    const definitions = await source.definitions?.();
+
+    return definitionSettings(
+      definitions,
+      definitions && (await skillProblems(source, definitions)),
+    );
   } catch (error) {
     source.unreadable('definitions', codeOf(error));
+
+    return definitionSettings(undefined);
+  }
+}
+
+/** A failed check leaves the roles without a problem, and their page says what cannot be read. */
+async function skillProblems(source: SettingsSource, definitions: ProjectDefinitions) {
+  try {
+    return await readSkillProblems(source.projectRoot, definitions);
+  } catch (error) {
+    source.unreadable('agent-skills', codeOf(error));
 
     return undefined;
   }

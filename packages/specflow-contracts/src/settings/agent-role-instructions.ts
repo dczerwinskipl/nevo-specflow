@@ -77,6 +77,20 @@ export const AgentSkillFileSchema = Type.Union([
 ]);
 export type AgentSkillFile = Static<typeof AgentSkillFileSchema>;
 
+/** One chapter of a skill that no definition describes: a heading of the first or the second level. */
+export const AgentSkillSectionSchema = Type.Object(
+  {
+    /** Absent for the text before the first heading. */
+    title: Type.Optional(text()),
+    /** The Markdown under the heading; empty when the next chapter follows at once. */
+    text: Type.String(),
+  },
+  closed,
+);
+export type AgentSkillSection = Static<typeof AgentSkillSectionSchema>;
+
+const sections = Type.Array(AgentSkillSectionSchema);
+
 /** The file of `.nevo/agents/definitions` a skill is built from. */
 export const AgentSkillDefinitionSchema = Type.Union([
   Type.Object(
@@ -94,28 +108,22 @@ export const AgentSkillDefinitionSchema = Type.Union([
   Type.Object(
     {
       status: Type.Literal('invalid'),
+      /** The file, or the folder `.nevo/agents/definitions` when it cannot be read. */
       file: text(),
-      /** Technical, in English: the message `nevo-specflow agents build` stops with. */
+      /**
+       * Technical, in English: the message `nevo-specflow agents build` stops with, or why Settings
+       * does not read the file (it follows no link, the build does).
+       */
       message: text(),
     },
     closed,
   ),
+  /** The skill SpecFlow ships and installs itself (`nevo-specflow`): nobody defines it here. */
+  Type.Object({ status: Type.Literal('built-in'), sections }, closed),
   /** SpecFlow wrote the skill, and no definition builds it any more. */
   Type.Object({ status: Type.Literal('missing') }, closed),
 ]);
 export type AgentSkillDefinition = Static<typeof AgentSkillDefinitionSchema>;
-
-/** One chapter of a hand-written skill: a heading of the first or the second level. */
-export const AgentSkillSectionSchema = Type.Object(
-  {
-    /** Absent for the text before the first heading. */
-    title: Type.Optional(text()),
-    /** The Markdown under the heading; empty when the next chapter follows at once. */
-    text: Type.String(),
-  },
-  closed,
-);
-export type AgentSkillSection = Static<typeof AgentSkillSectionSchema>;
 
 /** The skill a role works by: the file its `profile` names. */
 export const AgentRoleSkillSchema = Type.Union([
@@ -129,7 +137,7 @@ export const AgentRoleSkillSchema = Type.Union([
        * Whether the file is what `nevo-specflow agents build` writes now: `current`; `outdated` (it
        * would write something else: the instructions changed after the last build); `edited` (changed
        * by hand after a build, which keeps such a file). Absent when it cannot be told: the file is
-       * not available, or it was not edited and its definition is invalid or missing.
+       * not available, or it was not edited and has no valid definition.
        */
       state: Type.Optional(closedUnion(['current', 'outdated', 'edited'] as const)),
       definition: AgentSkillDefinitionSchema,
@@ -141,7 +149,7 @@ export const AgentRoleSkillSchema = Type.Union([
       kind: Type.Literal('manual'),
       path: text(),
       file: Type.Object({ status: Type.Literal('available') }, closed),
-      sections: Type.Array(AgentSkillSectionSchema),
+      sections,
     },
     closed,
   ),

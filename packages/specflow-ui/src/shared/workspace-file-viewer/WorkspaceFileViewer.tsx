@@ -64,6 +64,11 @@ export interface WorkspaceFileViewerProps {
   readonly column?: number;
   readonly rawUrl?: string;
   readonly onDownload?: () => void;
+  /**
+   * Decides the links of a shown Markdown file, as `MarkdownDocument` does. Without it only links out
+   * of the application and anchors work.
+   */
+  readonly renderLink?: (props: MarkdownDocumentLinkProps) => ReactNode;
 }
 
 const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
@@ -247,6 +252,7 @@ export function WorkspaceFileViewer({
   column,
   rawUrl,
   onDownload,
+  renderLink = safeMarkdownLink,
 }: WorkspaceFileViewerProps) {
   const { t, i18n } = useTranslation();
   const markdownLabels = useMarkdownLabels();
@@ -654,7 +660,7 @@ export function WorkspaceFileViewer({
             <MarkdownDocument
               source={renderedMarkdownSource}
               labels={markdownLabels}
-              renderLink={safeMarkdownLink}
+              renderLink={renderLink}
               renderImage={() => null}
             />
           </div>

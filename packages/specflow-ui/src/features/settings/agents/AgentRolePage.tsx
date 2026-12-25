@@ -11,6 +11,7 @@ import { TargetsRow } from '../parts/TargetsRow';
 import { DefinitionFile } from '../parts/TechnicalDetails';
 import { ValueRow } from '../parts/ValueRow';
 import type { AgentPrograms } from './agentPrograms';
+import { RoleInstructions } from './instructions/RoleInstructions';
 import { RoleAgents } from './RoleAgents';
 
 export function AgentRolePage({
@@ -58,22 +59,6 @@ export function AgentRolePage({
           help={t(`settings.roles.sessionPolicyHelp.${sessionPolicy}`)}
           file={role.file}
         />
-        {role.profile === undefined ? null : (
-          <SettingRow
-            label={t('settings.roles.profile')}
-            value={role.profile}
-            code
-            help={t('settings.roles.profileHelp')}
-          />
-        )}
-        {role.instructions === undefined && role.profile !== undefined ? null : (
-          <SettingRow
-            prose={role.instructions !== undefined}
-            label={t('settings.roles.instructions')}
-            value={role.instructions ?? t('settings.value.notSet')}
-            muted={role.instructions === undefined}
-          />
-        )}
         {role.providers.map(({ provider, allowedTools }) =>
           allowedTools?.length ? (
             <SettingRow
@@ -85,6 +70,7 @@ export function AgentRolePage({
           ) : null,
         )}
       </Section>
+      <RoleInstructions role={role} settings={settings} />
       <Section title={t('settings.roles.usedBy')}>
         <TargetsRow
           label={t('settings.menu.pages.workflows')}

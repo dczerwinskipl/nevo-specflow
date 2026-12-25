@@ -49,6 +49,31 @@ describe('WorkspaceFileViewer', () => {
     expect(container.querySelectorAll('[data-highlighted-line="true"]').length).toBeGreaterThan(0);
   });
 
+  it('lets its owner draw the links of a Markdown file', () => {
+    renderWithI18n(
+      <WorkspaceFileViewer
+        requestedPath="AGENTS.md"
+        state={{
+          status: 'ready',
+          file: {
+            relativePath: 'AGENTS.md',
+            name: 'AGENTS.md',
+            kind: 'text',
+            mediaType: 'text/markdown',
+            size: 20,
+            tooLarge: false,
+            text: '[Rules](docs/rules.md)',
+          },
+        }}
+        renderLink={({ children, href }) => <a href={`/open/${href}`}>{children}</a>}
+      />,
+    );
+
+    expect(screen.getByRole('link', { name: 'Rules' }).getAttribute('href')).toBe(
+      '/open/docs/rules.md',
+    );
+  });
+
   it('navigates and highlights lines accurately in CRLF files', () => {
     const { container } = renderWithI18n(
       <WorkspaceFileViewer

@@ -144,21 +144,27 @@ serves no project documentation.
 
 `GET /api/settings/file?path=<path>` returns a file of the main project folder as it is now, in the
 shape of the Session's file read (`WorkspaceFileContent`), so the same viewer shows it. The path is
-relative to the project folder. Only Markdown (`.md`, `.mdx`) up to 1 MiB is answered, so `kind` is
+relative to the project folder: an absolute path, a URL and any `..` are refused. Only Markdown (`.md`, `.mdx`) up to 1 MiB is answered, so `kind` is
 always `text`, `tooLarge` is always `false` and `text` is always there. `size` is the size of the file;
 the text can differ from it, because the user information of a URL is replaced with `<hidden>`.
 
 The exclusions are those of the Session read: `.env*`, keys, `.nevo/local` and what `.nevoignore`
-names. A refusal is `{ error, code, reason }`: `code` is the one the Session read has, `reason` tells
+names. The scratch files in `.nevo/local/scratch`, which a Session shows, are refused here too.
+
+A `*` or `**` of `.nevoignore` does not match a name that starts with a dot: `git.md` does not cover
+`.nevo/agents/instructions/git.md`, nor does `secret/` cover `secret/.drafts/plan.md`. Write such a folder
+out in the pattern. The Session read has the same limit.
+
+A refusal is `{ error, code, reason }`: `code` is the one the Session read has, `reason` tells
 apart what it covers.
 
-| Status | `code`                         | `reason`                                                                                             |
-| ------ | ------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| 400    | `WORKSPACE_FILE_INVALID_PATH`  | `invalid-path`                                                                                       |
-| 403    | `WORKSPACE_FILE_ACCESS_DENIED` | `outside` (also any `..`), `excluded`, `link`, `not-a-file` (a folder), `not-markdown`, `unreadable` |
-| 404    | `WORKSPACE_FILE_NOT_FOUND`     | `not-found`                                                                                          |
-| 409    | `WORKSPACE_UNAVAILABLE`        | `unreadable` (the project folder is not there)                                                       |
-| 413    | `WORKSPACE_FILE_TOO_LARGE`     | `too-large`                                                                                          |
+| Status | `code`                         | `reason`                                                                                                              |
+| ------ | ------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| 400    | `WORKSPACE_FILE_INVALID_PATH`  | `invalid-path`                                                                                                        |
+| 403    | `WORKSPACE_FILE_ACCESS_DENIED` | `outside` (absolute, a URL or with a `..`), `excluded`, `link`, `not-a-file` (a folder), `not-markdown`, `unreadable` |
+| 404    | `WORKSPACE_FILE_NOT_FOUND`     | `not-found`                                                                                                           |
+| 409    | `WORKSPACE_UNAVAILABLE`        | `unreadable` (the project folder is not there)                                                                        |
+| 413    | `WORKSPACE_FILE_TOO_LARGE`     | `too-large`                                                                                                           |
 
 Every link is refused, also one that stays in the repository. A `403` without a `reason` is a missing
 `settings.view`. A request without `path` gets the common request error (`400`, `FST_ERR_VALIDATION`).
@@ -176,15 +182,15 @@ folder: an agent works in the folder of its Specification, whose branch can have
 
 `skill.kind` says where the content of the skill is written:
 
-| `kind`      | Meaning                                                                                                    | Content               |
-| ----------- | ---------------------------------------------------------------------------------------------------------- | --------------------- |
-| `generated` | A file of `.nevo/agents/definitions` builds it, or it carries the mark of a build whose definition is gone | `definition`, `state` |
-| `manual`    | Somebody wrote it                                                                                          | `sections`            |
-| `unknown`   | There is no text to tell from, and no definition builds it                                                 | None                  |
+| `kind`      | Meaning                                                                                         | Content               |
+| ----------- | ----------------------------------------------------------------------------------------------- | --------------------- |
+| `generated` | A file of `.nevo/agents/definitions` builds it, or it carries the mark of a file SpecFlow wrote | `definition`, `state` |
+| `manual`    | Somebody wrote it                                                                               | `sections`            |
+| `unknown`   | There is no text to tell from, and no definition builds it                                      | None                  |
 
 The definition is found by the path: it builds `<skills folder>/<its id, with "-" for ":">/SKILL.md` in
 `.agents/skills` and `.claude/skills`. An invalid definition whose id cannot be read is matched by its
-file name.
+file name, and a valid one wins over an invalid one for the same skill.
 
 `skill.file.status` is `available`, `missing` or `unusable` with a `reason`:
 
@@ -201,14 +207,19 @@ either `--content` mode:
 | `current`  | The same                                                                                     |
 | `outdated` | A build wrote it and would now write something else, usually because an instruction changed  |
 | `edited`   | Changed after a build, or written over it; a build keeps such a file unless it has `--force` |
-| absent     | Not known: no available file, or an unedited one whose definition is invalid or missing      |
+| absent     | Not known: no available file, or an unedited one without a valid definition                  |
 
 `definition.status` is independent of the file, so the parts are there also when the skill is missing:
 
 - `available`: `parts` in the order of the skill, and `documents`, the documents the agent must read
   first (id, title and path from the generated documentation index);
-- `invalid`: `message` is the error `agents build` stops with, technical and in English. One
-  invalid definition does not affect the others;
+- `invalid`: `message` is technical and in English: the error `agents build` stops with, or why the file
+  is not read. This read follows no link to a definition or to the documentation index, although the build
+  does. One invalid definition does not affect the others. When `.nevo/agents/definitions` itself is a
+  link, is not a folder or cannot be read, `file` names the folder, and every role with a skill in the two
+  folders above whose name starts with `nevo-agents-` has this answer; the other roles are not affected;
+- `built-in`: the skill `nevo-specflow`, which SpecFlow ships and `agents skill install` writes. It has no
+  definition in the project, only its `sections`;
 - `missing`: no definition builds the skill any more.
 
 A part has its `title`, `description`, `appliesWhen` (absent: always), `required`, the `file` to edit,
@@ -218,9 +229,26 @@ instruction as its file is now, which is not what an outdated or an edited skill
 [the file read](#a-markdown-file) refuses the file. For a skill that is not current, `delivery` is what
 a build in the same mode would do.
 
-`sections` of a hand-written skill are its headings of the first two levels, each with the Markdown under
+`.nevoignore` hides the text of a file, not the definition: a definition it names still gives the titles,
+conditions and paths of its parts, as `GET /api/settings` shows the files of `.nevo/definitions`.
+
+`sections` of a hand-written or a built-in skill are its headings of the first two levels, each with the Markdown under
 it; deeper headings stay in the text. A section without a `title` is the text before the first heading.
 
 `404 SETTINGS_AGENT_ROLE_NOT_FOUND`: no valid role has the id. `503 SETTINGS_UNAVAILABLE`: a Runtime
 composed without configuration files, or a definitions folder that cannot be read. In demo mode the
 roles are the ones the demo uses, and the files are those of the project folder it was started in.
+
+### A skill problem in the list of roles
+
+`definitions.agentRoles[].skillProblem` of `GET /api/settings` lets a client mark a role without this
+read for each of them:
+
+| `skillProblem`       | Meaning                                                                                                         |
+| -------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `missing`            | `file.status` is `missing`                                                                                      |
+| `unusable`           | `file.status` is `unusable` for a reason that stops an agent: `link`, `not-a-file`, `letter-case`, `unreadable` |
+| `invalid-definition` | An agent can read the file, and `definition.status` is `invalid`                                                |
+
+It is absent when there is no such problem, and also when the check itself failed (the log names the part
+`agent-skills`). An outdated or an edited skill is not a problem here.

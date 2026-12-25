@@ -4,10 +4,13 @@ import {
   AuthorizationForbiddenErrorResponseSchema,
 } from '@nevo/specflow-contracts/authorization';
 import { RequestErrorResponseSchema } from '@nevo/specflow-contracts/runtime';
-import { SettingsErrorSchema, SettingsFileErrorSchema } from '@nevo/specflow-contracts/settings';
+import {
+  SettingsErrorSchema,
+  SettingsFileErrorSchema,
+  SettingsFileQuerySchema,
+} from '@nevo/specflow-contracts/settings';
 import {
   WorkspaceFileContentSchema,
-  WorkspaceFileQuerySchema,
   type WorkspaceFileErrorCode,
 } from '@nevo/specflow-contracts/workspaces';
 import type { FastifyPluginCallback } from 'fastify';
@@ -38,8 +41,8 @@ export const settingsFileEndpoint: FastifyPluginCallback<{
         tags: ['Settings'],
         summary: 'Read a Markdown file of the project folder',
         description:
-          'A Markdown file of the main project folder as it is now, in the shape of the Session file read. Read-only. Requires settings.view at the global scope. The path is relative to the project folder. reason says why a file is refused: SpecFlow never shows .env files, keys, .nevo/local and what .nevoignore names, follows no link, and Settings shows only Markdown up to 1 MiB. The user information of a URL in the text is replaced with <hidden>, so the text can differ from the file while size is that of the file. 503 SETTINGS_UNAVAILABLE means this Runtime was composed without configuration files. Cache-Control: no-store.',
-        querystring: WorkspaceFileQuerySchema,
+          'A Markdown file of the main project folder as it is now, in the shape of the Session file read. Read-only. Requires settings.view at the global scope. The path is relative to the project folder; an absolute path, a URL and any .. are refused. reason says why a file is refused: SpecFlow never shows .env files, keys, .nevo/local and what .nevoignore names, follows no link, and Settings shows only Markdown up to 1 MiB. The user information of a URL in the text is replaced with <hidden>, so the text can differ from the file while size is that of the file. 503 SETTINGS_UNAVAILABLE means this Runtime was composed without configuration files. Cache-Control: no-store.',
+        querystring: SettingsFileQuerySchema,
         response: {
           200: WorkspaceFileContentSchema,
           400: Type.Union([SettingsFileErrorSchema, contractRef(RequestErrorResponseSchema)]),

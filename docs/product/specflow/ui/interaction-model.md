@@ -101,6 +101,7 @@ Project
 ├── Session                               /sessions/:sessionId, top-level route
 │   └── Secondary local inspector         Context (default on split entry) and user-selected detail
 └── Settings                              /settings/:page/:item?, administrators only
+    └── Project file                      /settings/files/<path>?from=<page>
 ```
 
 Every UI Session start is from a Specification, but the Session remains an independent resource
@@ -236,18 +237,19 @@ Close beside it (`AppWorkspace` hides the stacked Close by default).
 **Back goes to a defined parent**, not to raw browser history, and it resolves the same way for a
 screen opened from a deep link, a reload or another tab (`app/navigation/backParent.ts`):
 
-| Screen (Narrow)                       | Back leads to                                                            |
-| ------------------------------------- | ------------------------------------------------------------------------ |
-| A document of Documents               | the Documents list (the tree under it), a deep link included             |
-| A document promoted from the Overview | the Overview it came from (that visit's router state; see below)         |
-| A documentation article               | the previous article, then the documentation (the reader's rules)        |
-| Activity history                      | the Overview (the owning Primary)                                        |
-| The Workflow inspector                | the screen it was opened from (the owning Primary)                       |
-| An entry of a Settings list           | the page whose link opened it (that visit's router state), else its list |
-| A Task opened from the Overview       | the Overview it came from (that visit's router state)                    |
-| Any other Task page                   | the Tasks page (the navigation's Tasks), a deep link included            |
-| A refused new Session (Sessions off)  | the Overview (not the turned-off Sessions area)                          |
-| A deeper Secondary screen             | its parent in the same stack                                             |
+| Screen (Narrow)                       | Back leads to                                                                      |
+| ------------------------------------- | ---------------------------------------------------------------------------------- |
+| A document of Documents               | the Documents list (the tree under it), a deep link included                       |
+| A document promoted from the Overview | the Overview it came from (that visit's router state; see below)                   |
+| A documentation article               | the previous article, then the documentation (the reader's rules)                  |
+| Activity history                      | the Overview (the owning Primary)                                                  |
+| The Workflow inspector                | the screen it was opened from (the owning Primary)                                 |
+| An entry of a Settings list           | the page whose link opened it (that visit's router state), else its list           |
+| A file opened in Settings             | the file whose link opened it, else the page in its address (`from`), else no Back |
+| A Task opened from the Overview       | the Overview it came from (that visit's router state)                              |
+| Any other Task page                   | the Tasks page (the navigation's Tasks), a deep link included                      |
+| A refused new Session (Sessions off)  | the Overview (not the turned-off Sessions area)                                    |
+| A deeper Secondary screen             | its parent in the same stack                                                       |
 
 Back keeps the context the existing contracts provide: the selected Specification and its
 collection, and the documentation's workspace, search and reading positions (the reader's own

@@ -1,9 +1,9 @@
+import { DEFINITION_PROBLEM_MESSAGE_MAX_LENGTH } from '@nevo/specflow-contracts/documents';
 import type {
   AgentInstructionUser,
   AgentRoleInstructions,
   AgentRoleSkill,
   AgentSkillDefinition,
-  AgentSkillFile,
   AgentSkillPart,
 } from '@nevo/specflow-contracts/settings';
 import {
@@ -11,6 +11,7 @@ import {
   hasGeneratedMarker,
   inspectGeneratedSkill,
   inspectManagedSkillContent,
+  isPortableSkill,
   readAgentDefinitions,
   skillSections,
   type AgentDefinitionRead,
@@ -20,7 +21,9 @@ import {
 } from '@nevo/specflow-engine';
 import { relative, sep } from 'node:path';
 
-import { readMarkdownFile, type MarkdownFileResult } from '../files/read-markdown-file';
+import { readMarkdownFile } from '../files/read-markdown-file';
+import { hideUrlCredentials } from '../preview/redact';
+import { skillFile } from './skill-file';
 
 type AgentRole = ProjectDefinitions['agentArchetypes'][number]['entity'];
 
@@ -84,10 +87,6 @@ async function roleSkill(project: Project, role: AgentRole, path: string): Promi
   }
 
   if (definition !== undefined || (content !== undefined && hasGeneratedMarker(content))) {
-    const unusable: AgentSkillDefinition = definition
-      ? { status: 'invalid', file: definition.file, message: definition.problem }
-      : { status: 'missing' };
-
     return {
       kind: 'generated',
       path,
@@ -95,7 +94,7 @@ async function roleSkill(project: Project, role: AgentRole, path: string): Promi
       ...(content !== undefined && inspectManagedSkillContent(content) === 'user-modified'
         ? { state: 'edited' }
         : {}),
-      definition: unusable,
+      definition: definition ? invalid(definition) : undefinedSkill(path, content),
     };
   }
 
@@ -109,23 +108,21 @@ async function roleSkill(project: Project, role: AgentRole, path: string): Promi
       };
 }
 
-function skillFile(read: MarkdownFileResult, path: string): AgentSkillFile {
-  if (read.ok) {
-    return read.file.relativePath === path
-      ? { status: 'available' }
-      : { status: 'unusable', reason: 'letter-case' };
-  }
+/** Hidden before it is shortened: a cut URL no longer shows where its credentials end. */
+function invalid({
+  file,
+  problem,
+}: Extract<AgentDefinitionRead, { readonly problem: string }>): AgentSkillDefinition {
+  const message = hideUrlCredentials(problem).slice(0, DEFINITION_PROBLEM_MESSAGE_MAX_LENGTH);
 
-  switch (read.reason) {
-    case 'not-found':
-      return { status: 'missing' };
-    case 'invalid-path':
-    case 'outside':
-      // The path of a valid role stays in the project, so only the system can refuse its name.
-      return { status: 'unusable', reason: 'unreadable' };
-    default:
-      return { status: 'unusable', reason: read.reason };
-  }
+  return { status: 'invalid', file, message };
+}
+
+/** A skill SpecFlow wrote that no definition describes. */
+function undefinedSkill(path: string, content = ''): AgentSkillDefinition {
+  return isPortableSkill(path)
+    ? { status: 'built-in', sections: skillSections(content) }
+    : { status: 'missing' };
 }
 
 async function skillPart(

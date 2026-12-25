@@ -2,6 +2,7 @@
 // writes and checks, and what Settings shows. Writing the files belongs to the CLI.
 export { loadAllAgents, providerSkillName } from './load';
 export {
+  PORTABLE_SKILL_NAME,
   PROVIDER_ROOTS,
   type ContentMode,
   type LoadedAgent,
@@ -19,6 +20,7 @@ export {
 export {
   definitionOfSkill,
   inspectGeneratedSkill,
+  isPortableSkill,
   readAgentDefinitions,
   type AgentDefinitionRead,
   type GeneratedSkill,

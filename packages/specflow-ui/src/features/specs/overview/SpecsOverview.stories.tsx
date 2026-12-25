@@ -185,6 +185,8 @@ function OverviewFixture({
       settingsApi: {
         access: () => Promise.resolve({ view: false, manage: false }),
         read: () => Promise.reject(new Error('No Settings in this fixture.')),
+        roleInstructions: () => Promise.reject(new Error('No Settings in this fixture.')),
+        file: () => Promise.reject(new Error('No Settings in this fixture.')),
       },
     });
     // Router/auth are deterministic story providers; navigation itself is the real product shell.

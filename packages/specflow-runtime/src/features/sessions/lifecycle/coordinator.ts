@@ -94,6 +94,8 @@ interface ActiveInvocation {
   invocationId: string;
   controller: AbortController;
   operation?: ProviderOperation;
+  /** Settles once the Turn holds its checkout, needs none, or ended without it. */
+  admitted: PromiseWithResolvers<void>;
   done: Promise<void>;
   emit: (fact: DriverFact) => Promise<void>;
   /** What to do once the agent read an owner message given with `deliver`, by its message id. */
@@ -1099,6 +1101,7 @@ export function createSessionCoordinator(
           controller,
           emit,
           readers,
+          admitted: Promise.withResolvers<void>(),
           done: Promise.resolve(),
         };
         active.set(admitted.turnId, live);
@@ -1158,6 +1161,7 @@ export function createSessionCoordinator(
                 ...(options.agentAttempt ? { agentAttempt: options.agentAttempt } : {}),
                 ...(options.branchUpdate ? { branchUpdate: options.branchUpdate } : {}),
                 ...(options.agentPermissions ? { permissions: options.agentPermissions } : {}),
+                onAdmitted: live.admitted.resolve,
                 signal: controller.signal,
                 closing: closing.signal,
                 stop: () => controller.abort('persistence-loss'),
@@ -1187,6 +1191,7 @@ export function createSessionCoordinator(
               return;
             }
 
+            live.admitted.resolve();
             live.operation = driver.start(invocation, emit, controller.signal);
             await live.operation.done;
             // A transport ending is not evidence that a previously lost operation settled.
@@ -1252,6 +1257,7 @@ export function createSessionCoordinator(
                   }),
             });
           } finally {
+            live.admitted.resolve();
             turnHold?.end();
             turns.ending(admitted.turnId);
             if (active.get(admitted.turnId) === live) {
@@ -1326,6 +1332,13 @@ export function createSessionCoordinator(
         () => ({ stopped: live.controller.signal.aborted }),
         () => ({ stopped: live.controller.signal.aborted }),
       );
+    },
+    /**
+     * In-process only: resolves once the Turn `turnId` holds the checkout it writes in, or ended without
+     * it. `start` answers before that. At once for a read-only Turn and one not running in this process.
+     */
+    async turnAdmitted(turnId: string): Promise<void> {
+      await active.get(turnId)?.admitted.promise;
     },
     /** Whether the Session's conversation has the entry `entryId` (an owner message's delivery). */
     hasEntry: (sessionId: string, entryId: string) =>

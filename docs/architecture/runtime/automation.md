@@ -112,6 +112,14 @@ own rules still decide how much of a reading runs: a ready answer is kept for 30
 with its installation and sign-in read every 30 seconds), and one that is not ready is checked each time. The
 reset of a limit needs no reading: the first look after it starts the Task.
 
+Automation makes one start at a time in the whole Runtime (`start-queue.ts`), because Specifications can share
+a checkout and all share the limit of agents. A start has its turn from its check until its Turn holds the
+checkout or ended without it, which is later than the answer of the start. The next one is checked only then,
+so it says `checkout-busy` or `agent-limit` and goes on by itself later, instead of leaving an attempt whose
+Turn is refused. A start that takes longer than a minute lets the next one go. A pause or another choice
+does not wait for a turn. A start made by hand takes none: the Engine still admits one Turn in a checkout, so
+of two made at the same moment the later one can end as `agent-failed` with its attempt recorded.
+
 A start is made at most once:
 
 1. The decision is made again from a new reading. When it names another start, the look begins again. An

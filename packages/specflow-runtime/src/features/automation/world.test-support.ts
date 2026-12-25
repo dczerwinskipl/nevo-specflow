@@ -249,6 +249,7 @@ export function world(steps: string[] = ['one', 'two'], specId = SPEC) {
 
       return {} as never;
     },
+    turnAdmitted: () => Promise.resolve(),
     startedBy(attemptId, requestId) {
       const made = attempts.find((entry) => `attempt-${String(entry.sequence)}` === attemptId);
 

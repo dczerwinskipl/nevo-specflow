@@ -39,6 +39,8 @@ async function fixture(
   lostProcess?: NativeProcessIdentity,
   failedAdmissions = 0,
   recovery: {
+    /** Holds the admission of the claim. */
+    admission?: Promise<void>;
     gate?: Promise<void>;
     fails?: boolean;
     log?: SessionLog;
@@ -57,7 +59,8 @@ async function fixture(
   let scope = 'account-a';
   const result = { kind: 'outcome' as const, outcome: 'completed' as const };
   const effects: SessionEffects = {
-    admit(identity) {
+    async admit(identity) {
+      await recovery.admission;
       if (failedAdmissions > 0) {
         failedAdmissions--;
 
@@ -391,6 +394,27 @@ it('settles once when Check outcome races the settlement at the end of the Turn'
     expect.stringContaining('could not be settled') as string,
   );
 }, 20000);
+
+it.each([0, 1])(
+  'says that a Turn holds its checkout only after its claim was decided (refused: %i)',
+  async (refused) => {
+    const admission = Promise.withResolvers<void>();
+    const f = await fixture(false, undefined, refused, { admission: admission.promise });
+    const { turnId } = await runtime!.start('actor', f.sessionId, {
+      requestId: randomUUID(),
+      message: 'Write',
+    });
+    const admitted = vi.fn();
+    const waiting = runtime!.turnAdmitted(turnId).then(admitted);
+    await runtime!.snapshot(f.sessionId, 'actor');
+    expect(admitted).not.toHaveBeenCalled();
+    admission.resolve();
+    await waiting;
+    await runtime!.turnEnded(turnId);
+    await runtime!.turnAdmitted(turnId);
+  },
+  20000,
+);
 
 it('says once that a Turn ended when the same Check outcome is sent twice at once', async () => {
   const emit = vi.fn();

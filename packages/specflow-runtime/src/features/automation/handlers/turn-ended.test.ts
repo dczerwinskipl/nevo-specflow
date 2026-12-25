@@ -42,6 +42,7 @@ function setup() {
 
           return worldOf(request.subject.specId).agents.startAgentStepExecution(request);
         },
+        turnAdmitted: () => Promise.resolve(),
         turnActivity: (subject, options) =>
           worldOf(subject.specId).agents.turnActivity(subject, options),
         startedBy: async (attemptId, requestId) =>

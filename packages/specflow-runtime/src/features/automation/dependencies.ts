@@ -7,7 +7,7 @@ import type { AutomationViews } from './view';
 /** The one way an agent starts, with its check. The composition supplies agent step execution. */
 export interface AutomationAgents extends Pick<
   AgentStepExecution,
-  'check' | 'startAgentStepExecution' | 'turnActivity' | 'startedBy'
+  'check' | 'startAgentStepExecution' | 'turnAdmitted' | 'turnActivity' | 'startedBy'
 > {
   /** A refusal in the workflow vocabulary; `undefined` for an unexpected failure. */
   refusal(error: unknown): Parameters<typeof judgeRefusal>[0];

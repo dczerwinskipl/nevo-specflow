@@ -33,6 +33,8 @@ export function createManagedInvocation(options: {
   branchUpdate?: { readonly operationId: string };
   /** The archetype allowlist of an agent step execution Turn (D20); reported when the driver cannot apply it. */
   permissions?: { readonly allow: readonly string[] };
+  /** The Engine admitted the claim: from now on the Turn holds its checkout. */
+  onAdmitted?: () => void;
   signal: AbortSignal;
   /** Aborted when the Runtime closes. */
   closing: AbortSignal;
@@ -186,6 +188,7 @@ export function createManagedInvocation(options: {
             }
           : {}),
       });
+      options.onAdmitted?.();
       // Every write driver works only in the root the Engine claimed; checked before dispatch, so a
       // mismatch is abandoned as never started.
       if (claim.workspace !== context.workspace) {

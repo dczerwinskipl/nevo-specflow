@@ -7,6 +7,7 @@ import type { RequestAuthorization } from '../auth';
 import type { AutomationAgents, AutomationLoopDependencies } from './dependencies';
 import type { AutomationRecord } from './record';
 import { attemptOf, judgeOption, judgeRefusal, type StartJudgement } from './start';
+import { createStartQueue, type HoldTurn } from './start-queue';
 import type { PendingStart, StoredAutomation } from './store';
 import type { Turns } from './turns';
 import type { AutomationView } from './view';
@@ -31,6 +32,7 @@ export function createStarter({
   }) {
   /** The Specifications with a start being made. A look makes one at a time. */
   const startingIn = new Set<string>();
+  const inTurn = createStartQueue(stopping);
 
   /**
    * What became of the last start, from the run: its own newer attempt of the step means that it
@@ -45,34 +47,18 @@ export function createStarter({
     turns: Turns,
     /** What the looks remember; a start completed with an error is noted here. */
     seen: { failedStart?: string },
-  ): Promise<StoredAutomation | 'started' | 'changed' | Extract<StartJudgement, { kind: 'held' }>> {
+  ): Promise<StoredAutomation | 'started' | 'changed' | Held> {
     const found = await attemptOf(pending, view, agents.startedBy);
     const cutShort = turns.unsent.has(found?.attemptId ?? '');
-    if (cutShort && !(await mayGoOn(record))) {
-      return 'changed';
+    const again = cutShort
+      ? ((await inTurn((hold) => complete(record, pending, hold))) ?? 'changed')
+      : 'not-sent';
+    if (again === 'changed' || typeof again === 'object') {
+      return again;
     }
 
-    // Asked last: the right may have been taken away while the look read the rest.
-    const authz = cutShort ? authorized(record) : undefined;
-    let completed = false;
-    if (authz) {
-      try {
-        await send(record, pending, authz);
-        completed = true;
-      } catch (error) {
-        if (error instanceof NotWanted) {
-          return 'changed';
-        }
-
-        const judged = judgeRefusal(agents.refusal(error));
-        if (judged.kind === 'held' && NO_PLACE.has(judged.cause)) {
-          return judged;
-        }
-
-        // Not tried again. The next look says so, unless the Turn was sent before the error.
-        onFailure(record.specId, error);
-        seen.failedStart = found?.attemptId;
-      }
+    if (again === 'failed') {
+      seen.failedStart = found?.attemptId;
     }
 
     const settled = await updateLooked(record, ({ pending: _settled, ...stored }) => ({
@@ -84,11 +70,48 @@ export function createStarter({
           ]
         : stored.started,
     }));
-    if (!settled || (authz && !completed)) {
+    if (!settled || again === 'failed') {
       return 'changed';
     }
 
-    return completed ? 'started' : settled;
+    return again === 'sent' ? 'started' : settled;
+  }
+
+  /** Sends the request of a start that was cut short once more. */
+  async function complete(
+    record: StoredAutomation,
+    pending: PendingStart,
+    hold: HoldTurn,
+  ): Promise<'sent' | 'not-sent' | 'changed' | 'failed' | Held> {
+    if (!(await mayGoOn(record))) {
+      return 'changed';
+    }
+
+    // Asked last: the right may have been taken away while the look read the rest.
+    const authz = authorized(record);
+    if (!authz) {
+      return 'not-sent';
+    }
+
+    try {
+      await send(record, pending, authz, hold);
+
+      return 'sent';
+    } catch (error) {
+      if (error instanceof NotWanted) {
+        return 'changed';
+      }
+
+      const judged = judgeRefusal(agents.refusal(error));
+      if (judged.kind === 'held' && NO_PLACE.has(judged.cause)) {
+        return judged;
+      }
+
+      // Not tried again. The next look says so, unless the Turn was sent before the error.
+      onFailure(record.specId, error);
+
+      return 'failed';
+    }
   }
 
   /** The state just before something is sent: the owner may have paused it since the look began. */
@@ -121,14 +144,37 @@ export function createStarter({
   }
 
   /**
-   * Writes the start down, unless the owner paused or changed the choice meanwhile, and makes it if the
-   * person may still run agents. Both are asked again right before the attempt is recorded.
+   * Checks the start and makes it, while no other start is made: two Specifications can share a checkout,
+   * and both would find it free. `stillNext` is asked after the check.
    */
   async function start(
     record: StoredAutomation,
     next: AutomationStart,
+    authz: RequestAuthorization,
+    stillNext: () => Promise<boolean>,
+  ): Promise<Started | StartJudgement> {
+    const outcome = await inTurn(async (hold) => {
+      const judged = await prepare(next, authz);
+      if (judged.kind !== 'start') {
+        return judged;
+      }
+
+      return (await stillNext()) ? make(record, next, judged.start, hold) : undefined;
+    });
+
+    return outcome ?? { kind: 'changed' };
+  }
+
+  /**
+   * Writes the start down, unless the owner paused or changed the choice meanwhile, and makes it if the
+   * person may still run agents. Both are asked again right before the attempt is recorded.
+   */
+  async function make(
+    record: StoredAutomation,
+    next: AutomationStart,
     chosen: Pick<PendingStart, 'session' | 'provider' | 'model' | 'effort'>,
-  ): Promise<{ readonly kind: 'started' } | StartJudgement> {
+    hold: HoldTurn,
+  ): Promise<Started | StartJudgement> {
     const pending: PendingStart = {
       requestId: randomUUID(),
       subject: next.subject,
@@ -161,7 +207,7 @@ export function createStarter({
     }
 
     try {
-      await send(record, pending, authz);
+      await send(record, pending, authz, hold);
 
       return { kind: 'started' };
     } catch (error) {
@@ -185,15 +231,17 @@ export function createStarter({
     }
   }
 
-  /** The one start under way. */
+  /** The one start under way. Its Turn takes the checkout only after the start answered. */
   async function send(
     record: StoredAutomation,
     pending: PendingStart,
     authz: RequestAuthorization,
+    hold: HoldTurn,
   ): Promise<void> {
     startingIn.add(record.specId);
     try {
-      await agents.startAgentStepExecution(requestOf(record, pending, authz));
+      const { turnId } = await agents.startAgentStepExecution(requestOf(record, pending, authz));
+      hold(agents.turnAdmitted(turnId));
     } finally {
       startingIn.delete(record.specId);
     }
@@ -223,11 +271,15 @@ export function createStarter({
   });
 
   return {
-    prepare,
     start,
     settle,
     starting: (specId: string) => startingIn.has(specId),
   };
+}
+
+type Held = Extract<StartJudgement, { kind: 'held' }>;
+interface Started {
+  readonly kind: 'started';
 }
 
 /** The owner or a changed right took a start back before its attempt was recorded. */

@@ -53,7 +53,7 @@ export function createLook({
   said,
   stood,
   authorized,
-  starter: { prepare, start, settle },
+  starter: { start, settle },
 }: Pick<
   AutomationLoopDependencies,
   'store' | 'views' | 'agents' | 'changesDigest' | 'recheckProviders'
@@ -229,13 +229,10 @@ export function createLook({
         return 'done';
       }
 
-      const judged = await prepare(next, authz);
-      const outcome =
-        judged.kind !== 'start'
-          ? judged
-          : (await stillNext(record, next, { ...input, passedOver }))
-            ? await start(record, next, judged.start)
-            : ({ kind: 'changed' } as const);
+      const looked = record;
+      const outcome = await start(looked, next, authz, () =>
+        stillNext(looked, next, { ...input, passedOver }),
+      );
       if (outcome.kind === 'started') {
         return 'started';
       }

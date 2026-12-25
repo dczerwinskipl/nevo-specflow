@@ -72,7 +72,7 @@ export function createAutomationFeature(options?: AutomationFeatureOptions): Run
           app.log.warn({ specId }, 'The automation record cannot be read; automation is off'),
       );
       onFailure = (error) => app.log.warn({ err: error }, 'Automation could not look again');
-      const { check, startAgentStepExecution, turnActivity, startedBy } =
+      const { check, startAgentStepExecution, turnAdmitted, turnActivity, startedBy } =
         options.agentStepExecution;
       let rechecking = false;
       const recheckProviders = () => {
@@ -95,6 +95,7 @@ export function createAutomationFeature(options?: AutomationFeatureOptions): Run
         agents: {
           check,
           startAgentStepExecution,
+          turnAdmitted,
           turnActivity,
           startedBy,
           refusal: agentStartRefusal,

@@ -6,7 +6,7 @@ import type {
   RecommendationFacts,
   WorkflowSubject,
 } from '@nevo/specflow-engine';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { renderBriefSections, type BriefSection } from '../brief/render';
 import type { RequestAuthorization } from '../../auth';
@@ -106,6 +106,9 @@ function fakes(
     failFirstTurnStart?: boolean;
     refuseStart?: boolean;
     failFirstCreate?: boolean;
+    /** The Session is made, or the Turn sent, only once this settles; no Turn is claimed before. */
+    slowCreate?: Promise<void>;
+    slowTurn?: Promise<void>;
     hold?: CheckoutHold;
     busyWriter?: AgentRuntimeFacts['busy'];
     projectId?: string;
@@ -199,6 +202,7 @@ function fakes(
   let ended: AgentAttemptJournal | undefined;
   const created = new Set<string>(options.existing);
   let failCreate = options.failFirstCreate === true;
+  const unclaimed = (options.slowCreate ?? options.slowTurn) !== undefined;
   const calls: string[] = [];
   /** The Sessions whose snapshot was read. */
   const reads: string[] = [];
@@ -245,7 +249,13 @@ function fakes(
     activeAttempt: () => Promise.resolve(attempt),
     claimPhase: () =>
       Promise.resolve(
-        live.unknown === 'claim' ? 'unknown' : live.running ? 'dispatched' : 'settled',
+        live.unknown === 'claim'
+          ? 'unknown'
+          : live.running
+            ? 'dispatched'
+            : unclaimed
+              ? undefined
+              : 'settled',
       ),
     busyWriter: () => Promise.resolve(options.busyWriter),
     runningAgents: () => Promise.resolve(options.slots?.claims ?? []),
@@ -291,7 +301,10 @@ function fakes(
             : {}),
         journal: {
           ...journal,
-          turns: [...journal.turns, live.running ? turn : { ...turn, finalizedAt: 'tf' }],
+          turns: [
+            ...journal.turns,
+            live.running || unclaimed ? turn : { ...turn, finalizedAt: 'tf' },
+          ],
           ...(journal.ownerMessages
             ? {
                 ownerMessages: journal.ownerMessages.map((entry) =>
@@ -494,21 +507,22 @@ function fakes(
           )
         : Promise.resolve();
     },
-    create(_actor, input, _association, chosen) {
+    async create(_actor, input, _association, chosen) {
       calls.push(`session.create ${input.requestId}`);
       createdModes.push(input.providerModeId);
       createdTitles.push(input.title);
+      await options.slowCreate;
       if (failCreate) {
         failCreate = false;
 
-        return Promise.reject(new Error('create failed'));
+        throw new Error('create failed');
       }
 
       created.add(chosen!.sessionId!);
 
-      return Promise.resolve({ sessionId: chosen!.sessionId! });
+      return { sessionId: chosen!.sessionId! };
     },
-    start(_actor, sessionId, input, turnOptions) {
+    async start(_actor, sessionId, input, turnOptions) {
       calls.push(`session.start ${sessionId}`);
       messages.push(input.message);
       startedModes.push({
@@ -517,10 +531,11 @@ function fakes(
       });
       origins.push(turnOptions?.origin);
       startedRules.push(turnOptions?.agentPermissions?.allow);
+      await options.slowTurn;
       if (failTurnStart) {
         failTurnStart = false;
 
-        return Promise.reject(new Error('lost'));
+        throw new Error('lost');
       }
 
       if (delivery.confirm) {
@@ -537,7 +552,7 @@ function fakes(
 
       turns.add(turnOptions!.ids!.turnId);
 
-      return Promise.resolve({ turnId: turnOptions!.ids!.turnId });
+      return { turnId: turnOptions!.ids!.turnId };
     },
     cancel(_actor, sessionId, turnId) {
       calls.push(`session.cancel ${sessionId} ${turnId}`);
@@ -1376,6 +1391,49 @@ describe('agent step execution', () => {
     expect(continued).toMatchObject({ kind: 'continued', session: 'reuse' });
     expect(attempt()?.journal.turns).toHaveLength(2);
   });
+
+  it.each([
+    ['makes the Session', 'slowCreate', 'session.create', 'session-missing'],
+    ['sends the Turn', 'slowTurn', 'session.start', 'ended'],
+  ] as const)(
+    'shows an agent at work while its start %s, and what is recorded once that failed',
+    async (_name, slow, reached, recorded) => {
+      let go: () => void = () => undefined;
+      const f = fakes({
+        failFirstCreate: slow === 'slowCreate',
+        failFirstTurnStart: slow === 'slowTurn',
+        [slow]: new Promise<void>((resolve) => {
+          go = resolve;
+        }),
+      });
+      const start = f.execution.startAgentStepExecution(
+        request('00000000-0000-4000-8000-000000000009'),
+      );
+      const failed = expect(start).rejects.toThrow();
+      await vi.waitFor(() => expect(f.calls.some((call) => call.startsWith(reached))).toBe(true));
+
+      expect((await f.execution.decorate(subject, active)).agentAttempt).toMatchObject({
+        turn: { state: 'working' },
+        continue: { kind: 'unavailable', cause: 'attempt-working' },
+        takeOver: { kind: 'unavailable', reason: 'agent-working' },
+        interrupt: { kind: 'unavailable', reason: 'agent-working' },
+      });
+      expect(await f.execution.turnActivity(subject, { waiting: true })).toMatchObject({
+        turn: 'working',
+        starting: true,
+      });
+
+      go();
+      await failed;
+
+      // No start runs any more, as after a crash: the owner can go on.
+      expect((await f.execution.decorate(subject, active)).agentAttempt).toMatchObject({
+        turn: { state: recorded },
+        continue: { kind: 'available' },
+      });
+      expect(await f.execution.turnActivity(subject)).not.toHaveProperty('starting');
+    },
+  );
 
   it('after a Reject of a held suspension, a lost Session is said and Continue recreates it; the attempt and its work stay', async () => {
     const { execution, attempt, editJournal, loseSession } = fakes();

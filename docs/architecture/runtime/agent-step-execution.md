@@ -736,7 +736,10 @@ call them (the CLI refuses them inside a Turn, and the broker has no such operat
 The projection's `agentAttempt` (Session, Turn state `working|stopping|unknown|ended|session-missing`,
 proposal, `continue`, `returnRequest`, `takeOver`, `interrupt`, `work`) and `GET .../workflow/history` (each agent
 attempt's step events and the work it left, partial work never rolled back) are what the UI shows.
-`session-missing` is an attempt whose fresh Session was never created; Continue creates it. An `ended`
+`session-missing` is an attempt whose fresh Session was never created; Continue creates it. The Turn is
+bound before its Session exists and before it is claimed; while its start still runs in this Runtime the
+views say `working`, held in memory only: after a crash or a failed start they say what is recorded, and
+the start, the messages and the recovery always go by the record. An `ended`
 Turn carries `turn.end`, why it ended, read from the Session store's record of that Turn (outcome,
 error code and reason; never the Engine journal or error text); the Specification's `activeWorks`
 repeats it as `stop`. Once the

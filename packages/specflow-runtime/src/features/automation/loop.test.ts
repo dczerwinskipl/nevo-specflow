@@ -43,7 +43,7 @@ interface Attempt {
   readonly sequence: number;
   readonly requestId: string;
   /** `unsent`: recorded, but its Turn was never sent. */
-  turn: 'working' | 'asks' | 'unsent' | 'finished' | { readonly end: AgentTurnEnd };
+  turn: 'working' | 'asks' | 'starting' | 'unsent' | 'finished' | { readonly end: AgentTurnEnd };
 }
 
 /**
@@ -212,9 +212,11 @@ function world(steps: string[] = ['one', 'two']) {
             ? { turn: 'working' }
             : turn === 'asks'
               ? { turn: 'working', waitingForOwner: true }
-              : turn === 'unsent'
-                ? { turn: 'session-missing' }
-                : { turn: 'ended', endedAt: 't', ...(typeof turn === 'object' ? turn : {}) }),
+              : turn === 'starting'
+                ? { turn: 'working', starting: true }
+                : turn === 'unsent'
+                  ? { turn: 'session-missing' }
+                  : { turn: 'ended', endedAt: 't', ...(typeof turn === 'object' ? turn : {}) }),
         },
       );
     },
@@ -556,6 +558,22 @@ describe('no start is made twice', () => {
     expect((await record()).standing).toBeUndefined();
 
     void w.loop(files(), 10).look(SPEC);
+    await standing({ kind: 'stopped', cause: 'agent-failed' });
+  });
+
+  it('never says that a start still being made stopped, and says it once that failed', async () => {
+    const w = world();
+    const loop = w.loop(files(), 10);
+    await loop.set(SPEC, { state: 'on', tasks: ['a'], expectedRevision: 0 }, 'someone');
+    w.startByHand();
+    w.attempts[0]!.turn = 'starting';
+    await loop.look(SPEC);
+    const { views } = w.count;
+    await vi.waitFor(() => expect(w.count.views).toBeGreaterThan(views + 2));
+    expect((await record()).standing).toMatchObject({ kind: 'running' });
+
+    // Nothing tells of the failure: the timer has to be running still.
+    w.attempts[0]!.turn = 'unsent';
     await standing({ kind: 'stopped', cause: 'agent-failed' });
   });
 

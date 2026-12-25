@@ -75,6 +75,8 @@ interface Turns {
   readonly ends: ReadonlyMap<string, AutomationCause>;
   /** Attempts whose first Turn was never sent. */
   readonly unsent: ReadonlySet<string>;
+  /** An attempt whose Turn is being sent now. It counts as working, but its start may still fail. */
+  readonly starting?: string;
 }
 
 /** What the last looks at a Specification saw; it only matters while this Runtime runs. */
@@ -316,7 +318,7 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
       }) === true;
     const turns = await turnsOf(view.open);
     const before = seen.unsent;
-    seen.unsent = [...turns.unsent][0];
+    seen.unsent = [...turns.unsent][0] ?? turns.starting;
     if (record.pending) {
       const settled = await settle(
         record,
@@ -486,6 +488,7 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
     const states = new Map<string, AutomationTurn>();
     const ends = new Map<string, AutomationCause>();
     const unsent = new Set<string>();
+    let starting: string | undefined;
     for (const { attemptId, subject } of open) {
       const turn =
         attemptId === undefined ? undefined : await agents.turnActivity(subject, { waiting: true });
@@ -495,6 +498,9 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
 
       if (turn.turn === 'working' || turn.turn === 'stopping' || turn.applying) {
         states.set(attemptId, turn.waitingForOwner ? 'asks' : 'working');
+        if (turn.starting) {
+          starting = attemptId;
+        }
       } else if (turn.turn !== 'unknown') {
         states.set(attemptId, 'ended');
         ends.set(attemptId, endCause(turn));
@@ -504,7 +510,7 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
       }
     }
 
-    return { states, ends, unsent };
+    return { states, ends, unsent, ...(starting !== undefined ? { starting } : {}) };
   }
 
   /**

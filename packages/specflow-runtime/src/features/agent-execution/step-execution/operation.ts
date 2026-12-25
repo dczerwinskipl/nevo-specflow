@@ -984,6 +984,28 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     return phase !== undefined && phase !== 'settled' ? { state: 'working' } : ended();
   }
 
+  /** The Turns (by invocation) whose start runs in this process now, with how many calls make it. */
+  const starting = new Map<string, number>();
+
+  /**
+   * What a reader is told of the attempt's current Turn (`shown`), beside what is recorded of it. A
+   * Turn is bound before its Session exists and before it is claimed, so until its start is through it
+   * reads like one that ended or never got its Session. While that start runs in this process it is
+   * shown as `working`. After a crash nothing is starting, and the record is shown as it is. Only for
+   * readers: a start, a message and a recovery go by the record.
+   */
+  async function shownReading(active: ActiveAgentAttempt) {
+    const recorded = await turnReading(active);
+    const turn = active.journal.turns.at(-1)!;
+    const inFlight =
+      (recorded.state === 'session-missing' || recorded.state === 'ended') &&
+      recorded.end === undefined &&
+      turn.finalizedAt === undefined &&
+      starting.has(turn.invocationId);
+
+    return { ...recorded, shown: inFlight ? ('working' as const) : recorded.state, inFlight };
+  }
+
   /** The pending question or permission of the attempt's working Turn, if its Session has one. */
   async function ownerWait(
     active: ActiveAgentAttempt,
@@ -1077,7 +1099,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     const { journal } = active;
     const turn = journal.turns.at(-1)!;
     const actor = journal.actor;
-    const { state, end: recorded } = await turnReading(active);
+    const { state, shown, end: recorded } = await shownReading(active);
     const end =
       recorded && !canViewLimits(authz, dependencies.projectId?.(), subject.specId)
         ? withoutLimitCause(recorded)
@@ -1094,7 +1116,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       ...(actor.details.model !== undefined ? { model: actor.details.model } : {}),
       turn: {
         turnId: turn.turnId,
-        state,
+        state: shown,
         boundAt: turn.boundAt,
         ...(turn.finalizedAt !== undefined ? { endedAt: turn.finalizedAt } : {}),
         ...(end ? { end } : {}),
@@ -1121,7 +1143,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
             },
           }
         : {}),
-      continue: await continueOption(active, subject, state, false, authz),
+      continue: await continueOption(active, subject, shown, false, authz),
       ...(journal.returnRequest && journal.returnRequest.state !== 'applied'
         ? {
             returnRequest: {
@@ -1146,9 +1168,9 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
             },
           }
         : {}),
-      takeOver: await takeOverOption(active, state),
+      takeOver: await takeOverOption(active, shown),
       work: await engine.work(subject, active),
-      interrupt: await interruptOption(active, state),
+      interrupt: await interruptOption(active, shown),
     };
   }
 
@@ -1176,7 +1198,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
    * Where the subject's open agent attempt's current Turn is (the Specification Now's active works):
    * its state as the attempt view reads it (`turnState`), whether its proposed result is being
    * applied, and when the Turn started and ended. `waiting` also asks its Session whether a working
-   * agent waits for an answer of the owner. Git-free; `undefined` when no agent attempt is open.
+   * agent waits for an answer of the owner. `starting`: the Turn is `working` only because its start
+   * runs in this process now; it was not sent yet. Git-free; `undefined` when no agent attempt is open.
    */
   async function turnActivity(
     subject: WorkflowSubject,
@@ -1186,6 +1209,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         readonly step: string;
         readonly attempt: number;
         readonly turn: AgentAttemptView['turn']['state'];
+        readonly starting?: true;
         readonly applying?: boolean;
         readonly waitingForOwner?: true;
         readonly startedAt: string;
@@ -1200,13 +1224,14 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     }
 
     const turn = active.journal.turns.at(-1)!;
-    const { state, end } = await turnReading(active);
+    const { state, shown, inFlight, end } = await shownReading(active);
     const waits = options.waiting === true && (await ownerWait(active, state)) !== undefined;
 
     return {
       step: active.step,
       attempt: active.attempt,
-      turn: state,
+      turn: shown,
+      ...(inFlight ? { starting: true as const } : {}),
       ...(active.journal.proposal?.state === 'pending' ? { applying: true } : {}),
       ...(waits ? { waitingForOwner: true as const } : {}),
       startedAt: turn.boundAt,
@@ -1398,7 +1423,13 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
 
       return {
         position: { step: active.step, attempt: active.attempt },
-        agent: await continueOption(active, subject, await turnState(active), true, authz),
+        agent: await continueOption(
+          active,
+          subject,
+          (await shownReading(active)).shown,
+          true,
+          authz,
+        ),
       };
     }
 
@@ -2134,7 +2165,21 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     request: AgentStepExecutionRequest,
     progress?: AgentStartProgress,
   ): Promise<AgentStepExecutionResult> {
-    const run = () => startAgentStepExecutionInOperation(request, progress);
+    const invocationId = derivedId(request.requestId, 'invocation');
+    const run = async () => {
+      starting.set(invocationId, (starting.get(invocationId) ?? 0) + 1);
+      try {
+        return await startAgentStepExecutionInOperation(request, progress);
+      } finally {
+        const others = starting.get(invocationId)! - 1;
+        if (others > 0) {
+          starting.set(invocationId, others);
+        } else {
+          starting.delete(invocationId);
+        }
+      }
+    };
+
     const operation = () => (engine.operation ? engine.operation(run) : run());
     // A new attempt that continues a Session is judged and started one at a time with the other
     // starts and owner messages of that Session (race protection between the check and the start);
@@ -2583,7 +2628,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     authz?: RequestAuthorization,
   ): Promise<AgentInterruptCheck> {
     const active = await engine.activeAttempt(input.subject);
-    const state = active ? await turnState(active) : undefined;
+    const state = active ? (await shownReading(active)).shown : undefined;
     const checked = await engine.interruptCheck(input);
     const running =
       state === 'working' || state === 'stopping'

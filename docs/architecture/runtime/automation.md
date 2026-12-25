@@ -103,7 +103,8 @@ A start is made at most once:
    Turn. While the checkout is busy or no place is free the entry stays; after any other refusal the attempt
    is left to the owner.
 
-An open attempt without a Turn may also be a start somebody makes by hand at that moment. It becomes a stop
+An open attempt without a Turn may also be a start somebody makes by hand at that moment. While this Runtime
+makes it, it counts as working, and the timer goes on because it may still fail. Any other becomes a stop
 only when a later look by the timer still sees it.
 
 ## State

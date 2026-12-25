@@ -88,12 +88,10 @@ describe('native Antigravity hook policy', () => {
     const offered = { ...f.context, artifactsEnabled: true, toolDescriptions };
     const call = (ToolName: string, ServerName = 'specflow-artifacts') =>
       f.hook('call_mcp_tool', { ServerName, ToolName, Arguments: { title: 'Flow' } });
-    const description = (tool: string) =>
-      f.hook('view_file', {
-        AbsolutePath: join(toolDescriptions, 'specflow-artifacts', tool + '.json'),
-      });
+    const written = (file: string) =>
+      f.hook('view_file', { AbsolutePath: join(toolDescriptions, 'specflow-artifacts', file) });
     for (const tool of ['publish_artifact', 'list_artifacts', 'read_artifact']) {
-      for (const request of [call(tool), description(tool)]) {
+      for (const request of [call(tool), written(tool + '.json'), written('instructions.md')]) {
         const allowed = await prepareAntigravityPermission(request, offered);
         expect(allowed.decision).toEqual({ decision: 'allow' });
         expect(allowed.interaction).toBeUndefined();
@@ -106,8 +104,8 @@ describe('native Antigravity hook policy', () => {
     for (const request of [
       call('delete_artifact'),
       call('publish_artifact', 'external'),
-      description('other'),
-      description('../../secret'),
+      written('other.json'),
+      written('../../secret.json'),
       f.hook('write_to_file', {
         TargetFile: join(toolDescriptions, 'specflow-artifacts', 'publish_artifact.json'),
         CodeContent: 'x',

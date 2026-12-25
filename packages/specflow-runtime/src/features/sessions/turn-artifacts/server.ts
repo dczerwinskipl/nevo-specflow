@@ -11,6 +11,7 @@ import { artifactReference, type ArtifactVersion } from '@nevo/specflow-contract
 import { SessionError } from '../errors';
 import type { ArtifactContent, TurnArtifacts } from './port';
 import {
+  artifactServerInstructions,
   artifactServerName,
   artifactToolNames,
   artifactTools,
@@ -106,7 +107,7 @@ async function call(port: TurnArtifacts, name: ArtifactToolName, input: unknown)
 export function createArtifactToolServer(port: TurnArtifacts): Server {
   const server = new Server(
     { name: artifactServerName, version: '1.0.0' },
-    { capabilities: { tools: {} } },
+    { capabilities: { tools: {} }, instructions: artifactServerInstructions },
   );
   server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: artifactTools }));
   server.setRequestHandler(CallToolRequestSchema, async ({ params }): Promise<CallToolResult> => {

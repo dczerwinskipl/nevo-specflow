@@ -107,7 +107,7 @@ function executionConfiguration(root: string, target: string) {
   );
 }
 
-/** Whether `target` is the description file of a SpecFlow tool this Turn may call. */
+/** Whether `target` is what the CLI wrote about a SpecFlow tool this Turn may call, or its server. */
 function describesTool(context: AntigravityPermissionContext, target: unknown): boolean {
   const directory = context.toolDescriptions;
   if (!directory || typeof target !== 'string' || !isAbsolute(target)) {
@@ -123,7 +123,9 @@ function describesTool(context: AntigravityPermissionContext, target: unknown): 
   };
 
   return Object.entries(servers).some(([server, tools]) =>
-    tools.some((tool) => relative(join(directory, server, tool + '.json'), target) === ''),
+    ['instructions.md', ...tools.map((tool) => tool + '.json')].some(
+      (file) => relative(join(directory, server, file), target) === '',
+    ),
   );
 }
 

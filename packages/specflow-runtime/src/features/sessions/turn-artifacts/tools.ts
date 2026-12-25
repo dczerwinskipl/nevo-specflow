@@ -24,12 +24,20 @@ export function artifactTool(server: unknown, tool: unknown): ArtifactToolName |
     : undefined;
 }
 
+/**
+ * What the agent reads about the server as a whole. An agent that loads tools only when it wants
+ * one sees nothing else at first.
+ */
+export const artifactServerInstructions =
+  'Show the user a diagram, an image or a document inside your answer, when seeing beats reading. It changes no project file and is allowed in every mode, Plan and read-only included.';
+
 /** What the agent reads about each tool: the one place with the technical instructions. */
 export const artifactTools = [
   {
     name: 'publish_artifact',
     description: `Show the user a visual or a document inside your answer: a Mermaid diagram, an image or a Markdown document. Use it when seeing beats reading; answer in plain text otherwise. It changes no project file and is allowed in every mode, Plan and read-only included.
 Publish the smallest thing that answers the question; your answer carries the words. Publish each alternative as its own artifact with its own title.
+It must be readable on a light and a dark page, and in a column 390 px wide. An SVG paints its own background.
 The result is a reference. The user sees the artifact only where you put that reference: copy it unchanged into your final answer, on a line of its own, next to the sentence about it.
 To correct an artifact, publish it again with its artifactId: that makes its next version, and the earlier one stays.`,
     inputSchema: {

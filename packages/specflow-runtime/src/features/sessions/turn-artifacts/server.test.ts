@@ -53,6 +53,8 @@ describe('artifact tools', () => {
     ]);
     expect(tools[0]!.description).toMatch(/no project file.*Plan/s);
     expect(tools[0]!.description).toMatch(/final answer, on a line of its own/);
+    // An agent that loads tools only when it wants one decides by this alone.
+    expect(client.getInstructions()).toMatch(/inside your answer.*Plan/s);
     await expect(client.callTool({ name: 'delete_artifact' })).rejects.toThrow('Unknown');
   });
 

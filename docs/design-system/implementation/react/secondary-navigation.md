@@ -170,6 +170,9 @@ Closing a flow returns focus to the control that opened it. If the product remou
 while the Secondary was open (a layout change moved it), the workspace finds it again by the
 opener's closest `data-focus-key` (for example `document:<id>` on its row) within the opener's
 workspace layer, then by its tag, name and text. Key opener rows that can remount.
+An opener that stayed on the page beside the Secondary gets the focus without scrolling, because the
+person may have moved on in Primary since. Someone who uses the keyboard (`:focus-visible`) is brought to
+it, and so is everyone when the Secondary covered it (a full-screen step on a phone, a level below).
 On Narrow, the active runtime Secondary replaces visible Primary and Back occupies the navigation
 position instead of the global hamburger. On desktop/split with a single runtime flow (no tab
 strip), Back and Close are provided by the workspace header. With the root-tab strip shown on

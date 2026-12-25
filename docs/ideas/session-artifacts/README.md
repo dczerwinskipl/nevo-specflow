@@ -192,16 +192,30 @@ twice with the UX Designer profile, the design system documents and its full lis
 the result had boxes inside boxes and its own red. With them, it matched the existing dialog of the
 product in colours, spacing and buttons. It is a small sample, of one model and one task.
 
-### A gap in roles, to fix in general
+### How the role reaches an ordinary conversation
 
-A role reaches an agent only in the brief of a workflow step. An ordinary conversation gets no role
-and not even the project's instructions for agents (`sessions.agentInstructions`), and it is the main
-place for designing. The general fix, useful without artifacts too: a Session can be started with an
-agent archetype of the project, and receives its profile and the project's instructions the way a step
-does. It is a separate, earlier change with its own mock of the start screen.
+The UX Designer is already a skill of this project (`.agents/skills/nevo-agents-ux-designer`), so an
+ordinary conversation needs no choice of a role [owner]. Checked on 2026-12-25:
 
-For this repository the UX Designer profile exists, but no agent archetype names it. The same change
-adds the archetype and extends the profile with working through published proposals.
+| Provider    | Project skills in a conversation started by SpecFlow                                |
+| ----------- | ----------------------------------------------------------------------------------- |
+| Codex       | Listed by its app server with nearly the same settings; not yet tried in a Turn     |
+| Antigravity | Listed by the model with the flags of SpecFlow                                      |
+| Claude      | None: `--safe-mode`, `--restricted`, no setting sources, `--disable-slash-commands` |
+
+The gap is therefore only in Claude, and it concerns every skill, not artifacts. Loading the project's
+settings would also bring in its permissions, which SpecFlow keeps out on purpose
+([ADR 0026](../../architecture/decisions/0026-agent-step-execution.md)). The proposed general fix keeps
+the isolation: the Runtime tells Claude the name, description and path of each project skill, and
+Claude reads the file it needs, as a step's brief already does with a profile.
+
+In a trial with this list Claude read the skill in both runs that said "act as a UX designer", and in
+neither of the two that only asked for a design. Without the list it never did. The native skills of
+Claude were not picked up in three runs either. So the owner names the role in the message; choosing
+it automatically is not promised. It was one model at low effort and one question.
+
+The fix is a separate small change before PR 3. What the skill lacks about working through visual
+proposals is added to its canonical definition.
 
 ### Styles of the designed application
 
@@ -294,8 +308,8 @@ Each is useful alone. The order is fixed by dependencies.
 | **3. Interactive HTML**        | Isolated renderer, application CSP, `styles`, full preview, own address, download                                              | The attacks listed above fail in all three ways of showing; one file works in light, dark and 390 px |
 | **4. Working with a proposal** | Answers, pinning to the Specification and Task, pinned artifacts in the brief, reading from later Sessions                     | Claude makes three versions, the owner accepts the second, Codex implements exactly that one         |
 
-Roles in an ordinary conversation ([the gap above](#a-gap-in-roles-to-fix-in-general)) come as a
-separate general change before PR 3, where designing with artifacts starts.
+Project skills for Claude ([above](#how-the-role-reaches-an-ordinary-conversation)) come as a separate
+general change before PR 3, where designing with artifacts starts.
 
 They are stages of one feature, not four projects [owner]. Before PR 2 and PR 3 the owner accepts
 **one coherent mock of the whole experience**, after an independent UX review. It shows, each also on a

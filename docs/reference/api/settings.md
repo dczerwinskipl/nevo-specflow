@@ -43,9 +43,10 @@ Each setting that the two configuration files can set has a `source`:
 | `unset`   | Nothing is in use, so there is no `value` (not set, or SpecFlow does not use what is set) |
 
 With `local`, `projectValue` holds the project value that the local file replaces, when the project
-sets one of the right type. `projectRefused` stands in its place when the project sets something else,
-for example a text for a number; the value itself is only in the YAML. A value of the right type that
-SpecFlow would refuse for another reason, such as a port that is too high, comes as `projectValue`. With `project` and `local`, `defaultValue` holds the product default that the file
+sets one this answer can hold. `projectRefused` stands in its place when it cannot: a value of another
+type, an empty text or an unknown section id. The value itself is then only in the YAML, unless it is
+hidden there too. Other values that SpecFlow would refuse, such as a port that is too high, still come
+as `projectValue`. With `project` and `local`, `defaultValue` holds the product default that the file
 replaces: the value that would be in use if neither file set the key. The value and its source follow
 the merge described in
 [Runtime configuration](../../architecture/runtime/configuration.md#project-versus-local).
@@ -111,9 +112,10 @@ return `status: unavailable`, and a single invalid definition file is listed in
 invalid or a link on its path is refused, `folder` when `docs.root` is not an existing folder, and
 `settings` when the `docs` section of a configuration file is invalid; in that case
 `documentation.root` and `documentation.semantic.enabled` are `unset`. A `git.worktreesRoot` inside the
-repository is `unset`, and the other Git settings stay. When the Git settings are refused, `git.problem`
-says why in English, without values from the files; for invalid YAML it names only the line. The Runtime log names the part
-and an error code, without the error text, because that text can quote the file.
+repository is `unset`, and the other Git settings stay. When the Git settings are refused,
+`git.problem` says why in English, without values from the files; for invalid YAML it names only the
+file and the line. The Runtime log names the part and an error code, without the error text, because
+that text can quote the file.
 
 The semantic search `state` is judged from the settings only: `configured` does not mean that the
 embedding server answers. `missing-api-key` means that the variable of the embedding key has no value;

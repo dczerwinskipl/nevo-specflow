@@ -92,7 +92,7 @@ nothing is set and nothing applies has no level.
 Every level opens the same popover with all three, in this order, each with its value in the words of
 the row, its state (**In use** with a check mark, or **Overridden**) and the file that holds it. The
 SpecFlow level says that it is the built-in default. A project value that is not a value of this
-setting is **Invalid**, without the value; the YAML has it. A value the Runtime hid says so there too.
+setting is **Invalid**, without the value; the YAML has it unless it is hidden. A value the Runtime hid says so there too.
 
 **No value** is not the same as a setting that does something while nobody sets it. When leaving a
 setting out has a defined effect, that effect is the value of the SpecFlow level, in words: no

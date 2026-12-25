@@ -6315,7 +6315,7 @@
       "documentsAuto": "Automatycznie",
       "documentsAutoHelp": "SpecFlow robi commit po każdym zapisie.",
       "invalid": "Błąd w ustawieniach Git",
-      "invalidHelp": "Nie utworzysz teraz specyfikacji ani nie zapiszesz dokumentu. Popraw sekcję git w: {{files}}.",
+      "invalidHelp": "Nie utworzysz teraz specyfikacji ani nie zapiszesz dokumentu. Popraw błąd w: {{files}}.",
       "notServed": "Brak ustawień Git",
       "notServedHelp": "SpecFlow działa na przykładowych danych.",
       "limits": "Folder na worktree ustawisz tylko lokalnie, a chronione i dozwolone gałęzie tylko w projekcie."

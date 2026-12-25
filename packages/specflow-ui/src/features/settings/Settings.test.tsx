@@ -412,24 +412,20 @@ describe('Settings', () => {
   });
 
   it('says that the project sets a value SpecFlow refuses', async () => {
-    await renderAt('/settings/execution-rules', {
+    await renderAt('/settings/server', {
       read: () =>
         Promise.resolve({
           ...repositorySettings,
-          execution: {
-            ...repositorySettings.execution,
-            maxConcurrentAgents: {
-              value: 2,
-              source: 'local',
-              projectRefused: true,
-              defaultValue: 3,
-            },
+          server: {
+            ...repositorySettings.server,
+            port: { value: 5000, source: 'local', projectRefused: true },
+            address: 'http://127.0.0.1:5000',
           },
         }),
     });
-    await title('Shared settings');
-    fireEvent.click(screen.getByRole('button', { name: 'Working at once, source: Local' }));
-    const levels = within(await screen.findByRole('dialog', { name: 'Working at once' }));
+    await title('Server');
+    fireEvent.click(screen.getByRole('button', { name: 'Address, source: Local' }));
+    const levels = within(await screen.findByRole('dialog', { name: 'Address' }));
     expect(levels.getAllByRole('listitem')[1]!.textContent).toBe('ProjectInvalid.nevo/config.yaml');
   });
 

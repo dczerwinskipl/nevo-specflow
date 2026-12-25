@@ -604,6 +604,20 @@ describe('GET /api/settings', () => {
     });
   });
 
+  it('names the broken file and the line, without its content', async () => {
+    await withApp(projectApp, async (running) => {
+      await write('.nevo/local/config.yaml', 'specs: {}\ngit: { token: client-secret-value');
+      const response = await running.read('ada');
+
+      expect(response.body).not.toContain('client-secret-value');
+      expect(response.json<Settings>().git).toEqual({
+        status: 'unavailable',
+        reason: 'invalid',
+        problem: 'Invalid YAML in the local configuration at line 2.',
+      });
+    });
+  });
+
   it('says what is wrong with refused Git settings', async () => {
     await withApp(projectApp, async (running) => {
       await write('.nevo/local/config.yaml', LOCAL.replace('git:\n', 'git:\n  enabled: maybe\n'));
@@ -641,7 +655,11 @@ describe('GET /api/settings', () => {
       expect(response.body).not.toContain('client-secret-value');
       expect(response.json<Settings>()).toMatchObject({
         restartRequired: true,
-        git: { status: 'unavailable', reason: 'invalid', problem: 'Invalid YAML at line 1.' },
+        git: {
+          status: 'unavailable',
+          reason: 'invalid',
+          problem: 'Invalid YAML in the project configuration at line 1.',
+        },
         documentation: {
           root: { source: 'unset' },
           content: { status: 'unavailable', reason: 'settings' },

@@ -58,7 +58,7 @@ export function gitProblem(error: unknown): string | undefined {
   }
 
   return error instanceof YAMLParseError && error.linePos
-    ? `Invalid YAML at line ${String(error.linePos[0].line)}.`
+    ? `Invalid YAML in the project configuration at line ${String(error.linePos[0].line)}.`
     : undefined;
 }
 

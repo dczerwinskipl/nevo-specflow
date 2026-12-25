@@ -668,6 +668,21 @@ const hiddenAddresses: Settings = {
   },
 };
 
+const { git } = repositorySettings;
+
+/** The project's file has an empty starting point, which the local one replaces. */
+const refusedProjectValue: Settings = {
+  ...repositorySettings,
+  git:
+    git.status === 'available'
+      ? {
+          ...git,
+          baseRef: { ...host('develop', undefined, 'HEAD'), projectRefused: true },
+          yaml: { ...git.yaml, local: stringify({ git: { worktrees: { baseRef: 'develop' } } }) },
+        }
+      : git,
+};
+
 /** Search on the developer's own server: about a third of the values from each source. */
 const mixedSources: Settings = {
   ...repositorySettings,
@@ -683,8 +698,6 @@ const mixedSources: Settings = {
         'Given a question about the project, retrieve the documents that answer it',
       ),
       timeoutMs: project(30_000, 60_000),
-      // The project's file has a text here.
-      dimensions: { ...host(1024), projectRefused: true },
     },
     yaml: yaml(
       {
@@ -695,7 +708,6 @@ const mixedSources: Settings = {
             model: 'Qwen/Qwen3-Embedding-4B',
             minSimilarity: 0.3,
             timeoutMs: 30_000,
-            dimensions: 'default',
           },
         },
       },
@@ -705,7 +717,6 @@ const mixedSources: Settings = {
             baseUrl: 'http://127.0.0.1:11434/v1',
             model: 'qwen3-embedding:0.6b',
             minSimilarity: 0.36,
-            dimensions: 1024,
             queryInstruction:
               'Given a question about the project, retrieve the documents that answer it',
           },
@@ -729,8 +740,6 @@ export const faultySettings: Settings = {
     content: { status: 'unavailable', reason: 'docs-file' },
   },
 };
-
-const { git } = repositorySettings;
 
 /** The host names a worktrees folder inside the repository, which SpecFlow does not use. */
 const refusedWorktrees: Settings = {
@@ -774,6 +783,7 @@ export const settingsSetups = {
   full: fullSettings,
   faulty: faultySettings,
   'mixed-sources': mixedSources,
+  'refused-project-value': refusedProjectValue,
   'hidden-addresses': hiddenAddresses,
   'refused-worktrees-folder': refusedWorktrees,
   'missing-docs-folder': missingDocsFolder,

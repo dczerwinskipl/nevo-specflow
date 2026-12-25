@@ -82,9 +82,12 @@ export const MixedSourcesLight: Story = {
   globals: { theme: 'light' },
 };
 
-const levelsOf = (setting: string): Story => ({
+const levelsOf = (
+  setting: string,
+  args: Story['args'] = { path: '/settings/documentation', setup: 'mixed-sources' },
+): Story => ({
   ...visual,
-  args: { path: '/settings/documentation', setup: 'mixed-sources', locale: 'en' },
+  args: { ...args, locale: 'en' },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(
       await canvas.findByRole('button', { name: new RegExp(`^${setting}, source:`) }),
@@ -102,8 +105,11 @@ export const LevelsOfProjectValue: Story = levelsOf('Time to answer');
 
 export const LevelsOfBuiltInValue: Story = levelsOf('Passage limit per request');
 
-/** The project's value has a wrong type, which the local one hides from the start check. */
-export const LevelsWithInvalidProjectValue: Story = levelsOf('Vector dimensions');
+/** SpecFlow cannot use the project's value; the local one replaces it. */
+export const LevelsWithInvalidProjectValue: Story = levelsOf('Starting point', {
+  path: '/settings/git',
+  setup: 'refused-project-value',
+});
 
 /** Search by meaning with every optional setting, and a second model without its key. */
 export const DocumentationWithSearchByMeaning: Story = {

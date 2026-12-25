@@ -6315,7 +6315,7 @@
       "documentsAuto": "Automatic",
       "documentsAutoHelp": "SpecFlow commits after every save.",
       "invalid": "Error in the Git settings",
-      "invalidHelp": "You cannot create a specification or save a document now. Fix the git section in: {{files}}.",
+      "invalidHelp": "You cannot create a specification or save a document now. Fix the error in: {{files}}.",
       "notServed": "No Git settings",
       "notServedHelp": "SpecFlow is running on sample data.",
       "limits": "You can set the worktree folder only locally, and the protected and allowed branches only in the project."

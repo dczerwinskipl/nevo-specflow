@@ -9,7 +9,6 @@ import {
 import { createSpecFlowI18n } from '../../../../i18n';
 import { translateMessage } from '../../../../i18n/message';
 import { taskAttentionEntry } from './attentionEntries';
-import { takePreparedSessionMessage } from '../../../sessions';
 
 const specId = 'sso';
 const data = createSpecificationWorkspaceFixture('working', specId);
@@ -283,22 +282,17 @@ describe('Requires attention: a decision request (#328 S2)', () => {
     expect(entry.facts).toEqual([{ key: 'agentNotes.decision.marker' }]);
   });
 
-  it('decision-unexecuted starts a Specification session with its first message prepared', () => {
-    const { entry, actions } = entryOf({
+  it('a request to decide offers no return: its dialog has the steps', () => {
+    const { entry } = entryOf({
       kind: 'specification',
       targetId: undefined,
-      code: 'decision-unexecuted',
-      action: 'carry-out-decision',
+      code: 'decision-required',
+      action: 'open-decision',
+      secondaryAction: 'return-to-step',
       notes: [notes[0]!],
     });
-    entry.action!.onClick();
 
-    expect(actions.openNewSession).toHaveBeenCalled();
-    expect(takePreparedSessionMessage(specId)?.message).toEqual({
-      key: 'agentNotes.decision.session.messageRead',
-      values: { specId, noteId: 'n-1', title: notes[0]!.title },
-    });
-    expect(takePreparedSessionMessage(specId)).toBeUndefined();
+    expect(entry.secondaryAction).toBeUndefined();
   });
 });
 

@@ -59,6 +59,7 @@ const CAUSE_TITLES: Readonly<Record<string, Title>> = {
   'awaiting-confirmation': 'decision',
   'held-suspension': 'decision',
   'tasks-need-you': 'you',
+  'decision-not-carried-out': 'you',
   'agent-outcome-unknown': 'you',
   'look-failed': 'unreadable',
   'provider-limit': 'limit',
@@ -74,6 +75,7 @@ const CAUSE_TITLES: Readonly<Record<string, Title>> = {
 const CAUSE_FACTS = [
   'agent-asks',
   'decision-request',
+  'decision-not-carried-out',
   'awaiting-confirmation',
   'held-suspension',
   'attempt-commit-pending',

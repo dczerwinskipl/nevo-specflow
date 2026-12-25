@@ -1,6 +1,7 @@
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  Badge,
   Button,
   Dialog,
   DialogBody,
@@ -51,7 +52,7 @@ interface ChangeDialogState {
 export interface DecideDialogProps extends ChangeDialogState {
   /** The decision request to decide; undefined: closed. */
   readonly entry: AgentNoteEntry | undefined;
-  /** The Specification's checkpoints and who carries out a decision in place (its projection). */
+  /** The Specification's checkpoints a decision may return to (its projection). */
   readonly facts: DecisionFacts | undefined;
   /** Why a return cannot be decided now, said where the returns are offered. */
   readonly returnBlock?: ReturnBlock;
@@ -62,10 +63,10 @@ const SHORT_VIEWPORT_ONE_LINE = '[@media(max-height:560px)]:truncate';
 
 /**
  * Decide, or Change decision (#328 S2): what the agent should do (required), then whether the work
- * goes back to an earlier step. The step list appears only for a return; the agent's recommended
- * step is named and chosen from the start. A return that cannot be taken now stays visible and
- * says what to do first. Changing a decision starts without going back: a return done already is a
- * fact.
+ * goes back to an earlier step. What the agent recommends can be inserted as the answer, and its
+ * route is marked and chosen from the start; sent unchanged, it is recorded as the agent's
+ * recommendation. A return that cannot be taken now stays visible and says what to do first. Changing
+ * a decision starts without going back: a return done already is a fact.
  */
 export function DecideDialog({ entry, ...props }: DecideDialogProps) {
   const { t } = useTranslation();
@@ -85,6 +86,26 @@ export function DecideDialog({ entry, ...props }: DecideDialogProps) {
   );
 }
 
+/** A choice's name, with the badge when it is what the agent recommends. */
+function Marked({
+  recommended,
+  children,
+}: {
+  readonly recommended: boolean;
+  readonly children: ReactNode;
+}) {
+  const { t } = useTranslation();
+
+  return recommended ? (
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+      {children}
+      <Badge tone="info">{t('agentNotes.decision.dialog.recommendedBadge')}</Badge>
+    </span>
+  ) : (
+    children
+  );
+}
+
 function DecideBody({
   entry,
   facts,
@@ -99,7 +120,11 @@ function DecideBody({
   const formRef = useRef<HTMLFormElement>(null);
   const decision = entry.state.decision;
   const current = decision?.current;
-  const recommendedStep = decision?.escalation?.recommendedReturn?.step;
+  const escalation = decision?.escalation;
+  // Absent on requests stored before it; `none`: the agent says that it recommends nothing.
+  const recommendation =
+    typeof escalation?.recommendation === 'object' ? escalation.recommendation : undefined;
+  const recommendedStep = escalation?.recommendedReturn?.step;
   const returns = facts?.returns ?? [];
   const recommended = returns.find((option) => option.step === recommendedStep);
   const returnsBlocked = returnBlock !== undefined;
@@ -107,7 +132,10 @@ function DecideBody({
     !current && recommended && !returnsBlocked ? RETURN : IN_PLACE,
   );
   const [step, setStep] = useState(recommended?.step ?? '');
-  const [instruction, setInstruction] = useState(current?.instruction ?? '');
+  // Left to the agent, a decision has no words of the owner to start from.
+  const [instruction, setInstruction] = useState(
+    current?.answer === 'delegated' ? '' : (current?.instruction ?? ''),
+  );
   const [submitted, setSubmitted] = useState(false);
   const errors = {
     step:
@@ -116,9 +144,15 @@ function DecideBody({
       instruction.trim() === '' ? t('agentNotes.decision.dialog.instructionRequired') : undefined,
   };
   const returning = route === RETURN;
-  // Only when nobody would do it by itself is there something for the owner to do.
-  const inPlaceHint =
-    facts?.executor.kind === 'none' ? t('agentNotes.decision.dialog.inPlaceSession') : undefined;
+  const recommendsStay = recommendation !== undefined && recommendedStep === undefined;
+  // The agent's own words and route: recorded as its recommendation.
+  const asRecommended =
+    instruction.trim() === recommendation?.text.trim() &&
+    (returning ? step === recommendedStep : recommendsStay);
+  // The recommended step leads the list.
+  const steps = recommended
+    ? [recommended, ...returns.filter((option) => option !== recommended)]
+    : returns;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -139,10 +173,13 @@ function DecideBody({
     onSubmit({
       noteId: entry.note.id,
       action: 'decide',
-      fields: {
-        instruction: instruction.trim(),
-        route: returning ? { kind: 'return', step } : { kind: 'in-place' },
-      },
+      fields:
+        asRecommended && escalation
+          ? { answer: 'recommendation', escalation: escalation.eventId }
+          : {
+              instruction: instruction.trim(),
+              route: returning ? { kind: 'return', step } : { kind: 'in-place' },
+            },
     });
   };
 
@@ -171,20 +208,42 @@ function DecideBody({
         >
           {error ? <ChangeFailure error={error} /> : null}
 
-          <Field invalid={Boolean(shown(errors.instruction))}>
-            <Field.Label>{t('agentNotes.decision.dialog.instruction')}</Field.Label>
-            <TextArea
-              data-decide-field="instruction"
-              rows={3}
-              value={instruction}
-              aria-required
-              maxLength={AGENT_NOTE_REASON_MAX_LENGTH}
-              onChange={(event) => setInstruction(event.target.value)}
-            />
-            {shown(errors.instruction) ? <Field.Error>{errors.instruction}</Field.Error> : null}
-          </Field>
+          <div className="grid gap-3">
+            {recommendation ? (
+              <div className="flex items-start justify-between gap-3" data-decide-recommendation="">
+                <Typography
+                  as="p"
+                  variant="body-sm"
+                  className="min-w-0 self-center [overflow-wrap:anywhere]"
+                >
+                  {t('agentNotes.decision.dialog.agentRecommends', { text: recommendation.text })}
+                </Typography>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="shrink-0"
+                  aria-label={t('agentNotes.decision.dialog.insertLabel')}
+                  onClick={() => setInstruction(recommendation.text)}
+                >
+                  {t('agentNotes.decision.dialog.insert')}
+                </Button>
+              </div>
+            ) : null}
+            <Field invalid={Boolean(shown(errors.instruction))}>
+              <Field.Label>{t('agentNotes.decision.dialog.instruction')}</Field.Label>
+              <TextArea
+                data-decide-field="instruction"
+                rows={3}
+                value={instruction}
+                aria-required
+                maxLength={AGENT_NOTE_REASON_MAX_LENGTH}
+                onChange={(event) => setInstruction(event.target.value)}
+              />
+              {shown(errors.instruction) ? <Field.Error>{errors.instruction}</Field.Error> : null}
+            </Field>
+          </div>
 
-          {returns.length > 0 || inPlaceHint ? (
+          {returns.length > 0 ? (
             <div className="grid gap-2">
               <Typography as="p" variant="label-md" id={`${formId}-route`}>
                 {t('agentNotes.decision.dialog.routeLabel')}
@@ -197,26 +256,31 @@ function DecideBody({
               >
                 <RadioGroupOption
                   value={IN_PLACE}
-                  label={t('agentNotes.decision.dialog.inPlace')}
-                  {...(inPlaceHint ? { description: inPlaceHint } : {})}
+                  label={
+                    <Marked recommended={recommendsStay}>
+                      {t('agentNotes.decision.dialog.inPlace')}
+                    </Marked>
+                  }
                 />
-                {returns.length > 0 ? (
-                  <RadioGroupOption
-                    value={RETURN}
-                    disabled={returnsBlocked}
-                    label={t('agentNotes.decision.dialog.return')}
-                    {...(returnBlock
-                      ? {
-                          description: t(
-                            returnBlock.kind === 'confirmation'
-                              ? 'agentNotes.decision.dialog.returnConfirmation'
-                              : 'agentNotes.decision.dialog.returnAgentAttempt',
-                            { step: returnBlock.step },
-                          ),
-                        }
-                      : {})}
-                  />
-                ) : null}
+                <RadioGroupOption
+                  value={RETURN}
+                  disabled={returnsBlocked}
+                  label={
+                    <Marked recommended={recommended !== undefined}>
+                      {t('agentNotes.decision.dialog.return')}
+                    </Marked>
+                  }
+                  {...(returnBlock
+                    ? {
+                        description: t(
+                          returnBlock.kind === 'confirmation'
+                            ? 'agentNotes.decision.dialog.returnConfirmation'
+                            : 'agentNotes.decision.dialog.returnAgentAttempt',
+                          { step: returnBlock.step },
+                        ),
+                      }
+                    : {})}
+                />
               </RadioGroup>
               {returning ? (
                 <Field invalid={Boolean(shown(errors.step))} className="pl-7">
@@ -225,16 +289,21 @@ function DecideBody({
                   </Field.Label>
                   <Select value={step} onValueChange={setStep}>
                     <SelectTrigger data-decide-field="step">
-                      <SelectValue placeholder={t('agentNotes.decision.dialog.stepLabel')} />
+                      {/* The option above has the badge: the chosen step is only its name. */}
+                      <SelectValue placeholder={t('agentNotes.decision.dialog.stepLabel')}>
+                        {returns.find((option) => option.step === step)?.title}
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
-                      {returns.map((option) => (
-                        <SelectItem key={option.step} value={option.step}>
-                          {option === recommended
-                            ? t('agentNotes.decision.dialog.recommendedStep', {
-                                step: option.title,
-                              })
-                            : option.title}
+                      {steps.map((option) => (
+                        <SelectItem
+                          key={option.step}
+                          value={option.step}
+                          {...(option === recommended && recommendation
+                            ? { description: recommendation.reason }
+                            : {})}
+                        >
+                          <Marked recommended={option === recommended}>{option.title}</Marked>
                         </SelectItem>
                       ))}
                     </SelectContent>

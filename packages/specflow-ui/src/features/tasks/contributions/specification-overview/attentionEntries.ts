@@ -20,7 +20,6 @@ import {
   type TaskAttentionRequest,
 } from '../../overview/attentionRequests';
 import { productIcons } from '../../../../shared/product-icons';
-import { prepareDecisionSession } from '../../../notes';
 
 type ActionCode = NonNullable<AttentionItem['action']>;
 type Context = Pick<SpecificationWorkSectionContext, 'specId' | 'actions'>;
@@ -39,7 +38,8 @@ function actionOf(
   { specId, actions, data }: Context & { readonly data: SpecificationWorkspaceData },
 ): SpecificationAttentionAction | undefined {
   if (!attentionActionHasFlow(code)) {
-    // A Session's item belongs to the Sessions owner; settings have no UI yet.
+    // A Session's item belongs to the Sessions owner, a decided request to its row in Now; settings
+    // have no UI yet.
     return undefined;
   }
 
@@ -95,27 +95,12 @@ function actionOf(
       return taskId
         ? { label, onClick: () => openTask(taskId) }
         : { label, onClick: () => goToHeading(SPECIFICATION_NOW_HEADING) };
-    // A decision request (#328 S2) is decided on its note; one no step carries out is carried out
-    // in an ordinary Specification Session whose first message names it (prepared, the owner sends).
+    // A decision request (#328 S2) is decided on its note.
     case 'open-decision': {
       const first = item.notes?.[0];
 
       return first && actions.openNotes
         ? { label, onClick: () => actions.openNotes?.(first.noteId) }
-        : undefined;
-    }
-
-    case 'carry-out-decision': {
-      const first = item.notes?.[0];
-
-      return first
-        ? {
-            label,
-            onClick: () => {
-              prepareDecisionSession(specId, { id: first.noteId, title: first.title });
-              actions.openNewSession();
-            },
-          }
         : undefined;
     }
 
@@ -201,9 +186,11 @@ export function taskAttentionEntry(
           onClick: () => context.actions.openTask(item.targetId!),
         }
       : undefined;
-  const alternative = item.secondaryAction
-    ? actionOf(item.secondaryAction, item, context)
-    : undefined;
+  // Deciding a request also says whether the work goes back, so its row offers no return beside it.
+  const alternative =
+    item.secondaryAction && item.code !== 'decision-required'
+      ? actionOf(item.secondaryAction, item, context)
+      : undefined;
   // Without a flow for the main action (project settings), its alternative (Cancel task) is the
   // one action; with neither, the reason stands alone.
   const action = primary ?? alternative;

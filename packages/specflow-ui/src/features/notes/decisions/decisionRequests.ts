@@ -1,7 +1,5 @@
 import type { AgentNoteEntry, AgentNoteEvent } from '@nevo/specflow-contracts/documents';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
-import { message } from '../../../i18n/message';
-import { prepareSessionMessage } from '../../sessions';
 
 /*
  * Decision requests (#328 S2, ADR 0034) as the Notes screens read them: an agent note whose history
@@ -195,32 +193,4 @@ export function returnBlockOf(
   return position?.kind === 'active' && projection?.agentAttempt
     ? { kind: 'agent-attempt', step: position.step.title }
     : undefined;
-}
-
-/**
- * "Carry out in a session": an ordinary Specification Session (no other rights) whose first message
- * names the request and the decision in force, prepared in its Composer for the owner to send. Without
- * the decision at hand (from Needs you) the message asks the agent to read the note first.
- */
-export function prepareDecisionSession(
-  specId: string,
-  note: { readonly id: string; readonly title: string },
-  decision?: { readonly eventId: string; readonly instruction: string },
-): void {
-  prepareSessionMessage(specId, {
-    purpose: message('agentNotes.decision.session.purpose', { title: note.title }),
-    message: decision
-      ? message('agentNotes.decision.session.message', {
-          specId,
-          noteId: note.id,
-          title: note.title,
-          decisionId: decision.eventId,
-          instruction: decision.instruction,
-        })
-      : message('agentNotes.decision.session.messageRead', {
-          specId,
-          noteId: note.id,
-          title: note.title,
-        }),
-  });
 }

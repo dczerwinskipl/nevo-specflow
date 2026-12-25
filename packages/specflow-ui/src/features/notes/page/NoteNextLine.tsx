@@ -5,6 +5,7 @@ import { Icon } from '@nevo/ui';
 import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 import { useApplicationCollection } from '../../../app/navigation/ApplicationLocation';
 import { productIcons } from '../../../shared/product-icons';
+import { carrierRowText } from '../decisions/decisionCarrier';
 import type { InterruptedResolution } from '../read-model';
 import { interruptedStatus } from './interruptedMark';
 import { closingEvent, closingTask, noteNext } from './noteEntries';
@@ -92,6 +93,12 @@ export function NoteNextLine({
         return null;
       }
 
+      // Decided, and the owner starts the agent.
+      const carrier = state.decision?.carrier;
+      if (reason === 'decision-not-carried-out') {
+        return carrier ? carrierRowText(t, { carrier }) : t('agentNotes.next.executing');
+      }
+
       return (
         <span className={next === 'decide' ? 'font-medium text-status-attention' : undefined}>
           {t(`agentNotes.next.attention.${reason}`)}
@@ -146,8 +153,11 @@ export function NoteNextLine({
     }
 
     case 'executing':
+      return state.decision?.carrier
+        ? carrierRowText(t, { carrier: state.decision.carrier })
+        : t('agentNotes.next.executing');
     case 'left-open':
-      return t(`agentNotes.next.${next}`);
+      return t('agentNotes.next.left-open');
     case 'postponed':
     case 'outside':
       return t(`agentNotes.status.${next}`);

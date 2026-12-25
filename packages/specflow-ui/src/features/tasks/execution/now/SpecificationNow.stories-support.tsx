@@ -2020,7 +2020,11 @@ export function SpecificationNowScreen({
 }
 
 /** The reads the pages make of a scenario, for a test that goes from one to the next. */
-export const scenarioReads = { workspace: workspaceOf, taskList: taskListOf };
+export const scenarioReads = {
+  workspace: workspaceOf,
+  taskList: taskListOf,
+  projection: (scenario: Scenario) => waitingProjection(taskListOf(scenario)),
+};
 
 /** The Tasks of a scenario with Tasks of its own, as automation's options need them. */
 export function scenarioTasksOf(scenario: Scenario): readonly ScenarioTask[] {

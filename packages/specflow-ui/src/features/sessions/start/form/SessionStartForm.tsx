@@ -43,7 +43,6 @@ export function SessionStartForm({
   pending,
   notice,
   forTask,
-  purpose,
   configurationUnavailable = false,
   refreshing = false,
   onRefresh,
@@ -62,8 +61,6 @@ export function SessionStartForm({
   notice?: ReactNode;
   /** The title of the Task the Session is created for: said before Start, not after. */
   forTask?: string;
-  /** What the Session is started for (its first message is prepared): said before Start. */
-  purpose?: string;
   configurationUnavailable?: boolean;
   /** The catalogue is being read again. */
   refreshing?: boolean;
@@ -193,11 +190,6 @@ export function SessionStartForm({
         {forTask !== undefined && !noAgent ? (
           <Typography as="p" variant="body-sm" className="text-content-secondary">
             {t('sessionStart.form.forTask', { title: forTask })}
-          </Typography>
-        ) : null}
-        {purpose !== undefined && !noAgent ? (
-          <Typography as="p" variant="body-sm" className="text-content-secondary">
-            {purpose}
           </Typography>
         ) : null}
         {configurationUnavailable && onRefresh && <ConfigurationNotice onRefresh={onRefresh} />}

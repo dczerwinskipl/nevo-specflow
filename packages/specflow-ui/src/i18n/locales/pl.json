@@ -4639,7 +4639,6 @@
     "attention": {
       "action": {
         "open-decision": "Zdecyduj",
-        "carry-out-decision": "Wykonaj w sesji",
         "review-tasks": "Przejrzyj zadania",
         "edit-context": "Edytuj kontekst",
         "edit-dependencies": "Edytuj zależności",
@@ -4681,7 +4680,7 @@
         "notesOpen_other": "Blokują zakończenie specyfikacji",
         "decisionRequired": "Czeka na twoją decyzję",
         "decisionRequiredMore": "Czeka na twoją decyzję · jeszcze {{count}}",
-        "decisionUnexecuted": "Żaden krok nie wykona twojej decyzji",
+        "decisionUnexecuted": "Zdecydowano · czeka na agenta",
         "findingStillOpen_one": "{{findings}} nadal otwarta po {{count}} zgłoszonej poprawce",
         "findingStillOpen_few": "{{findings}} nadal otwarta po {{count}} zgłoszonych poprawkach",
         "findingStillOpen_many": "{{findings}} nadal otwarta po {{count}} zgłoszonych poprawkach",
@@ -5644,39 +5643,20 @@
         "awaiting-execution": "Czeka na wykonanie",
         "left-open": "Pozostawiona otwarta przy porzuceniu"
       },
-      "awaitingOwnerHint": "Wymaga rozstrzygnięcia przed zakończeniem specyfikacji.",
       "section": "Decyzja",
       "toDecide": "Do decyzji",
       "recommended": "Rekomendacja",
       "returnTo": "Powrót do kroku {{step}}",
       "yourDecision": "Twoja decyzja",
       "route": "Ścieżka",
-      "inPlace": "Na miejscu",
+      "inPlace": "Bez cofania",
       "returnedTo": "Powrót do kroku {{step}}, {{time}}",
-      "execution": "Wykonanie",
-      "executionBrief": "Otrzyma agent kroku {{step}} w kolejnym briefie (decyzja nie jest jeszcze wykonana).",
-      "executionSessionUntil": "Wymagana sesja agenta — przed krokiem {{step}} nie działa żaden krok.",
-      "executionSessionEnd": "Wymagana sesja agenta — przed końcem przepływu nie działa żaden krok.",
-      "executionSessionConfirmation": "Wymagana sesja agenta — wynik kroku {{step}} czeka na potwierdzenie.",
-      "executionSessionPerson": "Wymagana sesja agenta — nad krokiem {{step}} pracuje człowiek.",
-      "blocks": "Blokuje",
-      "blocksCompletion": "Zakończenie specyfikacji, dopóki decyzja nie zostanie wykonana i notatka zamknięta.",
-      "carriedOutBy": "Wykona",
-      "executorStep": "Agent kroku {{step}} albo sesja specyfikacji, którą uruchomisz",
-      "noExecutor": {
-        "title": "Decyzja czeka na wykonanie",
-        "body": "Uruchom agenta przyciskiem „Wykonaj w sesji”.",
-        "bodyEnd": "Uruchom agenta przyciskiem „Wykonaj w sesji”.",
-        "bodyAwaitingConfirmation": "Uruchom agenta przyciskiem „Wykonaj w sesji”.",
-        "bodyPersonWorking": "Uruchom agenta przyciskiem „Wykonaj w sesji”."
-      },
       "busy": "Notatek nie można teraz zmienić: w checkoucie tej specyfikacji trwa tura agenta ({{work}}). Poczekaj, aż się skończy, albo ją zatrzymaj.",
       "busyUnknown": "Notatek nie można teraz zmienić: w checkoucie tej specyfikacji trwa tura agenta. Poczekaj, aż się skończy, albo ją zatrzymaj.",
       "openSession": "Otwórz jej sesję",
       "conflict": {
         "body": "W dwóch miejscach zapisano dwie różne decyzje, a potem je połączono. Żadna nie zostanie wykonana: zdecyduj ponownie."
       },
-      "carryOut": "Wykonaj w sesji",
       "decide": "Zdecyduj",
       "changeDecision": "Zmień decyzję",
       "askDecision": "Wymaga decyzji",
@@ -5688,7 +5668,7 @@
         "givenBack": "Zwrócono decyzję",
         "created": "Poproszono o decyzję",
         "recommended": "Rekomendacja: powrót do kroku {{step}}",
-        "decidedInPlace": "Decyzja: na miejscu",
+        "decidedInPlace": "Decyzja: bez cofania",
         "decidedReturn": "Decyzja: powrót do kroku {{step}}",
         "conflicted": "Sprzeczna decyzja, niewykonana"
       },
@@ -5717,15 +5697,17 @@
         "instructionRequired": "Napisz, co agent ma zrobić.",
         "routeLabel": "Co dalej?",
         "inPlace": "Bez cofania",
-        "inPlaceSession": "Potem uruchom agenta przyciskiem „Wykonaj w sesji”.",
         "return": "Cofnij do wcześniejszego kroku",
         "returnConfirmation": "Najpierw potwierdź albo odrzuć wynik kroku {{step}}.",
         "returnAgentAttempt": "Najpierw przejmij pracę agenta w kroku {{step}}.",
         "stepLabel": "Wybierz krok",
         "stepRequired": "Wybierz krok.",
-        "recommendedStep": "{{step}} (poleca agent)",
         "submit": "Zdecyduj",
-        "submitReturn": "Zdecyduj i cofnij"
+        "submitReturn": "Zdecyduj i cofnij",
+        "agentRecommends": "Agent poleca: {{text}}",
+        "insert": "Wstaw",
+        "insertLabel": "Wstaw rekomendację agenta",
+        "recommendedBadge": "Rekomendacja"
       },
       "newNote": {
         "action": "Nowa notatka",
@@ -5747,10 +5729,28 @@
         "openDecisions": "Aby zakończyć wynikiem „{{result}}”, najpierw trzeba domknąć każdą prośbę o decyzję. Otwarte:",
         "finishAfterDecisions": "„{{result}}” będzie dostępne, gdy każda prośba o decyzję zostanie domknięta."
       },
-      "session": {
-        "purpose": "Ta sesja wykonuje twoją decyzję w sprawie „{{title}}”: jej pierwsza wiadomość czeka w polu wiadomości, a wysyłasz ją ty.",
-        "message": "Wykonaj decyzję właściciela w prośbie o decyzję {{noteId}} („{{title}}”), decyzja {{decisionId}}:\n\n{{instruction}}\n\nGdy skończysz, zamknij notatkę poleceniem `notes resolve {{specId}} {{noteId}} --as … --decision {{decisionId}} --reason …`.",
-        "messageRead": "Wykonaj decyzję właściciela w prośbie o decyzję {{noteId}} („{{title}}”). Przeczytaj ją poleceniem `notes read {{specId}} {{noteId}}`; gdy skończysz, zamknij notatkę, podając wykonaną decyzję (`--decision`)."
+      "delegated": "Decyduje agent.",
+      "carrier": {
+        "row": {
+          "automation": "Zdecydowano · wykona ją agent przed następnym zadaniem",
+          "step": "Zdecydowano · wykona ją agent w kroku {{step}}",
+          "working": "Agent wykonuje twoją decyzję",
+          "asks": "Agent czeka na twoją odpowiedź",
+          "start": "Zdecydowano · czeka na agenta",
+          "notCarriedOut": "Zdecydowano · agent jej nie wykonał",
+          "held": "Zdecydowano · uruchomisz agenta, gdy obecny skończy pracę",
+          "givenBack": "Agent oddał decyzję · {{reason}}",
+          "more": "jeszcze {{count}}"
+        },
+        "note": {
+          "automation": "Decyzję wykona agent przed następnym zadaniem.",
+          "step": "Decyzję wykona agent w kroku {{step}}.",
+          "working": "Agent wykonuje twoją decyzję.",
+          "asks": "Agent czeka na twoją odpowiedź.",
+          "notCarriedOut": "Agent skończył pracę, ale nie wykonał decyzji.",
+          "held": "Uruchomisz agenta, gdy obecny skończy pracę."
+        },
+        "whenFinished": "Gdy agent skończy pracę"
       }
     },
     "preview": {
@@ -5813,7 +5813,6 @@
       "attention": {
         "decision-requested": "Czeka na Twoją decyzję",
         "decisions-conflict": "Dwie decyzje są sprzeczne: zdecyduj ponownie",
-        "decision-not-carried-out": "Żaden krok nie wykona Twojej decyzji",
         "new": "Nowa",
         "task-cancelled": "Wróciła: jej zadanie anulowano",
         "task-removed": "Wróciła: jej zadanie usunięto",
@@ -6291,7 +6290,8 @@
       "not-allowed": "osoba, która ją włączyła, nie może uruchamiać agentów",
       "start-refused": "nie udało się uruchomić kolejnego kroku",
       "look-failed": "SpecFlow spróbuje ponownie za około minutę",
-      "agent-unavailable": "SpecFlow sprawdza go ponownie co kilka minut"
+      "agent-unavailable": "SpecFlow sprawdza go ponownie co kilka minut",
+      "decision-not-carried-out": "agent skończył pracę, ale nie wykonał twojej decyzji"
     },
     "action": {
       "pause": "Wstrzymaj automatyzację",

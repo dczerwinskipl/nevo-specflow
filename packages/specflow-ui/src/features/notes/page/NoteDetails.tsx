@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Link } from '@tanstack/react-router';
 import {
@@ -24,12 +25,13 @@ import {
   type AgentNoteEvent,
   type AgentNoteRef,
 } from '@nevo/specflow-contracts/documents';
-import type { DecisionFacts } from '@nevo/specflow-contracts/workflow';
 import { useApplicationCollection } from '../../../app/navigation/ApplicationLocation';
 import { useMarkdownLabels } from '../../../i18n/useMarkdownLabels';
 import { productIcons } from '../../../shared/product-icons';
 import { WorkspaceSection, workspaceSectionDivider } from '../../../shared/workspace-section';
+import { useOpenSession } from '../../tasks/execution/agent/useOpenSession';
 import { CheckoutBusyNote } from '../decisions/CheckoutBusyNote';
+import { carrierNoteText } from '../decisions/decisionCarrier';
 import { NoteActions } from './NoteActions';
 import type { DecisionActionKind, NoteActionKind } from './noteActionKinds';
 import { NoteTaskLink } from './NoteNextLine';
@@ -45,7 +47,6 @@ import {
   isOpenDecision,
   type CheckoutBusy,
   questionOf,
-  type DecisionPhase,
 } from '../decisions/decisionRequests';
 
 type HeadingTag = 'h1' | 'h2' | 'h3' | 'h4';
@@ -141,8 +142,8 @@ export function NoteDetails({
   titleAs = 'h3',
   specEnded = false,
   onAction,
-  decisions,
   busy,
+  starting = false,
   onDecisionAction,
   commitNote,
   interrupted,
@@ -155,11 +156,11 @@ export function NoteDetails({
   /** The Specification has ended: no actions, one line saying why. */
   readonly specEnded?: boolean;
   readonly onAction: (kind: NoteActionKind) => void;
-  /** The Specification's decision facts (who carries out a decision in place), from its projection. */
-  readonly decisions?: DecisionFacts;
   /** An agent Turn holds the Specification's checkout: every owner write of a note is refused. */
   readonly busy?: CheckoutBusy;
-  /** Decide / Change decision, Requires decision, Carry out in a session (#328 S2). */
+  /** The agent that carries out its decision is being started. */
+  readonly starting?: boolean;
+  /** Decide / Change decision, Requires decision, Run with agent… (#328 S2). */
   readonly onDecisionAction?: (kind: DecisionActionKind) => void;
   /** What the owner's commit after a change of this note left to say, under its actions. */
   readonly commitNote?: ReactNode;
@@ -244,9 +245,10 @@ export function NoteDetails({
   // What the badge says of it: nothing on a note the Specification ended with.
   const unsure = phase || next === 'left-open' ? undefined : interrupted;
   const decided = decisionEvents(entry);
-  // Decided, and no Specification step comes to carry it out: the cause and the repair.
-  const lacksExecutor = phase === 'awaiting-execution' && decisions?.executor.kind === 'none';
   const writesHeld = busy !== undefined;
+  // Who carries out the decision in force, as the Runtime says it.
+  const carrier = phase === 'awaiting-execution' ? decision?.carrier : undefined;
+  const openSession = useOpenSession();
   const decisionTitle = (event: AgentNoteEvent) =>
     event.change.kind === 'decide' && event.change.route.kind === 'return'
       ? t('agentNotes.decision.history.decidedReturn', {
@@ -285,38 +287,72 @@ export function NoteDetails({
     </Section>
   ) : null;
 
-  const headerOverflowOnly =
-    !specEnded && openDecision && phase === 'awaiting-execution' && !lacksExecutor;
-  const decisionOverflowMenu = (
+  const actionMenu = (align: 'start' | 'end') => (
     <Menu modal={false}>
       <MenuTrigger asChild>
         <Button
           size="sm"
           variant="secondary"
-          disabled={writesHeld}
+          // A decided request says in the menu why nothing in it can be used now.
+          disabled={writesHeld && phase === 'awaiting-owner'}
           aria-label={t('agentNotes.decision.moreActions')}
         >
           <Icon name="ellipsis" size="sm" />
         </Button>
       </MenuTrigger>
-      <MenuContent align={headerOverflowOnly ? 'end' : 'start'}>
+      <MenuContent align={align}>
         {phase === 'awaiting-execution' ? (
-          <>
-            <MenuItem onSelect={() => onDecisionAction?.('decide')}>
-              {t('agentNotes.decision.changeDecision')}
-            </MenuItem>
-            {!lacksExecutor ? (
-              <MenuItem onSelect={() => onDecisionAction?.('carry-out')}>
-                {t('agentNotes.decision.carryOut')}
-              </MenuItem>
-            ) : null}
-          </>
+          <MenuItem
+            disabled={writesHeld}
+            {...(writesHeld ? { description: t('agentNotes.decision.carrier.whenFinished') } : {})}
+            onSelect={() => onDecisionAction?.('decide')}
+          >
+            {t('agentNotes.decision.changeDecision')}
+          </MenuItem>
         ) : null}
-        <MenuItem onSelect={() => onAction('resolve')}>{t('agentNotes.actions.resolve')}</MenuItem>
-        <MenuItem onSelect={() => onAction('reject')}>{t('agentNotes.actions.reject')}</MenuItem>
+        <MenuItem disabled={writesHeld} onSelect={() => onAction('resolve')}>
+          {t('agentNotes.actions.resolve')}
+        </MenuItem>
+        <MenuItem disabled={writesHeld} onSelect={() => onAction('reject')}>
+          {t('agentNotes.actions.reject')}
+        </MenuItem>
       </MenuContent>
     </Menu>
   );
+  // What the owner does next with the request; none while an agent carries the decision out by itself.
+  const lead =
+    specEnded || !openDecision ? undefined : phase === 'awaiting-owner' ? (
+      <Button
+        size="sm"
+        variant={writesHeld ? 'secondary' : 'primary'}
+        disabled={writesHeld}
+        onClick={() => onDecisionAction?.('decide')}
+      >
+        {t('agentNotes.decision.decide')}
+      </Button>
+    ) : carrier?.kind === 'owner' ? (
+      <Button
+        size="sm"
+        variant={writesHeld || starting ? 'secondary' : 'primary'}
+        disabled={writesHeld || starting}
+        aria-busy={starting}
+        onClick={() => onDecisionAction?.('run')}
+      >
+        {starting
+          ? t('workflowExecution.agent.submitting')
+          : t('workflowExecution.nowGrammar.runWithAgent')}
+      </Button>
+    ) : carrier?.kind === 'session' && openSession ? (
+      <Button
+        size="sm"
+        variant={carrier.state === 'asks' ? 'primary' : 'secondary'}
+        onClick={() => openSession(carrier.sessionId)}
+      >
+        {t('workflowExecution.nowGrammar.openSession')}
+      </Button>
+    ) : undefined;
+  const menuInHeader = !specEnded && openDecision && lead === undefined;
+  const carrierText = carrier && carrierNoteText(t, { carrier, held: writesHeld });
 
   return (
     <article className="grid min-w-0 max-w-content-standard" data-note-details={note.id}>
@@ -343,7 +379,7 @@ export function NoteDetails({
                   ? interruptedStatus(t, text.status(entry, specEnded), unsure)
                   : text.status(entry, specEnded)}
             </Badge>
-            {headerOverflowOnly ? <span className="ml-auto">{decisionOverflowMenu}</span> : null}
+            {menuInHeader ? <span className="ml-auto">{actionMenu('end')}</span> : null}
           </div>
           <Typography
             as={titleAs}
@@ -458,7 +494,7 @@ export function NoteDetails({
                     <span className="text-content-primary">{decisionTitle(event)}</span>
                     <span className="text-content-secondary">
                       {' · '}
-                      {event.change.kind === 'decide' ? event.change.instruction : null}
+                      {event.change.kind === 'decide' ? decisionText(t, event.change) : null}
                     </span>
                   </li>
                 ))}
@@ -466,12 +502,17 @@ export function NoteDetails({
           </Alert>
         ) : null}
 
-        {/* The checkout is held by an agent Turn: why nothing below can be used, before it is. */}
-        {busy && !specEnded ? <CheckoutBusyNote busy={busy} /> : null}
+        {/*
+          The checkout is held by an agent Turn: why nothing below can be used, before it is. A
+          decided request says it at the action itself.
+        */}
+        {busy && !specEnded && phase !== 'awaiting-execution' ? (
+          <CheckoutBusyNote busy={busy} />
+        ) : null}
 
-        {openDecision && phase === 'awaiting-owner' && !specEnded ? (
-          <Typography as="p" variant="body-sm" className="text-content-secondary">
-            {t('agentNotes.decision.awaitingOwnerHint')}
+        {carrierText ? (
+          <Typography as="p" variant="body-md" data-decision-carrier={carrier?.kind}>
+            {carrierText}
           </Typography>
         ) : null}
 
@@ -480,34 +521,16 @@ export function NoteDetails({
             {t('agentNotes.actions.specificationEnded')}
           </Typography>
         ) : openDecision ? (
-          headerOverflowOnly ? null : (
+          lead ? (
             <div
               className="flex flex-wrap items-center gap-2"
               role="group"
               aria-label={t('agentNotes.actions.label')}
             >
-              {phase === 'awaiting-owner' ? (
-                <Button
-                  size="sm"
-                  variant={writesHeld ? 'secondary' : 'primary'}
-                  disabled={writesHeld}
-                  onClick={() => onDecisionAction?.('decide')}
-                >
-                  {t('agentNotes.decision.decide')}
-                </Button>
-              ) : lacksExecutor ? (
-                <Button
-                  size="sm"
-                  variant={writesHeld ? 'secondary' : 'primary'}
-                  disabled={writesHeld}
-                  onClick={() => onDecisionAction?.('carry-out')}
-                >
-                  {t('agentNotes.decision.carryOut')}
-                </Button>
-              ) : null}
-              {decisionOverflowMenu}
+              {lead}
+              {actionMenu('start')}
             </div>
-          )
+          ) : null
         ) : (
           <NoteActions
             entry={entry}
@@ -560,7 +583,7 @@ export function NoteDetails({
       {/* What is to be decided, or what was decided, before the observation. */}
       {decision && (question || decision.current || decision.escalation?.recommendedReturn) ? (
         <Section title={t('agentNotes.decision.section')} as={sectionAs}>
-          <DecisionDetails entry={entry} phase={phase} executor={decisions?.executor} text={text} />
+          <DecisionDetails entry={entry} text={text} />
         </Section>
       ) : null}
       {observation}
@@ -627,7 +650,7 @@ export function NoteDetails({
                       {/* The decision in force is in Decision; a replaced one keeps its words here. */}
                       {event.change.kind === 'decide' && muted ? (
                         <div className="text-content-muted">
-                          <Reason text={event.change.instruction} />
+                          <Reason text={decisionText(t, event.change)} />
                         </div>
                       ) : null}
                       {event.change.kind !== 'decide' &&
@@ -649,6 +672,12 @@ export function NoteDetails({
     </article>
   );
 }
+
+/** The decision in words: one left to the agent is stored with an instruction for that agent. */
+const decisionText = (
+  t: TFunction,
+  { answer, instruction }: { readonly answer?: string; readonly instruction: string },
+) => (answer === 'delegated' ? t('agentNotes.decision.delegated') : instruction);
 
 /** A reason an agent or the owner wrote: Markdown, as the sibling screens render free text. */
 function Reason({ text }: { readonly text: string }) {
@@ -720,25 +749,22 @@ function ResolutionDetails({
 
 /**
  * A decision request's Decision section: what is to be decided first; while it waits for the owner,
- * the agent's recommendation; once decided, the instruction in force, its route (a return is applied
- * with the decision, so it is a fact with its time) and who carries it out (the Specification's
- * projection says; with no step, the repair above says so instead).
+ * the agent's recommendation; once decided, the instruction in force and its route (a return is applied
+ * with the decision, so it is a fact with its time). Who carries it out is said with the actions.
  */
 function DecisionDetails({
   entry,
-  phase,
-  executor,
   text,
 }: {
   readonly entry: AgentNoteEntry;
-  readonly phase: DecisionPhase | undefined;
-  readonly executor: DecisionFacts['executor'] | undefined;
   readonly text: NoteText;
 }) {
   const { t } = useTranslation();
   const decision = entry.state.decision!;
   const { escalation, current } = decision;
   const recommended = escalation?.recommendedReturn;
+  const recommendation =
+    typeof escalation?.recommendation === 'object' ? escalation.recommendation : undefined;
   const question = questionOf(entry);
 
   return (
@@ -751,11 +777,14 @@ function DecisionDetails({
           </DescriptionList.Detail>
         </DescriptionList.Item>
       ) : null}
-      {recommended && !current ? (
+      {(recommended || recommendation) && !current ? (
         <DescriptionList.Item>
           <DescriptionList.Term>{t('agentNotes.decision.recommended')}</DescriptionList.Term>
           <DescriptionList.Detail>
-            {t('agentNotes.decision.returnTo', { step: recommended.title ?? recommended.step })}
+            {recommendation ? <Reason text={recommendation.text} /> : null}
+            {recommended
+              ? t('agentNotes.decision.returnTo', { step: recommended.title ?? recommended.step })
+              : null}
           </DescriptionList.Detail>
         </DescriptionList.Item>
       ) : null}
@@ -764,7 +793,7 @@ function DecisionDetails({
           <DescriptionList.Item>
             <DescriptionList.Term>{t('agentNotes.decision.yourDecision')}</DescriptionList.Term>
             <DescriptionList.Detail className="font-medium text-content-primary [&_p]:text-content-primary">
-              <Reason text={current.instruction} />
+              <Reason text={decisionText(t, current)} />
             </DescriptionList.Detail>
           </DescriptionList.Item>
           <DescriptionList.Item>
@@ -778,35 +807,6 @@ function DecisionDetails({
                 : t('agentNotes.decision.inPlace')}
             </DescriptionList.Detail>
           </DescriptionList.Item>
-          {phase === 'awaiting-execution' && executor ? (
-            <>
-              <DescriptionList.Item>
-                <DescriptionList.Term>{t('agentNotes.decision.execution')}</DescriptionList.Term>
-                <DescriptionList.Detail className="text-content-secondary">
-                  {executor.kind === 'step'
-                    ? t('agentNotes.decision.executionBrief', { step: executor.title })
-                    : executor.held
-                      ? t(
-                          executor.held.reason === 'awaiting-confirmation'
-                            ? 'agentNotes.decision.executionSessionConfirmation'
-                            : 'agentNotes.decision.executionSessionPerson',
-                          { step: executor.held.title },
-                        )
-                      : executor.until
-                        ? t('agentNotes.decision.executionSessionUntil', {
-                            step: executor.until.title,
-                          })
-                        : t('agentNotes.decision.executionSessionEnd')}
-                </DescriptionList.Detail>
-              </DescriptionList.Item>
-              <DescriptionList.Item>
-                <DescriptionList.Term>{t('agentNotes.decision.blocks')}</DescriptionList.Term>
-                <DescriptionList.Detail className="text-content-secondary">
-                  {t('agentNotes.decision.blocksCompletion')}
-                </DescriptionList.Detail>
-              </DescriptionList.Item>
-            </>
-          ) : null}
         </>
       ) : null}
     </DescriptionList>

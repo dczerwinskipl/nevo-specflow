@@ -16,6 +16,8 @@ export interface NotesInNeedsYou {
 export function notesInNeedsYou(
   attention: readonly AttentionEntry[],
   activeWorks: readonly ActiveWork[],
+  /** Decided requests with a row of their own. */
+  decided: readonly string[] = [],
 ): NotesInNeedsYou {
   const items = needsYouAttention(attention, activeWorks).map(({ item }) => item);
 
@@ -28,7 +30,7 @@ export function notesInNeedsYou(
 
   return {
     openNotes: idsOf(true),
-    decisions: idsOf(false),
+    decisions: new Set([...idsOf(false), ...decided]),
     files: new Set(items.flatMap((item) => (item.noteFiles ?? []).map((file) => file.path))),
   };
 }

@@ -126,3 +126,7 @@ describe('notesInNeedsYou', () => {
     ).toEqual(needsYou(['a', 'b'], [], ['d']));
   });
 });
+
+it('counts a decided request with its own row as shown', () => {
+  expect([...notesInNeedsYou([], [], ['decided']).decisions]).toEqual(['decided']);
+});

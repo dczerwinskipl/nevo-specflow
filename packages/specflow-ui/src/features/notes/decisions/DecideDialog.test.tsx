@@ -2,13 +2,14 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
-import type { DecisionFacts } from '@nevo/specflow-contracts/workflow';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import {
   awaitingDecisionNote,
   decidedDecisionNote,
+  decisionFactsOf,
   ownerDecisionNote,
+  recommending,
 } from '../page/noteEntries.stories-support';
 import { DecideDialog } from './DecisionDialogs';
 import type { ReturnBlock } from './decisionRequests';
@@ -23,14 +24,25 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const facts: DecisionFacts = {
-  returns: [
+const facts = decisionFactsOf(
+  [
     { step: 'spec', title: 'Specification' },
     { step: 'solution', title: 'Solution' },
     { step: 'design', title: 'Design' },
   ],
-  executor: { kind: 'step', step: 'review', title: 'Review' },
-};
+  { kind: 'step', step: 'review', title: 'Review' },
+);
+/** The agent recommends an answer without going back, and one with a return to Solution. */
+const staying = recommending(awaitingDecisionNote, {
+  text: 'Add a Task for it.',
+  reason: 'Small.',
+});
+const returning = recommending(
+  awaitingDecisionNote,
+  { text: 'Drop SAML for them.', reason: 'The design has to say it.' },
+  { step: 'solution', title: 'Solution' },
+);
+const asked = awaitingDecisionNote.state.decision!.escalation!.eventId;
 
 function renderDialog(entry: AgentNoteEntry, returnBlock?: ReturnBlock) {
   const onSubmit = vi.fn();
@@ -57,8 +69,9 @@ const describedBy = (control: HTMLElement) =>
     .map((id) => document.getElementById(id)?.textContent ?? '')
     .join(' ');
 const instruction = () => screen.getByRole('textbox', { name: 'What should the agent do?' });
-const inPlace = () => screen.getByRole('radio', { name: 'Don’t go back' });
-const goBack = () => screen.getByRole('radio', { name: 'Go back to an earlier step' });
+const inPlace = () => screen.getByRole('radio', { name: /^Don’t go back/ });
+const goBack = () => screen.getByRole('radio', { name: /^Go back to an earlier step/ });
+const insert = () => screen.getByRole('button', { name: 'Insert the agent’s recommendation' });
 const step = () => screen.getByRole('combobox', { name: 'Choose a step' });
 
 describe('DecideDialog', () => {
@@ -66,7 +79,9 @@ describe('DecideDialog', () => {
     const onSubmit = renderDialog(awaitingDecisionNote);
 
     expect(goBack()).toHaveProperty('ariaChecked', 'true');
-    expect(step().textContent).toBe('Solution (agent’s recommendation)');
+    expect(step().textContent).toBe('Solution');
+    // Asked before agents recommended an answer: there is none to insert.
+    expect(screen.queryByText(/^Agent recommends/)).toBeNull();
 
     fireEvent.change(instruction(), { target: { value: 'Drop SAML for them.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Decide and go back' }));
@@ -83,7 +98,7 @@ describe('DecideDialog', () => {
 
     expect(inPlace()).toHaveProperty('ariaChecked', 'true');
     expect(screen.queryByRole('combobox')).toBeNull();
-    expect(screen.queryByText(/recommendation/)).toBeNull();
+    expect(screen.queryByText(/recommend/i)).toBeNull();
 
     fireEvent.change(instruction(), { target: { value: 'Keep it.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Decide' }));
@@ -154,6 +169,86 @@ describe('DecideDialog', () => {
       action: 'decide',
       fields: { instruction: 'Keep it.', route: { kind: 'in-place' } },
     });
+  });
+
+  it('inserts what the agent recommends and records it as its recommendation', () => {
+    const onSubmit = renderDialog(staying);
+
+    expect(screen.getByText('Agent recommends: Add a Task for it.')).toBeTruthy();
+    expect(inPlace()).toHaveProperty('ariaChecked', 'true');
+    expect(screen.getByText('Recommended').closest('label')?.textContent).toContain(
+      'Don’t go back',
+    );
+    fireEvent.click(insert());
+    expect(instruction()).toHaveProperty('value', 'Add a Task for it.');
+    fireEvent.click(screen.getByRole('button', { name: 'Decide' }));
+
+    expect(onSubmit).toHaveBeenCalledWith({
+      noteId: staying.note.id,
+      action: 'decide',
+      fields: { answer: 'recommendation', escalation: asked },
+    });
+  });
+
+  it('records the recommended return the same way, and its list leads with that step', async () => {
+    const onSubmit = renderDialog(returning);
+
+    expect(step().textContent).toBe('Solution');
+    fireEvent.keyDown(step(), { key: 'ArrowDown' });
+    const options = await screen.findAllByRole('option');
+    expect(options.map((option) => option.textContent)).toEqual([
+      expect.stringMatching(/^SolutionRecommended.*The design has to say it\./),
+      'Specification',
+      'Design',
+    ]);
+    fireEvent.keyDown(options[0]!, { key: 'Enter' });
+    fireEvent.click(insert());
+    fireEvent.click(screen.getByRole('button', { name: 'Decide and go back' }));
+
+    expect(onSubmit).toHaveBeenCalledWith({
+      noteId: returning.note.id,
+      action: 'decide',
+      fields: { answer: 'recommendation', escalation: asked },
+    });
+  });
+
+  it.each([
+    ['other words', staying, () => fireEvent.change(instruction(), { target: { value: 'Two.' } })],
+    ['another route', returning, () => fireEvent.click(inPlace())],
+  ])('sends the owner’s own decision after %s', (_what, entry, change) => {
+    const onSubmit = renderDialog(entry);
+    fireEvent.click(insert());
+    change();
+    fireEvent.click(screen.getByRole('button', { name: 'Decide' }));
+
+    expect(onSubmit).toHaveBeenCalledWith({
+      noteId: entry.note.id,
+      action: 'decide',
+      fields: {
+        instruction: entry === staying ? 'Two.' : 'Drop SAML for them.',
+        route: { kind: 'in-place' },
+      },
+    });
+  });
+
+  it('has nothing to insert or mark when the agent recommends nothing', () => {
+    renderDialog(recommending(awaitingDecisionNote, 'none'));
+
+    expect(inPlace()).toHaveProperty('ariaChecked', 'true');
+    expect(screen.queryByText(/recommend/i)).toBeNull();
+  });
+
+  it('starts empty when the decision was left to the agent', () => {
+    const { decision } = decidedDecisionNote.state;
+    renderDialog({
+      ...decidedDecisionNote,
+      state: {
+        ...decidedDecisionNote.state,
+        decision: { ...decision, current: { ...decision!.current!, answer: 'delegated' } },
+      },
+    });
+
+    expect(instruction()).toHaveProperty('value', '');
   });
 
   it('changes a decision in place, starting from the instruction in force', () => {

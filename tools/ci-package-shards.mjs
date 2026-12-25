@@ -15,13 +15,19 @@ export const packageShards = {
   // 14-19 minutes in one job against a 20-minute limit; two parts measured about 1190 s / 1110 s
   // of file time (run 48158892442).
   '@nevo/specflow-runtime': { directory: 'packages/specflow-runtime', parts: 2 },
+  // 13-19 minutes in one job; three parts measured about 340 s / 220 s / 350 s of file time on a
+  // slow runner (run 51791838807). Pull requests run fewer (tools/ci-storybook-scope.mjs).
+  'nevo-repo-storybook': { directory: 'tools/storybook', parts: 3 },
 };
 
-/** The `--shard` values of a package, or `['']` for a package that runs in one job. */
-export function shardsOf(packageName) {
-  const parts = packageShards[packageName]?.parts ?? 1;
-
+/** The `--shard` values of a suite in `parts` jobs, or `['']` for a suite in one job. */
+export function shardValues(parts) {
   return parts === 1 ? [''] : Array.from({ length: parts }, (_, index) => `${index + 1}/${parts}`);
+}
+
+/** The `--shard` values of a whole package. */
+export function shardsOf(packageName) {
+  return shardValues(packageShards[packageName]?.parts ?? 1);
 }
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -43,7 +49,10 @@ function listFiles(directory, shard) {
     throw new Error(`vitest list ${shard || '(all)'} failed in ${directory}:\n${run.stderr}`);
   }
 
-  return JSON.parse(run.stdout).map((entry) => entry.file);
+  // Outside CI Storybook can print a notice after the list (it created its project record).
+  const list = run.stdout.slice(0, run.stdout.lastIndexOf(']') + 1);
+
+  return JSON.parse(list).map((entry) => entry.file);
 }
 
 function audit() {

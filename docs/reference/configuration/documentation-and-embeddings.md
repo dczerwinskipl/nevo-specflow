@@ -39,7 +39,7 @@ missing file or key means the default.
 | Settings                        | `.nevo/config.yaml` (project) | `.nevo/local/config.yaml` (local)               | `<docs.root>/docs.yaml` |
 | ------------------------------- | ----------------------------- | ----------------------------------------------- | ----------------------- |
 | `docs.root`                     | allowed                       | rejected                                        | —                       |
-| `docs.search.semantic`          | allowed (`false` prohibits)   | allowed (workstation preference, inherited)     | —                       |
+| `docs.search.semantic`          | allowed (team default)        | allowed (workstation preference, inherited)     | —                       |
 | taxonomy, path prefixes         | rejected                      | rejected (as part of `docs`)                    | allowed                 |
 | `ai.embeddings`, `ai.reranking` | allowed (team default)        | allowed; the local value wins by key (safe URL) | —                       |
 
@@ -189,12 +189,11 @@ documentation to; a workstation that must not use it sets `docs.search.semantic:
 The Runtime embeds only through the `ai.embeddings` (and `ai.reranking`) of its own, trusted
 Project Home configuration (loaded at Runtime start; changing the endpoint requires a Runtime
 restart). It never reads `ai.embeddings` or `.nevo/local/config.yaml` from another checkout, so a
-branch's configuration can prohibit semantic search for that workspace
-(`docs.search.semantic: false`) but never redirect where document text is sent. Semantic search is
-enabled for a workspace when its checkout does not prohibit it (`false`), either the checkout's
-`docs.search.semantic` or Project Home's local `docs.search.semantic` enables it (with Project
-Home's local value able to enable when omitted or turn it off locally), and the Runtime has a
-trusted `ai.embeddings` ([ADR 0022 section 3](../../architecture/decisions/0022-workspace-scoped-documentation-reader.md)).
+branch's configuration cannot redirect where document text is sent. Semantic search is enabled
+when the effective `docs.search.semantic` is `true` and the Runtime has a trusted `ai.embeddings`.
+Project Home's local value overrides the checkout's project value, including an explicit `false`.
+If neither is set, the default is `false`. The project setting is a shared default, not an enforced
+policy. The Runtime must have a trusted `ai.embeddings` ([ADR 0022 section 3](../../architecture/decisions/0022-workspace-scoped-documentation-reader.md)).
 
 In a linked worktree, the CLI keeps `docs.root`, `docs.yaml` and project-level
 `docs.search.semantic` checkout-specific, while inheriting Project Home's effective AI

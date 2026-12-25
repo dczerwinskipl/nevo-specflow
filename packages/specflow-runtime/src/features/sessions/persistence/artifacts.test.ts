@@ -75,6 +75,10 @@ async function open(specId?: string) {
         ...(version ? { version } : {}),
       }),
     answer: (text: string) => emit({ kind: 'text', key: 'answer', channel: 'answer', text }),
+    note: async (text: string) => {
+      await emit({ kind: 'work-open', key: 'note', workKind: 'commentary', title: 'Note' });
+      await emit({ kind: 'text', key: 'note', channel: 'commentary', text });
+    },
     /** The changes of the `artifacts` events of the Session. */
     announced: async () => {
       const all: SessionChange[] = [];
@@ -204,8 +208,13 @@ describe('session artifacts store', () => {
     expect(await reader.list('person')).toEqual([]);
     await expect(reader.read('person', artifactId)).rejects.toMatchObject(missing);
 
-    // The address is found although it arrives in two pieces; the person then sees the artifact.
+    // Only an answer shows an artifact, and only a version that exists.
     const reference = artifactReference(artifact);
+    await reader.note(reference);
+    await reader.answer(artifactReference({ ...artifact, version: 99 }) + '\n');
+    expect(await reader.list('person')).toEqual([]);
+
+    // The address is found although it arrives in two pieces; the person then sees the artifact.
     const split = reference.indexOf('artifact:') + 20;
     await reader.answer(`Here it is:\n\n${reference.slice(0, split)}`);
     expect(await reader.list('person')).toEqual([]);

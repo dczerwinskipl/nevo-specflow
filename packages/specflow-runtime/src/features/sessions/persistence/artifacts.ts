@@ -220,13 +220,17 @@ export function createSessionArtifacts({ get, all, run }: StoreDatabase) {
       return { artifact: versionOf(readable(sessionId, 'agent', artifactId)!), changed: true };
     },
     /**
-     * Records what an answer shows and returns what the Session did not show before. An address the
-     * agent may not read grants nothing.
+     * Records what an answer shows and returns what the Session did not show before. An address of
+     * an artifact the agent may not read, or of a version that does not exist, grants nothing.
      */
     referTo(this: void, sessionId: string, text: string): string[] {
-      return referencedArtifacts(text).filter(
-        (artifactId) => readable(sessionId, 'agent', artifactId) && refer(sessionId, artifactId),
-      );
+      return referencedArtifacts(text).flatMap(({ artifactId, version }) => {
+        const latest = readable(sessionId, 'agent', artifactId);
+
+        return latest && version <= Number(latest.version) && refer(sessionId, artifactId)
+          ? [artifactId]
+          : [];
+      });
     },
     /** By the time of their latest version, newest first. */
     list(sessionId: string, reader: ArtifactReader): ListedArtifact[] {

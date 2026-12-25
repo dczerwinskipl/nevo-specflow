@@ -142,18 +142,25 @@ export function artifactAddress(artifactId: string, version: number): string {
   return `artifact:${artifactId}@${String(version)}`;
 }
 
+export interface ArtifactAddress {
+  readonly artifactId: string;
+  readonly version: number;
+}
+const addressOf = (match: RegExpExecArray): ArtifactAddress => ({
+  artifactId: match[1]!,
+  version: Number(match[2]),
+});
+
 /** The version an address names, or `undefined` for any other text. */
-export function parseArtifactAddress(
-  address: string,
-): { readonly artifactId: string; readonly version: number } | undefined {
+export function parseArtifactAddress(address: string): ArtifactAddress | undefined {
   const match = new RegExp(`^${ADDRESS}$`).exec(address);
 
-  return match ? { artifactId: match[1]!, version: Number(match[2]) } : undefined;
+  return match ? addressOf(match) : undefined;
 }
 
-/** The ids of the artifacts whose addresses occur in `text`, each once. */
-export function referencedArtifacts(text: string): readonly string[] {
-  return [...new Set([...text.matchAll(new RegExp(ADDRESS, 'g'))].map((match) => match[1]!))];
+/** The versions whose addresses occur in `text`, in their order. */
+export function referencedArtifacts(text: string): readonly ArtifactAddress[] {
+  return [...text.matchAll(new RegExp(ADDRESS, 'g'))].map(addressOf);
 }
 
 /** The reference an answer carries on a line of its own to show the version. */

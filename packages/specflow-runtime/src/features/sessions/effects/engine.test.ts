@@ -13,6 +13,7 @@ import {
 import { afterEach, expect, it, vi } from 'vitest';
 import { createEngineSessionEffects, workspaceExecutionIdentity } from './engine';
 import { createSessionCoordinator, type SessionCoordinator } from '../lifecycle/coordinator';
+import { isProjectBusy } from '../lifecycle/effects';
 import { openSessionStore } from '../persistence/store';
 import { createMockDriver } from '../providers/mock';
 import type { SessionDriver } from '../providers/driver';
@@ -82,6 +83,29 @@ it.each([
     details: { reason },
     cause: error,
   });
+});
+
+it.each([
+  ['the busy project', busy, true],
+  [
+    'a corrupt claim',
+    () => new WorkspaceExecutionError('EXECUTION_CORRUPT', 'Journal is inconsistent.'),
+    false,
+  ],
+])('tells a settlement refused by %s from any other failure', async (_case, failure, expected) => {
+  const engine = engineIn(join(tmpdir(), 'checkout'));
+  admit.mockResolvedValueOnce({
+    phase: 'admitted',
+    workspace: { root: engine.workspace.root },
+  } as unknown as Awaited<ReturnType<typeof admitWorkspaceExecution>>);
+  const claim = await createEngineSessionEffects(engine, {
+    settleAgentAttempt: () => Promise.reject(failure()),
+  }).admit({ ...identityIn(engine), attemptId: randomUUID() });
+  const refused = await claim
+    .settle({ process: 'stopped', outcome: 'completed' })
+    .catch((error: unknown) => error);
+  expect(refused).toMatchObject({ code: 'SESSION_RECOVERY_REQUIRED' });
+  expect(isProjectBusy(refused)).toBe(expected);
 });
 
 it('binds a resolver Turn to its branch update and records its agent in the admission section', async () => {

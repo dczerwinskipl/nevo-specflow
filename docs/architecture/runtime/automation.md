@@ -33,7 +33,9 @@ decisions behind it are in [ADR 0042](../decisions/0042-automation-of-a-specific
 A look reads the Specification once, decides, and makes at most one start. There is one look at a time per
 Specification; what happens during it causes one more. Automation looks:
 
-- when a Turn starts, asks the owner or ends;
+- when a Turn starts, asks the owner or ends, and when a Turn whose outcome was unknown is settled later
+  because the project was busy
+  ([native-stop evidence](../ai/session-storage-and-lifecycle.md#positive-evidence-and-operator-recovery));
 - after a successful request over HTTP that may change something;
 - once at startup, after the recovery of Sessions and the first check of the providers, also when that
   check failed (each start asks its provider itself);

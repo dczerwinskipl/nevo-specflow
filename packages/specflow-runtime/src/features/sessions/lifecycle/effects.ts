@@ -56,6 +56,17 @@ export interface SessionEffects {
    */
   settleStopped(identity: SessionEffectIdentity): Promise<void>;
 }
+/**
+ * Whether the Engine refused only because the project control lock stayed held by another operation.
+ * A settlement refused so may be asked again: what it had written before is found and not repeated.
+ */
+export function isProjectBusy(error: unknown): boolean {
+  const cause =
+    error instanceof Error ? (error.cause as { code?: unknown } | undefined) : undefined;
+
+  return cause?.code === 'CONTROL_LOCK_BUSY';
+}
+
 export function executionBinding(
   sessionId: string,
   requestId: string,

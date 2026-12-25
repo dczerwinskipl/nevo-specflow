@@ -709,7 +709,9 @@ In short:
 `refused` (the proposal or the owner's return; the attempt stays active), `returned`, `turn-ended`.
 Errors that are no verdict (corrupt state, busy, source unavailable, a document write of the Turn
 still in flight) leave the claim held and the proposal pending for the next run of the same
-finalize.
+finalize. When the control lock was busy the Runtime makes that run itself
+([native-stop evidence](../ai/session-storage-and-lifecycle.md#positive-evidence-and-operator-recovery)); after any
+other error it is Check outcome or the next startup.
 
 **Attempt commit** (`finalize/attempt-commit/`): see
 [ADR 0026, D15](../decisions/0026-agent-step-execution.md#d15--one-attempt-commit-at-finish). Its post

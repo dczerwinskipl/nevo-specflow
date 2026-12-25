@@ -47,7 +47,14 @@ interface Attempt {
   /** The journal of the attempt is gone. */
   unrecorded?: true;
   /** `unsent`: recorded, but its Turn was never sent. */
-  turn: 'working' | 'asks' | 'starting' | 'unsent' | 'finished' | { readonly end: AgentTurnEnd };
+  turn:
+    | 'working'
+    | 'asks'
+    | 'starting'
+    | 'unsent'
+    | 'finished'
+    | { readonly end: AgentTurnEnd }
+    | { readonly turn: 'unknown' };
 }
 
 /**
@@ -1030,6 +1037,25 @@ describe('stops', () => {
     w.finish();
     await loop.look(SPEC);
     expect(w.attempts).toHaveLength(2);
+  });
+
+  it('goes on by itself once the unknown outcome of its agent is settled', async () => {
+    const w = world();
+    const loop = w.loop();
+    await switchOn(loop);
+    w.attempts[0]!.turn = { turn: 'unknown' };
+    await loop.lookAtAll();
+    expect(w.sent).toHaveLength(1);
+    expect(await record()).toMatchObject({
+      state: 'on',
+      standing: { kind: 'stopped', cause: 'agent-outcome-unknown' },
+    });
+
+    // Settled late (Sessions announce it as the end of a Turn): the step the agent finished counts.
+    w.finish();
+    await loop.lookAtAll();
+    expect(w.attempts.map((entry) => entry.step)).toEqual(['one', 'two']);
+    expect(await record()).toMatchObject({ standing: { kind: 'running' } });
   });
 
   it('never resumes an ended attempt, and keeps its cause and number over a restart', async () => {

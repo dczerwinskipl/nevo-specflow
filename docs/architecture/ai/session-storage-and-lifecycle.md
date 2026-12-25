@@ -274,6 +274,12 @@ A write Turn that ends unknown while its Runtime keeps running is asked the same
 invocation detaches, so an outcome the evidence already proves (for example a claim admission that
 failed with an Engine error before any provider process existed: retired as not dispatched) needs no
 click or restart either. Without that proof the Turn stays unknown; nothing retries it on a timer.
+One refusal says nothing about the proof: the project control lock stayed held by another operation
+(`CONTROL_LOCK_BUSY`). The Runtime then asks again by itself, here and at startup, with pauses that
+double from half a second to 30 seconds, until the Turn is settled (also by Check outcome), another
+error answers or the Runtime closes. The Turn stays unknown and its claim held meanwhile. This applies
+also when the lock kept a finished agent's result from being settled: the step takes the result the
+agent proposed, while the Turn itself is recorded as interrupted, as Check outcome records it.
 A Turn whose process SpecFlow stopped itself, because it refused the provider's output, is settled
 the same way once its process tree is proven ended (settlement `host-stopped`, outcome
 `interrupted`, for Claude, Codex and Antigravity); a tree that cannot be proven stopped keeps it

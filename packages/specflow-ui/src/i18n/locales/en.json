@@ -1657,7 +1657,6 @@
         "sectionTitle": "Planned areas",
         "notYetImplemented": "This area is a preview — its content will come later.",
         "handovers": "Handovers",
-        "artifacts": "Artifacts",
         "instructions": "Instructions",
         "environment": "Environment"
       },
@@ -2057,6 +2056,34 @@
       "reasoning": "Thinking",
       "interaction": "Question or permission request",
       "tool": "Tool"
+    },
+    "artifacts": {
+      "title": "Artifacts",
+      "itemTitle": "Artifact",
+      "version": "Version {{version}}",
+      "versions": "Versions",
+      "showVersion": "Show version {{version}}",
+      "fromSession": "from session “{{title}}”",
+      "openBeside": "Open beside the conversation",
+      "openBesideNamed": "Open beside the conversation: {{title}}",
+      "loading": "Loading preview…",
+      "unavailable": "The artifact “{{title}}” is not available.",
+      "unavailableUntitled": "This artifact is not available.",
+      "failed": "Couldn’t load the artifact “{{title}}”.",
+      "listFailed": "Couldn’t load the artifacts.",
+      "empty": "This session has no artifacts.",
+      "deletion": {
+        "goes_one": "Its {{count}} artifact is deleted with the session.",
+        "goes_few": "Its {{count}} artifacts are deleted with the session.",
+        "goes_many": "Its {{count}} artifacts are deleted with the session.",
+        "goes_other": "Its {{count}} artifacts are deleted with the session.",
+        "staysNamed": "The artifact “{{title}}” stays, because the session “{{session}}” also shows it.",
+        "staysUnnamed": "The artifact “{{title}}” stays, because another session also shows it.",
+        "stay_one": "{{count}} artifact stays, because another session also shows it.",
+        "stay_few": "{{count}} artifacts stay, because other sessions also show them.",
+        "stay_many": "{{count}} artifacts stay, because other sessions also show them.",
+        "stay_other": "{{count}} artifacts stay, because other sessions also show them."
+      }
     },
     "toolVerb": {
       "read": "Read file",

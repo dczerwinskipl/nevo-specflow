@@ -62,6 +62,7 @@ import { createWorkInspector } from './WorkInspector';
 import { StepBriefMessage, createStepBriefStack } from './brief/StepBrief';
 import { createWorkspaceFileStack } from './workspaceFiles/WorkspaceFileStack';
 import type { WorkspaceFileReference } from './workspaceFiles/fileReferences';
+import { SessionArtifactsProvider } from './artifacts/sessionArtifacts';
 import { SessionContext, sessionContextStack } from './context/SessionContext';
 import { SessionContextSourceProvider } from './context/sessionContextValue';
 import { useDropNarrowContextOnSplit, useSessionSidePanel } from './context/useSessionSidePanel';
@@ -204,6 +205,7 @@ function EntryRow({
           value={entry.text}
           markdown
           diagrams
+          artifacts
           onGrow={onGrow}
           onOpenWorkspaceFile={onOpenWorkspaceFile}
         />
@@ -1952,78 +1954,86 @@ export function ManagedSession({
       workStack={workStack}
       {...(workflowContext ? { workflow: workflowContext } : {})}
     >
-      <AppWorkspace scroll="workspace" fit="available" split="dynamic" labels={labels}>
-        <AppWorkspace.Primary
-          header={
-            <WorkspaceHeader
-              // The Session icon says what the page is (interaction-model.md "Page identity"); the
-              // agent is named once, by the transcript's speaker line.
-              icon={productIcons.session.item}
-              title={
-                namingPending
-                  ? t('sessionNaming.provisionalTitle')
-                  : (sessionTitle ?? t('managedSession.title'))
-              }
-              subtitle={headerSubtitle}
-              status={
-                isWaitingOnProvider ? (
-                  <Spinner size="sm" />
-                ) : namingPending ? (
-                  <SessionNamingStatus />
-                ) : undefined
-              }
-              actions={headerActions}
-              labels={{ moreActions: t('common.moreActions') }}
-            />
-          }
-        >
-          <ManagedSessionConversation
-            api={api}
-            sessionId={sessionId}
-            feed={feed}
-            scrollPosition={scrollPosition}
-            navigation={navigation}
-            workStack={workStack}
-            briefStack={briefStack}
-            fileStack={fileStack}
-            provider={provider}
-            selectedModelId={selectedModelId}
-            selectedEffort={selectedEffort}
-            started={fallback.pending}
-            unarchive={sessionActions.unarchive}
-            composerFocusRequested={composerFocusRequested}
-            onComposerFocused={onComposerFocused}
-            reviewChanges={
-              onReviewChanges && reviewSpecification && workspaceNow?.reviewable
-                ? () => onReviewChanges(reviewSpecification)
-                : undefined
+      <SessionArtifactsProvider
+        sessionId={sessionId}
+        owner={owner}
+        api={api.artifacts}
+        ready={!!snapshot}
+        subscribe={feed.subscribeArtifacts}
+      >
+        <AppWorkspace scroll="workspace" fit="available" split="dynamic" labels={labels}>
+          <AppWorkspace.Primary
+            header={
+              <WorkspaceHeader
+                // The Session icon says what the page is (interaction-model.md "Page identity"); the
+                // agent is named once, by the transcript's speaker line.
+                icon={productIcons.session.item}
+                title={
+                  namingPending
+                    ? t('sessionNaming.provisionalTitle')
+                    : (sessionTitle ?? t('managedSession.title'))
+                }
+                subtitle={headerSubtitle}
+                status={
+                  isWaitingOnProvider ? (
+                    <Spinner size="sm" />
+                  ) : namingPending ? (
+                    <SessionNamingStatus />
+                  ) : undefined
+                }
+                actions={headerActions}
+                labels={{ moreActions: t('common.moreActions') }}
+              />
             }
-            workspaceChanges={workspaceNow?.count}
-            {...(workflowSpecification ? { workflowSpecification } : {})}
-          />
-          {sessionActions.dialogs}
-        </AppWorkspace.Primary>
-        {/* Context is the default split-capable Secondary (full-session.md "Secondary tabs"):
+          >
+            <ManagedSessionConversation
+              api={api}
+              sessionId={sessionId}
+              feed={feed}
+              scrollPosition={scrollPosition}
+              navigation={navigation}
+              workStack={workStack}
+              briefStack={briefStack}
+              fileStack={fileStack}
+              provider={provider}
+              selectedModelId={selectedModelId}
+              selectedEffort={selectedEffort}
+              started={fallback.pending}
+              unarchive={sessionActions.unarchive}
+              composerFocusRequested={composerFocusRequested}
+              onComposerFocused={onComposerFocused}
+              reviewChanges={
+                onReviewChanges && reviewSpecification && workspaceNow?.reviewable
+                  ? () => onReviewChanges(reviewSpecification)
+                  : undefined
+              }
+              workspaceChanges={workspaceNow?.count}
+              {...(workflowSpecification ? { workflowSpecification } : {})}
+            />
+            {sessionActions.dialogs}
+          </AppWorkspace.Primary>
+          {/* Context is the default split-capable Secondary (full-session.md "Secondary tabs"):
           open by default, stays closed once the user explicitly closes it, and is restored
           by the Primary "Context" action — on narrow layouts it opens the Context Secondary stack;
           on split-capable layouts it reappears whenever Context is closed, so there is always a
           way back in regardless of `supportsSplit` (§24.2). */}
-        <AppWorkspace.Secondary
-          open={contextOpen}
-          onOpenChange={setContextOpen}
-          header={<WorkspaceHeader title={t('sessions.context.title')} headingLevel={2} />}
-        >
-          <SessionContext
-            sessionId={sessionId}
-            value={contextValue}
-            onOpenSpecification={onOpenSpecification}
-            onOpenDocuments={onOpenDocuments}
-            onOpenDocumentation={openDocumentation}
-            workStack={workStack}
-            {...(workflowContext ? { workflow: workflowContext } : {})}
-          />
-        </AppWorkspace.Secondary>
-      </AppWorkspace>
+          <AppWorkspace.Secondary
+            open={contextOpen}
+            onOpenChange={setContextOpen}
+            header={<WorkspaceHeader title={t('sessions.context.title')} headingLevel={2} />}
+          >
+            <SessionContext
+              sessionId={sessionId}
+              value={contextValue}
+              onOpenSpecification={onOpenSpecification}
+              onOpenDocuments={onOpenDocuments}
+              onOpenDocumentation={openDocumentation}
+              workStack={workStack}
+              {...(workflowContext ? { workflow: workflowContext } : {})}
+            />
+          </AppWorkspace.Secondary>
+        </AppWorkspace>
+      </SessionArtifactsProvider>
     </SessionContextSourceProvider>
   );
 }

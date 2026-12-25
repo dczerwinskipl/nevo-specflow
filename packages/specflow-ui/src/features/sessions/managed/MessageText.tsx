@@ -20,6 +20,7 @@ import {
 import { utf8Bytes, type ContentRef, type TextPreview } from '@nevo/specflow-contracts/sessions';
 import { useMarkdownLabels } from '../../../i18n/useMarkdownLabels';
 import type { ManagedSessionsApi } from './api';
+import { artifactEmbeds } from './artifacts/AnswerArtifact';
 import { copyText } from '../../../shared/clipboard/copyText';
 import { iconLinkClassName, IconLinkContent } from '../../../shared/controls/IconLink';
 import { productIcons } from '../../../shared/product-icons';
@@ -76,6 +77,8 @@ export const ReadableText = forwardRef<
     markdown?: boolean;
     /** Draws the Mermaid diagrams of the Markdown, each once its fence is closed. */
     diagrams?: boolean;
+    /** Shows the artifacts the Markdown refers to; only the agent's answers do. */
+    artifacts?: boolean;
     /** Renders the resolved text itself (the agent's brief, read as labelled parts). */
     render?: (text: string) => ReactNode;
     /**
@@ -99,6 +102,7 @@ export const ReadableText = forwardRef<
     value,
     markdown = false,
     diagrams = false,
+    artifacts = false,
     render,
     onGrow,
     onOpenWorkspaceFile,
@@ -121,6 +125,7 @@ export const ReadableText = forwardRef<
       value={value}
       markdown={markdown}
       diagrams={diagrams}
+      artifacts={artifacts}
       render={render}
       onGrow={onGrow}
       onOpenWorkspaceFile={onOpenWorkspaceFile}
@@ -146,12 +151,13 @@ const ContentText = forwardRef<
     value: TextPreview;
     markdown: boolean;
     diagrams: boolean;
+    artifacts: boolean;
     render?: ((text: string) => ReactNode) | undefined;
     onGrow?: (() => void) | undefined;
     onOpenWorkspaceFile?: ((reference: WorkspaceFileReference) => void) | undefined;
   }
 >(function ContentText(
-  { api, sessionId, value, markdown, diagrams, render, onGrow, onOpenWorkspaceFile },
+  { api, sessionId, value, markdown, diagrams, artifacts, render, onGrow, onOpenWorkspaceFile },
   ref,
 ) {
   const { t } = useTranslation();
@@ -347,6 +353,7 @@ const ContentText = forwardRef<
           sourceLines
           renderLink={renderLink}
           renderImage={renderImage}
+          {...(artifacts ? { embeds: artifactEmbeds } : {})}
         />
       ) : (
         // `wrap-anywhere`, not `break-words`: a long unbroken token (a JSON blob or a path in an

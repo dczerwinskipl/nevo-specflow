@@ -1657,7 +1657,6 @@
         "sectionTitle": "Planowane obszary",
         "notYetImplemented": "Ten obszar jest zapowiedzią — jego zawartość dodamy później.",
         "handovers": "Przekazania",
-        "artifacts": "Artefakty",
         "instructions": "Instrukcje",
         "environment": "Środowisko"
       },
@@ -2057,6 +2056,34 @@
       "reasoning": "Myślenie",
       "interaction": "Pytanie lub prośba o zgodę",
       "tool": "Narzędzie"
+    },
+    "artifacts": {
+      "title": "Artefakty",
+      "itemTitle": "Artefakt",
+      "version": "Wersja {{version}}",
+      "versions": "Wersje",
+      "showVersion": "Pokaż wersję {{version}}",
+      "fromSession": "z sesji „{{title}}”",
+      "openBeside": "Otwórz obok rozmowy",
+      "openBesideNamed": "Otwórz obok rozmowy: {{title}}",
+      "loading": "Wczytywanie podglądu…",
+      "unavailable": "Artefakt „{{title}}” nie jest dostępny.",
+      "unavailableUntitled": "Ten artefakt nie jest dostępny.",
+      "failed": "Nie udało się wczytać artefaktu „{{title}}”.",
+      "listFailed": "Nie udało się wczytać artefaktów.",
+      "empty": "Ta sesja nie ma artefaktów.",
+      "deletion": {
+        "goes_one": "Razem z sesją usuniesz jej {{count}} artefakt.",
+        "goes_few": "Razem z sesją usuniesz jej {{count}} artefakty.",
+        "goes_many": "Razem z sesją usuniesz jej {{count}} artefaktów.",
+        "goes_other": "Razem z sesją usuniesz jej {{count}} artefaktu.",
+        "staysNamed": "Artefakt „{{title}}” zostanie, bo pokazuje go też sesja „{{session}}”.",
+        "staysUnnamed": "Artefakt „{{title}}” zostanie, bo pokazuje go też inna sesja.",
+        "stay_one": "{{count}} artefakt zostanie, bo pokazuje go też inna sesja.",
+        "stay_few": "{{count}} artefakty zostaną, bo pokazują je też inne sesje.",
+        "stay_many": "{{count}} artefaktów zostanie, bo pokazują je też inne sesje.",
+        "stay_other": "{{count}} artefaktu zostanie, bo pokazują je też inne sesje."
+      }
     },
     "toolVerb": {
       "read": "Odczytano plik",

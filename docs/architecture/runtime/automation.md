@@ -139,7 +139,8 @@ A start is made at most once:
    of automation, and `after` keeps the start from being made a second time. Without an attempt nothing was
    started, and the decision is made again.
 5. A recorded attempt whose Turn was never sent is completed by the same request, which finds the bound
-   Turn. While the checkout is busy or no place is free the entry stays. After any other error the entry is
+   Turn. The attempt is read again once the start has its turn: the owner may have continued it while the
+   start waited behind others, and then nothing is sent. While the checkout is busy or no place is free the entry stays. After any other error the entry is
    removed, the error goes to the log, and the next look says what the attempt is in: `running` when the
    Turn was sent before the error, otherwise `stopped` with the cause `start-refused`, because no agent ran.
 

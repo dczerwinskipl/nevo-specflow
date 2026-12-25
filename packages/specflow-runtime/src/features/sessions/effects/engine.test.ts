@@ -5,13 +5,14 @@ import { join } from 'node:path';
 import {
   admitWorkspaceExecution,
   BranchUpdateError,
+  flushDocumentCommits,
   inspectWorkspaceExecution,
   recordBranchUpdateResolverAgentInLock,
   ProjectControlLockError,
   WorkspaceExecutionError,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createEngineSessionEffects, workspaceExecutionIdentity } from './engine';
 import { createSessionCoordinator, type SessionCoordinator } from '../lifecycle/coordinator';
 import { isProjectBusy } from '../lifecycle/effects';
@@ -23,10 +24,12 @@ import { SessionError } from '../errors';
 vi.mock('@nevo/specflow-engine', async (original) => ({
   ...(await original<typeof import('@nevo/specflow-engine')>()),
   admitWorkspaceExecution: vi.fn(),
+  flushDocumentCommits: vi.fn(),
   inspectWorkspaceExecution: vi.fn(),
   recordBranchUpdateResolverAgentInLock: vi.fn(),
 }));
 const admit = vi.mocked(admitWorkspaceExecution);
+const flush = vi.mocked(flushDocumentCommits);
 const inspect = vi.mocked(inspectWorkspaceExecution);
 const recordAgent = vi.mocked(recordBranchUpdateResolverAgentInLock);
 
@@ -36,6 +39,7 @@ afterEach(async () => {
   await runtime?.close();
   runtime = undefined;
   admit.mockReset();
+  flush.mockReset();
   inspect.mockReset();
   recordAgent.mockReset();
   if (root) {
@@ -251,6 +255,49 @@ it('keeps any other Engine failure uncertain, with what the Engine said', async 
   expect(refusal).toMatchObject({ code: 'SESSION_RECOVERY_REQUIRED', cause: error });
   // The Engine's words stay in the Runtime's log, never in the client's error details.
   expect((refusal as SessionError).details).toBeUndefined();
+});
+
+describe('a checkout another writer holds', () => {
+  const held = (kind: string) =>
+    Object.assign(new Error('Held.'), { code: 'RESOURCE_CONFLICT', holder: { kind } });
+
+  it('has the waiting commits of SpecFlow made, and asks once more', async () => {
+    const engine = engineIn(join(tmpdir(), 'checkout'));
+    admit.mockRejectedValueOnce(held('document-change')).mockResolvedValueOnce({
+      phase: 'admitted',
+      workspace: { root: engine.workspace.root },
+    } as Awaited<ReturnType<typeof admitWorkspaceExecution>>);
+
+    await expect(
+      createEngineSessionEffects(engine).admit(identityIn(engine)),
+    ).resolves.toMatchObject({ workspace: engine.workspace.root });
+    expect(flush).toHaveBeenCalledExactlyOnceWith(
+      engine,
+      { workspaceId: 'workspace', root: engine.workspace.root },
+      expect.anything(),
+    );
+  });
+
+  it('is refused when the commits still hold it', async () => {
+    const engine = engineIn(join(tmpdir(), 'checkout'));
+    admit.mockRejectedValue(held('document-change'));
+
+    await expect(
+      createEngineSessionEffects(engine).admit(identityIn(engine)),
+    ).rejects.toMatchObject({ code: 'TURN_CONFLICT' });
+    expect(admit).toHaveBeenCalledTimes(2);
+  });
+
+  it('is refused at once when an agent holds it', async () => {
+    const engine = engineIn(join(tmpdir(), 'checkout'));
+    admit.mockRejectedValue(held('agent-execution'));
+
+    await expect(
+      createEngineSessionEffects(engine).admit(identityIn(engine)),
+    ).rejects.toMatchObject({ code: 'TURN_CONFLICT' });
+    expect(flush).not.toHaveBeenCalled();
+    expect(admit).toHaveBeenCalledTimes(1);
+  });
 });
 
 // Dogfood 5b N1, the suspected cause: a busy control lock at admission ends the Turn as an agent

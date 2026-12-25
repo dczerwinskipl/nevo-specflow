@@ -3,6 +3,7 @@ import {
   markWorkspaceExecutionDispatched,
   markWorkspaceExecutionUnknown,
   abandonWorkspaceExecutionAdmission,
+  flushDocumentCommits,
   settleWorkspaceExecution,
   inspectWorkspaceExecution,
   listUnsettledWorkspaceExecutions,
@@ -97,6 +98,14 @@ export interface AgentTurnAdmission {
     },
   ): Promise<Required<StartTurnResult> | undefined>;
 }
+
+/** Whether changes SpecFlow saved and has not committed yet hold the checkout. */
+const waitsForCommits = (error: unknown): boolean =>
+  codeOf(error) === 'RESOURCE_CONFLICT' &&
+  (error as { readonly holder?: { readonly kind: string } }).holder?.kind === 'document-change';
+
+/** A start waits no longer than this for them. */
+const COMMITS_WAIT_MS = 15_000;
 
 /**
  * An admission failure that proves no claim was recorded, as a refusal with its reason: the project
@@ -324,16 +333,38 @@ export function createEngineSessionEffects(
               ...resolver.agent,
             })
         : undefined;
-      const record = await guarded(() =>
+      const claim = () =>
         admitWorkspaceExecution(engine, request, target, {
           ...(admissible ? { admissible } : {}),
           ...(beforePublish ? { beforePublish } : {}),
           ...(options.maxConcurrentAgents !== undefined
             ? { maxConcurrent: options.maxConcurrentAgents }
             : {}),
-        }).catch((error: unknown) => {
-          throw notAdmitted(error) ?? error;
-        }),
+        });
+      const record = await guarded(() =>
+        claim()
+          .catch(async (error: unknown) => {
+            if (!waitsForCommits(error)) {
+              throw error;
+            }
+
+            // What the owner or the agent before this one saved a moment ago is still in the queue.
+            await flushDocumentCommits(
+              engine,
+              {
+                workspaceId:
+                  ('workspaceId' in target ? target.workspaceId : undefined) ??
+                  engine.workspace.workspaceId,
+                root: identity.workspace,
+              },
+              { waitCapMs: COMMITS_WAIT_MS },
+            );
+
+            return claim();
+          })
+          .catch((error: unknown) => {
+            throw notAdmitted(error) ?? error;
+          }),
       );
       if (record.phase !== 'admitted') {
         throw new SessionError(

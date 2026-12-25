@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect } from 'storybook/test';
+import { expect, waitFor } from 'storybook/test';
 import type { ConversationEntry } from '@nevo/specflow-contracts/sessions';
 import { settleViewport } from '../../../test-support/viewportSettle.stories-support';
 import { ManagedSession } from './ManagedSession';
@@ -194,6 +194,20 @@ const sameAnswer = {
   ],
 };
 
+/** The top of the text being read, from the scroller's top edge. */
+function readTextOffset(scroller: HTMLElement, entryId: string) {
+  const texts = document.createTreeWalker(
+    entryOf(scroller, entryId),
+    NodeFilter.SHOW_TEXT,
+    (text) =>
+      text.textContent?.includes(READ) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
+  );
+  const read = document.createRange();
+  read.selectNode(texts.nextNode()!);
+
+  return read.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+}
+
 /** One answer longer than the screen: the block that grows is above the text being read. */
 function contentGrowsAboveInTheSameAnswer(
   viewport: { width: number; height: number },
@@ -210,15 +224,7 @@ function contentGrowsAboveInTheSameAnswer(
     play: async ({ canvasElement }) => {
       await settleViewport(viewport.width, viewport.height);
       const scroller = await followingLongConversation(canvasElement, GROWING_ANSWER_TEXT);
-      const texts = document.createTreeWalker(
-        entryOf(scroller, growing.id),
-        NodeFilter.SHOW_TEXT,
-        (text) =>
-          text.textContent?.includes(READ) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
-      );
-      const read = document.createRange();
-      read.selectNode(texts.nextNode()!);
-      const offset = () => read.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+      const offset = () => readTextOffset(scroller, growing.id);
       readerScrollsTo(scroller, scroller.scrollTop + offset() - 5);
       await awaySettled(canvasElement);
       const before = offset();
@@ -253,6 +259,54 @@ export const ScrollPositionContentGrowsAboveInTheSameTightItem: Story = {
 export const ScrollPositionContentGrowsAboveInTheSameQuote: Story = {
   tags: ['contract'],
   ...contentGrowsAboveInTheSameAnswer(SPLIT, 'quote'),
+};
+
+/**
+ * An answer is still written while its list is read. A blank line before the next item turns the
+ * bare text of the items into paragraphs: the reader stays at the same text.
+ */
+export const ScrollPositionListTurnsLooseWhileReading: Story = {
+  tags: ['contract'],
+  ...(() => {
+    const snapshot = longConversationSnapshot();
+    const answer = growingAnswer('growing-answer', snapshot.entries.at(-1)!);
+    const text = [
+      GROWING_ANSWER_TEXT,
+      '',
+      `1. **Step** ${READ}, ${'several lines long, '.repeat(20)}and its details:`,
+      ...REST.map((part) => `   - ${part}`),
+    ].join('\n');
+    answer.text.text = text;
+    snapshot.entries.push(answer);
+    const live = liveFixtureApi(snapshot);
+
+    return {
+      args: { api: live.api },
+      play: async ({ canvasElement }) => {
+        await settleViewport(SPLIT.width, SPLIT.height);
+        const scroller = await followingLongConversation(canvasElement, GROWING_ANSWER_TEXT);
+        const offset = () => readTextOffset(scroller, answer.id);
+        // Past the first line, so the bold start of the item is no longer the text in view.
+        readerScrollsTo(scroller, scroller.scrollTop + offset() + 40);
+        await awaySettled(canvasElement);
+        const before = offset();
+
+        live.push({
+          ...answer,
+          revision: 2,
+          text: { text: `${text}\n\n2. The next step`, complete: true },
+        });
+        await waitFor(() =>
+          expect(entryOf(scroller, answer.id).textContent).toContain('The next step'),
+        );
+        await nextFrames();
+        await expect(
+          Math.abs(offset() - before),
+          'the text being read stays where it was',
+        ).toBeLessThanOrEqual(4);
+      },
+    } satisfies Scenario;
+  })(),
 };
 
 function contentGrowsWhileFollowing(

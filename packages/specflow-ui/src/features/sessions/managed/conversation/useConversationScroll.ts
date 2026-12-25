@@ -27,18 +27,23 @@ export interface ConversationScroll {
   followLatest: () => void;
 }
 
-function rectOf(part: Node) {
-  if (part instanceof Element) {
-    return part.getBoundingClientRect();
+/** One block, or a run of text and inline elements beside each other (the text of a tight item). */
+type Part = [Node, ...Node[]];
+
+function rectOf(part: Part) {
+  const [first] = part;
+  if (part.length === 1 && first instanceof Element) {
+    return first.getBoundingClientRect();
   }
 
   const range = document.createRange();
-  range.selectNode(part);
+  range.setStartBefore(first);
+  range.setEndAfter(part.at(-1)!);
 
   return range.getBoundingClientRect();
 }
 
-const contentTopOf = (node: HTMLElement, part: Node) =>
+const contentTopOf = (node: HTMLElement, part: Part) =>
   rectOf(part).top - node.getBoundingClientRect().top + node.scrollTop;
 
 /** A strip this low at the top edge cannot be read: the reader is at what follows it. */
@@ -47,20 +52,41 @@ const UNREADABLE_PX = 8;
 /** The outermost blocks of a rendered text; a list also marks its items. */
 const OUTER_BLOCKS = '[data-source-line]:not([data-source-line] *)';
 
-/**
- * What a list, an item or a quote holds, blank text aside; nothing for any other block. The text of
- * an item without blank lines is a bare text node, so the parts are nodes, not only elements.
- */
-const partsOf = (part: Node) =>
-  part instanceof Element && part.matches('ul, ol, li, blockquote')
-    ? [...part.childNodes].filter((child) => child instanceof Element || child.textContent?.trim())
-    : [];
+const CONTAINERS = 'ul, ol, li, blockquote';
+const BLOCKS = `${CONTAINERS}, p, pre, div, table, hr, h1, h2, h3, h4, h5, h6`;
 
-const partAt = (block: Node | undefined, path: readonly number[]) =>
-  path.reduce<Node | undefined>((part, at) => part && partsOf(part)[at], block);
+/**
+ * What a list, an item or a quote holds, blank text aside; nothing for any other block. A run of
+ * inline nodes is one part, as the paragraph it becomes when a blank line arrives in the list, so
+ * the parts keep their places while an answer is written.
+ */
+function partsOf([node]: Part): Part[] {
+  const parts: Part[] = [];
+  if (!(node instanceof Element) || !node.matches(CONTAINERS)) {
+    return parts;
+  }
+
+  let run: Part | undefined;
+  for (const child of node.childNodes) {
+    if (child instanceof Element && child.matches(BLOCKS)) {
+      run = undefined;
+      parts.push([child]);
+    } else if (run) {
+      run.push(child);
+    } else if (child instanceof Element || child.textContent?.trim()) {
+      run = [child];
+      parts.push(run);
+    }
+  }
+
+  return parts;
+}
+
+const partAt = (block: Part | undefined, path: readonly number[]) =>
+  path.reduce<Part | undefined>((part, at) => part && partsOf(part)[at], block);
 
 const blockOf = (entry: HTMLElement, line: string) =>
-  entry.querySelector<HTMLElement>(`[data-source-line="${line}"]`) ?? undefined;
+  entry.querySelector<HTMLElement>(`[data-source-line="${line}"]`);
 
 /**
  * The innermost block at the scroller's top edge, or the first one below it: a paragraph under a
@@ -68,18 +94,17 @@ const blockOf = (entry: HTMLElement, line: string) =>
  */
 function readBlock(node: HTMLElement, blocks: ArrayLike<HTMLElement>): ReadingAnchor['block'] {
   const top = node.getBoundingClientRect().top + UNREADABLE_PX;
-  const firstRead = (parts: ArrayLike<Node>) =>
-    firstBelow(parts.length, (at) => rectOf(parts[at]!).bottom, top);
-  const block = blocks[firstRead(blocks)];
+  const block =
+    blocks[firstBelow(blocks.length, (at) => blocks[at]!.getBoundingClientRect().bottom, top)];
   const line = block?.dataset.sourceLine;
   if (!block || line === undefined) {
     return undefined;
   }
 
   const path: number[] = [];
-  let read: Node = block;
+  let read: Part = [block];
   for (let parts = partsOf(read); parts.length > 0; parts = partsOf(read)) {
-    const at = firstRead(parts);
+    const at = firstBelow(parts.length, (index) => rectOf(parts[index]!).bottom, top);
     if (at >= parts.length) {
       break;
     }
@@ -114,7 +139,7 @@ function readAnchor(node: HTMLElement): ReadingAnchor | undefined {
 
   return {
     id: entry.dataset.entryId,
-    contentTop: contentTopOf(node, entry),
+    contentTop: contentTopOf(node, [entry]),
     scrollTop: node.scrollTop,
     block,
   };
@@ -136,12 +161,13 @@ function anchorNow(node: HTMLElement, at: ReadingAnchor) {
     return undefined;
   }
 
-  const block = at.block && partAt(blockOf(entry, at.block.line), at.block.path);
+  const outer = at.block && blockOf(entry, at.block.line);
+  const block = at.block && outer ? partAt([outer], at.block.path) : undefined;
   const was = block && at.block ? at.block.contentTop : at.contentTop;
 
   return {
     was: { contentTop: was, scrollTop: at.scrollTop },
-    contentTop: contentTopOf(node, block ?? entry),
+    contentTop: contentTopOf(node, block ?? [entry]),
   };
 }
 

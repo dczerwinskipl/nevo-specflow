@@ -421,7 +421,8 @@ describe('Session telemetry HTTP', () => {
       expect(await held()).toEqual({});
       const read = await session();
       expect(read.body).toContain('PROVIDER_FAILED');
-      expect(read.body).not.toMatch(/provider-limit"|quota|2099/);
+      // The whole date: a random id in the answer can contain "2099".
+      expect(read.body).not.toMatch(/provider-limit"|quota|2099-01-01/);
       expect(read.json<SessionSnapshot>().entries).toContainEqual(
         expect.objectContaining({
           kind: 'commentary',
@@ -430,10 +431,10 @@ describe('Session telemetry HTTP', () => {
       );
       const changes = await eventsOf(id);
       expect(changes).toContain('"kind":"outcome"');
-      expect(changes).not.toMatch(/provider-limit"|quota|2099/);
+      expect(changes).not.toMatch(/provider-limit"|quota|2099-01-01/);
       const again = await turn();
       expect(again.json()).toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
-      expect(again.body).not.toMatch(/limit|2099/);
+      expect(again.body).not.toMatch(/limit|2099-01-01/);
     },
   );
   it('rejects unsupported refresh groups and schema extensions without invoking a provider', async () => {

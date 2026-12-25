@@ -7985,10 +7985,11 @@
       "file": "docs/reference/api/settings.md",
       "read_when": [
         "calling or changing GET /api/settings",
+        "reading a repository file or the instructions of an agent role for the Settings screen",
         "adding a configuration key that the Settings screen should show",
         "checking which configuration values the Runtime may return to a client"
       ],
-      "summary": "GET /api/settings returns the settings in use and where each comes from (project file, local file, product default or nothing), read only, for settings.view at the global scope. Which parts are read live, what restartRequired means and how secrets are kept out of the answer.",
+      "summary": "GET /api/settings returns the settings in use and where each comes from (project file, local file, product default or nothing), read only, for settings.view at the global scope. Which parts are read live, what restartRequired means and how secrets are kept out of the answer. Two more reads answer a Markdown file of the project folder and the skill an agent role works by.",
       "related": [
         "product.specflow.ui.settings",
         "architecture.runtime.configuration",

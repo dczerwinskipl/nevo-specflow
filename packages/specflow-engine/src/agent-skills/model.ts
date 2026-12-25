@@ -1,4 +1,13 @@
 export type Provider = 'claude' | 'codex' | 'antigravity';
+
+/** The folder each agent program reads its skills from, relative to the project folder. */
+export const PROVIDER_ROOTS: Record<Provider, string> = {
+  claude: '.claude/skills',
+  codex: '.agents/skills',
+  antigravity: '.agents/skills',
+};
+
+/** What a build does with an instruction whose delivery is `auto`: its text, or a link to it. */
 export type ContentMode = 'embed' | 'reference';
 export type Delivery = 'inline' | 'reference' | 'auto';
 export type SelectionMode = 'explicit' | 'automatic';

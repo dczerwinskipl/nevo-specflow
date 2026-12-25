@@ -1,5 +1,4 @@
-import type { RenderedFile } from './model';
-import { stampGeneratedSkill } from './render';
+import { stampGeneratedSkill, type RenderedFile } from '@nevo/specflow-engine';
 
 export const PORTABLE_SKILL_NAME = 'nevo-specflow';
 

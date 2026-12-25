@@ -1,9 +1,9 @@
+import type { ContentMode } from '@nevo/specflow-engine';
 import { Command, InvalidArgumentError } from 'commander';
 
 import { ReportedFailure } from '../exit-code';
 import { bootstrapAgents, installPortableSkill, tryOpenEngineForAgents } from './bootstrap';
 import { buildAgents, checkAgents, parseProviders } from './generate';
-import type { ContentMode } from './model';
 import { PORTABLE_SKILL_NAME, renderPortableSkillSource } from './portable-skill';
 
 export interface AgentsCommandContext {

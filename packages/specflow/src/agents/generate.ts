@@ -9,16 +9,18 @@ import {
 } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 
-import { loadAllAgents, providerSkillName } from './load';
-import type { ContentMode, Provider, RenderedFile } from './model';
-import { PORTABLE_SKILL_NAME, renderPortableSkillFile } from './portable-skill';
-import { inspectManagedSkillContent, renderSkill } from './render';
+import {
+  inspectManagedSkillContent,
+  loadAllAgents,
+  PROVIDER_ROOTS,
+  providerSkillName,
+  renderSkill,
+  type ContentMode,
+  type Provider,
+  type RenderedFile,
+} from '@nevo/specflow-engine';
 
-export const PROVIDER_ROOTS: Record<Provider, string> = {
-  claude: '.claude/skills',
-  codex: '.agents/skills',
-  antigravity: '.agents/skills',
-};
+import { PORTABLE_SKILL_NAME, renderPortableSkillFile } from './portable-skill';
 
 export const DEFAULT_PROVIDERS: readonly Provider[] = ['claude', 'codex', 'antigravity'];
 

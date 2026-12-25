@@ -53361,6 +53361,1449 @@
         }
       }
     },
+    "/api/settings/agent-roles/{roleId}/instructions": {
+      "get": {
+        "operationId": "getSettingsAgentRolesByRoleIdInstructions",
+        "summary": "Read what an agent in a role is told to follow",
+        "tags": [
+          "Settings"
+        ],
+        "description": "The skill a role works by and what it is made of, from the files of the main project folder now: a generated skill with its instructions, their conditions and files, the documents it requires and whether the file is what agents build writes; a hand-written skill with its chapters; the text written in the file of the role. Read-only. Requires settings.view at the global scope. A missing or unusable skill and an invalid skill definition are facts of the 200 answer. The user information of a URL is replaced with <hidden>. 404 SETTINGS_AGENT_ROLE_NOT_FOUND: no valid role has this id. 503 SETTINGS_UNAVAILABLE: this Runtime was composed without configuration files, or the definitions folder cannot be read. Cache-Control: no-store.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "in": "path",
+            "name": "roleId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "roleId"
+                  ],
+                  "properties": {
+                    "roleId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "instructions": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "skill": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "kind",
+                            "path",
+                            "file",
+                            "definition"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "generated"
+                              ]
+                            },
+                            "path": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "file": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "status"
+                                  ],
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "available"
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "status"
+                                  ],
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "missing"
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "status",
+                                    "reason"
+                                  ],
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "unusable"
+                                      ]
+                                    },
+                                    "reason": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "link"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "not-a-file"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "letter-case"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "excluded"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "not-markdown"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "too-large"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "unreadable"
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "state": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "current"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "outdated"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "edited"
+                                  ]
+                                }
+                              ]
+                            },
+                            "definition": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "status",
+                                    "file",
+                                    "parts",
+                                    "documents"
+                                  ],
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "available"
+                                      ]
+                                    },
+                                    "file": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "parts": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "required": [
+                                          "id",
+                                          "title",
+                                          "required",
+                                          "file",
+                                          "delivery",
+                                          "usedBy"
+                                        ],
+                                        "properties": {
+                                          "id": {
+                                            "type": "string",
+                                            "minLength": 1
+                                          },
+                                          "title": {
+                                            "type": "string",
+                                            "minLength": 1
+                                          },
+                                          "description": {
+                                            "type": "string",
+                                            "minLength": 1
+                                          },
+                                          "appliesWhen": {
+                                            "type": "string",
+                                            "minLength": 1
+                                          },
+                                          "required": {
+                                            "type": "boolean"
+                                          },
+                                          "file": {
+                                            "type": "string",
+                                            "minLength": 1
+                                          },
+                                          "text": {
+                                            "type": "string"
+                                          },
+                                          "delivery": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "text"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "link"
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          "usedBy": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "required": [
+                                                "kind",
+                                                "id",
+                                                "title"
+                                              ],
+                                              "properties": {
+                                                "kind": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "role"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "profile"
+                                                      ]
+                                                    }
+                                                  ]
+                                                },
+                                                "id": {
+                                                  "type": "string",
+                                                  "minLength": 1
+                                                },
+                                                "title": {
+                                                  "type": "string",
+                                                  "minLength": 1
+                                                }
+                                              },
+                                              "additionalProperties": false
+                                            }
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "documents": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "required": [
+                                          "id",
+                                          "title",
+                                          "file"
+                                        ],
+                                        "properties": {
+                                          "id": {
+                                            "type": "string",
+                                            "minLength": 1
+                                          },
+                                          "title": {
+                                            "type": "string",
+                                            "minLength": 1
+                                          },
+                                          "file": {
+                                            "type": "string",
+                                            "minLength": 1
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      }
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "status",
+                                    "file",
+                                    "message"
+                                  ],
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "invalid"
+                                      ]
+                                    },
+                                    "file": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "message": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "status"
+                                  ],
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "missing"
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "kind",
+                            "path",
+                            "file",
+                            "sections"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "manual"
+                              ]
+                            },
+                            "path": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "file": {
+                              "type": "object",
+                              "required": [
+                                "status"
+                              ],
+                              "properties": {
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "available"
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "sections": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "text"
+                                ],
+                                "properties": {
+                                  "title": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "text": {
+                                    "type": "string"
+                                  }
+                                },
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "kind",
+                            "path",
+                            "file"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "unknown"
+                              ]
+                            },
+                            "path": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "file": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "status"
+                                  ],
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "available"
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "status"
+                                  ],
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "missing"
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "status",
+                                    "reason"
+                                  ],
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "unusable"
+                                      ]
+                                    },
+                                    "reason": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "link"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "not-a-file"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "letter-case"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "excluded"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "not-markdown"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "too-large"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "unreadable"
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "code"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "SETTINGS_AGENT_ROLE_NOT_FOUND"
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "SETTINGS_AGENT_ROLE_NOT_FOUND"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "code"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "SETTINGS_UNAVAILABLE"
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "SETTINGS_UNAVAILABLE"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/file": {
+      "get": {
+        "operationId": "getSettingsFile",
+        "summary": "Read a Markdown file of the project folder",
+        "tags": [
+          "Settings"
+        ],
+        "description": "A Markdown file of the main project folder as it is now, in the shape of the Session file read. Read-only. Requires settings.view at the global scope. The path is relative to the project folder. reason says why a file is refused: SpecFlow never shows .env files, keys, .nevo/local and what .nevoignore names, follows no link, and Settings shows only Markdown up to 1 MiB. The user information of a URL in the text is replaced with <hidden>, so the text can differ from the file while size is that of the file. 503 SETTINGS_UNAVAILABLE means this Runtime was composed without configuration files. Cache-Control: no-store.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "description": "Workspace-relative or workspace-contained path of the file to read."
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "relativePath",
+                    "name",
+                    "kind",
+                    "mediaType",
+                    "size",
+                    "tooLarge"
+                  ],
+                  "properties": {
+                    "relativePath": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Normalized POSIX path relative to the workspace root."
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Base filename."
+                    },
+                    "kind": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "text"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "image"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "binary"
+                          ]
+                        }
+                      ],
+                      "description": "Presentation kind of the workspace file: text (source, config, Markdown, logs, CSV), image (validated PNG/JPEG/WebP/GIF), or binary (no inline preview)."
+                    },
+                    "mediaType": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Safe media type for the file."
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "File size in bytes."
+                    },
+                    "tooLarge": {
+                      "type": "boolean",
+                      "description": "True when the file exceeds the inline preview size limit."
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "UTF-8 file contents, present when kind is text and tooLarge is false."
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid. A request that fails its schema validation is answered in this shape too, with `error` `Bad Request` and `code` `FST_ERR_VALIDATION`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "error",
+                        "code",
+                        "reason"
+                      ],
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "WORKSPACE_UNAVAILABLE"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "WORKSPACE_FILE_NOT_FOUND"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "WORKSPACE_FILE_ACCESS_DENIED"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "WORKSPACE_FILE_TOO_LARGE"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "WORKSPACE_FILE_INVALID_PATH"
+                              ]
+                            }
+                          ],
+                          "description": "Closed set of workspace file access error codes."
+                        },
+                        "reason": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "invalid-path"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "outside"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "excluded"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "link"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "not-a-file"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "not-markdown"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "too-large"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "not-found"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "unreadable"
+                              ]
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "$ref": "#/components/schemas/RequestErrorResponse"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "error",
+                        "code",
+                        "reason"
+                      ],
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "WORKSPACE_UNAVAILABLE"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "WORKSPACE_FILE_NOT_FOUND"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "WORKSPACE_FILE_ACCESS_DENIED"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "WORKSPACE_FILE_TOO_LARGE"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "WORKSPACE_FILE_INVALID_PATH"
+                              ]
+                            }
+                          ],
+                          "description": "Closed set of workspace file access error codes."
+                        },
+                        "reason": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "invalid-path"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "outside"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "excluded"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "link"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "not-a-file"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "not-markdown"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "too-large"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "not-found"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "unreadable"
+                              ]
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "code",
+                    "reason"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "WORKSPACE_UNAVAILABLE"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "WORKSPACE_FILE_NOT_FOUND"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "WORKSPACE_FILE_ACCESS_DENIED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "WORKSPACE_FILE_TOO_LARGE"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "WORKSPACE_FILE_INVALID_PATH"
+                          ]
+                        }
+                      ],
+                      "description": "Closed set of workspace file access error codes."
+                    },
+                    "reason": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "invalid-path"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "outside"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "excluded"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "link"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "not-a-file"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "not-markdown"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "too-large"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "not-found"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "unreadable"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "code",
+                    "reason"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "WORKSPACE_UNAVAILABLE"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "WORKSPACE_FILE_NOT_FOUND"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "WORKSPACE_FILE_ACCESS_DENIED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "WORKSPACE_FILE_TOO_LARGE"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "WORKSPACE_FILE_INVALID_PATH"
+                          ]
+                        }
+                      ],
+                      "description": "Closed set of workspace file access error codes."
+                    },
+                    "reason": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "invalid-path"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "outside"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "excluded"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "link"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "not-a-file"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "not-markdown"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "too-large"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "not-found"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "unreadable"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request or the addressed content is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "code",
+                    "reason"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "WORKSPACE_UNAVAILABLE"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "WORKSPACE_FILE_NOT_FOUND"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "WORKSPACE_FILE_ACCESS_DENIED"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "WORKSPACE_FILE_TOO_LARGE"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "WORKSPACE_FILE_INVALID_PATH"
+                          ]
+                        }
+                      ],
+                      "description": "Closed set of workspace file access error codes."
+                    },
+                    "reason": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "invalid-path"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "outside"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "excluded"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "link"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "not-a-file"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "not-markdown"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "too-large"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "not-found"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "unreadable"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "code"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "SETTINGS_UNAVAILABLE"
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "SETTINGS_UNAVAILABLE"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/specs": {
       "post": {
         "operationId": "postSpecs",

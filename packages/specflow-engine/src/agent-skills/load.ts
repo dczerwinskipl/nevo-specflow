@@ -13,6 +13,8 @@ import type {
   SelectionMode,
 } from './model';
 
+export const DEFINITIONS_ROOT = '.nevo/agents/definitions';
+
 const ID_RE = /^nevo-agents:[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ITEM_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const FORBIDDEN_FRAGMENT_HEADING_RE = /^#{1,2}\s+/m;
@@ -39,9 +41,13 @@ const INSTRUCTION_KEYS = new Set([
 const SELECTION_MODES = new Set<SelectionMode>(['explicit', 'automatic']);
 const INACTIVE_DOC_STATUSES = new Set(['deprecated', 'superseded']);
 
-interface IndexedDocument {
+export interface IndexedDocument {
   readonly id: string;
   readonly status: string;
+  /** Absent in an index that does not say it; building a skill needs neither. */
+  readonly title?: string;
+  /** Relative to the project folder. */
+  readonly file?: string;
 }
 
 function object(value: unknown, label: string): Record<string, unknown> {
@@ -235,7 +241,7 @@ function resolveConfiguredDocsRoot(repoRoot: string): string {
   return 'docs';
 }
 
-function loadDocumentIndex(repoRoot: string): Map<string, IndexedDocument> {
+export function loadDocumentIndex(repoRoot: string): Map<string, IndexedDocument> {
   const docsRoot = resolveConfiguredDocsRoot(repoRoot);
   const file = join(repoRoot, docsRoot, 'index.generated.json');
   let parsed: unknown;
@@ -258,7 +264,12 @@ function loadDocumentIndex(repoRoot: string): Map<string, IndexedDocument> {
     const record = object(value, `${file}: docs[${index}]`);
     const id = string(record.id, `${file}: docs[${index}].id`);
     const status = string(record.status, `${file}: docs[${index}].status`);
-    byId.set(id, { id, status });
+    byId.set(id, {
+      id,
+      status,
+      ...(typeof record.title === 'string' ? { title: record.title } : {}),
+      ...(typeof record.file === 'string' ? { file: record.file } : {}),
+    });
   }
 
   return byId;
@@ -272,19 +283,29 @@ function validateRequiredKnowledge(repoRoot: string, agents: readonly LoadedAgen
 
   const docs = loadDocumentIndex(repoRoot);
   for (const agent of agents) {
-    for (const id of agent.knowledge.required) {
-      const doc = docs.get(id);
-      if (!doc) {
-        throw new Error(`${agent.file}: knowledge.required references unknown document id '${id}'`);
-      }
-
-      if (INACTIVE_DOC_STATUSES.has(doc.status)) {
-        throw new Error(
-          `${agent.file}: knowledge.required references inactive document '${id}' (${doc.status})`,
-        );
-      }
-    }
+    requiredDocuments(agent, docs);
   }
+}
+
+/** The documents an agent must read, in its order; an unknown or inactive one is refused. */
+export function requiredDocuments(
+  agent: LoadedAgent,
+  docs: ReadonlyMap<string, IndexedDocument>,
+): IndexedDocument[] {
+  return agent.knowledge.required.map((id) => {
+    const doc = docs.get(id);
+    if (!doc) {
+      throw new Error(`${agent.file}: knowledge.required references unknown document id '${id}'`);
+    }
+
+    if (INACTIVE_DOC_STATUSES.has(doc.status)) {
+      throw new Error(
+        `${agent.file}: knowledge.required references inactive document '${id}' (${doc.status})`,
+      );
+    }
+
+    return doc;
+  });
 }
 
 export function loadAgentDefinition(repoRoot: string, file: string): LoadedAgent {
@@ -335,6 +356,12 @@ export interface LoadAllAgentsOptions {
   readonly allowMissing?: boolean;
 }
 
+export function definitionFiles(definitionsDir: string): string[] {
+  return readdirSync(definitionsDir)
+    .filter((file) => file.endsWith('.yaml') || file.endsWith('.yml'))
+    .sort();
+}
+
 export function loadAllAgents(repoRoot: string, options: LoadAllAgentsOptions = {}): LoadedAgent[] {
   const definitionsDir = join(repoRoot, '.nevo', 'agents', 'definitions');
   if (!existsSync(definitionsDir)) {
@@ -345,9 +372,7 @@ export function loadAllAgents(repoRoot: string, options: LoadAllAgentsOptions = 
     throw new Error('no agent definitions found under .nevo/agents/definitions');
   }
 
-  const files = readdirSync(definitionsDir)
-    .filter((file) => file.endsWith('.yaml') || file.endsWith('.yml'))
-    .sort();
+  const files = definitionFiles(definitionsDir);
   if (files.length === 0) {
     if (options.allowMissing) {
       return [];
@@ -356,9 +381,7 @@ export function loadAllAgents(repoRoot: string, options: LoadAllAgentsOptions = 
     throw new Error('no agent definitions found under .nevo/agents/definitions');
   }
 
-  const agents = files.map((file) =>
-    loadAgentDefinition(repoRoot, `.nevo/agents/definitions/${file}`),
-  );
+  const agents = files.map((file) => loadAgentDefinition(repoRoot, `${DEFINITIONS_ROOT}/${file}`));
   const ids = new Set<string>();
   for (const agent of agents) {
     if (ids.has(agent.id)) {

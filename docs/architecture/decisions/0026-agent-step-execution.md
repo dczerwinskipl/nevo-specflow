@@ -387,7 +387,8 @@ owner's `commit-execution-state` holds the agents' entries (`WORKFLOW_STATE_CORR
 record is repaired.
 
 **Every owner change is the owner's commit.** Reject and a Return (one that applies now, and one the
-finalize of a stopped Turn applies, right after it) run `commit-execution-state` like Confirm, seeded by the change's own operation ids, so it takes only
+finalize of a stopped Turn applies, right after it) run `commit-execution-state` like Confirm,
+seeded by the change's own operation ids, so it takes only
 what those operations wrote (closed under shared operation ids) and never another subject's records
 (**owner decision #259**). A new agent attempt (Run with agent, Hand to agent) sweeps nothing: it first
 commits only the owner's own workflow state of the subject (the owner's operations on the subject's

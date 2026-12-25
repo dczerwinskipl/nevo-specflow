@@ -90,8 +90,15 @@ a narrow row the icon and the arrow beside the value. Levels never differ by col
 nothing is set and nothing applies has no level.
 
 Every level opens the same popover with all three, in this order, each with its value in the words of
-the row and its state: **In use** with a check mark, **Overridden**, or **No value**. It also says what
-the level is and which file holds the value. A value the Runtime hid says so there too. For a value
+the row, its state (**In use** with a check mark, or **Overridden**) and the file that holds it. The
+SpecFlow level says that it is the built-in default. A value the Runtime hid says so there too.
+
+**No value** is not the same as a setting that does something while nobody sets it. When leaving a
+setting out has a defined effect, that effect is the value of the SpecFlow level, in words: no
+similarity threshold is **No threshold**, and no list of allowed branches is every branch that is not
+protected. **No value** is left for what nothing decides, such as the address of a server or a model.
+One component shows the level and its popover on every page (`SettingOrigin`, used through `ValueRow`).
+For a value
 made of two settings (an address, the request limit) a half that a level does not set comes from the
 next level below.
 

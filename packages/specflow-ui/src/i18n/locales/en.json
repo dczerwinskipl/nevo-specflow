@@ -6204,13 +6204,9 @@
         "overridden": "Overridden"
       },
       "noValue": "No value",
-      "about": {
-        "local": "Configuration on the computer that runs SpecFlow",
-        "project": "The project’s shared configuration",
-        "default": "Built-in default",
-        "program": "The program’s own default"
-      },
-      "of": "{{setting}}, source: {{source}}"
+      "of": "{{setting}}, source: {{source}}",
+      "byProgram": "The program’s own default",
+      "builtIn": "Built-in default"
     },
     "value": {
       "notSet": "Not set",
@@ -6222,8 +6218,8 @@
       "onPlural": "On",
       "offPlural": "Off",
       "offFeminine": "Off",
-      "yes": "Yes",
-      "no": "No"
+      "onMasculine": "On",
+      "offMasculine": "Off"
     },
     "problem": {
       "error": "Error",
@@ -6324,7 +6320,7 @@
     "docs": {
       "meaningText": "Finds documents that answer the question even if they use other words.",
       "semantic": "Semantic search",
-      "use": "Enabled",
+      "use": "Search",
       "offHelp": "Documents are found by words only.",
       "stateLabel": "State",
       "state": {
@@ -6353,11 +6349,7 @@
       "instructionHelp": "Added before the question. Some models need it.",
       "protocol": "Kind of server",
       "openAiCompatible": "Compatible with the OpenAI API",
-      "batch": "In one request",
-      "fragments_one": "Up to {{count}} passage",
-      "fragments_few": "Up to {{count}} passages",
-      "fragments_many": "Up to {{count}} passages",
-      "fragments_other": "Up to {{count}} passages",
+      "batch": "Passage limit per request",
       "timeout": "Time to answer",
       "seconds": "Up to {{value}} s",
       "dimensions": "Vector dimensions",
@@ -6378,7 +6370,7 @@
       "characters_other": "{{count}} characters",
       "content": "Content",
       "folder": "Folder",
-      "leftOut": "Left out",
+      "leftOut": "Excluded folders",
       "ideas": "Ideas",
       "ideasHelp": "Proposals. Search skips them by default.",
       "contentSettings": "Content settings",
@@ -6395,7 +6387,12 @@
       "scopesHelp": "Each document has one scope.",
       "areas": "Areas",
       "areasHelp": "A document can have several areas.",
-      "limits": "You can set the folder, scopes and areas only in the project. If the project turns semantic search off, you cannot turn it on locally."
+      "limits": "You can set the folder, scopes and areas only in the project. If the project turns semantic search off, you cannot turn it on locally.",
+      "withoutKey": "No key",
+      "withoutThreshold": "No threshold",
+      "withoutInstruction": "No instruction",
+      "anyDimensions": "Not checked",
+      "derivedSpace": "Derived from the address and model"
     },
     "workflows": {
       "subject": {
@@ -6493,7 +6490,7 @@
         "denied": "Your role does not let you see the limits"
       },
       "settings": "Settings",
-      "use": "Enabled",
+      "use": "Agent",
       "workMode": "Work mode",
       "defaultMode": "The default mode of {{agent}}",
       "mode": {
@@ -6591,7 +6588,7 @@
       "companyIncomplete": "{{name}} (incomplete settings)",
       "companyHelp": "An OIDC provider, for example Microsoft Entra ID or Keycloak.",
       "companyText": "Sign-in through OIDC.",
-      "use": "Enabled",
+      "use": "Sign-in",
       "issuer": "Provider address",
       "clientId": "Client ID",
       "clientSecret": "Client secret",

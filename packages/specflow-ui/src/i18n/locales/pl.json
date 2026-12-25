@@ -6204,13 +6204,9 @@
         "overridden": "Nadpisana"
       },
       "noValue": "Brak wartości",
-      "about": {
-        "local": "Konfiguracja na komputerze z SpecFlow",
-        "project": "Wspólna konfiguracja projektu",
-        "default": "Wbudowana wartość domyślna",
-        "program": "Domyślne ustawienie programu"
-      },
-      "of": "{{setting}}, źródło: {{source}}"
+      "of": "{{setting}}, źródło: {{source}}",
+      "byProgram": "Domyślne ustawienie programu",
+      "builtIn": "Wbudowana wartość domyślna"
     },
     "value": {
       "notSet": "Nie ustawiono",
@@ -6222,8 +6218,8 @@
       "onPlural": "Włączone",
       "offPlural": "Wyłączone",
       "offFeminine": "Wyłączona",
-      "yes": "Tak",
-      "no": "Nie"
+      "onMasculine": "Włączony",
+      "offMasculine": "Wyłączony"
     },
     "problem": {
       "error": "Błąd",
@@ -6324,7 +6320,7 @@
     "docs": {
       "meaningText": "Znajduje dokumenty, które odpowiadają na pytanie, nawet jeśli używają innych słów.",
       "semantic": "Wyszukiwanie semantyczne",
-      "use": "Włączone",
+      "use": "Wyszukiwanie",
       "offHelp": "Dokumenty są wyszukiwane tylko po słowach.",
       "stateLabel": "Stan",
       "state": {
@@ -6353,11 +6349,7 @@
       "instructionHelp": "Dodawana przed pytaniem. Wymagają jej niektóre modele.",
       "protocol": "Rodzaj serwera",
       "openAiCompatible": "Zgodny z API OpenAI",
-      "batch": "W jednym żądaniu",
-      "fragments_one": "Do {{count}} fragmentu",
-      "fragments_few": "Do {{count}} fragmentów",
-      "fragments_many": "Do {{count}} fragmentów",
-      "fragments_other": "Do {{count}} fragmentów",
+      "batch": "Limit fragmentów na żądanie",
       "timeout": "Czas na odpowiedź",
       "seconds": "Do {{value}} s",
       "dimensions": "Wymiary wektora",
@@ -6378,7 +6370,7 @@
       "characters_other": "{{count}} znaku",
       "content": "Zawartość",
       "folder": "Folder",
-      "leftOut": "Pomijane",
+      "leftOut": "Wykluczone foldery",
       "ideas": "Pomysły",
       "ideasHelp": "Propozycje. Wyszukiwanie domyślnie je pomija.",
       "contentSettings": "Ustawienia zawartości",
@@ -6395,7 +6387,12 @@
       "scopesHelp": "Każdy dokument ma jeden zakres.",
       "areas": "Obszary",
       "areasHelp": "Dokument może mieć kilka obszarów.",
-      "limits": "Folder, zakresy i obszary ustawisz tylko w projekcie. Jeśli projekt wyłączy wyszukiwanie semantyczne, lokalnie nie da się go włączyć."
+      "limits": "Folder, zakresy i obszary ustawisz tylko w projekcie. Jeśli projekt wyłączy wyszukiwanie semantyczne, lokalnie nie da się go włączyć.",
+      "withoutKey": "Bez klucza",
+      "withoutThreshold": "Bez progu",
+      "withoutInstruction": "Bez instrukcji",
+      "anyDimensions": "Bez sprawdzania",
+      "derivedSpace": "Ustalana z adresu i modelu"
     },
     "workflows": {
       "subject": {
@@ -6493,7 +6490,7 @@
         "denied": "Twoja rola nie pozwala zobaczyć limitów"
       },
       "settings": "Ustawienia",
-      "use": "Włączony",
+      "use": "Agent",
       "workMode": "Tryb pracy",
       "defaultMode": "Domyślny tryb programu {{agent}}",
       "mode": {
@@ -6591,7 +6588,7 @@
       "companyIncomplete": "{{name}} (niepełne ustawienia)",
       "companyHelp": "Dostawca OIDC, na przykład Microsoft Entra ID lub Keycloak.",
       "companyText": "Logowanie przez OIDC.",
-      "use": "Włączone",
+      "use": "Logowanie",
       "issuer": "Adres dostawcy",
       "clientId": "Identyfikator klienta",
       "clientSecret": "Klucz tajny klienta",

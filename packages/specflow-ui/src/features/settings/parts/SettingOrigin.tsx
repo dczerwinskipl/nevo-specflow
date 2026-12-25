@@ -41,7 +41,7 @@ interface LevelsProps {
 function Levels({ levels, file, program }: LevelsProps) {
   const { t } = useTranslation();
   const files = useContext(FilesContext);
-  const fileOf = { local: files?.local, project: file ?? files?.project, default: undefined };
+  const fileOf = { local: files?.local, project: file ?? files?.project };
 
   return (
     <ul className="m-0 grid list-none divide-y divide-divider px-4 py-1 text-body-sm text-content-secondary [overflow-wrap:anywhere]">
@@ -59,7 +59,7 @@ function Levels({ levels, file, program }: LevelsProps) {
                 <span
                   className={cn(
                     'flex shrink-0 items-center gap-1',
-                    state === 'used' && 'text-content-primary',
+                    state === 'used' && 'text-status-success',
                   )}
                 >
                   {state === 'used' ? <Icon name="check" size="sm" /> : null}
@@ -76,16 +76,13 @@ function Levels({ levels, file, program }: LevelsProps) {
             >
               {state === 'none' ? t('settings.origin.noValue') : value}
             </div>
-            <div className="flex flex-wrap gap-x-3">
-              <span>
-                {t(
-                  name === 'default' && program
-                    ? 'settings.origin.about.program'
-                    : `settings.origin.about.${name}`,
-                )}
-              </span>
-              {state !== 'none' && fileOf[name] ? <span>{fileOf[name]}</span> : null}
-            </div>
+            {state === 'none' ? null : (
+              <div className="text-content-muted">
+                {name === 'default'
+                  ? t(program ? 'settings.origin.byProgram' : 'settings.origin.builtIn')
+                  : fileOf[name]}
+              </div>
+            )}
           </div>
         </li>
       ))}

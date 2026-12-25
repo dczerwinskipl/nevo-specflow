@@ -36,6 +36,7 @@ function ApiKeyRow({ apiKey, searchOn }: { apiKey: ApiKeySetting; searchOn: bool
               .join(' ')
           : t('settings.docs.apiKeyPresent')
       }
+      byDefault={t('settings.docs.withoutKey')}
       unsetHelp={t('settings.docs.apiKeyUnset')}
     />
   );
@@ -89,7 +90,7 @@ export function SearchByMeaning({ documentation }: { documentation: Documentatio
         <ValueRow
           label={t('settings.docs.use')}
           setting={semantic.enabled}
-          show={(on) => t(on ? 'settings.value.yes' : 'settings.value.no')}
+          show={(on) => t(on ? 'settings.value.on' : 'settings.value.off')}
           help={state ? undefined : t('settings.docs.offHelp')}
         />
         {state ? (
@@ -120,12 +121,14 @@ export function SearchByMeaning({ documentation }: { documentation: Documentatio
               setting={embeddings.minSimilarity}
               show={number}
               help={t('settings.docs.similarityHelp')}
+              byDefault={t('settings.docs.withoutThreshold')}
               unsetHelp={t('settings.docs.similarityUnset')}
             />
             <ValueRow
               prose
               label={t('settings.docs.instruction')}
               setting={embeddings.queryInstruction}
+              byDefault={t('settings.docs.withoutInstruction')}
               help={t('settings.docs.instructionHelp')}
             />
             <ValueRow
@@ -138,7 +141,7 @@ export function SearchByMeaning({ documentation }: { documentation: Documentatio
             <ValueRow
               label={t('settings.docs.batch')}
               setting={embeddings.batchSize}
-              show={(count) => t('settings.docs.fragments', { count })}
+              show={number}
             />
             <ValueRow
               label={t('settings.docs.timeout')}
@@ -150,6 +153,7 @@ export function SearchByMeaning({ documentation }: { documentation: Documentatio
                 label={t('settings.docs.dimensions')}
                 setting={embeddings.dimensions}
                 show={number}
+                byDefault={t('settings.docs.anyDimensions')}
                 help={t('settings.docs.dimensionsHelp')}
               />
             )}
@@ -158,6 +162,7 @@ export function SearchByMeaning({ documentation }: { documentation: Documentatio
                 label={t('settings.docs.space')}
                 setting={embeddings.spaceId}
                 code
+                byDefault={t('settings.docs.derivedSpace')}
                 help={t('settings.docs.spaceHelp')}
               />
             )}

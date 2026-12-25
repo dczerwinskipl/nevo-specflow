@@ -69,7 +69,7 @@ function CompanyAccount({
       <ValueRow
         label={t('settings.access.use')}
         setting={inProject(enabled)}
-        show={(on) => t(on ? 'settings.value.yes' : 'settings.value.no')}
+        show={(on) => t(on ? 'settings.value.on' : 'settings.value.off')}
       />
       {needed(t('settings.access.issuer'), provider.issuer)}
       {needed(t('settings.access.clientId'), provider.clientId)}

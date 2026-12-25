@@ -183,7 +183,7 @@ export function AgentPage({
         <ValueRow
           label={t('settings.agents.use')}
           setting={agent.enabled}
-          show={(value) => t(value ? 'settings.value.yes' : 'settings.value.no')}
+          show={(value) => t(value ? 'settings.value.onMasculine' : 'settings.value.offMasculine')}
         />
         <ValueRow
           label={t('settings.agents.workMode')}
@@ -210,6 +210,7 @@ export function AgentPage({
             setting={agent.ignoreUnknownFrames}
             show={(items) => <Lines items={items} />}
             code
+            byDefault={t('settings.value.none')}
             help={t('settings.agents.ignoredHelp')}
           />
         ) : null}

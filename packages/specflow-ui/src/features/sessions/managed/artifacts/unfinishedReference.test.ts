@@ -18,8 +18,31 @@ describe('A reference in a growing answer', () => {
     expect(withoutUnfinishedReference(before + reference)).toBe(before + reference);
   });
 
+  it('is code in an open code block, and hidden again after it', () => {
+    const half = reference.slice(0, -5);
+    for (const code of ['```md\n', '~~~~\n~~~\n', '- Zapis:\n  ```\n']) {
+      expect(withoutUnfinishedReference(code + half)).toBe(code + half);
+    }
+
+    for (const closed of [
+      '```md\nkod\n```\n',
+      'Kod ```w wierszu```\n',
+      '```w wierszu``` dalej\n',
+    ]) {
+      expect(withoutUnfinishedReference(closed + half)).toBe(closed);
+    }
+  });
+
   it('leaves every other text as it is', () => {
-    for (const text of [before, `${reference}\n\nDalej`, 'Zapis ![x\nnie jest obrazem', '']) {
+    for (const text of [
+      '![Plan](https://example.com/pl',
+      '![Plan](docs/a',
+      '![Plan](arte-fakt',
+      before,
+      `${reference}\n\nDalej`,
+      'Zapis ![x\nnie jest obrazem',
+      '',
+    ]) {
       expect(withoutUnfinishedReference(text)).toBe(text);
     }
   });

@@ -59,29 +59,31 @@ function ArtifactImage({
   onShown?: (() => void) | undefined;
 }) {
   const { t } = useTranslation();
-  const [state, setState] = useState<'loading' | 'shown' | 'failed'>('loading');
-  if (state === 'failed') {
-    return (
-      <ReadFailed
-        text={t('managedSession.artifacts.failed', { title })}
-        onRetry={() => setState('loading')}
-      />
-    );
-  }
+  const [state, setState] = useState<'loading' | 'shown' | 'failed' | 'retrying'>('loading');
 
   return (
     <>
       {state === 'loading' && <ArtifactLoading />}
-      <img
-        alt={title}
-        className={cn('h-auto w-auto max-w-full', className, state === 'loading' && 'hidden')}
-        src={src}
-        onLoad={() => {
-          setState('shown');
-          onShown?.();
-        }}
-        onError={() => setState('failed')}
-      />
+      {(state === 'failed' || state === 'retrying') && (
+        <ReadFailed
+          text={t('managedSession.artifacts.failed', { title })}
+          retrying={state === 'retrying'}
+          onRetry={() => setState('retrying')}
+        />
+      )}
+      {/* A new element asks for the image again. */}
+      {state !== 'failed' && (
+        <img
+          alt={title}
+          className={cn('h-auto w-auto max-w-full', className, state !== 'shown' && 'hidden')}
+          src={src}
+          onLoad={() => {
+            setState('shown');
+            onShown?.();
+          }}
+          onError={() => setState('failed')}
+        />
+      )}
     </>
   );
 }

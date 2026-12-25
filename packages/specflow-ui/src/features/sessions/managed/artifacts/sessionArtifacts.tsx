@@ -14,6 +14,7 @@ export interface SessionArtifacts {
   readonly items: readonly SessionArtifact[] | undefined;
   /** The last read failed and none succeeded yet; it holds while Retry reads again. */
   readonly failed: boolean;
+  /** The first read runs, or Retry after failed ones; not a re-read of a list that is here. */
   readonly reading: boolean;
   readonly retry: () => void;
 }
@@ -56,6 +57,8 @@ export function SessionArtifactsProvider({
     () => subscribe(() => void queryClient.invalidateQueries({ queryKey })),
     [subscribe, queryClient, queryKey],
   );
+  // Every answer reads this context, so a re-read that changes nothing must not change it.
+  const reading = !data && isFetching;
   const value = useMemo<SessionArtifacts | undefined>(
     () =>
       api && {
@@ -64,10 +67,10 @@ export function SessionArtifactsProvider({
         api,
         items: data?.items,
         failed: !data && errorUpdateCount > 0,
-        reading: isFetching,
+        reading,
         retry: () => void refetch(),
       },
-    [api, sessionId, owner, data, errorUpdateCount, isFetching, refetch],
+    [api, sessionId, owner, data, errorUpdateCount, reading, refetch],
   );
 
   return (

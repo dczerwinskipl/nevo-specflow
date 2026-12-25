@@ -6,6 +6,7 @@ export * from './telemetry';
 export * from './limit-state';
 export * from './associations';
 export * from './artifacts';
+export * from './artifact-frame';
 export * from './list';
 export { sessionValidators } from './validation';
 export { workModeFor } from './work-mode';

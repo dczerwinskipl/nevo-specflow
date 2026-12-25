@@ -1,6 +1,8 @@
 import type { AgentNoteEntry, DecisionCarrier } from '@nevo/specflow-contracts/documents';
-import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type { WorkflowActionProjection, WorkflowActor } from '@nevo/specflow-contracts/workflow';
 import type { ControlCenterSource } from '../../tasks/overview/ControlCenterApp.stories-support';
+import { agentAttemptProjection } from '../../tasks/execution/agent/agentAttempt.stories-support';
+import { specificationWorkflowProjection } from '../../tasks/execution/projections.stories-support';
 import {
   AutomationScreen,
   type AutomationFixture,
@@ -36,6 +38,9 @@ const TEXT = {
       'Projekt nie podaje tekstu dla użytkownika. Opisuje tylko kod odpowiedzi, a zadanie wymaga też komunikatu na stronie zaproszenia.',
     stay: 'Dodaj osobne zadanie na odpowiedź 410.',
     stayWhy: 'Zmiana jest mała i nie rusza projektu.',
+    long: 'Dodaj osobne zadanie, w którym wygasłe zaproszenie zwraca 410 razem z krótkim komunikatem dla użytkownika i przyciskiem do poproszenia o nowe. Zadanie o ekranie zaproszenia zostaw przy obecnych testach, ale dopisz w nim, że kod odpowiedzi zmieni się w następnym zadaniu. Zaproszenia już użyte i odwołane niech dalej zwracają 404, bo nie mówimy, że kiedyś istniały. Na koniec popraw opis punktu końcowego w dokumentacji i dodaj po jednym teście na każdy z trzech przypadków: wygasłe, użyte i odwołane.',
+    longWhy:
+      'Projekt opisuje już tę odpowiedź, więc nic w nim się nie zmienia. Osobne zadanie nie zatrzymuje pracy, która jest prawie gotowa, a oba kody da się sprawdzić niezależnie.',
     step: 'Opisz w projekcie odpowiedź 410.',
     stepWhy: 'Projekt nie mówi, co widzi użytkownik.',
     steps: ['Wymagania', 'Projekt', 'Podział na zadania'],
@@ -49,6 +54,9 @@ const TEXT = {
       'The design has no text for the user. It describes the response code only, and the task also needs a message on the invitation page.',
     stay: 'Add a separate task for the 410 response.',
     stayWhy: 'The change is small and leaves the design as it is.',
+    long: 'Add a separate task in which an expired invitation returns 410 with a short message for the user and a button that asks for a new one. Leave the invitation screen task on its current tests, but note in it that the response code changes in the next task. Used and revoked invitations keep returning 404, because we do not say that they ever existed. Finally correct the endpoint description in the documentation and add one test for each of the three cases: expired, used and revoked.',
+    longWhy:
+      'The design describes this response already, so nothing in it changes. A separate task does not hold up work that is almost done, and both codes can be checked on their own.',
     step: 'Describe the 410 response in the design.',
     stepWhy: 'The design does not say what the user sees.',
     steps: ['Requirements', 'Design', 'Task breakdown'],
@@ -67,10 +75,38 @@ const agentOfDecision = (state: 'working' | 'asks'): DecisionCarrier => ({
   startedAt: new Date(Date.now() - 4 * 60_000).toISOString(),
 });
 const automation: DecisionCarrier = { kind: 'automation' };
-const owner = (reason: Extract<DecisionCarrier, { kind: 'owner' }>['reason']): DecisionCarrier => ({
+const owner = (
+  reason: Extract<DecisionCarrier, { kind: 'owner' }>['reason'],
+  facts: { readonly step?: string; readonly title?: string; readonly sessionId?: string } = {},
+): DecisionCarrier => ({
   kind: 'owner',
   reason,
+  ...facts,
 });
+
+/** The one who looks at the screen: Now says "you". */
+const owningPerson: WorkflowActor = {
+  class: 'human',
+  details: { actorId: 'runtime:trusted-local', trust: 'local' },
+};
+
+/** The step the Specification is at, instead of its wait for the Tasks. */
+function atStep(
+  kind: 'awaiting-confirmation' | 'active',
+): Pick<WorkflowActionProjection, 'position' | 'actions'> {
+  const { position, actions } =
+    kind === 'active'
+      ? specificationWorkflowProjection('tasks-open')
+      : agentAttemptProjection('confirmation');
+
+  return {
+    position:
+      position.kind === 'active'
+        ? { ...position, attempt: { ...position.attempt, actor: owningPerson } }
+        : position,
+    actions,
+  };
+}
 
 const RUNNING: AutomationFixture = { standing: { kind: 'running' } };
 const OFF: AutomationFixture = { state: 'off', tasks: [] };
@@ -122,7 +158,7 @@ const states = {
   },
   /** Automation's agent ended without closing the request. */
   'not-carried-out': {
-    carrier: owner('not-carried-out'),
+    carrier: owner('not-carried-out', { sessionId: SESSION }),
     scenario: 'automationOffDecision',
     automation: {
       standing: { kind: 'waiting', cause: 'decision-not-carried-out', source: 'note' },
@@ -135,6 +171,26 @@ const states = {
     automation: OFF,
     hold: taskHeld,
   },
+  /** The result of a step waits for the owner first. */
+  'awaiting-confirmation': {
+    carrier: owner('awaiting-confirmation', { step: 'breakdown', title: 'Breakdown' }),
+    scenario: 'automationOffDecision',
+    automation: OFF,
+    position: 'awaiting-confirmation',
+  },
+  /** A person works on the step now. */
+  'person-working': {
+    carrier: owner('person-working', { step: 'acceptance', title: 'Acceptance' }),
+    scenario: 'automationOffDecision',
+    automation: OFF,
+    position: 'active',
+  },
+  /** The decision went to two places at once, or its return has no step an agent does. */
+  'no-step': {
+    carrier: owner('no-step'),
+    scenario: 'automationOffDecision',
+    automation: OFF,
+  },
   'given-back': {
     carrier: automation,
     scenario: 'automationOffDecision',
@@ -142,6 +198,11 @@ const states = {
   },
   /** Not decided yet: the agent recommends an answer without going back, … */
   'recommends-stay': {
+    carrier: automation,
+    scenario: 'automationOffDecision',
+    automation: { standing: { kind: 'waiting', cause: 'decision-request', source: 'note' } },
+  },
+  'recommends-long': {
     carrier: automation,
     scenario: 'automationOffDecision',
     automation: { standing: { kind: 'waiting', cause: 'decision-request', source: 'note' } },
@@ -165,6 +226,7 @@ const states = {
     readonly scenario: Scenario;
     readonly automation: AutomationFixture;
     readonly hold?: WorkflowActionProjection['checkoutHold'];
+    readonly position?: Parameters<typeof atStep>[0];
   }
 >;
 
@@ -173,6 +235,7 @@ export const carriedStates = Object.keys(states) as readonly CarriedState[];
 const undecided: readonly CarriedState[] = [
   'given-back',
   'recommends-stay',
+  'recommends-long',
   'recommends-step',
   'recommends-nothing',
 ];
@@ -243,6 +306,8 @@ function noteOf(state: CarriedState, locale: Locale): AgentNoteEntry {
 
     case 'recommends-stay':
       return recommending(entry, { text: text.stay, reason: text.stayWhy });
+    case 'recommends-long':
+      return recommending(entry, { text: text.long, reason: text.longWhy });
     case 'recommends-step':
       return recommending(
         entry,
@@ -283,9 +348,39 @@ async function workspaceOf(scenario: Scenario, entry: AgentNoteEntry, carrier: D
         : [],
   );
 
+  const { sessions } = base.sections;
+  // The Runtime lists the question of a Session too: the row of the decision has it already.
+  const question =
+    carrier.kind === 'session' && carrier.state === 'asks'
+      ? [
+          {
+            id: `session-attention.${carrier.sessionId}`,
+            kind: 'session' as const,
+            title: entry.note.title,
+            reason: 'The session waits for your input.',
+            targetId: carrier.sessionId,
+            priority: 'high' as const,
+            code: 'session-input',
+            actor: 'owner' as const,
+            action: 'answer-session' as const,
+          },
+        ]
+      : [];
+
   return {
     ...base,
-    sections: { ...base.sections, tasks: { ...tasks, data: { ...tasks.data, attention } } },
+    sections: {
+      ...base.sections,
+      tasks: { ...tasks, data: { ...tasks.data, attention } },
+      ...(sessions.state === 'available'
+        ? {
+            sessions: {
+              ...sessions,
+              data: { ...sessions.data, attention: [...sessions.data.attention, ...question] },
+            },
+          }
+        : {}),
+    },
   };
 }
 
@@ -304,6 +399,7 @@ function sourceOf(state: CarriedState, locale: Locale): Partial<ControlCenterSou
       ...scenarioReads.projection(scenario),
       decisions: decisionFactsOf(returns, carrier, [entry]),
       ...('hold' in rest ? { checkoutHold: rest.hold } : {}),
+      ...('position' in rest ? atStep(rest.position) : {}),
     }),
   };
 }

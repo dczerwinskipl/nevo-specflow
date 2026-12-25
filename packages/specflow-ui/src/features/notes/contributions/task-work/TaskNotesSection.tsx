@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Button, InformationList, TooltipProvider } from '@nevo/ui';
 import { useApplicationCollection } from '../../../../app/navigation/ApplicationLocation';
 import { productIcons } from '../../../../shared/product-icons';
+import { checkoutBusyOf } from '../../decisions/decisionRequests';
 import { NoteRow } from '../../page/NoteRow';
 import { previewNotes, viewOf } from '../../page/noteEntries';
 import { useNoteText } from '../../page/useNoteText';
@@ -39,7 +40,8 @@ export function TaskNotesSection({ specId, taskId, workspace }: TaskWorkSectionC
   );
   const text = useNoteText(names);
   const { entries } = useAgentNotes(specId);
-  const specEnded = useSpecificationActions(specId).data?.position.kind === 'terminal';
+  const actions = useSpecificationActions(specId).data;
+  const specEnded = actions?.position.kind === 'terminal';
   const own = entries.filter(
     ({ state }) =>
       state.target.taskId === taskId ||
@@ -90,6 +92,7 @@ export function TaskNotesSection({ specId, taskId, workspace }: TaskWorkSectionC
               entry={entry}
               text={text}
               specEnded={specEnded}
+              held={checkoutBusyOf(actions) !== undefined}
               clampTitle
               specId={specId}
               // The screen is the Task's own: its notes do not link to it.

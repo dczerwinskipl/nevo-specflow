@@ -19,7 +19,7 @@ vi.mock('../../../../app/useAppServices', () => ({
   useAppServices: () => ({ agentNotesApi: { list } }),
 }));
 vi.mock('../agent/useOpenSession', () => ({ useOpenSession: () => vi.fn() }));
-vi.mock('../../../notes/decisions/RunDecisionDialog', () => ({ RunDecisionDialog: () => null }));
+vi.mock('../decisions/RunDecisionDialog', () => ({ RunDecisionDialog: () => null }));
 
 afterEach(cleanup);
 
@@ -72,6 +72,22 @@ it.each([
   [session('working'), 'in-progress', ['session']],
   [session('asks'), 'needs-you', ['session']],
   [{ kind: 'owner', reason: 'automation-off' }, 'needs-you', ['run', 'change']],
+  [
+    { kind: 'owner', reason: 'not-carried-out', sessionId: 'session-1' },
+    'needs-you',
+    ['run', 'change', 'session'],
+  ],
+  [
+    { kind: 'owner', reason: 'awaiting-confirmation', step: 'design', title: 'Design' },
+    'next',
+    ['change'],
+  ],
+  [
+    { kind: 'owner', reason: 'person-working', step: 'design', title: 'Design' },
+    'next',
+    ['change'],
+  ],
+  [{ kind: 'owner', reason: 'no-step' }, 'needs-you', ['change', 'resolve']],
 ] satisfies [DecisionCarrier, string, string[]][])(
   'puts a decision where the one who carries it out puts it: %o',
   (carrier, group, commands) => {
@@ -83,13 +99,13 @@ it.each([
   },
 );
 
-it('says at Change decision and Run with agent that another agent works', () => {
+it('waits in Next, without a start, while another agent works', () => {
   list.mockResolvedValue(agentNoteListOf([decidedDecisionNote]));
   const [row] = inNow({ kind: 'owner', reason: 'automation-off' }, { held: true }).current.rows;
 
   expect(row?.text).toBe('Decided · you can run an agent when the current one finishes');
+  expect(row?.group).toBe('next');
   expect(row?.commands).toMatchObject([
-    { id: 'run', disabled: true },
     { id: 'change', disabled: true, hint: 'When the agent finishes' },
   ]);
 });
@@ -122,6 +138,20 @@ it('gives a decided request one row, and leaves an item it has no row for', () =
     inNow({ kind: 'owner', reason: 'automation-off' }, { attention }).current.attention,
   ).toEqual([]);
   expect(inNow(undefined, { attention }).current.attention).toHaveLength(1);
+});
+
+it('leaves the question of its agent to the row of the decision', () => {
+  list.mockResolvedValue(agentNoteListOf([decidedDecisionNote]));
+  const asks = (targetId: string) => {
+    const entry = attentionOf('session-input');
+
+    return { ...entry, item: { ...entry.item, kind: 'session' as const, targetId } };
+  };
+
+  const attention = [asks('session-1'), asks('session-2')];
+
+  expect(inNow(session('asks'), { attention }).current.attention).toEqual([attention[1]]);
+  expect(inNow(session('working'), { attention }).current.attention).toHaveLength(2);
 });
 
 it('says shortly why an agent gave the decision back', async () => {

@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@nevo/ui';
-import { useAppServices } from '../../../app/useAppServices';
+import { useAppServices } from '../../../../app/useAppServices';
 import {
   AgentSession,
   holdRefetchInterval,
@@ -21,9 +21,9 @@ import {
   useProviderDrafts,
   type AgentCatalogue,
   type FreshChoice,
-} from '../../sessions';
-import { focusInitial } from '../../tasks/execution/focusInitial';
-import { ChangeFailure } from '../actions/NoteActionDialog';
+} from '../../../sessions';
+import { focusInitial } from '../focusInitial';
+import { StartFailure } from './StartFailure';
 
 /**
  * Which agent carries out a decision, when nobody but the owner can say: the agent choice of every
@@ -101,7 +101,7 @@ export function RunDecisionDialog({
         </DialogHeader>
         <DialogBody className="-mx-1.5 px-1.5">
           <div className="grid min-w-0 gap-4 pb-4">
-            {error ? <ChangeFailure error={error} /> : null}
+            {error ? <StartFailure error={error} /> : null}
             <AgentSession
               mode="fresh"
               dense

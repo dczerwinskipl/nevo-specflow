@@ -267,19 +267,28 @@ graph.
   replaced one muted with **Replaced by a later decision**, a conflicting one marked.
 - **Who carries it out.** One sentence under the facts, from `state.decision.carrier`, and one action:
 
-  | Carrier                         | Sentence                                                | Action                          |
-  | ------------------------------- | ------------------------------------------------------- | ------------------------------- |
-  | Automation                      | An agent carries out the decision before the next task. | None; the menu is in the header |
-  | A step                          | An agent carries out the decision in `<step>`.          | None; the menu is in the header |
-  | An agent that works             | An agent is carrying out your decision.                 | **Open session**                |
-  | An agent that asks              | The agent waits for your answer.                        | **Open session** (primary)      |
-  | The owner                       | None                                                    | **Run with agent** (primary)    |
-  | The owner, after an agent ended | The agent finished without carrying out the decision.   | **Run with agent** (primary)    |
-  | The owner, another agent works  | You can run an agent when the current one finishes.     | **Run with agent**, disabled    |
+  | Carrier                         | Sentence                                                | Action                                                     |
+  | ------------------------------- | ------------------------------------------------------- | ---------------------------------------------------------- |
+  | Automation                      | An agent carries out the decision before the next task. | None; the menu is in the header                            |
+  | A step                          | An agent carries out the decision in `<step>`.          | None; the menu is in the header                            |
+  | An agent that works             | An agent is carrying out your decision.                 | **Open session**                                           |
+  | An agent that asks              | The agent waits for your answer.                        | **Open session** (primary)                                 |
+  | The owner                       | None                                                    | **Run with agent** (primary)                               |
+  | The owner, after an agent ended | The agent finished without carrying out the decision.   | **Run with agent** (primary); **Open session** in the menu |
+  | The owner, another agent works  | You can run an agent when the current one finishes.     | None; the menu is in the header                            |
+  | The owner, a result to confirm  | Decided · after you confirm the result of `<step>`      | None; the menu is in the header                            |
+  | The owner, a person on the step | Decided · after `<step>` is finished                    | None; the menu is in the header                            |
+  | The owner, no agent can do it   | Decided · no agent can carry it out                     | **Change decision** (primary)                              |
+
+  The list says the same in its line. No agent can do it when the decision was changed in two places, or
+  when no step an agent does comes after the return.
 
 - **Run with agent** starts the agent that asked and opens its Session. When none is known (the
   owner's own request, or it could not be started) the button is **Run with agent…** and the agent
-  choice of every other start opens first. The choice also opens when the agent cannot start now.
+  choice of every other start opens first. The choice also opens when only another agent can start: the
+  limit of its provider, not signed in, not installed, no model. Another failure says **The agent did
+  not start** and why. After a lost answer pressing again never starts a second agent. The failure goes
+  once somebody else carries the decision out.
 - **Actions.** While it waits: **Decide** (primary), **Resolve**, **Reject**; once decided **Change
   decision** instead of Decide. A decision request has no Change target (it is always about the
   Specification). An open ordinary note offers **Requires decision** (what is to be decided,
@@ -298,16 +307,18 @@ graph.
 - **Decide dialog.** The note's title, then **What should the agent do?** (required), then **What
   next?** with two choices: **Don't go back** and **Go back to an earlier step**. Above the field stands
   **Agent recommends: …** with **Insert**, which puts the text in the field; nothing stands there when
-  the agent recommends nothing or the request is older than recommendations. The recommended choice
+  the agent recommends nothing or the request is older than recommendations. The reason for not going
+  back stands under it. The recommended choice
   has the badge **Recommended** and is chosen from the start. Going back shows the step list (**Choose
   a step**): the recommended step first, with the agent's reason, then the others in workflow order. With
-  nothing recommended the dialog starts on Don't go back. The inserted text sent unchanged with the
+  nothing recommended the dialog starts on Don't go back. When the steps arrive after it opened, it takes
+  the recommended one unless the owner changed something. The inserted text sent unchanged with the
   recommended choice is recorded as the agent's recommendation, anything else as the owner's own
   decision. While a
   result waits for confirmation or the active step's attempt is an agent's, going back is disabled and
   says what to do first (**First confirm or reject the result of `<step>`**, **First take over the
   agent's work on `<step>`**). A missing instruction or step is named at its field, which takes the
-  focus. Changing a decision starts on Don't go back with the instruction in force; a return done
+  focus. A return blocked after it was chosen is not sent. Changing a decision starts on Don't go back with the instruction in force; a return done
   already is a fact. The submit reads **Decide and go back** for a return. On a short viewport the
   note's title keeps one truncated line.
 - **New note.** The page header's **New note** (not on an ended Specification): kind, title,
@@ -322,7 +333,11 @@ graph.
 **Overview.** Now has one row for each decided request, titled by it, in the group its carrier puts it
 in: **Next** (automation or a step carries it out), **In progress** (an agent works on it: its tool and
 how long, **Open session**) or **Needs you** (an agent asks: **Open session**; or the owner starts
-one: **Run with agent**). **Change decision** is in the row's menu and opens the note. The requests
+one: **Run with agent**). A row the owner can do nothing about yet (a result to confirm, a person on the
+step, another agent at work) is in **Next** and says what it waits for; the result to confirm is in the
+step's own block. When no agent can carry the decision out, its row stays in Needs you with **Change
+decision**. Otherwise that is in the row's menu; it opens the note. The question of a Session that carries a
+decision out has no second row. The requests
 that wait for the decision share one row in Needs you: **Waits for your decision** (`· N more`) titled
 by the oldest, with **Decide** (opens it; the row opens it too). When an agent gave that one back, the
 row says so with the first sentence of its reason; the note has all of it. No decision row hides Next.

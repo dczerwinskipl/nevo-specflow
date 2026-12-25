@@ -5741,6 +5741,9 @@
           "start": "Decided · waiting for an agent",
           "notCarriedOut": "Decided · the agent did not carry it out",
           "held": "Decided · you can run an agent when the current one finishes",
+          "awaitingConfirmation": "Decided · after you confirm the result of {{step}}",
+          "personWorking": "Decided · after {{step}} is finished",
+          "noStep": "Decided · no agent can carry it out",
           "givenBack": "An agent gave the decision back · {{reason}}",
           "more": "{{count}} more"
         },
@@ -5752,7 +5755,15 @@
           "notCarriedOut": "The agent finished without carrying out the decision.",
           "held": "You can run an agent when the current one finishes."
         },
-        "whenFinished": "When the agent finishes"
+        "whenFinished": "When the agent finishes",
+        "startFailure": {
+          "failed": "The agent did not start",
+          "unconfirmed": "The agent may have started",
+          "unconfirmedHelp": "Press again. A second agent will not start.",
+          "choose": "Choose an agent and a model.",
+          "notWaiting": "This decision no longer waits for an agent.",
+          "again": "Try again."
+        }
       }
     },
     "preview": {

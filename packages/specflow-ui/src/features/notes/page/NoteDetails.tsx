@@ -31,13 +31,17 @@ import { productIcons } from '../../../shared/product-icons';
 import { WorkspaceSection, workspaceSectionDivider } from '../../../shared/workspace-section';
 import { useOpenSession } from '../../tasks/execution/agent/useOpenSession';
 import { CheckoutBusyNote } from '../decisions/CheckoutBusyNote';
-import { carrierNoteText, startsAskingAgent } from '../decisions/decisionCarrier';
 import { NoteActions } from './NoteActions';
 import type { DecisionActionKind, NoteActionKind } from './noteActionKinds';
 import { NoteTaskLink } from './NoteNextLine';
 import { closingEvent, inTasks, isConflict, noteNext, type NoteNext } from './noteEntries';
 import { refText, type NoteText } from './useNoteText';
-import type { InterruptedResolution } from '../read-model';
+import {
+  carrierNoteText,
+  ownerMoveOf,
+  startsAskingAgent,
+  type InterruptedResolution,
+} from '../read-model';
 import { interruptedSentence, interruptedStatus } from './interruptedMark';
 import {
   decisionEvents,
@@ -248,6 +252,9 @@ export function NoteDetails({
   const writesHeld = busy !== undefined;
   // Who carries out the decision in force, as the Runtime says it.
   const carrier = phase === 'awaiting-execution' ? decision?.carrier : undefined;
+  const move = ownerMoveOf(carrier, writesHeld);
+  // The Session of the agent that ended without carrying the decision out.
+  const endedSession = carrier?.kind === 'owner' ? carrier.sessionId : undefined;
   const openSession = useOpenSession();
   const decisionTitle = (event: AgentNoteEvent) =>
     event.change.kind === 'decide' && event.change.route.kind === 'return'
@@ -301,7 +308,7 @@ export function NoteDetails({
         </Button>
       </MenuTrigger>
       <MenuContent align={align}>
-        {phase === 'awaiting-execution' ? (
+        {phase === 'awaiting-execution' && move !== 'change' ? (
           <MenuItem
             disabled={writesHeld}
             {...(writesHeld ? { description: t('agentNotes.decision.carrier.whenFinished') } : {})}
@@ -316,6 +323,11 @@ export function NoteDetails({
         <MenuItem disabled={writesHeld} onSelect={() => onAction('reject')}>
           {t('agentNotes.actions.reject')}
         </MenuItem>
+        {endedSession && openSession ? (
+          <MenuItem onSelect={() => openSession(endedSession)}>
+            {t('workflowExecution.nowGrammar.openSession')}
+          </MenuItem>
+        ) : null}
       </MenuContent>
     </Menu>
   );
@@ -330,11 +342,15 @@ export function NoteDetails({
       >
         {t('agentNotes.decision.decide')}
       </Button>
-    ) : carrier?.kind === 'owner' ? (
+    ) : move === 'change' ? (
+      <Button size="sm" onClick={() => onDecisionAction?.('decide')}>
+        {t('agentNotes.decision.changeDecision')}
+      </Button>
+    ) : move === 'start' ? (
       <Button
         size="sm"
-        variant={writesHeld || starting ? 'secondary' : 'primary'}
-        disabled={writesHeld || starting}
+        variant={starting ? 'secondary' : 'primary'}
+        disabled={starting}
         aria-busy={starting}
         onClick={() => onDecisionAction?.('run')}
       >
@@ -377,7 +393,7 @@ export function NoteDetails({
                 {t('agentNotes.decision.marker')}
               </span>
             ) : null}
-            <Badge tone={unsure ? 'attention' : nextTone[next]}>
+            <Badge tone={unsure ? 'attention' : nextTone[move === 'wait' ? 'executing' : next]}>
               {phase && phase !== 'settled'
                 ? t(
                     `agentNotes.decision.phase.${carrier?.kind === 'session' ? carrier.state : phase}`,
@@ -788,7 +804,14 @@ function DecisionDetails({
         <DescriptionList.Item>
           <DescriptionList.Term>{t('agentNotes.decision.recommended')}</DescriptionList.Term>
           <DescriptionList.Detail>
-            {recommendation ? <Reason text={recommendation.text} /> : null}
+            {recommendation ? (
+              <>
+                <Reason text={recommendation.text} />
+                <div className="mt-1 [&_p]:text-content-muted" data-recommendation-reason="">
+                  <Reason text={recommendation.reason} />
+                </div>
+              </>
+            ) : null}
             {recommended
               ? t('agentNotes.decision.returnTo', { step: recommended.title ?? recommended.step })
               : null}

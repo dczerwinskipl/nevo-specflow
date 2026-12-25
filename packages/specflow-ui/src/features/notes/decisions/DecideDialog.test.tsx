@@ -231,6 +231,64 @@ describe('DecideDialog', () => {
     });
   });
 
+  it('says why the agent recommends not going back; the reason for a step is at the step', () => {
+    renderDialog(staying);
+    expect(screen.getByText('Small.')).toBeTruthy();
+    cleanup();
+
+    renderDialog(returning);
+    expect(screen.queryByText('The design has to say it.')).toBeNull();
+  });
+
+  const dialogOf = (
+    props: Partial<Parameters<typeof DecideDialog>[0]>,
+    onSubmit: () => void = vi.fn(),
+  ) => (
+    <LocalizationProvider instance={createSpecFlowI18n('en')}>
+      <DecideDialog
+        entry={returning}
+        facts={undefined}
+        pending={false}
+        error={null}
+        onSubmit={onSubmit}
+        onOpenChange={() => undefined}
+        {...props}
+      />
+    </LocalizationProvider>
+  );
+
+  it('takes the recommended step when the steps arrive after it opened', () => {
+    const { rerender } = render(dialogOf({}));
+    expect(screen.queryByRole('radio')).toBeNull();
+    fireEvent.click(insert());
+
+    rerender(dialogOf({ facts }));
+    expect(goBack()).toHaveProperty('ariaChecked', 'true');
+    expect(step().textContent).toBe('Solution');
+  });
+
+  it('keeps what the owner started with once they wrote something', () => {
+    const { rerender } = render(dialogOf({}));
+    fireEvent.change(instruction(), { target: { value: 'Keep it.' } });
+
+    rerender(dialogOf({ facts }));
+    expect(inPlace()).toHaveProperty('ariaChecked', 'true');
+  });
+
+  it('does not send a return that was blocked meanwhile', () => {
+    const onSubmit = vi.fn();
+    const { rerender } = render(dialogOf({ facts }, onSubmit));
+    fireEvent.click(goBack());
+    fireEvent.change(instruction(), { target: { value: 'Drop it.' } });
+
+    rerender(dialogOf({ facts, returnBlock: { kind: 'confirmation', step: 'Review' } }, onSubmit));
+    fireEvent.click(screen.getByRole('button', { name: 'Decide and go back' }));
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByText('First confirm or reject the result of Review.')).toBeTruthy();
+    expect(document.activeElement).toBe(inPlace());
+  });
+
   it('has nothing to insert or mark when the agent recommends nothing', () => {
     renderDialog(recommending(awaitingDecisionNote, 'none'));
 

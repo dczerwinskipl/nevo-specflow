@@ -128,10 +128,12 @@ function DecideBody({
   const returns = facts?.returns ?? [];
   const recommended = returns.find((option) => option.step === recommendedStep);
   const returnsBlocked = returnBlock !== undefined;
-  const [route, setRoute] = useState<string>(
-    !current && recommended && !returnsBlocked ? RETURN : IN_PLACE,
-  );
-  const [step, setStep] = useState(recommended?.step ?? '');
+  // What the owner chose. Until they change something, the start follows what the projection says, also
+  // when it arrives after the dialog opened.
+  const [chosenRoute, setRoute] = useState<string>();
+  const [chosenStep, setStep] = useState<string>();
+  const route = chosenRoute ?? (!current && recommended && !returnsBlocked ? RETURN : IN_PLACE);
+  const step = chosenStep ?? recommended?.step ?? '';
   // Left to the agent, a decision has no words of the owner to start from.
   const [instruction, setInstruction] = useState(
     current?.answer === 'delegated' ? '' : (current?.instruction ?? ''),
@@ -161,6 +163,13 @@ function DecideBody({
     }
 
     setSubmitted(true);
+    // Blocked since it was chosen: the option says what to do first.
+    if (returning && returnsBlocked) {
+      formRef.current?.querySelector<HTMLElement>(`[value="${IN_PLACE}"]`)?.focus();
+
+      return;
+    }
+
     if (errors.step || errors.instruction) {
       const selector = errors.instruction
         ? '[data-decide-field="instruction"]'
@@ -211,13 +220,22 @@ function DecideBody({
           <div className="grid gap-3">
             {recommendation ? (
               <div className="flex items-start justify-between gap-3" data-decide-recommendation="">
-                <Typography
-                  as="p"
-                  variant="body-sm"
-                  className="min-w-0 self-center [overflow-wrap:anywhere]"
-                >
-                  {t('agentNotes.decision.dialog.agentRecommends', { text: recommendation.text })}
-                </Typography>
+                <div className="grid min-w-0 gap-1 self-center [overflow-wrap:anywhere]">
+                  <Typography as="p" variant="body-sm">
+                    {t('agentNotes.decision.dialog.agentRecommends', { text: recommendation.text })}
+                  </Typography>
+                  {/* The reason for a step is in the list, at that step. */}
+                  {recommendsStay ? (
+                    <Typography
+                      as="p"
+                      variant="body-sm"
+                      className="text-content-secondary"
+                      data-recommendation-reason=""
+                    >
+                      {recommendation.reason}
+                    </Typography>
+                  ) : null}
+                </div>
                 <Button
                   size="sm"
                   variant="secondary"
@@ -237,7 +255,10 @@ function DecideBody({
                 value={instruction}
                 aria-required
                 maxLength={AGENT_NOTE_REASON_MAX_LENGTH}
-                onChange={(event) => setInstruction(event.target.value)}
+                onChange={(event) => {
+                  setInstruction(event.target.value);
+                  setRoute(route);
+                }}
               />
               {shown(errors.instruction) ? <Field.Error>{errors.instruction}</Field.Error> : null}
             </Field>
@@ -282,7 +303,7 @@ function DecideBody({
                     : {})}
                 />
               </RadioGroup>
-              {returning ? (
+              {returning && !returnsBlocked ? (
                 <Field invalid={Boolean(shown(errors.step))} className="pl-7">
                   <Field.Label className="sr-only">
                     {t('agentNotes.decision.dialog.stepLabel')}

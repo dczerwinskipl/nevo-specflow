@@ -5741,6 +5741,9 @@
           "start": "Zdecydowano · czeka na agenta",
           "notCarriedOut": "Zdecydowano · agent jej nie wykonał",
           "held": "Zdecydowano · uruchomisz agenta, gdy obecny skończy pracę",
+          "awaitingConfirmation": "Zdecydowano · po zatwierdzeniu wyniku kroku {{step}}",
+          "personWorking": "Zdecydowano · po zakończeniu kroku {{step}}",
+          "noStep": "Zdecydowano · żaden agent nie może tego wykonać",
           "givenBack": "Agent oddał decyzję · {{reason}}",
           "more": "jeszcze {{count}}"
         },
@@ -5752,7 +5755,15 @@
           "notCarriedOut": "Agent skończył pracę, ale nie wykonał decyzji.",
           "held": "Uruchomisz agenta, gdy obecny skończy pracę."
         },
-        "whenFinished": "Gdy agent skończy pracę"
+        "whenFinished": "Gdy agent skończy pracę",
+        "startFailure": {
+          "failed": "Nie udało się uruchomić agenta",
+          "unconfirmed": "Nie wiadomo, czy agent ruszył",
+          "unconfirmedHelp": "Naciśnij jeszcze raz. Drugi agent nie ruszy.",
+          "choose": "Wybierz agenta i model.",
+          "notWaiting": "Ta decyzja nie czeka już na agenta.",
+          "again": "Spróbuj ponownie."
+        }
       }
     },
     "preview": {

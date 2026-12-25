@@ -2,31 +2,36 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DecisionFacts } from '@nevo/specflow-contracts/workflow';
 import {
-  ChangeFailure,
   briefReason,
   carrierRowText,
+  ownerMoveOf,
   startsAskingAgent,
   useAgentNotes,
-  useCarryOutDecision,
-} from '../../../notes';
+} from '../../../notes/read-model';
 import { useOpenSession } from '../agent/useOpenSession';
+import { StartFailure } from '../decisions/StartFailure';
+import { useCarryOutDecision } from '../decisions/useCarryOutDecision';
 import type { AttentionEntry } from './AttentionWorkRow';
 import type { DecisionInNow } from './DecisionRow';
 import type { RowCommand } from './TaskWorkRow';
 
 type DecidedRequest = DecisionFacts['requests'][number];
 
-const groupOf = ({ carrier }: DecidedRequest): DecisionInNow['group'] =>
-  carrier.kind === 'owner' || (carrier.kind === 'session' && carrier.state === 'asks')
-    ? 'needs-you'
-    : carrier.kind === 'session'
-      ? 'in-progress'
-      : 'next';
+/** In Needs you only what the owner can do something about now. */
+function groupOf({ carrier }: DecidedRequest, held: boolean): DecisionInNow['group'] {
+  if (carrier.kind === 'session') {
+    return carrier.state === 'asks' ? 'needs-you' : 'in-progress';
+  }
+
+  const move = ownerMoveOf(carrier, held);
+
+  return move === 'start' || move === 'change' ? 'needs-you' : 'next';
+}
 
 /**
  * The Specification's decision requests in Now. A decided one has its own row, where the one who
  * carries it out puts it: an agent that works on it, automation or a step that will, or the owner who
- * starts an agent. One an agent gave back says why in its row in Needs you.
+ * starts an agent, once they can. One an agent gave back says why in its row in Needs you.
  */
 export function useDecisionsInNow({
   specId,
@@ -53,7 +58,9 @@ export function useDecisionsInNow({
 } {
   const { t } = useTranslation();
   const openSession = useOpenSession();
-  const carryOut = useCarryOutDecision(specId);
+  const carryOut = useCarryOutDecision(specId, (noteId) =>
+    requests.find((request) => request.noteId === noteId),
+  );
   const waiting = attention.some(({ item }) => item.code === 'decision-required');
   const forOwner = requests.some(({ carrier }) => carrier.kind === 'owner');
   const notes = useAgentNotes(specId, waiting || forOwner);
@@ -61,42 +68,54 @@ export function useDecisionsInNow({
 
   const commandsOf = (request: DecidedRequest): readonly RowCommand[] => {
     const { noteId, title, decisionId, carrier } = request;
-    const change: RowCommand[] = onOpenNote
-      ? [
-          {
-            id: 'change',
-            label: t('agentNotes.decision.changeDecision'),
-            onPress: () => onOpenNote(noteId),
-            act: false,
-            inMenu: true,
-            ...(held
-              ? { disabled: true, hint: t('agentNotes.decision.carrier.whenFinished') }
-              : {}),
-          },
-        ]
-      : [];
-    if (carrier.kind === 'session') {
-      return openSession
+    const move = ownerMoveOf(carrier, held);
+    const inNote = (id: string, label: string, inMenu: boolean): RowCommand[] =>
+      onOpenNote
+        ? [
+            {
+              id,
+              label,
+              onPress: () => onOpenNote(noteId),
+              act: false,
+              inMenu,
+              ...(held
+                ? { disabled: true, hint: t('agentNotes.decision.carrier.whenFinished') }
+                : {}),
+            },
+          ]
+        : [];
+    const change = inNote('change', t('agentNotes.decision.changeDecision'), move !== 'change');
+    const sessionOf = (sessionId: string | undefined, inMenu: boolean): RowCommand[] =>
+      openSession && sessionId
         ? [
             {
               id: 'session',
               label: t('workflowExecution.nowGrammar.openSession'),
-              onPress: () => openSession(carrier.sessionId),
+              onPress: () => openSession(sessionId),
               act: false,
+              inMenu,
             },
           ]
         : [];
+    if (carrier.kind === 'session') {
+      return sessionOf(carrier.sessionId, false);
     }
 
-    if (carrier.kind !== 'owner') {
-      return change;
+    // The Session of the agent that ended without carrying the decision out.
+    const ended = carrier.kind === 'owner' ? sessionOf(carrier.sessionId, true) : [];
+    if (move === 'change') {
+      return [...change, ...inNote('resolve', t('agentNotes.actions.resolve'), true)];
+    }
+
+    if (move !== 'start') {
+      return [...change, ...ended];
     }
 
     const starting = carryOut.startingNoteId === noteId;
     const entry = entryOf(noteId);
     const agentKnown = entry
       ? startsAskingAgent(entry)
-      : notes.isPending && carrier.reason !== 'no-agent';
+      : notes.isPending && !(carrier.kind === 'owner' && carrier.reason === 'no-agent');
 
     return [
       {
@@ -118,15 +137,21 @@ export function useDecisionsInNow({
           }),
         act: true,
         // Which agent asked is in the note: without it the owner would be asked to choose one.
-        disabled: held || starting || (entry === undefined && notes.isPending),
+        disabled: starting || (entry === undefined && notes.isPending),
         busy: starting,
       },
       ...change,
+      ...ended,
     ];
   };
 
   const shown = requests.map(({ noteId }) => noteId);
   const has = new Set(shown);
+  const asking = new Set(
+    requests.flatMap(({ carrier }) =>
+      carrier.kind === 'session' && carrier.state === 'asks' ? [carrier.sessionId] : [],
+    ),
+  );
 
   return {
     rows: requests.map((request) => {
@@ -135,7 +160,7 @@ export function useDecisionsInNow({
 
       return {
         key: `decision:${noteId}`,
-        group: groupOf(request),
+        group: groupOf(request, held),
         title,
         carrier,
         text: carrierRowText(t, { carrier, held }),
@@ -143,11 +168,16 @@ export function useDecisionsInNow({
         ...(noteHref && onOpenNote
           ? { open: { href: noteHref(noteId), onOpen: () => onOpenNote(noteId) } }
           : {}),
-        ...(failure ? { notice: <ChangeFailure error={failure} /> } : {}),
+        ...(failure ? { notice: <StartFailure error={failure} /> } : {}),
       };
     }),
     attention: attention.flatMap((entry) => {
-      const { code, notes: named = [] } = entry.item;
+      const { code, targetId, notes: named = [] } = entry.item;
+      // Its question is in the row of the decision.
+      if (code === 'session-input' && targetId && asking.has(targetId)) {
+        return [];
+      }
+
       if (code === 'decision-unexecuted' && named.every(({ noteId }) => has.has(noteId))) {
         return [];
       }

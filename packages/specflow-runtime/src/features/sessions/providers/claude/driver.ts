@@ -48,8 +48,28 @@ import type { ProviderCompatibilityOverrides } from '../../configuration';
 
 /** How long a probe's answer is kept while the installation's identity stays the same. */
 export const CLAUDE_PROBE_REFRESH_MS = 15 * 60_000;
+/**
+ * How long after a check of one native mode failed that mode alone is checked again, on the next read or
+ * Turn; each further failure doubles it, so a mode this CLI does not have costs few processes.
+ */
+export const CLAUDE_MODE_RETRY_MS = 60_000;
 /** How often a catalogue read starts a background check of the installation's identity. */
 export const CLAUDE_REVALIDATE_MS = 30_000;
+
+/** Why a check failed, for the log: a classified message, else only the kind of the error. */
+function failureOf(error: unknown): string {
+  if (error instanceof ProviderUnavailableError) {
+    return `${error.reasonCode}: ${error.message}`;
+  }
+
+  if (error instanceof SessionError) {
+    return `${error.code}: ${error.message}`;
+  }
+
+  const { name, code } = error as { readonly name?: unknown; readonly code?: unknown };
+
+  return [name, code].filter((part) => typeof part === 'string').join(' ') || 'unknown error';
+}
 
 export function createClaudeDriver(
   options: {
@@ -64,6 +84,8 @@ export function createClaudeDriver(
     logRejection?: (reason: string) => void;
     /** The Runtime log: a Claude frame SpecFlow does not know was ignored (its kind only). */
     logIgnored?: (kind: string) => void;
+    /** The Runtime log: the check of one native mode failed (its id and a reason without native output). */
+    logModeFailure?: (modeId: string, reason: string) => void;
     /** The Runtime log: built-in plugins reported by Claude at system/init (names only). */
     logBuiltinPlugins?: (plugins: readonly string[], version?: string) => void;
   },
@@ -145,6 +167,10 @@ export function createClaudeDriver(
   let checkedInstallation: Awaited<ReturnType<typeof inspect>> | undefined;
   const authentication = createProviderAuthentication();
   const modeModels = new Map<string, ProviderDescriptor['models']>();
+  /** The modes whose last check failed, and when they are checked again. */
+  let retry:
+    | { readonly modeIds: ReadonlySet<string>; readonly at: number; readonly delay: number }
+    | undefined;
   /** The executable that does not answer the experimental usage read (until it changes). */
   let usageUnsupported: string | undefined;
   function invalidate(
@@ -210,6 +236,9 @@ export function createClaudeDriver(
     throw error;
   }
 
+  const retryOf = (modeIds: ReadonlySet<string>, delay: number): typeof retry =>
+    modeIds.size > 0 ? { modeIds, at: now() + delay, delay } : undefined;
+
   /**
    * The catalogue read (probe policy, see the provider reference): the first read after start
    * waits for the first discovery (the Runtime starts it eagerly); every later read returns the last
@@ -217,7 +246,8 @@ export function createClaudeDriver(
    * background: the installation is read again (its executable hash is cached by identity) and the
    * CLI is probed again only when that identity changed, the last probe is older than
    * {@link CLAUDE_PROBE_REFRESH_MS}, or the descriptor was invalidated (a Turn launch found the
-   * installation changed or broken). `recheck` (the owner's Check again) probes now and is awaited.
+   * installation changed or broken). A native mode whose check failed is checked again on its own
+   * ({@link CLAUDE_MODE_RETRY_MS}). `recheck` (the owner's Check again) probes now and is awaited.
    */
   async function refresh(
     signal: AbortSignal,
@@ -250,6 +280,124 @@ export function createClaudeDriver(
     return structuredClone(descriptor);
   }
 
+  type Probed = Awaited<ReturnType<typeof probe>>;
+  type ProviderModes = NonNullable<ProviderDescriptor['providerModes']>;
+
+  /**
+   * Checks native modes, each on its own: one that fails is unavailable and the others stay usable.
+   * Rejects only when the login was refused.
+   */
+  async function checkModes(
+    modes: readonly (typeof claudeModes)[number][],
+    installation: Awaited<ReturnType<typeof inspect>>,
+    base: Probed,
+    signal: AbortSignal,
+  ): Promise<{
+    readonly modes: ProviderModes;
+    readonly models: ReadonlyMap<string, ProviderDescriptor['models']>;
+    readonly failed: ReadonlySet<string>;
+  }> {
+    const identity = { ...installation, providerId: 'claude' };
+    const models = new Map<string, ProviderDescriptor['models']>();
+    const failed = new Set<string>();
+    const providerModes: ProviderModes = [];
+    let authenticationFailure: SessionError | undefined;
+    // At most two CLI probes run together; avoid serial startup latency
+    // while retaining a fixed process bound and deterministic catalogue order.
+    for (let offset = 0; offset < modes.length; offset += 2) {
+      const checkedModes = await Promise.all(
+        modes.slice(offset, offset + 2).map(async (mode) => {
+          let reason: string | undefined;
+          let modeCompatibility = compatibilityForExecution(
+            classifyProviderInstallation({ ...identity, ...base }),
+            mode.mode,
+          ).classification;
+          if (isWritingSessionMode(mode.mode)) {
+            if (!options.managedWrites) {
+              reason = 'Managed workspace execution is unavailable.';
+            } else {
+              try {
+                const native = await probe({
+                  ...installation,
+                  workspace: options.workspace,
+                  temporaryRoot: options.temporaryRoot,
+                  environment,
+                  signal,
+                  ...(options.logIgnored ? { onIgnored: options.logIgnored } : {}),
+                  selection: {
+                    providerId: 'claude',
+                    mode: mode.mode,
+                    providerModeId: mode.modeId,
+                  },
+                });
+                const compatible = compatibilityForExecution(
+                  classifyProviderInstallation({ ...identity, ...native }),
+                  mode.mode,
+                );
+                modeCompatibility = compatible.classification;
+                const admitted = admitProvider(compatible, {
+                  configured: true,
+                  authenticated: true,
+                  executionPolicyChecked: true,
+                  protocolVerified: true,
+                  executionMode: mode.mode,
+                  managedEffectsAvailable: options.managedWrites,
+                });
+                if (!admitted.allowed) {
+                  throw new ProviderUnavailableError(
+                    'KNOWN_INCOMPATIBILITY',
+                    'Native mode admission failed.',
+                  );
+                }
+
+                models.set(mode.modeId, native.models);
+              } catch (error) {
+                if (error instanceof SessionError && error.code === 'PROVIDER_AUTH_REQUIRED') {
+                  authenticationFailure = error;
+                }
+
+                failed.add(mode.modeId);
+                if (!signal.aborted) {
+                  options.logModeFailure?.(mode.modeId, failureOf(error));
+                }
+
+                reason = 'The installed Claude could not initialize this native mode.';
+              }
+            }
+          }
+
+          return {
+            ...mode,
+            compatibility: modeCompatibility,
+            readiness: reason ? ('unavailable' as const) : ('ready' as const),
+            ...(reason ? { reason } : {}),
+          };
+        }),
+      );
+      if (authenticationFailure) {
+        throw authenticationFailure;
+      }
+
+      providerModes.push(...checkedModes);
+    }
+
+    return { modes: providerModes, models, failed };
+  }
+
+  /** A mode that runs only some models names them, so a client offers no pair `validate` would refuse. */
+  const withModelIds = (
+    modes: ProviderModes,
+    models: ReadonlyMap<string, ProviderDescriptor['models']>,
+    all: ProviderDescriptor['models'],
+  ): ProviderModes =>
+    modes.map((mode) => {
+      const runs = models.get(mode.modeId);
+
+      return runs && runs.length !== all.length
+        ? { ...mode, modelIds: runs.map((model) => model.modelId) }
+        : mode;
+    });
+
   /** One discovery at a time; a caller during one waits for it. */
   async function discover(signal: AbortSignal): Promise<ProviderDescriptor> {
     discovery ??= (async () => {
@@ -269,6 +417,38 @@ export function createClaudeDriver(
             installation.fingerprint === checkedFingerprint &&
             now() - checkedAt < CLAUDE_PROBE_REFRESH_MS
           ) {
+            if (!retry || now() < retry.at) {
+              return structuredClone(descriptor);
+            }
+
+            const { modeIds, delay } = retry;
+            const version = descriptor.compatibility?.version;
+            const again = await checkModes(
+              claudeModes.filter((mode) => modeIds.has(mode.modeId)),
+              installation,
+              { models: descriptor.models, ...(version ? { version } : {}) },
+              boundedSignal,
+            );
+            inspectedAuthentication = undefined;
+            const after = await inspect(boundedSignal);
+            if (after.fingerprint !== installation.fingerprint) {
+              continue;
+            }
+
+            requireAuthentication(installation.authenticationFingerprint);
+            for (const [mode, models] of again.models) {
+              modeModels.set(mode, models);
+            }
+
+            const renewed = withModelIds(again.modes, again.models, descriptor.models);
+            descriptor = {
+              ...descriptor,
+              providerModes: (descriptor.providerModes ?? []).map(
+                (mode) => renewed.find((entry) => entry.modeId === mode.modeId) ?? mode,
+              ),
+            };
+            retry = retryOf(again.failed, delay * 2);
+
             return structuredClone(descriptor);
           }
 
@@ -286,87 +466,7 @@ export function createClaudeDriver(
             signal: boundedSignal,
             ...(options.logIgnored ? { onIgnored: options.logIgnored } : {}),
           });
-          const available = new Map<string, ProviderDescriptor['models']>([
-            ['plan', result.models],
-          ]);
-          const providerModes: NonNullable<ProviderDescriptor['providerModes']> = [];
-          let authenticationFailure: SessionError | undefined;
-          // At most two CLI probes run together; avoid serial startup latency
-          // while retaining a fixed process bound and deterministic catalogue order.
-          for (let offset = 0; offset < claudeModes.length; offset += 2) {
-            const checkedModes = await Promise.all(
-              claudeModes.slice(offset, offset + 2).map(async (mode) => {
-                let reason: string | undefined;
-                let modeCompatibility = compatibilityForExecution(
-                  classifyProviderInstallation({ ...identity, ...result }),
-                  mode.mode,
-                ).classification;
-                if (isWritingSessionMode(mode.mode)) {
-                  if (!options.managedWrites) {
-                    reason = 'Managed workspace execution is unavailable.';
-                  } else {
-                    try {
-                      const native = await probe({
-                        ...installation,
-                        workspace: options.workspace,
-                        temporaryRoot: options.temporaryRoot,
-                        environment,
-                        signal: boundedSignal,
-                        ...(options.logIgnored ? { onIgnored: options.logIgnored } : {}),
-                        selection: {
-                          providerId: 'claude',
-                          mode: mode.mode,
-                          providerModeId: mode.modeId,
-                        },
-                      });
-                      const compatible = compatibilityForExecution(
-                        classifyProviderInstallation({ ...identity, ...native }),
-                        mode.mode,
-                      );
-                      modeCompatibility = compatible.classification;
-                      const admitted = admitProvider(compatible, {
-                        configured: true,
-                        authenticated: true,
-                        executionPolicyChecked: true,
-                        protocolVerified: true,
-                        executionMode: mode.mode,
-                        managedEffectsAvailable: options.managedWrites,
-                      });
-                      if (!admitted.allowed) {
-                        throw new ProviderUnavailableError(
-                          'KNOWN_INCOMPATIBILITY',
-                          'Native mode admission failed.',
-                        );
-                      }
-
-                      available.set(mode.modeId, native.models);
-                    } catch (error) {
-                      if (
-                        error instanceof SessionError &&
-                        error.code === 'PROVIDER_AUTH_REQUIRED'
-                      ) {
-                        authenticationFailure = error;
-                      }
-
-                      reason = 'The installed Claude could not initialize this native mode.';
-                    }
-                  }
-                }
-
-                return {
-                  ...mode,
-                  compatibility: modeCompatibility,
-                  readiness: reason ? ('unavailable' as const) : ('ready' as const),
-                  ...(reason ? { reason } : {}),
-                };
-              }),
-            );
-            if (authenticationFailure) {
-              throw authenticationFailure;
-            }
-
-            providerModes.push(...checkedModes);
-          }
+          const checked = await checkModes(claudeModes, installation, result, boundedSignal);
 
           inspectedAuthentication = undefined;
           const after = await inspect(boundedSignal);
@@ -397,15 +497,7 @@ export function createClaudeDriver(
               ...(result.version ? { version: result.version } : {}),
               ...(options.compatibility ? { overrides: options.compatibility } : {}),
             },
-            // A mode that runs only some models names them, so a client offers no pair that
-            // validate would refuse.
-            providerModes: providerModes.map((mode) => {
-              const runs = available.get(mode.modeId);
-
-              return runs && runs.length !== result.models.length
-                ? { ...mode, modelIds: runs.map((model) => model.modelId) }
-                : mode;
-            }),
+            providerModes: withModelIds(checked.modes, checked.models, result.models),
             ...(options.defaultModeId !== undefined
               ? { defaultModeId: options.defaultModeId }
               : options.managedWrites
@@ -416,7 +508,9 @@ export function createClaudeDriver(
               : ['read-only'],
           };
           modeModels.clear();
-          for (const [mode, models] of available) {
+          modeModels.set('plan', result.models);
+          retry = retryOf(checked.failed, CLAUDE_MODE_RETRY_MS);
+          for (const [mode, models] of checked.models) {
             modeModels.set(mode, models);
           }
 

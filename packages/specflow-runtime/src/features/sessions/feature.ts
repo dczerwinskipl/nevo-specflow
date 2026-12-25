@@ -135,6 +135,11 @@ export function createSessionsFeature(
                 { provider: 'claude', frame: kind },
                 'Claude sent a frame SpecFlow does not know; it was ignored.',
               ),
+            logModeFailure: (mode, reason) =>
+              app.log.warn(
+                { provider: 'claude', mode, reason },
+                'The check of a native Claude mode failed; it is repeated.',
+              ),
             logBuiltinPlugins: (plugins, version) =>
               app.log.debug(
                 { provider: 'claude', ...(version ? { version } : {}), plugins },

@@ -13,14 +13,19 @@ import { bundledClaudeBuild } from '../compatibility/catalogue';
 import type { inspectClaudeInstallation } from './installation';
 import type { DriverFact } from '../../persistence/protocol';
 import { SessionError } from '../../errors';
+import type { createInvocationScope, launchOwnedProcess } from '../process';
 import { ClaudeUsageUnsupported, type readClaudeLimits } from './telemetry';
 
 const boundary = vi.hoisted(() => ({
-  allocate: vi.fn(() => Promise.reject(new Error('Unexpected invocation allocation'))),
+  allocate: vi.fn<typeof createInvocationScope>(() =>
+    Promise.reject(new Error('Unexpected invocation allocation')),
+  ),
+  launch: vi.fn<typeof launchOwnedProcess>(() => Promise.reject(new Error('Unexpected launch'))),
 }));
 vi.mock('../process', async (original) => ({
   ...(await original<typeof import('../process')>()),
   createInvocationScope: boundary.allocate,
+  launchOwnedProcess: boundary.launch,
 }));
 
 type Installation = Awaited<ReturnType<typeof inspectClaudeInstallation>>;
@@ -245,6 +250,101 @@ it.each(['model', 'effort'] as const)(
     expect(facts.at(-1)).toMatchObject({ kind: 'outcome', outcome: 'failed' });
   },
 );
+
+it('launches a Turn with its artifact tools and accepts exactly them', async () => {
+  const f = fixture();
+  const names = ['publish_artifact', 'list_artifacts', 'read_artifact'].map(
+    (tool) => `mcp__specflow-artifacts__${tool}`,
+  );
+  const session_id = randomUUID();
+  const lines: string[] = [];
+  let wake = Promise.withResolvers<void>();
+  const push = (frame: object) => {
+    lines.push(JSON.stringify(frame));
+    wake.resolve();
+  };
+
+  boundary.allocate.mockResolvedValueOnce({} as never);
+  boundary.launch.mockImplementationOnce(() =>
+    Promise.resolve({
+      done: Promise.resolve({ code: 0, signal: null }),
+      endedMidLine: () => false,
+      write(line: string) {
+        const frame = JSON.parse(line) as { type: string; request_id?: string };
+        if (frame.type === 'control_request') {
+          push({
+            type: 'control_response',
+            response: {
+              subtype: 'success',
+              request_id: frame.request_id,
+              response: {
+                claude_code_version: '2.1.296',
+                models: [{ value: 'default', displayName: 'Native default' }],
+              },
+            },
+          });
+        } else {
+          push({
+            type: 'system',
+            subtype: 'init',
+            session_id,
+            claude_code_version: '2.1.296',
+            cwd: resolve('workspace'),
+            permissionMode: 'plan',
+            tools: ['Read', 'Glob', 'Grep', 'AskUserQuestion', ...names],
+            mcp_servers: [{ name: 'specflow-artifacts', status: 'connected', source: 'sdk' }],
+          });
+          push({
+            type: 'result',
+            session_id,
+            subtype: 'success',
+            is_error: false,
+            result: 'Answer',
+          });
+        }
+
+        return Promise.resolve();
+      },
+      async *lines() {
+        for (;;) {
+          await wake.promise;
+          wake = Promise.withResolvers<void>();
+          yield* lines.splice(0);
+        }
+      },
+      endInput: () => Promise.resolve(),
+      dispose: () =>
+        Promise.resolve({ process: { state: 'stopped', reason: 'tree-killed' }, cleanup: [] }),
+    } as Awaited<ReturnType<typeof launchOwnedProcess>>),
+  );
+  const facts: DriverFact[] = [];
+  const operation = f.driver.start(
+    {
+      sessionId: randomUUID(),
+      turnId: randomUUID(),
+      invocationId: randomUUID(),
+      request: { requestId: randomUUID(), message: 'Hello' },
+      selection: { providerId: 'claude', mode: 'read-only' },
+      executionContext: {
+        kind: 'read-only',
+        workspace: resolve('workspace'),
+        temporaryRoot: resolve('temporary'),
+      },
+      providerContext: { nativeSessionId: session_id, resume: false, scope: 'account' },
+      beforeDispatch: () => Promise.resolve(),
+      artifacts: { publish: vi.fn(), list: vi.fn(), read: vi.fn() },
+    },
+    (fact) => {
+      facts.push(fact);
+
+      return Promise.resolve();
+    },
+    new AbortController().signal,
+  );
+  await operation.done;
+  expect(boundary.launch.mock.calls[0]![0].args).toContain(names.join(','));
+  expect(facts.at(-1)).toMatchObject({ kind: 'outcome', outcome: 'completed' });
+});
 
 it.each(['PROTOCOL_UNSUPPORTED', 'RESTRICTION_UNSUPPORTED'] as const)(
   'blocks an actually failed %s check with a structural reason',

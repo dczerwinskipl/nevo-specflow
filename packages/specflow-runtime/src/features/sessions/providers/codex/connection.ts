@@ -3,6 +3,7 @@ import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import { CodexRpcError, rpcObject, type createCodexRpc, type RpcMessage } from './rpc';
 import { disabledCodexFeatures } from './installation';
 import type { Invocation } from '../driver';
+import { artifactServerName, artifactTool } from '../../turn-artifacts/tools';
 import { codexMode } from './modes';
 
 export type CodexPeer = ReturnType<typeof createCodexRpc>;
@@ -38,7 +39,13 @@ export function codexMetadata(message: RpcMessage): boolean {
   );
 }
 
-export async function initializeCodex(peer: CodexPeer, signal: AbortSignal, expectedHome: string) {
+export async function initializeCodex(
+  peer: CodexPeer,
+  signal: AbortSignal,
+  expectedHome: string,
+  /** Whether this process was given the artifact tools: the only MCP server it may have. */
+  artifacts = false,
+) {
   const initialized = rpcObject(
     await peer.request(
       'initialize',
@@ -110,8 +117,20 @@ export async function initializeCodex(peer: CodexPeer, signal: AbortSignal, expe
   }
 
   const servers = rpcObject(await peer.request('mcpServerStatus/list', { limit: 100 }, signal));
-  if (!Array.isArray(servers.data) || servers.data.length !== 0 || servers.nextCursor != null) {
+  if (!Array.isArray(servers.data) || servers.nextCursor != null) {
     throw new CodexRpcError('protocol');
+  }
+
+  for (const [index, raw] of servers.data.entries()) {
+    const server = rpcObject(raw);
+    if (
+      !artifacts ||
+      index > 0 ||
+      server.name !== artifactServerName ||
+      Object.keys(rpcObject(server.tools)).some((tool) => !artifactTool(server.name, tool))
+    ) {
+      throw new CodexRpcError('protocol');
+    }
   }
 }
 

@@ -6,10 +6,10 @@ import { placeholderRootTabs, type PlaceholderRootTab } from './SessionContextPl
 
 /**
  * "Planned areas": one flat list of the subjects that have no real screen yet (Handovers,
- * Artifacts, Instructions, Environment). They preview what Context will cover; each row
+ * Instructions, Environment). They preview what Context will cover; each row
  * still opens its own placeholder tab so the navigation mechanics (row -> tab -> tab strip ->
- * close/reopen) are real. Work history, Tasks, Documents and Changes are not here: they are real and live
- * in their own sections.
+ * close/reopen) are real. Work history, Tasks, Documents, Changes and
+ * Artifacts are not here: they are real and live in their own sections.
  */
 export function ContextPlannedAreasSection({
   only,

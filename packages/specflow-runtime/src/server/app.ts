@@ -1,4 +1,5 @@
 import type { FirstStepNotStarted } from '@nevo/specflow-contracts/workflow';
+import { join } from 'node:path';
 import compress from '@fastify/compress';
 import type { AgentStepOrigin } from '@nevo/specflow-contracts/sessions';
 import cookie from '@fastify/cookie';
@@ -52,6 +53,7 @@ import {
   createEngineWorkspaceDocuments,
   type DocumentsFeatureDependencies,
 } from '../features/documents';
+import { createArtifacts, createArtifactsFeature } from '../features/artifacts';
 import { createGitFeature } from '../features/git';
 import { createAgentNotesFeature, engineOperationCommit } from '../features/notes';
 import {
@@ -313,6 +315,21 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
         }
       : undefined,
   );
+  const sessionStorage =
+    dependencies.sessions?.storage ??
+    (mode === 'project' && config.sessions?.enabled && engine
+      ? {
+          directory: projectSessionStoreDirectory(engine),
+          projectId: engine.context.project.projectId,
+          workspace: engine.context.workspace.root,
+        }
+      : undefined);
+  const artifacts = sessionStorage
+    ? createArtifacts({
+        sessionStore: () => sessionsHolder.runtime?.coordinator?.store,
+        directory: join(sessionStorage.directory, 'artifacts'),
+      })
+    : undefined;
   const sessionsFeature = createSessionsFeature({
     ...(engine ? { engine } : {}),
     events,
@@ -337,15 +354,8 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
       : {}),
     ...(dependencies.sessions?.agentTurns ? { agentTurns: dependencies.sessions.agentTurns } : {}),
     config: mode === 'project' ? config.sessions : undefined,
-    storage:
-      dependencies.sessions?.storage ??
-      (mode === 'project' && config.sessions?.enabled && engine
-        ? {
-            directory: projectSessionStoreDirectory(engine),
-            projectId: engine.context.project.projectId,
-            workspace: engine.context.workspace.root,
-          }
-        : undefined),
+    storage: sessionStorage,
+    ...(artifacts ? { artifacts } : {}),
     driver: dependencies.sessions?.driver,
     ...(demo
       ? {
@@ -602,6 +612,11 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
       projectId,
     }),
     sessionsFeature,
+    // The demo has no artifacts: its Sessions list none.
+    createArtifactsFeature({
+      ...(artifacts && !demo ? { artifacts } : {}),
+      identity: (sessionId) => associations.identity(sessionId),
+    }),
     // Without an Engine the agent step execution routes answer 503, like the workflow routes.
     agentExecution ?? createUnavailableAgentStepExecutionFeature(),
     createSessionAssociationsFeature({

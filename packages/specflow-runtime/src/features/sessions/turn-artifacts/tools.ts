@@ -1,0 +1,166 @@
+import { ArtifactLimits, type ToolOperation } from '@nevo/specflow-contracts/sessions';
+
+/**
+ * The artifact tools as an agent sees them, and what a transcript keeps of their calls. Without the
+ * MCP server itself (`server.ts`), so the Session Worker and the protocol readers stay free of it.
+ */
+
+/** The one MCP server of artifacts, whichever way an adapter carries it to its agent. */
+export const artifactServerName = 'specflow-artifacts';
+export const artifactToolNames = ['publish_artifact', 'list_artifacts', 'read_artifact'] as const;
+export type ArtifactToolName = (typeof artifactToolNames)[number];
+
+/** The operation a transcript shows for each tool. */
+export const artifactToolOperations: Readonly<Record<ArtifactToolName, ToolOperation>> = {
+  publish_artifact: 'publish',
+  list_artifacts: 'list',
+  read_artifact: 'read',
+};
+
+/** The artifact tool a call of `tool` on the MCP server `server` means. */
+export function artifactTool(server: unknown, tool: unknown): ArtifactToolName | undefined {
+  return server === artifactServerName
+    ? artifactToolNames.find((name) => name === tool)
+    : undefined;
+}
+
+/**
+ * What the agent reads about the server as a whole. An agent that loads tools only when it wants
+ * one sees nothing else at first.
+ */
+export const artifactServerInstructions =
+  'Show the user a diagram, an image or a document inside your answer, when seeing beats reading. It changes no project file and is allowed in every mode, Plan and read-only included.';
+
+/** What the agent reads about each tool: the one place with the technical instructions. */
+export const artifactTools = [
+  {
+    name: 'publish_artifact',
+    description: `Show the user a visual or a document inside your answer: a Mermaid diagram, an image or a Markdown document. Use it when seeing beats reading; answer in plain text otherwise. It changes no project file and is allowed in every mode, Plan and read-only included.
+Publish the smallest thing that answers the question; your answer carries the words. Publish each alternative as its own artifact with its own title.
+It must be readable on a light and a dark page, and in a column 390 px wide. An SVG paints its own background.
+The result is a reference. The user sees the artifact only where you put that reference: copy it unchanged into your final answer, on a line of its own, next to the sentence about it.
+To correct an artifact, publish it again with its artifactId: that makes its next version, and the earlier one stays.
+To show an artifact that exists, also one of an earlier conversation, never publish it again: copy its reference from list_artifacts or read_artifact into your final answer. Publish again only what changes.`,
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['type'],
+      properties: {
+        type: { type: 'string', enum: ['mermaid', 'markdown', 'image'] },
+        title: {
+          type: 'string',
+          maxLength: ArtifactLimits.titleLength,
+          description:
+            'One line that names it. Required for a new artifact, not used yet in this conversation or its Specification.',
+        },
+        content: {
+          type: 'string',
+          description:
+            'Mermaid, Markdown or SVG source, at most 256 KiB. Give exactly one of content and path.',
+        },
+        path: {
+          type: 'string',
+          description:
+            'A file in your working directory instead of content. PNG, JPEG, GIF and WebP images, at most 10 MiB, are given only this way. The file is copied now.',
+        },
+        artifactId: {
+          type: 'string',
+          description: 'The artifact this is the next version of. Its title and type stay.',
+        },
+      },
+    },
+  },
+  {
+    name: 'list_artifacts',
+    description:
+      'List the artifacts of this conversation and of its Specification, by their latest version, each with the reference that shows it to the user. To show one unchanged, copy its reference into your final answer, on a line of its own; you need not read or publish it.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: {} },
+  },
+  {
+    name: 'read_artifact',
+    description:
+      'Read the content of one artifact of this conversation or its Specification, for example before you correct it, and the reference that shows it. A text is returned up to 48 KiB.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id'],
+      properties: {
+        id: { type: 'string' },
+        version: { type: 'integer', minimum: 1, description: 'The latest without it.' },
+      },
+    },
+  },
+].map((tool) => ({
+  ...tool,
+  annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+})) as { name: ArtifactToolName; description: string; inputSchema: { type: 'object' } }[];
+
+/** The title a publication names, for the line of the tool call: bounded, though it may be refused. */
+export function artifactToolSubject(input: Readonly<Record<string, unknown>>): string | undefined {
+  const title = typeof input.title === 'string' ? input.title.trim() : '';
+
+  return title.split(/[\r\n]/, 1)[0]!.slice(0, ArtifactLimits.titleLength) || undefined;
+}
+
+/** The title a kept output names (`artifactToolOutput`), for a call whose input did not. */
+export function artifactToolResultSubject(output: string): string | undefined {
+  const [, title] = /^!\[((?:\\.|[^\\\]])+)\]\(artifact:/m.exec(output) ?? [];
+
+  return (
+    title?.replace(/\\(.)/g, '$1') ??
+    (isFacts(output) ? (JSON.parse(output) as { title: string }).title : undefined)
+  );
+}
+
+/** The input of a call; what is no object has nothing to show, and the server refuses the call. */
+export function artifactToolArguments(input: unknown): Readonly<Record<string, unknown>> {
+  return typeof input === 'object' && input !== null && !Array.isArray(input)
+    ? (input as Record<string, unknown>)
+    : {};
+}
+
+/** The input a transcript keeps: the content by its size, for the artifact itself holds it. */
+export function artifactToolInput(input: Readonly<Record<string, unknown>>): string {
+  const { content, ...rest } = input;
+
+  return JSON.stringify(
+    typeof content === 'string' ? { ...rest, contentBytes: Buffer.byteLength(content) } : input,
+  );
+}
+
+/** Whether a line is the facts of one artifact as `server.ts` writes them, and nothing more. */
+function isFacts(line: string): boolean {
+  try {
+    const facts = JSON.parse(line) as Record<string, unknown>;
+
+    return (
+      Object.keys(facts).join() === 'id,version,type,title,mediaType,bytes' &&
+      Object.values(facts).every((value) => typeof value !== 'object')
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The output a transcript keeps. Of a list and a read only the first line, the number and the facts:
+ * a reader of the Session may not know the other artifacts, and the content is no transcript. An
+ * adapter may wrap a whole result into one line of JSON, so a line that is JSON but no facts is left
+ * out too.
+ */
+export function artifactToolOutput(name: ArtifactToolName, content: unknown): string {
+  const blocks: unknown[] = Array.isArray(content) ? content : [{ text: content }];
+  const texts = blocks.flatMap((block) => {
+    const value = (block as { text?: unknown } | null)?.text;
+
+    return typeof value === 'string' ? [value] : [];
+  });
+
+  if (name === 'publish_artifact') {
+    return texts.join('\n');
+  }
+
+  const line = (texts[0] ?? '').split('\n', 1)[0]!;
+
+  return /^\s*[[{"]/.test(line) && !isFacts(line) ? 'The result is not kept here.' : line;
+}

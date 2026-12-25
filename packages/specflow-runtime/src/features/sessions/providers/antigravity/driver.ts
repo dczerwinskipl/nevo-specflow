@@ -657,11 +657,17 @@ export function createAntigravityDriver(
                     ? import.meta.resolve('@nevo/specflow-runtime/antigravity-hook')
                     : new URL('./antigravity-hook.js', import.meta.url),
                 );
+              const home = join(
+                options.homeRoot,
+                'account-' + digest(installation.accountScope),
+                'session-' + digest(invocation.sessionId),
+              );
               bridge = await createAntigravityQuestionBridge({
                 invocation: {
                   sessionId: invocation.sessionId,
                   turnId: invocation.turnId,
                   invocationId: invocation.invocationId,
+                  ...(invocation.artifacts ? { artifacts: invocation.artifacts } : {}),
                 },
                 emit,
                 signal: operationSignal,
@@ -704,6 +710,8 @@ export function createAntigravityDriver(
                         // File tools use Runtime-held path identities instead.
                         commandsAllowed: true,
                         discoveryEnabled: true,
+                        artifactsEnabled: invocation.artifacts !== undefined,
+                        toolDescriptions: join(home, '.gemini', 'antigravity-cli', 'mcp'),
                       }
                     : undefined,
               });
@@ -716,16 +724,12 @@ export function createAntigravityDriver(
                 node: process.execPath,
                 helper,
               });
-              const home = join(
-                options.homeRoot,
-                'account-' + digest(installation.accountScope),
-                'session-' + digest(invocation.sessionId),
-              );
               const profile = await prepareAntigravityProfile(installation, {
                 home,
                 mcp: bridge.configuration,
                 permissionRule: bridge.permissionRule,
                 discoveryPermissionRules: bridge.discoveryPermissionRules,
+                artifactPermissionRules: bridge.artifactPermissionRules,
                 hooks,
                 unrestricted: invocation.selection.mode === 'unrestricted',
               });

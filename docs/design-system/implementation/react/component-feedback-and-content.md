@@ -191,6 +191,24 @@ embedded in a dense row whose surrounding text is small (a history entry's feedb
 their sizes. Compact also spaces paragraphs, lists and quotes by 8 px instead of 12 px, so blocks never
 sit further apart than a heading from its text. The default, `document`, is for reading surfaces.
 
+## MarkdownDocument embeds
+
+`<MarkdownDocument embeds={{ owns, render }} />` (opt-in, default off) lets a product show its own content
+where the Markdown has an image with an address the product owns, for example `![Orders](chart:orders)`.
+`owns(src)` says which image addresses those are; `render({ alt, src, title })` returns what is shown.
+
+- **Alone on its line**, the embed is a block with the spacing of a table: `render` output sits in a `div`
+  beside the paragraphs, never inside a `<p>`. No blank lines are needed around it; the text before and
+  after it stays in paragraphs of its own. With `sourceLines` the `div` carries its line.
+- **Inside a line of text**, a heading or a table cell it is only named: its alt text, else its address, as
+  plain text. A block has no place there, and the text stays readable.
+- **Protocols.** An owned image address passes whatever its protocol, and only to `render`: it is never put
+  in an `<img>` or given to `renderImage`. Any other image and every link keep the usual rules, so
+  `javascript:`, `data:` and unknown protocols stay blocked. What `render` requests is the product's
+  responsibility.
+- Keep the `embeds` object stable between renders. An embed then stays mounted, with its state, while more
+  text arrives below it.
+
 ## MarkdownDocument diagrams
 
 `<MarkdownDocument diagrams />` (opt-in, default off) draws a fenced block whose language is `mermaid` as a

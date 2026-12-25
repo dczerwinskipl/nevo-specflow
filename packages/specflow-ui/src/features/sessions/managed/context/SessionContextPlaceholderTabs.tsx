@@ -18,8 +18,9 @@ import { productIcons } from '../../../../shared/product-icons';
  * now has one too (`SessionContext.tsx`'s own "Work history" row, reusing `WorkInspector.tsx`'s
  * existing Work root tab — see that row's own doc comment for why it is not listed here as a
  * placeholder anymore), and Files / Changes is the real Changes section a workflow contributes
- * (#418, `ContextWorkflowSections`). None of the remaining four has a real screen anywhere in the
- * product yet (there is no Handovers, Artifacts, Instructions or Environment view today), so each
+ * (#418, `ContextWorkflowSections`), as Artifacts are (`artifacts/ArtifactsSection`). None of the
+ * remaining three has a real screen anywhere in the
+ * product yet (there is no Handovers, Instructions or Environment view today), so each
  * opens the SAME shared "not yet implemented" placeholder screen
  * instead of faking real content.
  *
@@ -76,7 +77,7 @@ function definePlaceholderStack(id: string, titleKey: MessageKey) {
 }
 
 /**
- * The four remaining subjects §7.4 names besides Tasks, History and Changes (now real — see this file's
+ * The three remaining subjects §7.4 names besides Tasks, History, Changes and Artifacts (now real — see this file's
  * own module comment), in the order the doc lists them. Product concepts take their glyph from the
  * product icon dictionary.
  */
@@ -86,12 +87,6 @@ export const placeholderRootTabs: PlaceholderRootTab[] = [
     icon: 'arrow-right',
     titleKey: 'sessions.context.placeholders.handovers',
     stack: definePlaceholderStack('handovers', 'sessions.context.placeholders.handovers'),
-  },
-  {
-    id: 'artifacts',
-    icon: productIcons.artifacts,
-    titleKey: 'sessions.context.placeholders.artifacts',
-    stack: definePlaceholderStack('artifacts', 'sessions.context.placeholders.artifacts'),
   },
   {
     id: 'instructions',

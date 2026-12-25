@@ -1,9 +1,14 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, waitFor } from 'storybook/test';
+import { expect, waitFor, within } from 'storybook/test';
 import type { ConversationEntry } from '@nevo/specflow-contracts/sessions';
 import { settleViewport } from '../../../test-support/viewportSettle.stories-support';
 import { ManagedSession } from './ManagedSession';
-import { fixtureSessionId } from './managedSession.stories-support';
+import {
+  artifactFixtures,
+  artifactsApi,
+  reference,
+} from './artifacts/sessionArtifacts.stories-support';
+import { fixtureApi, fixtureSessionId } from './managedSession.stories-support';
 import { longConversationSnapshot } from './managedSession.fullSession.stories-support';
 import { liveFixtureApi } from './managedSession.liveFeed.stories-support';
 import { genericSpecLevelContext } from './context/sessionContextFixtures';
@@ -51,6 +56,7 @@ type Scenario = Pick<Story, 'args' | 'play'>;
 
 const GROWING_ANSWER_TEXT = 'Poniżej schemat przepływu, o który pytałeś.';
 const GROWN_BY_PX = 400;
+const READ = 'This is the text being read';
 
 function growingAnswer(id: string, after: ConversationEntry): ConversationEntry {
   return {
@@ -163,7 +169,6 @@ export const ScrollPositionContentGrowsAboveTheActionsRow: Story = {
   ...contentGrowsAboveWhileReading(SPLIT, false, -10),
 };
 
-const READ = 'This is the text being read';
 const BLOCK = ['```text', 'admission -> turn', '```'];
 const REST = Array.from({ length: 30 }, (_, index) => `Part ${index + 2} of the same answer.`);
 
@@ -259,6 +264,71 @@ export const ScrollPositionContentGrowsAboveInTheSameTightItem: Story = {
 export const ScrollPositionContentGrowsAboveInTheSameQuote: Story = {
   tags: ['contract'],
   ...contentGrowsAboveInTheSameAnswer(SPLIT, 'quote'),
+};
+
+/**
+ * An artifact of an answer takes its height only when it was read and drawn, while the reader is
+ * already below it.
+ */
+function artifactArrivesAboveWhileReading(viewport: { width: number; height: number }): Scenario {
+  const snapshot = longConversationSnapshot();
+  const middle = snapshot.entries[Math.floor(snapshot.entries.length / 2)]!;
+  const answer = growingAnswer('artifact-answer', middle);
+  answer.text.text = [GROWING_ANSWER_TEXT, reference(0), READ].join('\n\n');
+  snapshot.entries = [
+    ...snapshot.entries.filter((entry) => entry.ordinal <= middle.ordinal),
+    answer,
+    ...snapshot.entries.filter((entry) => entry.ordinal > middle.ordinal),
+  ];
+  const served = artifactsApi(artifactFixtures);
+  let arrive: () => void = () => undefined;
+  const arrived = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  const { api } = liveFixtureApi(snapshot, {
+    base: {
+      ...fixtureApi(snapshot),
+      artifacts: {
+        ...served,
+        version: async (...args) => {
+          await arrived;
+
+          return served.version(...args);
+        },
+      },
+    },
+  });
+
+  return {
+    args: { api },
+    play: async ({ canvasElement }) => {
+      await settleViewport(viewport.width, viewport.height);
+      const lastText = snapshot.entries.at(-1)!.text.text;
+      const scroller = await followingLongConversation(canvasElement, lastText);
+      const offset = () => readTextOffset(scroller, answer.id);
+      readerScrollsTo(scroller, scroller.scrollTop + offset() - 5);
+      await awaySettled(canvasElement);
+      const before = offset();
+
+      arrive();
+      const image = await within(entryOf(scroller, answer.id)).findByRole('img');
+      await waitFor(() => expect(image.getBoundingClientRect().height).toBeGreaterThan(100));
+      await nextFrames();
+      await expect(
+        Math.abs(offset() - before),
+        'the text being read stays where it was',
+      ).toBeLessThanOrEqual(2);
+    },
+  };
+}
+
+export const ScrollPositionArtifactArrivesAboveWhileReadingStacked: Story = {
+  tags: ['contract'],
+  ...artifactArrivesAboveWhileReading(STACKED),
+};
+export const ScrollPositionArtifactArrivesAboveWhileReadingSplit: Story = {
+  tags: ['contract'],
+  ...artifactArrivesAboveWhileReading(SPLIT),
 };
 
 /**

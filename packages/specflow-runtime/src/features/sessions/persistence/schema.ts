@@ -81,6 +81,12 @@ export function initializeSessionSchema(db: DatabaseSync, get: StoreDatabase['ge
     CREATE TABLE IF NOT EXISTS session_association_tasks(session TEXT NOT NULL REFERENCES session_associations(session),task TEXT NOT NULL,origin TEXT NOT NULL CHECK(origin IN ('user','workflow')),added INTEGER NOT NULL,PRIMARY KEY(session,task));
     CREATE INDEX IF NOT EXISTS session_association_tasks_task ON session_association_tasks(task,session);
     CREATE TABLE IF NOT EXISTS brief_deliveries(session TEXT NOT NULL,native TEXT NOT NULL,section TEXT NOT NULL,sha256 TEXT NOT NULL,turn TEXT NOT NULL,delivered_at TEXT NOT NULL,PRIMARY KEY(session,native,section));
+    CREATE TABLE IF NOT EXISTS artifacts(id TEXT PRIMARY KEY,type TEXT NOT NULL,title TEXT NOT NULL,spec TEXT,created INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS artifacts_spec ON artifacts(spec);
+    CREATE TABLE IF NOT EXISTS artifact_versions(artifact TEXT NOT NULL REFERENCES artifacts(id),version INTEGER NOT NULL,digest TEXT NOT NULL,bytes INTEGER NOT NULL,media_type TEXT NOT NULL,session TEXT NOT NULL,turn TEXT NOT NULL,provider TEXT NOT NULL,model TEXT,created INTEGER NOT NULL,PRIMARY KEY(artifact,version));
+    CREATE INDEX IF NOT EXISTS artifact_versions_turn ON artifact_versions(turn);
+    CREATE TABLE IF NOT EXISTS artifact_references(session TEXT NOT NULL REFERENCES sessions(id),artifact TEXT NOT NULL REFERENCES artifacts(id),PRIMARY KEY(session,artifact));
+    CREATE INDEX IF NOT EXISTS artifact_references_artifact ON artifact_references(artifact);
   `);
     // Re-read under the write lock: a concurrent opener may have completed the upgrade meanwhile.
     const current = Number(get('PRAGMA user_version')?.user_version ?? 0);

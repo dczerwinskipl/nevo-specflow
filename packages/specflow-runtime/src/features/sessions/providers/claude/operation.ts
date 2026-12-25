@@ -29,7 +29,9 @@ import type { ProductCliTrust } from './cli-path';
 import { commandPathsInsideWorkspace } from './command-paths';
 import { claudeUserMessage } from './requests';
 import { prepareClaudeRequest } from './permissions';
-import { claudeMode, toolsForClaudeMode } from './modes';
+import { artifactServerName } from '../../turn-artifacts/tools';
+import { claudeArtifactMessage, createClaudeArtifactChannel } from './artifact-channel';
+import { claudeArtifactTools, claudeMode, toolsForClaudeMode } from './modes';
 import { claudeToolSubject } from './subjects';
 import { nativeToolOperation } from '../tool-operations';
 
@@ -270,7 +272,10 @@ export function createClaudeOperation(
   const protocol = createClaudeProtocol(
     publish,
     context.nativeSessionId,
-    toolsForClaudeMode(claudeMode(invocation.selection)),
+    [
+      ...toolsForClaudeMode(claudeMode(invocation.selection)),
+      ...(invocation.artifacts ? claudeArtifactTools : []),
+    ],
     !context.resume,
     invocation.executionContext.kind === 'no-effects'
       ? undefined
@@ -298,6 +303,28 @@ export function createClaudeOperation(
     }
   }
 
+  /** Records a control request of Claude; true when it is the same one again. */
+  function repeated(frame: Record<string, unknown>, line: string): boolean {
+    const requestId = identifier(frame.request_id);
+    const hash = createHash('sha256').update(line).digest('hex');
+    const previous = seen.get(requestId);
+    if (previous !== undefined) {
+      if (previous !== hash) {
+        throw new ClaudeProtocolError();
+      }
+
+      return true;
+    }
+
+    if (seen.size >= 1024) {
+      throw new ClaudeProtocolError();
+    }
+
+    seen.set(requestId, hash);
+
+    return false;
+  }
+
   async function expire(group: Questions) {
     groups.delete(group.requestId);
     for (const question of group.questions) {
@@ -317,7 +344,9 @@ export function createClaudeOperation(
     let deadline = setTimeout(() => internal.abort('launch-timeout'), ProviderTimeouts.discoveryMs);
     deadline.unref();
     let failure: unknown;
+    let artifacts: Awaited<ReturnType<typeof createClaudeArtifactChannel>> | undefined;
     try {
+      artifacts = invocation.artifacts && (await createClaudeArtifactChannel(invocation.artifacts));
       owner = await options.launch(operationSignal);
       clearTimeout(deadline);
       deadline = setTimeout(
@@ -328,7 +357,10 @@ export function createClaudeOperation(
       await send({
         type: 'control_request',
         request_id: initializeId,
-        request: { subtype: 'initialize' },
+        request: {
+          subtype: 'initialize',
+          ...(artifacts ? { sdkMcpServers: [artifactServerName] } : {}),
+        },
       });
       for await (const line of owner.lines()) {
         reading = undefined;
@@ -360,11 +392,7 @@ export function createClaudeOperation(
 
           // Claude's echo of an answer SpecFlow wrote to one of its requests: not an answer to
           // SpecFlow, nothing to act on, taken once. Any other control response is refused below.
-          if (
-            initialized &&
-            typeof response.request_id === 'string' &&
-            answered.delete(response.request_id)
-          ) {
+          if (typeof response.request_id === 'string' && answered.delete(response.request_id)) {
             continue;
           }
 
@@ -411,6 +439,27 @@ export function createClaudeOperation(
           continue;
         }
 
+        // Claude connects the artifact server while it starts, before it answers its handshake or
+        // reports system/init. Only a call of a tool waits for both checks below.
+        const artifactMessage = artifacts && claudeArtifactMessage(frame);
+        const answerArtifacts = async () => {
+          if (!repeated(frame, line)) {
+            await send({
+              type: 'control_response',
+              response: {
+                subtype: 'success',
+                request_id: identifier(frame.request_id),
+                response: await artifacts!.answer(artifactMessage),
+              },
+            });
+          }
+        };
+
+        if (artifactMessage && artifactMessage.method !== 'tools/call') {
+          await answerArtifacts();
+          continue;
+        }
+
         if (!initialized) {
           throw new ClaudeProtocolError();
         }
@@ -418,6 +467,11 @@ export function createClaudeOperation(
         // The production driver requires the restricted system/init inventory
         // before admitting any host interaction, including permission requests.
         options.verifyFrame?.(frame);
+        if (artifactMessage) {
+          await answerArtifacts();
+          continue;
+        }
+
         if (frame.type === 'control_cancel_request') {
           const group = groups.get(identifier(frame.request_id));
           if (group) {
@@ -428,22 +482,11 @@ export function createClaudeOperation(
         }
 
         if (frame.type === 'control_request') {
-          const requestId = identifier(frame.request_id);
-          const hash = createHash('sha256').update(line).digest('hex');
-          const previous = seen.get(requestId);
-          if (previous !== undefined) {
-            if (previous !== hash) {
-              throw new ClaudeProtocolError();
-            }
-
+          if (repeated(frame, line)) {
             continue;
           }
 
-          if (seen.size >= 1024) {
-            throw new ClaudeProtocolError();
-          }
-
-          seen.set(requestId, hash);
+          const requestId = identifier(frame.request_id);
           const request = prepareClaudeRequest(
             frame,
             isWritingSessionMode(invocation.selection.mode),
@@ -618,6 +661,7 @@ export function createClaudeOperation(
       clearTimeout(deadline);
       clearTimeout(cancellationDeadline);
       signal.removeEventListener('abort', cancel);
+      await artifacts?.close().catch(() => undefined);
       const disposition: Awaited<ReturnType<ClaudeProcess['dispose']>> | undefined = owner
         ? await owner.dispose().catch(() => ({
             process: { state: 'unknown' as const, reason: 'unverified-tree' as const },

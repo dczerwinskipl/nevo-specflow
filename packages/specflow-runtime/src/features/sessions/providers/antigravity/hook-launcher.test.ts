@@ -167,13 +167,14 @@ process.stdin.on('end', () => {
     expect(pre.matcher).toBe('*');
     expect(script).toContain("directory''s");
     expect(script).toContain('"pre-tool-use"');
-    expect(script).toContain('UTF8.GetByteCount($json) -gt 65536');
+    expect(script).toContain('UTF8.GetByteCount($json) -gt 1048576');
     expect(script).toContain('"decision":"deny"');
     expect(script).toContain('$start.UseShellExecute = $false');
     expect(script).toContain('BaseStream.WriteAsync');
     expect(script).not.toContain('$json | &');
     const stop = hookScript(hooks.Stop[0]!.command);
     expect(stop).toContain('"stop"');
+    expect(stop).toContain('UTF8.GetByteCount($json) -gt 65536');
   });
 
   it('rejects ambiguous system launcher paths and control characters', () => {

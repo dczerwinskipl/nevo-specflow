@@ -7,6 +7,7 @@ import {
   useSecondaryStack,
 } from '@nevo/ui';
 import { translateNow } from '../../../../i18n/message';
+import { ArtifactsSection } from '../artifacts/ArtifactsSection';
 import { ContextExecutorSection } from './ContextExecutorSection';
 import { ContextPlannedAreasSection } from './ContextPlannedAreasSection';
 import { ContextNote } from './ContextSectionFrame';
@@ -42,8 +43,8 @@ import type {
  *
  * Fixed section order, top to bottom: Executor (+ the scope note), Specification (identity row +
  * Documents row), Current execution, Attention, Related Tasks, Work, the workflow's sections
- * (Changes, contributed by the workflow's owner), Planned areas, then Session
- * details (telemetry) always last. Each fact-backed section resolves its `ContextFact` through
+ * (Changes, contributed by the workflow's owner), Artifacts (absent while there are none), Planned
+ * areas, then Session details (telemetry) always last. Each fact-backed section resolves its `ContextFact` through
  * `resolveSection` (`sessionContextAvailability.ts`, §7.6): no association is omitted, loading is
  * label + skeleton rows, data that exists but cannot be read is a warning note, a missing required
  * reference an error note. Planned areas are a flat preview of subjects without a real screen yet.
@@ -198,6 +199,7 @@ export function SessionContext({
               open={openStack ?? navigation.openTab}
             />
           ) : null}
+          <ArtifactsSection openStack={openStack} />
           <ContextPlannedAreasSection only={value.plannedAreas} onOpen={openPlaceholderTab} />
           <SessionTelemetrySection
             telemetry={value.telemetry}

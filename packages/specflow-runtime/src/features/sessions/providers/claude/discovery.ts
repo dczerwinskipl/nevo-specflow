@@ -3,7 +3,8 @@ import { resolve } from 'node:path';
 import type { Invocation } from '../driver';
 import { object, ClaudeProtocolError, shown } from './protocol';
 import { partitionAgentPermissionRules } from '@nevo/specflow-contracts/documents';
-import { claudeMode, toolsForClaudeMode, type ClaudeMode } from './modes';
+import { artifactServerName } from '../../turn-artifacts/tools';
+import { claudeArtifactTools, claudeMode, toolsForClaudeMode, type ClaudeMode } from './modes';
 
 /**
  * The `--settings` of a Turn. Setting sources are off (`--setting-sources ''`), so no owner or
@@ -31,6 +32,8 @@ export function claudeArguments(
   selection?: Invocation['selection'],
   context?: Invocation['providerContext'],
   permissions?: Invocation['permissions'],
+  /** A Turn with an artifact port: its server is the only one, and only its tools are allowed. */
+  artifacts = false,
 ): string[] {
   const mode = claudeMode(selection);
 
@@ -53,7 +56,12 @@ export function claudeArguments(
     'stdio',
     '--strict-mcp-config',
     '--mcp-config',
-    '{"mcpServers":{}}',
+    JSON.stringify({
+      mcpServers: artifacts
+        ? { [artifactServerName]: { type: 'sdk', name: artifactServerName } }
+        : {},
+    }),
+    ...(artifacts ? ['--allowedTools', claudeArtifactTools.join(',')] : []),
     '--setting-sources',
     '',
     '--settings',
@@ -174,9 +182,11 @@ export function verifyClaudeInit(
   workspace: string,
   expectedVersion?: string,
   selection?: Invocation['selection'],
+  /** Whether the Turn was launched with the artifact server; no other server is ever accepted. */
+  artifacts = false,
 ): readonly string[] {
   const mode = claudeMode(selection);
-  const requiredTools = toolsForClaudeMode(mode);
+  const requiredTools = [...toolsForClaudeMode(mode), ...(artifacts ? claudeArtifactTools : [])];
   const version = claudeVersion(frame) ?? 'of an unknown version';
   if (frame.type !== 'system' || frame.subtype !== 'init') {
     throw new ClaudeRestrictionError(
@@ -216,10 +226,25 @@ export function verifyClaudeInit(
     );
   }
 
-  if (!Array.isArray(frame.mcp_servers) || frame.mcp_servers.length !== 0) {
+  if (!Array.isArray(frame.mcp_servers) || frame.mcp_servers.length !== (artifacts ? 1 : 0)) {
     throw new ClaudeRestrictionError(
-      `Claude ${version} reported MCP servers, but the restricted profile allows none.`,
+      artifacts
+        ? `Claude ${version} reported other MCP servers than the one of SpecFlow's artifacts.`
+        : `Claude ${version} reported MCP servers, but the restricted profile allows none.`,
     );
+  }
+
+  for (const value of frame.mcp_servers as unknown[]) {
+    const server = object(value);
+    if (
+      server.name !== artifactServerName ||
+      server.status !== 'connected' ||
+      (server.source !== undefined && server.source !== 'sdk')
+    ) {
+      throw new ClaudeRestrictionError(
+        `Claude ${version} did not connect SpecFlow's artifact server as expected (${shown(server.name)}: ${shown(server.status)}).`,
+      );
+    }
   }
 
   if (frame.plugins === undefined) {

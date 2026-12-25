@@ -804,6 +804,14 @@ export function AppWorkspaceProvider({
         return;
       }
 
+      // An opener that was on the page beside the Secondary may have been scrolled away by the person
+      // since: the focus returns to it without moving what they read now, unless they use the
+      // keyboard and need to see where the focus is. One that was covered (a full-screen step on a
+      // phone, the level below) is shown again, so it comes into view.
+      const preventScroll =
+        target.element.isConnected &&
+        isInteractiveLayerElement(target.element) &&
+        !document.activeElement?.matches(':focus-visible');
       let attempts = 0;
       // A focus return belongs to the scope that scheduled it, never to the next one.
       const generation = currentGeneration.current;
@@ -819,7 +827,7 @@ export function AppWorkspaceProvider({
 
         const element = resolveFocusTarget(target);
         if (element) {
-          element.focus();
+          element.focus({ preventScroll });
           if (document.activeElement === element) {
             return;
           }

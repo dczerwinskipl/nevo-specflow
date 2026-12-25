@@ -2,6 +2,16 @@ import { createHash } from 'node:crypto';
 import type { DriverFact } from '../../persistence/protocol';
 import type { EmitFact } from '../driver';
 import { nativeToolOperation, type NativeToolOperations } from '../tool-operations';
+import {
+  artifactTool,
+  artifactToolArguments,
+  artifactToolInput,
+  artifactToolOperations,
+  artifactToolOutput,
+  artifactToolResultSubject,
+  artifactToolSubject,
+  type ArtifactToolName,
+} from '../../turn-artifacts/tools';
 
 /** Antigravity's own native tool names. `call_mcp_tool` and undeclared names stay `other`. */
 export const antigravityToolOperations: NativeToolOperations = {
@@ -107,6 +117,18 @@ export function parseAntigravityInit(frame: Record<string, unknown>): Antigravit
   };
 }
 
+/** The artifact tool a native MCP call means, and its input. */
+function artifactCall(name: string, parameters: unknown) {
+  if (name !== 'call_mcp_tool' || !parameters || typeof parameters !== 'object') {
+    return undefined;
+  }
+
+  const { ServerName, ToolName, Arguments } = parameters as Record<string, unknown>;
+  const tool = artifactTool(ServerName, ToolName);
+
+  return tool && { tool, input: artifactToolArguments(Arguments) };
+}
+
 /** Native step identity controls deduplication. Incremental ACTIVE text is not
  * deduplicated by content: equal consecutive deltas may be legitimate tokens. */
 export function createAntigravityProtocol(
@@ -124,6 +146,7 @@ export function createAntigravityProtocol(
       opened: boolean;
       toolName?: string;
       parametersHash?: string;
+      artifactTool?: ArtifactToolName;
     }
   >();
   const reasoning = new Set<number>();
@@ -407,16 +430,23 @@ export function createAntigravityProtocol(
         }
 
         tracked.toolName = name;
+        const artifact = artifactCall(name, info.parameters);
+        tracked.artifactTool ??= artifact?.tool;
 
         if (!tracked.opened) {
-          await emit({ kind: 'work-open', key: 'step:' + index, workKind: 'tool', title: name });
+          const title = artifact?.tool ?? name;
+          const subject = artifact && artifactToolSubject(artifact.input);
+          await emit({ kind: 'work-open', key: 'step:' + index, workKind: 'tool', title });
           tracked.opened = true;
           await emit({
             kind: 'action-open',
             key: 'tool:' + index,
             parentKey: 'step:' + index,
-            title: name,
-            operation: nativeToolOperation(antigravityToolOperations, name),
+            title,
+            operation: artifact
+              ? artifactToolOperations[artifact.tool]
+              : nativeToolOperation(antigravityToolOperations, name),
+            ...(subject ? { subject } : {}),
           });
         }
 
@@ -428,14 +458,25 @@ export function createAntigravityProtocol(
           }
 
           if (tracked.parametersHash === undefined) {
-            await content('tool:' + index, 'tool-input', parameters);
+            await content(
+              'tool:' + index,
+              'tool-input',
+              artifact ? artifactToolInput(artifact.input) : parameters,
+            );
             tracked.parametersHash = hash;
           }
         }
 
         if (terminalState) {
+          let subject: string | undefined;
           if (info.output !== undefined) {
-            await content('tool:' + index, 'tool-output', text(info.output));
+            let output = text(info.output);
+            if (tracked.artifactTool) {
+              output = artifactToolOutput(tracked.artifactTool, output);
+              subject = artifactToolResultSubject(output);
+            }
+
+            await content('tool:' + index, 'tool-output', output);
           }
 
           const failed = step.state === 'ERROR' || info.error != null;
@@ -443,6 +484,7 @@ export function createAntigravityProtocol(
             kind: 'action-update',
             key: 'tool:' + index,
             state: failed ? 'failed' : 'completed',
+            ...(subject ? { subject } : {}),
           });
           await emit({
             kind: 'work-update',

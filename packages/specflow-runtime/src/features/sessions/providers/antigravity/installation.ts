@@ -224,6 +224,7 @@ export async function prepareAntigravityProfile(
     mcp?: { mcpServers: Record<string, unknown> };
     permissionRule?: string;
     discoveryPermissionRules?: readonly string[];
+    artifactPermissionRules?: readonly string[];
     hooks?: Record<string, unknown>;
     unrestricted?: boolean;
   } = {},
@@ -345,6 +346,7 @@ export async function prepareAntigravityProfile(
       allow: [
         ...(options.permissionRule ? [options.permissionRule] : []),
         ...(options.discoveryPermissionRules ?? []),
+        ...(options.artifactPermissionRules ?? []),
       ],
     },
     trustedWorkspaces: [installation.workspace],

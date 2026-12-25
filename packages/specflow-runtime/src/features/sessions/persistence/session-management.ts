@@ -3,6 +3,7 @@ import type { StoreDatabase } from './database';
 import type { StoredSession, StoreCommand, SessionView } from './protocol';
 import { StoreFault, fail } from './encoding';
 import type { createRequestJournal } from './requests';
+import { removeUnreferencedArtifacts } from './artifacts';
 
 const invocations = "SELECT json_extract(data,'$.invocationId') FROM turns WHERE session=?1";
 
@@ -19,6 +20,9 @@ export const SESSION_TABLE_OWNERSHIP: Readonly<Record<string, string | null>> = 
   provider_limit_expiries: null,
   provider_limit_snapshots: null,
   provider_limit_failures: null,
+  // They outlive their Session while another one refers to them (`removeUnreferencedArtifacts`).
+  artifacts: null,
+  artifact_versions: null,
   chunks: 'content IN (SELECT id FROM contents WHERE session=?1)',
   content_revisions: 'content IN (SELECT id FROM contents WHERE session=?1)',
   text_keys: 'turn IN (SELECT id FROM turns WHERE session=?1)',
@@ -45,6 +49,7 @@ export const SESSION_TABLE_OWNERSHIP: Readonly<Record<string, string | null>> = 
   turns: 'session=?1',
   brief_deliveries: 'session=?1',
   provider_contexts: 'session=?1',
+  artifact_references: 'session=?1',
   // Association sidecar: Tasks before their association row, both before the Session row.
   session_association_tasks: 'session=?1',
   session_associations: 'session=?1',
@@ -132,6 +137,7 @@ export function createSessionManagement(db: Dependencies) {
       }
     }
 
+    removeUnreferencedArtifacts(db);
     db.changed(sessionId);
 
     return null;

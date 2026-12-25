@@ -257,6 +257,7 @@ async function invocationFixture(
   resume = false,
   beforeResult?: Promise<void>,
   managedWrites = true,
+  artifacts?: Invocation['artifacts'],
 ) {
   const order: string[] = [];
   const writes: string[] = [];
@@ -383,6 +384,7 @@ async function invocationFixture(
       scope: test.driver.contextScope!(),
     },
     beforeDispatch,
+    ...(artifacts ? { artifacts } : {}),
   };
   const start = () =>
     test.driver.start(
@@ -576,6 +578,66 @@ describe('controlled Antigravity driver invocation composition', () => {
       });
     },
   );
+
+  it('gives a Turn its artifact tools and lets it read their descriptions', async () => {
+    const gate = Promise.withResolvers<void>();
+    const test = await invocationFixture(false, gate.promise, true, {
+      publish: vi.fn(),
+      list: vi.fn(),
+      read: vi.fn(),
+    });
+    const operation = test.start();
+    try {
+      await Promise.race([test.input, operation.done]);
+      const { HOME: home, NEVO_ANTIGRAVITY_HOOK_CONFIG: configurationPath } =
+        test.options().environment.values;
+      const cli = join(home!, '.gemini', 'antigravity-cli');
+      const read = async (path: string) => JSON.parse(await readFile(path, 'utf8')) as object;
+      expect(await read(join(home!, '.gemini', 'config', 'mcp_config.json'))).toHaveProperty([
+        'mcpServers',
+        'specflow-artifacts',
+      ]);
+      expect(await read(join(cli, 'settings.json'))).toHaveProperty(
+        'permissions.allow',
+        expect.arrayContaining(['mcp(specflow-artifacts/publish_artifact)']),
+      );
+      for (const toolCall of [
+        {
+          name: 'call_mcp_tool',
+          args: {
+            ServerName: 'specflow-artifacts',
+            ToolName: 'list_artifacts',
+            Arguments: {},
+            toolSummary: 'List',
+            toolAction: 'List',
+          },
+        },
+        {
+          name: 'view_file',
+          args: { AbsolutePath: join(cli, 'mcp', 'specflow-artifacts', 'publish_artifact.json') },
+        },
+      ]) {
+        await expect(
+          runAntigravityHook({
+            hook: 'pre-tool-use',
+            configurationPath: configurationPath!,
+            signal: new AbortController().signal,
+            input: Buffer.from(
+              JSON.stringify({
+                conversationId: test.nativeId,
+                workspacePaths: [test.workspace],
+                stepIdx: 0,
+                toolCall,
+              }),
+            ),
+          }),
+        ).resolves.toEqual({ decision: 'allow' });
+      }
+    } finally {
+      gate.resolve();
+      await operation.done;
+    }
+  });
 
   it('resumes exactly the admitted native conversation without replacing its identity', async () => {
     const test = await invocationFixture(true);

@@ -40,6 +40,8 @@ export interface RowCommand {
   readonly act: boolean;
   readonly disabled?: boolean;
   readonly busy?: boolean;
+  /** Its shorter label under way ("Checking…") must not move it to another line of the row. */
+  readonly keepsWidth?: boolean;
   /** A less important operation (Stop agent): in the row's `⋯`, never a button of its own. */
   readonly inMenu?: boolean;
   /** Why a disabled command waits, when one shared line above the rows says it (its id). */
@@ -134,6 +136,7 @@ export function RowCommands({
           <Button
             key={command.id}
             size="sm"
+            className={command.keepsWidth ? 'min-w-[8.5rem]' : undefined}
             variant={command === filled ? 'primary' : 'secondary'}
             {...(command.icon ? { leadingIcon: command.icon } : {})}
             disabled={!available(command) || command.busy === true}
@@ -326,12 +329,15 @@ export function taskWorkCommands(
             onTask('open', t('automation.action.openTask'))
           : {
               id: 'check',
-              label: t('workflowExecution.nowGrammar.checkOutcome'),
+              label: handlers.checking
+                ? t('workflowExecution.agent.checkingAgain')
+                : t('workflowExecution.nowGrammar.checkOutcome'),
               icon: 'refresh',
               onPress: handlers.checkOutcome,
               // It records the outcome it finds: a state change, disabled on a stale page.
               act: true,
               busy: handlers.checking,
+              keepsWidth: true,
             },
         ...session(t('workflowExecution.nowGrammar.openSession')).map((command) => ({
           ...command,

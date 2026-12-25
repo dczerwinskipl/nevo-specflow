@@ -183,7 +183,7 @@ dashboard configuration). The Overview renders what the reads deliver.
   Reject are); stopped — Resume agent (continues the current attempt and opens its Session), or
   Switch agent… while its provider is held or the limit
   that stopped it still reads 100%, which opens the Switch agent dialog here; Switch agent… or
-  Resume agent, Take over… (the Task opened at its Now) and Open session in the row's ⋯; unknown outcome — Check outcome (asks the agent's Session again),
+  Resume agent, Take over… (the Task opened at its Now) and Open session in the row's ⋯; unknown outcome — Check outcome (asks the agent's Session again; "Checking…" until it answered),
   Open session; a person's own attempt — Finish ‹step›… (the Task opened at its Now). A Next row
   offers **Run with agent**, which opens the agent start dialog for the step the Task can start (a
   missing default provider or model is chosen there; a manual start is never blocked and stays on
@@ -200,8 +200,9 @@ dashboard configuration). The Overview renders what the reads deliver.
   runs neither this note nor the Repository block asks for a commit: that passes by itself. The note is also
   left out while any agent works in the checkout: the files may be its work, and no other agent can start then.
 
-  **One primary** per page, by one rule over the rows in order: none while the page is stale or any
-  agent's outcome is unknown; else the first command of the first Needs you row that has one
+  **One primary** per page, by one rule over the rows in order: none while the page is stale; while
+  any agent's outcome is unknown the first row whose Check outcome can be pressed, as everything else
+  waits for it; else the first command of the first Needs you row that has one
   available; else the checkout note's Commit changes…; else the first available command of In
   progress; else what [automation](#automation) needs to go on; else the first Next row's. A row without an available command passes it on; a disabled
   control is never filled. Away from the wait step the Specification step keeps its own actions (the

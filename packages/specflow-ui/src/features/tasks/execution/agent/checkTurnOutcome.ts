@@ -1,4 +1,5 @@
 import { apiErrorCode } from '../../../../shared/http/apiErrorCode';
+import { isApiError } from '../../../../api';
 import type { ManagedSessionsApi } from '../../../sessions';
 import { OutcomeStillUnknown } from '../refusal';
 
@@ -21,3 +22,7 @@ export async function checkTurnOutcome(
       : error;
   }
 }
+
+/** The last check was refused because the person may not manage the Session: another one is too. */
+export const mayNotCheckOutcome = (error: unknown) =>
+  isApiError(error) && error.kind === 'forbidden';

@@ -6,6 +6,7 @@ import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
 import type { AttentionItem } from '../../../specs/read-model';
 import type { AutomationInNow } from '../automation/AutomationRow';
+import { forbiddenAnswer } from '../agent/checkTurnOutcome.test-support';
 import { OutcomeStillUnknown } from '../refusal';
 import type { AttentionEntry } from './AttentionWorkRow';
 import { needsYouAttention } from './AttentionWorkRow';
@@ -24,6 +25,7 @@ const commands = vi.hoisted(() => ({
   startManual: vi.fn(),
   resumeBlocked: new Map<string, { hint: string; held: boolean }>(),
   starting: new Set<string>(),
+  checking: new Set<string>(),
   failures: new Map<string, unknown>(),
 }));
 vi.mock('./useTaskRowCommands', () => ({
@@ -32,6 +34,7 @@ vi.mock('./useTaskRowCommands', () => ({
   useTaskRowCommands: () => ({
     stop: { mutate: commands.stop, isPending: false },
     checkOutcome: { mutate: commands.checkOutcome, isPending: false },
+    checkingOutcome: (taskId: string) => commands.checking.has(taskId),
     openAgent: { mutate: commands.openAgent, isPending: false },
     openSwitch: { mutate: commands.openSwitch, isPending: false },
     resume: { mutate: commands.resume, isPending: false, variables: undefined },
@@ -66,6 +69,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   commands.starting.clear();
+  commands.checking.clear();
   commands.failures.clear();
   git.state = undefined;
 });
@@ -239,16 +243,54 @@ describe('SpecificationWorkGroups', () => {
     expect(filled().map((button) => button.textContent)).toEqual(['Open session']);
   });
 
-  it('has no primary and holds every agent start while an outcome is unknown', () => {
+  it('leads with Check outcome and holds every agent start while an outcome is unknown', () => {
     renderGroups({
-      activeWorks: [work('T-1', 'outcome-unknown')],
+      // The stopped one stands first, but its agent cannot start before the outcome is known.
+      activeWorks: [
+        work('T-0', 'stopped'),
+        work('T-1', 'outcome-unknown'),
+        work('T-2', 'outcome-unknown'),
+      ],
       next: { rows: [fresh('T-3')], count: 1 },
     });
     const next = group('Next')!;
 
-    expect(filled()).toEqual([]);
+    expect(filled()).toEqual([
+      within(screen.getByRole('link', { name: /Task T-1/ }).closest('li')!).getByRole('button', {
+        name: 'Check outcome',
+      }),
+    ]);
     expect(disabled(within(next).getByRole('button', { name: 'Run with agent…' }))).toBe(true);
     expect(next.textContent).toContain('Waits until Task T-1’s outcome is known');
+  });
+
+  it.each([
+    ['the page is stale', {}, undefined, true],
+    ['the Session cannot be read', { sessionId: undefined }, undefined, false],
+    ['the Session is missing', {}, 'missing', false],
+    ['the person may not check it', {}, 'forbidden', false],
+  ] as const)('never fills Check outcome when %s', async (_, fields, failed, stale) => {
+    const { SessionMissing } = await import('./useTaskRowCommands');
+    if (failed) {
+      commands.failures.set('T-1', failed === 'missing' ? new SessionMissing() : forbiddenAnswer());
+    }
+
+    renderGroups({ activeWorks: [{ ...work('T-1', 'outcome-unknown'), ...fields }] }, stale);
+
+    expect(filled()).toEqual([]);
+    expect(disabled(screen.getByRole('button', { name: 'Check outcome' }))).toBe(stale);
+  });
+
+  it('keeps a check under way as the one primary, which cannot be pressed again', () => {
+    commands.checking.add('T-1');
+    renderGroups({ activeWorks: [work('T-1', 'outcome-unknown')] });
+    const check = screen.getByRole<HTMLButtonElement>('button', { name: 'Checking…' });
+
+    expect(filled()).toEqual([check]);
+    expect(check.disabled).toBe(true);
+    expect(check.getAttribute('aria-busy')).toBe('true');
+    fireEvent.click(check);
+    expect(commands.checkOutcome).not.toHaveBeenCalled();
   });
 
   it('shows a start in flight as Creating session… with a disabled Starting…', () => {

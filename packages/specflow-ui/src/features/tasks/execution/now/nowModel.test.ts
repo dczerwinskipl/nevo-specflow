@@ -231,9 +231,24 @@ describe('primaryKeyOf', () => {
     expect(primaryKeyOf(rest.slice(0, 1), page)).toBe('next:a');
   });
 
-  it('has none while the page is stale or an outcome is unknown', () => {
+  it('has none while the page is stale', () => {
     expect(primaryKeyOf(candidates, { ...page, stale: true })).toBeUndefined();
-    expect(primaryKeyOf(candidates, { ...page, outcomeUnknown: true })).toBeUndefined();
+  });
+
+  it('takes only the first available check while an outcome is unknown', () => {
+    const unknown = { ...page, outcomeUnknown: true };
+    const check = (key: string, available = true): PrimaryCandidate => ({
+      key,
+      group: 'needs-you',
+      available,
+      whileUnknown: true,
+    });
+
+    expect(primaryKeyOf(candidates, unknown)).toBeUndefined();
+    expect(primaryKeyOf([...candidates, check('a', false), check('b'), check('c')], unknown)).toBe(
+      'b',
+    );
+    expect(primaryKeyOf([check('b')], { ...unknown, stale: true })).toBeUndefined();
   });
 });
 

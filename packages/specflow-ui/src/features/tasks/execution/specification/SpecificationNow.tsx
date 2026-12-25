@@ -338,7 +338,12 @@ function SpecificationNowBlock({
         activeWorks={activeWorks}
         attention={attention}
         next={{ rows: [], count: 0 }}
-        ownPrimary
+        // The step offers nothing while a Task's agent is unknown, unless an agent worked on it.
+        ownPrimary={
+          heldBy === undefined ||
+          projection.agentAttempt !== undefined ||
+          position.kind === 'awaiting-confirmation'
+        }
         checkoutInUse={checkoutInUse}
         readAt={workspace.dataUpdatedAt}
         fullTaskHref={fullTaskHref}

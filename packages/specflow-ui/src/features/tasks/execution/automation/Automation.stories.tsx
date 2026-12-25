@@ -1,12 +1,14 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
-import { pinStoryClock } from '../agent/agentAttempt.stories-support';
+import { agentAttemptProjection, pinStoryClock } from '../agent/agentAttempt.stories-support';
+import { stillUnknownAnswer } from '../agent/checkTurnOutcome.test-support';
 import { findingList, findingsHistory, runFindings } from '../findings/findings.stories-support';
 import { openFindings, wait } from '../findings/openFindings.stories-support';
 import { taskWorkflowProjection } from '../projections.stories-support';
 import { controlCenterProjection } from '../../overview/controlCenter.stories-support';
 import type { ControlCenterSource } from '../../overview/ControlCenterApp.stories-support';
 import { AutomationScreen, CHOSEN, type AutomationFixture } from './automation.stories-support';
+import { settleViewport } from '../../../../test-support/viewportSettle.stories-support';
 import { bareReviewHistory, sentBackFindings, sentBackSignals } from './sentBack.stories-support';
 
 /** Automation of a Specification on the Overview, the Tasks page and in its panel. */
@@ -181,13 +183,66 @@ export const Limit: Story = {
   },
 };
 /** Nothing can start or be committed in the checkout until the outcome is known. */
-export const AgentUnknown: Story = {
+export const AgentUnknown = {
   args: {
     scenario: 'automationAgentUnknown',
     automation: { standing: { kind: 'stopped', cause: 'agent-outcome-unknown', source: 'T-03' } },
     extend: { git: checkout(CHANGED) },
   },
+} satisfies Story;
+/** A check of the outcome under way, then one that proved nothing. */
+const checkedOn = (checkOutcome: ControlCenterSource['checkOutcome']): Story => ({
+  args: {
+    ...AgentUnknown.args,
+    extend: {
+      ...AgentUnknown.args.extend,
+      checkOutcome,
+      taskActions: () => agentAttemptProjection('unknown'),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      await within(canvasElement).findByRole(
+        'button',
+        { name: /^(Check outcome|Sprawdź wynik)$/ },
+        wait,
+      ),
+    );
+  },
+});
+export const AgentUnknownChecking: Story = checkedOn(() => new Promise(() => undefined));
+/** On a phone the row keeps its layout while it checks: the button does not jump beside the text. */
+export const AgentUnknownCheckingPhone: Story = {
+  args: AgentUnknownChecking.args!,
+  play: async ({ canvasElement }) => {
+    try {
+      await settleViewport(390, 844);
+      const check = await within(canvasElement).findByRole(
+        'button',
+        { name: 'Check outcome' },
+        wait,
+      );
+      const fromTitle = (button: HTMLElement) => {
+        const row = button.closest<HTMLElement>('[data-now-row]')!;
+
+        return Math.round(button.getBoundingClientRect().top - row.getBoundingClientRect().top);
+      };
+
+      const before = fromTitle(check);
+      await userEvent.click(check);
+      const checking = await within(canvasElement).findByRole(
+        'button',
+        { name: 'Checking…' },
+        wait,
+      );
+      await expect(checking).toBeDisabled();
+      await expect(fromTitle(checking)).toBe(before);
+    } finally {
+      await settleViewport();
+    }
+  },
 };
+export const AgentStillUnknown: Story = checkedOn(() => Promise.reject(stillUnknownAnswer()));
 export const AgentUnknownTasks: Story = { args: { ...AgentUnknown.args, page: 'tasks' } };
 /** An attempt of another clone, or whose record was removed: the owner takes it over on its page. */
 export const AgentUnrecorded: Story = {

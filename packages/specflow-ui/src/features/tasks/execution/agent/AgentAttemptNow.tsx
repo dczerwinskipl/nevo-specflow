@@ -33,6 +33,7 @@ import {
 import { usePolling } from './usePolling';
 import { useSessionFacts } from './useSessionFacts';
 import { AttemptCommitNote } from './AttemptCommitNote';
+import { mayNotCheckOutcome } from './checkTurnOutcome';
 import { TakeOverDialog } from './TakeOverDialog';
 import { ContinueDialog } from './ContinueDialog';
 import { ContinueRefused } from './ContinueRefused';
@@ -1332,13 +1333,15 @@ function useAgentAttemptNowParts({
       };
     case 'unknown':
       return {
-        // Check outcome and Open session, as the Specification's row; no primary while unknown.
+        // Check outcome leads (owner, 2026-12-25), then Open session, as on the Specification's row.
         executor: row('outcome-unknown', view.turn.boundAt, view, {
           // Without its Session there is no Turn to ask about.
           actions: view.turn.turnId ? (
             <Button
               size="sm"
-              variant="secondary"
+              variant={
+                stale || mayNotCheckOutcome(commands.checkOutcome.error) ? 'secondary' : 'primary'
+              }
               leadingIcon="refresh"
               onClick={() =>
                 commands.checkOutcome.mutate({
@@ -1358,6 +1361,8 @@ function useAgentAttemptNowParts({
         }),
         note: (
           <div className="grid gap-2">
+            {/* The answer of the check stands right under its button. */}
+            {failed ? <WorkflowRefusalAlert error={failed} specId={subject.specId} /> : null}
             <InlineNote tone="danger" role="alert">
               <span className={STRONG}>{t('workflowExecution.agentAttempt.unknown.title')}</span>{' '}
               {t('workflowExecution.agentAttempt.unknown.body')}{' '}
@@ -1367,7 +1372,6 @@ function useAgentAttemptNowParts({
                   : 'workflowExecution.agentAttempt.unknown.noSession',
               )}
             </InlineNote>
-            {failed ? <WorkflowRefusalAlert error={failed} specId={subject.specId} /> : null}
           </div>
         ),
         actions: false,

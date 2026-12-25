@@ -5,6 +5,8 @@ import {
   findNowBlock,
 } from '../ProjectWorkflowExecution.stories-support';
 import { pinStoryClock, stoppedAttemptGit } from './agentAttempt.stories-support';
+import { stillUnknownAnswer } from './checkTurnOutcome.test-support';
+import type { SpecFlowServicesOptions } from '../../../../services';
 import { settleViewport } from '../../../../test-support/viewportSettle.stories-support';
 
 /*
@@ -236,6 +238,27 @@ export const OutcomeUnknown: Story = {
     await expect(actionsOf(now)).toEqual(['Check outcome', 'Open session']);
   },
 };
+
+/** A check of the outcome under way, then one that proved nothing. */
+const checkedOn = (
+  reconcile: NonNullable<SpecFlowServicesOptions['managedSessionsApi']>['reconcile'],
+): Story => ({
+  args: {
+    ...OutcomeUnknown.args,
+    overrideServices: (options) => ({
+      ...options,
+      managedSessionsApi: { ...options.managedSessionsApi!, reconcile },
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const now = await findNow(canvasElement);
+    await userEvent.click(
+      await within(now).findByRole('button', { name: /^(Check outcome|Sprawdź wynik)$/ }, wait),
+    );
+  },
+});
+export const OutcomeChecking: Story = checkedOn(() => new Promise(() => undefined));
+export const OutcomeStillUnknown: Story = checkedOn(() => Promise.reject(stillUnknownAnswer()));
 
 /** An attempt of another clone: Take over says what it does not do. */
 export const Unrecorded: Story = { args: { scenario: 'attempt-unrecorded' } };

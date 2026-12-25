@@ -41,7 +41,7 @@ import {
   type AttemptCase,
 } from './agentAttempt.stories-support';
 import { SESSION_ID, agentOptions } from './agentStart.stories-support';
-import { lostAnswer, stillUnknownAnswer } from './checkTurnOutcome.test-support';
+import { forbiddenAnswer, lostAnswer, stillUnknownAnswer } from './checkTurnOutcome.test-support';
 
 afterEach(cleanup);
 
@@ -271,16 +271,36 @@ describe('an agent working on a step', () => {
 
   it('asks the Session again for an outcome that is unknown', async () => {
     const reconcile = vi.fn(never);
-    renderNow('unknown', {}, { reconcile });
+    const { container } = renderNow('unknown', {}, { reconcile });
+    const filled = () =>
+      Array.from(container.querySelectorAll('button.bg-action-primary'), (it) => it.textContent);
 
     expect(screen.getByRole('alert').textContent).toContain(
       'cannot confirm whether the agent is still running',
     );
+    expect(filled()).toEqual(['Check outcome']);
     fireEvent.click(screen.getByRole('button', { name: 'Check outcome' }));
+
+    // Under way: still the one primary, and it cannot be pressed again.
+    const checking = await screen.findByRole<HTMLButtonElement>('button', { name: 'Checking…' });
+    expect(filled()).toEqual(['Checking…']);
+    expect(checking.disabled).toBe(true);
+    expect(checking.getAttribute('aria-busy')).toBe('true');
+    fireEvent.click(checking);
 
     await waitFor(() =>
       expect(reconcile).toHaveBeenCalledWith(SESSION_ID, 'turn-1', expect.any(String) as string),
     );
+    expect(reconcile).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not lead with a check that the person may not make', async () => {
+    const reconcile = vi.fn(() => Promise.reject(forbiddenAnswer()));
+    const { container } = renderNow('unknown', {}, { reconcile });
+    fireEvent.click(screen.getByRole('button', { name: 'Check outcome' }));
+
+    await waitFor(() => expect(container.querySelector('button.bg-action-primary')).toBeNull());
+    expect(await screen.findByRole('button', { name: 'Check outcome' })).toBeTruthy();
   });
 
   it('says that the outcome is still unknown, until the attempt shows another state', async () => {

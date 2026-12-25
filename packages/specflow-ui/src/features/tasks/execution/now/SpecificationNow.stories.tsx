@@ -63,7 +63,7 @@ export const ThreeParallel: Story = {
 export const OneWorking = capture('one');
 /**
  * An interrupted attempt offers Resume agent and Take over…; one whose outcome is unknown is in the
- * danger tone, offers Check outcome, and the page has no primary.
+ * danger tone, and its Check outcome is the page's one primary.
  */
 export const UnknownOutcome: Story = {
   tags: ['capture', 'contract'],
@@ -75,7 +75,9 @@ export const UnknownOutcome: Story = {
     await expect(within(unknown).getByRole('button', { name: 'Check outcome' })).toBeVisible();
     const stopped = needsYou.querySelector<HTMLElement>('li[data-now-row="stopped"]')!;
     await expect(within(stopped).getByRole('button', { name: 'Resume agent' })).toBeVisible();
-    await expect(filled(canvasElement)).toEqual([]);
+    await expect(filled(canvasElement).map((button) => button.textContent)).toEqual([
+      'Check outcome',
+    ]);
   },
 };
 /**

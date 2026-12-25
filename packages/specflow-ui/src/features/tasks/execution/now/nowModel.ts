@@ -257,11 +257,17 @@ export interface PrimaryCandidate {
   readonly key: string;
   readonly group: NowGroupId | 'blocker' | 'automation';
   readonly available: boolean;
+  /**
+   * It may lead while an agent's outcome is unknown: Check outcome of that agent's row, or the
+   * Specification step's own block, which then holds the primary itself.
+   */
+  readonly whileUnknown?: boolean;
 }
 
 /**
  * The one primary (filled) command of a page, over its rows in NOW order: none while the page is
- * stale or any agent's outcome is unknown; else the first Needs you row with an available command,
+ * stale; while an agent's outcome is unknown the first Check outcome that can be pressed, as
+ * everything else waits for it (owner, 2026-12-25); else the first Needs you row with an available command,
  * then the checkout blocker's Commit changes…, then the first In progress row with one, then what
  * automation needs to go on, then the first Next row with one. A candidate without an available command passes it on.
  */
@@ -269,8 +275,12 @@ export function primaryKeyOf(
   candidates: readonly PrimaryCandidate[],
   page: { readonly stale: boolean; readonly outcomeUnknown: boolean },
 ): string | undefined {
-  if (page.stale || page.outcomeUnknown) {
+  if (page.stale) {
     return undefined;
+  }
+
+  if (page.outcomeUnknown) {
+    return candidates.find(({ available, whileUnknown }) => available && whileUnknown)?.key;
   }
 
   const order: readonly PrimaryCandidate['group'][] = [

@@ -47,6 +47,7 @@ import {
   taskWorkCommands,
   type RowCommand,
 } from './TaskWorkRow';
+import { mayNotCheckOutcome } from '../agent/checkTurnOutcome';
 import { RowMovedOn, SessionMissing, useTaskRowCommands } from './useTaskRowCommands';
 
 /** The one line that says why Next's agent starts wait (their `aria-describedby`). */
@@ -63,7 +64,10 @@ export interface SpecificationWorkGroupsProps {
   readonly readAt: number;
   /** The Specification step's own Needs you row (Re-evaluate wait): first, and the primary. */
   readonly ownRow?: ReactNode;
-  /** The Specification step's own block (an ordinary step) holds the page's primary. */
+  /**
+   * The Specification step's own block (an ordinary step) holds the page's primary, also while the
+   * outcome of a Task's agent is unknown.
+   */
   readonly ownPrimary?: boolean;
   readonly fullTaskHref: (taskId: string) => string;
   /** Opens the Task; `now` lands on its NOW, where the step's own commands and dialogs are. */
@@ -174,7 +178,7 @@ export function SpecificationWorkGroups({
       stop: () => rows.stop.mutate(work.taskId),
       stopping: rows.stop.isPending && rows.stop.variables === work.taskId,
       checkOutcome: () => rows.checkOutcome.mutate(work.taskId),
-      checking: rows.checkOutcome.isPending && rows.checkOutcome.variables === work.taskId,
+      checking: rows.checkingOutcome(work.taskId),
       switchAgent: () =>
         rows.openSwitch.mutate({
           taskId: work.taskId,
@@ -284,9 +288,28 @@ export function SpecificationWorkGroups({
   const leftToOwner =
     next === 'failed' || next === undefined ? [] : (next.needsOwner ?? []).map(nextEntryOf);
   const automationNeedsOwner = automation !== undefined && automationNeedsYou(automation);
+  // Without its Session, or the right to manage it, no check can tell the outcome.
+  const canCheckOutcome = (work: ActiveWork) => {
+    const error = rows.failureOf(work.taskId);
+
+    return (
+      holdingUnknownWork([work]) !== undefined &&
+      work.sessionId !== undefined &&
+      !(error instanceof SessionMissing || mayNotCheckOutcome(error))
+    );
+  };
+
   const candidates: PrimaryCandidate[] = [
-    ...(ownRow || ownPrimary ? [{ key: 'own', group: 'needs-you' as const, available: true }] : []),
-    ...[...needsYou, ...attentionItems].map(({ key, commands }) => ({
+    ...(ownRow || ownPrimary
+      ? [{ key: 'own', group: 'needs-you' as const, available: true, whileUnknown: true }]
+      : []),
+    ...needsYou.map(({ key, work, commands }) => ({
+      key,
+      group: 'needs-you' as const,
+      available: hasAvailableCommand(commands, stale),
+      whileUnknown: canCheckOutcome(work),
+    })),
+    ...attentionItems.map(({ key, commands }) => ({
       key,
       group: 'needs-you' as const,
       available: hasAvailableCommand(commands, stale),

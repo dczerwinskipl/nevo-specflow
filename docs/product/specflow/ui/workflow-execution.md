@@ -225,9 +225,11 @@ as the title because the step is the heading. At a ready step **Run with agent**
 main action when an agent may do the step, and **Start myself** (the manual start) stays beside it as
 the secondary: a missing default provider or model is chosen in the agent start dialog and never
 blocks the manual start. A held Task's **Resume task** is its Needs you row's command on the
-Overview and the main action of its own Now. **One primary** per page: none while the page is stale
-or an agent's outcome is unknown (Check outcome is then a secondary button); a disabled control is
-never filled.
+Overview and the main action of its own Now. **One primary** per page: none while the page is stale;
+while an agent's outcome is unknown it is **Check outcome**, the only way on (a secondary button when
+the person may not check it). While it checks it reads "Checking…" and cannot be pressed again; an
+outcome that stays unknown is said there: "SpecFlow still cannot tell whether the agent is working.
+You can check again later." No other disabled control is ever filled.
 
 **Stale**: when the subject's projection read fails twice in a row (counted from the last good
 read, never by the data's age), or the owner's own Refresh failed, while the last projection is

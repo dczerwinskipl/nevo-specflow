@@ -39,6 +39,31 @@ it('asks nothing about an agent whose Session is missing, and says so', async ()
   expect(services.managedSessionsApi.reconcile).not.toHaveBeenCalled();
 });
 
+it('keeps a check under way while another Task is checked', async () => {
+  vi.clearAllMocks();
+  services.taskAuthoringApi.taskActions.mockResolvedValue(agentAttemptProjection('unknown'));
+  let answer: (() => void) | undefined;
+
+  services.managedSessionsApi.reconcile
+    .mockReturnValueOnce(new Promise<void>((resolve) => (answer = resolve)))
+    .mockResolvedValueOnce();
+  const client = new QueryClient();
+  const { result } = renderHook(() => useTaskRowCommands('spec'), {
+    wrapper: ({ children }: PropsWithChildren) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
+  act(() => result.current.checkOutcome.mutate('t-04'));
+  await waitFor(() => expect(services.managedSessionsApi.reconcile).toHaveBeenCalledTimes(1));
+  act(() => result.current.checkOutcome.mutate('t-05'));
+
+  await waitFor(() => expect(result.current.checkOutcome.status).toBe('success'));
+  expect(result.current.checkingOutcome('t-05')).toBe(false);
+  expect(result.current.checkingOutcome('t-04')).toBe(true);
+  act(() => answer?.());
+  await waitFor(() => expect(result.current.checkingOutcome('t-04')).toBe(false));
+});
+
 it.each([
   ['a check without proof', stillUnknownAnswer, 'outcomeStillUnknown'],
   ['a lost answer', lostAnswer, 'outcomeUnknown'],

@@ -27,6 +27,7 @@ import type { DocumentApi } from '../../documents/api';
 import type { AgentNotesApi } from '../../notes/read-model';
 import { createFixtureAgentNotesApi } from '../../notes/page/noteEntries.stories-support';
 import type { CheckoutGitApi } from '../../git/read-model';
+import type { ManagedSessionsApi } from '../../sessions';
 import type { SessionAssociationsApi } from '../../sessions/associations/api';
 import { managedProviders } from '../../sessions/start/catalogue/providerDescriptors.stories-support';
 import { SPEC } from '../execution/projections.stories-support';
@@ -76,6 +77,8 @@ export interface ControlCenterSource {
    * flight ("Creating session…"). Absent: the dialog's check never answers.
    */
   readonly agentCheck?: (subject: WorkflowSubjectRef) => AgentStepExecutionCheck;
+  /** Check outcome of a Task's agent; absent: the Runtime's own (never answers here). */
+  readonly checkOutcome?: ManagedSessionsApi['reconcile'];
   /** What the Runtime answers a finish with; absent: it never answers. */
   readonly finish?: WorkflowExecutionApi['finish'];
   /** The provider limits reading (the agent picker's); absent: the default fake's. */
@@ -165,13 +168,14 @@ function services(source: ControlCenterSource) {
           sessionAssociationsApi: { ...defaults.sessionAssociationsApi, list: source.sessions },
         }
       : {}),
-    ...(source.agentCheck || source.providerLimits
+    ...(source.agentCheck || source.providerLimits || source.checkOutcome
       ? {
           managedSessionsApi: {
             ...defaults.managedSessionsApi,
             providers: () =>
               Promise.resolve({ items: [...(source.providers ?? managedProviders)] }),
             ...(source.providerLimits ? { providerLimits: source.providerLimits } : {}),
+            ...(source.checkOutcome ? { reconcile: source.checkOutcome } : {}),
           },
         }
       : {}),

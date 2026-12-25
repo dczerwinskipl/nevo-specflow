@@ -1,7 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { AutomationLoop } from './loop';
-import { SPEC, task, available, files, pause, record, switchOn, world } from './world.test-support';
+import {
+  SPEC,
+  cutShort,
+  task,
+  available,
+  files,
+  pause,
+  record,
+  switchOn,
+  world,
+} from './world.test-support';
 
 describe('automation of a Specification', () => {
   it('starts one step after another with the recommended agent and switches itself off at the end', async () => {
@@ -251,7 +261,7 @@ describe('Pause', () => {
     w.state.onRecorded = () => {
       w.state.onRecorded = undefined;
 
-      return new Promise(() => undefined);
+      return cutShort();
     };
 
     void switchOn(loop);

@@ -1,20 +1,14 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { createEventBus, type EventFailure } from '../../../events';
 import type { RequestAuthorization } from '../../auth';
 import type { SessionEvents } from '../../sessions';
-import { createAutomationLoop, type AutomationLoop } from '../loop';
-import { files, Refusal, world } from '../world.test-support';
+import { createAutomationLoop } from '../loop';
+import { files, Refusal, untilCleanup, world } from '../world.test-support';
 import { handleSessionEvents } from './index';
 
 const FIRST = 'spec-1';
 const SECOND = 'spec-2';
-const loops: AutomationLoop[] = [];
-afterEach(() => {
-  for (const loop of loops.splice(0)) {
-    loop.stop();
-  }
-});
 
 /** Two Specifications whose agents share one place, and the events of their Turns. */
 function setup() {
@@ -28,38 +22,39 @@ function setup() {
   const order: string[] = [];
   const failures: EventFailure[] = [];
   const events = createEventBus<SessionEvents>({ onFailure: (failure) => failures.push(failure) });
-  const loop = createAutomationLoop({
-    store: files(),
-    views: (specId) => {
-      order.push(specId);
+  const loop = untilCleanup(
+    createAutomationLoop({
+      store: files(),
+      views: (specId) => {
+        order.push(specId);
 
-      return Promise.resolve(worldOf(specId).view());
-    },
-    agents: {
-      check: (subject, authz) => worldOf(subject.specId).agents.check(subject, authz),
-      startAgentStepExecution(request) {
-        if (working()) {
-          throw new Refusal('WORKFLOW_AGENT_UNAVAILABLE', {
-            kind: 'unavailable',
-            reason: 'agent-limit',
-          });
-        }
-
-        return worldOf(request.subject.specId).agents.startAgentStepExecution(request);
+        return Promise.resolve(worldOf(specId).view());
       },
-      turnActivity: (subject, options) =>
-        worldOf(subject.specId).agents.turnActivity(subject, options),
-      startedBy: async (attemptId, requestId) =>
-        (await Promise.all(all.map(({ agents }) => agents.startedBy(attemptId, requestId)))).some(
-          Boolean,
-        ),
-      refusal: (error) => all[0]!.agents.refusal(error),
-    },
-    changesDigest: () => Promise.resolve('some'),
-    authorizePrincipal: () => ({ can: () => true }) as unknown as RequestAuthorization,
-    onFailure: (_specId, error) => failures.push({ type: 'look', handler: '', error }),
-  });
-  loops.push(loop);
+      agents: {
+        check: (subject, authz) => worldOf(subject.specId).agents.check(subject, authz),
+        startAgentStepExecution(request) {
+          if (working()) {
+            throw new Refusal('WORKFLOW_AGENT_UNAVAILABLE', {
+              kind: 'unavailable',
+              reason: 'agent-limit',
+            });
+          }
+
+          return worldOf(request.subject.specId).agents.startAgentStepExecution(request);
+        },
+        turnActivity: (subject, options) =>
+          worldOf(subject.specId).agents.turnActivity(subject, options),
+        startedBy: async (attemptId, requestId) =>
+          (await Promise.all(all.map(({ agents }) => agents.startedBy(attemptId, requestId)))).some(
+            Boolean,
+          ),
+        refusal: (error) => all[0]!.agents.refusal(error),
+      },
+      changesDigest: () => Promise.resolve('some'),
+      authorizePrincipal: () => ({ can: () => true }) as unknown as RequestAuthorization,
+      onFailure: (_specId, error) => failures.push({ type: 'look', handler: '', error }),
+    }),
+  );
 
   return {
     events,

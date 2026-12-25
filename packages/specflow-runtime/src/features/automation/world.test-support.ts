@@ -26,17 +26,37 @@ export const available: AgentOption = {
 };
 
 const loops: AutomationLoop[] = [];
+/** Has the cleanup stop the loop and wait for its looks. */
+export function untilCleanup(loop: AutomationLoop): AutomationLoop {
+  loops.push(loop);
+
+  return loop;
+}
+
+const cuts: (() => void)[] = [];
+/** For a start cut short by a stop of the Runtime: it never goes on in the test, and fails after it. */
+export const cutShort = () =>
+  new Promise<never>((_resolve, reject) => {
+    cuts.push(() => reject(new Error('the test is over')));
+  });
+
 let directory = '';
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), 'automation-'));
 });
 afterEach(async () => {
-  for (const loop of loops.splice(0)) {
+  const stopped = loops.splice(0);
+  for (const loop of stopped) {
     loop.stop();
   }
 
-  // A look that was under way may still write its record.
-  await rm(directory, { recursive: true, force: true, maxRetries: 6, retryDelay: 50 });
+  for (const cut of cuts.splice(0)) {
+    cut();
+  }
+
+  // A look under way still writes its record; a stopped loop waits for it here and begins no other.
+  await Promise.all(stopped.map((loop) => loop.lookAtAll()));
+  await rm(directory, { recursive: true, force: true });
 });
 
 export interface Attempt {
@@ -288,26 +308,26 @@ export function world(steps: string[] = ['one', 'two'], specId = SPEC) {
     },
     /** `lookAgainAfterMs`: absent, the timer never comes in a test. */
     loop(store: AutomationStore = files(), lookAgainAfterMs?: number): AutomationLoop {
-      const loop = createAutomationLoop({
-        store,
-        views: () => {
-          count.views += 1;
+      return untilCleanup(
+        createAutomationLoop({
+          store,
+          views: () => {
+            count.views += 1;
 
-          return state.unreadable ? Promise.reject(state.unreadable) : Promise.resolve(view());
-        },
-        changesDigest: () => Promise.resolve(state.changes),
-        recheckProviders: () => {
-          count.rechecks += 1;
-        },
-        ...(lookAgainAfterMs !== undefined ? { lookAgainAfterMs } : {}),
-        agents,
-        authorizePrincipal: () => ({ can: () => state.manage }) as unknown as RequestAuthorization,
-        onFailure: (_specId, error) => failures.push(error),
-        now: () => new Date(state.now),
-      });
-      loops.push(loop);
-
-      return loop;
+            return state.unreadable ? Promise.reject(state.unreadable) : Promise.resolve(view());
+          },
+          changesDigest: () => Promise.resolve(state.changes),
+          recheckProviders: () => {
+            count.rechecks += 1;
+          },
+          ...(lookAgainAfterMs !== undefined ? { lookAgainAfterMs } : {}),
+          agents,
+          authorizePrincipal: () =>
+            ({ can: () => state.manage }) as unknown as RequestAuthorization,
+          onFailure: (_specId, error) => failures.push(error),
+          now: () => new Date(state.now),
+        }),
+      );
     },
   };
 }
@@ -324,7 +344,13 @@ export class Refusal extends Error {
 export const refused = (cause: 'provider-limit' | 'agent-unavailable') =>
   ({ kind: 'unavailable', reason: 'provider-not-ready', cause }) as AgentOption;
 
-export const files = () => createFileAutomationStore(() => directory);
+/** The files of this test, also for a write that comes after it. */
+export const files = () => {
+  const own = directory;
+
+  return createFileAutomationStore(() => own);
+};
+
 export const record = async () => (await files().read(SPEC))!;
 export const switchOn = async (loop: AutomationLoop, expectedRevision = 0) => {
   await loop.set(SPEC, { state: 'on', tasks: ['a'], expectedRevision }, 'someone');

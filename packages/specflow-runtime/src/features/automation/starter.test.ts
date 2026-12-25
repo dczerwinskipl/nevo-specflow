@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   SPEC,
+  cutShort,
   task,
   files,
   record,
@@ -23,7 +24,7 @@ describe('no start is made twice', () => {
       w.state.onSend = () => {
         reached.resolve();
 
-        return new Promise(() => undefined);
+        return cutShort();
       };
 
       void loop.look(SPEC);

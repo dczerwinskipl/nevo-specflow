@@ -784,14 +784,25 @@ describe('the timer', () => {
     await quiet(w);
   });
 
-  it('tells the owner that looks keep failing, until one succeeds', async () => {
+  it('keeps what it said through two failed looks and says the third', async () => {
+    const w = world();
+    // Without the timer: its looks would count too.
+    const loop = w.loop();
+    w.state.option = refused('provider-limit');
+    await switchOn(loop);
+    w.state.unreadable = new Error('disk');
+    for (const cause of ['provider-limit', 'provider-limit', 'look-failed']) {
+      await loop.look(SPEC);
+      expect((await record()).standing).toMatchObject({ cause });
+    }
+  });
+
+  it('looks again after failed looks, until one succeeds', async () => {
     const w = world();
     const loop = w.loop(files(), 10);
     w.state.option = refused('provider-limit');
     await switchOn(loop);
     w.state.unreadable = new Error('disk');
-    await loop.look(SPEC);
-    expect((await record()).standing).toMatchObject({ cause: 'provider-limit' });
     await standing({ kind: 'stopped', cause: 'look-failed' });
     w.state.option = available;
 

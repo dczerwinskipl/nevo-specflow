@@ -35,6 +35,10 @@ export interface AutomationPanelProps {
   /** Which Tasks it could do; `failed` when they could not be read. */
   readonly options: readonly AutomationTaskOption[] | 'failed' | undefined;
   readonly onRetry: () => void;
+  /** The revision of automation the options were read at. */
+  readonly listedAt: number;
+  /** The options are being read again. */
+  readonly rereading: boolean;
   /** Tasks ticked and marked in addition to the choice: the ones the chosen Tasks need. */
   readonly missing: readonly string[];
   /** Where each Task stands, for its line. */
@@ -182,6 +186,9 @@ export function AutomationPanel(props: AutomationPanelProps) {
 function AutomationChoice({
   automation,
   options,
+  onRetry,
+  listedAt,
+  rereading,
   missing,
   factsOf,
   request,
@@ -203,14 +210,19 @@ function AutomationChoice({
   const titles = new Map(options.map(({ taskId, title }) => [taskId, title ?? taskId]));
   const titleOf = (taskId: string) => titles.get(taskId) ?? taskId;
   const canChoose = new Set(open.map(({ taskId }) => taskId));
-  const [edit, setEdit] = useState<ChoiceEdit & { readonly seen?: number }>(() =>
-    withTicks({ base: automation.tasks, added: [], removed: [] }, missing, true),
-  );
+  const [edit, setEdit] = useState<ChoiceEdit & { readonly seen?: number }>(() => ({
+    ...withTicks({ base: automation.tasks, added: [], removed: [] }, missing, true),
+    seen: automation.revision,
+  }));
   if (seenInConflict && seenInConflict.revision !== edit.seen) {
     // The owner's changes go on top of the other person's, for the owner to check and save.
     setEdit({ ...edit, base: seenInConflict.tasks, seen: seenInConflict.revision });
   }
 
+  // A chosen Task that an older list does not name is not dropped: the list has to be read first. One
+  // that a list as new as the choice does not name was closed or removed.
+  const listBehind =
+    listedAt < (edit.seen ?? 0) && edit.base.some((taskId) => !canChoose.has(taskId));
   // A Task that closed under the open panel is not in the list any more.
   const chosen = new Set([...chosenIn(edit)].filter((taskId) => canChoose.has(taskId)));
   const [noneChosen, setNoneChosen] = useState(false);
@@ -361,7 +373,12 @@ function AutomationChoice({
       </DrawerBody>
       {open.length > 0 ? (
         <div className="grid shrink-0 gap-3 border-t border-divider px-5 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-          {noneChosen || failure ? (
+          {listBehind && !rereading ? (
+            <InlineNote tone="danger" icon="circle-alert" role="alert">
+              {t('automation.panel.listBehind')}{' '}
+              <TextAction onClick={onRetry}>{t('common.retry')}</TextAction>
+            </InlineNote>
+          ) : noneChosen || failure ? (
             <InlineNote tone="danger" icon="circle-alert" role="alert">
               {noneChosen ? t('automation.panel.noneChosen') : failure}
             </InlineNote>
@@ -378,7 +395,12 @@ function AutomationChoice({
                 {t('automation.panel.cancel')}
               </Button>
             </span>
-            <Button className="max-lg:w-full" aria-busy={busy} disabled={busy} onClick={save}>
+            <Button
+              className="max-lg:w-full"
+              aria-busy={busy || (listBehind && rereading)}
+              disabled={busy || listBehind}
+              onClick={save}
+            >
               {t(changesOn ? 'automation.panel.save' : 'automation.panel.switchOn')}
             </Button>
           </div>

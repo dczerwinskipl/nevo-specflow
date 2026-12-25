@@ -287,6 +287,8 @@ export const OneMissing: Story = {
     },
   },
 };
+/** The longest name of the page's button: on a phone it wraps with New task. */
+export const OneMissingTasks: Story = { args: { ...OneMissing.args, page: 'tasks' } };
 export const SeveralMissing: Story = {
   args: {
     scenario: 'automationStuckSeveral',

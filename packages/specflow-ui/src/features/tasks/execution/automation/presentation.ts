@@ -23,6 +23,10 @@ export interface AutomationSituation {
   /** The Specification waits for its Tasks again; else the step it stands at. */
   readonly waiting: boolean;
   readonly step?: string | undefined;
+  /** The one thing it waits for is a start that automation leaves to the owner, in a row of the page. */
+  readonly ownStart?: boolean;
+  /** The agent whose status is unknown has no record here: only taking its step over goes on. */
+  readonly unrecorded?: boolean;
 }
 
 export interface AutomationRowView {
@@ -96,10 +100,25 @@ type CauseFact = (typeof CAUSE_FACTS)[number];
 const hasFact = (cause: string): cause is CauseFact =>
   (CAUSE_FACTS as readonly string[]).includes(cause);
 
+/** What the Runtime checks again every few minutes: asking it to is not what to do next. */
+const CHECKED_ITSELF: ReadonlySet<string | undefined> = new Set([
+  'agent-unavailable',
+  'provider-limit',
+]);
+
 /** The state in words; undefined when automation is off and has nothing to say. */
 export function automationRowView(
   t: TFunction,
-  { automation, options, agentWorks, requestOpen, waiting, step }: AutomationSituation,
+  {
+    automation,
+    options,
+    agentWorks,
+    requestOpen,
+    waiting,
+    step,
+    ownStart = false,
+    unrecorded = false,
+  }: AutomationSituation,
 ): AutomationRowView | undefined {
   const { state, pausedBy, standing, progress, needsYou, missing } = automation;
   const done = t('automation.progress', { completed: progress.completed, count: progress.total });
@@ -190,15 +209,19 @@ export function automationRowView(
         title,
         done,
         cause === 'tasks-need-you'
-          ? t('automation.fact.tasksNeedYou', { count: needsYou.length })
-          : cause &&
-              hasFact(cause) &&
-              // The Turn of an open attempt is not started again by itself.
-              !(cause === 'agent-unavailable' && standing.source !== undefined)
-            ? t(`automation.cause.${cause}`)
-            : stoppedForUnknownCause(standing)
-              ? t('automation.fact.unknownCause')
-              : undefined,
+          ? ownStart
+            ? t('automation.fact.yourStart')
+            : t('automation.fact.tasksNeedYou', { count: needsYou.length })
+          : cause === 'agent-outcome-unknown' && unrecorded
+            ? t('automation.fact.unrecorded')
+            : cause &&
+                hasFact(cause) &&
+                // The Turn of an open attempt is not started again by itself.
+                !(cause === 'agent-unavailable' && standing.source !== undefined)
+              ? t(`automation.cause.${cause}`)
+              : stoppedForUnknownCause(standing)
+                ? t('automation.fact.unknownCause')
+                : undefined,
       );
     }
 
@@ -220,7 +243,7 @@ export function automationRowView(
 
 export interface AutomationActions {
   readonly pause: () => void;
-  /** Continue; it also makes automation look again after a refused start. */
+  /** Continue; while it is on it makes automation look again (Check now). */
   readonly resume: () => void;
   readonly off: () => void;
   /** Removes the message that it finished. */
@@ -248,7 +271,8 @@ export function automationRowCommands(
 ): AutomationRowCommands {
   const { state, pausedBy, standing, missing } = automation;
   const command = (
-    id: 'pause' | 'resume' | 'change' | 'off' | 'dismiss' | 'add' | 'choose' | 'chooseMore',
+    id:
+      'pause' | 'resume' | 'check' | 'change' | 'off' | 'dismiss' | 'add' | 'choose' | 'chooseMore',
     onPress: () => void,
     more: Partial<RowCommand> = {},
   ): RowCommand => ({
@@ -264,6 +288,7 @@ export function automationRowCommands(
   // Always in view while it is on: also what waits or stopped may go on by itself.
   const pause = command('pause', actions.pause);
   const resume = command('resume', actions.resume);
+  const check = command('check', actions.resume);
 
   if (state === 'off') {
     const more = options?.some(({ unavailable }) => unavailable !== 'closed') === true;
@@ -327,9 +352,9 @@ export function automationRowCommands(
     };
   }
 
-  // The Runtime looks again by itself: Continue only makes it do so now.
+  // The Runtime looks again by itself: Check now only makes it do so now.
   if (standing?.cause === 'look-failed') {
-    return { leads: false, commands: [pause, { ...resume, inMenu: true }, change, off] };
+    return { leads: false, commands: [pause, { ...check, inMenu: true }, change, off] };
   }
 
   // Nothing is open that the owner could repair at a Task: automation has to look again.
@@ -337,7 +362,10 @@ export function automationRowCommands(
     standing?.kind === 'stopped' &&
     (standing.source === undefined || stoppedForUnknownCause(standing))
   ) {
-    return { leads: true, commands: [resume, pause, change, off] };
+    return {
+      leads: !CHECKED_ITSELF.has(standing.cause),
+      commands: [check, pause, change, off],
+    };
   }
 
   return { leads: false, commands: [pause, change, off] };

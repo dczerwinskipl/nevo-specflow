@@ -170,7 +170,7 @@ describe('automation on a page', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Save' }));
 
     expect((await within(panel).findByRole('alert')).textContent).toBe(
-      'Automation was changed meanwhile. Your changes were added to the current choice; check it and save again.',
+      'The choice was changed meanwhile. The list combines that change with yours; check it and save again.',
     );
     expect(box(panel, /^Remember the last/)).toBe('false');
   });
@@ -220,7 +220,7 @@ describe('automation on a page', () => {
       await pass(0);
       expect(title()).toContain('Usage limit');
       expect(inNext()).toBe('');
-      fireEvent.click(screen.getByRole('button', { name: 'Continue automation' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Check now' }));
       await pass(10);
 
       return state;
@@ -273,7 +273,7 @@ describe('automation on a page', () => {
     await pass(100);
     const row = () => screen.getByRole('listitem').textContent;
     expect(row()).toContain('Pausing automation');
-    expect(row()).toContain('finishing a start that is already under way');
+    expect(row()).toContain('one agent may still start, no further steps will');
     expect(screen.queryByRole('button', { name: 'Continue automation' })).not.toBeNull();
 
     // The start ends without Continue; the workspace is read only after that.
@@ -281,16 +281,30 @@ describe('automation on a page', () => {
     const state = vi.spyOn(api, 'state').mockResolvedValue({ ...ended, starts: 1 });
     await pass(4100);
     expect(row()).toContain('Automation is paused');
-    expect(row()).toContain('no further steps start');
+    expect(row()).toContain('automation starts no further steps');
     expect(row()).not.toMatch(/agent|nothing/);
 
     act(() => readWorkspace([{ taskId: 'T-03', state: 'working' } as ActiveWork]));
-    expect(row()).toContain('the current agent finishes its step, no further steps start');
+    expect(row()).toContain(
+      'the current agent finishes its step, automation starts no further ones',
+    );
 
     // Nothing is left to follow.
     const reads = state.mock.calls.length;
     await pass(9000);
     expect(state).toHaveBeenCalledTimes(reads);
+  });
+
+  it('asks to take a step over only while no recorded agent has an unknown status', async () => {
+    renderPage('automationOn', {
+      standing: { kind: 'stopped', cause: 'agent-outcome-unknown', source: 'T-03' },
+    });
+    await screen.findByText('Automation waits for you');
+    const lost = { taskId: 'T-03', state: 'outcome-unknown', unrecorded: true } as ActiveWork;
+    act(() => readWorkspace([lost]));
+    expect(screen.getByRole('listitem').textContent).toContain('until you take the step over');
+    act(() => readWorkspace([lost, { taskId: 'T-05', state: 'outcome-unknown' } as ActiveWork]));
+    expect(screen.getByRole('listitem').textContent).toContain('until the agent');
   });
 
   it('says no number of the Tasks left from a read before the last one was completed', async () => {
@@ -403,7 +417,7 @@ describe('automation on a page', () => {
       };
 
       const refused = async () => {
-        await within(panel).findByText(/Your changes were added to the current choice/);
+        await within(panel).findByText(/The list combines that change with yours/);
         await waitFor(() =>
           expect(
             within(panel)
@@ -487,6 +501,66 @@ describe('automation on a page', () => {
 
       return { api, panel, save: () => fireEvent.click(within(panel).getByText('Save')) };
     }
+
+    describe('that added a Task the list does not have', () => {
+      /** T-06 is new, or gone when `gone`: only a list read after the change says which. */
+      async function conflict(gone = false) {
+        const api = renderPage('automationOn', {});
+        const listed = await api.options('spec-1');
+        const old = { ...listed, tasks: listed.tasks.filter(({ taskId }) => taskId !== 'T-06') };
+        const options = vi.spyOn(api, 'options').mockResolvedValue(old);
+        fireEvent.click(await button('open'));
+        const opened = await screen.findByRole('dialog');
+        const saveButton = () => within(opened).findByRole('button', { name: 'Save' });
+        await saveButton();
+        api.changeMeanwhile(['T-03', 'T-05', 'T-06']);
+        options.mockRejectedValue(new Error('503'));
+        fireEvent.click(await saveButton());
+        await within(opened).findByRole('button', { name: 'Retry' });
+
+        return {
+          api,
+          panel: opened,
+          saveButton,
+          retry: async () => {
+            options.mockResolvedValue(gone ? old : listed);
+            fireEvent.click(await within(opened).findByRole('button', { name: 'Retry' }));
+          },
+        };
+      }
+
+      const held = async (get: () => Promise<HTMLElement>) =>
+        (await get()).hasAttribute('disabled');
+
+      it('holds Save until the list was read again, then keeps that Task', async () => {
+        const { api, panel, saveButton, retry } = await conflict();
+        expect(within(panel).getByRole('alert').textContent).toContain(
+          'the list could not be read again',
+        );
+        expect(await held(saveButton)).toBe(true);
+
+        // A pause in the panel ends the conflict, not what the list lacks.
+        fireEvent.click(within(panel).getByRole('button', { name: 'Pause automation' }));
+        await within(panel).findByRole('button', { name: 'Continue automation' });
+        expect(await held(saveButton)).toBe(true);
+        expect(api.sent).toHaveLength(2);
+
+        await retry();
+        await waitFor(async () => expect(await held(saveButton)).toBe(false));
+        fireEvent.click(await saveButton());
+        await waitFor(() => expect(api.sent).toHaveLength(3));
+        expect([...api.sent[2]!.tasks].sort()).toEqual(['T-03', 'T-05', 'T-06']);
+      });
+
+      it('does not hold Save for a Task that a newer list does not have either', async () => {
+        const { api, saveButton, retry } = await conflict(true);
+        await retry();
+        await waitFor(async () => expect(await held(saveButton)).toBe(false));
+        fireEvent.click(await saveButton());
+        await waitFor(() => expect(api.sent).toHaveLength(2));
+        expect([...api.sent[1]!.tasks].sort()).toEqual(['T-03', 'T-05']);
+      });
+    });
 
     it('is still refused after a pause in the panel', async () => {
       const { api, panel, save } = await openPanel();

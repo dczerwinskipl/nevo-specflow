@@ -1473,7 +1473,9 @@ describe('taking over an agent that stopped', () => {
     await openTakeOver();
     const dialog = await screen.findByRole('dialog');
     // The body names no list it does not show.
-    expect(within(dialog).getByText(/The agent’s files stay as it left them/)).toBeTruthy();
+    expect(
+      within(dialog).getByText(/The agent’s files stay uncommitted until you commit them/),
+    ).toBeTruthy();
     expect(within(dialog).queryByText(/These files stay/)).toBeNull();
     expect(within(dialog).queryByText('src/auth/refresh.ts')).toBeNull();
     expect(within(dialog).queryByText('The agent left no uncommitted files.')).toBeNull();
@@ -1484,7 +1486,9 @@ describe('taking over an agent that stopped', () => {
 
     await openTakeOver();
     const dialog = await screen.findByRole('dialog');
-    expect(await within(dialog).findByText(/The agent’s files stay as it left them/)).toBeTruthy();
+    expect(
+      await within(dialog).findByText(/The agent’s files stay uncommitted until you commit them/),
+    ).toBeTruthy();
     expect(within(dialog).queryByText('The agent left no uncommitted files.')).toBeNull();
   });
 
@@ -1518,7 +1522,7 @@ describe('taking over an agent that stopped', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Take over Implementation')).toBeTruthy();
     expect(within(dialog).getByText(/your own attempt 3 starts/)).toBeTruthy();
-    expect(within(dialog).getByText(/finishing the step does not commit them/)).toBeTruthy();
+    expect(within(dialog).getByText(/Finishing the step does not commit them/)).toBeTruthy();
     expect(await within(dialog).findByText('src/auth/refresh.ts')).toBeTruthy();
     expect(within(dialog).getByText('The agent’s work stays: 2 files')).toBeTruthy();
     expect(within(dialog).queryByText('src/auth/refresh.test.ts')).toBeNull();

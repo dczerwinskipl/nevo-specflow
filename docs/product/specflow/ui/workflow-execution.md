@@ -927,11 +927,11 @@ of the provider after a restart.
   stays as it is."
 - **Outcome unknown** (the agent's process may still run): the row reads "Agent status
   unknown" (red, "started … ago") with **Check outcome** and Open session, a danger note (alert): SpecFlow
-  cannot confirm whether the agent is still running; nothing can be saved in the checkout it works in until that is known (this
-  specification's steps, documents and tasks, those of other specifications in the same checkout,
-  and changes to the project's workflow definitions; specifications in their own worktrees go on);
-  **Check outcome** (main) asks the machine running SpecFlow again; if it still cannot tell, end the
-  agent's process there, then check again. Distinct from Stopping: nobody asked it to stop, and it
+  cannot confirm whether the agent is still running; until then no agent can start and nothing can be
+  saved or committed in this checkout (this specification's steps, documents and tasks, those of other
+  specifications in the same checkout, and changes to the project's workflow definitions;
+  specifications in their own worktrees go on). **Check outcome** asks the machine running SpecFlow
+  again; if that does not help, the owner ends the agent's process there and checks again. Distinct from Stopping: nobody asked it to stop, and it
   blocks its whole checkout, not one step. The ⋯ menu is gone and the inspector's Return waits
   until the outcome is known. An agent SpecFlow stopped itself
   (it refused the agent's output) is shown here only when its process tree cannot be proven ended;
@@ -1734,14 +1734,13 @@ Specification's NOW and the Session's workflow notice (no navigation through the
 - **Take over** is offered once the agent's process is proven ended. Its dialog "Take over <step>":
   "The agent's attempt ends as taken over, and your own attempt N starts. You then finish the step
   yourself." **The agent's work stays: N files** lists its paths (the first five, then "and N
-  more"): nothing is undone; the files stay as the agent left them, uncommitted until you commit
-  them; finishing the step does not commit them, and Close lists them until they are committed
+  more"): nothing is undone; the agent's files stay uncommitted until you commit them, and finishing
+  the step does not commit them
   ("The agent left no uncommitted files." when there are none). The list is the attempt's work as
   the checkout's Git state names it now (ADR 0029), the files the Repository block counts as "by the
   agent", never SpecFlow's own records. Opening the dialog reads that state again; until a read
-  made since it opened answers (or when it cannot be read, or Git is off) the dialog names no files,
-  does not say there are none, and says "The agent's files stay as it left them…" instead of
-  "These files…". The Session stays open to read but no longer works on the step (or, when it is gone, "no
+  made since it opened answers (or when it cannot be read, or Git is off) the dialog names no files
+  and does not say there are none. The Session stays open to read but no longer works on the step (or, when it is gone, "no
   longer exists").
 - Then Now is a person's attempt: "Attempt 3 · in progress since <time> · started by you · taken
   over from the agent", with Finish step.

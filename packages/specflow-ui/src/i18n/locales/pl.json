@@ -3644,8 +3644,8 @@
       "stoppingNote": "Poproszono agenta o zatrzymanie. Krok {{step}} pozostaje zablokowany, dopóki SpecFlow nie zobaczy, że proces agenta się zakończył; wtedy można kontynuować lub wrócić.",
       "unknown": {
         "title": "SpecFlow nie może potwierdzić, czy agent nadal działa.",
-        "body": "Jego proces może nadal działać, więc dopóki to nie jest znane, nic nie może być zapisane w checkoucie, w którym pracuje: kroki, dokumenty i zadania tej specyfikacji oraz innych specyfikacji w tym samym checkoucie czekają, podobnie jak zmiany definicji workflow projektu. Specyfikacje we własnych worktree działają dalej.",
-        "check": "„Sprawdź wynik” ponownie pyta komputer, na którym działa SpecFlow. Jeśli nadal nie da się tego ustalić, zakończ tam proces agenta i sprawdź jeszcze raz.",
+        "body": "Do tego czasu w tym checkoucie nie można uruchamiać agentów, zapisywać ani robić commitów.",
+        "check": "Jeśli „Sprawdź wynik” nie pomoże, zakończ proces agenta na komputerze ze SpecFlow i sprawdź ponownie.",
         "noSession": "Brakuje sesji agenta, więc nie da się tu sprawdzić jego wyniku."
       },
       "unrecorded": {
@@ -3712,14 +3712,14 @@
       },
       "takeOverDialog": {
         "title": "Przejmij krok {{step}}",
-        "description": "Próba agenta kończy się jako przejęta i zaczyna się Twoja własna próba {{attempt}}. Krok kończysz samodzielnie.",
+        "description": "Próba agenta zakończy się jako przejęta i zacznie się twoja próba {{attempt}}. Krok kończysz samodzielnie.",
         "stays": "Praca agenta zostaje",
         "staysFiles_one": "Praca agenta zostaje: {{count}} plik",
         "staysFiles_few": "Praca agenta zostaje: {{count}} pliki",
         "staysFiles_many": "Praca agenta zostaje: {{count}} plików",
         "staysFiles_other": "Praca agenta zostaje: {{count}} pliku",
-        "staysBody": "Nic nie jest cofane. Te pliki zostają tak, jak zostawił je agent, niezatwierdzone, dopóki ich nie zatwierdzisz; zakończenie kroku ich nie zatwierdza, a Zamknięcie wymienia je, dopóki nie zostaną zatwierdzone.",
-        "staysBodyUnlisted": "Nic nie jest cofane. Pliki agenta zostają tak, jak je zostawił, niezatwierdzone, dopóki ich nie zatwierdzisz; zakończenie kroku ich nie zatwierdza, a Zamknięcie wymienia je, dopóki nie zostaną zatwierdzone.",
+        "staysBody": "Nic nie jest cofane. Pliki agenta zostają bez commitu, dopóki go nie zrobisz. Zakończenie kroku nie robi commita.",
+        "staysBodyUnlisted": "Nic nie jest cofane. Pliki agenta zostają bez commitu, dopóki go nie zrobisz. Zakończenie kroku nie robi commita.",
         "noFiles": "Agent nie zostawił niezatwierdzonych plików.",
         "session": "Sesja <session/> zostaje otwarta do czytania; nie pracuje już nad tym krokiem.",
         "sessionGone": "Sesja <session/> już nie istnieje, więc nie ma czego czytać.",
@@ -4388,6 +4388,7 @@
       "runWithAgent": "Uruchom agenta…",
       "openSession": "Otwórz sesję",
       "waitsForOutcome": "Czeka, aż wynik {{subject}} będzie znany",
+      "startHeldUnknown": "Start będzie możliwy, gdy stan agenta będzie znany.",
       "checkoutBlocker": "Agenci czekają na czysty checkout",
       "checkoutFiles_one": "{{count}} plik bez commitu",
       "checkoutFiles_few": "{{count}} pliki bez commitu",
@@ -4416,7 +4417,7 @@
       "allSettled": "Wszystkie zadania zakończone",
       "movedOn": "To zadanie zmieniło się od odczytu tej strony, więc nie da się już tego zrobić stąd.",
       "unknownDetail": "SpecFlow nie może potwierdzić, czy agent nadal działa, więc w tym checkoucie nic nie może się zacząć, zostać zapisane ani trafić do commita. „Sprawdź wynik” ponownie pyta komputer, na którym działa SpecFlow.",
-      "unrecordedDetail": "SpecFlow nie ma tu zapisu o tym, jak uruchomiono jego agenta. Otwórz zadanie, aby przejść dalej.",
+      "unrecordedDetail": "Agent mógł zostać uruchomiony w innym klonie. Otwórz zadanie, aby przejąć krok.",
       "viewAll": "Zobacz wszystkie",
       "viewResult": "Zobacz wynik",
       "viewFeedback": "Zobacz informację zwrotną",
@@ -6202,7 +6203,8 @@
     "othersLeft_many": "zostało {{count}} innych zadań",
     "othersLeft_other": "zostało {{count}} innego zadania",
     "queued": "W kolejce automatyzacji",
-    "conflict": "Ktoś w międzyczasie zmienił automatyzację. Twoje zmiany dodano do aktualnego wyboru; sprawdź go i zapisz ponownie.",
+    "leftToYou": "Automatyzacja zostawia ten start tobie",
+    "conflict": "Ktoś w międzyczasie zmienił wybór. Lista łączy jego zmiany z twoimi; sprawdź ją i zapisz ponownie.",
     "title": {
       "on": "Automatyzacja działa",
       "answer": "Automatyzacja czeka na twoją odpowiedź",
@@ -6220,9 +6222,9 @@
       "cannotGoOn": "Automatyzacja nie może ruszyć dalej"
     },
     "fact": {
-      "pausing": "kończy się rozpoczęte uruchomienie agenta",
-      "pausedWorking": "obecny agent dokończy swój krok, kolejne kroki się nie zaczną",
-      "pausedIdle": "kolejne kroki się nie zaczną",
+      "pausing": "agent może jeszcze wystartować, kolejne kroki już nie",
+      "pausedWorking": "obecny agent dokończy swój krok, automatyzacja nie rozpocznie kolejnych",
+      "pausedIdle": "automatyzacja nie rozpocznie kolejnych kroków",
       "tasksReadyAgain": "Zadania są znów gotowe. Sprawdź wybór i włącz automatyzację.",
       "returned": "Specyfikacja wróciła do kroku {{step}}. Gdy zadania będą znów gotowe, sprawdź wybór i włącz automatyzację.",
       "returnedUnnamed": "Specyfikacja wróciła do wcześniejszego kroku. Gdy zadania będą znów gotowe, sprawdź wybór i włącz automatyzację.",
@@ -6242,7 +6244,9 @@
       "othersGoOn_few": "{{count}} wybrane zadania czekają na ciebie, reszta idzie dalej",
       "othersGoOn_many": "{{count}} wybranych zadań czeka na ciebie, reszta idzie dalej",
       "othersGoOn_other": "{{count}} wybranego zadania czeka na ciebie, reszta idzie dalej",
-      "unknownCause": "przyczyna nieznana; po wznowieniu SpecFlow sprawdzi ponownie",
+      "unknownCause": "przyczyna nieznana; SpecFlow może sprawdzić ponownie",
+      "unrecorded": "nic się nie zacznie, dopóki nie przejmiesz kroku",
+      "yourStart": "ruszy dalej po zakończeniu tego kroku",
       "mayWaitForDecision": "po zakończeniu pracy agenta kolejne kroki mogą czekać na twoją decyzję"
     },
     "cause": {
@@ -6271,6 +6275,7 @@
     "action": {
       "pause": "Wstrzymaj automatyzację",
       "resume": "Wznów automatyzację",
+      "check": "Sprawdź teraz",
       "change": "Zmień zadania…",
       "off": "Wyłącz automatyzację",
       "dismiss": "Usuń ten komunikat",
@@ -6304,6 +6309,7 @@
       "switchOn": "Włącz automatyzację",
       "loading": "Wczytywanie zadań",
       "unreadable": "Nie udało się odczytać zadań.",
+      "listBehind": "Wybór obejmuje zadanie, którego nie ma jeszcze na tej liście, a listy nie udało się odczytać ponownie.",
       "tasks": "Zadania",
       "notYet": "Jeszcze nie można wybrać",
       "nothing": "Teraz nie można wybrać żadnego zadania.",

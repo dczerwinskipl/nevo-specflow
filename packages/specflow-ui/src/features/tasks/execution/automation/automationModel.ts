@@ -151,6 +151,16 @@ export function leftToOwnerOf(
   );
 }
 
+/** The Tasks whose next start automation leaves to the owner. */
+export const ownStartsOf = (automation: Automation | undefined): ReadonlySet<string> =>
+  new Set(
+    automation?.state === 'on'
+      ? automation.needsYou.flatMap(({ taskId, cause }) =>
+          cause === 'owner-action' ? [taskId] : [],
+        )
+      : [],
+  );
+
 /** How many chosen Tasks need one of the missing ones, also indirectly. */
 export function needingMissing(
   { tasks, missing }: Automation,

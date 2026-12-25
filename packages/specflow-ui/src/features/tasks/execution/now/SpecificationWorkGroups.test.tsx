@@ -117,6 +117,9 @@ function renderGroups(
     readonly automation?: AutomationInNow;
     readonly queued?: ReadonlySet<string>;
     readonly startHeld?: boolean;
+    readonly holdUnknown?: boolean;
+    readonly automationStarting?: boolean;
+    readonly ownStarts?: ReadonlySet<string>;
     readonly checkoutInUse?: boolean;
   },
   stale = false,
@@ -137,6 +140,9 @@ function renderGroups(
           startHeld={props.startHeld ?? false}
           checkoutInUse={props.checkoutInUse ?? false}
           automation={props.automation}
+          {...(props.holdUnknown ? { holdUnknown: true } : {})}
+          {...(props.automationStarting ? { automationStarting: true } : {})}
+          {...(props.ownStarts ? { ownStarts: props.ownStarts } : {})}
           {...(props.queued ? { queued: props.queued } : {})}
         />
       </NowStaleProvider>
@@ -288,6 +294,19 @@ describe('SpecificationWorkGroups', () => {
     expect(
       within(next).getAllByText('Start available after the current execution finishes.'),
     ).toHaveLength(1);
+  });
+
+  it('waits for the status of an unknown agent elsewhere, not for the end of an execution', () => {
+    renderGroups({
+      next: { rows: [fresh('T-3')], count: 1 },
+      startHeld: true,
+      holdUnknown: true,
+    });
+
+    expect(group('Next')!.textContent).toContain(
+      'Start available once the agent’s status is known.',
+    );
+    expect(group('Next')!.textContent).not.toContain('execution finishes');
   });
 
   it('disables state-changing commands on a stale page, keeps navigation and fills none', () => {
@@ -490,7 +509,7 @@ describe('SpecificationWorkGroups', () => {
     });
     const row = screen.getByRole('link', { name: /Task T-1/ }).closest('li')!;
 
-    expect(row.textContent).toContain('no record here of how its agent was started');
+    expect(row.textContent).toContain('may have been started in another clone');
     expect(row.textContent).not.toContain('nothing can start');
     expect(within(row).queryByRole('button', { name: 'Check outcome' })).toBeNull();
     fireEvent.click(within(row).getByRole('button', { name: 'Open task' }));
@@ -678,10 +697,49 @@ describe('automation in the groups', () => {
     expect(filled().map((button) => button.textContent)).toEqual(['Continue automation']);
   });
 
-  it('leaves the page without a primary while a start of a paused automation is still ending', () => {
-    // It may be the start of the Task in Next.
-    renderGroups({ next, automation: row('pausing', false) });
+  it('holds the starts while a start of automation is under way, and lets none lead', () => {
+    // It may be the start of the Task in Next. The recommended start does not turn into a manual one.
+    const recommended: NextWork['rows'][number] = {
+      ...fresh('b'),
+      nextExecution: {
+        step: { id: 'implement', title: 'Implementation', kind: 'work', purpose: '' },
+        human: true,
+        agent: {
+          kind: 'available',
+          launch: { archetype: 'implementer', provider: 'claude', model: 'opus-5-5' },
+        },
+      },
+    };
+    renderGroups({
+      next: { rows: [fresh('a'), recommended], count: 2 },
+      automation: row('pausing', false),
+      automationStarting: true,
+    });
+    const groupNext = within(group('Next')!);
+
     expect(filled()).toEqual([]);
+    expect(groupNext.getAllByRole('button', { name: 'Run with agent…' }).map(disabled)).toEqual([
+      true,
+      true,
+    ]);
+    expect(
+      groupNext.getAllByText('Start available after the current execution finishes.'),
+    ).toHaveLength(1);
+  });
+
+  it('says that a start is left to the owner only where automation left it', () => {
+    const started = (taskId: string) => ({
+      ...fresh(taskId),
+      label: { kind: 'next-step' as const },
+    });
+    renderGroups({
+      next: { rows: [started('b')], count: 1, needsOwner: [started('a')] },
+      ownStarts: new Set(['a']),
+    });
+
+    expect(group('Needs you')!.textContent).toContain('Automation leaves this start to you');
+    expect(group('Needs you')!.textContent).not.toContain('Ready to continue');
+    expect(group('Next')!.textContent).toContain('Ready to continue');
   });
 
   it('stands outside Needs you once it finished, and is not counted there', () => {

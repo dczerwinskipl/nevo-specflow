@@ -83,6 +83,33 @@ describe('the row of automation', () => {
     );
   });
 
+  it.each(['agent-unavailable', 'provider-limit'])(
+    'does not let the check lead when SpecFlow makes it by itself: %s',
+    (cause) => {
+      const stopped = situation({ standing: standing('stopped', cause) });
+      expect(buttons(stopped)).toEqual(['Check now', 'Pause automation']);
+      expect(automationRowCommands(t, stopped, actions, false).leads).toBe(false);
+    },
+  );
+
+  it('says what the one start left to the owner does, and counts several Tasks', () => {
+    const waiting = { standing: standing('waiting', 'tasks-need-you') };
+    const needsYou = [{ taskId: 'T-1', cause: 'owner-action' as const }];
+    const one = situation({ ...waiting, needsYou }, { ownStart: true });
+    expect(text(one)).toMatch(/ done · continues once this step is done$/);
+    expect(text(one, polish)).toMatch(/ · ruszy dalej po zakończeniu tego kroku$/);
+    expect(text(situation({ ...waiting, needsYou }))).toMatch(/ done · 1 task needs you$/);
+  });
+
+  it('names taking over as what an attempt without a record waits for', () => {
+    const unknown = { standing: standing('stopped', 'agent-outcome-unknown', 'T-1') };
+    const unrecorded = situation(unknown, { unrecorded: true });
+    expect(text(unrecorded)).toMatch(/ done · nothing starts until you take the step over$/);
+    expect(text(unrecorded, polish)).toMatch(
+      / · nic się nie zacznie, dopóki nie przejmiesz kroku$/,
+    );
+  });
+
   it('says that it goes on by itself after the specification could not be read', () => {
     const unread = situation({ standing: standing('stopped', 'look-failed') });
     expect(text(unread)).toBe(
@@ -91,15 +118,16 @@ describe('the row of automation', () => {
     expect(buttons(unread)).toEqual(['Pause automation']);
     expect(
       automationRowCommands(t, unread, actions, false).commands.map(({ label }) => label),
-    ).toContain('Continue automation');
+    ).toContain('Check now');
   });
 
   it('is never empty for a cause it does not know', () => {
     const unknown = situation({ standing: standing('stopped', 'newer', 'T-1') });
     expect(text(unknown)).toBe(
-      'Automation has stopped · 2 of 6 chosen tasks done · the cause is not known; continuing makes SpecFlow check again',
+      'Automation has stopped · 2 of 6 chosen tasks done · the cause is not known; SpecFlow can check again',
     );
-    expect(buttons(unknown)).toEqual(['Continue automation', 'Pause automation']);
+    expect(buttons(unknown)).toEqual(['Check now', 'Pause automation']);
+    expect(automationRowCommands(t, unknown, actions, false).leads).toBe(true);
     expect(text(situation({ standing: standing('waiting', 'newer') }))).toMatch(
       /^Automation is waiting · /,
     );
@@ -163,20 +191,20 @@ describe('the row of automation', () => {
     const paused = { state: 'paused', pausedBy: 'owner' } as const;
     const pausing = situation({ ...paused, starting: true });
     expect(text(pausing)).toBe(
-      'Pausing automation · 2 of 6 chosen tasks done · finishing a start that is already under way',
+      'Pausing automation · 2 of 6 chosen tasks done · one agent may still start, no further steps will',
     );
     expect(text(pausing, polish)).toBe(
-      'Wstrzymywanie automatyzacji · ukończono 2 z 6 wybranych zadań · kończy się rozpoczęte uruchomienie agenta',
+      'Wstrzymywanie automatyzacji · ukończono 2 z 6 wybranych zadań · agent może jeszcze wystartować, kolejne kroki już nie',
     );
     expect(buttons(pausing)).toEqual(['Continue automation']);
     // It leads only once the pause is complete.
     expect(automationRowCommands(t, pausing, actions, false).leads).toBe(false);
     expect(automationRowCommands(t, situation(paused), actions, false).leads).toBe(true);
     expect(text(situation(paused, { agentWorks: true }))).toBe(
-      'Automation is paused · 2 of 6 chosen tasks done · the current agent finishes its step, no further steps start',
+      'Automation is paused · 2 of 6 chosen tasks done · the current agent finishes its step, automation starts no further ones',
     );
     expect(text(situation(paused))).toBe(
-      'Automation is paused · 2 of 6 chosen tasks done · no further steps start',
+      'Automation is paused · 2 of 6 chosen tasks done · automation starts no further steps',
     );
   });
 

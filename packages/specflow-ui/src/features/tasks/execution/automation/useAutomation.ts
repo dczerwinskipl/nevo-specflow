@@ -115,7 +115,7 @@ export function useAutomationOptions(
       const readAt = queryClient.getQueryData<Automation>(automationKeys.state(specId));
       const { tasks } = await automationApi.options(specId, signal);
 
-      return { tasks, digest: readAt && digestOf(readAt) };
+      return { tasks, digest: readAt && digestOf(readAt), revision: readAt?.revision ?? 0 };
     },
     enabled,
     staleTime: 0,

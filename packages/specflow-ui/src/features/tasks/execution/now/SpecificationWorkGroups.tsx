@@ -76,6 +76,8 @@ export interface SpecificationWorkGroupsProps {
    * once above its rows.
    */
   readonly startHeld?: boolean;
+  /** That agent's status is unknown: there may be no execution to wait for. */
+  readonly holdUnknown?: boolean;
   /**
    * An agent works in the checkout, the Specification step's own included: the uncommitted files may
    * be its work and no other agent could start, so no commit is asked for.
@@ -83,8 +85,15 @@ export interface SpecificationWorkGroupsProps {
   readonly checkoutInUse?: boolean;
   /** Automation, while it has something to say. */
   readonly automation?: AutomationInNow | undefined;
+  /**
+   * A start of automation is under way, also right after a pause: the other starts wait until it
+   * ended. It may be the start of a Task in Next.
+   */
+  readonly automationStarting?: boolean;
   /** The Tasks it starts itself: their Next rows offer no start. */
   readonly queued?: ReadonlySet<string>;
+  /** The Tasks whose start it leaves to the owner. */
+  readonly ownStarts?: ReadonlySet<string>;
 }
 
 const NONE: ReadonlySet<string> = new Set();
@@ -109,9 +118,12 @@ export function SpecificationWorkGroups({
   onOpenTask,
   onOpenReadyTasks,
   startHeld = false,
+  holdUnknown = false,
   checkoutInUse = false,
   automation,
+  automationStarting = false,
   queued = NONE,
+  ownStarts = NONE,
 }: SpecificationWorkGroupsProps) {
   const { t } = useTranslation();
   const stale = useNowStale();
@@ -131,9 +143,12 @@ export function SpecificationWorkGroups({
   // Why Next's agent starts wait, said once above its rows (owner, 2026-12-11).
   const heldReason = unknown
     ? t('workflowExecution.nowGrammar.waitsForOutcome', { subject: unknown.taskTitle })
-    : startHeld
-      ? t('workflowExecution.nowGrammar.startHeld')
-      : undefined;
+    : startHeld && holdUnknown
+      ? t('workflowExecution.nowGrammar.startHeldUnknown')
+      : startHeld || automationStarting
+        ? t('workflowExecution.nowGrammar.startHeld')
+        : undefined;
+  const startsHeld = heldReason !== undefined;
   const needsYouWorks = activeWorks.filter((work) => work.needsOwner);
   const inProgressWorks = activeWorks.filter((work) => !work.needsOwner);
   const attentionRows = needsYouAttention(attention, activeWorks);
@@ -203,7 +218,7 @@ export function SpecificationWorkGroups({
         act: true,
         // An unknown outcome holds every agent start (SD5), a working agent holds the checkout; a
         // start in flight is not sent twice.
-        disabled: unknown !== undefined || startHeld || starting,
+        disabled: startsHeld || starting,
         busy: opening,
         ...(heldReason ? { describedBy: NEXT_HELD_ID } : {}),
       },
@@ -236,7 +251,7 @@ export function SpecificationWorkGroups({
             subject: { kind: 'task', specId, taskId: row.taskId },
             position: { kind: 'ready', next: row.nextExecution },
             actions:
-              row.nextExecution.human && unknown === undefined && !startHeld
+              row.nextExecution.human && !startsHeld
                 ? {
                     start: {
                       step: row.nextExecution.step.id,
@@ -246,7 +261,7 @@ export function SpecificationWorkGroups({
                 : {},
           },
           {
-            agentHeld: unknown !== undefined || startHeld,
+            agentHeld: startsHeld,
             ...(heldReason ? { agentHeldReason: heldReason } : {}),
           },
         )
@@ -269,8 +284,6 @@ export function SpecificationWorkGroups({
   const leftToOwner =
     next === 'failed' || next === undefined ? [] : (next.needsOwner ?? []).map(nextEntryOf);
   const automationNeedsOwner = automation !== undefined && automationNeedsYou(automation);
-  // A start of automation is still being ended: another start is not what to do next.
-  const pausing = automation?.view.look === 'pausing';
   const candidates: PrimaryCandidate[] = [
     ...(ownRow || ownPrimary ? [{ key: 'own', group: 'needs-you' as const, available: true }] : []),
     ...[...needsYou, ...attentionItems].map(({ key, commands }) => ({
@@ -299,8 +312,8 @@ export function SpecificationWorkGroups({
       key,
       group: index < leftToOwner.length ? ('needs-you' as const) : ('next' as const),
       available: target
-        ? target.canExecutePrimary && !rows.starting(row.taskId, readAt) && !stale && !pausing
-        : hasAvailableCommand(commands, stale) && !pausing,
+        ? target.canExecutePrimary && !rows.starting(row.taskId, readAt) && !stale
+        : hasAvailableCommand(commands, stale),
     })),
   ];
   const primary = primaryKeyOf(candidates, { stale, outcomeUnknown: unknown !== undefined });
@@ -397,6 +410,7 @@ export function SpecificationWorkGroups({
         target={target}
         starting={starting}
         queued={isQueued}
+        leftToOwner={ownStarts.has(row.taskId)}
         href={fullTaskHref(row.taskId)}
         onOpenTask={() => onOpenTask(row.taskId)}
         commands={
@@ -407,10 +421,8 @@ export function SpecificationWorkGroups({
               hasAgentOption={offersAgent(row.nextExecution.agent)}
               primaryVariant={primary === key ? 'primary' : 'secondary'}
               primaryDescribedBy={heldReason ? NEXT_HELD_ID : undefined}
-              agentDisabled={unknown !== undefined || startHeld || starting || opening || stale}
-              manualDisabled={
-                stale || unknown !== undefined || startHeld || rows.startManual.isPending
-              }
+              agentDisabled={startsHeld || starting || opening || stale}
+              manualDisabled={stale || startsHeld || rows.startManual.isPending}
               manualBusy={
                 starting ||
                 (rows.startManual.isPending && rows.startManual.variables === row.taskId)
@@ -559,6 +571,7 @@ function NextWorkRow({
   target,
   starting,
   queued,
+  leftToOwner,
   href,
   onOpenTask,
   commands,
@@ -570,6 +583,8 @@ function NextWorkRow({
   readonly starting: boolean;
   /** Automation starts it: that says when, so the row does not say that it can start. */
   readonly queued: boolean;
+  /** Automation goes on by itself elsewhere, so the row says that this start is the owner's. */
+  readonly leftToOwner: boolean;
   readonly href: string;
   readonly onOpenTask: () => void;
   readonly commands: ReactNode;
@@ -583,7 +598,7 @@ function NextWorkRow({
       ? { text: t('workflowExecution.nowGrammar.changesRequested'), tone: 'attention' as const }
       : label.kind === 'fresh' || queued
         ? undefined
-        : t('taskOverview.row.readyToContinue');
+        : t(leftToOwner ? 'automation.leftToYou' : 'taskOverview.row.readyToContinue');
 
   return (
     <NowRow

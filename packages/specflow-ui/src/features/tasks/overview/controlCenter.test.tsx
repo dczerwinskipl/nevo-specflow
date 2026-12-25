@@ -745,6 +745,9 @@ describe('Specification control center', () => {
 
           await waitFor(() => expect(naming(rowsOf('needs-you'), first)).toHaveLength(1));
           expect(document.querySelector('[data-checkout-hold]') !== null).toBe(noted);
+          expect(document.querySelector('[data-now-next-held]')?.textContent ?? '').not.toContain(
+            'execution finishes',
+          );
           if (!noted) {
             // What the note linked to is in the row.
             const row = within(rowsOf('needs-you')[0]!);
@@ -781,7 +784,27 @@ describe('Specification control center', () => {
         await waitFor(() => expect(naming(rowsOf('needs-you'), first)).toHaveLength(1));
         expect(within(rowsOf('needs-you')[0]!).getAllByRole('button')).not.toEqual([]);
         expect(naming(rowsOf('next'), first)).toEqual([]);
+        expect(rowsOf('needs-you')[0]!.textContent).toContain(
+          'Automation leaves this start to you',
+        );
+        expect(screen.getByText('continues once this step is done')).toBeTruthy();
       });
+    });
+
+    it('holds the starts in Next while a paused automation still ends its start', async () => {
+      const pausing: Automation = { ...on, state: 'paused', pausedBy: 'owner', starting: true };
+      await renderAt(`/specs/${SPEC}`, 'waiting', undefined, undefined, {
+        automationApi: {
+          state: () => Promise.resolve(pausing),
+          options: () => new Promise(() => undefined),
+          set: () => new Promise(() => undefined),
+        },
+      });
+      await screen.findByText('Pausing automation');
+
+      expect(
+        await screen.findByText('Start available after the current execution finishes.'),
+      ).toBeTruthy();
     });
 
     it('offers no start in Next between Continue and the first look', async () => {
@@ -811,7 +834,7 @@ describe('Specification control center', () => {
         within(screen.getByRole('group', { name: 'Next' })).queryAllByRole('button', {
           name: 'Run with agent…',
         });
-      const resume = await screen.findByRole('button', { name: 'Continue automation' });
+      const resume = await screen.findByRole('button', { name: 'Check now' });
       await waitFor(() => expect(starts()).not.toHaveLength(0));
       fireEvent.click(resume);
 

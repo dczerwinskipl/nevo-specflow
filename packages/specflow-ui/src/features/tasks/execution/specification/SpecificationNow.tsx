@@ -10,7 +10,12 @@ import type {
 import { useSpecificationWorkspace, type TaskProgressData } from '../../../specs/read-model';
 import { TextAction } from '../../../../shared/actions';
 import { useCheckoutGitState } from '../../../git/read-model';
-import { leftToOwnerOf, needsOwnerOf, openRequestOf } from '../automation/automationModel';
+import {
+  leftToOwnerOf,
+  needsOwnerOf,
+  openRequestOf,
+  ownStartsOf,
+} from '../automation/automationModel';
 import { useAutomationControls } from '../automation/useAutomationControls';
 import { useOverviewTaskList } from '../../list/useOverviewTaskList';
 import { terminalSummary } from '../../overview/progress';
@@ -208,6 +213,7 @@ function SpecificationNowBlock({
     waiting: position.kind === 'waiting',
     step: projection.outline?.current?.title,
     activeWorks,
+    attention: items,
     request:
       request && onOpenNotes
         ? { title: request.title, onOpen: () => onOpenNotes(request.noteId) }
@@ -299,9 +305,12 @@ function SpecificationNowBlock({
         onOpenTask={onOpenTask}
         {...(onOpenReadyTasks ? { onOpenReadyTasks } : {})}
         startHeld={startHeld}
+        holdUnknown={projection.checkoutHold?.kind === 'agent-outcome-unknown'}
         checkoutInUse={checkoutInUse}
         automation={automation.row}
+        automationStarting={automation.automation?.starting === true}
         queued={automation.queued}
+        ownStarts={ownStartsOf(automation.automation)}
       />
       {stuck && stuck.length > 0 ? (
         <InlineNote tone="attention" icon="circle-alert" data-now-stuck="">

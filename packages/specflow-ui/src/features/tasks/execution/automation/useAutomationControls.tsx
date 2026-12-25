@@ -3,11 +3,19 @@ import { useTranslation } from 'react-i18next';
 import { Drawer } from '@nevo/ui';
 import type { Automation } from '@nevo/specflow-contracts/automation';
 import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
+import type { AttentionItem } from '../../../specs/read-model';
+import { holdingUnknownWork } from '../now/nowModel';
 import { openTasksText } from '../presentation';
 import { refusedTasks, workflowRefusalKey, workflowRefusalOf } from '../refusal';
 import { AutomationPanel } from './AutomationPanel';
 import type { AutomationInNow } from './AutomationRow';
-import { agentWorksOn, hasFinished, startsItselfOf } from './automationModel';
+import {
+  agentWorksOn,
+  hasFinished,
+  needsOwnerOf,
+  ownStartsOf,
+  startsItselfOf,
+} from './automationModel';
 import {
   automationRowCommands,
   automationRowView,
@@ -25,6 +33,8 @@ export interface AutomationContext {
   readonly waiting: boolean;
   readonly step?: string | undefined;
   readonly activeWorks: readonly ActiveWork[];
+  /** What needs attention, where the page shows the Tasks that wait for the owner. */
+  readonly attention?: readonly AttentionItem[] | undefined;
   /** A decision request that is still open. */
   readonly request?: { readonly title: string; readonly onOpen: () => void } | undefined;
   readonly onOpenTask: (taskId: string) => void;
@@ -52,6 +62,7 @@ export function useAutomationControls({
   waiting,
   step,
   activeWorks,
+  attention,
   request,
   onOpenTask,
   onReviewChanges,
@@ -76,6 +87,8 @@ export function useAutomationControls({
   }
 
   const mayChange = automation.capabilities.manage;
+  const ownStarts = ownStartsOf(automation);
+  const inRows = attention ? needsOwnerOf(attention, automation) : undefined;
   const situation: AutomationSituation = {
     automation,
     options: options.current,
@@ -85,6 +98,11 @@ export function useAutomationControls({
     requestOpen: request !== undefined,
     waiting,
     step,
+    ownStart:
+      automation.needsYou.length === 1 &&
+      automation.needsYou.every(({ taskId }) => ownStarts.has(taskId) && inRows?.has(taskId)),
+    unrecorded:
+      !holdingUnknownWork(activeWorks) && activeWorks.some((work) => work.unrecorded === true),
   };
   const view = automationRowView(t, situation);
   const send = (input: AutomationChange, onDone?: (changed: Automation) => void) =>
@@ -158,11 +176,9 @@ export function useAutomationControls({
                 : undefined
             }
             request={request}
-            busy={
-              change.isPending ||
-              // The other choice may name a Task that the list does not have yet.
-              (seenInConflict !== undefined && !options.current && options.isFetching)
-            }
+            listedAt={options.data?.revision ?? 0}
+            rereading={options.isFetching}
+            busy={change.isPending}
             failure={failure}
             seenInConflict={seenInConflict}
             onChange={send}

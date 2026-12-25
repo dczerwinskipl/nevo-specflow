@@ -3644,8 +3644,8 @@
       "stoppingNote": "Asked the agent to stop. {{step}} stays locked until SpecFlow sees its process has ended; then you can continue or return.",
       "unknown": {
         "title": "SpecFlow cannot confirm whether the agent is still running.",
-        "body": "Its process may still be running, so nothing can be saved in the checkout it works in until that is known: steps, documents and tasks of this specification, and of other specifications in the same checkout, wait, and so do changes to the project’s workflow definitions. Specifications in their own worktrees go on.",
-        "check": "Check outcome asks the machine running SpecFlow again. If it still cannot tell, end the agent’s process there, then check again.",
+        "body": "Until then, no agent can start and nothing can be saved or committed in this checkout.",
+        "check": "If Check outcome does not help, end the agent’s process on the machine running SpecFlow, then check again.",
         "noSession": "The agent’s session is missing, so its outcome cannot be checked here."
       },
       "unrecorded": {
@@ -3718,8 +3718,8 @@
         "staysFiles_few": "The agent’s work stays: {{count}} files",
         "staysFiles_many": "The agent’s work stays: {{count}} files",
         "staysFiles_other": "The agent’s work stays: {{count}} files",
-        "staysBody": "Nothing is undone. These files stay as the agent left them, uncommitted until you commit them; finishing the step does not commit them, and Close lists them until they are committed.",
-        "staysBodyUnlisted": "Nothing is undone. The agent’s files stay as it left them, uncommitted until you commit them; finishing the step does not commit them, and Close lists them until they are committed.",
+        "staysBody": "Nothing is undone. The agent’s files stay uncommitted until you commit them. Finishing the step does not commit them.",
+        "staysBodyUnlisted": "Nothing is undone. The agent’s files stay uncommitted until you commit them. Finishing the step does not commit them.",
         "noFiles": "The agent left no uncommitted files.",
         "session": "The session <session/> stays open to read; it no longer works on this step.",
         "sessionGone": "The session <session/> no longer exists, so there is nothing to read.",
@@ -4388,6 +4388,7 @@
       "runWithAgent": "Run with agent…",
       "openSession": "Open session",
       "waitsForOutcome": "Waits until {{subject}}’s outcome is known",
+      "startHeldUnknown": "Start available once the agent’s status is known.",
       "checkoutBlocker": "Agents wait for a clean checkout",
       "checkoutFiles_one": "{{count}} uncommitted file",
       "checkoutFiles_few": "{{count}} uncommitted files",
@@ -4416,7 +4417,7 @@
       "allSettled": "All tasks settled",
       "movedOn": "This task moved on since this page was read, so that cannot be done from here any more.",
       "unknownDetail": "SpecFlow cannot confirm whether the agent is still running, so nothing can start, be saved or be committed in this checkout. Check outcome asks the machine running SpecFlow again.",
-      "unrecordedDetail": "SpecFlow has no record here of how its agent was started. Open the task to go on.",
+      "unrecordedDetail": "The agent may have been started in another clone. Open the task to take the step over.",
       "viewAll": "View all",
       "viewResult": "View result",
       "viewFeedback": "View feedback",
@@ -6202,7 +6203,8 @@
     "othersLeft_many": "{{count}} other tasks are left",
     "othersLeft_other": "{{count}} other tasks are left",
     "queued": "Queued for automation",
-    "conflict": "Automation was changed meanwhile. Your changes were added to the current choice; check it and save again.",
+    "leftToYou": "Automation leaves this start to you",
+    "conflict": "The choice was changed meanwhile. The list combines that change with yours; check it and save again.",
     "title": {
       "on": "Automation is on",
       "answer": "Automation waits for your answer",
@@ -6220,9 +6222,9 @@
       "cannotGoOn": "Automation cannot go on"
     },
     "fact": {
-      "pausing": "finishing a start that is already under way",
-      "pausedWorking": "the current agent finishes its step, no further steps start",
-      "pausedIdle": "no further steps start",
+      "pausing": "one agent may still start, no further steps will",
+      "pausedWorking": "the current agent finishes its step, automation starts no further ones",
+      "pausedIdle": "automation starts no further steps",
       "tasksReadyAgain": "The tasks are ready again. Check your choice and switch automation on.",
       "returned": "The specification went back to {{step}}. When its tasks are ready again, check your choice and switch automation on.",
       "returnedUnnamed": "The specification went back to an earlier step. When its tasks are ready again, check your choice and switch automation on.",
@@ -6242,7 +6244,9 @@
       "othersGoOn_few": "{{count}} chosen tasks need you, the others go on",
       "othersGoOn_many": "{{count}} chosen tasks need you, the others go on",
       "othersGoOn_other": "{{count}} chosen tasks need you, the others go on",
-      "unknownCause": "the cause is not known; continuing makes SpecFlow check again",
+      "unknownCause": "the cause is not known; SpecFlow can check again",
+      "unrecorded": "nothing starts until you take the step over",
+      "yourStart": "continues once this step is done",
       "mayWaitForDecision": "after the agent finishes, next steps may wait for your decision"
     },
     "cause": {
@@ -6271,6 +6275,7 @@
     "action": {
       "pause": "Pause automation",
       "resume": "Continue automation",
+      "check": "Check now",
       "change": "Change tasks…",
       "off": "Switch automation off",
       "dismiss": "Remove this message",
@@ -6304,6 +6309,7 @@
       "switchOn": "Switch automation on",
       "loading": "Loading tasks",
       "unreadable": "The tasks could not be read.",
+      "listBehind": "The choice names a task that this list does not have yet, and the list could not be read again.",
       "tasks": "Tasks",
       "notYet": "Cannot be chosen yet",
       "nothing": "No task can be chosen now.",

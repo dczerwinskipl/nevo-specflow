@@ -6,7 +6,7 @@ import { HttpClientError } from '@nevo/http-client';
 import type { CloseMerge, RepositoryBlocker } from '@nevo/specflow-contracts/specs';
 import type { UncommittedAttempt } from '@nevo/specflow-contracts/documents';
 import type { WorkspaceList } from '@nevo/specflow-contracts/workspaces';
-import type { ProviderLimits } from '@nevo/specflow-contracts/sessions';
+import type { ProviderLimits, SessionListItem } from '@nevo/specflow-contracts/sessions';
 import type { SpecificationWorkspaceResponse } from '@nevo/specflow-contracts/specs/workspace';
 import type {
   SecuredWork,
@@ -270,6 +270,22 @@ function repositoryBlockersOf(scenario: WorkflowStoryScenario): readonly Reposit
       return storyRepositoryBlockers;
   }
 }
+
+/** The Session of the attempt whose agent's status is unknown: its Now opens it. */
+const attemptSession: SessionListItem = {
+  sessionId: SESSION_ID,
+  title: SESSION_TITLE,
+  providerId: 'claude',
+  providerTitle: 'Claude',
+  modelId: 'claude-sonnet-5',
+  modelTitle: 'Sonnet 5',
+  readiness: 'ready',
+  createdAt: '2026-11-13T10:00:00.000Z',
+  updatedAt: '2026-11-13T10:00:00.000Z',
+  lastActivityAt: '2026-11-13T10:00:00.000Z',
+  association: { kind: 'specification', specId: SPEC, taskIds: [TASK] },
+  agentStep: { stepId: 'implement', stepTitle: 'Implementation', attempt: 2, taskId: TASK },
+};
 
 /** Implementation of t-04: the agent finished, but Git refused its commit (five files). */
 const storyFailedAttempt: UncommittedAttempt = {
@@ -1016,12 +1032,14 @@ function services(
       loginMethods: { password: { enabled: false }, oidc: [] },
     }),
     runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' }) },
-    // The agent attempts' Task pages list the Task's Sessions (none here) instead of a failed read.
+    // The agent attempts' Task pages list the Task's Sessions (one only where the story is about it)
+    // instead of a failed read.
     ...(scenario.startsWith('attempt-') || scenario.startsWith('interrupted-')
       ? {
           sessionAssociationsApi: {
             ...defaults.sessionAssociationsApi,
-            list: () => Promise.resolve({ items: [] }),
+            list: () =>
+              Promise.resolve({ items: scenario === 'attempt-unknown' ? [attemptSession] : [] }),
           },
         }
       : {}),

@@ -145,7 +145,9 @@ dashboard configuration). The Overview renders what the reads deliver.
     unfiltered when Next holds continuations (the Ready group does not list started Tasks). When the
     projection says an agent holds the checkout (`checkoutHold`, its agent working or its outcome unknown; the start command refuses as `checkout-busy`), every Run with
     agent stays visible but disabled, and one line above the rows says why: "Start available after
-    the current execution finishes." No other concurrency rule is derived.
+    the current execution finishes." While that agent's status is unknown there may be nothing to
+    wait for, so the line says that the start is available once the status is known. The starts also
+    wait while a start of automation is under way (`starting`). No other concurrency rule is derived.
 
   An open attempt's state words and marks: working is the in-progress spinner in the active (info)
   tone ("Agent working · 6 min"); stopping keeps the motion in the neutral tone; waiting for your
@@ -392,17 +394,23 @@ panel. Where the Runtime has no automation (the demo) nothing about it is shown,
   automation off are in its `⋯`.
   What stopped it keeps its own row (a question, a decision request, a usage limit with its reset
   time), so the automation row neither repeats it nor holds a button that repairs it. A cause without
-  such a row has Continue automation, which looks again. A cause the client does not know reads
-  "Automation has stopped", that the cause is not known and what Continue does, or "Automation is
-  waiting". When the Specification could not be read the Runtime tries again by itself, so the row
-  says that it waits and Continue is in the `⋯`.
+  such a row has Check now, which looks again; Continue is only for a paused automation. Check now does
+  not lead where the Runtime checks by itself (an unavailable agent, a usage limit). A cause the client
+  does not know reads "Automation has stopped", that the cause is not known and that SpecFlow can check
+  again, or "Automation is waiting". When the Specification could not be read the Runtime tries again by
+  itself, so the row says that it waits and Check now is in the `⋯`.
+- **One start left to the owner** (`owner-action`): the Task's row reads "Automation leaves this start
+  to you" in place of "Ready to continue". When it is all that automation waits for, its row says that
+  it continues once this step is done; started by hand, it waits until the person finishes the step.
+- **An agent without a record here**: the row says that nothing starts until the owner takes the step
+  over, because no check can tell more. The same cause with a record waits for the agent's status.
 - **With an open decision request** the row does not say that the other Tasks go on: after the
   working agent finishes, the next steps may wait for the decision.
 - **Paused by the owner.** While a start is under way that can still end in a working agent (`starting`)
   the row reads "Pausing automation"; it is read every 4 s until that start ended. Then it says
-  that the current agent finishes its step, or only that no further steps start: an agent started by hand
+  that the current agent finishes its step, or only that automation starts no further ones: an agent started by hand
   may work, so it never says that none does. Continue automation is there all the time, but
-  neither it nor a start in Next is the primary until that start ended.
+  it is not the primary, and the starts in Next wait, until that start ended.
 - **Finished.** "Automation has finished" (Review changes with Git, Choose more tasks… while Tasks are
   left) asks nothing of the owner: the row stays in its place over the groups, is not counted in Needs
   you and never holds the primary.
@@ -431,7 +439,9 @@ panel. Where the Runtime has no automation (the demo) nothing about it is shown,
   so and links to it; Tasks that cannot be chosen yet are listed with the reason. Nothing is sent
   before Save or Switch automation on. When somebody changed it meanwhile nothing is saved: the Tasks the owner added or
   took out are ticked or unticked on the other person's choice, and the panel asks to check it and save
-  again. A later change is refused again in the same way. When the other person paused it, Save keeps it
+  again. When the other choice names a Task that the list does not have and the list cannot be read
+  again, Save waits and the panel offers Retry: the Task is never dropped unseen. A later change is
+  refused again in the same way. When the other person paused it, Save keeps it
   paused; when they switched it off, the button reads Switch automation on.
 
 While it is on, its state is read every 4 s in a visible tab, and a change in it reads the workspace,
@@ -441,7 +451,7 @@ follow it within one read. A Task that is worked on is never in Next, also while
 after the other, and "3 other tasks are left" waits for a read made after the last Task was completed. Off or paused, an open Overview reads it with its refresh every 10 s, so it shows
 what somebody else switched on; the Tasks page reads it when the tab gets the focus again.
 
-The Runtime answers Continue and Switch automation on before it looks at the Tasks. Until the first
+The Runtime answers Continue, Check now and Switch automation on before it looks at the Tasks. Until the first
 look the row says only that automation is on, and the chosen Tasks in Next have no start button. The
 answer has no standing until then, also for somebody else who opens the page, and the state is read
 every second while it has none. A first look that fails is said as one, so the waiting always ends.

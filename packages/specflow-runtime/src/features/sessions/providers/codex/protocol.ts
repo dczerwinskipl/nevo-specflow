@@ -6,6 +6,12 @@ import {
   type TurnStop,
 } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../../persistence/protocol';
+import {
+  artifactTool,
+  artifactToolInput,
+  artifactToolOutput,
+  artifactToolSubject,
+} from '../../turn-artifacts/tools';
 import type { EmitFact } from '../driver';
 import { CodexRpcError, rpcObject, type RpcMessage } from './rpc';
 import { nativeToolOperation, type NativeToolOperations } from '../tool-operations';
@@ -105,7 +111,8 @@ function textValue(value: unknown): string {
   return value;
 }
 
-/** The native `server/tool` identity of an MCP tool call, bounded before it becomes a title. */
+/** The native identity of an MCP tool call, bounded before it becomes a title: SpecFlow's own tool
+ * by its name, any other as `server/tool`. */
 function mcpToolTitle(item: Record<string, unknown>): string {
   for (const name of [item.server, item.tool]) {
     if (typeof name !== 'string' || !name || Buffer.byteLength(name) > 256) {
@@ -113,7 +120,7 @@ function mcpToolTitle(item: Record<string, unknown>): string {
     }
   }
 
-  return String(item.server) + '/' + String(item.tool);
+  return artifactTool(item.server, item.tool) ?? String(item.server) + '/' + String(item.tool);
 }
 
 /** Native web-search request: the query, else the structured action (open or find in a page).
@@ -448,14 +455,23 @@ export function createCodexProtocol(
 
             const title = mcpToolTitle(item);
             tools.set(id, title);
+            const input = artifactTool(item.server, item.tool)
+              ? rpcObject(item.arguments ?? {})
+              : undefined;
+            const subject = input && artifactToolSubject(input);
             await emit({
               kind: 'action-open',
               key: 'action:' + id,
               parentKey: 'item:' + id,
               title,
               operation: nativeToolOperation(codexToolOperations, kind),
+              ...(subject ? { subject } : {}),
             });
-            await text('action:' + id, 'tool-input', textValue(JSON.stringify(item.arguments)));
+            await text(
+              'action:' + id,
+              'tool-input',
+              textValue(input ? artifactToolInput(input) : JSON.stringify(item.arguments)),
+            );
           }
 
           if (kind === 'webSearch') {
@@ -603,14 +619,17 @@ export function createCodexProtocol(
               throw new CodexRpcError('protocol');
             }
 
+            const artifact = artifactTool(item.server, item.tool);
             await text(
               'action:' + id,
               'tool-output',
               textValue(
-                JSON.stringify({
-                  content: result.content,
-                  structuredContent: result.structuredContent ?? null,
-                }),
+                artifact
+                  ? artifactToolOutput(artifact, result.content)
+                  : JSON.stringify({
+                      content: result.content,
+                      structuredContent: result.structuredContent ?? null,
+                    }),
               ),
             );
           }

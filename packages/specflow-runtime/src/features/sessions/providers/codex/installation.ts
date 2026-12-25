@@ -34,6 +34,8 @@ export function codexArguments(
   workspace: string,
   preflight = false,
   selection?: Invocation['selection'],
+  /** The MCP servers of a Turn; every other process gets none. */
+  mcpServers = '{}',
 ): string[] {
   const mode = codexMode(selection ?? { providerId: 'codex', mode: 'read-only' });
 
@@ -50,7 +52,7 @@ export function codexArguments(
       'sandbox_mode="' + mode.sandbox + '"',
       'approval_policy="' + mode.approval + '"',
       'approvals_reviewer="user"',
-      'mcp_servers={}',
+      'mcp_servers=' + mcpServers,
       'skills.bundled.enabled=false',
       'web_search="disabled"',
       ...(mode.mode === 'unrestricted'

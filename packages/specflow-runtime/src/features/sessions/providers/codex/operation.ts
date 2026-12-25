@@ -27,6 +27,7 @@ import type { ProductCliTrust } from '../claude/cli-path';
 import { commandPathsInsideWorkspace } from '../claude/command-paths';
 import type { launchOwnedProcess } from '../process';
 import { ProviderProcessError } from '../process';
+import { artifactServerName } from '../../turn-artifacts/tools';
 import { createCodexRpc, CodexRpcError, rpcObject, type RpcId, type RpcMessage } from './rpc';
 import {
   initializeCodex,
@@ -35,6 +36,11 @@ import {
   verifyCodexThread,
   codexModels,
 } from './connection';
+import {
+  asksForArtifactTool,
+  createCodexArtifactChannel,
+  type CodexArtifactLaunch,
+} from './artifact-channel';
 import { codexMode, codexSandbox } from './modes';
 import { createCodexProtocol, knownCodexNotification } from './protocol';
 import { codexLimitUpdate } from './telemetry';
@@ -62,7 +68,8 @@ export function createCodexOperation(
   options: {
     workspace: string;
     home(): string;
-    launch(signal: AbortSignal): Promise<Process>;
+    /** `artifacts`: what the process needs to reach the artifact tools, if the Turn has them. */
+    launch(signal: AbortSignal, artifacts?: CodexArtifactLaunch): Promise<Process>;
     beforeInput?(signal: AbortSignal): Promise<void>;
     commandShell?: AgentShellFlavour;
     productCli?: () => Promise<ProductCliTrust>;
@@ -81,6 +88,7 @@ export function createCodexOperation(
 
   let owner: Process | undefined;
   let peer: ReturnType<typeof createCodexRpc> | undefined;
+  let artifacts: Awaited<ReturnType<typeof createCodexArtifactChannel>> | undefined;
   let protocol: ReturnType<typeof createCodexProtocol> | undefined;
   let nativeThreadId: string | undefined;
   let expectedModelId: string | undefined;
@@ -174,7 +182,15 @@ export function createCodexOperation(
     deadline.unref();
     let failure: unknown;
     try {
-      owner = await options.launch(operationSignal);
+      if (invocation.artifacts) {
+        artifacts = await createCodexArtifactChannel({
+          port: invocation.artifacts,
+          admitted: () => dispatched && !closed,
+          onError: () => options.onIgnored?.('failed artifact request'),
+        });
+      }
+
+      owner = await options.launch(operationSignal, artifacts?.launch);
       clearTimeout(deadline);
       deadline = setTimeout(
         () => controller.abort('initialize-timeout'),
@@ -183,6 +199,16 @@ export function createCodexOperation(
       deadline.unref();
       const handle = async (message: RpcMessage) => {
         if (message.id !== undefined) {
+          if (
+            artifacts &&
+            asksForArtifactTool(message) &&
+            message.params.threadId === nativeThreadId
+          ) {
+            await peer!.reply(message.id, { action: 'accept', content: null, _meta: null });
+
+            return;
+          }
+
           if (
             !protocol?.turnId ||
             message.params.threadId !== nativeThreadId ||
@@ -417,6 +443,14 @@ export function createCodexOperation(
           return;
         }
 
+        if (
+          message.method === 'mcpServer/startupStatus/updated' &&
+          message.params.name === artifactServerName &&
+          message.params.status !== 'failed'
+        ) {
+          return;
+        }
+
         if (codexMetadata(message)) {
           return;
         }
@@ -464,7 +498,7 @@ export function createCodexOperation(
         await handle(message);
         reading = undefined;
       });
-      await initializeCodex(peer, operationSignal, options.home());
+      await initializeCodex(peer, operationSignal, options.home(), artifacts !== undefined);
       const account = rpcObject(
         await peer.request('account/read', { refreshToken: false }, operationSignal),
       );
@@ -591,6 +625,7 @@ export function createCodexOperation(
       closed = true;
       clearTimeout(cancellationDeadline);
       signal.removeEventListener('abort', cancel);
+      void artifacts?.close();
       // Read before closing: afterwards the connection ends because SpecFlow closed it.
       const ended = peer?.ended;
       const disposition = peer

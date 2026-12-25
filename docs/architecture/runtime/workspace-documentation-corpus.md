@@ -72,7 +72,7 @@ and `getWorkspacesByWorkspaceIdDocsSearch`.
 
 ## Semantic refresh and concurrency policy
 
-Only Runtime's trusted `ai.embeddings` config supplies the embedding endpoint; checkout `docs.search.semantic` opts in. Optional candidate verification likewise uses only Runtime-owned `ai.reranking`, never a checkout's endpoint or credentials. Index lives in that checkout at `.nevo/local/cache/docs-index/`, shared with its CLI.
+Only Runtime's trusted `ai.embeddings` config supplies the embedding endpoint; checkout `docs.search.semantic` opts in unless Project Home's local value overrides it, `true` or `false`. Optional candidate verification likewise uses only Runtime-owned `ai.reranking`, never a checkout's endpoint or credentials. Index lives in that checkout at `.nevo/local/cache/docs-index/`, shared with its CLI.
 
 ### Refresh deadlines and fallback
 

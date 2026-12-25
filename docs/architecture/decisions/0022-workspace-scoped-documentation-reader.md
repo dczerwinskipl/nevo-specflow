@@ -193,8 +193,9 @@ workspace response carries the bound `workspaceId`.
   CLI, without cross-worktree disclosure.
 - Project-scoped access is a tightening: Specification- or Session-scoped users who could search the
   documentation no longer can.
-- A worktree's branch cannot change where the Runtime sends documentation; its semantic search preference is subject to Project Home's local override. In a linked worktree, the CLI inherits Project
-  Home's effective AI infrastructure (`ai.embeddings`, `ai.reranking`) and workstation
+- A worktree's branch cannot change where the Runtime sends documentation. It sets
+  `docs.search.semantic` for its own checkout, and Project Home's local value wins over it. In a linked worktree, the CLI inherits Project Home's
+  effective AI infrastructure (`ai.embeddings`, `ai.reranking`) and workstation
   `docs.search.semantic` by default, while allowing a conscious, untracked worktree-local
   `.nevo/local/config.yaml` override.
 - Each worktree costs a disk copy of the index; re-embedding is limited to what differs from

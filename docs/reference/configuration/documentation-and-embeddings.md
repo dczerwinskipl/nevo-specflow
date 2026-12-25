@@ -38,7 +38,7 @@ missing file or key means the default.
 
 | Settings                        | `.nevo/config.yaml` (project) | `.nevo/local/config.yaml` (local)               | `<docs.root>/docs.yaml` |
 | ------------------------------- | ----------------------------- | ----------------------------------------------- | ----------------------- |
-| `docs.root`                     | allowed                       | rejected                                        | —                       |
+| `docs.root`                     | allowed                       | allowed; only the `docs` commands use it        | —                       |
 | `docs.search.semantic`          | allowed (team default)        | allowed (workstation preference, inherited)     | —                       |
 | taxonomy, path prefixes         | rejected                      | rejected (as part of `docs`)                    | allowed                 |
 | `ai.embeddings`, `ai.reranking` | allowed (team default)        | allowed; the local value wins by key (safe URL) | —                       |

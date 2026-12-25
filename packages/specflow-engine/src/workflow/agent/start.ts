@@ -111,6 +111,13 @@ export interface StartAgentAttemptInput {
   };
   /** What the Runtime starts the Turn with, recorded with the attempt (`recordTurnConfiguration`). */
   readonly applied?: AppliedTurnSettings;
+  /**
+   * Asked once more whether a new attempt is still wanted: before the owner's workflow state is
+   * committed for it, and after every check, right before anything of the attempt is written. A
+   * rejection refuses the start with that error and nothing is written. The second time it runs in the
+   * control lock, so it must be quick and must not take that lock. Continue never asks it.
+   */
+  readonly stillWanted?: () => Promise<void>;
 }
 
 export interface StartAgentAttemptResult {
@@ -339,6 +346,8 @@ async function startInOperation(
               step,
             );
 
+            await input.stillWanted?.();
+
             throw new StartChecked();
           },
         }),
@@ -414,6 +423,11 @@ async function startInOperation(
           agent.profile,
           input.applied,
         );
+        if (fresh) {
+          // Nothing below refuses for a reason of its own: from here on the attempt is written.
+          await input.stillWanted?.();
+        }
+
         if (pending && !restoring) {
           await settleRestore(pending);
         } else if (restoring) {

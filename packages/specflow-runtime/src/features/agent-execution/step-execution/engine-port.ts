@@ -175,6 +175,8 @@ export interface AgentStepEngine {
     };
     /** What the Turn is started with here, recorded with the attempt. */
     readonly applied: AppliedTurnSettings;
+    /** Asked right before a new attempt is recorded; a rejection refuses the start. */
+    readonly stillWanted?: () => Promise<void>;
   }): Promise<{ readonly attemptId: string; readonly brief: AgentBrief }>;
   /**
    * Records an owner message to the open attempt before it reaches the agent: `sent` to the running

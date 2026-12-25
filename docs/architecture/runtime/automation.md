@@ -106,7 +106,10 @@ A start is made at most once:
    and the accepted agent and Session. It is not written when the owner paused or changed the choice
    meanwhile. Then the right of the person is asked once more; without it the entry is taken back.
 3. The ordinary start is called with `expected: { step, after }` and `asRecommended`. The Engine refuses it
-   when the history of the run went on.
+   when the history of the run went on. The start takes seconds, so the state, the choice and the right are
+   asked again inside it, right before the attempt is recorded (`stillWanted`). When one of them changed, no
+   attempt is written, the entry is removed, and it does not count as a failed start. From the record of the
+   attempt on the start goes on: a pause lets an agent finish its step.
 4. The next look settles the entry from the run. An attempt of that step newer than `after` means that the
    start happened. Without one nothing was started, and the decision is made again.
 5. A recorded attempt whose Turn was never sent is completed by the same request, which finds the bound

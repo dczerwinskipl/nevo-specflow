@@ -280,7 +280,8 @@ function fakes(
 
       return Promise.resolve(baselineNow.value);
     },
-    start(input) {
+    async start(input) {
+      await input.stillWanted?.();
       calls.push(
         `engine.start ${input.expected.handOver ? 'hand-over' : input.expected.attempt === undefined ? 'new' : 'continue'}`,
       );
@@ -871,6 +872,19 @@ describe('agent step execution', () => {
       execution.startAgentStepExecution(request('00000000-0000-4000-8000-000000000002')),
     ).rejects.toThrow('refused');
     expect(calls.filter((call) => /^session.(create|start)/.test(call))).toEqual([]);
+  });
+
+  it('starts nothing when the caller takes the start back before the attempt is recorded', async () => {
+    const { calls, execution } = fakes();
+    const backed = new Error('taken back');
+
+    await expect(
+      execution.startAgentStepExecution({
+        ...request('00000000-0000-4000-8000-000000000002'),
+        stillWanted: () => Promise.reject(backed),
+      }),
+    ).rejects.toBe(backed);
+    expect(calls.filter((call) => /^(engine.start|session.(create|start))/.test(call))).toEqual([]);
   });
 
   it('completes a retried start without a second attempt, Session or Turn', async () => {

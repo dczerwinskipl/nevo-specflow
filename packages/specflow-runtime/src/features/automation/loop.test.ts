@@ -194,6 +194,7 @@ function world(steps: string[] = ['one', 'two']) {
           throw new Refusal('WORKFLOW_ATTEMPT_MISMATCH');
         }
 
+        await request.stillWanted?.();
         attempts.push({
           step,
           sequence: (known?.sequence ?? 0) + 1,
@@ -727,6 +728,56 @@ describe('Pause', () => {
     expect(await record()).toMatchObject({ state: 'paused' });
   });
 
+  it.each<[string, (loop: AutomationLoop, revision: number) => Promise<unknown>, object]>([
+    ['paused', (loop) => pause(loop), { state: 'paused' }],
+    [
+      'switched off',
+      (loop, expectedRevision) =>
+        loop.set(SPEC, { state: 'off', tasks: ['a'], expectedRevision }, 'someone'),
+      { state: 'off' },
+    ],
+    [
+      'given another choice',
+      (loop, expectedRevision) =>
+        loop.set(SPEC, { state: 'on', tasks: ['b'], expectedRevision }, 'someone'),
+      { state: 'on', scope: { tasks: ['b'] } },
+    ],
+  ])('takes back a start under way when automation is %s', async (_name, change, after) => {
+    const w = world();
+    const loop = w.loop();
+    w.state.onSend = async () => {
+      w.state.onSend = undefined;
+      const stored = await record();
+      expect(stored.pending).toBeDefined();
+      await change(loop, stored.revision);
+    };
+
+    await switchOn(loop);
+    await loop.look(SPEC);
+    expect(w.sent).toHaveLength(1);
+    expect(w.attempts).toHaveLength(0);
+    const stored = await record();
+    expect(stored).toMatchObject({ ...after, started: [] });
+    expect(stored.pending).toBeUndefined();
+    expect(stored.standing?.kind).not.toBe('stopped');
+    expect(w.failures).toEqual([]);
+  });
+
+  it('lets a start go on whose attempt is recorded', async () => {
+    const w = world();
+    const loop = w.loop();
+    let paused: Promise<unknown> | undefined;
+    w.state.onRecorded = () => {
+      paused = pause(loop);
+    };
+
+    await switchOn(loop);
+    await paused;
+    await loop.look(SPEC);
+    expect(w.attempts).toMatchObject([{ turn: 'working' }]);
+    expect(await record()).toMatchObject({ state: 'paused' });
+  });
+
   it('is ended by the owner alone', async () => {
     const w = world();
     const loop = w.loop();
@@ -970,6 +1021,21 @@ describe('stops', () => {
     const { pending, standing: said } = await record();
     expect(pending).toBeUndefined();
     expect(said).toMatchObject({ kind: 'stopped', cause: 'not-allowed' });
+  });
+
+  it('takes back a start under way when that right is taken away', async () => {
+    const w = world();
+    w.state.onSend = () => {
+      w.state.manage = false;
+    };
+
+    await switchOn(w.loop());
+    expect(w.sent).toHaveLength(1);
+    expect(w.attempts).toHaveLength(0);
+    const { pending, standing: said } = await record();
+    expect(pending).toBeUndefined();
+    expect(said).toMatchObject({ kind: 'stopped', cause: 'not-allowed' });
+    expect(w.failures).toEqual([]);
   });
 
   it('starts nothing for a Task taken out of the choice while its start is prepared', async () => {

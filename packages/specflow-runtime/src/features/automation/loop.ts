@@ -554,6 +554,10 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
       try {
         await agents.startAgentStepExecution(requestOf(record, pending, authz));
       } catch (error) {
+        if (error instanceof NotWanted) {
+          return 'changed';
+        }
+
         const judged = judgeError(record.specId, error);
         if (judged.kind === 'held' && NO_PLACE.has(judged.cause)) {
           return judged;
@@ -608,7 +612,7 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
 
   /**
    * Writes the start down, unless the owner paused or changed the choice meanwhile, and makes it if the
-   * person may still run agents.
+   * person may still run agents. Both are asked again right before the attempt is recorded.
    */
   async function start(
     record: StoredAutomation,
@@ -651,6 +655,13 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
 
       return { kind: 'started' };
     } catch (error) {
+      if (error instanceof NotWanted) {
+        // Nothing was started, and nothing failed: the next look says what holds now.
+        await withdraw();
+
+        return { kind: 'changed' };
+      }
+
       // An error can come after the attempt was recorded: only the run says whether it was.
       if ((await views(record.specId)).attemptSince(pending)) {
         dependencies.onFailure(record.specId, error);
@@ -665,12 +676,12 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
   }
 
   const requestOf = (
-    { principal }: StoredAutomation,
+    record: StoredAutomation,
     { requestId, subject, step, after, session, provider, model, effort }: PendingStart,
     authz: RequestAuthorization,
   ): Parameters<AutomationAgents['startAgentStepExecution']>[0] => ({
     subject,
-    principal,
+    principal: record.principal,
     authz,
     requestId,
     expected: { step, after },
@@ -679,6 +690,12 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
     ...(model !== undefined ? { model } : {}),
     ...(effort !== undefined ? { effort } : {}),
     asRecommended: true,
+    // A start takes seconds; the owner may pause, switch off or choose again until it is recorded.
+    stillWanted: async () => {
+      if (!(await mayGoOn(record)) || !authorized(record)) {
+        throw new NotWanted();
+      }
+    },
   });
 
   /** The record with what a look found. Automation switches itself off once every Task is completed. */
@@ -811,6 +828,9 @@ function refuseChoice(
     );
   }
 }
+
+/** The owner or a changed right took a start back before its attempt was recorded. */
+class NotWanted extends Error {}
 
 /** Refusals of a start that say nothing about it: another agent has the checkout or the last place. */
 const NO_PLACE: ReadonlySet<AutomationCause> = new Set([

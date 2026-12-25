@@ -188,6 +188,31 @@ describe('agent attempt start', () => {
     expect([...journal.journals.keys()]).toEqual([ATTEMPT_ID]);
   });
 
+  it.each([
+    [1, 0],
+    [2, 1],
+  ])(
+    'writes nothing of an attempt that is not wanted any more (asked %i×)',
+    async (asks, commits) => {
+      const { dependencies, workflow, journal, state } = agentDependencies();
+      let asked = 0;
+      const stillWanted = () => {
+        asked += 1;
+        expect(state.held).toBe(true);
+
+        return asked === asks ? Promise.reject(new Error('not wanted')) : Promise.resolve();
+      };
+
+      await expect(
+        startAgentAttempt(dependencies, { ...startInput(), stillWanted }),
+      ).rejects.toThrow('not wanted');
+      expect(state.ownerChanges).toHaveLength(commits);
+      expect(state.held).toBe(false);
+      expect(journal.journals.size).toBe(0);
+      expect(await positionOf(workflow, specification)).toBeUndefined();
+    },
+  );
+
   it('leaves an attempt without a journal to the owner, who takes it over', async () => {
     const { dependencies, workflow, journal } = agentDependencies();
     await startAgentAttempt(dependencies, startInput());

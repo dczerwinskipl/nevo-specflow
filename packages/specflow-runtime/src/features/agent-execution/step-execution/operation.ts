@@ -181,6 +181,11 @@ export interface AgentStepExecutionRequest {
    * effort when the start runs with another one nobody chose (the contract's `asRecommended`).
    */
   readonly asRecommended?: true | { readonly effort?: string };
+  /**
+   * Asked right before a new attempt is recorded (`StartAgentAttemptInput.stillWanted`): a rejection
+   * ends the request with that error, and no attempt, Session or Turn is made. Only automation has one.
+   */
+  readonly stillWanted?: () => Promise<void>;
 }
 
 const RUNTIME_ACTOR = 'runtime-agent-execution';
@@ -2570,6 +2575,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
             },
           }),
       applied: appliedSettingsOf(sessions, permissions, inMode(selection, request)),
+      ...(request.stillWanted ? { stillWanted: request.stillWanted } : {}),
     });
 
     return dispatch(sessions, request, progress, {

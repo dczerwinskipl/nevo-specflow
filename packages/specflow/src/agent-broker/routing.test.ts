@@ -462,6 +462,48 @@ describe('the CLI under an agent capability', () => {
     expect(h.engineCalls).toEqual([]);
   });
 
+  it('sends what the agent recommends with a decision request, and refuses half of it', async () => {
+    const h = harness(AGENT);
+    const NOTE = '22222222-2222-4222-8222-222222222222';
+    const escalate = ['notes', 'escalate', SPEC, NOTE, '--reason', 'Which one?'];
+    await run(h, ...escalate, '--recommend', 'The first.', '--because', 'It is smaller.');
+    await run(h, ...escalate, '--no-recommendation');
+    const add = ['notes', 'add', SPEC, '--kind', 'issue', '--title', 'T', '--stdin'];
+    await run(
+      h,
+      ...add,
+      '--decision',
+      '--recommend',
+      'The first.',
+      '--because',
+      'It is smaller.',
+      '--recommend-return',
+      'solution',
+    );
+    expect(h.sent.map(({ operation }) => operation)).toMatchObject([
+      {
+        name: 'notes.escalate',
+        noteId: NOTE,
+        recommendation: { text: 'The first.', reason: 'It is smaller.' },
+      },
+      { name: 'notes.escalate', recommendation: 'none' },
+      {
+        name: 'notes.add',
+        decision: {
+          recommendation: { text: 'The first.', reason: 'It is smaller.' },
+          recommendedReturn: 'solution',
+        },
+      },
+    ]);
+
+    await expect(run(h, ...escalate, '--recommend', 'The first.')).rejects.toThrow();
+    await expect(run(h, ...add, '--no-recommendation')).rejects.toThrow();
+    await expect(
+      run(h, ...escalate, '--no-recommendation', '--recommend-return', 'solution'),
+    ).rejects.toThrow();
+    expect(h.sent).toHaveLength(3);
+  });
+
   it('keeps reads local', async () => {
     const h = harness(AGENT);
     await run(h, 'specs', 'documents', 'status', 'not-a-uuid').catch(() => undefined);

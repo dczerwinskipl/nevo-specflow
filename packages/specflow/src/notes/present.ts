@@ -4,6 +4,7 @@ import {
   type AgentNote,
   type AgentNoteEvent,
   type AgentNoteRef,
+  type DecisionCarrier,
 } from '@nevo/specflow-contracts/documents';
 import type { AgentNoteEntry, AgentNoteState } from '@nevo/specflow-contracts/notes';
 
@@ -134,6 +135,34 @@ function statusText(state: AgentNoteState): string {
   return notes.length === 0 ? state.status : `${state.status} (${notes.join('; ')})`;
 }
 
+const OWNER_CARRIES = {
+  'automation-off': 'the owner: automation is off',
+  'automation-paused': 'the owner: automation is paused',
+  'not-carried-out': 'the owner: the agent that started on it ended without doing it',
+  'no-agent': 'the owner: no agent could be started for it',
+  'awaiting-confirmation': "nobody yet: a result waits for the owner's confirmation",
+  'person-working': 'nobody yet: a person works on the step',
+  'no-step': 'no workflow step: an agent started for it, or the owner',
+} as const;
+
+/** Who carries a decision out, for a person. */
+export function carrierText(carrier: DecisionCarrier): string {
+  switch (carrier.kind) {
+    case 'step':
+      return `the agent of the step ${carrier.step} "${carrier.title}"`;
+    case 'automation':
+      return 'an agent that automation starts';
+    case 'session':
+      return `an agent at work in Session ${carrier.sessionId}${
+        carrier.state === 'asks' ? ", which waits for the owner's answer" : ''
+      }`;
+    case 'owner':
+      return `${OWNER_CARRIES[carrier.reason]}${
+        carrier.title !== undefined ? ` ("${carrier.title}")` : ''
+      }`;
+  }
+}
+
 /** What `notes read` says of a decision request: the escalation, the decision and how to act. */
 function decisionLines(state: AgentNoteState): string[] {
   const decision = state.decision;
@@ -142,10 +171,25 @@ function decisionLines(state: AgentNoteState): string[] {
   }
 
   const recommended = decision.escalation?.recommendedReturn;
+  const recommendation = decision.escalation?.recommendation;
   const current = decision.current;
 
   return [
-    ...(decision.escalation !== undefined ? [`To decide: ${decision.escalation.reason}`] : []),
+    ...(decision.escalation !== undefined
+      ? [
+          `Request: ${decision.escalation.eventId}${
+            decision.escalation.givenBack ? ' (an agent gave the decision back)' : ''
+          }`,
+          `To decide: ${decision.escalation.reason}`,
+        ]
+      : []),
+    ...(recommendation !== undefined
+      ? [
+          recommendation === 'none'
+            ? 'The agent recommends nothing.'
+            : `The agent recommends: ${recommendation.text} Why: ${recommendation.reason}`,
+        ]
+      : []),
     ...(recommended !== undefined
       ? [
           `Recommended return: ${recommended.step}${recommended.title !== undefined ? ` "${recommended.title}"` : ''}`,
@@ -159,6 +203,9 @@ function decisionLines(state: AgentNoteState): string[] {
               : 'in place'
           }`,
           `Instruction: ${current.instruction}`,
+          ...(decision.carrier !== undefined
+            ? [`Carried out by: ${carrierText(decision.carrier)}`]
+            : []),
         ]
       : []),
     ...(decision.conflict !== undefined

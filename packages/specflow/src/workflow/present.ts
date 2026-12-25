@@ -34,6 +34,7 @@ import type {
 import { draftGateLines } from '@nevo/specflow-engine';
 import type { AgentBrokerResult, AgentBrokerScope } from '@nevo/specflow-contracts/runtime';
 
+import { carrierText } from '../notes/present';
 import { runFindingsLines } from './findings-summary';
 import { TASK_DECISIONS_IN_FINISH, mayProposeTaskDecisions } from '../agent-broker/turn-scope';
 
@@ -474,23 +475,7 @@ export function actionLines(projection: ActionProjection, reader?: AgentReader):
               .join(', ')
           : 'none reached yet'
       }`,
-      `Decisions carried out by: ${
-        decisions.executor.kind === 'step'
-          ? `step ${named({ id: decisions.executor.step, title: decisions.executor.title })}`
-          : `${
-              decisions.executor.held !== undefined
-                ? `no agent: ${named({ id: decisions.executor.held.step, title: decisions.executor.held.title })} ${
-                    decisions.executor.held.reason === 'awaiting-confirmation'
-                      ? 'waits for confirmation of its result'
-                      : 'is worked on by a person'
-                  }`
-                : `no workflow step${
-                    decisions.executor.until !== undefined
-                      ? ` before ${named({ id: decisions.executor.until.step, title: decisions.executor.until.title })}`
-                      : ''
-                  }`
-            }; carry decisions out in a session of the specification`
-      }`,
+      `A decision made now is carried out by: ${carrierText(decisions.carrier)}`,
     );
   }
 

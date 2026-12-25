@@ -28,8 +28,8 @@ const SHAPE = {
 type ProjectHome = Parameters<typeof readProjectGitSettings>[0];
 
 export interface ProjectGit extends ProjectGitSettings {
-  /** The folder new worktrees go to when no file sets one; absent when it would be refused. */
-  readonly defaultWorktreesRoot?: string;
+  /** The folder new worktrees go to when no file sets one; `undefined` when it would be refused. */
+  readonly defaultWorktreesRoot: string | undefined;
 }
 
 /** The Git settings of the Project Home with the default the project's own folder decides. */
@@ -43,7 +43,7 @@ export async function readProjectGit(context: ProjectHome): Promise<ProjectGit> 
     };
   } catch (error) {
     if (error instanceof GitCapabilityError) {
-      return settings;
+      return { ...settings, defaultWorktreesRoot: undefined };
     }
 
     throw error;

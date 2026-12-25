@@ -581,6 +581,13 @@ describe('GET /api/settings', () => {
     });
   });
 
+  it('names no shared instructions when nobody set them and the project has no AGENTS.md', async () => {
+    await rm(join(root, 'AGENTS.md'));
+    await withApp(projectApp, async (running) => {
+      expect((await settingsOf(running)).execution.agentInstructions).toEqual({ source: 'unset' });
+    });
+  });
+
   it('leaves out a replaced project value that is not valid', async () => {
     await withApp(projectApp, async (running) => {
       await write(

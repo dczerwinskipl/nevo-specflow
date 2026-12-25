@@ -413,6 +413,7 @@ export function createProviderFacts({
         }
 
         action.state = f.state;
+        action.subject ??= f.subject;
         if (f.state === 'failed' && f.error) {
           action.error = f.error;
         }
@@ -423,6 +424,10 @@ export function createProviderFacts({
       }
 
       const w = decode<WorkSummary>(get('SELECT data FROM work WHERE id=?', String(row!.work)));
+      if (action.ordinal === 1 && action.subject) {
+        w.subject = action.subject;
+      }
+
       nameRunningAction(s, w);
       // The Work's first failure names what failed and why, so its row can say it.
       if (action.state === 'failed' && f.error && !w.failure) {

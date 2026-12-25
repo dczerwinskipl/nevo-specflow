@@ -68,8 +68,11 @@ describe('Antigravity native stream protocol', () => {
       step(4, {
         step_type: 'tool',
         tool_name: 'call_mcp_tool',
-        tool_info: { parameters, output: 'Published version 1.' },
+        tool_info: { parameters, output: 'Published version 1.\n\n![Flow](artifact:x@1)' },
       }),
+    );
+    expect(facts).toContainEqual(
+      expect.objectContaining({ kind: 'action-update', state: 'completed', subject: 'Flow' }),
     );
     expect(facts.find((fact) => fact.kind === 'action-open')).toMatchObject({
       title: 'publish_artifact',

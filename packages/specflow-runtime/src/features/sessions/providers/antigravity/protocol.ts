@@ -8,6 +8,7 @@ import {
   artifactToolInput,
   artifactToolOperations,
   artifactToolOutput,
+  artifactToolResultSubject,
   artifactToolSubject,
   type ArtifactToolName,
 } from '../../turn-artifacts/tools';
@@ -467,13 +468,15 @@ export function createAntigravityProtocol(
         }
 
         if (terminalState) {
+          let subject: string | undefined;
           if (info.output !== undefined) {
-            const output = text(info.output);
-            await content(
-              'tool:' + index,
-              'tool-output',
-              tracked.artifactTool ? artifactToolOutput(tracked.artifactTool, output) : output,
-            );
+            let output = text(info.output);
+            if (tracked.artifactTool) {
+              output = artifactToolOutput(tracked.artifactTool, output);
+              subject = artifactToolResultSubject(output);
+            }
+
+            await content('tool:' + index, 'tool-output', output);
           }
 
           const failed = step.state === 'ERROR' || info.error != null;
@@ -481,6 +484,7 @@ export function createAntigravityProtocol(
             kind: 'action-update',
             key: 'tool:' + index,
             state: failed ? 'failed' : 'completed',
+            ...(subject ? { subject } : {}),
           });
           await emit({
             kind: 'work-update',

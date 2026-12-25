@@ -10,6 +10,7 @@ import {
   artifactToolInput,
   artifactToolOperations,
   artifactToolOutput,
+  artifactToolResultSubject,
   artifactToolSubject,
 } from '../../turn-artifacts/tools';
 import { claudeArtifactTool, claudeReadTools } from './modes';
@@ -707,15 +708,14 @@ export function createClaudeProtocol(
         }
 
         const artifactTool = claudeArtifactTool(tool.name);
-        await text(
-          tool.key,
-          'tool-output',
-          artifactTool ? artifactToolOutput(artifactTool, block.content) : output,
-        );
+        const kept = artifactTool ? artifactToolOutput(artifactTool, block.content) : output;
+        const subject = artifactTool && artifactToolResultSubject(kept);
+        await text(tool.key, 'tool-output', kept);
         await emit({
           kind: 'action-update',
           key: tool.key,
           state: block.is_error ? 'failed' : 'completed',
+          ...(subject ? { subject } : {}),
           ...(block.is_error
             ? {
                 error: {

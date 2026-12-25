@@ -471,7 +471,9 @@ describe('Codex MCP tool call and web search items', () => {
       item: {
         ...publish,
         status: 'completed',
-        result: { content: [{ type: 'text', text: 'Published version 1.' }] },
+        result: {
+          content: [{ type: 'text', text: 'Published version 1.\n\n![Flow](artifact:x@1)' }],
+        },
       },
     });
     expect(f.facts).toContainEqual(
@@ -484,8 +486,12 @@ describe('Codex MCP tool call and web search items', () => {
     );
     expect(f.facts.filter((fact) => fact.kind === 'text').map((fact) => fact.text)).toEqual([
       '{"type":"mermaid","title":"Flow","contentBytes":12}',
-      'Published version 1.',
+      'Published version 1.\n\n![Flow](artifact:x@1)',
     ]);
+    // A correction is named by its result alone.
+    expect(f.facts).toContainEqual(
+      expect.objectContaining({ kind: 'action-update', state: 'completed', subject: 'Flow' }),
+    );
   });
 
   it('takes an artifact call whose arguments are no object as one without arguments', async () => {

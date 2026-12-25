@@ -102,6 +102,8 @@ export type DriverFact =
       kind: 'action-update';
       key: string;
       state: WorkSummary['state'];
+      /** What it acted on, when only the result says it; the subject it was opened with stays. */
+      subject?: string;
       /** A failed action: the provider's own short reason, and a stable one when known. */
       error?: { code: string; message: string; reason?: string };
     }

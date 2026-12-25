@@ -970,6 +970,21 @@ describe('durable Session store', () => {
     expect(idle).toMatchObject({ kind: 'tool', label: 'Read' });
     expect(idle).not.toHaveProperty('operation');
     expect(idle).not.toHaveProperty('subject');
+
+    // A subject only the result names is kept; it never replaces the one an action opened with.
+    await apply({ kind: 'work-open', key: 'late', workKind: 'tool', title: 'Late' });
+    await apply({ ...read, key: 'c', parentKey: 'late' });
+    await apply({ kind: 'action-update', key: 'c', state: 'completed', subject: 'Flow' });
+    await apply({ ...read, key: 'd', parentKey: 'w', subject: 'docs/d.md' });
+    await apply({ kind: 'action-update', key: 'd', state: 'completed', subject: 'Other' });
+    const { items } = await store!.call<WorkPage>({
+      op: 'work',
+      sessionId,
+      turnId: start.turnId,
+      actor: 'user',
+      limit: 40,
+    });
+    expect(items.map((item) => item.subject)).toEqual(['docs/a.md', 'Flow']);
   });
   it('bounds activity labels for valid long and multi-byte Work titles', async () => {
     const { sessionId } = await create();

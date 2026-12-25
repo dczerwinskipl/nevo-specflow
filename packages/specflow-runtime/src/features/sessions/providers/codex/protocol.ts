@@ -12,6 +12,7 @@ import {
   artifactToolInput,
   artifactToolOperations,
   artifactToolOutput,
+  artifactToolResultSubject,
   artifactToolSubject,
 } from '../../turn-artifacts/tools';
 import type { EmitFact } from '../driver';
@@ -614,6 +615,7 @@ export function createCodexProtocol(
             throw new CodexRpcError('protocol');
           }
 
+          let subject: string | undefined;
           if (item.error != null) {
             await text('action:' + id, 'tool-output', textValue(rpcObject(item.error).message));
           } else if (item.result != null) {
@@ -623,23 +625,24 @@ export function createCodexProtocol(
             }
 
             const artifact = artifactTool(item.server, item.tool);
-            await text(
-              'action:' + id,
-              'tool-output',
-              textValue(
-                artifact
-                  ? artifactToolOutput(artifact, result.content)
-                  : JSON.stringify({
-                      content: result.content,
-                      structuredContent: result.structuredContent ?? null,
-                    }),
-              ),
-            );
+            const output = artifact
+              ? artifactToolOutput(artifact, result.content)
+              : JSON.stringify({
+                  content: result.content,
+                  structuredContent: result.structuredContent ?? null,
+                });
+            subject = artifact && artifactToolResultSubject(output);
+            await text('action:' + id, 'tool-output', textValue(output));
           }
 
           // A tool result the server flags as an error arrives as status `failed` with a result.
           const state = item.status === 'completed' ? 'completed' : 'failed';
-          await emit({ kind: 'action-update', key: 'action:' + id, state });
+          await emit({
+            kind: 'action-update',
+            key: 'action:' + id,
+            state,
+            ...(subject ? { subject } : {}),
+          });
           await emit({ kind: 'work-update', key: 'item:' + id, state });
         } else if (kind === 'webSearch') {
           const input = webSearchInput(item);

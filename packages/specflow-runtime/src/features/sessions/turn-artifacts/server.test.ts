@@ -5,7 +5,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SessionError } from '../errors';
 import type { TurnArtifacts } from './port';
 import { createArtifactToolServer } from './server';
-import { artifactToolInput, artifactToolOutput, artifactToolSubject } from './tools';
+import {
+  artifactToolInput,
+  artifactToolOutput,
+  artifactToolResultSubject,
+  artifactToolSubject,
+} from './tools';
 
 const artifact: ArtifactVersion = {
   artifactId: '00000000-0000-4000-8000-000000000001',
@@ -79,6 +84,15 @@ describe('artifact tools', () => {
     expect(read.content[1]!.text).toContain(reference);
     expect(read.content[2]!.text).toBe('# Content');
     expect(artifactToolOutput('read_artifact', read.content)).toBe(read.content[0]!.text);
+    // The result names what the input did not: a correction, a read.
+    for (const [tool, { content }] of [
+      ['publish_artifact', published],
+      ['read_artifact', read],
+    ] as const) {
+      expect(artifactToolResultSubject(artifactToolOutput(tool, content))).toBe('Plan [draft]');
+    }
+
+    expect(artifactToolResultSubject('Artifacts: 1')).toBeUndefined();
     // An adapter may give the whole result as one text, also as one line of JSON.
     const texts = read.content.map((block) => block.text);
     for (const whole of [texts.join('\n'), texts.join(' '), JSON.stringify(read)]) {

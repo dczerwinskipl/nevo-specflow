@@ -42,7 +42,9 @@ describe('Claude full-message protocol', () => {
     const name = 'mcp__specflow-artifacts__read_artifact';
     const f = fixture([name]);
     await f.assistant('m1', [{ type: 'tool_use', id: 'tool-1', name, input: { id: 'x' } }]);
-    const content = ['The facts', '# Content'].map((text) => ({ type: 'text', text }));
+    const facts =
+      '{"id":"x","version":1,"type":"markdown","title":"Plan","mediaType":"text/markdown","bytes":9}';
+    const content = [facts, '# Content'].map((text) => ({ type: 'text', text }));
     await f.accept({
       type: 'user',
       uuid: 'u1',
@@ -50,7 +52,10 @@ describe('Claude full-message protocol', () => {
       message: { content: [{ type: 'tool_result', tool_use_id: 'tool-1', content }] },
     });
     expect(f.facts).toContainEqual(
-      expect.objectContaining({ channel: 'tool-output', text: 'The facts' }),
+      expect.objectContaining({ channel: 'tool-output', text: facts }),
+    );
+    expect(f.facts).toContainEqual(
+      expect.objectContaining({ kind: 'action-update', subject: 'Plan' }),
     );
     expect(JSON.stringify(f.facts)).not.toContain('# Content');
   });

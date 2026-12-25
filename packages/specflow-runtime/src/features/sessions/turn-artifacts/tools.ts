@@ -102,6 +102,16 @@ export function artifactToolSubject(input: Readonly<Record<string, unknown>>): s
   return title.split(/[\r\n]/, 1)[0]!.slice(0, ArtifactLimits.titleLength) || undefined;
 }
 
+/** The title a kept output names (`artifactToolOutput`), for a call whose input did not. */
+export function artifactToolResultSubject(output: string): string | undefined {
+  const [, title] = /^!\[((?:\\.|[^\\\]])+)\]\(artifact:/m.exec(output) ?? [];
+
+  return (
+    title?.replace(/\\(.)/g, '$1') ??
+    (isFacts(output) ? (JSON.parse(output) as { title: string }).title : undefined)
+  );
+}
+
 /** The input of a call; what is no object has nothing to show, and the server refuses the call. */
 export function artifactToolArguments(input: unknown): Readonly<Record<string, unknown>> {
   return typeof input === 'object' && input !== null && !Array.isArray(input)

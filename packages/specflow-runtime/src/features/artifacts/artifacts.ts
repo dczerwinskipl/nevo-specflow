@@ -14,7 +14,7 @@ import { createContentFiles } from './content-files';
 import { parsePublication, parseRead, publicationContent } from './publication';
 
 export interface ArtifactWithContent extends StoredArtifactVersion {
-  content(): Promise<Buffer>;
+  readonly content: () => Promise<Buffer>;
 }
 
 /** The one application service of artifacts: agents use it through a Turn, people through a Session. */

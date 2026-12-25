@@ -298,7 +298,12 @@ describe('artifacts of a Claude Turn', () => {
     await f.operation.done;
 
     expect(f.facts).toContainEqual(
-      expect.objectContaining({ kind: 'action-open', title: 'publish_artifact', subject: 'Flow' }),
+      expect.objectContaining({
+        kind: 'action-open',
+        operation: 'publish',
+        title: 'publish_artifact',
+        subject: 'Flow',
+      }),
     );
     expect(f.facts.at(-1)).toMatchObject({ kind: 'outcome', outcome: 'completed' });
     expect(JSON.stringify(f.facts)).toContain(`artifact:${artifact.artifactId}@1`);

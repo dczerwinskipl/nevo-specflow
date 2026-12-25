@@ -475,7 +475,12 @@ describe('Codex MCP tool call and web search items', () => {
       },
     });
     expect(f.facts).toContainEqual(
-      expect.objectContaining({ kind: 'action-open', title: 'publish_artifact', subject: 'Flow' }),
+      expect.objectContaining({
+        kind: 'action-open',
+        operation: 'publish',
+        title: 'publish_artifact',
+        subject: 'Flow',
+      }),
     );
     expect(f.facts.filter((fact) => fact.kind === 'text').map((fact) => fact.text)).toEqual([
       '{"type":"mermaid","title":"Flow","contentBytes":12}',

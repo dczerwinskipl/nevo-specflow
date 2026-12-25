@@ -52,7 +52,7 @@ import {
   createEngineWorkspaceDocuments,
   type DocumentsFeatureDependencies,
 } from '../features/documents';
-import { createArtifacts } from '../features/artifacts';
+import { createArtifacts, createArtifactsFeature } from '../features/artifacts';
 import { createGitFeature } from '../features/git';
 import { createAgentNotesFeature, engineOperationCommit } from '../features/notes';
 import {
@@ -599,6 +599,11 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
       projectId,
     }),
     sessionsFeature,
+    // The demo has no artifacts: its Sessions list none.
+    createArtifactsFeature({
+      ...(artifacts && !demo ? { artifacts } : {}),
+      identity: (sessionId) => associations.identity(sessionId),
+    }),
     // Without an Engine the agent step execution routes answer 503, like the workflow routes.
     agentExecution ?? createUnavailableAgentStepExecutionFeature(),
     createSessionAssociationsFeature({

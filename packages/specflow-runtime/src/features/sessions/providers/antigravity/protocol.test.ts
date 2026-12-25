@@ -73,6 +73,7 @@ describe('Antigravity native stream protocol', () => {
     );
     expect(facts.find((fact) => fact.kind === 'action-open')).toMatchObject({
       title: 'publish_artifact',
+      operation: 'publish',
       subject: 'Flow',
     });
     expect(facts).toContainEqual(

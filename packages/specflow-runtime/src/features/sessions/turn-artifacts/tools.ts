@@ -1,4 +1,4 @@
-import { ArtifactLimits } from '@nevo/specflow-contracts/sessions';
+import { ArtifactLimits, type ToolOperation } from '@nevo/specflow-contracts/sessions';
 
 /**
  * The artifact tools as an agent sees them, and what a transcript keeps of their calls. Without the
@@ -9,6 +9,13 @@ import { ArtifactLimits } from '@nevo/specflow-contracts/sessions';
 export const artifactServerName = 'specflow-artifacts';
 export const artifactToolNames = ['publish_artifact', 'list_artifacts', 'read_artifact'] as const;
 export type ArtifactToolName = (typeof artifactToolNames)[number];
+
+/** The operation a transcript shows for each tool. */
+export const artifactToolOperations: Readonly<Record<ArtifactToolName, ToolOperation>> = {
+  publish_artifact: 'publish',
+  list_artifacts: 'list',
+  read_artifact: 'read',
+};
 
 /** The artifact tool a call of `tool` on the MCP server `server` means. */
 export function artifactTool(server: unknown, tool: unknown): ArtifactToolName | undefined {

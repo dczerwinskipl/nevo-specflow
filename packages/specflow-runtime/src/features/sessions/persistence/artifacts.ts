@@ -7,6 +7,7 @@ import {
   type ArtifactVersion,
 } from '@nevo/specflow-contracts/sessions';
 import type { StoreDatabase } from './database';
+import type { SessionIdentity } from './catalogue';
 import { fail, type Row } from './encoding';
 
 /**
@@ -34,8 +35,11 @@ export interface ArtifactPublication {
 export interface ListedArtifact extends ArtifactVersion {
   /** The Session that published it first; it may be deleted by now. */
   sourceSessionId: string;
-  /** Every Session with a reference to it. */
-  sessionIds: string[];
+  /** Every Session with a reference to it, for the caller to decide which of them it may name. */
+  sessions: ReferringSession[];
+}
+export interface ReferringSession extends SessionIdentity {
+  title?: string;
 }
 export interface StoredArtifactVersion {
   artifact: ArtifactVersion;
@@ -44,7 +48,6 @@ export interface StoredArtifactVersion {
   versions: { version: number; createdAt: string }[];
 }
 
-const LISTED = 200;
 const DIGEST = /^[0-9a-f]{64}$/;
 /** Same name: without case and outer spaces. */
 const sameName = (a: string, b: string) =>
@@ -87,8 +90,30 @@ export function createSessionArtifacts({ get, all, run }: StoreDatabase) {
     return fail('SESSION_RESOURCE_NOT_FOUND', 'There is no such artifact in this Session.');
   }
 
-  function refer(sessionId: string, artifactId: string): void {
-    run('INSERT OR IGNORE INTO artifact_references VALUES(?,?)', sessionId, artifactId);
+  /** Whether the Session did not refer to it yet. */
+  function refer(sessionId: string, artifactId: string): boolean {
+    const { changes } = run(
+      'INSERT OR IGNORE INTO artifact_references VALUES(?,?)',
+      sessionId,
+      artifactId,
+    );
+
+    return Number(changes) > 0;
+  }
+
+  function sessionsOf(artifactId: string): ReferringSession[] {
+    return all(
+      `SELECT s.id,s.project,a.spec,json_extract(s.data,'$.snapshot.session.title') AS title
+        FROM artifact_references r JOIN sessions s ON s.id=r.session
+        LEFT JOIN session_associations a ON a.session=s.id
+        WHERE r.artifact=? ORDER BY s.rowid DESC`,
+      artifactId,
+    ).map((row) => ({
+      projectId: String(row.project),
+      sessionId: String(row.id),
+      ...(row.spec != null ? { specId: String(row.spec) } : {}),
+      ...(row.title != null ? { title: String(row.title) } : {}),
+    }));
   }
 
   /** The artifact a publication without an id would duplicate. */
@@ -126,13 +151,16 @@ export function createSessionArtifacts({ get, all, run }: StoreDatabase) {
   }
 
   return {
-    /** Runs in the caller's transaction, after it checked that the Turn still runs. */
+    /**
+     * Runs in the caller's transaction, after it checked that the Turn still runs. `changed`:
+     * whether the list of the Session is another one now.
+     */
     publish(
       context: { sessionId: string; turnId: string; provider: string; model?: string },
       publication: ArtifactPublication,
       content: PublishedContent,
       at: number,
-    ): ArtifactVersion {
+    ): { artifact: ArtifactVersion; changed: boolean } {
       if (!DIGEST.test(content.digest)) {
         fail('SESSION_INPUT_INVALID', 'Invalid artifact content.');
       }
@@ -141,9 +169,10 @@ export function createSessionArtifacts({ get, all, run }: StoreDatabase) {
       const existing = target(sessionId, publication);
       // The same content again, for example after a lost answer: nothing new to publish.
       if (existing?.type === publication.type && existing.digest === content.digest) {
-        refer(sessionId, String(existing.id));
-
-        return versionOf(existing);
+        return {
+          artifact: versionOf(existing),
+          changed: refer(sessionId, String(existing.id)),
+        };
       }
 
       if (existing && publication.artifactId === undefined) {
@@ -188,28 +217,28 @@ export function createSessionArtifacts({ get, all, run }: StoreDatabase) {
       );
       refer(sessionId, artifactId);
 
-      return versionOf(readable(sessionId, 'agent', artifactId)!);
+      return { artifact: versionOf(readable(sessionId, 'agent', artifactId)!), changed: true };
     },
-    /** Records what an answer shows. An address the agent may not read grants nothing. */
-    referTo(this: void, sessionId: string, text: string): void {
-      for (const artifactId of referencedArtifacts(text)) {
-        if (readable(sessionId, 'agent', artifactId)) {
-          refer(sessionId, artifactId);
-        }
-      }
+    /**
+     * Records what an answer shows and returns what the Session did not show before. An address the
+     * agent may not read grants nothing.
+     */
+    referTo(this: void, sessionId: string, text: string): string[] {
+      return referencedArtifacts(text).filter(
+        (artifactId) => readable(sessionId, 'agent', artifactId) && refer(sessionId, artifactId),
+      );
     },
     /** By the time of their latest version, newest first. */
     list(sessionId: string, reader: ArtifactReader): ListedArtifact[] {
       return all(
         `SELECT ${VERSION_COLUMNS},
-          (SELECT session FROM artifact_versions WHERE artifact=a.id AND version=1) AS source,
-          (SELECT group_concat(session) FROM artifact_references WHERE artifact=a.id) AS sessions
-        FROM artifacts a ${LATEST} WHERE ${READABLE[reader]} ORDER BY v.created DESC,a.rowid DESC LIMIT ${String(LISTED)}`,
+          (SELECT session FROM artifact_versions WHERE artifact=a.id AND version=1) AS source
+        FROM artifacts a ${LATEST} WHERE ${READABLE[reader]} ORDER BY v.created DESC,a.rowid DESC LIMIT ${String(ArtifactLimits.listed)}`,
         sessionId,
       ).map((row) => ({
         ...versionOf(row),
         sourceSessionId: String(row.source),
-        sessionIds: String(row.sessions).split(','),
+        sessions: sessionsOf(String(row.id)),
       }));
     },
     read(

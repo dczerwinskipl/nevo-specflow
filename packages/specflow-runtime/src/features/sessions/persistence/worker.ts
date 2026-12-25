@@ -925,7 +925,7 @@ export async function runSessionWorker(): Promise<void> {
 
         const model = t.reportedModel ?? c.modelId;
 
-        return artifacts.publish(
+        const { artifact, changed } = artifacts.publish(
           {
             sessionId: c.sessionId,
             turnId: c.turnId,
@@ -936,6 +936,11 @@ export async function runSessionWorker(): Promise<void> {
           c.content,
           Date.now(),
         );
+        if (changed) {
+          emit(s, 'artifacts', { artifactId: artifact.artifactId });
+        }
+
+        return artifact;
       });
     }
 

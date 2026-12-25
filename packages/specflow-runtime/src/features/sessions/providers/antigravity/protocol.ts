@@ -5,6 +5,7 @@ import { nativeToolOperation, type NativeToolOperations } from '../tool-operatio
 import {
   artifactTool,
   artifactToolInput,
+  artifactToolOperations,
   artifactToolOutput,
   artifactToolSubject,
   type ArtifactToolName,
@@ -441,7 +442,9 @@ export function createAntigravityProtocol(
             key: 'tool:' + index,
             parentKey: 'step:' + index,
             title,
-            operation: nativeToolOperation(antigravityToolOperations, name),
+            operation: artifact
+              ? artifactToolOperations[artifact.tool]
+              : nativeToolOperation(antigravityToolOperations, name),
             ...(subject ? { subject } : {}),
           });
         }

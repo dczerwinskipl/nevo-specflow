@@ -47,8 +47,8 @@ interface FactDependencies extends Pick<StoreDatabase, 'get' | 'all' | 'run'> {
   body(this: void, sessionId: string, text: string, existing?: string): ContentRef;
   tail(this: void, contentId: string, length: number): string;
   preview(this: void, ref: ContentRef): TextPreview;
-  /** Records the artifacts an answer shows (`artifacts.ts`). */
-  referTo(this: void, sessionId: string, text: string): void;
+  /** Records the artifacts an answer shows and returns the new ones (`artifacts.ts`). */
+  referTo(this: void, sessionId: string, text: string): string[];
   entry(
     this: void,
     session: StoredSession,
@@ -482,7 +482,9 @@ export function createProviderFacts({
       if (f.channel === 'answer') {
         // An address may be split between two pieces: the end of what is stored is read again.
         const before = existing ? tail(String(existing.content), ARTIFACT_ADDRESS_MAX_LENGTH) : '';
-        referTo(c.sessionId, before + f.text);
+        for (const artifactId of referTo(c.sessionId, before + f.text)) {
+          emit(s, 'artifacts', { artifactId });
+        }
       }
 
       const ref = body(c.sessionId, f.text, existing ? String(existing.content) : undefined);

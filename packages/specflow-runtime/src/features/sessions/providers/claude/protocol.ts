@@ -8,6 +8,7 @@ import type { DriverFact } from '../../persistence/protocol';
 import type { EmitFact } from '../driver';
 import {
   artifactToolInput,
+  artifactToolOperations,
   artifactToolOutput,
   artifactToolSubject,
 } from '../../turn-artifacts/tools';
@@ -661,7 +662,9 @@ export function createClaudeProtocol(
             key,
             parentKey: parent,
             title: toolTitle(name),
-            operation: nativeToolOperation(claudeToolOperations, name),
+            operation: artifactTool
+              ? artifactToolOperations[artifactTool]
+              : nativeToolOperation(claudeToolOperations, name),
             ...(subject ? { subject } : {}),
           });
           await text(

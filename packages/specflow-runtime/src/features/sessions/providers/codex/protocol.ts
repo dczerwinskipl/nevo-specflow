@@ -9,6 +9,7 @@ import type { DriverFact } from '../../persistence/protocol';
 import {
   artifactTool,
   artifactToolInput,
+  artifactToolOperations,
   artifactToolOutput,
   artifactToolSubject,
 } from '../../turn-artifacts/tools';
@@ -455,16 +456,17 @@ export function createCodexProtocol(
 
             const title = mcpToolTitle(item);
             tools.set(id, title);
-            const input = artifactTool(item.server, item.tool)
-              ? rpcObject(item.arguments ?? {})
-              : undefined;
+            const artifact = artifactTool(item.server, item.tool);
+            const input = artifact && rpcObject(item.arguments ?? {});
             const subject = input && artifactToolSubject(input);
             await emit({
               kind: 'action-open',
               key: 'action:' + id,
               parentKey: 'item:' + id,
               title,
-              operation: nativeToolOperation(codexToolOperations, kind),
+              operation: artifact
+                ? artifactToolOperations[artifact]
+                : nativeToolOperation(codexToolOperations, kind),
               ...(subject ? { subject } : {}),
             });
             await text(

@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   ArtifactLimits,
   artifactReference,
+  sessionValidators,
   type ArtifactVersion,
+  type SessionChange,
 } from '@nevo/specflow-contracts/sessions';
 import { openSessionStore, type SessionStore } from './store';
 import type {
@@ -33,7 +35,7 @@ async function open(specId?: string) {
   const { sessionId } = await store.call<{ sessionId: string }>({
     op: 'create',
     actor: 'user',
-    input: { requestId: randomUUID(), providerId: 'mock', mode: 'read-only' },
+    input: { requestId: randomUUID(), providerId: 'mock', mode: 'read-only', title: 'Mine' },
     ...(specId ? { association: { specId, taskIds: [], origin: 'user' as const } } : {}),
   });
   const turn = await store.call<StartAdmission>({
@@ -73,6 +75,27 @@ async function open(specId?: string) {
         ...(version ? { version } : {}),
       }),
     answer: (text: string) => emit({ kind: 'text', key: 'answer', channel: 'answer', text }),
+    /** The changes of the `artifacts` events of the Session. */
+    announced: async () => {
+      const all: SessionChange[] = [];
+      for (;;) {
+        // A replay answers a few events at a time.
+        const { events } = await store.call<{ events: SessionChange[] }>({
+          op: 'events',
+          sessionId,
+          after: all.at(-1)?.eventSeq ?? 0,
+        });
+        if (events.length === 0) {
+          break;
+        }
+
+        all.push(...events);
+      }
+
+      expect(all.every(sessionValidators.event)).toBe(true);
+
+      return all.filter((event) => event.kind === 'artifacts').map((event) => event.changes);
+    },
     end: () => emit({ kind: 'outcome', outcome: 'completed' }),
     remove: () => store.call({ op: 'delete', sessionId }),
   };
@@ -108,8 +131,25 @@ describe('session artifacts store', () => {
     });
     await expect(session.read('person', artifactId, 4)).rejects.toMatchObject(missing);
     expect(await session.list('person')).toEqual([
-      { ...both[1], sourceSessionId: session.sessionId, sessionIds: [session.sessionId] },
+      {
+        ...both[1],
+        sourceSessionId: session.sessionId,
+        sessions: [{ projectId: 'project', sessionId: session.sessionId, title: 'Mine' }],
+      },
     ]);
+  });
+
+  it('announces what changes the list of a Session, in that Session, and nothing else', async () => {
+    const source = await open('spec-a');
+    const reader = await open('spec-a');
+    const { artifactId, ...first } = await source.publish({ title: 'Flow' }, 'one');
+    await source.publish({ title: 'Flow' }, 'one');
+    await source.publish({ artifactId }, 'two');
+    await reader.answer(artifactReference({ artifactId, ...first }));
+    await reader.answer(artifactReference({ artifactId, ...first }));
+
+    expect(await source.announced()).toEqual([{ artifactId }, { artifactId }]);
+    expect(await reader.announced()).toEqual([{ artifactId }]);
   });
 
   it('refuses a name that is used, and a new name or type for an artifact', async () => {
@@ -198,7 +238,7 @@ describe('session artifacts store', () => {
     await source.remove();
     expect(await store.call({ op: 'artifact-digests' })).toEqual([digest('shared')]);
     expect(await reader.list('person')).toMatchObject([
-      { artifactId: shared.artifactId, sessionIds: [reader.sessionId] },
+      { artifactId: shared.artifactId, sessions: [{ sessionId: reader.sessionId }] },
     ]);
 
     await reader.remove();

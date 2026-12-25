@@ -74,10 +74,10 @@ continuation. Their HTTP routes and schemas are in
 
 - The digest counts only ToolActions Runtime admitted; it is not a full count of every native tool a provider has.
 - Claude web tools (`WebFetch`, `WebSearch`) are unreachable only because the adapter restricts Claude with `--tools` to the inventory above; widening that list requires a mapping in the same change.
-- Codex `mcpToolCall` and `webSearch` ThreadItems each open one tool Work with one ToolAction classified `other` (native web search does not imply the `web` operation), so the digest counts them and the Turn keeps running.
+- Codex `webSearch` ThreadItems, and `mcpToolCall` items of any other tool than SpecFlow's, each open one tool Work with one ToolAction classified `other` (native web search does not imply the `web` operation), so the digest counts them and the Turn keeps running.
 - An MCP call's state follows its native status (`completed` or `failed`); a web search carries no native status and is `completed` when its item completes; either one still open when the Turn ends takes the Turn's terminal state (failed, cancelled or interrupted).
 - Codex ThreadItem types outside the adapter's accepted inventory still fail the protocol.
-- The Codex adapter configures no MCP servers and disables web search, and no approval or sandbox path changes for these items.
+- The Codex adapter configures no MCP server but the one of SpecFlow's artifact tools and disables web search, and no approval or sandbox path changes for these items.
 
 #### Detached readers
 
@@ -85,19 +85,20 @@ A reader outside the live stream may hold a stale digest: a new Work's first sum
 
 #### Native identity mapping
 
-| Provider    | Native identity                                                                       | Operation    |
-| ----------- | ------------------------------------------------------------------------------------- | ------------ |
-| Claude      | `Read`                                                                                | read         |
-| Claude      | `Glob`, `Grep`                                                                        | search       |
-| Claude      | `Edit` / `Write`                                                                      | edit / write |
-| Claude      | `Bash`                                                                                | command      |
-| Codex       | ThreadItem `commandExecution` (one action, parsed fragments ignored)                  | command      |
-| Codex       | ThreadItem `fileChange` (one patch)                                                   | edit         |
-| Antigravity | `view_file` / `list_dir`                                                              | read / list  |
-| Antigravity | `find_by_name`, `grep_search`                                                         | search       |
-| Antigravity | `write_to_file` / `replace_file_content`, `multi_replace_file_content`                | write / edit |
-| Antigravity | `run_command`                                                                         | command      |
-| any         | anything else (`call_mcp_tool`, undeclared names, mock scenarios without `operation`) | other        |
+| Provider    | Native identity                                                                       | Operation             |
+| ----------- | ------------------------------------------------------------------------------------- | --------------------- |
+| Claude      | `Read`                                                                                | read                  |
+| Claude      | `Glob`, `Grep`                                                                        | search                |
+| Claude      | `Edit` / `Write`                                                                      | edit / write          |
+| Claude      | `Bash`                                                                                | command               |
+| Codex       | ThreadItem `commandExecution` (one action, parsed fragments ignored)                  | command               |
+| Codex       | ThreadItem `fileChange` (one patch)                                                   | edit                  |
+| Antigravity | `view_file` / `list_dir`                                                              | read / list           |
+| Antigravity | `find_by_name`, `grep_search`                                                         | search                |
+| Antigravity | `write_to_file` / `replace_file_content`, `multi_replace_file_content`                | write / edit          |
+| Antigravity | `run_command`                                                                         | command               |
+| any         | SpecFlow's `publish_artifact` / `list_artifacts` / `read_artifact`                    | publish / list / read |
+| any         | anything else (other MCP tools, undeclared names, mock scenarios without `operation`) | other                 |
 
 ## Content ranges
 
@@ -141,6 +142,7 @@ Each `session-change` frame has `id: <eventSeq>` and JSON `{sessionId, eventSeq,
 - `work`: `{turnId, items: WorkSummary[], projection?: LiveProjection}`, at most 8 items.
 - `interaction`: `{projection: LiveProjection}`.
 - `telemetry`: `{telemetryRevision: SessionSequence}`, invalidating the separately authorized telemetry read; no account values in the event.
+- `artifacts`: `{artifactId}`, invalidating the [list of the Session's artifacts](../../reference/api/sessions.md#artifacts).
 
 Only the current Session/Turn/activity/Interaction projection is sent where applicable. The authoritative union is `SessionChangeSchema` in `packages/specflow-contracts/src/sessions/model.ts`; the HTTP contract is generated in [OpenAPI](../../reference/api/openapi.md).
 

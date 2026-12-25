@@ -197,6 +197,21 @@ export const ProviderDescriptorSchema = Type.Object(
         Type.Literal('NOT_ENABLED_ON_WORKSTATION'),
       ]),
     ),
+    /**
+     * No agent starts on this provider now, although it is ready: its own limit stopped a Turn. The
+     * Runtime refuses every start on it until that ends. `cause` and `until` (when the limit
+     * resets) only for a caller with `session.view-provider-limits`; others learn that it is
+     * unavailable.
+     */
+    startHeld: Type.Optional(
+      Type.Object(
+        {
+          cause: Type.Optional(Type.Literal('provider-limit')),
+          until: Type.Optional(Type.String({ maxLength: 64 })),
+        },
+        closed,
+      ),
+    ),
     /** The executable the Runtime resolved and verified, and how it was found. */
     executable: Type.Optional(
       Type.Object(
@@ -277,6 +292,7 @@ export const ProviderDescriptorSchema = Type.Object(
         {
           modelId: choice(256),
           title: choice(512),
+          /** As the provider lists them, which is lowest first for every known provider. */
           efforts: Type.Array(choice(64), { maxItems: 16 }),
           /**
            * The model an alias runs, when the provider says so and it is another id (Claude's

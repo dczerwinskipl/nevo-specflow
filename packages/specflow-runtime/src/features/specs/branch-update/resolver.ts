@@ -24,6 +24,8 @@ export type BranchUpdateSessions = Pick<
   SessionCoordinator,
   | 'provider'
   | 'validate'
+  | 'assertStartable'
+  | 'hasTurn'
   | 'create'
   | 'start'
   | 'cancel'
@@ -194,10 +196,15 @@ export function createBranchUpdateResolver(dependencies: {
   async function validated(
     sessions: BranchUpdateSessions,
     selection: Parameters<BranchUpdateSessions['validate']>[0],
-    specId: string,
+    { specId, requestId }: ResolveWithAgentRequest,
+    sessionId: string,
   ): Promise<void> {
     try {
       await sessions.validate(selection, { specId });
+      // A repeated request whose Turn was admitted starts nothing: it is answered.
+      if (!(await sessions.hasTurn(sessionId, derivedId(requestId, 'turn')))) {
+        await sessions.assertStartable(selection.providerId);
+      }
     } catch (error) {
       if (!(error instanceof SessionError)) {
         throw error;
@@ -265,7 +272,8 @@ export function createBranchUpdateResolver(dependencies: {
             ? { effort: (request.effort ?? session.effort)! }
             : {}),
         },
-        request.specId,
+        request,
+        sessionId,
       );
 
       return { sessionId, fresh: false };
@@ -289,8 +297,8 @@ export function createBranchUpdateResolver(dependencies: {
       ...(request.model !== undefined ? { modelId: request.model } : {}),
       ...(request.effort !== undefined ? { effort: request.effort } : {}),
     };
-    await validated(sessions, selection, request.specId);
     const sessionId = derivedId(request.requestId, 'session');
+    await validated(sessions, selection, request, sessionId);
     const create = async () => {
       if (!(await sessions.hasSession(sessionId))) {
         await sessions.create(

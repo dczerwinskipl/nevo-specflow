@@ -312,16 +312,26 @@ export function AgentIdentityLine({
     catalogue,
   };
 
+  const { reportedModel } = item;
+
   return (
-    <div className="flex min-w-0 items-center gap-2 text-body-sm" data-attempt-actor="">
-      <SessionProviderIcon providerId={item.agent.provider} />
-      <AgentName agent={agent} className="flex-1 text-content-secondary" />
-      {item.agent.sessionId ? (
-        <SessionLink
-          sessionId={item.agent.sessionId}
-          title={t('workflowExecution.attemptHistory.openSession')}
-          className="inline-flex min-h-6 shrink-0 items-center whitespace-nowrap font-medium"
-        />
+    <div className="grid min-w-0 gap-0.5 text-body-sm">
+      <div className="flex min-w-0 items-center gap-2" data-attempt-actor="">
+        <SessionProviderIcon providerId={item.agent.provider} />
+        <AgentName agent={agent} className="flex-1 text-content-secondary" />
+        {item.agent.sessionId ? (
+          <SessionLink
+            sessionId={item.agent.sessionId}
+            title={t('workflowExecution.attemptHistory.openSession')}
+            className="inline-flex min-h-6 shrink-0 items-center whitespace-nowrap font-medium"
+          />
+        ) : null}
+      </div>
+      {/* The version an alias ran as; the same id as the configured one says nothing more. */}
+      {reportedModel !== undefined && reportedModel !== agent.model ? (
+        <span className="text-content-muted [overflow-wrap:anywhere]" data-attempt-model="">
+          {t('workflowExecution.attemptHistory.modelUsed', { model: reportedModel })}
+        </span>
       ) : null}
     </div>
   );

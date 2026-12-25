@@ -121,6 +121,7 @@ type Next =
   | 'session-three'
   | 'session-lost-preferred'
   | 'session-withdrawn'
+  | 'session-here-withdrawn'
   | 'session-busy'
   | 'session-not-own'
   | 'session-long-names'
@@ -308,6 +309,15 @@ const frontendNext = (archetype: string, group: Partial<SessionReuseOption> | 'g
     ],
   });
 
+const withoutSession = (option: AgentOption, sessionId: string): AgentOption => ({
+  ...option,
+  session: {
+    ...option.session!,
+    canReuseCurrent: false,
+    reuse: option.session!.reuse.filter((entry) => entry.sessionId !== sessionId),
+  },
+});
+
 const FRONTEND_STEP = {
   id: 'frontend',
   title: 'Frontend',
@@ -375,6 +385,9 @@ function projectionAfter(next: Next): WorkflowActionProjection {
     case 'session-withdrawn':
       // The check no longer lists the Frontend group's Session.
       return nextAs(FRONTEND_STEP, frontendNext('implementer-ui', 'gone'));
+    case 'session-here-withdrawn':
+      // The check no longer lists this Session.
+      return nextAs(FRONTEND_STEP, withoutSession(frontendNext('implementer-ui'), SESSION_ID));
     case 'session-busy':
       return nextWith(checkoutHeldBySession(reReviewNext(), 0));
     case 'session-not-own':
@@ -1217,7 +1230,8 @@ export const StoppedAtProviderLimit: Story = {
 
 /**
  * Stopped by the provider's usage limit while still exhausted: Switch agent… leads and
- * the redundant "resume with a message" hint stays hidden.
+ * the redundant "resume with a message" hint stays hidden. The Runtime does not hold the agent, so
+ * Resume agent stays possible in the `⋯`, with the limit.
  */
 export const StoppedAtActiveLimit: Story = {
   args: {
@@ -1235,6 +1249,11 @@ export const StoppedAtActiveLimit: Story = {
     await expect(notice).not.toHaveTextContent('Możesz też wznowić wiadomością.');
     await expect(within(notice).getByRole('button', { name: 'Zmień agenta…' })).toBeEnabled();
     await expect(within(notice).queryByRole('button', { name: 'Wznów agenta' })).toBeNull();
+    await userEvent.click(within(notice).getByRole('button', { name: 'Inne sposoby wykonania' }));
+    const resume = await within(document.body).findByRole('menuitem', { name: /Wznów agenta/ });
+    await expect(resume).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(resume).toHaveTextContent(/\d{1,2}:\d{2}/);
+    await userEvent.keyboard('{Escape}');
   },
 };
 
@@ -2111,14 +2130,15 @@ export const SessionPreferredLostMobile: Story = {
 };
 
 /**
- * The owner chose the earlier Session in the notice; by the time the dialog checks, the Runtime no
- * longer lists it. It stays chosen, as it was seen, with why; the start waits for another choice.
+ * The notice's main action stood for the earlier Session; by the time the dialog checks, the Runtime
+ * no longer lists it. The dialog follows the default of now, says that it changed, and keeps the
+ * earlier Session in the list with why it cannot be continued.
  */
-export const SessionKeptUnavailableDialog: Story = {
+export const SessionDefaultGoneDialog: Story = {
   args: {
     next: 'session-three',
     checked: 'session-withdrawn',
-    owner: 'workflow-step-story-session-kept-dialog',
+    owner: 'workflow-step-story-session-default-gone-dialog',
     api: transcriptApi(finishedSession()),
   },
   globals: WIDE_VIEWPORT,
@@ -2127,9 +2147,47 @@ export const SessionKeptUnavailableDialog: Story = {
     await userEvent.click(within(notice).getByRole('button', { name: 'Kontynuuj z agentem…' }));
     const dialog = await within(document.body).findByRole('dialog');
     await expect(
+      await within(dialog).findByText(/^Rekomendacja się zmieniła: wcześniej Frontend · próba 1/),
+    ).toBeVisible();
+    await expect(within(dialog).getByRole('radio', { name: 'Nowa sesja' })).toBeChecked();
+  },
+};
+
+export const SessionDefaultGoneDialogMobile: Story = {
+  ...SessionDefaultGoneDialog,
+  args: {
+    ...SessionDefaultGoneDialog.args,
+    owner: 'workflow-step-story-session-default-gone-dialog-m',
+  },
+  globals: NARROW_VIEWPORT,
+};
+
+/**
+ * The owner chose this Session in the notice's menu; by the time the dialog checks, the
+ * Runtime no longer lists it. It stays chosen, as it was seen, with why; the start waits for another
+ * choice.
+ */
+export const SessionKeptUnavailableDialog: Story = {
+  args: {
+    next: 'session-three',
+    checked: 'session-here-withdrawn',
+    owner: 'workflow-step-story-session-kept-dialog',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
+    await userEvent.click(within(notice).getByRole('button', { name: 'Inne sposoby wykonania' }));
+    await userEvent.click(
+      await within(document.body).findByRole('menuitem', { name: /^Kontynuuj/ }),
+    );
+    const dialog = await within(document.body).findByRole('dialog');
+    await expect(
       await within(dialog).findByText(/Ten krok nie może już kontynuować tej sesji/),
     ).toBeVisible();
-    await expect(within(dialog).getByRole('radio', { name: 'Frontend · próba 1' })).toBeChecked();
+    await expect(
+      within(dialog).getByRole('radio', { name: 'Implementation · próba 2' }),
+    ).toBeChecked();
     await expect(
       within(dialog).getByRole('button', { name: 'Kontynuuj z agentem' }),
     ).toBeDisabled();

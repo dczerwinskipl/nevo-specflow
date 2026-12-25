@@ -17,7 +17,12 @@ export {
   selectProvider,
   type AgentChoice,
 } from './start/choice/agentChoice';
-export { offeredEffort, restoreProviderDraft } from './start/choice/providerDraft';
+export {
+  offeredEffort,
+  restoreProviderDraft,
+  roleChoice,
+  roleProvider,
+} from './start/choice/providerDraft';
 export { useProviderDrafts } from './start/choice/useProviderDrafts';
 export { useAuthOwner } from './managed/useAuthOwner';
 export { forgetStartedSessions } from './start/handoff/startedSession';
@@ -42,7 +47,7 @@ export { invalidateSpecificationSessions } from './associations/queries';
 export { TaskSessionsSection } from './list/TaskSessionsSection';
 // A step run by an agent (workflow-execution.md "Run with agent"): the start screen's agent tiles
 // and the Composer's model picker, over the Runtime's provider catalogue.
-export { AgentPicker } from './start/fields/AgentPicker';
+export { AgentPicker, type AgentMark } from './start/fields/AgentPicker';
 export { AgentConfiguration } from './start/fields/AgentConfiguration';
 // A provider limit's reset time, as the limits say it ("14:30", "Sun 09:00").
 export { formatResetTime } from './limits/limitPresentation';
@@ -57,6 +62,8 @@ export {
 export { selectLimitWindows, type LimitsReading } from './limits/limitWindows';
 export { ModelEffortPicker } from './managed/ModelEffortPicker';
 export { startCatalogueFromProviders } from './start/catalogue/fromProviderDescriptors';
+export { withStoppedProviders } from './start/catalogue/stoppedProviders';
+export { holdRefetchInterval, useHoldEnd } from './start/catalogue/useHoldEnd';
 // The provider catalogue as titles ("Claude Code", "Opus 4.7"), for every screen that names an agent.
 export { useAgentCatalogue } from './start/catalogue/agentCatalogue';
 // The agent of a new Session and a continued Session, as every start dialog shows them (Run with
@@ -69,6 +76,7 @@ export {
   type FreshChoice,
   type SessionMode,
 } from './start/choice/AgentSession';
+export { useKeptDefault } from './start/choice/useKeptDefault';
 export {
   agentCanStart,
   startableAgents,
@@ -78,7 +86,11 @@ export {
 // also shown by Create with an agent.
 export { AgentAvailabilityNote } from './start/diagnostics/AgentAvailabilityNote';
 export { AgentDiagnosisPanel } from './start/diagnostics/AgentDiagnosisPanel';
-export { agentAvailability, recheckCanHelp } from './start/diagnostics/agentAvailability';
+export {
+  agentAvailability,
+  diagnosable,
+  recheckCanHelp,
+} from './start/diagnostics/agentAvailability';
 export { agentStatusText } from './start/diagnostics/agentStatus';
 // The Session screen's extension point for notices about the workflow step a Session was made for
 // (full-session.md "Composer"): the workflow's owner contributes them.

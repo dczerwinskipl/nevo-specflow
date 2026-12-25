@@ -18,6 +18,7 @@ import {
 import { validateDriverFact } from '../providers/facts';
 import { SessionError } from '../errors';
 import type { MeasurementFact } from '../persistence/protocol';
+import { limitStopsWithRoom } from './limit-stops';
 import {
   createLimitsRefreshScheduler,
   LIMITS_PICKER_LEASE_MS,
@@ -323,12 +324,19 @@ export function createSessionTelemetryService(
           throw new BindingChanged();
         }
 
+        const endedLimitStops = await limitStopsWithRoom(
+          store,
+          providerId,
+          driverFor(providerId),
+          measurements,
+        );
         await store.call({
           op: 'provider-limits-observe',
           providerId,
           account: binding.accountScope,
           measurements,
           observedAt: requestedAt,
+          ...(endedLimitStops.length ? { endedLimitStops } : {}),
         });
       });
       created.observedAt = requestedAt;

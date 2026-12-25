@@ -41,6 +41,7 @@ import {
 import { claudeMode, claudeModes } from './modes';
 import { createProviderAuthentication } from '../authentication';
 import { claudeRegistryPolicy } from './registry';
+import { claudeLimitHasRoom } from './protocol';
 import { ClaudeUsageUnsupported, readClaudeLimits } from './telemetry';
 
 import type { ProviderCompatibilityOverrides } from '../../configuration';
@@ -711,6 +712,7 @@ export function createClaudeDriver(
     describe: () => structuredClone(descriptor),
     refresh,
     contextScope: () => scope,
+    limitHasRoom: claudeLimitHasRoom,
     async close() {
       closing.abort();
       // The probe disposes its process tree before its discovery settles (its cwd is the workspace).

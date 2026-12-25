@@ -29,7 +29,6 @@ function show(choice: FreshChoice) {
       <AgentSession
         mode="fresh"
         role="Implementer"
-        launch={undefined}
         catalogue={{
           status: 'ready',
           catalogue: startCatalogueFromProviders(providers),

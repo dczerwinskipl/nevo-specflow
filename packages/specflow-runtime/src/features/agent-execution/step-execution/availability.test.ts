@@ -259,6 +259,17 @@ describe('the launch an agent step execution start uses (D18)', () => {
       model: '',
     });
   });
+
+  it("runs a model named without an effort with its default, not the role's effort", () => {
+    const role = { ...launch, effort: 'high' };
+
+    expect(chosenLaunch(role, { provider: 'claude', model: 'sonnet' })).not.toHaveProperty(
+      'effort',
+    );
+    expect(chosenLaunch(role, { model: 'sonnet', effort: 'low' })).toMatchObject({ effort: 'low' });
+    // Nothing chosen but the provider: the role's agent as it is.
+    expect(chosenLaunch(role, { provider: 'claude' })).toMatchObject(role);
+  });
 });
 
 describe('a Session a new attempt could continue, as the Runtime judges it (ADR 0030)', () => {
@@ -287,6 +298,10 @@ describe('a Session a new attempt could continue, as the Runtime judges it (ADR 
       ...option,
       launch: { archetype: 'implementer', provider: 'claude', model: 'claude-opus-5-5' },
       workMode,
+    });
+    // It names none: the model an earlier attempt recorded is not said to be its own.
+    expect(withReuseFacts(option, { exists: true, own: {} })).toMatchObject({
+      launch: { archetype: 'implementer', provider: 'claude', model: '' },
     });
   });
 

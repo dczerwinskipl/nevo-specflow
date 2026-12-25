@@ -11,6 +11,9 @@ export function agentStatusLabels(
 ): readonly string[] {
   return [
     message(demo ? 'create.provider.availableDemo' : 'create.provider.available'),
+    message('create.provider.limitUsedUp'),
+    message('create.provider.limitReached'),
+    message('create.provider.unavailableNow'),
     ...(demo
       ? [message('create.provider.unavailable')]
       : Object.values(providerAvailabilityStatuses)),
@@ -25,7 +28,13 @@ export function agentStatusText(
   provider: StartProvider,
   demo: boolean,
   text: (value: Message | string) => string,
+  /** Its limit reading is at 100 %. */
+  usedUp = false,
 ): string {
+  if (provider.available && usedUp) {
+    return text(message('create.provider.limitUsedUp'));
+  }
+
   return text(provider.status ?? providerStatus(provider, { demo }).availability);
 }
 
@@ -36,15 +45,18 @@ export function agentStatusText(
 export function AgentStatusGlyph({
   provider,
   demo = false,
+  usedUp = false,
 }: {
   provider: StartProvider;
   demo?: boolean;
+  /** Its limit reading is at 100 %. */
+  usedUp?: boolean;
 }) {
   if (provider.available) {
     // The box of the icons below, so every status text starts at one edge.
     return (
       <span className="flex size-icon-sm shrink-0 items-center justify-center">
-        <StatusIndicator tone={demo ? 'info' : 'success'} />
+        <StatusIndicator tone={usedUp ? 'attention' : demo ? 'info' : 'success'} />
       </span>
     );
   }

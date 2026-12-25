@@ -19,6 +19,7 @@ import {
   startSpecification,
   withoutRunDefinitions,
   work,
+  withoutModel,
 } from './operations.test-support';
 
 let catalogue: ExecutionCatalogue;
@@ -28,7 +29,7 @@ beforeAll(async () => {
 });
 
 describe('continuation after a finished step', () => {
-  it('continues the same Session with the archetype model of its provider', async () => {
+  it('continues the same Session with the model it ran with', async () => {
     const dependencies = memoryDependencies(catalogue);
     const result = await work(dependencies, specification);
 
@@ -52,7 +53,7 @@ describe('continuation after a finished step', () => {
     const dependencies = memoryDependencies(catalogue);
     const result = await work(dependencies, specification, {}, agent('antigravity', 'session-g'));
 
-    // The role lists antigravity without a model: the continued Session runs its own.
+    // The role names a model of antigravity, for a new Session: the continued one runs its own.
     expect(result.continuation).toEqual({
       kind: 'continue',
       step: 'specification',
@@ -66,7 +67,7 @@ describe('continuation after a finished step', () => {
   });
 
   it('stops for the owner when the preferred provider of a fresh Session has no model', async () => {
-    const dependencies = memoryDependencies(catalogue);
+    const dependencies = memoryDependencies(withoutModel(catalogue, 'reviewer', 'codex'));
     await work(dependencies, specification);
     await work(dependencies, specification);
     await work(dependencies, specification);

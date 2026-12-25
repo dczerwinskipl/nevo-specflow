@@ -19,7 +19,7 @@ import type { StartedSessionIntent } from './startedSessionIntent';
  */
 export type AgentChoice = Pick<
   AgentStepExecutionRequest,
-  'provider' | 'model' | 'effort' | 'session'
+  'provider' | 'model' | 'effort' | 'session' | 'asRecommended'
 >;
 
 /**
@@ -68,7 +68,7 @@ export function useAgentStart(
     gcTime: 0,
     staleTime: 0,
     retry: false,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: true,
     // A provider the Runtime is still checking (it just started) passes by itself: read again.
     refetchInterval: (query) => (providerChecking(query.state.data?.agent) ? POLL_MS : false),
     refetchIntervalInBackground: false,

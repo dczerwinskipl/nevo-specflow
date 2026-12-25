@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Icon, Typography } from '@nevo/ui';
+import { Button, Icon, Typography, cn } from '@nevo/ui';
 import type { SessionReuseOption } from '@nevo/specflow-contracts/workflow';
 import { agentDisplayName } from '../../../../shared/agents/agentDisplayName';
 import { ChoiceTile, ChoiceTileGroup } from '../../../../shared/controls/ChoiceTile';
@@ -8,7 +8,7 @@ import { formatRelativeTime, useNow } from '../../../../shared/operations/panel/
 import { productIcons } from '../../../../shared/product-icons';
 import { SessionLink, SessionProviderIcon, type AgentCatalogue } from '../../../sessions';
 import { reuseSessionDisplayTitle } from './executionTarget';
-import { choosable } from './sessionChoice';
+import { choosable, providerHeld } from './sessionChoice';
 
 /** Sessions listed before "Show N more"; the selected one is always among the listed. */
 const SHOWN = 3;
@@ -24,6 +24,8 @@ export function SessionPicker({
   omitted,
   catalogue,
   unavailableWhy,
+  recommendedId,
+  limitUsedUp,
   onSelect,
 }: {
   readonly sessions: readonly SessionReuseOption[];
@@ -36,6 +38,10 @@ export function SessionPicker({
    * the dialog says it (the Session's agent holds the checkout).
    */
   readonly unavailableWhy: (entry: SessionReuseOption, selected: boolean) => string | undefined;
+  /** The Session the Runtime recommends. */
+  readonly recommendedId?: string | undefined;
+  /** Whether the provider's limit reading is at 100 %; its Sessions can still be continued. */
+  readonly limitUsedUp: (provider: string) => boolean;
   readonly onSelect: (sessionId: string) => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -116,6 +122,30 @@ export function SessionPicker({
                         <span className="whitespace-nowrap">{fact}</span>
                       </Fragment>
                     ))}
+                    {providerHeld(entry) || limitUsedUp(entry.launch.provider) ? (
+                      <>
+                        {' · '}
+                        <span
+                          className={cn(
+                            'whitespace-nowrap',
+                            !providerHeld(entry) && 'text-status-attention',
+                          )}
+                        >
+                          {t(
+                            entry.cause === 'provider-limit'
+                              ? 'create.provider.limitReached'
+                              : providerHeld(entry)
+                                ? 'create.provider.unavailableNow'
+                                : 'create.provider.limitUsedUp',
+                          )}
+                        </span>
+                      </>
+                    ) : null}
+                    {entry.sessionId === recommendedId ? (
+                      <span className="mt-0.5 block text-content-primary">
+                        {t('workflowExecution.agent.recommendation.recommended')}
+                      </span>
+                    ) : null}
                     {why ? <span className="mt-0.5 block">{why}</span> : null}
                   </>
                 }

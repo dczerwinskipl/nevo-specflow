@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { focusManager } from '@tanstack/react-query';
 import type { ManagedSessionsApi } from '../../../sessions';
 import { usePolling } from './usePolling';
 
@@ -14,8 +13,9 @@ export const SESSION_WAIT_REFRESH_MS = 10_000;
 /**
  * While a start only has to wait (a busy checkout or Session), finds out when it can run: `read` runs
  * when a Turn of the Session it waits for ends (`turnOf`: the Session whose event stream is followed,
- * when it is known), once when that stream opens (the Turn may have ended before it), when the owner
- * comes back to the window, and every {@link SESSION_WAIT_REFRESH_MS} while it is visible.
+ * when it is known), once when that stream opens (the Turn may have ended before it), and every
+ * {@link SESSION_WAIT_REFRESH_MS} while the window is visible (the check itself is read again when the
+ * owner comes back to it).
  */
 export function useSessionWait({
   waiting,
@@ -46,17 +46,6 @@ export function useSessionWait({
     return () => controller.abort();
   }, [turnOf]);
 
-  useEffect(
-    () =>
-      waiting
-        ? focusManager.subscribe((focused) => {
-            if (focused) {
-              void latest.current.read();
-            }
-          })
-        : undefined,
-    [waiting],
-  );
   usePolling(waiting, read, SESSION_WAIT_REFRESH_MS);
 }
 

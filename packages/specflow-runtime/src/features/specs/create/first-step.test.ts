@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 
 import { describe, expect, it, vi } from 'vitest';
 
+import { redactFirstStepNotStarted } from '../../agent-execution/step-execution/checkout-hold';
+import type { RequestAuthorization } from '../../auth';
 import { createFirstStep, type FirstStepStarter } from './first-step';
 import type { FirstStepIntentStore, StoredFirstStepIntent } from './first-step-store';
 
@@ -53,6 +55,35 @@ const starterOf = (start: FirstStepStarter['start'], ready?: () => Promise<void>
   ...(ready ? { ready: vi.fn(ready) } : {}),
 });
 
+const RESETS = '2026-12-24T22:00:00.000Z';
+
+/** The provider asked for stopped on its own limit, as another one did. */
+function stoppedStarter() {
+  return {
+    start: vi.fn<FirstStepStarter['start']>(() => Promise.reject(new Error('stopped'))),
+    refusal: () => ({
+      code: 'WORKFLOW_AGENT_UNAVAILABLE',
+      detail: 'The provider claude stopped its last Turn on its own limit.',
+      agent: {
+        kind: 'unavailable',
+        reason: 'provider-not-ready',
+        cause: 'provider-limit',
+        until: RESETS,
+        detail: 'The provider claude stopped its last Turn on its own limit.',
+        launch: { archetype: 'spec-writer', provider: 'claude', model: 'opus' },
+        stoppedProviders: [{ provider: 'codex', until: RESETS }],
+        recommendation: {
+          state: 'none',
+          cause: 'limits-used-up',
+          excluded: [{ provider: 'codex', reason: 'provider-limit', until: RESETS }],
+        },
+      },
+    }),
+    redact: (result, reader) =>
+      redactFirstStepNotStarted(result, { ...reader, projectId: 'project-1' }),
+  } satisfies FirstStepStarter;
+}
+
 describe('Create first-step start', () => {
   it('waits for the providers, retries a provider that is not ready yet and starts once', async () => {
     let calls = 0;
@@ -95,6 +126,49 @@ describe('Create first-step start', () => {
       detail: 'Claude is still being checked.',
       at: expect.any(String) as string,
     });
+  });
+
+  it('does not retry a provider its own limit stopped: it stays so until the reset', async () => {
+    const starter = stoppedStarter();
+    const owner = createFirstStep({ starter, store: memoryStore(), retryDelaysMs: [0, 0] });
+
+    await expect(owner.settle(intentOf(), 'spec-6')).resolves.toMatchObject({
+      status: 'not-started',
+    });
+    expect(starter.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells a provider limit only to who may see limits, and stores no others', async () => {
+    const starter = stoppedStarter();
+    const store = memoryStore();
+    const owner = createFirstStep({ starter, store, retryDelaysMs: [0, 0] });
+    const intent = intentOf();
+    const may = { can: () => true } as unknown as RequestAuthorization;
+    const mayNot = { can: () => false } as unknown as RequestAuthorization;
+
+    const full = { agent: { cause: 'provider-limit', until: RESETS } };
+    await expect(owner.settle(intent, 'spec-5', may)).resolves.toMatchObject(full);
+    expect(JSON.stringify([...store.records.values()])).not.toContain('codex');
+    await expect(owner.notStartedOf('spec-5', may)).resolves.toMatchObject(full);
+
+    // The activity history reads without a caller.
+    for (const authz of [mayNot, undefined]) {
+      for (const seen of [
+        await owner.settle(intent, 'spec-5', authz),
+        (await owner.read(intent.operationId, authz))?.result,
+        await owner.notStartedOf('spec-5', authz),
+      ]) {
+        expect(seen).toMatchObject({
+          agent: {
+            kind: 'unavailable',
+            reason: 'provider-not-ready',
+            cause: 'agent-unavailable',
+          },
+          detail: 'The agent was unavailable.',
+        });
+        expect(JSON.stringify(seen)).not.toMatch(/limit|until|codex|22:00/);
+      }
+    }
   });
 
   it('keeps the reason of a refusal that names no agent, and does not retry it', async () => {

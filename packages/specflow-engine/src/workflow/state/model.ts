@@ -94,6 +94,12 @@ export interface AgentAttemptBinding {
    * a fresh Session or the continued one, and the effort when one was chosen.
    */
   readonly launch?: { readonly session: 'fresh' | 'reuse'; readonly effort?: string };
+  /**
+   * The model the provider itself said the attempt's latest Turn ran on, beside the configured one of
+   * its actor (an alias such as `opus` names another version over time). Only what a Turn reported;
+   * absent when none did.
+   */
+  readonly reportedModel?: string;
   /** What the attempt worked with; absent for an attempt started before it was recorded. */
   readonly configuration?: AgentAttemptConfiguration;
   /** What later Turns of the attempt were started with instead, oldest first; absent when nothing. */

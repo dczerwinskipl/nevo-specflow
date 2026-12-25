@@ -261,7 +261,7 @@ function sessionStream() {
 function renderNoticeDialog(
   initialSession: { kind: 'fresh' } | { kind: 'reuse'; sessionId: string } | undefined,
   api: Pick<WorkflowExecutionApi, 'checkAgentExecution' | 'startAgentExecution'>,
-  knownReuse?: readonly SessionReuseOption[],
+  shown?: AgentOption,
   watch: ManagedSessionsApi['watch'] = sessionStream().watch,
 ) {
   stubLayoutApis();
@@ -288,7 +288,7 @@ function renderNoticeDialog(
             open
             onOpenChange={() => undefined}
             {...(initialSession ? { initialSession } : {})}
-            knownReuse={knownReuse}
+            shown={shown}
           />
         </LocalizationProvider>
       </TestServicesRouterContext>
@@ -855,7 +855,6 @@ describe('Run with agent dialog', () => {
 
   it.each([
     ['it is no longer the role’s own', 'session-policy'],
-    ['its provider is not allowed', 'provider-not-allowed'],
     ['it is gone', 'session-missing'],
     ['it is archived', 'session-archived'],
   ] as const)(
@@ -1418,7 +1417,7 @@ describe('an explicit Session choice is kept (ADR 0030)', () => {
         checkAgentExecution: () => Promise.resolve(checkOf(withoutChosen(option))),
         startAgentExecution: never,
       },
-      [codex],
+      { ...option, session: { ...option.session!, reuse: [codex] } },
     );
 
     const dialog = await screen.findByRole('dialog');
@@ -1428,6 +1427,67 @@ describe('an explicit Session choice is kept (ADR 0030)', () => {
     expect(kept).toContain('gpt-5-codex');
     expect(kept).not.toContain('Claude');
     await expectKeptBlocked(dialog, /can no longer continue this session/);
+  });
+});
+
+describe('a default that is another one when the dialog checks', () => {
+  const shown = agentOptions['three-options'];
+  const former = shown.session!.reuse[1]!;
+  const gone: AgentOption = {
+    ...shown,
+    session: {
+      ...shown.session!,
+      preferred: { kind: 'fresh' },
+      reuse: shown.session!.reuse.filter((entry) => entry !== former),
+    },
+  };
+  const openedWith = async (
+    now: AgentOption,
+    initialSession?: Parameters<typeof renderNoticeDialog>[0],
+    before: AgentOption = shown,
+  ) => {
+    const start = vi.fn<WorkflowExecutionApi['startAgentExecution']>(never);
+    renderNoticeDialog(
+      initialSession,
+      { checkAgentExecution: () => Promise.resolve(checkOf(now)), startAgentExecution: start },
+      before,
+    );
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(submitOf(dialog).disabled).toBe(false));
+
+    return { dialog, start, note: () => dialog.querySelector('[data-start-note]')?.textContent };
+  };
+
+  it('says that the Session the button stood for is no longer the default, and starts nothing', async () => {
+    const { dialog, start, note } = await openedWith(gone);
+
+    expect(note()).toMatch(/^The recommendation changed: earlier .* · attempt \d+, now /);
+    expect(
+      within(dialog).getByRole('radio', { name: 'New session' }).getAttribute('aria-checked'),
+    ).toBe('true');
+    expect(start).not.toHaveBeenCalled();
+
+    // Why it cannot be continued is said at that Session.
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Existing session' }));
+    const card = sessionsOf(dialog).find(({ value }) => value === former.sessionId)!;
+    expect(card.disabled).toBe(true);
+    expect(card.checked).toBe(false);
+    expect(card.labels![0]!.textContent).toContain('can no longer continue this session');
+  });
+
+  it('says nothing while the default is the one the button stood for, or named no Session', async () => {
+    expect((await openedWith(shown)).note()).toBeUndefined();
+    cleanup();
+
+    const fresh: AgentOption = {
+      ...gone,
+      launch: { ...shown.launch!, provider: 'codex', model: 'gpt-5-codex' },
+    };
+    expect((await openedWith(gone, undefined, fresh)).note()).toBeUndefined();
+  });
+
+  it('says nothing about the default to someone who chose a new Session in the menu', async () => {
+    expect((await openedWith(gone, { kind: 'fresh' })).note()).toBeUndefined();
   });
 });
 

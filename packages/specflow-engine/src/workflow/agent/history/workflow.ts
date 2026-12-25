@@ -42,6 +42,8 @@ export type WorkflowHistoryItem =
       readonly endedAt?: string;
       /** Who worked on it; absent for a wait step. */
       readonly actor?: WorkflowActor;
+      /** The model the agent's provider said it ran on (`AgentAttemptBinding.reportedModel`). */
+      readonly reportedModel?: string;
       readonly outcome?: AttemptOutcome;
       /** The label the workflow gives the transition the attempt took ("Breakdown approved"). */
       readonly transitionLabel?: string;
@@ -257,6 +259,7 @@ async function historyOfSubject(
 
     const detail = details.get(`${record.step}#${String(record.attempt)}`);
     const configuration = configurations?.get(record.sequence);
+    const reportedModel = agentAttemptBindingOf(record)?.reportedModel;
     const step = findStep(definition, record.step);
     const decided = record.confirmation;
     const confirmation: WorkflowHistoryConfirmation | undefined =
@@ -283,6 +286,7 @@ async function historyOfSubject(
       startedAt: record.startedAt,
       ...(record.endedAt !== undefined ? { endedAt: record.endedAt } : {}),
       ...(record.actor !== undefined ? { actor: record.actor } : {}),
+      ...(reportedModel !== undefined ? { reportedModel } : {}),
       ...(record.outcome !== undefined ? { outcome: record.outcome } : {}),
       ...(label !== undefined ? { transitionLabel: label } : {}),
       ...(verdict !== undefined ? { transitionVerdict: verdict } : {}),

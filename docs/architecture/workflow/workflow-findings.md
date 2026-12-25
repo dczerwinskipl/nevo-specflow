@@ -212,7 +212,9 @@ the same interval.
 The projection carries the signals in `findings.signals`. The run gets one attention item for all of
 them, `findings-repeat`
 ([attention](workflow-continuation-and-attention.md#continuation-and-attention)). They inform the
-owner and hold nothing back.
+owner and hold nothing back. The next start of the step that corrects the work proposes a new
+Session with more effort ([ADR 0030](../decisions/0030-session-policy-and-session-groups.md)
+decision 9); the owner may choose otherwise.
 
 A fix that was reported and then disputed, for example by an agent, still counts as a reported fix.
 

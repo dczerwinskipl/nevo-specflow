@@ -68,6 +68,8 @@ export type DriverFact =
   | MeasurementFact
   | { kind: 'interaction-expired'; key: string }
   | { kind: 'correlation'; providerSessionId: string }
+  /** The model the provider says this Turn runs on, by its own id; the last one said counts. */
+  | { kind: 'model'; model: string }
   | {
       kind: 'work-open';
       key: string;
@@ -113,6 +115,8 @@ export type DriverFact =
        * recovery), never the agent's words: the conversation shows it as a notice of this severity.
        */
       notice?: NoticeSeverity;
+      /** The Turn's error a notice repeats, kept with it: who may read the one may read the other. */
+      error?: TurnError;
     }
   | {
       kind: 'interaction';
@@ -131,6 +135,8 @@ export type DriverFact =
       kind: 'outcome';
       outcome: TurnOutcome;
       error?: TurnError;
+      /** The limit that ended the Turn, by the provider's own name for it (`StoredTurn.limitId`). */
+      limitId?: string;
     }
   /** `stop`: who ended the provider process and why, as far as the driver has evidence. */
   | { kind: 'lost'; message: string; stop?: TurnStop }
@@ -173,9 +179,20 @@ export type StoreCommand =
   /**
    * Whether the Session exists and, once its Turn ended, how (`TurnEnding`): the outcome, the error
    * it recorded and whether a stop request (`cancel`) asked for it. No `ending` while the Turn has
-   * not ended, its outcome is unknown, or the Session does not have it.
+   * not ended, its outcome is unknown, or the Session does not have it. `reportedModel`: the model
+   * the provider said the Turn runs on, ended or not.
    */
   | { op: 'turn-ending'; sessionId: string; turnId: string }
+  /**
+   * The Turns a provider ended on a limit that still hold at `now` (`RecordedLimitStop[]`,
+   * `recordedLimitStops`). `accounts`: the account each provider runs under now; one whose account
+   * is not known is left out.
+   */
+  | {
+      op: 'limit-stops';
+      now: number;
+      accounts: { readonly providerId: string; readonly account: string }[];
+    }
   /**
    * The questions of the Turn the owner answered but whose answers never reached the agent (their
    * Work did not complete: the Turn ended before the native batch was answered), in the order
@@ -245,6 +262,8 @@ export type StoreCommand =
       source: 'native-result' | 'not-dispatched' | 'native-stopped';
       outcome: TurnOutcome;
       error?: TurnError;
+      /** The provider's own name of the limit that ended the Turn (the `outcome` fact's). */
+      limitId?: string;
       recovered?: boolean;
     }
   | {
@@ -254,6 +273,8 @@ export type StoreCommand =
       invocationId: string;
       driverSeq: number;
       fact: DriverFact;
+      /** The stopped Turns whose limit has room in the fact's windows (`limitStopsWithRoom`). */
+      endedLimitStops?: readonly string[];
     }
   | { op: 'cancel'; actor: string; sessionId: string; turnId: string; requestId: string }
   | {
@@ -321,6 +342,8 @@ export type StoreCommand =
       account: string;
       measurements: Extract<DriverFact, { kind: 'measurement' }>[];
       observedAt: string;
+      /** The stopped Turns whose limit has room in these windows (`limitStopsWithRoom`). */
+      endedLimitStops?: readonly string[];
     }
   | { op: 'provider-limits-failed'; providerId: string; account: string }
   | { op: 'telemetry-expiry-deadline'; sessionId: string }
@@ -437,6 +460,20 @@ export interface StoredSession {
 export interface BriefDelivery {
   sections: { section: string; sha256: string | null }[];
 }
+/** A provider its own limit stops: when it ended a Turn on it and until when no agent can start. */
+export interface ProviderLimitStop {
+  readonly providerId: string;
+  readonly at: string;
+  readonly resetsAt: string;
+}
+/** A recorded stop with what only its provider can judge (`SessionDriver.limitHasRoom`). */
+export interface RecordedLimitStop extends ProviderLimitStop {
+  /** The Turn the provider ended. */
+  readonly turnId: string;
+  /** Absent when the provider named no limit, or the Turn ended before Runtime recorded it. */
+  readonly limitId?: string;
+}
+
 export interface StoredTurn {
   nativeContextMode?: 'reserved' | 'provider-assigned';
   effectBinding?: string;
@@ -445,6 +482,18 @@ export interface StoredTurn {
   cancelRequested: boolean;
   /** Read-only only because another writer held the checkout (`StoredSession.toldReadOnly`). */
   readOnlyFallback?: true;
+  /**
+   * The limit that ended the Turn, by the provider's own name for it. Read by that provider's driver
+   * only and never shown. Absent when the provider named none, and for Turns recorded before.
+   */
+  limitId?: string;
+  /**
+   * When the limit that ended the Turn was shown to be over before its reset (`limit-stops.ts`).
+   * Final: it is never removed. Absent while nothing showed it.
+   */
+  limitEndedAt?: string;
+  /** The model the provider said the Turn runs on; absent when it said none. */
+  reportedModel?: string;
   /** Absent for Turns created before Runtime maintained it (never backfilled). */
   work?: WorkAggregate;
   /** The Turn's latest `work-summary` entry, which carries the current Work digest. */

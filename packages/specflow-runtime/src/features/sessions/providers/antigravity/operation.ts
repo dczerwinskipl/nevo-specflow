@@ -186,6 +186,10 @@ export function createAntigravityOperation(
       await Promise.race([options.beforeInput(init, controller.signal), aborted.promise]);
       controller.signal.throwIfAborted();
       await emit({ kind: 'correlation', providerSessionId: init.conversationId });
+      if (init.model !== undefined && init.model !== '' && init.model.length <= 200) {
+        await emit({ kind: 'model', model: init.model });
+      }
+
       await Promise.race([
         options.beforeDispatch
           ? options.beforeDispatch(controller.signal)

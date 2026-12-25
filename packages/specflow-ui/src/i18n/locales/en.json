@@ -545,7 +545,10 @@
       "accessSubscription": "Subscription",
       "unavailable": "Unavailable in this environment",
       "availableDemo": "Available in the demo",
-      "available": "Available"
+      "available": "Available",
+      "limitUsedUp": "Limit 100%",
+      "limitReached": "Start blocked by limit",
+      "unavailableNow": "Unavailable now"
     },
     "prerequisite": {
       "workspaceLoading": "Loading workspace options…",
@@ -2390,6 +2393,8 @@
       "starting": "Starting…",
       "failedTitle": "The session could not be started",
       "failedBody": "Your choices were kept. Try again.",
+      "agentUnavailableTitle": "This agent is not available right now",
+      "agentUnavailableBody": "Your choices were kept. Choose another agent, or start again once this one is available.",
       "configurationBody": "Your choices are kept. Refresh the configuration before starting the session.",
       "forTask": "The session is created for the task “{{title}}”: it appears in that task’s sessions."
     },
@@ -2850,7 +2855,11 @@
           "bodySessionsDisabled": "Agent sessions are turned off in this project, so no agent can start.",
           "hintSessionsDisabled": "A project maintainer can turn them on and restart Nevo SpecFlow, then check again.",
           "settingSessionsDisabled": "Setting: <code>sessions.enabled: true</code> in <code>.nevo/config.yaml</code>",
-          "bodyNotEnabled": "The agent the workflow chose is not turned on in this Nevo SpecFlow."
+          "bodyNotEnabled": "The agent the workflow chose is not turned on in this Nevo SpecFlow.",
+          "bodyProviderLimit": "This agent reached its usage limit, so it cannot start until the limit resets.",
+          "hintProviderLimit": "Choose another agent, or wait for the reset.",
+          "bodyUnavailable": "This agent cannot start now.",
+          "hintUnavailable": "Choose another agent, or check again later."
         },
         "providerChecking": {
           "title": "SpecFlow is still checking the agent",
@@ -2922,6 +2931,7 @@
         "gone": "This session no longer exists.",
         "notChosen": "Agent and model not chosen",
         "catalogueFailed": "The agents could not be listed, so the attempt starts with {{agent}} from the {{role}} settings.",
+        "catalogueFailedChosen": "The agents could not be listed, so the attempt starts with {{agent}}.",
         "catalogueFailedUnassigned": "The agents and their models could not be listed, and the {{role}} settings leave the choice to you, so this start cannot be prepared. Close the dialog and try again.",
         "loadingAgents": "Loading the agents…",
         "chooseModel": "Choose a model",
@@ -2935,7 +2945,6 @@
         },
         "unavailable": {
           "sessionPolicy": "The {{role}} settings do not let this step continue this session: an agent of another role worked in it.",
-          "providerNotAllowed": "The {{role}} settings do not include the agent of this session.",
           "sessionArchived": "This session is archived. Restore it to continue it.",
           "sessionBusy": "An agent is working in this session.",
           "waitOrChoose": "Wait or choose another.",
@@ -2953,6 +2962,32 @@
         "descriptionSpecification": "Ends your attempt {{attempt}} and hands the step to the agent.",
         "submit": "Hand to agent",
         "submitting": "Handing over…"
+      },
+      "recommendation": {
+        "recommended": "Recommended",
+        "author": "Author of the changes.",
+        "reason": {
+          "other-than-author": "Another provider than the author of the changes.",
+          "repeated-finding": "New session, because the same finding came back."
+        },
+        "raisedEffort": "New session with higher effort because a finding returned.",
+        "changed": "The recommendation changed.",
+        "changedFrom": "The recommendation changed: earlier {{before}}, now {{now}}.",
+        "startAgain": "Check the choice and start again.",
+        "none": "none",
+        "noneSuitable": "Only the author's provider is available now. You can still choose it.",
+        "noneSuitableOthers": "Of the preferred agents, only the author's provider is available now. You can choose it or another agent.",
+        "noneSuitableWithinLimit": "Of the preferred agents, only the author's provider is within its limit. You can choose it or another agent.",
+        "preferredUsedUp": "All preferred agents have used their limits. You can choose another agent.",
+        "nonePreferred": "None of the preferred agents can start now. You can choose another one.",
+        "limitsUsedUp": "All agents have used their limits. You can still choose one, but it may add cost or fail.",
+        "limitsUsedUpUntil": "All agents have used their limits. You can still choose one, but it may add cost or fail. Earliest reset: {{time}}.",
+        "limitsStopped": "No agent can start now.",
+        "limitsStoppedUntil": "No agent can start now. Earliest reset: {{time}}.",
+        "noneAvailable": "No agent can start now",
+        "spent": "This agent has used its limit. Starting may add cost or fail.",
+        "spentUntil": "This agent has used its limit. Starting may add cost or fail. Reset: {{time}}.",
+        "contextLost": "The context of the earlier session is not carried over."
       }
     },
     "execution": {
@@ -3957,6 +3992,7 @@
       }
     },
     "attemptHistory": {
+      "modelUsed": "Model used: {{model}}",
       "truncated": "Older attempts are not shown.",
       "stopped": "The agent stopped without a result · {{at}}.",
       "outcome": {

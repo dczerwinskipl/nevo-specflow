@@ -246,7 +246,46 @@ describe('Specification positions', () => {
     const read = await inspectActionsWithCandidates(dependencies, specification);
     expect(sessionOf(read)).toEqual({
       ...sessionOf(shown),
-      candidates: [{ sessionId: 'session-a', roleOrder: 0, option: sessionOf(shown)?.reuse[0] }],
+      candidates: [
+        {
+          sessionId: 'session-a',
+          provider: 'claude',
+          roleOrder: 0,
+          option: sessionOf(shown)?.reuse[0],
+        },
+      ],
+      facts: {
+        archetype: 'spec-writer',
+        launches: expect.arrayContaining([
+          expect.objectContaining({ provider: 'claude', model: 'opus' }),
+        ]) as unknown,
+        authors: [],
+        stepSessions: [],
+      },
+    });
+  });
+
+  it("gives the Runtime the role's agents before a first start too", async () => {
+    const read = await inspectActionsWithCandidates(memoryDependencies(catalogue), specification);
+
+    expect(read.position).toMatchObject({
+      kind: 'not-started',
+      next: {
+        agent: {
+          session: {
+            candidates: [],
+            facts: {
+              launches: [
+                { provider: 'claude' },
+                { provider: 'codex' },
+                { provider: 'antigravity' },
+              ],
+              authors: [],
+              stepSessions: [],
+            },
+          },
+        },
+      },
     });
   });
 
@@ -341,9 +380,13 @@ describe('Specification positions', () => {
   });
 
   // The dogfood path on the shipped definitions: an agent finished into the review, whose
-  // reviewer names codex without a model. Nothing continues on its own; the owner picks the model.
+  // reviewer names codex; here without a model. Nothing continues on its own; the owner picks it.
   it('after an agent finished into a review without a model, the owner chooses it', async () => {
-    const dependencies = memoryDependencies(catalogue);
+    const codex = { provider: 'codex' };
+    const dependencies = memoryDependencies({
+      ...catalogue,
+      archetype: (id) => ({ ...catalogue.archetype(id), providers: [codex] }),
+    } as typeof catalogue);
     for (let index = 0; index < 3; index += 1) {
       await work(dependencies, specification);
     }
@@ -487,7 +530,8 @@ describe('Task positions', () => {
             launch: {
               archetype: 'implementer',
               provider: 'claude',
-              model: 'claude-sonnet-5-5',
+              model: 'sonnet',
+              effort: 'medium',
             },
             session: {
               preferred: { kind: 'fresh' },

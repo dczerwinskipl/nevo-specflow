@@ -810,6 +810,18 @@ export const Nevo2ActivityHistory: Story = {
 };
 
 /**
+ * The same after the alias `opus` moved to another version: the attempt configured with it names the
+ * version Claude reported it ran as.
+ */
+export const ModelUsedHistory: Story = {
+  args: { scenario: 'history-model-used' },
+  play: async ({ canvasElement }) => {
+    const history = await openSpecificationHistory(canvasElement);
+    await expect(history.getAllByText('Model used: claude-opus-5-5')).toHaveLength(1);
+  },
+};
+
+/**
  * Continue with a note (owner, PR 169): the same Continue opens a small dialog with an optional note
  * for the agent; Continue keeps the focus, so without a note it is one more press. Checked at 375 px
  * and on desktop: the dialog fits, the label names the note, and the submit says it sends the note.

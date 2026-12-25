@@ -31,6 +31,29 @@ export async function seedExecutionCatalogue(): Promise<ExecutionCatalogue> {
   );
 }
 
+/** The catalogue with an agent role that lists `provider` without a model, as a project's own may. */
+export function withoutModel(
+  catalogue: ExecutionCatalogue,
+  archetypeId: string,
+  provider: string,
+): ExecutionCatalogue {
+  return {
+    ...catalogue,
+    archetype: (id) => {
+      const archetype = catalogue.archetype(id);
+
+      return archetype && id === archetypeId
+        ? {
+            ...archetype,
+            providers: archetype.providers.map((entry) =>
+              entry.provider === provider ? { provider } : entry,
+            ),
+          }
+        : archetype;
+    },
+  };
+}
+
 /**
  * The archetype {@link restrictTaskTypes} restricts, and the one task type it still allows. No
  * shipped Specification archetype restricts its task types, so a test of the task-type policy

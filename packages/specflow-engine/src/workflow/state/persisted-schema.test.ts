@@ -93,6 +93,33 @@ describe('persisted workflow state tolerance (#452)', () => {
     );
   });
 
+  it('reads an agent attempt with and without the model its provider reported', () => {
+    const attempt = (reported: object) => ({
+      step: 'review',
+      attempt: 1,
+      sequence: 1,
+      startedAt: '2026-11-05T10:00:00.000Z',
+      endedAt: '2026-11-05T10:00:01.000Z',
+      actor: { class: 'agent' as const, details: { provider: 'claude', model: 'opus' } },
+      hostData: {
+        kind: 'agent-attempt' as const,
+        attemptId: '2a1d7b63-7b54-4d66-8e4f-2c8b6e3a9d02',
+        workspaceId: '1f0c6a52-6a43-4c55-9d3e-1b7a5d2f8c01',
+        ...reported,
+      },
+      outcome: { kind: 'interrupted' as const },
+    });
+    const owner = { specId: 'spec-1', taskId: 'local-store' };
+    for (const record of [attempt({}), attempt({ reportedModel: 'claude-opus-5-6' })]) {
+      const { text } = serializeRunRecord({
+        ...taskRunRecord(),
+        run: { ...taskRunRecord().run, attempts: [record] },
+      }).entries[0]!;
+
+      expect(parseRunEntry(text, owner, 1).value).toEqual(record);
+    }
+  });
+
   it('names the migration for a run of the previous format', () => {
     const previous = serializeRunRecord(specRecord()).state.replace('version: 4', 'version: 3');
 

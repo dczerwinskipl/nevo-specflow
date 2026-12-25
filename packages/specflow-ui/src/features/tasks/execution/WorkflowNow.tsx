@@ -174,7 +174,7 @@ export function WorkflowNow({
   lastCompleted,
   stepHeading,
 }: WorkflowNowProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   // A stale page changes nothing and has no primary; navigation stays live (F6).
   const stale = useNowStale();
   const staleReason = useStaleReason();
@@ -762,6 +762,7 @@ export function WorkflowNow({
           refusedAgent,
           t,
           refusedFirstStep.step.title || refusedFirstStep.step.id,
+          i18n.language,
         )
       : undefined;
   // A provider's own sentence ends itself; a blocker title becomes one.
@@ -923,7 +924,7 @@ export function WorkflowNow({
           step={{ id: next.step.id, title: next.step.title }}
           archetype={next.agent.launch?.archetype}
           {...(agentSessionSelection ? { initialSession: agentSessionSelection } : {})}
-          {...(next.agent.session ? { knownReuse: next.agent.session.reuse } : {})}
+          shown={next.agent}
           open
           intent={startIntent}
           onOpenChange={(open) => !open && setDialog(undefined)}

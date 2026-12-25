@@ -11,6 +11,7 @@ import {
 } from '@nevo/ui';
 import { useWorkspaceLabels } from '../../../../app/navigation/useWorkspaceLabels';
 import { useMessage } from '../../../../i18n/message';
+import { agentUnavailable } from '../../managed/api';
 import { SessionContext, sessionContextStack } from '../../managed/context/SessionContext';
 import { SessionContextSourceProvider } from '../../managed/context/sessionContextValue';
 import {
@@ -19,6 +20,7 @@ import {
 } from '../../managed/context/useSessionSidePanel';
 import type { ContextSpecification } from '../../managed/context/sessionContextTypes';
 import { initialAgentChoice, restoreAgentChoice, type AgentChoice } from '../choice/agentChoice';
+import { useKeptDefault } from '../choice/useKeptDefault';
 import { useProviderDrafts } from '../choice/useProviderDrafts';
 import { initialSessionName, type SessionNameChoice } from '../choice/sessionName';
 import type { SessionStartStatus } from '../form/SessionStartForm';
@@ -103,7 +105,9 @@ export function SessionStartScreen({
   };
 
   const catalogue = readyCatalogue(source.catalogue);
-  const agent = chosen ?? (catalogue ? initialAgentChoice(catalogue) : noAgent);
+  const available = catalogue?.providers.filter((item) => item.available).map(({ id }) => id) ?? [];
+  const defaultId = useKeptDefault(available[0], available);
+  const agent = chosen ?? (catalogue ? initialAgentChoice(catalogue, defaultId) : noAgent);
   const providerDrafts = useProviderDrafts<AgentChoice>((remembered) =>
     catalogue
       ? restoreAgentChoice(
@@ -143,8 +147,17 @@ export function SessionStartScreen({
 
         onOpenSession(sessionId);
       },
-      () => {
-        if (mounted.current) {
+      (error: unknown) => {
+        if (!mounted.current) {
+          return;
+        }
+
+        if (agentUnavailable(error)) {
+          // The source says so for as long as it holds. The choice stays the refused agent: the
+          // catalogue read again must not move a preselected one to another agent.
+          setChosen(submitted.agent);
+          setStatus('idle');
+        } else {
           setStatus('failed');
         }
       },

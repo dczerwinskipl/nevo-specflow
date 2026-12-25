@@ -191,8 +191,16 @@ export interface AgentStepExecutionRequest {
 const RUNTIME_ACTOR = 'runtime-agent-execution';
 const NO_RECORD =
   'SpecFlow has no record here of how the agent of this step was started. Make sure that no agent works on it in another clone, then take the step over.';
-const NO_RECORD_HELD =
-  'SpecFlow has no record here of how the agent of this step was started, and its agent may still be working. Open its session and check the outcome there, then take the step over.';
+
+/** Why Continue waits while the attempt's Turn has not ended; `unknown`: nobody can tell. */
+const notEnded = (unknown: boolean) => ({
+  kind: 'unavailable' as const,
+  reason: 'checkout-busy' as const,
+  detail: unknown
+    ? "SpecFlow cannot tell whether the agent's process is still running; check its outcome before continuing."
+    : 'The agent is still working on this attempt.',
+  cause: unknown ? ('attempt-outcome-unknown' as const) : ('attempt-working' as const),
+});
 
 /** An agent option an agent can start with. */
 type AvailableOption = Extract<AgentOption, { kind: 'available' }>;
@@ -1083,16 +1091,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     }
 
     if (state !== 'ended' && state !== 'session-missing') {
-      return {
-        kind: 'unavailable',
-        reason: 'checkout-busy',
-        detail:
-          state === 'unknown'
-            ? "SpecFlow cannot tell whether the agent's process is still running; check its outcome before continuing."
-            : 'The agent is still working on this attempt.',
-        cause: state === 'unknown' ? 'attempt-outcome-unknown' : 'attempt-working',
-        launch,
-      };
+      return { ...notEnded(state === 'unknown'), launch };
     }
 
     return judged(
@@ -1190,37 +1189,100 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
 
   /**
    * The view of an attempt this Project has no record of. Only the owner can know whether its agent
-   * runs somewhere else, so nothing is started for it; Take over is the way on, once no claim of its
-   * Turn in this clone is unsettled (`claimed`).
+   * runs somewhere else, so nothing is started for it; Take over is the way on. While an unsettled
+   * claim shows its agent in this clone, it reads as every agent that works or whose outcome is unknown.
    */
   async function unrecordedView(active: UnrecordedAgentAttempt): Promise<AgentAttemptView> {
-    const { provider, model, sessionId = '' } = active.actor.details;
-    const session = (await dependencies.sessions()?.turnEnding(sessionId, ''))?.session === true;
-
-    return {
+    const { provider, model } = active.actor.details;
+    const { state, sessionId, turnId, waitingForOwner } = await unrecordedTurn(active);
+    const common = {
       attemptId: active.attemptId,
       step: active.step,
       attempt: active.attempt,
       sessionId,
       provider,
       ...(model !== undefined ? { model } : {}),
-      turn: { turnId: '', state: 'unrecorded', boundAt: active.startedAt },
+      turn: {
+        turnId,
+        state,
+        boundAt: active.startedAt,
+        ...(waitingForOwner ? { waitingForOwner } : {}),
+      },
       turns: 1,
+      work: {
+        documents: [],
+        mixed: [],
+        tasks: [],
+        declared: [],
+        commit: { state: 'none' as const },
+      },
+    };
+    if (state !== 'unrecorded') {
+      const reason = state === 'unknown' ? 'outcome-unknown' : 'agent-working';
+
+      return {
+        ...common,
+        continue: notEnded(state === 'unknown'),
+        takeOver: { kind: 'unavailable', reason },
+        interrupt: { kind: 'unavailable', reason },
+      };
+    }
+
+    const session = (await dependencies.sessions()?.turnEnding(sessionId, ''))?.session === true;
+
+    return {
+      ...common,
       continue: {
         kind: 'unavailable',
-        detail: active.claimed ? NO_RECORD_HELD : NO_RECORD,
-        ...(session || active.claimed
+        detail: NO_RECORD,
+        ...(session
           ? { reason: 'checkout-busy', cause: 'attempt-outcome-unknown' }
           : { reason: 'session-unavailable' }),
       },
-      takeOver: active.claimed
-        ? {
-            kind: 'unavailable',
-            reason: active.claimed === 'unknown' ? 'outcome-unknown' : 'agent-working',
-          }
-        : { kind: 'available' },
-      work: { documents: [], mixed: [], tasks: [], declared: [], commit: { state: 'none' } },
+      takeOver: { kind: 'available' },
       interrupt: { kind: 'unavailable', reason: 'outcome-unknown' },
+    };
+  }
+
+  /**
+   * Where the Turn of an attempt without a journal is: by its unsettled claim, and by its Session,
+   * which still names the Turn it runs. Without a claim `unrecorded`, with an empty `turnId`.
+   */
+  async function unrecordedTurn({ actor, claim }: UnrecordedAgentAttempt): Promise<{
+    readonly state: 'working' | 'stopping' | 'unknown' | 'unrecorded';
+    readonly sessionId: string;
+    readonly turnId: string;
+    readonly waitingForOwner?: AgentAttemptView['turn']['waitingForOwner'];
+  }> {
+    if (!claim) {
+      return { state: 'unrecorded', sessionId: actor.details.sessionId ?? '', turnId: '' };
+    }
+
+    const { sessionId } = claim;
+    const sessions = dependencies.sessions();
+    const session = (await sessions?.turnEnding(sessionId, ''))?.session === true;
+    const read = session ? await sessions?.snapshot(sessionId, RUNTIME_ACTOR) : undefined;
+    const turnId = read?.activeTurn?.turnId ?? '';
+    // Without its Session nothing here can say that the agent works, or stop it.
+    if (
+      claim.phase === 'unknown' ||
+      read?.activeTurn?.state === 'unknown' ||
+      (sessions && !session)
+    ) {
+      return { state: 'unknown', sessionId, turnId };
+    }
+
+    const interaction = read?.interaction;
+
+    return {
+      state: read?.activeTurn?.state === 'cancelling' ? 'stopping' : 'working',
+      sessionId,
+      turnId,
+      ...(interaction?.turnId === turnId
+        ? {
+            waitingForOwner: { kind: interaction.kind, interactionId: interaction.interactionId },
+          }
+        : {}),
     };
   }
 
@@ -1250,7 +1312,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
    * applied, and when the Turn started and ended. `waiting` also asks its Session whether a working
    * agent waits for an answer of the owner. `starting`: the Turn is `working` only because its start
    * runs in this process now; it was not sent yet. `unrecorded`: this Project has no record of the
-   * attempt. Git-free; `undefined` when no agent attempt is open.
+   * attempt, and no claim shows its agent here. Git-free; `undefined` when no agent attempt is open.
    */
   async function turnActivity(
     subject: WorkflowSubject,
@@ -1272,15 +1334,19 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     const active = await engine.activeAttempt(subject);
     if (!active) {
       const unrecorded = await engine.unrecordedAttempt(subject);
+      if (!unrecorded) {
+        return undefined;
+      }
 
-      return (
-        unrecorded && {
-          step: unrecorded.step,
-          attempt: unrecorded.attempt,
-          turn: 'unrecorded',
-          startedAt: unrecorded.startedAt,
-        }
-      );
+      const { state, waitingForOwner } = await unrecordedTurn(unrecorded);
+
+      return {
+        step: unrecorded.step,
+        attempt: unrecorded.attempt,
+        turn: state,
+        ...(options.waiting === true && waitingForOwner ? { waitingForOwner: true as const } : {}),
+        startedAt: unrecorded.startedAt,
+      };
     }
 
     const turn = active.journal.turns.at(-1)!;
@@ -2613,6 +2679,19 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     readonly attemptId: string;
   }): Promise<StopAgentStepExecutionResult> {
     const sessions = dependencies.sessions();
+    const unrecorded = await engine.unrecordedAttempt(request.subject);
+    if (unrecorded?.attemptId === request.attemptId && sessions) {
+      // Its journal is gone, but its Session still names the Turn that runs.
+      const { sessionId, turnId } = await unrecordedTurn(unrecorded);
+      if (turnId === '') {
+        throw new WorkflowError('WORKFLOW_POSITION_INVALID', 'The agent is not working now.');
+      }
+
+      await sessions.cancel(request.principal, sessionId, turnId, request.requestId);
+
+      return { attemptId: unrecorded.attemptId, sessionId, turnId };
+    }
+
     const attempt = async () => {
       const active = await engine.activeAttempt(request.subject);
       if (active?.attemptId !== request.attemptId) {

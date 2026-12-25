@@ -590,8 +590,8 @@ export type AgentOption = Static<typeof AgentOptionSchema>;
  *   `unknown` (its process may still run: every write in
  *   its checkout is blocked until that is known), `ended` (the Turn ended and its claim settled),
  *   `unrecorded` (this Project has no record of the attempt, because it was removed or the attempt
- *   was started in another clone: nothing says whether its agent ran, `turnId` is empty, and the
- *   owner takes the step over);
+ *   was started in another clone, and no claim shows its agent here: nothing says whether it ran,
+ *   `turnId` is empty, and the owner takes the step over; with a claim it reads as every agent);
  * - `proposal`: the agent's finish proposal: `pending` (not finalized yet), `refused` (with the
  *   reasons it was refused when applied), `finalized`.
  */

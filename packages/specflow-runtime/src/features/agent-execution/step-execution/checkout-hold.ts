@@ -171,20 +171,24 @@ export interface HoldingClaim {
 }
 
 /**
- * The agent holding a checkout, from that checkout's claims: the first unsettled claim of an agent attempt's Turn whose journal
- * exists, the ones SpecFlow cannot tell the outcome of (`unknown`) first. A claim whose journal is
- * gone (removed by hand) names nothing, so the next one is tried. Git-free.
+ * The agent holding a checkout, from that checkout's claims: the first unsettled claim of an agent attempt's Turn whose subject
+ * is known, the ones SpecFlow cannot tell the outcome of (`unknown`) first. The attempt's journal tells
+ * the subject; without one (removed by hand) the runs of the Specification read do (`recorded`), since
+ * its agent holds the checkout just the same. Git-free.
  *
  * A Turn without an attempt (a Session's own Turn, #328 S2) holds the checkout just the same: the
  * write admission refuses every foreign claim. With `turnSubject` (the Specification the checkout is
- * read for) such a claim is named too, by its Session (`sessionTurn`); its claim does not say which
- * Specification it works on, so `subject` is the one read and clients do not name it as the work.
+ * read for) such a claim is named too, by its Session (`sessionTurn`), and so is an attempt's whose
+ * subject nothing here tells. The claim does not say which Specification it works on, so `subject` is
+ * the one read and clients do not name it as the work.
  * Attempt Turns are named first.
  */
 export async function checkoutHoldOf(
   claims: readonly HoldingClaim[],
   sources: {
     journal(attemptId: string): Promise<AgentAttemptJournal | undefined>;
+    /** The subject whose run has this attempt, asked when it has no journal. */
+    recorded?(attemptId: string): Promise<WorkflowSubject | undefined>;
     title(subject: WorkflowSubject): Promise<string>;
     /** The Specification a Turn without an attempt is named by; absent: such claims name nothing. */
     turnSubject?: Extract<WorkflowSubject, { kind: 'specification' }>;
@@ -198,12 +202,12 @@ export async function checkoutHoldOf(
     ...held.filter((claim) => claim.phase !== 'unknown'),
   ];
   for (const claim of ordered) {
-    const journal = await sources.journal(claim.intent.attempt!.attemptId);
-    if (!journal) {
+    const { attemptId } = claim.intent.attempt!;
+    const journal = await sources.journal(attemptId);
+    const subject = journal?.subject ?? (await sources.recorded?.(attemptId));
+    if (!subject) {
       continue;
     }
-
-    const { subject } = journal;
 
     return {
       kind: claim.phase === 'unknown' ? 'agent-outcome-unknown' : 'agent-working',
@@ -212,13 +216,14 @@ export async function checkoutHoldOf(
         ...(subject.kind === 'task' ? { taskId: subject.taskId } : {}),
         title: await sources.title(subject),
       },
-      sessionId: journal.actor.details.sessionId ?? claim.intent.ownerId,
+      sessionId: journal?.actor.details.sessionId ?? claim.intent.ownerId,
     };
   }
 
   return sessionTurnHold(claims, sources);
 }
 
+/** The hold of a claim nothing names by its work: the caller tried the attempts' claims before. */
 async function sessionTurnHold(
   claims: readonly HoldingClaim[],
   sources: {
@@ -227,9 +232,7 @@ async function sessionTurnHold(
   },
 ): Promise<CheckoutHold | undefined> {
   const subject = sources.turnSubject;
-  const turns = claims.filter(
-    (claim) => claim.phase !== 'settled' && claim.intent.attempt === undefined,
-  );
+  const turns = claims.filter((claim) => claim.phase !== 'settled');
   const claim = turns.find((entry) => entry.phase === 'unknown') ?? turns[0];
   if (!subject || !claim) {
     return undefined;

@@ -257,7 +257,9 @@ function fakes(
           attempt: 1,
           startedAt: '2026-12-01T10:00:00.000Z',
           actor: { class: 'agent', details: { provider: 'x', sessionId: 'elsewhere' } },
-          ...(options.unrecorded === true ? {} : { claimed: options.unrecorded }),
+          ...(options.unrecorded === true
+            ? {}
+            : { claim: { phase: options.unrecorded, sessionId: 'elsewhere' } }),
         },
       ),
     claimPhase: () =>
@@ -1656,25 +1658,45 @@ describe('Hand to agent', () => {
   });
 
   it.each([
-    ['working', 'agent-working'],
-    ['unknown', 'outcome-unknown'],
+    ['working', 'agent-working', 'attempt-working'],
+    ['unknown', 'outcome-unknown', 'attempt-outcome-unknown'],
   ] as const)(
-    'offers no Take over of an attempt without a journal while its claim is %s',
-    async (unrecorded, reason) => {
-      const { execution } = fakes({ before: active, unrecorded, existing: [] });
-
-      expect((await execution.decorate(subject, active)).agentAttempt).toMatchObject({
-        turn: { state: 'unrecorded' },
-        continue: {
-          kind: 'unavailable',
-          reason: 'checkout-busy',
-          cause: 'attempt-outcome-unknown',
-          detail: expect.stringContaining('may still be working') as string,
-        },
-        takeOver: { kind: 'unavailable', reason },
+    'reads an attempt without a journal whose claim is %s as any such agent',
+    async (unrecorded, reason, cause) => {
+      const { calls, execution } = fakes({
+        before: active,
+        unrecorded,
+        existing: ['elsewhere'],
+        busy: new Set(['elsewhere']),
       });
+
+      // The Turn is the one its Session runs: Stop agent and Check outcome name it.
+      expect((await execution.decorate(subject, active)).agentAttempt).toMatchObject({
+        sessionId: 'elsewhere',
+        turn: { state: unrecorded, turnId: 'chat' },
+        continue: { kind: 'unavailable', reason: 'checkout-busy', cause },
+        takeOver: { kind: 'unavailable', reason },
+        interrupt: { kind: 'unavailable', reason },
+      });
+      expect(await execution.turnActivity(subject)).toMatchObject({ turn: unrecorded });
+      await execution.stopAgentStepExecution({
+        subject,
+        principal: 'owner',
+        requestId: 'r',
+        attemptId: 'attempt-elsewhere',
+      });
+      expect(calls.at(-1)).toBe('session.cancel elsewhere chat');
     },
   );
+
+  it('never says that an agent works whose journal and Session are both gone', async () => {
+    const { execution } = fakes({ before: active, unrecorded: 'working', existing: [] });
+
+    expect((await execution.decorate(subject, active)).agentAttempt).toMatchObject({
+      turn: { state: 'unknown', turnId: '' },
+      takeOver: { kind: 'unavailable', reason: 'outcome-unknown' },
+    });
+  });
 
   it('says a provider the Runtime is still checking passes by itself, not as a fault', async () => {
     const { execution } = fakes({ providerUnchecked: true });

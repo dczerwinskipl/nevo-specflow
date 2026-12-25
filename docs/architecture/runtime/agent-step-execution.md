@@ -841,14 +841,22 @@ The capability is a secret of the Turn:
 Whether an agent may have run is judged from what is recorded, in the order it is written: the attempt's
 journal with its Turn, the run, the Session, the claim, the process. A journal whose last Turn has no
 claim proves that no process was started for it, so the owner's Resume agent, or the same request, goes on
-with the attempt. An attempt without a journal proves nothing: the journal was removed, or the attempt was
-started in another clone. Its Turn state is `unrecorded`, the Specification lists it as `outcome-unknown`,
-with `unrecorded: true` (there is no Turn to check), nothing starts for it, and the owner takes the step
-over after a confirmation. The Engine refuses a Continue of it. While the claim of its Turn in this clone is
-unsettled, the journal was removed as its agent worked: `takeOver` is `unavailable` (`agent-working`,
-`outcome-unknown`), and the owner checks the outcome in its Session. The proof that its process stopped,
-from that check or from the recovery at Runtime start, settles the claim without the journal: nothing is
-published, and Take over is available.
+with the attempt.
+
+An attempt without a journal was started in another clone, or its journal was removed. The claim of its Turn
+in this clone tells what to say of it:
+
+| Claim           | Turn state                                              | Specification                             | Checkout |
+| --------------- | ------------------------------------------------------- | ----------------------------------------- | -------- |
+| Works           | `working` or `stopping`, with the Turn its Session runs | `working`: Stop agent and Open session    | Held     |
+| Unknown         | `unknown`; `turnId` is empty when its Session is gone   | `outcome-unknown`: Check outcome          | Held     |
+| None or settled | `unrecorded`, with an empty `turnId`                    | `outcome-unknown` with `unrecorded: true` | Free     |
+
+A held checkout refuses every agent start, start by hand and commit there by the claim alone, and
+`checkoutHold` names the agent for the other subjects by the run that has its attempt. The proof that the
+process stopped, from its end, a check or the recovery at Runtime start, settles the claim without the
+journal and publishes nothing. Then the attempt is `unrecorded`: nothing here says whether an agent runs for
+it in another clone, so the owner takes the step over after a confirmation. The Engine refuses a Continue.
 
 An attempt journal moves to `settled/` once the attempt ended and nothing of it is left to run.
 

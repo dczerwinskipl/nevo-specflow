@@ -88,8 +88,8 @@ export interface ActiveAgentAttempt {
 
 /**
  * An agent attempt without a journal in this Project: it was removed, or the attempt was started in
- * another clone. A start records the journal first, so a crash never leaves one like this, and
- * nothing here says whether its agent ever ran.
+ * another clone. A start records the journal first, so a crash never leaves one like this. Only an
+ * unsettled claim of its Turn (`claim`) says that its agent runs, or may run, in this clone.
  */
 export interface UnrecordedAgentAttempt extends Pick<
   ActiveAgentAttempt,
@@ -98,10 +98,10 @@ export interface UnrecordedAgentAttempt extends Pick<
   readonly actor: AgentActor;
   readonly startedAt: string;
   /**
-   * Its Turn's execution claim in this clone is unsettled: the journal was removed while its agent
-   * worked, and the process may still run. Nothing is saved in its checkout until that is known.
+   * The unsettled execution claim of its Turn in this clone: the journal was removed while its agent
+   * worked. It holds the checkout as every agent's does.
    */
-  readonly claimed?: 'working' | 'unknown';
+  readonly claim?: { readonly phase: 'working' | 'unknown'; readonly sessionId: string };
 }
 
 /**
@@ -470,6 +470,24 @@ export function createAgentStepEngine(dependencies: {
     return page.items.filter((record) => record.phase !== 'settled');
   }
 
+  /** The subject of the Specification whose run has this agent attempt. */
+  async function subjectOfAttempt(
+    attempts: AgentAttemptDependencies,
+    specId: string,
+    attemptId: string,
+  ): Promise<WorkflowSubject | undefined> {
+    const { specification, runs } = await readExecutionSnapshotForRead(attempts.workflow, specId);
+    const has = (run: (typeof runs)[number]['value']['run'] | undefined) =>
+      run?.attempts.some((record) => agentAttemptBindingOf(record)?.attemptId === attemptId);
+    if (has(specification?.value.run)) {
+      return { kind: 'specification', specId };
+    }
+
+    const task = runs.find((entry) => has(entry.value.run));
+
+    return task && { kind: 'task', specId, taskId: task.value.taskId };
+  }
+
   /** The agent attempt holding a checkout, from that checkout's unsettled claims. */
   async function holdOf(
     claims: Awaited<ReturnType<typeof unsettled>>,
@@ -484,7 +502,12 @@ export function createAgentStepEngine(dependencies: {
     return (await checkoutHoldOf(claims, {
       journal: (attemptId) => attempts.journal.read(attemptId),
       title: (subject) => titleOf(attempts, subject),
-      ...(specId !== undefined ? { turnSubject: { kind: 'specification' as const, specId } } : {}),
+      ...(specId !== undefined
+        ? {
+            recorded: (attemptId: string) => subjectOfAttempt(attempts, specId, attemptId),
+            turnSubject: { kind: 'specification' as const, specId },
+          }
+        : {}),
     })) as IdentifiedCheckoutHold | undefined;
   }
 
@@ -546,7 +569,13 @@ export function createAgentStepEngine(dependencies: {
       );
 
       return claim
-        ? { ...active, claimed: claim.phase === 'unknown' ? 'unknown' : 'working' }
+        ? {
+            ...active,
+            claim: {
+              phase: claim.phase === 'unknown' ? 'unknown' : 'working',
+              sessionId: claim.intent.ownerId,
+            },
+          }
         : active;
     },
     claimPhase: async (invocationId) =>

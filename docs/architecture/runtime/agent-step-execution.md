@@ -460,10 +460,11 @@ A finding about the work the step judges is an entry of `--findings-file`; the f
 and does not repeat it. When a finding is blocking, the row says to finish with the failing result. The
 failing results are those that require feedback, in a step that also has a result that does not; an
 escalating result is never one of them. Where every one of several results requires feedback, the row
-says "the result that sends the work back" without naming one. A mistake or a contradiction that the
-approved documents already settle, and a small choice that is easy to change later, are not questions: the agent
-follows the approved document or takes the option it would recommend, names it as an assumption, and leaves an
-ordinary note for another Task that must know. A change of the approved scope, requirements, design or public API
+says "the result that sends the work back" without naming one. A mistake or a contradiction in how the
+work is described that the approved design already settles, and a small choice that is easy to change later, are not
+questions: the agent follows the approved design or takes the option it would recommend, names it as an assumption,
+and leaves an ordinary note for another Task that must know. A step that judges accepts such work and corrects
+nothing itself. The design settles only how something is done; work to add or leave out stays the owner's. A change of the approved scope, requirements, design or public API
 is a decision request, and the step finishes normally only when its result does not depend on the
 answer. When it cannot finish, or could only by assuming the answer, the row names the
 step's escalating result, or asks in the Session where there is none. In a Task the row adds

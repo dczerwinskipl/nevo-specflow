@@ -23,7 +23,7 @@ import type { ManagedSessionsApi } from '../sessions';
 import { claudeDescriptor } from '../sessions/start/catalogue/providerDescriptors.stories-support';
 import type { SettingsApi } from './read-model';
 import { settingsMenu } from './pages/settingsPages';
-import { repositorySettings, settingsSetups } from './settings.stories-support';
+import { faultySettings, repositorySettings, settingsSetups } from './settings.stories-support';
 import { brokenDefinitions } from './settingsDefinitions.stories-support';
 
 beforeEach(() => {
@@ -177,8 +177,21 @@ describe('Settings', () => {
     await act(() =>
       router.navigate({ to: '/settings/$page/$item', params: { page: 'general', item: 'foo' } }),
     );
-    await title('Page not found');
+    await screen.findByText('Page not found');
     expect(screen.queryByText('Specifications list')).toBeNull();
+    // Still inside the application, with its navigation.
+    expect(settingsEntry()).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Go to general settings' }));
+    await title('General');
+  });
+
+  it('says why the Git settings are refused and what does not work', async () => {
+    await renderAt('/settings/git', { read: () => Promise.resolve(faultySettings) });
+    await title('Git');
+    expect(
+      screen.getByText('git.commits.protectedBranches contains a duplicate pattern.'),
+    ).toBeTruthy();
+    expect(screen.getByText(/You cannot create a specification or save a document/)).toBeTruthy();
   });
 
   it('reads the files again when the reader comes back to the application', async () => {

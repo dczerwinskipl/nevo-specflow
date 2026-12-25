@@ -19,7 +19,7 @@ import { signInSettings, usersSettings } from './pages/access';
 import { agentSettings, executionSettings } from './pages/agents';
 import { definitionSettings } from './pages/definitions';
 import { documentationSettings, type Environment } from './pages/documentation';
-import { gitSettings, type ProjectGit } from './pages/git';
+import { gitProblem, gitSettings, type ProjectGit } from './pages/git';
 import { projectSettings } from './pages/project';
 import { serverSettings } from './pages/server';
 import { withoutInvalidReplacedValues } from './preview/contract';
@@ -133,8 +133,13 @@ async function readGit(source: SettingsSource): Promise<GitSettings> {
     return gitSettings(await source.git());
   } catch (error) {
     source.unreadable('git', codeOf(error));
+    const problem = gitProblem(error);
 
-    return { status: 'unavailable', reason: 'invalid' };
+    return {
+      status: 'unavailable',
+      reason: 'invalid',
+      ...(problem === undefined ? {} : { problem }),
+    };
   }
 }
 

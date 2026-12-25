@@ -604,6 +604,18 @@ describe('GET /api/settings', () => {
     });
   });
 
+  it('says what is wrong with refused Git settings', async () => {
+    await withApp(projectApp, async (running) => {
+      await write('.nevo/local/config.yaml', LOCAL.replace('git:\n', 'git:\n  enabled: maybe\n'));
+
+      expect((await settingsOf(running)).git).toEqual({
+        status: 'unavailable',
+        reason: 'invalid',
+        problem: 'Local git.enabled must be a boolean.',
+      });
+    });
+  });
+
   it('keeps Git when only the worktree folder is refused', async () => {
     await withApp(projectApp, async (running) => {
       await write(
@@ -629,7 +641,7 @@ describe('GET /api/settings', () => {
       expect(response.body).not.toContain('client-secret-value');
       expect(response.json<Settings>()).toMatchObject({
         restartRequired: true,
-        git: { status: 'unavailable', reason: 'invalid' },
+        git: { status: 'unavailable', reason: 'invalid', problem: 'Invalid YAML at line 1.' },
         documentation: {
           root: { source: 'unset' },
           content: { status: 'unavailable', reason: 'settings' },

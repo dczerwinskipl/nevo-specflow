@@ -193,10 +193,12 @@ Every notice of a page stands in one place, under its title.
   note about its own file, under the title, or a role, a workflow or a task type it names that cannot
   be used, in that row. The row tells a file with an error, which it names, from a file that is not
   there.
-- **Nothing at this address:** an unknown page, or anything after a page without a list, is the
-  application's "not found"; an unknown entry says so in the details, beside the list.
+- **Nothing at this address:** an unknown page, or anything after a page without a list, says so in
+  the content, with the navigation in place and a way to General; an unknown entry says so in the
+  details, beside the list.
 - **Part of the read missing** (invalid Git settings, unreadable definitions): that page says it; the
-  other pages work.
+  other pages work. For the Git settings it also gives the reason and what does not work until they
+  are corrected: creating a specification and saving a document.
 - **Documentation that does not work** says which of three things is wrong and what to do: its
   settings are invalid, its folder does not exist, or `docs.yaml` cannot be read. A project without
   a `docs.yaml` is not a problem: the defaults apply. Search by meaning that is on but has no API key

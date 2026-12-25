@@ -260,7 +260,7 @@ export const minimalSettings: Settings = {
     baseRef: byDefault('HEAD'),
     integrationTargetBranch: unset,
     worktreesRoot: byDefault('/home/anna/notes-worktrees'),
-    protectedBranches: unset,
+    protectedBranches: byDefault([]),
     allowedBranches: unset,
     autoCommitDocuments: byDefault(false),
     yaml: yaml(),
@@ -299,7 +299,16 @@ export const minimalSettings: Settings = {
   },
   users: { items: [], yaml: yaml() },
   roles,
-  server: loopbackServer,
+  // `init` writes the address: SpecFlow has no default for it.
+  server: {
+    ...loopbackServer,
+    host: project('127.0.0.1'),
+    port: project(4318),
+    tlsEnabled: project(false),
+    yaml: yaml({
+      runtime: { server: { host: '127.0.0.1', port: 4318, tls: { enabled: false } } },
+    }),
+  },
 };
 
 /** A shared server that uses every optional feature, with long names and values set on the host. */
@@ -674,6 +683,8 @@ const mixedSources: Settings = {
         'Given a question about the project, retrieve the documents that answer it',
       ),
       timeoutMs: project(30_000, 60_000),
+      // The project's file has a text here.
+      dimensions: { ...host(1024), projectRefused: true },
     },
     yaml: yaml(
       {
@@ -684,6 +695,7 @@ const mixedSources: Settings = {
             model: 'Qwen/Qwen3-Embedding-4B',
             minSimilarity: 0.3,
             timeoutMs: 30_000,
+            dimensions: 'default',
           },
         },
       },
@@ -693,6 +705,7 @@ const mixedSources: Settings = {
             baseUrl: 'http://127.0.0.1:11434/v1',
             model: 'qwen3-embedding:0.6b',
             minSimilarity: 0.36,
+            dimensions: 1024,
             queryInstruction:
               'Given a question about the project, retrieve the documents that answer it',
           },
@@ -705,7 +718,11 @@ const mixedSources: Settings = {
 /** Files with mistakes in them: Git settings SpecFlow refuses and definitions it cannot use. */
 export const faultySettings: Settings = {
   ...repositorySettings,
-  git: { status: 'unavailable', reason: 'invalid' },
+  git: {
+    status: 'unavailable',
+    reason: 'invalid',
+    problem: 'git.commits.protectedBranches contains a duplicate pattern.',
+  },
   definitions: brokenDefinitions,
   documentation: {
     ...repositorySettings.documentation,

@@ -52,6 +52,8 @@ export const GitSettingsSchema = Type.Union([
     {
       status: Type.Literal('unavailable'),
       reason: closedUnion(['invalid', 'not-served'] as const),
+      /** What is wrong, in English and without values from the files; absent when not known. */
+      problem: Type.Optional(Type.String()),
     },
     closed,
   ),

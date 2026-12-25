@@ -111,7 +111,8 @@ return `status: unavailable`, and a single invalid definition file is listed in
 invalid or a link on its path is refused, `folder` when `docs.root` is not an existing folder, and
 `settings` when the `docs` section of a configuration file is invalid; in that case
 `documentation.root` and `documentation.semantic.enabled` are `unset`. A `git.worktreesRoot` inside the
-repository is `unset`, and the other Git settings stay. The Runtime log names the part
+repository is `unset`, and the other Git settings stay. When the Git settings are refused, `git.problem`
+says why in English, without values from the files; for invalid YAML it names only the line. The Runtime log names the part
 and an error code, without the error text, because that text can quote the file.
 
 The semantic search `state` is judged from the settings only: `configured` does not mean that the

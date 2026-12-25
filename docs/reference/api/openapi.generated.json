@@ -50150,6 +50150,9 @@
                                   ]
                                 }
                               ]
+                            },
+                            "problem": {
+                              "type": "string"
                             }
                           },
                           "additionalProperties": false

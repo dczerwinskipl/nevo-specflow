@@ -89,8 +89,9 @@ A new configuration key shows as `<hidden>` until it is added to the page that o
 
 A part that fails does not fail the request. `git`, `definitions` and `documentation.content` each
 return `status: unavailable`, and a single invalid definition file is listed in
-`definitions.problems`. `documentation.content` has the `reason` `docs-file` when only `docs.yaml` is
-invalid, `folder` when `docs.root` is not an existing folder, and `settings` when the `docs` section of a configuration file is; in that case
+`definitions.problems`. `documentation.content` has the `reason` `docs-file` when `docs.yaml` is
+invalid or a link on its path is refused, `folder` when `docs.root` is not an existing folder, and
+`settings` when the `docs` section of a configuration file is invalid; in that case
 `documentation.root` and `documentation.semantic.enabled` are `unset`. A `git.worktreesRoot` inside the
 repository is `unset`, and the other Git settings stay. The Runtime log names the part
 and an error code, without the error text, because that text can quote the file.
@@ -105,3 +106,5 @@ A setting that is accepted but has no effect has no field and appears only in th
 
 `503 SETTINGS_UNAVAILABLE` is returned by a Runtime composed without configuration files. In demo mode
 `git` is `unavailable` with the reason `not-served`, and `definitions` are the ones the demo uses.
+The other parts show what the configuration files set, not what the demo runs: it starts no Sessions and
+serves no project documentation.

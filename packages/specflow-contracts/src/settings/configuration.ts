@@ -133,7 +133,7 @@ export const DocumentationSettingsSchema = Type.Object(
            * `settings`: the `docs` settings of a configuration file are refused, so no documentation is
            * read: `root` and `semantic.enabled` are `unset`, `semantic.state` is `off`.
            * `folder`: `docs.root` is not an existing folder.
-           * `docs-file`: only `<docs.root>/docs.yaml` is refused.
+           * `docs-file`: `<docs.root>/docs.yaml` is invalid, or a link on its path is refused.
            */
           reason: closedUnion(['settings', 'folder', 'docs-file'] as const),
         },

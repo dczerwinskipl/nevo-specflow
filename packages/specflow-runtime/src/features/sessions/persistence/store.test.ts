@@ -1352,6 +1352,31 @@ describe('durable Session store', () => {
       store!.call({ op: 'content', sessionId, ...ref, offset: 1, limitBytes: 4 }),
     ).rejects.toMatchObject({ code: 'SESSION_INPUT_INVALID' });
   });
+  it('reads on from the preview of an answer whose character crosses byte 2048', async () => {
+    const { sessionId } = await create();
+    const start = await store!.call<StartAdmission>({
+      op: 'start',
+      actor: 'user',
+      sessionId,
+      input: { requestId: randomUUID(), message: 'Write' },
+    });
+    // "ł" is bytes 2047 and 2048, so the preview of the first part ends at 2047.
+    const parts = ['a'.repeat(2047) + 'ł', 'b', ' and the rest'];
+    for (const [index, text] of parts.entries()) {
+      const fact: DriverFact = { kind: 'text', key: 'answer', channel: 'answer', text };
+      await store!.call({ op: 'fact', sessionId, ...start, driverSeq: index + 1, fact });
+    }
+
+    const answer = (await snap(sessionId)).entries.find((entry) => entry.kind === 'answer')!.text;
+    const rest = await store!.call<ContentPage>({
+      op: 'content',
+      sessionId,
+      ...answer.content!,
+      offset: Buffer.byteLength(answer.text),
+      limitBytes: 65_535,
+    });
+    expect(answer.text + rest.text).toBe(parts.join(''));
+  });
   it('pages older membership while new Turns arrive, binding cursors to the actor', async () => {
     const { sessionId } = await create();
     for (let n = 0; n < 25; n++) {

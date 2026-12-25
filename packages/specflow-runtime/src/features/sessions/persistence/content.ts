@@ -28,8 +28,11 @@ export function createContentStorage({ get, all, run }: StoreDatabase) {
       position += chunk.length;
     }
 
+    // The preview is a prefix of the content. It is the whole content only up to 2048 bytes; past
+    // that it may end before byte 2048 (a character crosses it), so later text never extends it.
     const previous = String(old?.preview ?? '');
-    const preview = prefix(Buffer.from(previous + text.slice(0, 2048)), 2048);
+    const preview =
+      offset < 2048 ? prefix(Buffer.from(previous + text.slice(0, 2048)), 2048) : previous;
     run('UPDATE contents SET bytes=?,preview=? WHERE id=?', offset + bytes.length, preview, id);
     run('INSERT OR IGNORE INTO content_revisions VALUES(?,?)', id, offset + bytes.length);
 

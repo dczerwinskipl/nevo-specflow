@@ -1,0 +1,241 @@
+import { randomUUID } from 'node:crypto';
+
+import type { AutomationCause } from '@nevo/specflow-contracts/automation';
+import type { AutomationStart } from '@nevo/specflow-engine';
+
+import type { RequestAuthorization } from '../auth';
+import type { AutomationAgents, AutomationLoopDependencies } from './dependencies';
+import type { AutomationRecord } from './record';
+import { attemptOf, judgeOption, judgeRefusal, type StartJudgement } from './start';
+import type { PendingStart, StoredAutomation } from './store';
+import type { Turns } from './turns';
+import type { AutomationView } from './view';
+
+export type Starter = ReturnType<typeof createStarter>;
+
+/** Makes a start at most once: the entry `pending` first, then the start, then what became of it. */
+export function createStarter({
+  agents,
+  views,
+  onFailure,
+  updateLooked,
+  update,
+  authorized,
+  stopping,
+}: Pick<AutomationLoopDependencies, 'agents' | 'views' | 'onFailure'> &
+  AutomationRecord & {
+    /** What the person automation starts agents for may do now, if they may run agents. */
+    readonly authorized: (record: StoredAutomation) => RequestAuthorization | undefined;
+    /** Aborted when the Runtime shuts down. */
+    readonly stopping: AbortSignal;
+  }) {
+  /** The Specifications with a start being made. A look makes one at a time. */
+  const startingIn = new Set<string>();
+
+  /**
+   * What became of the last start, from the run: its own newer attempt of the step means that it
+   * happened, and it is never made again. When its Turn was never sent, the same request completes it,
+   * once; a busy checkout or no free place is no such try, and the entry stays.
+   * Without such an attempt nothing was started, and the decision is simply made again.
+   */
+  async function settle(
+    record: StoredAutomation,
+    pending: PendingStart,
+    view: AutomationView,
+    turns: Turns,
+    /** What the looks remember; a start completed with an error is noted here. */
+    seen: { failedStart?: string },
+  ): Promise<StoredAutomation | 'started' | 'changed' | Extract<StartJudgement, { kind: 'held' }>> {
+    const found = await attemptOf(pending, view, agents.startedBy);
+    const cutShort = turns.unsent.has(found?.attemptId ?? '');
+    if (cutShort && !(await mayGoOn(record))) {
+      return 'changed';
+    }
+
+    // Asked last: the right may have been taken away while the look read the rest.
+    const authz = cutShort ? authorized(record) : undefined;
+    let completed = false;
+    if (authz) {
+      try {
+        await send(record, pending, authz);
+        completed = true;
+      } catch (error) {
+        if (error instanceof NotWanted) {
+          return 'changed';
+        }
+
+        const judged = judgeRefusal(agents.refusal(error));
+        if (judged.kind === 'held' && NO_PLACE.has(judged.cause)) {
+          return judged;
+        }
+
+        // Not tried again. The next look says so, unless the Turn was sent before the error.
+        onFailure(record.specId, error);
+        seen.failedStart = found?.attemptId;
+      }
+    }
+
+    const settled = await updateLooked(record, ({ pending: _settled, ...stored }) => ({
+      ...stored,
+      started: found
+        ? [
+            ...stored.started,
+            { subject: pending.subject, step: pending.step, sequence: found.sequence },
+          ]
+        : stored.started,
+    }));
+    if (!settled || (authz && !completed)) {
+      return 'changed';
+    }
+
+    return completed ? 'started' : settled;
+  }
+
+  /** The state just before something is sent: the owner may have paused it since the look began. */
+  const mayGoOn = async (record: StoredAutomation): Promise<boolean> =>
+    !stopping.aborted && (await updateLooked(record, (stored) => stored)) !== undefined;
+
+  /** The recommended agent and Session of the start, judged now as the start dialog judges them. */
+  async function prepare(
+    next: AutomationStart,
+    authz: RequestAuthorization,
+  ): Promise<StartJudgement> {
+    try {
+      const { position, agent } = await agents.check(next.subject, authz);
+
+      return position.step === next.step && position.attempt === undefined
+        ? judgeOption(agent)
+        : { kind: 'changed' };
+    } catch (error) {
+      return judgeError(next.subject.specId, error);
+    }
+  }
+
+  function judgeError(specId: string, error: unknown): StartJudgement {
+    const refusal = agents.refusal(error);
+    if (!refusal) {
+      onFailure(specId, error);
+    }
+
+    return judgeRefusal(refusal);
+  }
+
+  /**
+   * Writes the start down, unless the owner paused or changed the choice meanwhile, and makes it if the
+   * person may still run agents. Both are asked again right before the attempt is recorded.
+   */
+  async function start(
+    record: StoredAutomation,
+    next: AutomationStart,
+    chosen: Pick<PendingStart, 'session' | 'provider' | 'model' | 'effort'>,
+  ): Promise<{ readonly kind: 'started' } | StartJudgement> {
+    const pending: PendingStart = {
+      requestId: randomUUID(),
+      subject: next.subject,
+      step: next.step,
+      after: next.after,
+      ...chosen,
+    };
+    const written = stopping.aborted
+      ? undefined
+      : await updateLooked(record, (stored) => ({ ...stored, pending }));
+    if (!written) {
+      return { kind: 'changed' };
+    }
+
+    const withdraw = () =>
+      update(record.specId, (stored) => {
+        if (stored?.pending?.requestId !== pending.requestId) {
+          return undefined;
+        }
+
+        const { pending: _withdrawn, ...rest } = stored;
+
+        return rest;
+      });
+    const authz = authorized(record);
+    if (!authz) {
+      await withdraw();
+
+      return { kind: 'held', standing: 'stopped', cause: 'not-allowed' };
+    }
+
+    try {
+      await send(record, pending, authz);
+
+      return { kind: 'started' };
+    } catch (error) {
+      if (error instanceof NotWanted) {
+        // Nothing was started, and nothing failed: the next look says what holds now.
+        await withdraw();
+
+        return { kind: 'changed' };
+      }
+
+      // An error can come after the attempt was recorded: only the run says whether it was.
+      if (await attemptOf(pending, await views(record.specId), agents.startedBy)) {
+        onFailure(record.specId, error);
+
+        return { kind: 'started' };
+      }
+
+      await withdraw();
+
+      return judgeError(record.specId, error);
+    }
+  }
+
+  /** The one start under way. */
+  async function send(
+    record: StoredAutomation,
+    pending: PendingStart,
+    authz: RequestAuthorization,
+  ): Promise<void> {
+    startingIn.add(record.specId);
+    try {
+      await agents.startAgentStepExecution(requestOf(record, pending, authz));
+    } finally {
+      startingIn.delete(record.specId);
+    }
+  }
+
+  const requestOf = (
+    record: StoredAutomation,
+    { requestId, subject, step, after, session, provider, model, effort }: PendingStart,
+    authz: RequestAuthorization,
+  ): Parameters<AutomationAgents['startAgentStepExecution']>[0] => ({
+    subject,
+    principal: record.principal,
+    authz,
+    requestId,
+    expected: { step, after },
+    session,
+    ...(provider !== undefined ? { provider } : {}),
+    ...(model !== undefined ? { model } : {}),
+    ...(effort !== undefined ? { effort } : {}),
+    asRecommended: true,
+    // A start takes seconds; the owner may pause, switch off or choose again until it is recorded.
+    stillWanted: async () => {
+      if (!(await mayGoOn(record)) || !authorized(record)) {
+        throw new NotWanted();
+      }
+    },
+  });
+
+  return {
+    prepare,
+    start,
+    settle,
+    starting: (specId: string) => startingIn.has(specId),
+  };
+}
+
+/** The owner or a changed right took a start back before its attempt was recorded. */
+class NotWanted extends Error {}
+
+/** Refusals of a start that say nothing about it: another agent has the checkout or the last place. */
+const NO_PLACE: ReadonlySet<AutomationCause> = new Set([
+  'checkout-busy',
+  'agent-limit',
+  'agent-outcome-unknown',
+]);

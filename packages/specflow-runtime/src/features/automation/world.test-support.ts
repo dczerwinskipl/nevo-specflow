@@ -1,0 +1,349 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import type { AgentTurnEnd } from '@nevo/specflow-contracts/workflow';
+import {
+  type AgentOption,
+  type AutomationDecision,
+  type AutomationInput,
+  type OpenAgentAttempt,
+  type WorkflowSubject,
+} from '@nevo/specflow-engine';
+import { afterEach, beforeEach, expect, vi } from 'vitest';
+
+import type { RequestAuthorization } from '../auth';
+import type { AutomationAgents } from './dependencies';
+import { createAutomationLoop, type AutomationLoop } from './loop';
+import { createFileAutomationStore, type AutomationStore } from './store';
+import type { AutomationView } from './view';
+
+export const SPEC = 'spec-1';
+export const task = (taskId: string): WorkflowSubject => ({ kind: 'task', specId: SPEC, taskId });
+export const available: AgentOption = {
+  kind: 'available',
+  launch: { archetype: 'any', provider: 'p', model: 'm', effort: 'high' },
+};
+
+const loops: AutomationLoop[] = [];
+let directory = '';
+beforeEach(async () => {
+  directory = await mkdtemp(join(tmpdir(), 'automation-'));
+});
+afterEach(async () => {
+  for (const loop of loops.splice(0)) {
+    loop.stop();
+  }
+
+  // A look that was under way may still write its record.
+  await rm(directory, { recursive: true, force: true, maxRetries: 6, retryDelay: 50 });
+});
+
+export interface Attempt {
+  readonly step: string;
+  readonly sequence: number;
+  readonly requestId: string;
+  /** Made by a person who works on the step themselves. */
+  readonly person?: true;
+  /** The journal of the attempt is gone. */
+  unrecorded?: true;
+  /** `unsent`: recorded, but its Turn was never sent. */
+  turn:
+    | 'working'
+    | 'asks'
+    | 'starting'
+    | 'unsent'
+    | 'finished'
+    | { readonly end: AgentTurnEnd }
+    | { readonly turn: 'unknown' };
+}
+
+/**
+ * One Task with steps that follow each other, its run and its agent. The Task ends when no step is
+ * left. `loop()` is a Runtime over the same files.
+ */
+export function world(steps: string[] = ['one', 'two'], specId = SPEC) {
+  const taskHere = (taskId: string): WorkflowSubject => ({ kind: 'task', specId, taskId });
+  const attempts: Attempt[] = [];
+  const state = {
+    specificationReturn: 0,
+    manage: true,
+    option: available,
+    /** The agent of a second Task `b` of one step, which may start while `a` is passed over. */
+    other: undefined as AgentOption | undefined,
+    /** The Task is left to the owner for this reason. */
+    needs: undefined as AutomationDecision['needsYou'][number] | undefined,
+    /** Runs when a start is sent, before the run records it; it may throw. */
+    onSend: undefined as (() => void | Promise<void>) | undefined,
+    /** Runs once the run recorded the attempt; it may throw. */
+    onRecorded: undefined as (() => void | Promise<void>) | undefined,
+    /** Runs before each answer about the agent of an open attempt. */
+    onActivity: undefined as (() => void) | undefined,
+    onCheck: undefined as (() => void | Promise<void>) | undefined,
+    now: '2026-12-24T12:00:00.000Z',
+    /** The Specification cannot be read. */
+    unreadable: undefined as Error | undefined,
+    changes: 'some',
+  };
+  const count = { views: 0, checks: 0, rechecks: 0 };
+  const sent: Parameters<AutomationAgents['startAgentStepExecution']>[0][] = [];
+  const failures: unknown[] = [];
+  const last = () => attempts.at(-1);
+  const openAttempt = (): OpenAgentAttempt[] => {
+    const attempt = last();
+
+    return attempt && !attempt.person && attempt.turn !== 'finished'
+      ? [
+          {
+            subject: taskHere(attempt.step === 'other' ? 'b' : 'a'),
+            step: attempt.step,
+            attempt: attempt.sequence,
+            sequence: attempt.sequence,
+            attemptId: `attempt-${String(attempt.sequence)}`,
+          },
+        ]
+      : [];
+  };
+
+  const position = () =>
+    steps[attempts.filter((entry) => entry.turn === 'finished' && entry.step !== 'other').length];
+
+  function decide(
+    [open]: readonly OpenAgentAttempt[],
+    { scope, turns, leftToOwner, passedOver }: Omit<AutomationInput, 'reading'>,
+  ): AutomationDecision {
+    const step = position();
+    const base = { needsYou: [], queued: [], missing: [] };
+    if (open) {
+      const turn = turns.get(open.attemptId!) ?? 'unknown';
+
+      return {
+        ...base,
+        standing:
+          turn === 'working'
+            ? { kind: 'running' }
+            : turn === 'asks'
+              ? { kind: 'waiting', cause: 'agent-asks', source: open.attemptId! }
+              : { kind: 'stopped', cause: 'agent-ended', source: open.attemptId! },
+      };
+    }
+
+    if (step === undefined) {
+      return { ...base, standing: { kind: 'finished' } };
+    }
+
+    if (!scope.tasks.includes('a')) {
+      return { ...base, standing: { kind: 'waiting', cause: 'context-awaited' } };
+    }
+
+    if (passedOver?.has('a')) {
+      const free =
+        state.other !== undefined &&
+        !passedOver.has('b') &&
+        !attempts.some((entry) => entry.step === 'other');
+
+      return {
+        ...base,
+        standing: { kind: 'running' },
+        ...(free
+          ? { next: { subject: taskHere('b'), step: 'other', kind: 'first', after: 0 } }
+          : {}),
+      };
+    }
+
+    const left = leftToOwner?.get('a');
+    const person = last()?.person && last()?.turn !== 'finished';
+    const needs =
+      (person ? { taskId: 'a', cause: 'person-working' as const } : undefined) ??
+      state.needs ??
+      (left ? { taskId: 'a', cause: left } : undefined);
+
+    return needs
+      ? { ...base, needsYou: [needs], standing: { kind: 'waiting', cause: 'tasks-need-you' } }
+      : {
+          ...base,
+          queued: ['a'],
+          standing: { kind: 'running' },
+          next: { subject: taskHere('a'), step, kind: 'continue', after: last()?.sequence ?? 0 },
+        };
+  }
+
+  const view = (open = openAttempt()): AutomationView => ({
+    ended: false,
+    specificationReturn: state.specificationReturn,
+    open,
+    attemptSince({ step, after }) {
+      const found = attempts.find((entry) => entry.step === step && entry.sequence > after);
+
+      return (
+        found && {
+          sequence: found.sequence,
+          ...(found.person ? {} : { attemptId: `attempt-${String(found.sequence)}` }),
+        }
+      );
+    },
+    decide: (input) => decide(open, input),
+    completed: (tasks) => (position() === undefined && tasks.includes('a') ? 1 : 0),
+    tasks: () => [
+      { taskId: 'a', title: 'A', waitsFor: [] },
+      { taskId: 'b', title: 'B', waitsFor: [] },
+      { taskId: 'draft', title: 'Draft', unavailable: 'draft', waitsFor: [] },
+    ],
+  });
+  const agents: AutomationAgents = {
+    async check(subject) {
+      count.checks += 1;
+      await state.onCheck?.();
+      if (subject.kind === 'task' && subject.taskId === 'b') {
+        return { position: { step: 'other' }, agent: state.other! };
+      }
+
+      const step = position();
+
+      return step === undefined
+        ? Promise.reject(new Error('nothing to start'))
+        : { position: { step }, agent: state.option };
+    },
+    async startAgentStepExecution(request) {
+      sent.push(request);
+      await state.onSend?.();
+      const known = last();
+      if (known?.requestId === request.requestId) {
+        known.turn = 'working';
+      } else {
+        const { step } = request.expected;
+        if ((known && known.turn !== 'finished') || (step !== position() && step !== 'other')) {
+          throw new Refusal('WORKFLOW_ATTEMPT_MISMATCH');
+        }
+
+        await request.stillWanted?.();
+        attempts.push({
+          step,
+          sequence: (known?.sequence ?? 0) + 1,
+          requestId: request.requestId,
+          turn: 'unsent',
+        });
+        await state.onRecorded?.();
+        last()!.turn = 'working';
+      }
+
+      return {} as never;
+    },
+    startedBy(attemptId, requestId) {
+      const made = attempts.find((entry) => `attempt-${String(entry.sequence)}` === attemptId);
+
+      return Promise.resolve(made?.unrecorded !== true && made?.requestId === requestId);
+    },
+    turnActivity() {
+      state.onActivity?.();
+      const [open] = openAttempt();
+      const attempt = last()!;
+      const turn = attempt.turn;
+
+      return Promise.resolve(
+        open && {
+          step: open.step,
+          attempt: open.attempt,
+          startedAt: 't',
+          ...(turn === 'working'
+            ? { turn: 'working' }
+            : turn === 'asks'
+              ? { turn: 'working', waitingForOwner: true }
+              : turn === 'starting'
+                ? { turn: 'working', starting: true }
+                : turn === 'unsent'
+                  ? { turn: 'session-missing' }
+                  : { turn: 'ended', endedAt: 't', ...(typeof turn === 'object' ? turn : {}) }),
+        },
+      );
+    },
+    refusal: (error) =>
+      error instanceof Refusal
+        ? { code: error.code, ...(error.agent ? { agent: error.agent } : {}) }
+        : undefined,
+  };
+
+  return {
+    /** For a loop over more than one Specification. */
+    view,
+    agents,
+    attempts,
+    state,
+    sent,
+    failures,
+    count,
+    /** The agent finished its step. */
+    finish: () => {
+      last()!.turn = 'finished';
+    },
+    /** A start the owner makes by hand. */
+    startByHand: (by: Partial<Attempt> = {}) => {
+      attempts.push({
+        step: position()!,
+        sequence: (last()?.sequence ?? 0) + 1,
+        requestId: 'by-hand',
+        turn: 'working',
+        ...by,
+      });
+    },
+    /** `lookAgainAfterMs`: absent, the timer never comes in a test. */
+    loop(store: AutomationStore = files(), lookAgainAfterMs?: number): AutomationLoop {
+      const loop = createAutomationLoop({
+        store,
+        views: () => {
+          count.views += 1;
+
+          return state.unreadable ? Promise.reject(state.unreadable) : Promise.resolve(view());
+        },
+        changesDigest: () => Promise.resolve(state.changes),
+        recheckProviders: () => {
+          count.rechecks += 1;
+        },
+        ...(lookAgainAfterMs !== undefined ? { lookAgainAfterMs } : {}),
+        agents,
+        authorizePrincipal: () => ({ can: () => state.manage }) as unknown as RequestAuthorization,
+        onFailure: (_specId, error) => failures.push(error),
+        now: () => new Date(state.now),
+      });
+      loops.push(loop);
+
+      return loop;
+    },
+  };
+}
+
+export class Refusal extends Error {
+  constructor(
+    readonly code: string,
+    readonly agent?: AgentOption,
+  ) {
+    super(code);
+  }
+}
+
+export const refused = (cause: 'provider-limit' | 'agent-unavailable') =>
+  ({ kind: 'unavailable', reason: 'provider-not-ready', cause }) as AgentOption;
+
+export const files = () => createFileAutomationStore(() => directory);
+export const record = async () => (await files().read(SPEC))!;
+export const switchOn = async (loop: AutomationLoop, expectedRevision = 0) => {
+  await loop.set(SPEC, { state: 'on', tasks: ['a'], expectedRevision }, 'someone');
+  await loop.look(SPEC);
+};
+
+export const standing = (expected: object) =>
+  vi.waitFor(async () => expect((await record()).standing).toMatchObject(expected));
+/** No look comes by itself. */
+export const quiet = async (w: ReturnType<typeof world>) => {
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const { views } = w.count;
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  expect(w.count.views).toBe(views);
+};
+
+export const pause = async (loop: AutomationLoop) =>
+  loop.set(
+    SPEC,
+    { state: 'paused', tasks: ['a'], expectedRevision: (await record()).revision },
+    'someone',
+  );

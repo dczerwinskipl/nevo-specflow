@@ -89,6 +89,15 @@ export function decisionCarrierOf(
   return hasAgent ? { kind: 'automation' } : { kind: 'owner', reason: 'no-agent' };
 }
 
+/**
+ * Whether carrying a decision out waits for the owner to do something about it. While the step the run is
+ * at waits for their confirmation or for a person, that step asks, not the decision.
+ */
+export const asksOwnerToCarryOut = (carrier: DecisionCarrier | undefined): boolean =>
+  carrier?.kind === 'owner' &&
+  carrier.reason !== 'awaiting-confirmation' &&
+  carrier.reason !== 'person-working';
+
 /** The entry with `state.decision.carrier` while its request is open. */
 export function withCarrier(entry: AgentNoteEntry, context: CarrierContext): AgentNoteEntry {
   const { decision, diverged } = entry.state;

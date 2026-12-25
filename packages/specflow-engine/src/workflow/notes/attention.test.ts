@@ -99,6 +99,18 @@ describe('noteAttention', () => {
     ).toMatchObject({ decision: { carrier: { kind: 'step', step: 'review' } } });
   });
 
+  it.each(['awaiting-confirmation', 'person-working'] as const)(
+    'needs nothing for a decision while the step the run is at does (%s)',
+    (reason) => {
+      const { state } = withAttention(entry([escalate, decide]), {
+        ...running,
+        executor: { kind: 'none', held: { reason, step: 'review', title: 'Review' } },
+      });
+      expect(state.decision?.carrier).toMatchObject({ kind: 'owner', reason });
+      expect(state.attention).toBeUndefined();
+    },
+  );
+
   it('needs the owner while the agent of the decision asks, not while it works', () => {
     const decided = entry([escalate, decide]);
     const reasonOf = (state: 'asks' | 'working') =>

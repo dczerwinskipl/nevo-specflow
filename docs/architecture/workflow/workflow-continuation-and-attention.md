@@ -79,22 +79,22 @@ returns its `ContinuationDecision`.
 **Attention items.** Besides the continuation reasons, an attention item (`AttentionItem`,
 `attention/model.ts`) can come from the state of a subject:
 
-| Reason                     | When                                                                                                                                     |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `task-broken`              | A broken Task (see "The Task set").                                                                                                      |
-| `definition-changed`       | A run that has not ended (a Task's only while `ready`) does not carry its definition, and the loaded one is missing or another revision. |
-| `on-hold-blocking`         | A Task on hold (not escalated) that an open Task waits on, or that keeps the step from finishing.                                        |
-| `task-escalated` (Task)    | An escalated Task the owner has to resume or cancel themselves (see "Held Tasks").                                                       |
-| `context-unresolved`       | An approved Task that has not started has a required entry that is stale.                                                                |
-| `dependency-unsatisfiable` | It depends on a Task that was cancelled, ended otherwise or is broken.                                                                   |
-| `type-not-allowed`         | Its task type is not allowed by the effective policy any more.                                                                           |
-| `definition-missing`       | Its task type or that type's workflow is not defined.                                                                                    |
-| `entry-gate-unsatisfied`   | An entry gate of its first step does not hold, and no dependency it waits for can still complete.                                        |
-| `decision-required`        | A decision request of the Specification waits for the owner (ADR 0034); `notes` names them.                                              |
-| `decision-unexecuted`      | A decision is in force, nothing waits for the owner, and carrying it out is left to the owner (`carrier` of the request is `owner`).     |
-| `notes-open`               | The step the Specification is at completes it, and open notes nobody accounted for hold that; `notes` names them.                        |
-| `notes-unreadable`         | Files of the agent notes do not read back, at any step; `noteFiles` names each with why.                                                 |
-| `findings-repeat`          | The findings of a run that has not ended repeat (ADR 0040); `findingSignals` says what.                                                  |
+| Reason                     | When                                                                                                                                                                                                         |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `task-broken`              | A broken Task (see "The Task set").                                                                                                                                                                          |
+| `definition-changed`       | A run that has not ended (a Task's only while `ready`) does not carry its definition, and the loaded one is missing or another revision.                                                                     |
+| `on-hold-blocking`         | A Task on hold (not escalated) that an open Task waits on, or that keeps the step from finishing.                                                                                                            |
+| `task-escalated` (Task)    | An escalated Task the owner has to resume or cancel themselves (see "Held Tasks").                                                                                                                           |
+| `context-unresolved`       | An approved Task that has not started has a required entry that is stale.                                                                                                                                    |
+| `dependency-unsatisfiable` | It depends on a Task that was cancelled, ended otherwise or is broken.                                                                                                                                       |
+| `type-not-allowed`         | Its task type is not allowed by the effective policy any more.                                                                                                                                               |
+| `definition-missing`       | Its task type or that type's workflow is not defined.                                                                                                                                                        |
+| `entry-gate-unsatisfied`   | An entry gate of its first step does not hold, and no dependency it waits for can still complete.                                                                                                            |
+| `decision-required`        | A decision request of the Specification waits for the owner (ADR 0034); `notes` names them.                                                                                                                  |
+| `decision-unexecuted`      | A decision is in force, nothing waits for the owner, and carrying it out is left to the owner (`carrier` of the request is `owner`), except while the step the run is at waits for confirmation or a person. |
+| `notes-open`               | The step the Specification is at completes it, and open notes nobody accounted for hold that; `notes` names them.                                                                                            |
+| `notes-unreadable`         | Files of the agent notes do not read back, at any step; `noteFiles` names each with why.                                                                                                                     |
+| `findings-repeat`          | The findings of a run that has not ended repeat (ADR 0040); `findingSignals` says what.                                                                                                                      |
 
 Every item carries the required `actor` (`owner`: neither the steps nor the gates the Engine
 derives items from name another actor; `agent` is reserved), the primary `action` it offers and an
@@ -158,7 +158,8 @@ workflow item (with `notes-open`, `notes-unreadable` and `findings-repeat` below
 request waits for the owner (action `open-decision`; `return-to-step` as its alternative when the run
 has a legal return), else `decision-unexecuted` when a decision is in force and its `carrier` is the
 owner (action `carry-out-decision`: start an agent for it): automation is off or paused, its agent did not carry
-it out or could not start, or the step the run is at waits for confirmation or for a person. Both carry `notes` (`noteId`, `title`,
+it out or could not start, or none can. While the step the run is at waits for confirmation or for a person,
+that step has its own item and the decision raises none. Both carry `notes` (`noteId`, `title`,
 waiting-for-the-owner first, oldest first); the workspace item is `specification-decision`, titled by
 the first request. A decision in force that a step, automation or an agent at work carries out raises nothing. They are excluded
 from the subject's own `attention` in the action projection. Placement: a Needs you row that does not

@@ -1260,10 +1260,9 @@ describe('the completion guard of decision requests at the owner’s Confirm (#3
       step: 'breakdown-review',
       title: 'Review the breakdown',
     });
-    expect((await inspectExecution(fixture.workflow, SPEC)).attention).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ reason: 'decision-unexecuted', action: 'carry-out-decision' }),
-      ]),
-    );
+    // That step asks for the owner; the decision has nothing for them to do meanwhile.
+    expect(
+      (await inspectExecution(fixture.workflow, SPEC)).attention.map(({ reason }) => reason),
+    ).not.toContain('decision-unexecuted');
   });
 });

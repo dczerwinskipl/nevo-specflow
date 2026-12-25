@@ -1,7 +1,11 @@
 import type { AgentNoteAttention, AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 
 import { openNotesHoldCompletionOf } from '../operations/completion-point';
-import { withCarrier, type CarrierContext } from '../operations/decision-carrier';
+import {
+  asksOwnerToCarryOut,
+  withCarrier,
+  type CarrierContext,
+} from '../operations/decision-carrier';
 import { carrierContextOf, type DecisionReader } from '../operations/decision-facts';
 import type { ExecutionSnapshot } from '../state/store';
 
@@ -32,7 +36,8 @@ export async function attentionContextOf(
  * Why a note needs the owner's attention, or `undefined`: the one rule behind every "needs
  * attention" (HTTP, CLI, UI), computed from the folded state and never stored. A decision request
  * needs it while it waits for the owner, or when carrying it out does (`carrier`): the owner starts the
- * agent, or answers it. Any other open note needs it unless it is given to a Task that still works, or it is postponed, not due and holds nothing.
+ * agent, or answers it. Any other open note needs it unless it is given to a Task that still works, or it is
+ * postponed, not due and holds nothing.
  */
 export function noteAttention(
   entry: AgentNoteEntry,
@@ -52,7 +57,7 @@ export function noteAttention(
       };
     }
 
-    if (carrier?.kind === 'owner') {
+    if (asksOwnerToCarryOut(carrier)) {
       return { kind: 'decide', reason: 'decision-not-carried-out' };
     }
 

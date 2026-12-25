@@ -42,6 +42,7 @@ import {
   waitDecision,
   waitRecoveryBlockers,
 } from './advance';
+import { asksOwnerToCarryOut } from './decision-carrier';
 import { decisionReturnsOf } from './decision-facts';
 import { executionTasks, pinnedDefinitionIfUnchanged } from './loaded-execution';
 import type { StartBlocker } from './start-blockers';
@@ -299,7 +300,7 @@ export function deriveAttention(
  * The Specification's one decision item (#328 S2): `decision-required` with the requests that wait
  * for the owner (open the first; return the Specification when it can), else `decision-unexecuted`
  * with the decided ones the owner has to see carried out (`carrier`). None when an agent carries out
- * every decided request, or the pinned workflow changed (no facts to judge by).
+ * every decided request, or the step the run is at waits for the owner first (its own item says so), or the pinned workflow changed (no facts to judge by).
  */
 function decisionAttention(
   subject: WorkflowSubject,
@@ -323,7 +324,7 @@ function decisionAttention(
   }
 
   const decided = entries.flatMap(({ note, state }) =>
-    state.decision?.phase === 'awaiting-execution' && state.decision.carrier?.kind === 'owner'
+    state.decision?.phase === 'awaiting-execution' && asksOwnerToCarryOut(state.decision.carrier)
       ? [{ noteId: note.id, title: note.title }]
       : [],
   );

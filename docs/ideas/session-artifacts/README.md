@@ -464,8 +464,12 @@ Vary: Accept-Encoding, Sec-Fetch-Dest
   which marks a whole screen that fills the window in the full preview.
 - The script sets the theme (`data-theme` and `color-scheme` on the root), reports size, the first error and
   an unused Escape, keeps links and submitted forms from leaving the page (Chromium would replace it with
-  an error page), and lets `focus()` and `scrollIntoView()` act only
-  while the frame has the focus. It is a convenience: whatever a frame sends is untrusted.
+  an error page), and lets `focus()` and `scrollIntoView()` act only while the frame has the focus. A
+  dialog or popover that a script opens before that opens without taking the focus. The script is a
+  convenience: whatever a frame sends is untrusted.
+- **Known limit, Firefox:** a script that runs while the person types elsewhere can still take the focus
+  with `select()` on a field, `window.focus()`, or a scripted click on a label or on a button that opens a
+  dialog or popover (`commandfor`, `popovertarget`). Chromium does not let a frame do this.
 
 ### The page of the application
 

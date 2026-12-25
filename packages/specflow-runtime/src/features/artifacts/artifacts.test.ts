@@ -147,6 +147,12 @@ describe('artifacts', () => {
     const stored = await artifacts.read('session', artifactId);
     expect(String(await stored.content())).toBe(page);
     expect(String(await stored.styles())).toBe('body{color:red}');
+    // The agent reads the content alone, from where it asks, and learns of the style file.
+    expect(await turn().read({ id: artifactId, offset: 8 })).toMatchObject({
+      data: Buffer.from(page),
+      hasStyles: true,
+      offset: 8,
+    });
 
     await writeFile(join(workspace, 'closing.css'), 'a{}</STYLE><script>');
     await writeFile(join(workspace, 'huge.css'), 'a'.repeat(ArtifactLimits.textBytes + 1));

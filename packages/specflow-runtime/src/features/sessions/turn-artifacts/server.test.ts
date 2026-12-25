@@ -25,7 +25,7 @@ const port = {
   publish: vi.fn<TurnArtifacts['publish']>(() => Promise.resolve(artifact)),
   list: vi.fn<TurnArtifacts['list']>(() => Promise.resolve([artifact])),
   read: vi.fn<TurnArtifacts['read']>(() =>
-    Promise.resolve({ artifact, data: Buffer.from('# Content'), offset: 0 }),
+    Promise.resolve({ artifact, data: Buffer.from('# Content'), hasStyles: false, offset: 0 }),
   ),
 };
 let client: Client;
@@ -99,27 +99,48 @@ describe('artifact tools', () => {
       expect(artifactToolOutput('read_artifact', whole)).not.toContain('# Content');
     }
 
+    expect(read.content[1]!.text).not.toContain('style file');
+    const page = { ...artifact, type: 'html' as const, mediaType: 'text/html' as const };
+    port.read.mockResolvedValueOnce({
+      artifact: page,
+      data: Buffer.from('<p>'),
+      hasStyles: true,
+      offset: 0,
+    });
+    expect((await call('read_artifact')).content[1]!.text).toContain('style file');
+
     const long = Buffer.from('x' + 'ł'.repeat(100 * 1024));
-    port.read.mockResolvedValueOnce({ artifact, data: long, offset: 0 });
+    port.read.mockResolvedValueOnce({ artifact, data: long, hasStyles: false, offset: 0 });
     const cut = (await call('read_artifact')).content.slice(2).map((block) => block.text!);
     const next = 48 * 1024 - 1;
     expect(cut[0]).toContain(`offset ${String(next)}`);
     expect(cut[1]).toBe('x' + 'ł'.repeat(24 * 1024 - 1));
     // Read on from there, the parts are the whole text; an offset inside a character starts with it.
     const rest = long.length - 10 * 1024;
-    port.read.mockResolvedValueOnce({ artifact, data: long, offset: rest + 1 });
+    port.read.mockResolvedValueOnce({ artifact, data: long, hasStyles: false, offset: rest + 1 });
     const end = (await call('read_artifact')).content.slice(2).map((block) => block.text!);
     expect(end[0]).toContain(`bytes ${String(rest)} to ${String(long.length)}`);
     expect(end[1]).toBe('ł'.repeat(5 * 1024));
-    port.read.mockResolvedValueOnce({ artifact, data: long, offset: long.length });
+    port.read.mockResolvedValueOnce({
+      artifact,
+      data: long,
+      hasStyles: false,
+      offset: long.length,
+    });
     expect(await call('read_artifact')).toMatchObject({ isError: true });
 
     const image = { ...artifact, type: 'image' as const, mediaType: 'image/png' as const };
-    port.read.mockResolvedValueOnce({ artifact: image, data: Buffer.from('png'), offset: 0 });
+    port.read.mockResolvedValueOnce({
+      artifact: image,
+      data: Buffer.from('png'),
+      hasStyles: false,
+      offset: 0,
+    });
     expect((await call('read_artifact')).content[2]).toMatchObject({ type: 'image' });
     port.read.mockResolvedValueOnce({
       artifact: image,
       data: Buffer.alloc(256 * 1024 + 1),
+      hasStyles: false,
       offset: 0,
     });
     expect((await call('read_artifact')).content[2]).toMatchObject({ type: 'text' });

@@ -128,7 +128,13 @@ async function call(port: TurnArtifacts, name: ArtifactToolName, input: unknown)
 
       return [
         text(facts(read.artifact)),
-        text(`The reference that shows this version: ${artifactReference(read.artifact)}`),
+        text(
+          `The reference that shows this version: ${artifactReference(read.artifact)}${
+            read.hasStyles
+              ? '\nIt has a style file, which is not part of this text. The next version keeps it unless you name another.'
+              : ''
+          }`,
+        ),
         ...contentOf(read),
       ];
     }

@@ -42276,11 +42276,16 @@
             }
           },
           "403": {
-            "description": "The principal lacks a required capability.",
+            "description": "The caller may not view the Session; or, as plain text, HTML was requested for anything but a frame.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }

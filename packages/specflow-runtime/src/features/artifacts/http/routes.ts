@@ -50,6 +50,15 @@ const VersionParams = Type.Object(
   },
   closed,
 );
+/** The refusal of the capability, or of HTML opened outside a frame. */
+const contentRefusal = {
+  description:
+    'The caller may not view the Session; or, as plain text, HTML was requested for anything but a frame.',
+  content: {
+    'application/json': { schema: capabilityRefusal[403] },
+    'text/plain': { schema: Type.String() },
+  },
+};
 const route = {
   config: { rateLimit: { max: 600, timeWindow: '1 minute' } },
   tags: ['Sessions'],
@@ -178,7 +187,7 @@ export function registerArtifactRoutes(app: FastifyInstance, options: ArtifactRo
         description:
           'Read the bytes of one version, for an image to show it. HTML is answered as the document of a sandboxed frame of the application: the script of the Runtime, the style file and the content, with a policy that isolates it. A request for HTML whose Sec-Fetch-Dest is anything but iframe gets 403 as plain text. The same access and the same 404 as the version itself. Cache-Control: private, no-cache with the digest as a strong ETag: every read is authorized again, and If-None-Match may then return 304.',
         params: VersionParams,
-        response: { 200: Type.Any(), 304: Type.Null(), ...capabilityRefusal },
+        response: { 200: Type.Any(), 304: Type.Null(), 403: contentRefusal },
       },
       preHandler: authorize,
     },

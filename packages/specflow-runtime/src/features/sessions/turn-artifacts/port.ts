@@ -3,6 +3,8 @@ import type { ArtifactVersion } from '@nevo/specflow-contracts/sessions';
 export interface ArtifactContent {
   readonly artifact: ArtifactVersion;
   readonly data: Buffer;
+  /** Whether the version has a style file (`html`). */
+  readonly hasStyles: boolean;
   /** The byte the agent reads a long text from. */
   readonly offset: number;
 }

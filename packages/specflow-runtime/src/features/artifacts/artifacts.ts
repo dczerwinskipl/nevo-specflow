@@ -134,7 +134,7 @@ export function createArtifacts(options: {
       async read(input) {
         running();
         const { id, version, offset = 0 } = parseRead(input);
-        const { artifact, digest } = await store().call<StoredArtifactVersion>({
+        const { artifact, digest, stylesDigest } = await store().call<StoredArtifactVersion>({
           op: 'artifact',
           sessionId,
           reader: 'agent',
@@ -142,7 +142,12 @@ export function createArtifacts(options: {
           ...(version !== undefined ? { version } : {}),
         });
 
-        return { artifact, data: await content(digest), offset };
+        return {
+          artifact,
+          data: await content(digest),
+          hasStyles: stylesDigest !== undefined,
+          offset,
+        };
       },
     };
   }

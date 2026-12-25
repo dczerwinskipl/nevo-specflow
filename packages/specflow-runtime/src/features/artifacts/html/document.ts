@@ -71,7 +71,7 @@ export function exportedHtml(title: string, html: HtmlContent): HtmlAnswer {
   const name = attribute(title).replaceAll('<', '&lt;');
   const policy = "frame-src 'none'";
   const body = `${HEAD}<meta http-equiv="Content-Security-Policy" content="${CONTENT_POLICY}; ${policy}"><title>${name}</title><style>:root{color-scheme:light dark}html,body{margin:0;height:100%}iframe{border:0;display:block;width:100%;height:100%}</style><iframe title="${name}" sandbox="${ARTIFACT_FRAME_SANDBOX}" srcdoc="${attribute(composed(html))}"></iframe>`;
-  const filename = title.replace(/[^\p{L}\p{N} ._-]+/gu, '-');
+  const filename = title.replace(/[^\p{L}\p{M}\p{N} ._-]+/gu, '-');
 
   return answer(body, {
     ...protectiveHeaders(`${policy}; frame-ancestors 'none'`),

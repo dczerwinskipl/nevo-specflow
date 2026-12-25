@@ -39,7 +39,11 @@ export const ARTIFACT_FRAME_SCRIPT = `(() => {
     if (!link || event.defaultPrevented) return;
     event.preventDefault();
     const target = link.getAttribute('href');
-    if (target.startsWith('#')) location.hash = target;
+    if (!target.startsWith('#')) return;
+    const before = location.href;
+    location.hash = target;
+    // The same section again is no navigation, so nothing would scroll.
+    if (location.href === before) document.querySelector(':target')?.scrollIntoView();
   });
   addEventListener('submit', (event) => {
     const method = event.submitter?.getAttribute('formmethod') ?? event.target.getAttribute('method');
@@ -49,6 +53,16 @@ export const ARTIFACT_FRAME_SCRIPT = `(() => {
   for (const [type, method] of [[HTMLElement, 'focus'], [Element, 'scrollIntoView']]) {
     const native = type.prototype[method];
     type.prototype[method] = function (options) { if (document.hasFocus()) native.call(this, options); };
+  }
+  // Opened by a script, a dialog or a popover would take it in Firefox: while inert it has nothing to focus.
+  for (const [type, method] of [[HTMLDialogElement, 'show'], [HTMLDialogElement, 'showModal'], [HTMLElement, 'showPopover'], [HTMLElement, 'togglePopover']]) {
+    const native = type.prototype[method];
+    type.prototype[method] = function (...options) {
+      if (document.hasFocus()) return native.apply(this, options);
+      const { inert } = this;
+      this.inert = true;
+      try { return native.apply(this, options); } finally { this.inert = inert; }
+    };
   }
 
   // Not through requestAnimationFrame: a frame outside the window gets none in Chromium.

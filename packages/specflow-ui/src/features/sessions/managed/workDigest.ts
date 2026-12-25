@@ -9,6 +9,7 @@ export const toolOperationOrder: readonly ToolOperation[] = [
   'write',
   'command',
   'test',
+  'publish',
   'read',
   'search',
   'list',

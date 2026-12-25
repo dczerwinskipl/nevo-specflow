@@ -2067,8 +2067,11 @@
       "command": "Ran command",
       "test": "Ran tests",
       "web": "Fetched from the web",
+      "publish": "Published artifact",
       "other": "Tool call",
       "question": "Asked you a question",
+      "readArtifact": "Read artifact",
+      "listArtifacts": "Listed artifacts",
       "andMore": "{{label}} and {{count}} more"
     },
     "failureReason": {
@@ -2199,6 +2202,10 @@
         "test_other": "{{count}} test runs",
         "web_one": "{{count}} web page",
         "web_other": "{{count}} web pages",
+        "publish_one": "{{count}} artifact",
+        "publish_few": "{{count}} artifacts",
+        "publish_many": "{{count}} artifacts",
+        "publish_other": "{{count}} artifacts",
         "other_one": "{{count}} other action",
         "other_other": "{{count}} other actions",
         "read_few": "{{count}} reads",
@@ -2239,7 +2246,10 @@
           "command": "Running a command",
           "test": "Running tests",
           "web": "Fetching from the web",
-          "question": "Asking you a question"
+          "publish": "Publishing an artifact",
+          "question": "Asking you a question",
+          "readArtifact": "Reading an artifact",
+          "listArtifacts": "Listing artifacts"
         },
         "reasoning": "Thinking…",
         "responding": "Writing the answer",

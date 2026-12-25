@@ -90,6 +90,19 @@ describe('describeWorkBlock', () => {
         en,
       ).live,
     ).toBe('Running a command · pnpm test');
+    expect(
+      describeWorkBlock(
+        block({
+          live: {
+            kind: 'tool',
+            label: 'publish_artifact',
+            operation: 'publish',
+            subject: 'Kalendarz miesiąca',
+          },
+        }),
+        pl,
+      ).live,
+    ).toBe('Publikowanie artefaktu · Kalendarz miesiąca');
     // An operation the UI has no words for keeps the provider's own title.
     expect(
       describeWorkBlock(block({ live: { kind: 'tool', label: 'Skill', operation: 'other' } }), pl)

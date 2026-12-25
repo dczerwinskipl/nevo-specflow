@@ -44,7 +44,9 @@ export function SkillContent({ skill }: { skill: AgentRoleSkill }): JSX.Element 
   const { definition } = skill;
   switch (definition.status) {
     case 'available':
-      return broken ? null : <InstructionParts parts={definition.parts} />;
+      return broken ? null : (
+        <InstructionParts parts={definition.parts} edited={skill.state === 'edited'} />
+      );
     case 'invalid':
       return (
         <DefinitionNotice title={t('settings.roles.definition.invalid')}>

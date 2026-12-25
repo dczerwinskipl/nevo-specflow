@@ -26,6 +26,16 @@ export const isSettingsForbidden = (error: unknown): boolean =>
 const onReturn = <T>({ state: { data, error } }: Query<T>) =>
   data === undefined && isSettingsForbidden(error) ? false : 'always';
 
+/**
+ * A role and a file are never open together, so the return to the window reads only one of them. The
+ * other is read again when it is opened, also after a failure; meanwhile the last answer stays.
+ */
+const readWhenOpened = {
+  refetchOnWindowFocus: onReturn,
+  refetchOnMount: 'always',
+  retryOnMount: true,
+} as const;
+
 /** The whole configuration in one read: every Settings page takes its part of it. */
 export function useSettings() {
   const { settingsApi } = useAppServices();
@@ -44,7 +54,7 @@ export function useRoleInstructions(roleId: string, enabled: boolean) {
   return useQuery({
     queryKey: settingsKeys.roleInstructions(roleId),
     queryFn: ({ signal }) => settingsApi.roleInstructions(roleId, signal),
-    refetchOnWindowFocus: onReturn,
+    ...readWhenOpened,
     enabled,
   });
 }
@@ -56,7 +66,7 @@ export function useSettingsFile(path: string) {
   return useQuery({
     queryKey: settingsKeys.file(path),
     queryFn: ({ signal }) => settingsApi.file(path, signal),
-    refetchOnWindowFocus: onReturn,
+    ...readWhenOpened,
   });
 }
 

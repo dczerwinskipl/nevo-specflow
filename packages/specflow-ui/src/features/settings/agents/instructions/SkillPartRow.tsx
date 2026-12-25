@@ -8,6 +8,9 @@ import { markdownLinksOf } from '../../files/FileLink';
 export const partColumnsClassName =
   '@min-[36rem]/settings:grid @min-[36rem]/settings:grid-cols-[13rem_minmax(0,1fr)] @min-[36rem]/settings:gap-x-4';
 
+/** One function for every render: a new one would build the text, and the focused link in it, again. */
+const noImage = () => null;
+
 /** One part of a skill: closed it says what it is about and when it applies, open its text. */
 export function SkillPartRow({
   title,
@@ -67,7 +70,7 @@ export function SkillPartRow({
                 relativeHeadings
                 headingSize="compact"
                 renderLink={renderLink}
-                renderImage={() => null}
+                renderImage={noImage}
                 className="max-w-content-form"
               />
             ) : (

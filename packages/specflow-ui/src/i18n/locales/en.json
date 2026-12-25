@@ -6569,9 +6569,9 @@
         "not-a-file": "This is a folder and not a file, so an agent cannot start a step in this role. Correct <code>profile</code> in <code>{{file}}</code>.",
         "letter-case": "The name of the file has other upper and lower case letters than this path, so an agent cannot start a step in this role. Correct <code>profile</code> in <code>{{file}}</code>.",
         "unreadable": "This file cannot be read, so an agent cannot start a step in this role. Check the permissions of the file.",
-        "excluded": "Settings does not show it, because SpecFlow hides this file.",
-        "not-markdown": "Settings shows only Markdown files.",
-        "too-large": "The file is over 1 MB, so Settings does not show it."
+        "excluded": "The agent reads this file. Settings does not show it, because SpecFlow hides it.",
+        "not-markdown": "The agent reads this file. Settings shows only Markdown files.",
+        "too-large": "The agent reads this file. Settings does not show it, because it is over 1 MB."
       },
       "skillState": {
         "outdated": {
@@ -6580,11 +6580,11 @@
         },
         "edited": {
           "title": "The generated skill was changed by hand",
-          "text": "The agent reads the changed file, so it may differ from the instructions below. Move the changes to the instructions and run <command>nevo-specflow agents build --force</command>."
+          "text": "The agent reads the changed file, so it may differ from the instructions below. Move the changes to the instructions, run <command>nevo-specflow agents build --force</command> and commit the file. This command also overwrites other skills changed by hand."
         }
       },
       "definition": {
-        "invalid": "Settings cannot show the instructions of this skill",
+        "invalid": "Settings cannot show the instructions and documents of this skill",
         "builtBefore": "The agent reads the file built earlier.",
         "correct": "The reason is below. After you correct it, run <command>nevo-specflow agents build</command>.",
         "missing": "The definition of this skill is gone",
@@ -6616,7 +6616,7 @@
         "noText": "No text.",
         "emptySkill": "The file is empty.",
         "loading": "Loading the instructions",
-        "failed": "The instructions could not be loaded"
+        "failed": "The instructions and documents could not be loaded"
       },
       "usedBy": "Where it is used"
     },

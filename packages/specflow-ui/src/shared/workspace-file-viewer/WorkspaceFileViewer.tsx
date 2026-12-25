@@ -47,6 +47,9 @@ import { DocumentProperties } from '../document-reading/DocumentProperties';
 import { parseFrontmatter } from '../document-reading/frontmatter';
 import { formatFileSize } from '../file-size/formatFileSize';
 
+/** One function for every render: a new one would build the document, and the focused link in it, again. */
+const noImage = () => null;
+
 export type WorkspaceFileViewerState =
   | { readonly status: 'loading' }
   | { readonly status: 'ready'; readonly file: WorkspaceFileContent }
@@ -54,6 +57,8 @@ export type WorkspaceFileViewerState =
       readonly status: 'error';
       readonly code?: WorkspaceFileErrorCode;
       readonly message: string;
+      /** Reads the file again, for a failure that can pass. */
+      readonly onRetry?: () => void;
     };
 
 export interface WorkspaceFileViewerProps {
@@ -565,6 +570,13 @@ export function WorkspaceFileViewer({
                         ? t('workspaceFileViewer.error.accessDeniedBody')
                         : state.message}
                 </span>
+                {state.onRetry ? (
+                  <span className="mt-2">
+                    <Button size="sm" variant="secondary" onClick={state.onRetry}>
+                      {t('common.retry')}
+                    </Button>
+                  </span>
+                ) : null}
               </span>
             </InlineNote>
           </div>
@@ -661,7 +673,7 @@ export function WorkspaceFileViewer({
               source={renderedMarkdownSource}
               labels={markdownLabels}
               renderLink={renderLink}
-              renderImage={() => null}
+              renderImage={noImage}
             />
           </div>
         </ScrollArea>

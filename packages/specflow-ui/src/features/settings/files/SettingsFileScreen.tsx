@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppContent, AppWorkspace, BreadcrumbItem, WorkspaceHeader } from '@nevo/ui';
 import { isApiError, useApiErrorMessage, type ApiError } from '../../../api';
@@ -23,7 +23,7 @@ const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
 const noAnswer = { kind: 'protocol' } as ApiError;
 
-function useViewerState({ data, error }: ReturnType<typeof useSettingsFile>) {
+function useViewerState({ data, error }: ReturnType<typeof useSettingsFile>, onRetry: () => void) {
   const { t } = useTranslation();
   const failure = useApiErrorMessage(isApiError(error) ? error : noAnswer);
 
@@ -40,9 +40,25 @@ function useViewerState({ data, error }: ReturnType<typeof useSettingsFile>) {
       ? {
           status: 'error',
           message: refusal ? t(`settings.files.refused.${refusal}`) : failure.description,
+          ...(refusal ? {} : { onRetry }),
         }
       : { status: 'loading' };
-  }, [data, error, refusal, failure.description, t]);
+  }, [data, error, refusal, failure.description, onRetry, t]);
+}
+
+/**
+ * The heading of the page, whose visible name the viewer has in its own header. It takes the focus of
+ * the followed link, which went away with its page.
+ */
+function useFileTitle(path: string, opened: boolean) {
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (opened && document.activeElement === document.body) {
+      title.current?.focus();
+    }
+  }, [path, opened]);
+
+  return title;
 }
 
 /** One Markdown file of the project, in the viewer a Session's messages open files in. */
@@ -50,8 +66,16 @@ export function SettingsFileScreen({ path, from }: { path: string; from?: Settin
   const { t } = useTranslation();
   const file = useSettingsFile(path);
   const settings = useSettings();
-  const state = useViewerState(file);
-  const { previous, toPage } = useFileReturn(from);
+  const { previous, toPage, opened } = useFileReturn(from);
+  const titleRef = useFileTitle(path, opened);
+  const { refetch } = file;
+  const retry = useCallback(() => {
+    // The button goes away while the file is read.
+    titleRef.current?.focus();
+    void refetch();
+  }, [refetch, titleRef]);
+
+  const state = useViewerState(file, retry);
   const renderLink = useMemo(() => markdownLinksOf(path), [path]);
   const name = nameOf(path);
   const labels = useWorkspaceLabels(name);
@@ -119,6 +143,9 @@ export function SettingsFileScreen({ path, from }: { path: string; from?: Settin
         >
           {/* A file starts at its top. */}
           <AppContent key={path} className="h-full w-full">
+            <h1 ref={titleRef} tabIndex={-1} className="sr-only">
+              {name}
+            </h1>
             <WorkspaceFileViewer state={state} requestedPath={path} renderLink={renderLink} />
           </AppContent>
         </AppWorkspace.Primary>

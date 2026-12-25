@@ -60,10 +60,17 @@ function PartSource({ part: { file, text, usedBy } }: { part: AgentSkillPart }) 
 }
 
 /** What an agent does with the instructions, and how a change in them reaches the skill. */
-function InstructionsText({ parts }: { parts: readonly AgentSkillPart[] }) {
+function InstructionsText({
+  parts,
+  edited,
+}: {
+  parts: readonly AgentSkillPart[];
+  edited: boolean;
+}) {
   const { t } = useTranslation();
-  // A link or an optional instruction can be left unread.
-  const allRead = parts.every(({ delivery, required }) => delivery === 'text' && required);
+  // A link or an optional instruction can be left unread, and a file changed by hand can lack any.
+  const allRead =
+    !edited && parts.every(({ delivery, required }) => delivery === 'text' && required);
   const conditional = parts.some(({ appliesWhen }) => appliesWhen !== undefined);
 
   return (
@@ -72,13 +79,21 @@ function InstructionsText({ parts }: { parts: readonly AgentSkillPart[] }) {
       {conditional ? (
         <>{t(`settings.roles.parts.${allRead ? 'conditional' : 'conditionalOnly'}`)} </>
       ) : null}
-      <Trans i18nKey="settings.roles.parts.rebuild" components={inlineCode} />
+      {/* The build leaves a file changed by hand as it is; the notice above says what to do. */}
+      {edited ? null : <Trans i18nKey="settings.roles.parts.rebuild" components={inlineCode} />}
     </>
   );
 }
 
 /** The instructions a generated skill is made of: those that always apply, then the others. */
-export function InstructionParts({ parts }: { parts: readonly AgentSkillPart[] }) {
+export function InstructionParts({
+  parts,
+  edited,
+}: {
+  parts: readonly AgentSkillPart[];
+  /** The skill was changed by hand after it was generated. */
+  edited: boolean;
+}) {
   const { t } = useTranslation();
   const open = useOpenParts(parts.map(({ id }) => id));
   const inOrder = [
@@ -90,7 +105,7 @@ export function InstructionParts({ parts }: { parts: readonly AgentSkillPart[] }
     <Section
       title={t('settings.roles.parts.title')}
       aside={<ToggleAll parts={open} />}
-      text={<InstructionsText parts={parts} />}
+      text={<InstructionsText parts={parts} edited={edited} />}
       as="div"
     >
       <div

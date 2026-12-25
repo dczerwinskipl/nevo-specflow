@@ -6,13 +6,22 @@ import { createEntryMemory } from '../../../shared/state/entryMemory';
 /** The scroll of every visit of a place of Settings in this tab. */
 const positions = createEntryMemory<number>();
 
+/** The link last followed from every visit: its address, and which of the links to it. */
+const followed = createEntryMemory<{ readonly href: string; readonly index: number }>();
+
+const linksTo = (root: HTMLElement, href: string) =>
+  [...root.querySelectorAll('a')].filter((link) => link.getAttribute('href') === href);
+
+const isTitle = (element: Element | null) => element?.hasAttribute('data-page-title') === true;
+
 /** The reader's own input ends the restoring below. */
 const readerInput = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
 
 /**
  * Keeps the scroll of one visit: Back and Forward find the page where it was left. What it shows may
  * still be read again, so the position is set again while the content grows, until the reader acts.
- * One mount is one visit. The title takes the focus the followed link had, without a scroll.
+ * One mount is one visit. The followed link gets the focus back, or the title when no link led away;
+ * neither scrolls.
  */
 export function VisitScroll({
   viewport,
@@ -37,9 +46,16 @@ export function VisitScroll({
       }
     };
 
+    const link = followed.get(entry);
     const restore = () => {
-      if (restoring && left !== undefined) {
-        scroller.scrollTop = left;
+      if (!restoring || left === undefined) {
+        return;
+      }
+
+      scroller.scrollTop = left;
+      const { activeElement } = document;
+      if (link && (activeElement === document.body || isTitle(activeElement))) {
+        linksTo(scroller, link.href)[link.index]?.focus({ preventScroll: true });
       }
     };
 
@@ -49,8 +65,18 @@ export function VisitScroll({
       save();
     };
 
+    const follow = ({ target }: MouseEvent) => {
+      const pressed = target instanceof Element ? target.closest('a') : null;
+      const href = pressed?.getAttribute('href');
+      if (pressed && href) {
+        // Assistive technology presses without any of the reader's input below.
+        stop();
+        followed.set(entry, { href, index: linksTo(scroller, href).indexOf(pressed) });
+      }
+    };
+
     restore();
-    if (restoring && document.activeElement === document.body) {
+    if (restoring && !link && document.activeElement === document.body) {
       scroller.querySelector<HTMLElement>('[data-page-title]')?.focus({ preventScroll: true });
     }
 
@@ -61,6 +87,7 @@ export function VisitScroll({
     }
 
     scroller.addEventListener('scroll', save, { passive: true });
+    scroller.addEventListener('click', follow);
     for (const name of readerInput) {
       scroller.addEventListener(name, stop, { passive: true });
     }
@@ -68,6 +95,7 @@ export function VisitScroll({
     return () => {
       observer?.disconnect();
       scroller.removeEventListener('scroll', save);
+      scroller.removeEventListener('click', follow);
       for (const name of readerInput) {
         scroller.removeEventListener(name, stop);
       }

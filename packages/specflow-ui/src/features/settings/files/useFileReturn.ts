@@ -12,6 +12,8 @@ export function useFileReturn(from: SettingsPlace | undefined) {
   const { originIndex, previous } = visit ?? {};
 
   return {
+    /** A link of Settings led here, not an address opened directly. */
+    opened: visit !== undefined,
     // The link pushed this visit, so the file is the entry before it.
     previous:
       previous === undefined ? undefined : { path: previous, open: () => router.history.back() },

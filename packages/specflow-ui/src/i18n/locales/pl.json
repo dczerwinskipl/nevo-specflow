@@ -6569,9 +6569,9 @@
         "not-a-file": "To folder, a nie plik, więc agent nie zacznie kroku w tej roli. Popraw <code>profile</code> w <code>{{file}}</code>.",
         "letter-case": "Nazwa pliku ma inne wielkie i małe litery niż ta ścieżka, więc agent nie zacznie kroku w tej roli. Popraw <code>profile</code> w <code>{{file}}</code>.",
         "unreadable": "Nie można odczytać tego pliku, więc agent nie zacznie kroku w tej roli. Sprawdź uprawnienia do pliku.",
-        "excluded": "Ustawienia go nie pokazują, bo SpecFlow ukrywa ten plik.",
-        "not-markdown": "Ustawienia pokazują tylko pliki Markdown.",
-        "too-large": "Plik ma ponad 1 MB, więc Ustawienia go nie pokazują."
+        "excluded": "Agent czyta ten plik. Ustawienia go nie pokazują, bo SpecFlow go ukrywa.",
+        "not-markdown": "Agent czyta ten plik. Ustawienia pokazują tylko pliki Markdown.",
+        "too-large": "Agent czyta ten plik. Ustawienia go nie pokazują, bo ma ponad 1 MB."
       },
       "skillState": {
         "outdated": {
@@ -6580,11 +6580,11 @@
         },
         "edited": {
           "title": "Wygenerowany skill zmieniono ręcznie",
-          "text": "Agent czyta zmieniony plik, więc jego treść może się różnić od instrukcji poniżej. Przenieś zmiany do instrukcji i uruchom <command>nevo-specflow agents build --force</command>."
+          "text": "Agent czyta zmieniony plik, więc jego treść może się różnić od instrukcji poniżej. Przenieś zmiany do instrukcji, uruchom <command>nevo-specflow agents build --force</command> i zacommituj plik. To polecenie nadpisze też inne ręcznie zmienione skille."
         }
       },
       "definition": {
-        "invalid": "Ustawienia nie mogą pokazać instrukcji tego skilla",
+        "invalid": "Ustawienia nie mogą pokazać instrukcji i dokumentów tego skilla",
         "builtBefore": "Agent czyta wcześniej utworzony plik.",
         "correct": "Przyczyna jest podana niżej. Po jej usunięciu uruchom <command>nevo-specflow agents build</command>.",
         "missing": "Nie ma już definicji tego skilla",
@@ -6616,7 +6616,7 @@
         "noText": "Brak tekstu.",
         "emptySkill": "Plik jest pusty.",
         "loading": "Wczytywanie instrukcji",
-        "failed": "Nie udało się wczytać instrukcji"
+        "failed": "Nie udało się wczytać instrukcji i dokumentów"
       },
       "usedBy": "Gdzie jest używana"
     },

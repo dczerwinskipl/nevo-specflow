@@ -655,6 +655,90 @@ describe('the instructions of an agent role', () => {
     await title('Reviewer');
     expect((await part('Testing')).getAttribute('aria-expanded')).toBe('true');
     expect((await part('Git workflow')).getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(
+      screen.getByRole('link', { name: '.nevo/agents/instructions/testing.md' }),
+    );
+  });
+
+  it('keeps the links of an open instruction, and the focus on one, when it is shown again', async () => {
+    await renderAt(reviewer);
+    fireEvent.click(await part('Testing'));
+    const link = screen.getByRole('link', { name: 'Git workflow' });
+    link.focus();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+    expect((await part('Git workflow')).getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(link);
+  });
+
+  it('moves the focus to the title of an opened file', async () => {
+    await renderAt(reviewer);
+    await part('Testing');
+    fireEvent.click(row('Skill').getByRole('link', { name: skillPath }));
+    await opened('SKILL.md');
+    expect(document.activeElement).toBe(
+      screen.getByRole('heading', { level: 1, name: 'SKILL.md' }),
+    );
+  });
+
+  it('reads a file that was missing again when it is opened again', async () => {
+    const file = vi
+      .fn<SettingsApi['file']>()
+      .mockRejectedValueOnce(
+        new ApiError({
+          kind: 'not-found',
+          operation: 'settings.file',
+          outcome: 'not-applied',
+          retryable: false,
+          status: 404,
+          code: 'WORKSPACE_FILE_NOT_FOUND',
+        }),
+      )
+      .mockImplementation(projectFile);
+    await renderAt(reviewer, { file });
+    await part('Testing');
+    fireEvent.click(row('Skill').getByRole('link', { name: skillPath }));
+    await screen.findByText('There is no such file in the project folder.');
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('link', { name: 'Reviewer' }));
+    await title('Reviewer');
+    fireEvent.click(row('Skill').getByRole('link', { name: skillPath }));
+    await opened('SKILL.md');
+    await vi.waitFor(() =>
+      expect(screen.queryByText('There is no such file in the project folder.')).toBeNull(),
+    );
+    expect(file).toHaveBeenCalledTimes(2);
+  });
+
+  it('offers to read a file again after a failure that can pass', async () => {
+    const file = vi
+      .fn<SettingsApi['file']>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockImplementation(projectFile);
+    await renderAt('/settings/files/.nevo/agents/instructions/git.md', { file });
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText(/^Before performing Git work/)).toBeTruthy();
+  });
+
+  it('reads the instructions of a role again on the return from a file', async () => {
+    const roleInstructions = vi
+      .fn<SettingsApi['roleInstructions']>()
+      .mockImplementationOnce(readAs('current'))
+      .mockImplementation(readAs('outdated'));
+    await renderAt(reviewer, { roleInstructions });
+    await part('Testing');
+    fireEvent.click(row('Skill').getByRole('link', { name: skillPath }));
+    await opened('SKILL.md');
+    fireEvent.click(screen.getByRole('link', { name: 'Reviewer' }));
+    expect(await screen.findByText('The skill is older than its instructions')).toBeTruthy();
+  });
+
+  it('gives only the command that works for a skill changed by hand', async () => {
+    await renderAt(reviewer, openedAs('edited'));
+    await part('Testing');
+    expect(screen.getByText('nevo-specflow agents build --force')).toBeTruthy();
+    expect(screen.queryByText('nevo-specflow agents build')).toBeNull();
+    expect(screen.queryByText(/reads all of them/)).toBeNull();
   });
 
   it('leads Back on a phone through the files to the role', async () => {
@@ -707,7 +791,7 @@ describe('the instructions of an agent role', () => {
       .mockRejectedValueOnce(new Error('offline'))
       .mockImplementation(readAs('current'));
     await renderAt(reviewer, { roleInstructions });
-    await screen.findByText('The instructions could not be loaded');
+    await screen.findByText('The instructions and documents could not be loaded');
     expect(row('Skill').getByRole('link', { name: skillPath })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));

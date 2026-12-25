@@ -39,10 +39,11 @@ Turbo test graph into independent package jobs; `verify tests` is their stable a
 A package listed in `tools/ci-package-shards.mjs` runs as several jobs, one per part
 (`vitest run --shard=<part>/<parts>`): the Runtime suite runs as `test (@nevo/specflow-runtime 1/2)`
 and `test (@nevo/specflow-runtime 2/2)`, since in one job it took 14-19 minutes against the
-20-minute limit. Vitest assigns every test file to exactly one part, and
+20-minute limit, and the Storybook corpus as three (`test (tool/storybook 1/3)`), since in one job
+it took 13-19 minutes. Vitest assigns every test file to exactly one part, and
 `node tools/ci-package-shards.mjs --audit` (run by `plan tests`) fails when the parts do not
-partition the package's test files. Both parts are matrix entries of the same job, so
-`verify tests` fails when either part fails. Run one part locally with
+partition the package's test files. All parts are matrix entries of the same job, so
+`verify tests` fails when any part fails. Run one part locally with
 `pnpm exec turbo run test --filter=@nevo/specflow-runtime -- --shard=1/2`.
 
 The quality job also runs the lightweight Python tests for the documentation retrieval-cost
@@ -81,32 +82,46 @@ packages replay from the restored Turbo cache instead of re-running ESLint.
 
 ## Storybook tests on pull requests
 
-`test (tool/storybook)` runs the shared Storybook stories (`vitest run --project=storybook`: play
-functions, contract and axe checks). The full corpus runs on `main`, nightly and manual runs. A
-pull request used to skip it, so a design-system change could break contract or a11y stories only
-after merge. Pull requests now run a scope chosen from the changed paths by
-`tools/ci-storybook-scope.mjs` (called from the `plan tests` job):
+The `test (tool/storybook)` jobs run the shared Storybook stories (`vitest run --project=storybook`:
+play functions, contract and axe checks). `main`, nightly and manual runs run every story file, in
+three parts. A pull request runs only the story files whose code it changes, chosen by
+`tools/ci-storybook-scope.mjs` in the `plan tests` job:
 
-| Changed path                                                                           | Stories run on the PR                                        |
-| -------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `packages/nevo-ui/**` (not Markdown), `tools/storybook/**`, `pnpm-lock.yaml`/workspace | full corpus (the design system is consumed by every package) |
-| `packages/specflow-ui/**` (not Markdown)                                               | all stories of `packages/specflow-ui`                        |
-| `examples/<name>/src/**`                                                               | all stories of that example                                  |
-| any other `*.stories.*` file                                                           | that story file                                              |
-| docs-only or unrelated changes                                                         | no Storybook job                                             |
+1. It bundles every story file from source with esbuild, once from the base of the pull request and
+   once from the merge that the jobs test. npm packages stay external.
+2. A story file runs when its two bundles (code, styles, assets) differ. The bundler follows a
+   barrel such as `@nevo/ui` to the modules the story uses and drops types, comments and unused
+   exports, so a change that leaves the bundle identical runs nothing.
+3. The message catalogues are compared by message, because every translated story imports them
+   whole. A changed message runs the stories whose code names its key, or the beginning of a key
+   built at run time (``t(`notes.kind.${kind}`)``).
 
-The job keeps the name `test (tool/storybook)` and is aggregated by `verify tests`; when the scope
-is empty the matrix entry is absent, as for other unaffected packages. Expect roughly 2-4 minutes
-for the full corpus on a runner (recent `main` runs: about 2.3 minutes green, 3.8 minutes with a
-failure); the job runs in parallel with the other package tests, so PR wall-clock time grows only
-when Storybook is the slowest job. Per-job `timeout-minutes` is 20.
+| Change                                                                                                                                        | Stories run on the PR                                  |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| a module, style, asset or story                                                                                                               | the story files whose bundle contains the changed code |
+| a translation                                                                                                                                 | the story files whose code names the message           |
+| Runtime, Engine, documentation, types or comments only                                                                                        | none                                                   |
+| what every story loads: `preview.ts` and its imports, all styles of Nevo UI, the design tokens                                                | all                                                    |
+| Storybook and its configuration, the lockfile, a package's `package.json` or `tsconfig`, the build of Nevo UI, shared build tooling, `ci.yml` | all (`FULL_PATTERNS` in the script)                    |
+| a bundle that cannot be built, `import.meta.glob` or another import esbuild does not follow                                                   | all                                                    |
 
-Run the same scope locally:
+About 57 story files mount the whole application (they import `app/router`), and they hold about 60% of
+the corpus time. A change to any screen changes their code, so they run on almost every
+pull request that touches `packages/specflow-ui`. A story that needs only a screen should not import
+the router.
+
+The script also prints the number of parts, from the measured seconds per story file: one job up to
+about 200 seconds of stories, at most three. Story files still run one after another inside a job (see
+`tools/storybook/vitest.config.ts`). All jobs count towards `verify tests`; when no story is
+affected there is no Storybook job. The `plan tests` log shows the chosen story files and the reason.
+
+Run the same scope locally (it compares commits, not uncommitted changes):
 
 ```bash
-node tools/ci-storybook-scope.mjs origin/main HEAD   # prints {"mode","filters"}
-pnpm exec turbo run test --filter=nevo-repo-storybook                      # full
-pnpm exec turbo run test --filter=nevo-repo-storybook -- packages/specflow-ui/   # filtered
+node tools/ci-storybook-scope.mjs origin/main HEAD   # prints {"mode","filters","parts","reason"}
+pnpm exec turbo run test --filter=nevo-repo-storybook                         # every story
+pnpm exec turbo run test --filter=nevo-repo-storybook -- <story file...>      # chosen story files
+pnpm exec turbo run test --filter=nevo-repo-storybook -- --shard=1/3          # one part
 node tools/ci-storybook-scope.mjs --self-test
 ```
 

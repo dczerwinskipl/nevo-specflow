@@ -89,15 +89,22 @@ go by: that Task is left to the owner.
 A Task whose own agent cannot start (`provider-limit`, `agent-unavailable`) is passed over in that look, with
 the Tasks that depend on it, whether its check or its start said so. The next possible start is tried
 instead. Only when there is none does the standing say `stopped` with the cause of the first Task passed
-over; that Task stays in `queued`, since automation starts it itself later. While it stands so, each look of
-the timer also has the providers checked again in the background, so a provider that works again is used
-without an open page.
+over; that Task stays in `queued`, since automation starts it itself later.
+
+A sign-in or a repaired provider announces nothing, and nobody may have a page open. A look that meets a Task
+waiting for a provider (`provider-limit`, `agent-unavailable`, `provider-checking`, or no agent to choose)
+therefore has the providers read again in the background, also while another Task goes on. That happens at
+most every five minutes for all Specifications together, and the next look uses the answer. The providers'
+own rules still decide how much of a reading runs: a ready answer is kept for 30 seconds (Claude: 15 minutes,
+with its installation and sign-in read every 30 seconds), and one that is not ready is checked each time. The
+reset of a limit needs no reading: the first look after it starts the Task.
 
 A start is made at most once:
 
 1. The decision is made again from a new reading. When it names another start, the look begins again.
 2. The entry `pending` is written: request id, subject, step, the newest history entry of the run (`after`)
-   and the accepted agent and Session. It is not written when the owner paused meanwhile.
+   and the accepted agent and Session. It is not written when the owner paused or changed the choice
+   meanwhile. Then the right of the person is asked once more; without it the entry is taken back.
 3. The ordinary start is called with `expected: { step, after }` and `asRecommended`. The Engine refuses it
    when the history of the run went on.
 4. The next look settles the entry from the run. An attempt of that step newer than `after` means that the
@@ -142,8 +149,8 @@ off and is logged.
 | `PUT /api/specs/:specId/automation`         | `spec.manage` | Switches on or off, pauses, changes the choice      |
 
 The caller of `on` becomes the person agents are started for. Their `spec.manage` is checked at each look
-that could start something (`not-allowed`). The work of somebody whose right was taken away is not started,
-and `on` by another person continues it.
+that could start something and again just before the start (`not-allowed`). The work of somebody whose right
+was taken away is not started, and `on` by another person continues it.
 
 `capabilities.manage` in the answer of `GET` and `PUT` says whether the caller has `spec.manage` for this
 Specification, judged in the same scope as the guard of `PUT`, which checks it again. A client needs no

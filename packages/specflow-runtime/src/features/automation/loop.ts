@@ -42,8 +42,8 @@ export interface AutomationLoopDependencies {
   /** Tells cheaply whether the checkout's commit or uncommitted paths changed. */
   readonly changesDigest: (specId: string) => Promise<string | undefined>;
   /**
-   * Has the providers checked again; never awaited. A start asks its provider itself, but none is made
-   * on one that is known not to be ready.
+   * Has the providers read again; never awaited. A start asks its provider itself, but none is made on
+   * one that is known not to be ready, and nobody may have a page open that reads them.
    */
   readonly recheckProviders?: () => void;
   readonly onFailure: (specId: string, error: unknown) => void;
@@ -95,6 +95,12 @@ interface Seen {
  */
 const LOOK_AGAIN_MS = 60_000;
 
+/**
+ * How long automation goes by the last reading of the providers while a Task waits for one. A reading can
+ * start their programs, so it is not made at every look.
+ */
+const RECHECK_PROVIDERS_MS = 5 * 60_000;
+
 /** Failed looks in a row before the owner is told. */
 const FAILED_LOOKS_MAX = 3;
 
@@ -109,6 +115,7 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
   /** The Specifications to look at again, and the one timer for all of them. */
   const held = new Set<string>();
   let timer: NodeJS.Timeout | undefined;
+  let recheckedAt = Number.NEGATIVE_INFINITY;
   const writes = new Map<string, Promise<unknown>>();
   let stopping = false;
 
@@ -309,24 +316,12 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
       return 'done';
     }
 
-    const authz = dependencies.authorizePrincipal(record.principal);
-    const allowed =
-      authz?.can({
-        resource: SpecCapabilities,
-        capability: SpecCapabilities.capabilities.Manage,
-        scope: specScope(dependencies.projectId?.(), specId),
-      }) === true;
+    const authz = authorized(record);
     const turns = await turnsOf(view.open);
     const before = seen.unsent;
     seen.unsent = [...turns.unsent][0] ?? turns.starting;
     if (record.pending) {
-      const settled = await settle(
-        record,
-        record.pending,
-        view,
-        turns,
-        allowed ? authz : undefined,
-      );
+      const settled = await settle(record, record.pending, view, turns);
       if (settled === 'started' || settled === 'changed') {
         return settled;
       }
@@ -381,7 +376,7 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
         return 'done';
       }
 
-      if (!allowed) {
+      if (!authz) {
         await say({ kind: 'stopped', cause: 'not-allowed' });
 
         return 'done';
@@ -421,19 +416,23 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
       }
 
       const judged = await prepare(next, authz);
-      if (judged.kind === 'left' && next.subject.kind === 'task') {
-        left.set(next.subject.taskId, judged.cause);
-        continue;
-      }
-
       const outcome =
         judged.kind !== 'start'
           ? judged
           : (await stillNext(record, next, { ...input, passedOver }))
-            ? await start(record, next, judged.start, authz)
+            ? await start(record, next, judged.start)
             : ({ kind: 'changed' } as const);
       if (outcome.kind === 'started') {
         return 'started';
+      }
+
+      if ('cause' in outcome && WAITS_FOR_PROVIDER.has(outcome.cause)) {
+        recheckProviders();
+      }
+
+      if (outcome.kind === 'left' && next.subject.kind === 'task') {
+        left.set(next.subject.taskId, outcome.cause);
+        continue;
       }
 
       if (
@@ -442,10 +441,6 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
         AGENT_NOT_READY.has(outcome.cause)
       ) {
         passed.set(next.subject.taskId, outcome);
-        if (timed && outcome.cause === 'agent-unavailable') {
-          dependencies.recheckProviders?.();
-        }
-
         continue;
       }
 
@@ -466,6 +461,27 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
       }
 
       return 'changed';
+    }
+  }
+
+  /** What the person automation starts agents for may do now, if they may run agents. */
+  function authorized({ principal, specId }: StoredAutomation): RequestAuthorization | undefined {
+    const authz = dependencies.authorizePrincipal(principal);
+
+    return authz?.can({
+      resource: SpecCapabilities,
+      capability: SpecCapabilities.capabilities.Manage,
+      scope: specScope(dependencies.projectId?.(), specId),
+    }) === true
+      ? authz
+      : undefined;
+  }
+
+  function recheckProviders(): void {
+    const at = Date.parse(now());
+    if (at - recheckedAt >= RECHECK_PROVIDERS_MS) {
+      recheckedAt = at;
+      dependencies.recheckProviders?.();
     }
   }
 
@@ -524,15 +540,16 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
     pending: PendingStart,
     view: AutomationView,
     turns: Turns,
-    authz: RequestAuthorization | undefined,
   ): Promise<StoredAutomation | 'started' | 'changed' | Extract<StartJudgement, { kind: 'held' }>> {
     const found = view.attemptSince(pending);
-    const cutShort = turns.unsent.has(found?.open?.attemptId ?? '') && authz !== undefined;
-    if (cutShort) {
-      if (!(await mayGoOn(record))) {
-        return 'changed';
-      }
+    const cutShort = turns.unsent.has(found?.open?.attemptId ?? '');
+    if (cutShort && !(await mayGoOn(record))) {
+      return 'changed';
+    }
 
+    // Asked last: the right may have been taken away while the look read the rest.
+    const authz = cutShort ? authorized(record) : undefined;
+    if (authz) {
       try {
         await agents.startAgentStepExecution(requestOf(record, pending, authz));
       } catch (error) {
@@ -556,7 +573,7 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
       return 'changed';
     }
 
-    return cutShort ? 'started' : settled;
+    return authz ? 'started' : settled;
   }
 
   /** The state just before something is sent: the owner may have paused it since the look began. */
@@ -588,12 +605,14 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
     return judgeRefusal(refusal);
   }
 
-  /** Writes the start down, unless the owner paused meanwhile, and makes it. */
+  /**
+   * Writes the start down, unless the owner paused or changed the choice meanwhile, and makes it if the
+   * person may still run agents.
+   */
   async function start(
     record: StoredAutomation,
     next: AutomationStart,
     chosen: Pick<PendingStart, 'session' | 'provider' | 'model' | 'effort'>,
-    authz: RequestAuthorization,
   ): Promise<{ readonly kind: 'started' } | StartJudgement> {
     const pending: PendingStart = {
       requestId: randomUUID(),
@@ -609,6 +628,23 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
       return { kind: 'changed' };
     }
 
+    const withdraw = () =>
+      update(record.specId, (stored) => {
+        if (stored?.pending?.requestId !== pending.requestId) {
+          return undefined;
+        }
+
+        const { pending: _withdrawn, ...rest } = stored;
+
+        return rest;
+      });
+    const authz = authorized(record);
+    if (!authz) {
+      await withdraw();
+
+      return { kind: 'held', standing: 'stopped', cause: 'not-allowed' };
+    }
+
     try {
       await agents.startAgentStepExecution(requestOf(record, pending, authz));
 
@@ -621,15 +657,7 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
         return { kind: 'started' };
       }
 
-      await update(record.specId, (stored) => {
-        if (stored?.pending?.requestId !== pending.requestId) {
-          return undefined;
-        }
-
-        const { pending: _refused, ...rest } = stored;
-
-        return rest;
-      });
+      await withdraw();
 
       return judgeError(record.specId, error);
     }
@@ -794,6 +822,13 @@ const NO_PLACE: ReadonlySet<AutomationCause> = new Set([
 const AGENT_NOT_READY: ReadonlySet<AutomationCause> = new Set([
   'provider-limit',
   'agent-unavailable',
+]);
+
+/** What another reading of the providers may end. */
+const WAITS_FOR_PROVIDER: ReadonlySet<AutomationCause> = new Set([
+  ...AGENT_NOT_READY,
+  'provider-checking',
+  'agent-not-chosen',
 ]);
 
 /** The Specification has no work any more. */

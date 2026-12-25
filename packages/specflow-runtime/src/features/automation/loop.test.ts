@@ -65,6 +65,7 @@ function world(steps: string[] = ['one', 'two']) {
     /** Runs once the run recorded the attempt; it may throw. */
     onRecorded: undefined as (() => void) | undefined,
     onCheck: undefined as (() => void | Promise<void>) | undefined,
+    now: '2026-12-24T12:00:00.000Z',
     /** The Specification cannot be read. */
     unreadable: undefined as Error | undefined,
     changes: 'some',
@@ -93,6 +94,7 @@ function world(steps: string[] = ['one', 'two']) {
     steps[attempts.filter((entry) => entry.turn === 'finished' && entry.step !== 'other').length];
 
   function decide({
+    scope,
     turns,
     leftToOwner,
     passedOver,
@@ -116,6 +118,10 @@ function world(steps: string[] = ['one', 'two']) {
 
     if (step === undefined) {
       return { ...base, standing: { kind: 'finished' } };
+    }
+
+    if (!scope.tasks.includes('a')) {
+      return { ...base, standing: { kind: 'waiting', cause: 'context-awaited' } };
     }
 
     if (passedOver?.has('a')) {
@@ -158,6 +164,7 @@ function world(steps: string[] = ['one', 'two']) {
     completed: () => (position() === undefined ? 1 : 0),
     tasks: () => [
       { taskId: 'a', title: 'A', waitsFor: [] },
+      { taskId: 'b', title: 'B', waitsFor: [] },
       { taskId: 'draft', title: 'Draft', unavailable: 'draft', waitsFor: [] },
     ],
   });
@@ -262,7 +269,7 @@ function world(steps: string[] = ['one', 'two']) {
         agents,
         authorizePrincipal: () => ({ can: () => state.manage }) as unknown as RequestAuthorization,
         onFailure: (_specId, error) => failures.push(error),
-        now: () => new Date('2026-12-24T12:00:00.000Z'),
+        now: () => new Date(state.now),
       });
       loops.push(loop);
 
@@ -704,6 +711,22 @@ describe('Pause', () => {
     expect((await record()).pending).toBeUndefined();
   });
 
+  it('wins while the start is prepared, for the next step too', async () => {
+    const w = world();
+    const loop = w.loop();
+    await switchOn(loop);
+    w.finish();
+    w.state.onCheck = async () => {
+      w.state.onCheck = undefined;
+      await pause(loop);
+    };
+
+    await loop.look(SPEC);
+    await loop.look(SPEC);
+    expect(w.sent).toHaveLength(1);
+    expect(await record()).toMatchObject({ state: 'paused' });
+  });
+
   it('is ended by the owner alone', async () => {
     const w = world();
     const loop = w.loop();
@@ -827,23 +850,43 @@ describe('stops', () => {
     },
   );
 
-  it('has the providers checked again while one that is not ready holds it', async () => {
-    const w = world();
-    w.state.option = refused('agent-unavailable');
-    await switchOn(w.loop(undefined, 20));
-    await vi.waitFor(() => expect(w.count.rechecks).toBeGreaterThan(0));
-    expect(await record()).toMatchObject({
-      standing: { kind: 'stopped', cause: 'agent-unavailable', number: 1 },
-    });
-  });
+  it.each(['agent-unavailable', 'provider-limit'] as const)(
+    'has the providers read again now and then while it waits for one (%s), and starts by itself',
+    async (cause) => {
+      const w = world();
+      w.state.option = refused(cause);
+      await switchOn(w.loop(undefined, 10));
+      expect(w.count.rechecks).toBe(1);
 
-  it('has them checked again also while something else holds the next Task', async () => {
+      // The timer goes on, but not every look of it reads the providers.
+      const { checks } = w.count;
+      await vi.waitFor(() => expect(w.count.checks).toBeGreaterThan(checks + 2));
+      expect(w.count.rechecks).toBe(1);
+      expect((await record()).standing).toMatchObject({ kind: 'stopped', cause, number: 1 });
+
+      w.state.now = '2026-12-24T12:05:00.000Z';
+      await vi.waitFor(() => expect(w.count.rechecks).toBe(2));
+
+      // What that reading or the reset changed is seen by the next look.
+      w.state.option = available;
+      await vi.waitFor(() => expect(w.sent).toHaveLength(1));
+    },
+  );
+
+  it.each<[string, AgentOption, object]>([
+    ['another Task goes on', available, { kind: 'running' }],
+    [
+      'something else holds the next Task',
+      { kind: 'unavailable', reason: 'checkout-busy' },
+      { cause: 'checkout-busy' },
+    ],
+  ])('has them read again also while %s', async (_name, other, said) => {
     const w = world();
-    w.state.option = refused('agent-unavailable');
-    w.state.other = { kind: 'unavailable', reason: 'checkout-busy' };
-    await switchOn(w.loop(undefined, 20));
-    await vi.waitFor(() => expect(w.count.rechecks).toBeGreaterThan(0));
-    expect((await record()).standing).toMatchObject({ cause: 'checkout-busy' });
+    w.state.option = refused('provider-limit');
+    w.state.other = other;
+    await switchOn(w.loop());
+    expect(w.count.rechecks).toBe(1);
+    expect((await record()).standing).toMatchObject(said);
   });
 
   it.each([
@@ -910,6 +953,34 @@ describe('stops', () => {
     await switchOn(w.loop());
     expect(w.sent).toHaveLength(0);
     expect(await record()).toMatchObject({ standing: { kind: 'stopped', cause: 'not-allowed' } });
+  });
+
+  it('starts nothing when that right is taken away while the start is prepared', async () => {
+    const w = world();
+    w.state.onCheck = () => {
+      w.state.manage = false;
+    };
+
+    await switchOn(w.loop());
+    expect(w.sent).toHaveLength(0);
+    const { pending, standing: said } = await record();
+    expect(pending).toBeUndefined();
+    expect(said).toMatchObject({ kind: 'stopped', cause: 'not-allowed' });
+  });
+
+  it('starts nothing for a Task taken out of the choice while its start is prepared', async () => {
+    const w = world();
+    const loop = w.loop();
+    w.state.onCheck = async () => {
+      w.state.onCheck = undefined;
+      const { revision } = await record();
+      await loop.set(SPEC, { state: 'on', tasks: ['b'], expectedRevision: revision }, 'someone');
+    };
+
+    await switchOn(loop);
+    expect(w.sent).toHaveLength(0);
+    expect(await record()).toMatchObject({ state: 'on', scope: { tasks: ['b'] } });
+    expect((await record()).pending).toBeUndefined();
   });
 
   it('has no standing from a switch-on until the first look, which counts on', async () => {

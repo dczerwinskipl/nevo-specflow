@@ -14,6 +14,7 @@ related:
   - adr.0042-automation-of-a-specification
   - architecture.workflow.workflow-continuation-and-attention
   - architecture.runtime.agent-step-execution
+  - architecture.runtime.events
 ---
 
 # Automation of a Specification
@@ -25,6 +26,7 @@ decisions behind it are in [ADR 0042](../decisions/0042-automation-of-a-specific
 | --------------------------------- | -------------------------------------------------- |
 | What is next and what holds it    | Engine, `workflow/automation` (`decideAutomation`) |
 | The loop, its file and its routes | Runtime, `features/automation`                     |
+| What follows an event             | Runtime, `features/automation/handlers`            |
 | States, standings and causes      | `@nevo/specflow-contracts/automation`              |
 | Check of a start and the start    | [Agent step execution](agent-step-execution.md)    |
 
@@ -33,8 +35,8 @@ decisions behind it are in [ADR 0042](../decisions/0042-automation-of-a-specific
 A look reads the Specification once, decides, and makes at most one start. There is one look at a time per
 Specification; what happens during it causes one more. Automation looks:
 
-- when a Turn starts, asks the owner or ends, and when a Turn whose outcome was unknown is settled later
-  because the project was busy
+- when Sessions say that a Turn started, asks the owner or ended ([events](events.md)), also when a Turn whose
+  outcome was unknown is settled later
   ([native-stop evidence](../ai/session-storage-and-lifecycle.md#positive-evidence-and-operator-recovery));
 - after a successful request over HTTP that may change something;
 - once at startup, after the recovery of Sessions and the first check of the providers, also when that
@@ -43,6 +45,13 @@ Specification; what happens during it causes one more. Automation looks:
   in a terminal or of a provider's sign-in announces nothing. Not while an agent works, and not while it is
   paused or off. For uncommitted changes that look runs one `git status` and checks the start again only
   when the commit or the listed paths changed.
+
+The end of a Turn decides what comes next (`handlers/turn-ended.ts`): the look reads the state again and
+starts the next step or says why nothing starts. The Specification of that Turn is looked at first, so its next
+step gets the place its agent left. Every other Specification with automation is looked at after it, because it
+may wait for that place.
+
+The hook after a change over HTTP and the timer are the next to become events.
 
 A failed look is logged. After three in a row the standing is `stopped` with `look-failed`, until a look
 succeeds. Only the Runtime that has the Session store of the project looks. It stops before its Sessions

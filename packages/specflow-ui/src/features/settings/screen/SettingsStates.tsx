@@ -128,10 +128,7 @@ export function SettingsListSkeleton({ page }: { page: SettingsListPageId }) {
 
   return (
     <>
-      <PageIntro
-        title={t(`settings.menu.pages.${page}`)}
-        intro={t(`settings.menu.listIntros.${page}`)}
-      />
+      <PageIntro title={t(`settings.menu.pages.${page}`)} />
       <Loading>
         <div className="-mx-2">
           <EntryRowsSkeleton />

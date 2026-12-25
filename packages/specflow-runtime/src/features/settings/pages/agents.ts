@@ -16,6 +16,13 @@ import { yamlPreview, type PreviewShape } from '../preview/yaml-preview';
 /** The file every agent is told to read when `sessions.agentInstructions` names none. */
 const DEFAULT_AGENT_INSTRUCTIONS = 'AGENTS.md';
 
+/** What the Sessions feature uses for a project that sets nothing. */
+const sessionsDefaults = (): ResolvedSessionsConfiguration =>
+  resolveSessionsConfiguration({ project: undefined });
+
+const logsErrorOutput = ({ providers }: ResolvedSessionsConfiguration): boolean =>
+  providers.codex.logErrorOutput === true;
+
 const EXECUTION_SHAPE = {
   sessions: {
     enabled: 'text',
@@ -40,18 +47,24 @@ export async function executionSettings(
 ): Promise<ExecutionSettings> {
   const { documents } = loaded;
   const sessions = sessionsConfiguration(loaded);
-  const setting = <T>(key: string, value: T | undefined) =>
-    settingOf({ documents, path: `sessions.${key}`, value });
+  const defaults = sessionsDefaults();
+  const defaultInstructions = (await exists(join(projectRoot, DEFAULT_AGENT_INSTRUCTIONS)))
+    ? DEFAULT_AGENT_INSTRUCTIONS
+    : undefined;
+  const setting = <T>(key: string, value: T | undefined, defaultValue: T | undefined) =>
+    settingOf({ documents, path: `sessions.${key}`, value, defaultValue });
 
   return {
-    sessionsEnabled: setting('enabled', sessions.enabled),
-    maxConcurrentAgents: setting('maxConcurrentAgents', sessions.maxConcurrentAgents),
+    sessionsEnabled: setting('enabled', sessions.enabled, defaults.enabled),
+    maxConcurrentAgents: setting(
+      'maxConcurrentAgents',
+      sessions.maxConcurrentAgents,
+      defaults.maxConcurrentAgents,
+    ),
     agentInstructions: setting(
       'agentInstructions',
-      sessions.agentInstructions ??
-        ((await exists(join(projectRoot, DEFAULT_AGENT_INSTRUCTIONS)))
-          ? DEFAULT_AGENT_INSTRUCTIONS
-          : undefined),
+      sessions.agentInstructions ?? defaultInstructions,
+      defaultInstructions,
     ),
     yaml: yamlPreview(documents, EXECUTION_SHAPE),
   };
@@ -59,13 +72,14 @@ export async function executionSettings(
 
 export function agentSettings(loaded: LoadedRuntimeConfig): AgentSettings[] {
   const { documents } = loaded;
-  const { providers } = sessionsConfiguration(loaded);
+  const sessions = sessionsConfiguration(loaded);
+  const defaults = sessionsDefaults();
 
   return SETTINGS_AGENT_PROVIDERS.map((providerId) => {
-    const provider = providers[providerId];
+    const provider = sessions.providers[providerId];
     const path = `sessions.providers.${providerId}`;
-    const setting = <T>(key: string, value: T | undefined) =>
-      settingOf({ documents, path: `${path}.${key}`, value });
+    const setting = <T>(key: string, value: T | undefined, defaultValue?: T) =>
+      settingOf({ documents, path: `${path}.${key}`, value, defaultValue });
     const ignored = provider.compatibility?.ignoreUnknownFrames;
 
     return {
@@ -75,12 +89,19 @@ export function agentSettings(loaded: LoadedRuntimeConfig): AgentSettings[] {
         path: `${path}.enabled`,
         projectAlias: `${path}.allowed`,
         value: provider.enabled,
+        defaultValue: defaults.providers[providerId].enabled,
       }),
       defaultModeId: setting('defaultModeId', provider.defaultModeId),
       executable: setting('executable', provider.executable),
       // Codex ignores every unknown message by itself, so the list has no effect there.
       ...(providerId === 'codex'
-        ? { logErrorOutput: setting('logErrorOutput', providers.codex.logErrorOutput ?? false) }
+        ? {
+            logErrorOutput: setting(
+              'logErrorOutput',
+              logsErrorOutput(sessions),
+              logsErrorOutput(defaults),
+            ),
+          }
         : {
             ignoreUnknownFrames: setting(
               'compatibility.ignoreUnknownFrames',

@@ -12,6 +12,7 @@ import {
 } from '../pages/settingsPages';
 import { CurrentPlaceProvider } from '../pages/settingsPlace';
 import { PageNoticesProvider } from '../parts/PageNotices';
+import { SettingFilesProvider } from '../parts/SettingOrigin';
 import { EntryPane, EntryRows } from './EntryList';
 import { ListPage } from './ListPage';
 import { settingsEntries } from './settingsEntries';
@@ -70,7 +71,9 @@ export function SettingsContent({
               </>
             }
           >
-            <ConfigurationPage page={page} settings={settings} />
+            <SettingFilesProvider value={settings.files}>
+              <ConfigurationPage page={page} settings={settings} />
+            </SettingFilesProvider>
           </PageNoticesProvider>
         </SettingsFrame>
       </CurrentPlaceProvider>
@@ -122,7 +125,9 @@ export function SettingsContent({
           {openId === undefined ? (
             <ListPage page={page} settings={settings} entries={entries} />
           ) : (
-            <EntryDetails page={page} item={openId} settings={settings} programs={programs} />
+            <SettingFilesProvider value={settings.files}>
+              <EntryDetails page={page} item={openId} settings={settings} programs={programs} />
+            </SettingFilesProvider>
           )}
         </PageNoticesProvider>
       </SettingsFrame>

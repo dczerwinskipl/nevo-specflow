@@ -7,7 +7,6 @@ import { productIcons } from '../../../shared/product-icons';
 import { Lines } from '../parts/Chips';
 import { Named } from '../parts/Named';
 import { PageIntro } from '../parts/PageIntro';
-import { ScopeLabel } from '../parts/ScopeLabel';
 import { Section } from '../parts/Section';
 import { SettingRow } from '../parts/SettingRow';
 import { ConfigurationFiles } from '../parts/TechnicalDetails';
@@ -58,11 +57,7 @@ export function UsersPage({ settings }: { settings: Settings }) {
 
   return (
     <>
-      <PageIntro
-        title={t('settings.menu.pages.users')}
-        intro={t('settings.access.usersIntro')}
-        aside={<ScopeLabel scope="server" />}
-      />
+      <PageIntro title={t('settings.menu.pages.users')} />
       {items.length > 0 ? (
         <Section title={t('settings.access.people')}>
           {items.map((user) => (
@@ -81,7 +76,7 @@ export function UsersPage({ settings }: { settings: Settings }) {
         files={settings.files}
         yaml={yaml}
         keys={['runtime.authentication.users', 'runtime.authorization.assignments']}
-        host={t('settings.access.usersHostRule')}
+        limits={t('settings.access.usersLimits')}
       />
     </>
   );

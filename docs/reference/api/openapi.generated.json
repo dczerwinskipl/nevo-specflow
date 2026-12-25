@@ -50275,6 +50275,43 @@
                                   }
                                 ]
                               }
+                            },
+                            "defaultValue": {
+                              "type": "array",
+                              "items": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "requires-attention"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "in-progress"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "not-started"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "ended"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "unknown"
+                                    ]
+                                  }
+                                ]
+                              }
                             }
                           },
                           "additionalProperties": false
@@ -50356,6 +50393,9 @@
                                 },
                                 "projectValue": {
                                   "type": "boolean"
+                                },
+                                "defaultValue": {
+                                  "type": "boolean"
                                 }
                               },
                               "additionalProperties": false
@@ -50399,6 +50439,10 @@
                                   ]
                                 },
                                 "projectValue": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "defaultValue": {
                                   "type": "string",
                                   "minLength": 1
                                 }
@@ -50446,6 +50490,10 @@
                                 "projectValue": {
                                   "type": "string",
                                   "minLength": 1
+                                },
+                                "defaultValue": {
+                                  "type": "string",
+                                  "minLength": 1
                                 }
                               },
                               "additionalProperties": false
@@ -50489,6 +50537,10 @@
                                   ]
                                 },
                                 "projectValue": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "defaultValue": {
                                   "type": "string",
                                   "minLength": 1
                                 }
@@ -50536,6 +50588,10 @@
                                 "projectValue": {
                                   "type": "string",
                                   "minLength": 1
+                                },
+                                "defaultValue": {
+                                  "type": "string",
+                                  "minLength": 1
                                 }
                               },
                               "additionalProperties": false
@@ -50581,6 +50637,12 @@
                                   ]
                                 },
                                 "projectValue": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "defaultValue": {
                                   "type": "array",
                                   "items": {
                                     "type": "string"
@@ -50634,6 +50696,12 @@
                                   "items": {
                                     "type": "string"
                                   }
+                                },
+                                "defaultValue": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
                                 }
                               },
                               "additionalProperties": false
@@ -50676,6 +50744,9 @@
                                   ]
                                 },
                                 "projectValue": {
+                                  "type": "boolean"
+                                },
+                                "defaultValue": {
                                   "type": "boolean"
                                 }
                               },
@@ -50787,6 +50858,9 @@
                                 },
                                 "projectValue": {
                                   "type": "boolean"
+                                },
+                                "defaultValue": {
+                                  "type": "boolean"
                                 }
                               },
                               "additionalProperties": false
@@ -50884,6 +50958,10 @@
                                 "projectValue": {
                                   "type": "string",
                                   "minLength": 1
+                                },
+                                "defaultValue": {
+                                  "type": "string",
+                                  "minLength": 1
                                 }
                               },
                               "additionalProperties": false
@@ -50929,6 +51007,10 @@
                                 "projectValue": {
                                   "type": "string",
                                   "minLength": 1
+                                },
+                                "defaultValue": {
+                                  "type": "string",
+                                  "minLength": 1
                                 }
                               },
                               "additionalProperties": false
@@ -50972,6 +51054,10 @@
                                   ]
                                 },
                                 "projectValue": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "defaultValue": {
                                   "type": "string",
                                   "minLength": 1
                                 }
@@ -51025,6 +51111,10 @@
                                     "projectValue": {
                                       "type": "string",
                                       "minLength": 1
+                                    },
+                                    "defaultValue": {
+                                      "type": "string",
+                                      "minLength": 1
                                     }
                                   },
                                   "additionalProperties": false
@@ -51074,6 +51164,9 @@
                                 },
                                 "projectValue": {
                                   "type": "number"
+                                },
+                                "defaultValue": {
+                                  "type": "number"
                                 }
                               },
                               "additionalProperties": false
@@ -51117,6 +51210,10 @@
                                   ]
                                 },
                                 "projectValue": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "defaultValue": {
                                   "type": "integer",
                                   "minimum": 0
                                 }
@@ -51164,6 +51261,10 @@
                                 "projectValue": {
                                   "type": "string",
                                   "minLength": 1
+                                },
+                                "defaultValue": {
+                                  "type": "string",
+                                  "minLength": 1
                                 }
                               },
                               "additionalProperties": false
@@ -51207,6 +51308,10 @@
                                   ]
                                 },
                                 "projectValue": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "defaultValue": {
                                   "type": "string",
                                   "minLength": 1
                                 }
@@ -51254,6 +51359,10 @@
                                 "projectValue": {
                                   "type": "integer",
                                   "minimum": 0
+                                },
+                                "defaultValue": {
+                                  "type": "integer",
+                                  "minimum": 0
                                 }
                               },
                               "additionalProperties": false
@@ -51297,6 +51406,10 @@
                                   ]
                                 },
                                 "projectValue": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "defaultValue": {
                                   "type": "integer",
                                   "minimum": 0
                                 }
@@ -51357,6 +51470,10 @@
                                 "projectValue": {
                                   "type": "string",
                                   "minLength": 1
+                                },
+                                "defaultValue": {
+                                  "type": "string",
+                                  "minLength": 1
                                 }
                               },
                               "additionalProperties": false
@@ -51399,6 +51516,9 @@
                                   ]
                                 },
                                 "projectValue": {
+                                  "type": "number"
+                                },
+                                "defaultValue": {
                                   "type": "number"
                                 }
                               },
@@ -51443,6 +51563,10 @@
                                   ]
                                 },
                                 "projectValue": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "defaultValue": {
                                   "type": "integer",
                                   "minimum": 0
                                 }
@@ -51496,6 +51620,10 @@
                                     "projectValue": {
                                       "type": "string",
                                       "minLength": 1
+                                    },
+                                    "defaultValue": {
+                                      "type": "string",
+                                      "minLength": 1
                                     }
                                   },
                                   "additionalProperties": false
@@ -51547,6 +51675,10 @@
                                 "projectValue": {
                                   "type": "integer",
                                   "minimum": 0
+                                },
+                                "defaultValue": {
+                                  "type": "integer",
+                                  "minimum": 0
                                 }
                               },
                               "additionalProperties": false
@@ -51593,6 +51725,10 @@
                               ]
                             },
                             "projectValue": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "defaultValue": {
                               "type": "string",
                               "minLength": 1
                             }
@@ -52405,6 +52541,9 @@
                             },
                             "projectValue": {
                               "type": "boolean"
+                            },
+                            "defaultValue": {
+                              "type": "boolean"
                             }
                           },
                           "additionalProperties": false
@@ -52450,6 +52589,10 @@
                             "projectValue": {
                               "type": "integer",
                               "minimum": 0
+                            },
+                            "defaultValue": {
+                              "type": "integer",
+                              "minimum": 0
                             }
                           },
                           "additionalProperties": false
@@ -52493,6 +52636,10 @@
                               ]
                             },
                             "projectValue": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "defaultValue": {
                               "type": "string",
                               "minLength": 1
                             }
@@ -52587,6 +52734,9 @@
                               },
                               "projectValue": {
                                 "type": "boolean"
+                              },
+                              "defaultValue": {
+                                "type": "boolean"
                               }
                             },
                             "additionalProperties": false
@@ -52632,6 +52782,10 @@
                               "projectValue": {
                                 "type": "string",
                                 "minLength": 1
+                              },
+                              "defaultValue": {
+                                "type": "string",
+                                "minLength": 1
                               }
                             },
                             "additionalProperties": false
@@ -52675,6 +52829,10 @@
                                 ]
                               },
                               "projectValue": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "defaultValue": {
                                 "type": "string",
                                 "minLength": 1
                               }
@@ -52726,6 +52884,12 @@
                                 "items": {
                                   "type": "string"
                                 }
+                              },
+                              "defaultValue": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
                               }
                             },
                             "additionalProperties": false
@@ -52768,6 +52932,9 @@
                                 ]
                               },
                               "projectValue": {
+                                "type": "boolean"
+                              },
+                              "defaultValue": {
                                 "type": "boolean"
                               }
                             },
@@ -52863,6 +53030,22 @@
                                   ]
                                 }
                               ]
+                            },
+                            "defaultValue": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "none"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "required"
+                                  ]
+                                }
+                              ]
                             }
                           },
                           "additionalProperties": false
@@ -52909,6 +53092,9 @@
                               ]
                             },
                             "projectValue": {
+                              "type": "boolean"
+                            },
+                            "defaultValue": {
                               "type": "boolean"
                             }
                           },
@@ -53143,6 +53329,10 @@
                             "projectValue": {
                               "type": "string",
                               "minLength": 1
+                            },
+                            "defaultValue": {
+                              "type": "string",
+                              "minLength": 1
                             }
                           },
                           "additionalProperties": false
@@ -53186,6 +53376,10 @@
                               ]
                             },
                             "projectValue": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "defaultValue": {
                               "type": "integer",
                               "minimum": 0
                             }
@@ -53240,6 +53434,10 @@
                             "projectValue": {
                               "type": "string",
                               "minLength": 1
+                            },
+                            "defaultValue": {
+                              "type": "string",
+                              "minLength": 1
                             }
                           },
                           "additionalProperties": false
@@ -53282,6 +53480,9 @@
                               ]
                             },
                             "projectValue": {
+                              "type": "boolean"
+                            },
+                            "defaultValue": {
                               "type": "boolean"
                             }
                           },
@@ -53326,6 +53527,10 @@
                               ]
                             },
                             "projectValue": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "defaultValue": {
                               "type": "string",
                               "minLength": 1
                             }
@@ -53373,6 +53578,10 @@
                             "projectValue": {
                               "type": "string",
                               "minLength": 1
+                            },
+                            "defaultValue": {
+                              "type": "string",
+                              "minLength": 1
                             }
                           },
                           "additionalProperties": false
@@ -53418,6 +53627,10 @@
                             "projectValue": {
                               "type": "integer",
                               "minimum": 0
+                            },
+                            "defaultValue": {
+                              "type": "integer",
+                              "minimum": 0
                             }
                           },
                           "additionalProperties": false
@@ -53461,6 +53674,10 @@
                               ]
                             },
                             "projectValue": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "defaultValue": {
                               "type": "integer",
                               "minimum": 0
                             }

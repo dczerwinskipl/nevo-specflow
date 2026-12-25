@@ -143,19 +143,24 @@ export function documentUseIn(
 
 /** The types whose work a workflow describes. */
 export function workflowUsers(definitions: Definitions, workflow: WorkflowSettings) {
-  const uses = (type: { readonly workflow?: string }) => type.workflow === workflow.id;
+  const forTasks = workflow.subject === 'task';
+  const types: readonly { id: string; title: string; workflow?: string }[] = forTasks
+    ? definitions.taskTypes
+    : definitions.specificationTypes;
 
   return {
-    specificationTypes: definitions.specificationTypes.filter(uses),
-    taskTypes: definitions.taskTypes.filter(uses),
+    page: forTasks ? ('task-types' as const) : ('specification-types' as const),
+    types: types.filter((type) => type.workflow === workflow.id),
   };
 }
 
-/** The steps an agent role does, in the order of the workflows and their steps. */
-export function stepsOfRole(definitions: Definitions, role: AgentRoleSettings) {
-  return definitions.workflows.flatMap((workflow) =>
-    workflow.steps.filter((step) => step.role?.id === role.id).map((step) => ({ workflow, step })),
-  );
+/** The workflows that name an agent role, each with the steps the role does. */
+export function workflowsOfRole(definitions: Definitions, role: AgentRoleSettings) {
+  return definitions.workflows.flatMap((workflow) => {
+    const steps = workflow.steps.filter((step) => step.role?.id === role.id);
+
+    return steps.length > 0 ? [{ workflow, steps }] : [];
+  });
 }
 
 /** The workflows as the reader meets them: those of Specifications, then those of Tasks. */

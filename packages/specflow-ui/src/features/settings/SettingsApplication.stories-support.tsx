@@ -80,8 +80,11 @@ export interface SettingsApplicationProps {
   readonly setup?: SettingsSetup;
   /** How `GET /api/settings` answers; `stale`: it did once, and not since. */
   readonly read?: 'answered' | 'loading' | 'failed' | 'stale' | 'forbidden';
-  /** How the catalogue of agents and their limits answer. */
-  readonly agents?: keyof typeof agentCatalogues | 'checking' | 'failed';
+  /**
+   * How the catalogue of agents and their limits answer; `used-up`: Codex has used its limit, which
+   * holds no start.
+   */
+  readonly agents?: keyof typeof agentCatalogues | 'used-up' | 'checking' | 'failed';
   /** The Documents of a Specification were open before. */
   readonly fromSpecification?: boolean;
   readonly locale?: AppLocale;
@@ -140,7 +143,15 @@ function createApplication({
           items: agentCatalogues[agents === 'unavailable' || agents === 'held' ? agents : 'ready'],
         }),
       providerLimits: () =>
-        answer(providerLimitsScenario(agents === 'held' ? 'claudeAtLimit' : 'typical')),
+        answer(
+          providerLimitsScenario(
+            agents === 'held'
+              ? 'claudeAtLimit'
+              : agents === 'used-up'
+                ? 'nearAndAtLimit'
+                : 'typical',
+          ),
+        ),
     },
   });
   const router = createSpecFlowRouter(createMemoryHistory({ initialEntries: [path] }), services);

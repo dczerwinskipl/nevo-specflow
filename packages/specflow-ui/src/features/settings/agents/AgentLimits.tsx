@@ -1,14 +1,13 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Progress } from '@nevo/ui';
-import { useAppServices } from '../../../app/useAppServices';
 import {
   formatResetTime,
   limitFillStyle,
   LimitResetTime,
   limitWindowName,
   selectLimitWindows,
-  useProviderLimitsState,
+  type ProviderLimitsState,
 } from '../../sessions';
 import { Section } from '../parts/Section';
 import { SettingRow } from '../parts/SettingRow';
@@ -37,18 +36,18 @@ export function timeLeft(resetsAt: string, now: number, locale: string | undefin
 }
 
 /** How much of the account's limits is used, the way starting a Session shows it. */
-export function AgentLimits({ providerId, name }: { providerId: string; name: string }) {
+export function AgentLimits({
+  providerId,
+  name,
+  limits,
+}: {
+  providerId: string;
+  name: string;
+  limits: ProviderLimitsState;
+}) {
   const { t, i18n } = useTranslation();
-  const { managedSessionsApi } = useAppServices();
-  // The limits of a start without a Specification: the entry the Create screen reads.
-  const limits = useProviderLimitsState({
-    queryKey: [{}],
-    read: (signal) => managedSessionsApi.providerLimits({}, signal),
-  });
   const frame = (rows: ReactNode) => (
-    <Section title={t('settings.agents.limits.title')} scope="host">
-      {rows}
-    </Section>
+    <Section title={t('settings.agents.limits.title')}>{rows}</Section>
   );
   const line = (value: string, action?: ReactNode) =>
     frame(
@@ -64,7 +63,7 @@ export function AgentLimits({ providerId, name }: { providerId: string; name: st
       />,
     );
 
-  if (limits.status === 'pending') {
+  if (limits.status === 'pending' || limits.status === 'no-source') {
     return line(t('settings.agents.state.checking'));
   }
 

@@ -7502,7 +7502,7 @@
         "adding a configuration key or a definition field that Settings should show",
         "changing how the navigation keeps the open Specification in Settings and Documentation"
       ],
-      "summary": "Settings shows how a project is set up, read only and for administrators: its pages and menu, how it tells a set value from a default and from nothing, whom a setting applies to, the steps of a workflow with their agent roles, and how the open Specification stays in the navigation.",
+      "summary": "Settings shows how a project is set up, read only and for administrators: its pages and menu, how it tells a set value from a default and from nothing, where a value comes from, the steps of a workflow with their agent roles, and how the open Specification stays in the navigation.",
       "related": [
         "product.specflow.ui.interaction-model",
         "product.specflow.ui.data-loading-and-integration",

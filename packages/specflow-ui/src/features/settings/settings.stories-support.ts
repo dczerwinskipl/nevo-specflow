@@ -8,16 +8,22 @@ import {
 import {
   agentRole,
   brokenDefinitions,
+  longWorkflow,
   minimalDefinitions,
   repositoryDefinitions,
 } from './settingsDefinitions.stories-support';
 
-const project = <T>(value: T): Setting<T> => ({ value, source: 'project' });
+const project = <T>(value: T, defaultValue?: T): Setting<T> => ({
+  value,
+  source: 'project',
+  ...(defaultValue === undefined ? {} : { defaultValue }),
+});
 const byDefault = <T>(value: T): Setting<T> => ({ value, source: 'default' });
-const host = <T>(value: T, projectValue?: T): Setting<T> => ({
+const host = <T>(value: T, projectValue?: T, defaultValue?: T): Setting<T> => ({
   value,
   source: 'local',
   ...(projectValue === undefined ? {} : { projectValue }),
+  ...(defaultValue === undefined ? {} : { defaultValue }),
 });
 const unset = { source: 'unset' } as const;
 
@@ -94,7 +100,7 @@ const agent = (
   overrides: Partial<Settings['agents'][number]> = {},
 ): Settings['agents'][number] => ({
   providerId,
-  enabled: project(true),
+  enabled: project(true, true),
   defaultModeId: unset,
   executable: unset,
   // Codex skips every message it does not know by itself.
@@ -132,12 +138,12 @@ export const repositorySettings: Settings = {
   },
   git: {
     status: 'available',
-    enabled: project(true),
-    branchPattern: project('feature/{key}-{slug}'),
+    enabled: project(true, false),
+    branchPattern: project('feature/{key}-{slug}', 'feature/{key}-{slug}'),
     baseRef: byDefault('HEAD'),
     integrationTargetBranch: project('main'),
     worktreesRoot: byDefault('C:\\repos\\nevo-specflow-worktrees'),
-    protectedBranches: project(['main']),
+    protectedBranches: project(['main'], []),
     allowedBranches: unset,
     autoCommitDocuments: byDefault(false),
     yaml: yaml({
@@ -150,7 +156,7 @@ export const repositorySettings: Settings = {
     }),
   },
   documentation: {
-    semantic: { enabled: project(true), state: 'no-endpoint' },
+    semantic: { enabled: project(true, false), state: 'no-endpoint' },
     embeddings: defaultEmbeddings,
     reranking: defaultReranking,
     root: byDefault('docs'),
@@ -185,7 +191,7 @@ export const repositorySettings: Settings = {
   },
   definitions: repositoryDefinitions,
   execution: {
-    sessionsEnabled: project(true),
+    sessionsEnabled: project(true, false),
     maxConcurrentAgents: byDefault(3),
     agentInstructions: project('.nevo/agent-instructions.md'),
     yaml: yaml({
@@ -304,7 +310,10 @@ export const fullSettings: Settings = {
     name: 'customer-relationship-platform-and-integrations',
     path: '/srv/specflow/projects/customer-relationship-platform-and-integrations',
     hostName: 'specflow-prod-eu-central-1.internal.nevo.example',
-    overviewSections: project(['in-progress', 'requires-attention', 'not-started']),
+    overviewSections: project(
+      ['in-progress', 'requires-attention', 'not-started'],
+      defaultSections.value,
+    ),
     yaml: yaml({
       specs: {
         overview: { current: { sections: ['in-progress', 'requires-attention', 'not-started'] } },
@@ -313,14 +322,18 @@ export const fullSettings: Settings = {
   },
   git: {
     status: 'available',
-    enabled: project(true),
-    branchPattern: project('team/platform/specifications/{key}-{slug}'),
-    baseRef: project('origin/develop'),
+    enabled: project(true, false),
+    branchPattern: project('team/platform/specifications/{key}-{slug}', 'feature/{key}-{slug}'),
+    baseRef: project('origin/develop', 'HEAD'),
     integrationTargetBranch: host('release/2027.1-long-term-support', 'develop'),
-    worktreesRoot: host('/mnt/fast-storage/specflow/worktrees/customer-relationship-platform'),
-    protectedBranches: project(['main', 'develop', 'release/2027.1-long-term-support']),
+    worktreesRoot: host(
+      '/mnt/fast-storage/specflow/worktrees/customer-relationship-platform',
+      undefined,
+      '/srv/specflow/projects/customer-relationship-platform-and-integrations-worktrees',
+    ),
+    protectedBranches: project(['main', 'develop', 'release/2027.1-long-term-support'], []),
     allowedBranches: project(['team/platform/specifications/*', 'hotfix/*']),
-    autoCommitDocuments: project(true),
+    autoCommitDocuments: project(true, false),
     yaml: yaml(
       {
         git: {
@@ -346,9 +359,9 @@ export const fullSettings: Settings = {
     ),
   },
   documentation: {
-    semantic: { enabled: project(true), state: 'missing-reranking-api-key' },
+    semantic: { enabled: project(true, false), state: 'missing-reranking-api-key' },
     embeddings: {
-      protocol: project('openai-compatible'),
+      protocol: project('openai-compatible', 'openai-compatible'),
       baseUrl: host(
         'https://embeddings.internal.nevo.example:8443/v1',
         'https://api.example.com/v1',
@@ -361,17 +374,17 @@ export const fullSettings: Settings = {
       queryInstruction: project(
         'Given a question about the platform, retrieve the documents that answer it',
       ),
-      batchSize: project(64),
-      timeoutMs: project(30_000),
+      batchSize: project(64, 16),
+      timeoutMs: project(30_000, 60_000),
     },
     reranking: {
       baseUrl: project('https://reranker.internal.nevo.example:8443'),
       minScore: project(0.35),
-      minQueryLength: project(22),
+      minQueryLength: project(22, 0),
       apiKey: { variable: project('SPECFLOW_RERANKER_API_KEY'), present: false },
       timeoutMs: byDefault(3000),
     },
-    root: project('documentation'),
+    root: project('documentation', 'docs'),
     content: {
       status: 'available',
       file: 'documentation/docs.yaml',
@@ -418,6 +431,7 @@ export const fullSettings: Settings = {
   },
   definitions: {
     ...repositoryDefinitions,
+    workflows: [...repositoryDefinitions.workflows, longWorkflow],
     agentRoles: repositoryDefinitions.agentRoles.map((role) =>
       role.id === 'implementer'
         ? agentRole({
@@ -446,9 +460,12 @@ export const fullSettings: Settings = {
     ),
   },
   execution: {
-    sessionsEnabled: project(true),
-    maxConcurrentAgents: host(12, 6),
-    agentInstructions: project('documentation/engineering/agents/shared-instructions.md'),
+    sessionsEnabled: project(true, false),
+    maxConcurrentAgents: host(12, 6, 3),
+    agentInstructions: project(
+      'documentation/engineering/agents/shared-instructions.md',
+      'AGENTS.md',
+    ),
     yaml: yaml(
       {
         sessions: {
@@ -482,9 +499,9 @@ export const fullSettings: Settings = {
         },
       ),
     }),
-    agent('codex', { logErrorOutput: project(true) }),
+    agent('codex', { logErrorOutput: host(true, undefined, false) }),
     agent('antigravity', {
-      enabled: host(false, true),
+      enabled: host(false, true, true),
       yaml: yaml(
         { sessions: { providers: { antigravity: { enabled: true } } } },
         { sessions: { providers: { antigravity: { enabled: false } } } },
@@ -604,8 +621,8 @@ export const fullSettings: Settings = {
     tlsEnabled: host(true, false),
     certFile: host('/etc/specflow/tls/specflow-prod-eu-central-1.internal.nevo.example.crt'),
     keyFile: host('/etc/specflow/tls/specflow-prod-eu-central-1.internal.nevo.example.key'),
-    rateLimitMax: project(100),
-    rateLimitWindowMs: project(10_000),
+    rateLimitMax: project(100, 300),
+    rateLimitWindowMs: project(10_000, 60_000),
     yaml: yaml(
       { runtime: { server: { host: '127.0.0.1', port: 443, tls: { enabled: false } } } },
       { runtime: { server: { host: '0.0.0.0', tls: { enabled: true } } } },
@@ -621,7 +638,7 @@ const hiddenAddresses: Settings = {
   ...repositorySettings,
   documentation: {
     ...repositorySettings.documentation,
-    semantic: { enabled: project(true), state: 'configured' },
+    semantic: { enabled: project(true, false), state: 'configured' },
     embeddings: {
       ...defaultEmbeddings,
       baseUrl: host('http://127.0.0.1:8080/v1', HIDDEN_SETTING_VALUE),
@@ -639,6 +656,49 @@ const hiddenAddresses: Settings = {
     ...repositorySettings.server,
     host: host('127.0.0.1', HIDDEN_SETTING_VALUE),
     publicOrigin: project(HIDDEN_SETTING_VALUE),
+  },
+};
+
+/** Search on the developer's own server: about a third of the values from each source. */
+const mixedSources: Settings = {
+  ...repositorySettings,
+  documentation: {
+    ...repositorySettings.documentation,
+    semantic: { enabled: project(true, false), state: 'configured' },
+    embeddings: {
+      ...defaultEmbeddings,
+      baseUrl: host('http://127.0.0.1:11434/v1', 'https://embeddings.internal.nevo.example/v1'),
+      model: host('qwen3-embedding:0.6b', 'Qwen/Qwen3-Embedding-4B'),
+      minSimilarity: host(0.36, 0.3),
+      queryInstruction: host(
+        'Given a question about the project, retrieve the documents that answer it',
+      ),
+      timeoutMs: project(30_000, 60_000),
+    },
+    yaml: yaml(
+      {
+        docs: { search: { semantic: true } },
+        ai: {
+          embeddings: {
+            baseUrl: 'https://embeddings.internal.nevo.example/v1',
+            model: 'Qwen/Qwen3-Embedding-4B',
+            minSimilarity: 0.3,
+            timeoutMs: 30_000,
+          },
+        },
+      },
+      {
+        ai: {
+          embeddings: {
+            baseUrl: 'http://127.0.0.1:11434/v1',
+            model: 'qwen3-embedding:0.6b',
+            minSimilarity: 0.36,
+            queryInstruction:
+              'Given a question about the project, retrieve the documents that answer it',
+          },
+        },
+      },
+    ),
   },
 };
 
@@ -673,7 +733,7 @@ const missingDocsFolder: Settings = {
   ...repositorySettings,
   documentation: {
     ...repositorySettings.documentation,
-    root: project('documentation'),
+    root: project('documentation', 'docs'),
     content: { status: 'unavailable', reason: 'folder' },
     yaml: yaml({ docs: { root: 'documentation', search: { semantic: true } } }),
   },
@@ -696,6 +756,7 @@ export const settingsSetups = {
   minimal: minimalSettings,
   full: fullSettings,
   faulty: faultySettings,
+  'mixed-sources': mixedSources,
   'hidden-addresses': hiddenAddresses,
   'refused-worktrees-folder': refusedWorktrees,
   'missing-docs-folder': missingDocsFolder,

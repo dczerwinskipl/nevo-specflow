@@ -9,7 +9,6 @@ import {
   openAgentAttempts,
   openWorkflow,
   readProjectDefinitions,
-  readProjectGitSettings,
   withCheckoutQuiescence,
 } from '@nevo/specflow-engine';
 import Fastify, {
@@ -72,7 +71,7 @@ import {
   type DocsFeatureDependencies,
 } from '../features/docs';
 import { createAutomationFeature } from '../features/automation';
-import { createSettingsFeature, type SettingsSource } from '../features/settings';
+import { createSettingsFeature, readProjectGit, type SettingsSource } from '../features/settings';
 import { createWorkspaceOccupancy, createWorkspacesFeature } from '../features/workspaces';
 import {
   createEngineAssociationTargets,
@@ -611,7 +610,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
                 ? { definitions: demo.definitions }
                 : engine
                   ? {
-                      git: () => readProjectGitSettings(engine.context),
+                      git: () => readProjectGit(engine.context),
                       definitions: () => readProjectDefinitions(engine),
                     }
                   : {}),

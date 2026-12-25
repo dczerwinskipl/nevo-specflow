@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { Icon } from '@nevo/ui';
 import { productIcons } from '../../../shared/product-icons';
 import { PageIntro } from '../parts/PageIntro';
-import { ScopeLabel } from '../parts/ScopeLabel';
 import { Section } from '../parts/Section';
 import { DefinitionFile } from '../parts/TechnicalDetails';
 import type { Definitions } from './definitions';
@@ -24,7 +23,6 @@ export function TaskTypePage({
       <PageIntro
         title={type.title}
         icon={<Icon name={productIcons.task.item} size="sm" />}
-        aside={<ScopeLabel scope="project" />}
         intro={type.description}
       />
       <Section title={t('settings.types.purpose')}>

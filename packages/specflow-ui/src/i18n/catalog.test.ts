@@ -133,8 +133,9 @@ describe('message catalogues', () => {
       'settings.access.roleIn',
       // "Effort: {{range}}": effort keeps its English name in Polish.
       'settings.agents.efforts',
-      // "port {{port}}".
-      'settings.server.portOnly',
+      // "SpecFlow": the source of a built-in default.
+      'settings.origin.name.default',
+      'settings.server.onlyPort',
     ]);
     const identical = plKeys.filter(
       (key) =>

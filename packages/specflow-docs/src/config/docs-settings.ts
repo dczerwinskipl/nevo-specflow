@@ -1,7 +1,7 @@
 // The `docs` configuration namespace (ADR 0020, ADR 0022, architecture.runtime.configuration):
 // `docs.root` is project-owned (`.nevo/config.yaml` only); `docs.search.semantic` may also be set
-// in `.nevo/local/config.yaml` as a workstation preference, except that an explicit `false` in the
-// checkout's project config acts as a prohibition that local configuration cannot override.
+// in `.nevo/local/config.yaml` as a workstation preference, which wins over the project's value
+// (`resolveSemanticEnabled`).
 // What describes the documentation itself (taxonomy, path prefixes) is in `docs.yaml` next to it
 // (`docs-file.ts`). This parser is file-free so Runtime config loading and the `docs` command
 // share it.

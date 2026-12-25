@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { ApiError } from '../../../../api';
 import { settleViewport } from '../../../../test-support/viewportSettle.stories-support';
 import { ManagedSession } from '../ManagedSession';
 import { liveFixtureApi } from '../managedSession.liveFeed.stories-support';
@@ -74,6 +75,10 @@ export const InAnAnswer: Story = {
     await expect(older.closest('p')).toHaveTextContent('Wersja 1·Pokaż wersję 2');
     await expect(canvas.queryAllByText(/^Wersja \d$/)).toHaveLength(2);
     await expect(canvas.getAllByRole('button', { name: /^Otwórz obok rozmowy: / })).toHaveLength(4);
+
+    await userEvent.click(older);
+    const [, newer] = canvas.getAllByRole('group', { name: 'Ekran rezerwacji sali' });
+    await expect(newer).toHaveFocus();
   },
 };
 
@@ -298,27 +303,195 @@ export const DeleteSessionPhone: Story = {
   },
 };
 
-const withoutList = artifactsSessionApi();
+/** An API whose reads fail until `works()`; `hold()` keeps the next ones waiting for it. */
+function unreliable(read: 'list' | 'version') {
+  const base = artifactsSessionApi();
+  let state: 'fails' | 'works' | 'held' = 'fails';
+  let release: (() => void)[] = [];
+  const fail = () =>
+    Promise.reject(
+      new ApiError({
+        kind: 'unavailable',
+        operation: 'sessions',
+        outcome: 'not-applied',
+        retryable: true,
+      }),
+    );
+  const answer = async <Result,>(result: () => Promise<Result>): Promise<Result> => {
+    if (state === 'held') {
+      await new Promise<void>((resolve) => release.push(resolve));
+    }
 
-/** The list cannot be read: one line in the panel, and the Session is deleted without the count. */
-export const ListNotRead: Story = {
-  ...desktop,
-  args: {
+    return state === 'works' ? result() : fail();
+  };
+
+  const artifacts = base.artifacts!;
+
+  return {
     api: {
-      ...withoutList,
+      ...base,
       artifacts: {
-        ...withoutList.artifacts!,
-        list: () => Promise.reject(new Error('The list is not read')),
+        ...artifacts,
+        ...(read === 'list'
+          ? { list: (sessionId: string) => answer(() => artifacts.list(sessionId)) }
+          : {
+              version: (sessionId: string, artifactId: string, version: number) =>
+                answer(() => artifacts.version(sessionId, artifactId, version)),
+            }),
       },
     },
-  },
+    works: () => {
+      state = 'works';
+      release.forEach((resolve) => resolve());
+      release = [];
+    },
+    hold: () => {
+      state = 'held';
+    },
+    reset: () => {
+      state = 'fails';
+    },
+  };
+}
+
+/** From the answer to the list under the artifact. */
+async function listUnderArtifact(canvasElement: HTMLElement) {
+  await shownArtifacts(canvasElement);
+  await userEvent.click(
+    within(canvasElement).getByRole('button', { name: 'Otwórz obok rozmowy: Przebieg rezerwacji' }),
+  );
+  await userEvent.click(
+    await activePanel(canvasElement).findByRole('button', { name: 'Wróć do: Artefakty' }),
+  );
+}
+
+const listFails = unreliable('list');
+
+/**
+ * The list cannot be read: one line in Context and on the Artifacts tab, which stays while Retry
+ * reads again. The Session is deleted without the count.
+ */
+export const ListNotRead: Story = {
+  ...desktop,
+  args: { api: listFails.api, owner: 'artifacts-list-fails-story' },
+  beforeEach: () => listFails.reset(),
   play: async ({ canvasElement }) => {
     await settleViewport();
-    await expect(
-      await activePanel(canvasElement).findByText(/Nie udało się wczytać artefaktów\./),
-    ).toBeVisible();
+    const panel = () => activePanel(canvasElement);
+    const failure = /Nie udało się wczytać artefaktów\./;
+    await expect(await panel().findByText(failure)).toBeVisible();
     const dialog = await openDelete(canvasElement);
     await expect(dialog.queryByText(/artefakt/i)).toBeNull();
     await expect(dialog.getByRole('button', { name: 'Usuń' })).toBeEnabled();
+    await userEvent.click(dialog.getByRole('button', { name: 'Anuluj' }));
+
+    await listUnderArtifact(canvasElement);
+    await expect(await panel().findByText(failure)).toBeVisible();
+    const retry = panel().getByRole('button', { name: 'Spróbuj ponownie' });
+    listFails.hold();
+    await userEvent.click(retry);
+    await expect(await panel().findByRole('status', { name: /^Ładowanie/ })).toBeVisible();
+    await expect(panel().getByText(failure)).toBeVisible();
+    await expect(retry).toHaveFocus();
+
+    listFails.works();
+    const row = await panel().findByRole('button', { name: /^Plan piętra/ });
+    // The button went away: the list has its focus.
+    await waitFor(() => expect(document.activeElement).toContainElement(row));
+    await expect(document.body).not.toHaveFocus();
+  },
+};
+
+const listHeld = unreliable('list');
+
+/** A slow list is rows still coming, never an empty panel. */
+export const ListStillRead: Story = {
+  ...desktop,
+  args: { api: listHeld.api, owner: 'artifacts-list-held-story' },
+  beforeEach: () => listHeld.hold(),
+  play: async ({ canvasElement }) => {
+    await settleViewport();
+    await listUnderArtifact(canvasElement);
+    await waitFor(() =>
+      expect(
+        canvasElement.querySelectorAll('[aria-busy="true"] [data-context-skeleton-row]'),
+      ).toHaveLength(3),
+    );
+  },
+};
+
+const versionFails = unreliable('version');
+
+/** A read that failed for another reason than a missing artifact can be tried again. */
+export const VersionNotRead: Story = {
+  ...desktop,
+  args: { api: versionFails.api, owner: 'artifacts-version-fails-story' },
+  beforeEach: () => versionFails.reset(),
+  play: async ({ canvasElement }) => {
+    await settleViewport();
+    const canvas = within(canvasElement);
+    const diagram = within(await canvas.findByRole('group', { name: 'Przebieg rezerwacji' }));
+    await expect(
+      await diagram.findByText(/Nie udało się wczytać artefaktu „Przebieg rezerwacji”\./),
+    ).toBeVisible();
+    await expect(canvas.queryByText(/nie jest dostępny/)).toBeNull();
+
+    versionFails.works();
+    await userEvent.click(diagram.getByRole('button', { name: 'Spróbuj ponownie' }));
+    await waitFor(() =>
+      expect(canvasElement.querySelector('[data-markdown-diagram="ready"]')).toBeVisible(),
+    );
+    await expect(diagram.queryByText(/Nie udało się/)).toBeNull();
+  },
+};
+
+const writing = (() => {
+  const snapshot = artifactsSnapshot();
+  const [request, answer] = snapshot.entries;
+  snapshot.entries = [request!];
+  const { turnId } = request!;
+  snapshot.activeTurn = {
+    turnId,
+    state: 'active',
+    revision: 1,
+    startedAt: new Date().toISOString(),
+    mode: 'read-only',
+  };
+  snapshot.currentActivity = {
+    kind: 'tool',
+    turnId,
+    label: 'publish_artifact',
+    operation: 'publish',
+    subject: 'Ekran rezerwacji sali',
+  };
+  const session = liveFixtureApi(snapshot, {
+    base: artifactsSessionApi(artifactFixtures, snapshot),
+  });
+
+  return {
+    ...session,
+    write: (text: string, revision: number) =>
+      session.push({ ...answer!, revision, text: { text, complete: true } }),
+  };
+})();
+
+/** While the agent publishes and writes: the live line, and never half of a reference. */
+export const BeingWritten: Story = {
+  ...desktop,
+  args: { api: writing.api, owner: 'artifacts-writing-story' },
+  play: async ({ canvasElement }) => {
+    await settleViewport();
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findByText('Publikuje artefakt · Ekran rezerwacji sali'),
+    ).toBeVisible();
+
+    await writing.watched();
+    const text = `Godziny stoją w siatce:\n\n${reference(0)}`;
+    writing.write(text.slice(0, -20), 1);
+    await expect(await canvas.findByText('Godziny stoją w siatce:')).toBeVisible();
+    await expect(canvas.queryByText(/!\[/)).toBeNull();
+    writing.write(text, 2);
+    await expect(await canvas.findByRole('img', { name: 'Ekran rezerwacji sali' })).toBeVisible();
   },
 };

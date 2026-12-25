@@ -136,6 +136,7 @@ function EntryRow({
   entry,
   api,
   sessionId,
+  growing = false,
   onGrow,
   onOpenWorkspaceFile,
 }: {
@@ -146,6 +147,8 @@ function EntryRow({
   entry: ConversationEntry;
   api: ManagedSessionsApi;
   sessionId: string;
+  /** Its Turn still runs, so the agent may be writing it. */
+  growing?: boolean;
   /** Forwarded to every `ReadableText` below — see its own doc comment in `MessageText.tsx`. */
   onGrow: () => void;
   onOpenWorkspaceFile?: (reference: WorkspaceFileReference) => void;
@@ -206,6 +209,7 @@ function EntryRow({
           markdown
           diagrams
           artifacts
+          growing={growing}
           onGrow={onGrow}
           onOpenWorkspaceFile={onOpenWorkspaceFile}
         />
@@ -954,6 +958,7 @@ function ManagedSessionConversation({
                             entry={item.entry}
                             api={api}
                             sessionId={sessionId}
+                            growing={item.entry.turnId === snapshot.activeTurn?.turnId}
                             onGrow={layoutChanged}
                             onOpenWorkspaceFile={openWorkspaceFile}
                           />

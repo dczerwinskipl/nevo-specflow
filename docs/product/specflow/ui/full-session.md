@@ -779,13 +779,14 @@ viewer with its full screen; Markdown is shown whole. One quiet row under it has
 
 - **Open beside the conversation**, where the panel stands beside it (not on a phone);
 - the version, only once there are two. An older one says "Version 1 · Show version 2". The link
-  scrolls to the message with the newer version, or opens that version from the panel when the message
-  is not loaded.
+  scrolls to the newer version in its message and moves the focus there, or opens that version from the
+  panel when the message is not loaded.
 
 Only the agent's answers load artifacts. Commentary and the owner's messages never do. An artifact that
 is missing or not allowed is one muted sentence, 'The artifact "Title" is not available.'; which of the
 two is not said. Other failures are one line with **Retry**. After 300 ms of waiting the place says "Loading
-preview…". The height arrives late without moving the text being read.
+preview…". The height arrives late without moving the text being read. While the answer is being written,
+a reference it stops in the middle of is not shown.
 
 **In the panel.** One **Artifacts** tab per Session. Its root is the list, newest first by the latest
 version: name, version (from the second), time, and the Session it comes from when that is another one.
@@ -797,7 +798,8 @@ through them.
 
 **Live.** The list is read with the first snapshot and again when the Session's stream says its artifacts
 changed or reconnects; nothing polls. While the agent publishes, the live line says "Publishing an
-artifact · Title". If the list cannot be read, the section says so in one line with **Retry**.
+artifact · Title". If the list cannot be read, the section and the tab say so in one line with **Retry**,
+which stays until a read succeeds. A slow list shows placeholder rows on the tab.
 
 ## Unknown Turn outcome
 

@@ -2277,7 +2277,7 @@
           "command": "Uruchamia polecenie",
           "test": "Uruchamia testy",
           "web": "Pobiera z sieci",
-          "publish": "Publikowanie artefaktu",
+          "publish": "Publikuje artefakt",
           "question": "Zadaje Ci pytanie",
           "readArtifact": "Czyta artefakt",
           "listArtifacts": "Listuje artefakty"

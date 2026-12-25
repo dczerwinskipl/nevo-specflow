@@ -102,7 +102,7 @@ describe('describeWorkBlock', () => {
         }),
         pl,
       ).live,
-    ).toBe('Publikowanie artefaktu · Kalendarz miesiąca');
+    ).toBe('Publikuje artefakt · Kalendarz miesiąca');
     // An operation the UI has no words for keeps the provider's own title.
     expect(
       describeWorkBlock(block({ live: { kind: 'tool', label: 'Skill', operation: 'other' } }), pl)

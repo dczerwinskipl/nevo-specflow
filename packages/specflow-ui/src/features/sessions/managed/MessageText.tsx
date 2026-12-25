@@ -21,6 +21,7 @@ import { utf8Bytes, type ContentRef, type TextPreview } from '@nevo/specflow-con
 import { useMarkdownLabels } from '../../../i18n/useMarkdownLabels';
 import type { ManagedSessionsApi } from './api';
 import { artifactEmbeds } from './artifacts/AnswerArtifact';
+import { withoutUnfinishedReference } from './artifacts/unfinishedReference';
 import { copyText } from '../../../shared/clipboard/copyText';
 import { iconLinkClassName, IconLinkContent } from '../../../shared/controls/IconLink';
 import { productIcons } from '../../../shared/product-icons';
@@ -79,6 +80,8 @@ export const ReadableText = forwardRef<
     diagrams?: boolean;
     /** Shows the artifacts the Markdown refers to; only the agent's answers do. */
     artifacts?: boolean;
+    /** The agent is still writing the text. */
+    growing?: boolean;
     /** Renders the resolved text itself (the agent's brief, read as labelled parts). */
     render?: (text: string) => ReactNode;
     /**
@@ -103,6 +106,7 @@ export const ReadableText = forwardRef<
     markdown = false,
     diagrams = false,
     artifacts = false,
+    growing = false,
     render,
     onGrow,
     onOpenWorkspaceFile,
@@ -126,6 +130,7 @@ export const ReadableText = forwardRef<
       markdown={markdown}
       diagrams={diagrams}
       artifacts={artifacts}
+      growing={growing}
       render={render}
       onGrow={onGrow}
       onOpenWorkspaceFile={onOpenWorkspaceFile}
@@ -152,12 +157,24 @@ const ContentText = forwardRef<
     markdown: boolean;
     diagrams: boolean;
     artifacts: boolean;
+    growing: boolean;
     render?: ((text: string) => ReactNode) | undefined;
     onGrow?: (() => void) | undefined;
     onOpenWorkspaceFile?: ((reference: WorkspaceFileReference) => void) | undefined;
   }
 >(function ContentText(
-  { api, sessionId, value, markdown, diagrams, artifacts, render, onGrow, onOpenWorkspaceFile },
+  {
+    api,
+    sessionId,
+    value,
+    markdown,
+    diagrams,
+    artifacts,
+    growing,
+    render,
+    onGrow,
+    onOpenWorkspaceFile,
+  },
   ref,
 ) {
   const { t } = useTranslation();
@@ -265,10 +282,12 @@ const ContentText = forwardRef<
   const onOpenWorkspaceFileRef = useRef(onOpenWorkspaceFile);
   onOpenWorkspaceFileRef.current = onOpenWorkspaceFile;
 
-  const markdownSource = useMemo(
-    () => (markdown && onOpenWorkspaceFile ? linkifyWorkspaceFileReferences(text) : text),
-    [markdown, onOpenWorkspaceFile, text],
-  );
+  const unfinished = artifacts && (growing || !complete);
+  const markdownSource = useMemo(() => {
+    const source = unfinished ? withoutUnfinishedReference(text) : text;
+
+    return markdown && onOpenWorkspaceFile ? linkifyWorkspaceFileReferences(source) : source;
+  }, [markdown, onOpenWorkspaceFile, text, unfinished]);
 
   const renderLink = useCallback(({ children, href, title }: MarkdownDocumentLinkProps) => {
     const classified = classifyMarkdownHref(href);

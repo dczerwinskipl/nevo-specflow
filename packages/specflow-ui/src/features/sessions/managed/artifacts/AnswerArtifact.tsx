@@ -18,7 +18,7 @@ import { useArtifactVersion, useLatestVersion } from './sessionArtifacts';
 
 /** The answer that shows a version, where it is rendered now. */
 const blockOf = (address: string) =>
-  document.querySelector(`[data-artifact-block="${CSS.escape(address)}"]`);
+  document.querySelector<HTMLElement>(`[data-artifact-block="${CSS.escape(address)}"]`);
 
 /** Which version this is, once there are two; from an older one, the way to the newest. */
 function VersionFact({ shown, latest }: { shown: ShownArtifact; latest: number }) {
@@ -31,6 +31,7 @@ function VersionFact({ shown, latest }: { shown: ShownArtifact; latest: number }
         block: 'center',
         behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
       });
+      block.focus({ preventScroll: true });
     } else {
       open.artifact({ ...shown, version: latest });
     }
@@ -61,7 +62,6 @@ function OpenBeside({ shown }: { shown: ShownArtifact }) {
         <TooltipTrigger asChild>
           <IconButton
             aria-label={t('managedSession.artifacts.openBesideNamed', { title: shown.title })}
-            className="pointer-coarse:size-11"
             icon="panel-right"
             size="xs"
             variant="ghost"
@@ -95,7 +95,14 @@ function AnswerArtifact({
   const ready = data && (data.artifact.type !== 'image' || imageShown);
 
   return (
-    <div data-artifact-block={artifactAddress(artifactId, version)}>
+    <div
+      data-artifact-block={artifactAddress(artifactId, version)}
+      // "Show version N" of an older answer brings the reader here.
+      tabIndex={-1}
+      role="group"
+      aria-label={title}
+      className="rounded-control-inline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus-ring"
+    >
       <ArtifactContent
         artifactId={artifactId}
         version={version}

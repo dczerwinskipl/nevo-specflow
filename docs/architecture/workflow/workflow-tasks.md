@@ -438,6 +438,6 @@ The notes have their own item, `notes-open`
 of agent Turns: while a Turn runs, the owner's write is refused BUSY with the Session that holds it,
 and nothing is queued. [Automation](../runtime/automation.md) starts nothing while a result of the
 Specification awaits confirmation, or while a request of the Specification or one that recommends its
-return is open. For any other operation that needs the checkout free (a Return, a decision with a return
+return waits for the owner, or for the return they decided. For any other operation that needs the checkout free (a Return, a decision with a return
 the request did not recommend) the owner pauses automation first: the working agent finishes and no other
 one starts.

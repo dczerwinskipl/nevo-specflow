@@ -5,8 +5,10 @@ export type RequestScope =
   { readonly kind: 'task'; readonly taskId: string } | { readonly kind: 'everything' };
 
 /**
- * What an open decision request holds; `undefined` for an ordinary note and a settled request
- * (resolved, rejected or given to a Task that does it).
+ * What an open decision request holds; `undefined` for an ordinary note, a settled request (resolved,
+ * rejected or given to a Task that does it) and one the owner decided in place: the run goes on with
+ * the decision, and the step that carries it out may come after the Tasks. Its completion stays held
+ * by the completion guard. One decided with a return holds until it is carried out.
  *
  * The author of the latest `escalate` counts, not the author of the note: a note may become a request
  * later. It holds one Task only when an attempt of a Task of the Specification asked, recommended no
@@ -19,6 +21,11 @@ export function requestScopeOf(
 ): RequestScope | undefined {
   const { decision, status, diverged } = entry.state;
   if (status !== 'open' || decision?.phase === undefined) {
+    return undefined;
+  }
+
+  // Changes of a forked history are not joined yet, so what the owner decided is not certain.
+  if (decision.current?.route.kind === 'in-place' && diverged === undefined) {
     return undefined;
   }
 

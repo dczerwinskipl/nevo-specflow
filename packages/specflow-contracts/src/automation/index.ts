@@ -55,7 +55,7 @@ export const AUTOMATION_CAUSES = [
   'attempt-commit-failed',
   /** An agent proposed to suspend its step with unfinished work. */
   'held-suspension',
-  /** Decision requests that are not settled. */
+  /** Decision requests the owner has not decided, or decided with a return that is not carried out. */
   'decision-request',
   /** The Specification was returned to an earlier step: the chosen Tasks may no longer fit. */
   'specification-returned',

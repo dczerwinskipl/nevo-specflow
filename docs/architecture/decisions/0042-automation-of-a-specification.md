@@ -61,6 +61,10 @@ stops where the owner is needed.
      decision request without a Task.
    - A decision request of a Task holds that Task and those that depend on it. It holds everything when it
      recommends a return of the Specification.
+   - A request the owner decided in place holds nothing: a decided question goes on by itself. The step
+     that carries it out may itself wait for the Tasks, and the completion guard
+     ([ADR 0034](0034-decision-requests-are-escalated-agent-notes.md)) keeps the Specification open until
+     then. One decided with a return holds until it is settled.
    - What concerns one Task (a transition left to the owner, work sent back too often, a missing agent, an
      unmet gate) holds that Task and those that depend on it. The others go on.
 6. **The origin of a request is the attempt that escalated it.** The newest `escalate` event of the note

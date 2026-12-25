@@ -417,14 +417,7 @@ describe('decision requests', () => {
       missing: ['b'],
     });
 
-    // Decided is not carried out.
     await change(workflow, 2, byOwner, {
-      kind: 'decide',
-      instruction: 'CSV.',
-      route: { kind: 'in-place' },
-    });
-    expect((await decided(workflow)).needsYou).toEqual(ofA);
-    await change(workflow, 3, byOwner, {
       kind: 'resolve',
       resolution: 'implemented',
       reason: 'Done.',
@@ -434,6 +427,26 @@ describe('decision requests', () => {
       needsYou: [],
     });
   });
+
+  it.each([{}, { recommendedReturn: 'solution' }])(
+    'decided in place holds nothing, and holds again when it is given back (%o)',
+    async (request) => {
+      const workflow = await started();
+      await addByA(workflow, request);
+      await change(workflow, 2, byOwner, {
+        kind: 'decide',
+        instruction: 'CSV.',
+        route: { kind: 'in-place' },
+      });
+      expect(await decided(workflow)).toMatchObject({
+        next: next('a', 'review', 'continue'),
+        needsYou: [],
+      });
+
+      await change(workflow, 3, session, { kind: 'escalate', reason: 'CSV cannot hold it.' });
+      expect((await decided(workflow)).standing).toEqual(everything);
+    },
+  );
 
   it('given to a Task that does it holds nothing', async () => {
     const workflow = await started();

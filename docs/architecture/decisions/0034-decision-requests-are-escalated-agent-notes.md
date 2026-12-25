@@ -180,7 +180,7 @@ statement closes a note.
 - A scheduler that starts Tasks continuously must not starve the owner's Specification
   operations (a decide with a return needs the checkout free of agent Turns). Nothing queues them;
   [automation](0042-automation-of-a-specification.md) starts nothing while a request of the Specification,
-  or one that recommends a return, is open, and the owner pauses it for the rest. See [workflow-tasks](../workflow/workflow-tasks.md#decision-requests-and-the-completion-guard).
+  or one that recommends a return, waits for the owner or for the return they decided, and the owner pauses it for the rest. See [workflow-tasks](../workflow/workflow-tasks.md#decision-requests-and-the-completion-guard).
 - An older binary cannot read a Specification's notes once it holds a decision request.
 - The completion guard and attention read every note of the Specification (amended 2026-12-24; before, only
   the ones a completion may wait for), because a file that cannot be read must show whatever the note says.

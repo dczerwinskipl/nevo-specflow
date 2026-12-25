@@ -63,6 +63,11 @@ and the state of each open agent Turn. In this order:
 A decision request belongs to the subject of the attempt that wrote its newest `escalate` event. It
 concerns one Task when that is a Task and the request recommends no return of the Specification.
 
+A request the owner decided in place (`route: in-place`) holds nothing any more, although its note stays open
+until an agent carries the decision out: the step that does it may be one of the Specification that waits
+for the Tasks. The Specification still cannot complete before that. A request decided with a return holds
+until it is settled, and one that an agent gave back waits for the owner and holds again.
+
 `findings-repeat` holds a Task right after the return that raised a
 [signal](../workflow/workflow-findings.md#signals-about-findings-that-repeat). When the owner starts one
 more round themselves, its review follows. `started-repeatedly` holds a Task whose step automation started

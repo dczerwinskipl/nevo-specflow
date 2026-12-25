@@ -229,7 +229,7 @@ async function startSubject(
     await dependencies.store.apply(subject.specId, {
       ...changeFor(snapshot, loaded, run, created ? null : loaded.revision),
       ...(intent.resumed ? {} : profilesOf(subject, admitted)),
-      summary: `${intent.resumed ? 'resume' : 'start'} step ${step.id}${ofSubject(subject)} (attempt ${intent.attempt})`,
+      summary: startSummary(intent.resumed ? 'resume' : 'start', step.id, subject, intent.attempt),
     });
   }
 
@@ -310,7 +310,7 @@ async function handOverSubject(
   await dependencies.store.apply(subject.specId, {
     ...changeFor(snapshot, loaded, run, loaded.revision),
     ...profilesOf(subject, admitted),
-    summary: `hand step ${step.id}${ofSubject(subject)} to an agent (attempt ${String(position.attempt)} → ${String(attempt)})`,
+    summary: startSummary('hand', step.id, subject, attempt),
   });
 
   return {
@@ -329,6 +329,21 @@ async function handOverSubject(
       ...executionTasks(dependencies.catalogue, snapshot),
     }),
   };
+}
+
+/**
+ * The words of the change that starts, resumes or hands over the attempt `step#attempt`. They also tell
+ * whose change a stop left unfinished (`finishStartedChange`), so they name the attempt.
+ */
+export function startSummary(
+  kind: 'start' | 'resume' | 'hand',
+  step: string,
+  subject: WorkflowSubject,
+  attempt: number,
+): string {
+  return kind === 'hand'
+    ? `hand step ${step}${ofSubject(subject)} to an agent (attempt ${String(attempt - 1)} → ${String(attempt)})`
+    : `${kind} step ${step}${ofSubject(subject)} (attempt ${String(attempt)})`;
 }
 
 export function profilesOf(

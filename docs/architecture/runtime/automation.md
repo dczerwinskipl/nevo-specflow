@@ -111,7 +111,7 @@ A start is made at most once:
    start happened. Without one nothing was started, and the decision is made again.
 5. A recorded attempt whose Turn was never sent is completed by the same request, which finds the bound
    Turn. While the checkout is busy or no place is free the entry stays; after any other refusal the attempt
-   is left to the owner.
+   is left to the owner, with the cause `start-refused`, because no agent ran.
 
 An open attempt without a Turn may also be a start somebody makes by hand at that moment. While this Runtime
 makes it, it counts as working, and the timer goes on because it may still fail. Any other becomes a stop

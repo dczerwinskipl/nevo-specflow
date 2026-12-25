@@ -525,7 +525,7 @@ describe('no start is made twice', () => {
     };
 
     await switchOn(loop);
-    await standing({ kind: 'stopped', cause: 'agent-failed', source: 'attempt-1' });
+    await standing({ kind: 'stopped', cause: 'start-refused', source: 'attempt-1' });
     expect(w.sent).toHaveLength(2);
   });
 
@@ -565,7 +565,7 @@ describe('no start is made twice', () => {
     expect((await record()).standing).toBeUndefined();
 
     void w.loop(files(), 10).look(SPEC);
-    await standing({ kind: 'stopped', cause: 'agent-failed' });
+    await standing({ kind: 'stopped', cause: 'start-refused' });
   });
 
   it('never says that a start still being made stopped, and says it once that failed', async () => {
@@ -581,7 +581,7 @@ describe('no start is made twice', () => {
 
     // Nothing tells of the failure: the timer has to be running still.
     w.attempts[0]!.turn = 'unsent';
-    await standing({ kind: 'stopped', cause: 'agent-failed' });
+    await standing({ kind: 'stopped', cause: 'start-refused' });
   });
 
   it('starts nothing when a request came between the check and the start', async () => {

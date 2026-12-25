@@ -293,6 +293,19 @@ export type AgentJournalRecovery = (
   journal: AgentAttemptJournal,
 ) => Promise<readonly PostActionResult[]> | undefined;
 
+/** How the recovery of one attempt failed. */
+export const failedRecovery = (
+  attemptId: string,
+  error: unknown,
+): AgentAttemptRecovery['failed'][number] => ({
+  attemptId,
+  code:
+    error instanceof Error && 'code' in error && typeof error.code === 'string'
+      ? error.code
+      : 'RECOVERY_FAILED',
+  message: error instanceof Error ? error.message : 'Recovery failed.',
+});
+
 /**
  * Startup and reconcile recovery of the attempts' own work: resumes the post actions every ended
  * attempt left pending (a crash after its finalize section) and settles its journal. An attempt
@@ -315,14 +328,7 @@ export async function recoverAgentPostActions(
       try {
         recovered.push({ attemptId: journal.operationId, postActions: await recovery });
       } catch (error) {
-        failed.push({
-          attemptId: journal.operationId,
-          code:
-            error instanceof Error && 'code' in error && typeof error.code === 'string'
-              ? error.code
-              : 'RECOVERY_FAILED',
-          message: error instanceof Error ? error.message : 'Recovery failed.',
-        });
+        failed.push(failedRecovery(journal.operationId, error));
       }
 
       continue;
@@ -345,15 +351,7 @@ export async function recoverAgentPostActions(
         postActions: await runAgentPostActions(dependencies, journal.operationId),
       });
     } catch (error) {
-      const code =
-        error instanceof Error && 'code' in error && typeof error.code === 'string'
-          ? error.code
-          : 'RECOVERY_FAILED';
-      failed.push({
-        attemptId: journal.operationId,
-        code,
-        message: error instanceof Error ? error.message : 'Recovery failed.',
-      });
+      failed.push(failedRecovery(journal.operationId, error));
     }
   }
 

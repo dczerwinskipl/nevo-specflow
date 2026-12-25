@@ -172,6 +172,6 @@ export function endCause(turn: {
     return END_CAUSES[turn.end.cause];
   }
 
-  // Ended with a result that was refused, or never started at all.
-  return turn.endedAt !== undefined ? 'agent-no-result' : 'agent-failed';
+  // Ended with a result that was refused, or its Turn was never sent: no agent ran that could fail.
+  return turn.endedAt !== undefined ? 'agent-no-result' : 'start-refused';
 }

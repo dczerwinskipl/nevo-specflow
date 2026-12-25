@@ -18,6 +18,7 @@ import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import { engineExecutionStore, openWorkflow, type OpenWorkflowOptions } from '../composition';
 import type { WorkflowDependencies } from '../operations/loaded-execution';
 import type { WorkflowSubject } from '../state/model';
+import { pendingExecutionChangeSummary } from '../state/pending-task-change';
 import type { WorkflowStore } from '../state/store';
 import { executionClaimAdmission, type WorkflowWriteAdmission } from '../write-admission';
 import type { AttributionFacts } from './boundary/attribution';
@@ -56,6 +57,11 @@ export interface AgentAttemptDependencies {
    * made for its first Turn before that Turn's claim exists.
    */
   attributedStore(executionId: string): WorkflowStore;
+  /**
+   * The words of a change of the Specification's execution store that a stop left unfinished;
+   * `undefined` when there is none. Absent (tests): there never is one.
+   */
+  pendingChange?(specId: string): Promise<string | undefined>;
   /** A new attempt id (a UUID). */
   readonly newId: () => string;
   readonly finalize: AgentFinalizeDependencies;
@@ -203,6 +209,8 @@ export async function openAgentAttempts(
     context: engineAgentContextSource(engine),
     admission: (owned) => executionClaimAdmission(engine, owned),
     attributedStore: (executionId) => engineExecutionStore(engine, undefined, executionId),
+    pendingChange: (specId) =>
+      pendingExecutionChangeSummary(engine.context.project.stateRoot, specId),
     newId: randomUUID,
     work: {
       root: (workspaceId) => workCheckoutRoot(engine, workspaceId),

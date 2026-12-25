@@ -92,7 +92,13 @@ An artifact is independent of HTML and of the message that shows it [owner].
 | Task          | The owner pins a version, naming the Task | As the Specification                                      |
 | Specification | The owner pins a version                  | In Git with the Specification, independent of the Session |
 
-Pinning [owner]:
+**Under revision.** On the mock the owner rejected pinning by hand [owner, 2026-12-25]: what the agent
+publishes is an artifact at once, and a correction keeps the name with a new version. The panel shows
+at most the three newest; the full list opens from there, and an artifact opens beside the
+conversation or in a new window. Whether versions go to Git at once or stay in the application's
+storage is open. Until that is settled, the rules below describe the earlier proposal.
+
+Pinning, earlier proposal:
 
 - It is an explicit action of the owner. An agent can only propose it in words.
 - It copies one exact, immutable version into the Specification, in Git. A later version published in

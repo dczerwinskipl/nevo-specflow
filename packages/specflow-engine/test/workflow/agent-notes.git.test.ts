@@ -336,7 +336,7 @@ it('writes the owner’s decision and its Return as one change in one owner comm
       kind: 'issue',
       title: 'Export scope',
       body: 'Is the export in scope?',
-      decision: { recommendation: 'none' },
+      decision: {},
     },
   });
   // Someone else's work in the checkout: never part of the owner's commit.

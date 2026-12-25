@@ -35,6 +35,7 @@ import type { ExecutionChange } from '../state/store';
 import { agentNote, agentNoteEvent } from '../state/store-contract.test-support';
 import { addAgentNote, escalationEventId, type AgentNoteOwner } from './add';
 import { changeAgentNote, type AgentNoteChanger } from './change';
+import { assertDecisionInForce } from './decision-in-force';
 import { listAgentNotes, readAgentNote } from './read';
 
 let catalogue: ExecutionCatalogue;
@@ -531,7 +532,16 @@ describe('decision requests (#328 S2)', () => {
       change(workflow, id(2), { kind: 'escalate', reason: ' ', recommendation: 'none' }, bySession),
     ).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
 
-    const back = await change(workflow, id(2), giveBack, bySession);
+    // It names the decision it gives back: one the owner made meanwhile is never undone by it.
+    await expect(change(workflow, id(2), giveBack, bySession)).rejects.toMatchObject({
+      code: 'WORKFLOW_INPUT_INVALID',
+    });
+    await change(workflow, id(5), { ...decideInPlace, instruction: 'Extend the API Task.' });
+    await expect(
+      change(workflow, id(2), { ...giveBack, decision: id(1) }, bySession),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_NOTE_STATE_INVALID' });
+
+    const back = await change(workflow, id(2), { ...giveBack, decision: id(5) }, bySession);
     expect(back.entry.state).toMatchObject({
       status: 'open',
       attention: { kind: 'decide', reason: 'decision-requested' },
@@ -558,13 +568,47 @@ describe('decision requests (#328 S2)', () => {
       reason: 'Done.',
       decision,
     });
-    await expect(change(workflow, id(3), carryOut(id(1)), bySession)).rejects.toMatchObject({
+    await expect(change(workflow, id(3), carryOut(id(5)), bySession)).rejects.toMatchObject({
       code: 'WORKFLOW_OWNER_DECISION_REQUIRED',
     });
 
     // The next decision is carried out as any other.
     await change(workflow, id(3), { ...decideInPlace, instruction: 'Add one.' });
     await change(workflow, id(4), carryOut(id(3)), bySession);
+  });
+
+  it('is in force until the owner decides again, closes the request or a step takes it', async () => {
+    const { workflow } = await workflowAt('implementation');
+    await raised(workflow);
+    const inForce = (decisionId: string) =>
+      assertDecisionInForce(workflow, { specId: SPEC, noteId: NOTE, decisionId });
+    const refused = { code: 'WORKFLOW_NOTE_STATE_INVALID' };
+    await expect(inForce(escalationEventId(NOTE))).rejects.toMatchObject(refused);
+
+    await change(workflow, id(1), decideInPlace);
+    await inForce(id(1));
+    await change(workflow, id(2), { ...decideInPlace, instruction: 'Extend the API Task.' });
+    await expect(inForce(id(1))).rejects.toMatchObject(refused);
+    await inForce(id(2));
+
+    // An agent of the Specification gives it back; decided again, the owner withdraws the request.
+    await change(
+      workflow,
+      id(3),
+      { kind: 'escalate', reason: 'Merged.', recommendation: 'none', decision: id(2) },
+      bySession,
+    );
+    await expect(inForce(id(2))).rejects.toMatchObject(refused);
+    await change(workflow, id(4), decideInPlace);
+    await change(workflow, id(5), { kind: 'reject', reason: 'Not needed any more.' });
+    await expect(inForce(id(4))).rejects.toMatchObject(refused);
+
+    const { workflow: atStep } = await workflowAt('breakdown');
+    await raised(atStep);
+    await change(atStep, id(1), decideInPlace);
+    await expect(
+      assertDecisionInForce(atStep, { specId: SPEC, noteId: NOTE, decisionId: id(1) }),
+    ).rejects.toMatchObject(refused);
   });
 
   it('waits for the owner again when parallel histories hold different decisions', async () => {
@@ -1095,7 +1139,12 @@ describe('decision requests (#328 S2)', () => {
       const again = await change(
         workflow,
         id(2),
-        { kind: 'escalate', reason: 'CSV cannot hold it.', recommendation: recommended },
+        {
+          kind: 'escalate',
+          reason: 'CSV cannot hold it.',
+          recommendation: recommended,
+          decision: id(1),
+        },
         bySession,
       );
       const accept = (escalation: string) =>
@@ -1206,10 +1255,9 @@ describe('decision requests (#328 S2)', () => {
       step: 'specification',
       title: 'Write the Specification',
     });
-    expect((await inspectExecution(workflow, SPEC)).attention).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ reason: 'decision-unexecuted', action: 'carry-out-decision' }),
-      ]),
-    );
+    // That step asks for the owner; the decision has nothing for them to do meanwhile.
+    expect(
+      (await inspectExecution(workflow, SPEC)).attention.map(({ reason }) => reason),
+    ).not.toContain('decision-unexecuted');
   });
 });

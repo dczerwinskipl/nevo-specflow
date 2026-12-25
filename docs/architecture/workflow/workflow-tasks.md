@@ -399,7 +399,7 @@ or decided and not carried out, no transition reaches `terminal {completed}`:
   them ([Held Tasks](workflow-continuation-and-attention.md#continuation-and-attention)).
 - **Settling.** An agent of a Specification step or of a Specification Session carries out the owner's
   decision (`state.decision.carrier` says who does; [a Session started for it](../runtime/automation.md#an-agent-for-a-decision)
-  when no step does) and resolves the note naming it, or gives it back to the owner with `notes escalate` and the
+  when no step does) and resolves the note naming it, or gives it back to the owner with `notes escalate`, naming it, and the
   reason, and it waits for the owner again; the owner may resolve or reject it at any time. Decision
   requests are not counted by `notes` gates.
 - **Resolved into a Task.** A request resolved `task-created` or `task-updated` waits again, and holds the

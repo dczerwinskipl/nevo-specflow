@@ -180,6 +180,7 @@ export function normalizedChange(change: AgentNoteChange, owner: boolean): Agent
         kind: 'escalate',
         reason: requiredReason(change.reason),
         ...normalizedRecommendation(change, owner),
+        ...(change.decision !== undefined ? { decision: change.decision } : {}),
       };
     case 'decide': {
       if ('answer' in change) {
@@ -588,7 +589,7 @@ export function judgedEvent(
           );
         }
 
-        assertDecisionResolution(noteId, decision, change.decision, owner);
+        assertDecisionNamed(noteId, decision, change.decision, owner, 'carried-out');
       }
 
       break;
@@ -687,6 +688,8 @@ export function judgedEvent(
       ) {
         stateInvalid(`The agent note "${noteId}" is a decision request already.`);
       }
+
+      assertDecisionNamed(noteId, decision, change.decision, owner, 'back');
 
       if (!owner && putOff) {
         ownersPlan('brings back a note they postponed to decide on it');
@@ -851,15 +854,16 @@ const mayAnswer = (
     : byTask === undefined && decision.current !== undefined;
 
 /**
- * A resolution of a decision request names the decision it carried out (#328 S2): an agent's must
- * name the current one (never a replaced or conflicting one; a request still waiting for the owner is
- * the owner's), the owner's may, and is checked the same way. An ordinary note names none.
+ * An agent that resolves a decision request, or gives a decided one back, names the owner's decision it
+ * acts on (#328 S2): the current one, never a replaced or conflicting one. The owner may name it, and it
+ * is checked the same way. An ordinary note, and a request the owner did not decide, has none.
  */
-function assertDecisionResolution(
+function assertDecisionNamed(
   noteId: string,
   decision: AgentNoteDecisionState | undefined,
   named: string | undefined,
   owner: boolean,
+  what: 'carried-out' | 'back',
 ): void {
   if (decision === undefined) {
     if (named !== undefined) {
@@ -883,7 +887,7 @@ function assertDecisionResolution(
   if (named === undefined) {
     if (!owner) {
       invalid(
-        `Name the decision you carried out (--decision ${current.eventId}): the agent note "${noteId}" is a decision request.`,
+        `Name the decision you ${what === 'back' ? 'give back' : 'carried out'} (--decision ${current.eventId}): the agent note "${noteId}" is a decision request.`,
       );
     }
 
@@ -892,7 +896,7 @@ function assertDecisionResolution(
 
   if (named !== current.eventId) {
     stateInvalid(
-      `The decision "${named}" is not the current decision of the agent note "${noteId}" (the current one is "${current.eventId}"): it was replaced. Carry out the current decision, then resolve the note naming it.`,
+      `The decision "${named}" is not the current decision of the agent note "${noteId}" (the current one is "${current.eventId}"): it was replaced. ${what === 'back' ? 'Read the note again before you do anything more.' : 'Carry out the current decision, then resolve the note naming it.'}`,
     );
   }
 }

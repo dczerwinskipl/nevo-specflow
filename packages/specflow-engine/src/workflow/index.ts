@@ -422,6 +422,7 @@ export type {
 } from './operations/prior-work';
 export { INTERRUPTED_CHAIN_MAX } from './operations/prior-work';
 export {
+  assertDecisionInForce,
   addAgentNote,
   changeAgentNote,
   changeAgentNotes,

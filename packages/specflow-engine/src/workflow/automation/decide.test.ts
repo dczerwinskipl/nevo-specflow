@@ -459,6 +459,7 @@ describe('decision requests', () => {
         kind: 'escalate',
         reason: 'CSV cannot hold it.',
         recommendation: 'none',
+        decision: id(2),
       });
       expect((await decided(workflow)).standing).toEqual(everything);
     },

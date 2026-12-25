@@ -181,11 +181,16 @@ Owner decision of 2026-12-25. Where it differs from the text above, this holds.
   instruction and a route, so older readers of the history understand them.
 - **One statement of who carries it out.** `carrier` on an open request replaces what clients derived before:
   the agent of a step, automation next, an agent at work in its Session, or the owner with the reason.
-  `decision-unexecuted` is raised exactly for the owner.
+  `decision-unexecuted` is raised exactly when the owner has something to do for it: not while the step the run
+  is at waits for their confirmation or for a person, which has an item of its own.
 - **A Session SpecFlow starts carries it out** when no step does. While automation is on it starts one by
   itself ([ADR 0042](0042-automation-of-a-specification.md), point 15). Otherwise, or when that one did not
   do it, the owner starts the same Session with one action. Its first message holds the request, the
   decision and how to end: resolve the note naming the decision, or give it back with a reason.
+- **It acts only on the decision in force.** Its Turn is refused, before its agent starts, when the owner
+  decided otherwise after the start was asked for (the check runs in the section that admits the Turn, where
+  the owner cannot decide). Later the owner may still change the decision: an agent names the decision
+  (`--decision`) when it settles the request and when it gives it back, and a replaced one is refused.
 - **It may create draft Tasks** ([ADR 0026](0026-agent-step-execution.md), D11b). It changes no existing Task
   and has no other right a decision could give it.
 

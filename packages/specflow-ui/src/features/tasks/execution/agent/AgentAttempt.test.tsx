@@ -281,6 +281,35 @@ describe('an agent working on a step', () => {
   });
 });
 
+describe('an attempt this Project has no record of', () => {
+  it('never says that the agent works, and offers Take over… after a confirmation', async () => {
+    const takeOver = vi.fn(never);
+    const { container } = renderNow(
+      'unrecorded',
+      { takeOverAgentExecution: takeOver },
+      { git: gitState([]) },
+    );
+
+    expect(rowState(container)).toBe('outcome-unknown');
+    expect(screen.getByRole('alert').textContent).toContain('no record here of how this agent');
+    expect(actions(container)).toEqual(['Take over…']);
+    fireEvent.click(screen.getByRole('button', { name: 'Take over…' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(takeOver).not.toHaveBeenCalled();
+    // Without the record nobody can tell which files the agent changed.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(within(dialog).queryByText('The agent left no uncommitted files.')).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Take over' }));
+
+    await waitFor(() =>
+      expect(takeOver).toHaveBeenCalledWith(
+        { specId: SPEC, taskId: TASK },
+        { step: 'implement', attempt: 2 },
+      ),
+    );
+  });
+});
+
 describe('an agent that stopped', () => {
   it('continues the same attempt, choosing no agent (the Session keeps its own), and opens its Session', async () => {
     const start = vi.fn(() => Promise.resolve(continued));

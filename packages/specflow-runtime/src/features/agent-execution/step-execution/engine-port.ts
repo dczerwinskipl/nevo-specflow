@@ -87,6 +87,19 @@ export interface ActiveAgentAttempt {
 }
 
 /**
+ * An agent attempt without a journal in this Project: it was removed, or the attempt was started in
+ * another clone. A start records the journal first, so a crash never leaves one like this, and
+ * nothing here says whether its agent ever ran.
+ */
+export interface UnrecordedAgentAttempt extends Pick<
+  ActiveAgentAttempt,
+  'attemptId' | 'step' | 'attempt'
+> {
+  readonly actor: AgentActor;
+  readonly startedAt: string;
+}
+
+/**
  * What agent step execution needs from the Engine. Every read but `baseline` and `profileProblem` is
  * free of Git (the projection read path); `baseline` reads the checkout's status, both read the refs of
  * secured work, and they run only for the explicit check and the start.
@@ -99,6 +112,8 @@ export interface AgentStepEngine {
   operation?<T>(work: () => Promise<T>): Promise<T>;
   actions(subject: WorkflowSubject): Promise<ActionProjection>;
   activeAttempt(subject: WorkflowSubject): Promise<ActiveAgentAttempt | undefined>;
+  /** The active agent attempt `activeAttempt` leaves out, because it has no journal here. */
+  unrecordedAttempt(subject: WorkflowSubject): Promise<UnrecordedAgentAttempt | undefined>;
   /** The phase of an execution claim, `undefined` when none exists. */
   claimPhase(
     invocationId: string,
@@ -511,6 +526,13 @@ export function createAgentStepEngine(dependencies: {
         : undefined;
 
       return active && journal ? { ...active, journal } : undefined;
+    },
+    async unrecordedAttempt(subject) {
+      const active = await activeAgentAttempt(await dependencies.openWorkflow(), subject);
+
+      return active && !(await (await dependencies.openAttempts()).journal.read(active.attemptId))
+        ? active
+        : undefined;
     },
     claimPhase: async (invocationId) =>
       (await inspectWorkspaceExecution(engine, invocationId))?.phase,

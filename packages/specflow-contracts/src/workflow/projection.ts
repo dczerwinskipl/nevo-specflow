@@ -588,7 +588,10 @@ export type AgentOption = Static<typeof AgentOptionSchema>;
  *   locked until its process is proven ended), `session-missing` (the attempt started but its fresh
  *   Session was never created: Continue creates it and starts the Turn, the "Retry start" action),
  *   `unknown` (its process may still run: every write in
- *   its checkout is blocked until that is known), `ended` (the Turn ended and its claim settled);
+ *   its checkout is blocked until that is known), `ended` (the Turn ended and its claim settled),
+ *   `unrecorded` (this Project has no record of the attempt, because it was removed or the attempt
+ *   was started in another clone: nothing says whether its agent ran, `turnId` is empty, and the
+ *   owner takes the step over);
  * - `proposal`: the agent's finish proposal: `pending` (not finalized yet), `refused` (with the
  *   reasons it was refused when applied), `finalized`.
  */
@@ -756,7 +759,14 @@ export const AgentAttemptViewSchema = Type.Object({
   model: Type.Optional(Type.String()),
   turn: Type.Object({
     turnId: Type.String(),
-    state: literals(['working', 'stopping', 'unknown', 'ended', 'session-missing'] as const),
+    state: literals([
+      'working',
+      'stopping',
+      'unknown',
+      'ended',
+      'session-missing',
+      'unrecorded',
+    ] as const),
     boundAt: Type.String(),
     endedAt: Type.Optional(Type.String()),
     /**

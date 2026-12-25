@@ -188,8 +188,9 @@ without the earlier work, because prior work counts only attempts that ended wit
   actions are in ⋯. Switch agent is primary after a limit or a refused resume.
 - The Specification NOW state formerly named `interrupted` (an open attempt whose Turn ended
   without a result) is renamed `stopped`.
-- An agent attempt whose start crashed after it was bound to the run and before its journal was
-  written has no journal to judge: it cannot be interrupted, and the owner takes it over instead.
+- An agent attempt without a journal has nothing to judge: it cannot be interrupted, and the owner takes
+  it over instead. A crash leaves none like this, because a start writes the journal before the run; the
+  journal was removed, or the attempt was started in another clone (amended 2026-12-25).
 - Stash, discard and restore of an interrupted attempt's work are not part of this decision. They
   come as further dispositions of the same operation (#328 S3b/S3c).
 

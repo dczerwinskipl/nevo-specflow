@@ -3646,6 +3646,10 @@
         "title": "SpecFlow cannot tell whether the agent is still working.",
         "body": "Its process may still be running, so nothing can be saved in the checkout it works in until that is known: steps, documents and tasks of this specification, and of other specifications in the same checkout, wait, and so do changes to the project’s workflow definitions. Specifications in their own worktrees go on. Check outcome asks the machine running SpecFlow again. If it still cannot tell, end the agent’s process there, then check again."
       },
+      "unrecorded": {
+        "title": "SpecFlow has no record here of how this agent was started.",
+        "body": "The attempt may have been started in another clone, or its local record was removed. Make sure that no agent works on this step there, then take the step over. The files stay as they are."
+      },
       "missing": {
         "title": "The agent did not start.",
         "body": "Its session could not be created, so it has done nothing yet. Retry start asks again."

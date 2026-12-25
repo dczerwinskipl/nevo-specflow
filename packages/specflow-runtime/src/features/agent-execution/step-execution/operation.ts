@@ -65,7 +65,12 @@ import {
   type ReuseFacts,
 } from './availability';
 import { redactBusyWriter, redactCheckoutHold } from './checkout-hold';
-import type { ActiveAgentAttempt, AgentBrief, AgentStepEngine } from './engine-port';
+import type {
+  ActiveAgentAttempt,
+  AgentBrief,
+  AgentStepEngine,
+  UnrecordedAgentAttempt,
+} from './engine-port';
 import {
   chooseDefault,
   offeredFacts,
@@ -179,6 +184,8 @@ export interface AgentStepExecutionRequest {
 }
 
 const RUNTIME_ACTOR = 'runtime-agent-execution';
+const NO_RECORD =
+  'SpecFlow has no record here of how the agent of this step was started. Make sure that no agent works on it in another clone, then take the step over.';
 
 /** An agent option an agent can start with. */
 type AvailableOption = Extract<AgentOption, { kind: 'available' }>;
@@ -1175,6 +1182,36 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   }
 
   /**
+   * The view of an attempt this Project has no record of. Only the owner can know whether its agent
+   * runs somewhere else, so nothing is started for it; Take over is the way on.
+   */
+  async function unrecordedView(active: UnrecordedAgentAttempt): Promise<AgentAttemptView> {
+    const { provider, model, sessionId = '' } = active.actor.details;
+    const session = (await dependencies.sessions()?.turnEnding(sessionId, ''))?.session === true;
+
+    return {
+      attemptId: active.attemptId,
+      step: active.step,
+      attempt: active.attempt,
+      sessionId,
+      provider,
+      ...(model !== undefined ? { model } : {}),
+      turn: { turnId: '', state: 'unrecorded', boundAt: active.startedAt },
+      turns: 1,
+      continue: {
+        kind: 'unavailable',
+        detail: NO_RECORD,
+        ...(session
+          ? { reason: 'checkout-busy', cause: 'attempt-outcome-unknown' }
+          : { reason: 'session-unavailable' }),
+      },
+      takeOver: { kind: 'available' },
+      work: { documents: [], mixed: [], tasks: [], declared: [], commit: { state: 'none' } },
+      interrupt: { kind: 'unavailable', reason: 'outcome-unknown' },
+    };
+  }
+
+  /**
    * Whether the owner can interrupt the attempt now (ADR 0036): never while its Turn runs, is
    * stopping or its outcome is unknown (the Session's reading), else the Engine's judgement from its
    * journal, claim, holds and ledger (Git-free; the interrupt reads the checkout).
@@ -1199,7 +1236,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
    * its state as the attempt view reads it (`turnState`), whether its proposed result is being
    * applied, and when the Turn started and ended. `waiting` also asks its Session whether a working
    * agent waits for an answer of the owner. `starting`: the Turn is `working` only because its start
-   * runs in this process now; it was not sent yet. Git-free; `undefined` when no agent attempt is open.
+   * runs in this process now; it was not sent yet. `unrecorded`: this Project has no record of the
+   * attempt. Git-free; `undefined` when no agent attempt is open.
    */
   async function turnActivity(
     subject: WorkflowSubject,
@@ -1220,7 +1258,16 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   > {
     const active = await engine.activeAttempt(subject);
     if (!active) {
-      return undefined;
+      const unrecorded = await engine.unrecordedAttempt(subject);
+
+      return (
+        unrecorded && {
+          step: unrecorded.step,
+          attempt: unrecorded.attempt,
+          turn: 'unrecorded',
+          startedAt: unrecorded.startedAt,
+        }
+      );
     }
 
     const turn = active.journal.turns.at(-1)!;
@@ -1356,8 +1403,14 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     if (position.kind === 'active' && position.attempt.actor.class === 'agent') {
       const active = await engine.activeAttempt(subject);
 
-      return active
-        ? { ...projection, agentAttempt: await attemptView(active, subject, authz) }
+      if (active) {
+        return { ...projection, agentAttempt: await attemptView(active, subject, authz) };
+      }
+
+      const unrecorded = await engine.unrecordedAttempt(subject);
+
+      return unrecorded
+        ? { ...projection, agentAttempt: await unrecordedView(unrecorded) }
         : projection;
     }
 
@@ -1408,9 +1461,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         if (!hand) {
           throw new WorkflowError(
             'WORKFLOW_POSITION_INVALID',
-            // An agent's attempt without a journal: the Runtime stopped between the two (`start`).
             position.attempt.actor.class === 'agent'
-              ? 'An agent was given this step, but it never began. Return to the step to start it again.'
+              ? NO_RECORD
               : 'A person works on the active step, and an agent cannot do it.',
           );
         }

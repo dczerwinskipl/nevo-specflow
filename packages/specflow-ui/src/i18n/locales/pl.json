@@ -3646,6 +3646,10 @@
         "title": "SpecFlow nie wie, czy agent nadal pracuje.",
         "body": "Jego proces może nadal działać, więc dopóki to nie jest znane, nic nie może być zapisane w checkoucie, w którym pracuje: kroki, dokumenty i zadania tej specyfikacji oraz innych specyfikacji w tym samym checkoucie czekają, podobnie jak zmiany definicji workflow projektu. Specyfikacje we własnych worktree działają dalej. „Sprawdź wynik” ponownie pyta komputer, na którym działa SpecFlow. Jeśli nadal nie da się tego ustalić, zakończ tam proces agenta i sprawdź jeszcze raz."
       },
+      "unrecorded": {
+        "title": "SpecFlow nie ma tu zapisu o tym, jak uruchomiono tego agenta.",
+        "body": "Próba mogła zostać uruchomiona w innym klonie albo usunięto jej lokalny zapis. Upewnij się, że żaden agent nie pracuje tam nad tym krokiem, a potem przejmij krok. Pliki zostaną bez zmian."
+      },
       "missing": {
         "title": "Agent się nie uruchomił.",
         "body": "Nie udało się utworzyć jego sesji, więc nic jeszcze nie zrobił. „Spróbuj uruchomić ponownie” pyta jeszcze raz."

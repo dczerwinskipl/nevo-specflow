@@ -501,7 +501,7 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
         if (turn.starting) {
           starting = attemptId;
         }
-      } else if (turn.turn !== 'unknown') {
+      } else if (turn.turn !== 'unknown' && turn.turn !== 'unrecorded') {
         states.set(attemptId, 'ended');
         ends.set(attemptId, endCause(turn));
         if (!turn.end && turn.endedAt === undefined) {

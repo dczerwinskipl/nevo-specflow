@@ -157,8 +157,12 @@ export function SpecificationWorkGroups({
       ...(work.sessionId && openSession ? { openSession: () => openSession(work.sessionId!) } : {}),
       stop: () => rows.stop.mutate(work.taskId),
       stopping: rows.stop.isPending && rows.stop.variables === work.taskId,
-      checkOutcome: () => rows.checkOutcome.mutate(work.taskId),
-      checking: rows.checkOutcome.isPending && rows.checkOutcome.variables === work.taskId,
+      checkOutcome: () =>
+        rows.checkOutcome.mutate({
+          taskId: work.taskId,
+          openTask: () => onOpenTask(work.taskId, 'now'),
+        }),
+      checking: rows.checkOutcome.isPending && rows.checkOutcome.variables?.taskId === work.taskId,
       switchAgent: () =>
         rows.openSwitch.mutate({
           taskId: work.taskId,

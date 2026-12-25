@@ -30,6 +30,7 @@ import type { AgentActor } from '../state/model';
 import { addAgentNote } from '../notes/add';
 import { changeAgentNote } from '../notes/change';
 import { memoryAgentDependencies } from './memory.test-support';
+import { takeOverAgentAttempt } from './owner/take-over';
 import { proposeAgentFinish, readAgentAttempt, type AgentTurnIdentity } from './proposal/propose';
 import {
   resumeAgentTurnContext,
@@ -152,6 +153,66 @@ describe('agent attempt start', () => {
       attempt: 1,
       workspaceId: WORKSPACE,
       turns: [{ invocationId: INVOCATION_1, turnId: 'turn-1' }],
+    });
+  });
+
+  it('records no attempt in the run when its journal could not be written', async () => {
+    const { dependencies, workflow } = agentDependencies();
+    const stopped = {
+      ...dependencies,
+      journal: { ...dependencies.journal, publish: () => Promise.reject(new Error('stopped')) },
+    };
+
+    await expect(startAgentAttempt(stopped, startInput())).rejects.toThrow('stopped');
+
+    expect(await positionOf(workflow, specification)).toBeUndefined();
+  });
+
+  it('takes over the journal of a start cut short before the run, when the request is repeated', async () => {
+    const { dependencies, workflow, journal } = agentDependencies();
+    const cutShort = {
+      ...dependencies,
+      attributedStore: () => ({
+        ...workflow.store,
+        apply: () => Promise.reject(new Error('stopped')),
+      }),
+    };
+    await expect(startAgentAttempt(cutShort, startInput())).rejects.toThrow('stopped');
+    expect(await positionOf(workflow, specification)).toBeUndefined();
+    expect([...journal.journals.keys()]).toEqual([ATTEMPT_ID]);
+
+    const other = { ...dependencies, newId: () => INVOCATION_2 };
+    const started = await startAgentAttempt(other, startInput());
+
+    expect(started).toMatchObject({ kind: 'started', binding: { attemptId: ATTEMPT_ID } });
+    expect([...journal.journals.keys()]).toEqual([ATTEMPT_ID]);
+  });
+
+  it('leaves an attempt without a journal to the owner, who takes it over', async () => {
+    const { dependencies, workflow, journal } = agentDependencies();
+    await startAgentAttempt(dependencies, startInput());
+    journal.journals.clear();
+
+    await expect(
+      startAgentAttempt(
+        dependencies,
+        startInput({
+          expected: { step: 'requirements', attempt: 1 },
+          turn: { invocationId: INVOCATION_2, turnId: 'turn-2' },
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_POSITION_INVALID' });
+    expect(journal.journals.size).toBe(0);
+
+    await takeOverAgentAttempt(dependencies, {
+      subject: specification,
+      step: 'requirements',
+      attempt: 1,
+      actor: owner,
+    });
+    expect(await positionOf(workflow, specification)).toMatchObject({
+      state: 'active',
+      attempt: 2,
     });
   });
 

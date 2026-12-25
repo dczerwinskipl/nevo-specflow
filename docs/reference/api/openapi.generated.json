@@ -25845,6 +25845,12 @@
                         "enum": [
                           "session-missing"
                         ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "unrecorded"
+                        ]
                       }
                     ]
                   },

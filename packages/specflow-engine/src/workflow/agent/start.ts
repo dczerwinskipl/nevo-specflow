@@ -1,5 +1,6 @@
 import { AGENT_OWNER_NOTE_MAX_LENGTH } from '@nevo/specflow-contracts/documents';
 import { activeAttempt } from '@nevo/workflow';
+import { isDeepStrictEqual } from 'node:util';
 
 import { WorkflowError } from '../errors';
 import { assertActorShape } from '../input-schema';
@@ -228,10 +229,13 @@ const sessionOf = (record: WorkflowRun['attempts'][number]): string | undefined 
  * the owner's workflow state the start does not commit refuses `WORKFLOW_OWNER_STATE_UNCOMMITTED`) it
  * commits the owner's own workflow state of the subject (`afterOwnerChange` with the owner's
  * operations on the subject's run record, `ownerStartCommit`; #259); what that commit left (held,
- * failed) refuses `WORKFLOW_OWNER_STATE_UNCOMMITTED`. In one `serialize` section the ordinary start records the attempt with its binding
- * (`AgentAttemptBinding`, committed with the run), then the attempt's local journal records the
- * Turn's binding. A crash between the two leaves an active attempt with no process and no Turn; the
- * same Session continues it, which records the journal then.
+ * failed) refuses `WORKFLOW_OWNER_STATE_UNCOMMITTED`. In one `serialize` section the attempt's local
+ * journal records the binding of the Turn, then the ordinary start records the attempt with its own
+ * binding (`AgentAttemptBinding`, committed with the run). In this order an attempt of a run always
+ * has a journal in the Project that started it: a crash after both leaves a bound Turn that was never
+ * sent, which the same request or Continue sends. A crash between the two leaves a journal no run
+ * names; nothing was started, and a repeat of the request takes that journal over
+ * ({@link attemptIdOf}).
  *
  * Hand to agent (`expected.handOver`) is the same start of a new attempt from the owner's active
  * attempt `step#attempt`: the core's take-over ends it `taken-over` and activates the agent's attempt
@@ -260,7 +264,6 @@ async function startInOperation(
   input: StartAgentAttemptInput,
 ): Promise<StartAgentAttemptResult> {
   const { subject } = input;
-  const attemptId = dependencies.newId();
   // The start's own store change is the attempt's, made for its first Turn: its ledger entries name
   // that Turn, so the attempt commit takes them with the rest of the attempt (D15).
   const workflow = {
@@ -295,6 +298,7 @@ async function startInOperation(
     });
   };
 
+  const attemptId = fresh ? await attemptIdOf(dependencies, input) : dependencies.newId();
   if (fresh) {
     // A new attempt starts from a checkout where SpecFlow's workflow state of the Specification is
     // committed (D15): never while another attempt's commit waits (the store refuses it too). The
@@ -438,6 +442,21 @@ async function startInOperation(
             : {}),
           configuration: applied.configuration,
         };
+        if (fresh) {
+          // The last thing before the attempt is recorded, once the store would admit that write.
+          await dependencies.admission(undefined).admitWrite({ specId: subject.specId });
+          await dependencies.journal.publish({
+            version: AGENT_ATTEMPT_JOURNAL_VERSION,
+            operationId: attemptId,
+            subject,
+            step: step.id,
+            attempt: before.attempt,
+            actor: input.actor,
+            workspaceId: input.workspaceId,
+            turns: [turnOf(dependencies, input, contextDigest)],
+            ...(restored ? { inherited: restored.inherited } : {}),
+          });
+        }
 
         return { attemptData, ...(applied.profile ? { profile: applied.profile } : {}) };
       },
@@ -448,12 +467,7 @@ async function startInOperation(
       throw new WorkflowError('WORKFLOW_STATE_CORRUPT', 'An agent start reached no attempt.');
     }
 
-    const binding = await bindTurn(
-      dependencies,
-      input,
-      agent.taskContext?.digest,
-      restored?.inherited,
-    );
+    const binding = await bindTurn(dependencies, input, agent.taskContext?.digest);
     if (restored) {
       await settleRestore(restored.pending);
     }
@@ -493,6 +507,48 @@ async function startInOperation(
       binding,
     };
   });
+}
+
+/**
+ * The id of the attempt a start makes: a new one, or the one of the journal an interrupted start of
+ * the same request left without an attempt in the run, so no second journal names its Turn.
+ */
+async function attemptIdOf(
+  dependencies: AgentAttemptDependencies,
+  { subject, turn }: StartAgentAttemptInput,
+): Promise<string> {
+  const { journals } = await dependencies.journal.listActive();
+  const left = journals.find(
+    (journal) =>
+      isDeepStrictEqual(journal.subject, subject) &&
+      journal.turns.length === 1 &&
+      journal.turns[0]?.invocationId === turn.invocationId,
+  );
+  if (!left) {
+    return dependencies.newId();
+  }
+
+  const { specification, runs } = await dependencies.workflow.store.read(subject.specId);
+  const recorded = [specification?.value.run, ...runs.map(({ value }) => value.run)].some((run) =>
+    run?.attempts.some((record) => agentAttemptBindingOf(record)?.attemptId === left.operationId),
+  );
+
+  return recorded ? dependencies.newId() : left.operationId;
+}
+
+/** The binding of the Turn `input` starts, made now. */
+function turnOf(
+  dependencies: AgentAttemptDependencies,
+  input: StartAgentAttemptInput,
+  contextDigest: string | undefined,
+): AgentTurnBinding {
+  const { ownerMessages: _carried, ...bound } = input.turn;
+
+  return {
+    ...bound,
+    boundAt: isoNow(dependencies.workflow),
+    ...(contextDigest !== undefined ? { contextDigest } : {}),
+  };
 }
 
 /** The Turn a start is judged for, before it is made. */
@@ -583,12 +639,14 @@ async function inheritedBy(
   return false;
 }
 
-/** Record the Turn in the active attempt's journal (inside the start's section). */
+/**
+ * Record the Turn in the active attempt's journal (inside the start's section). A new attempt's is
+ * there already ({@link startAgentAttempt}).
+ */
 async function bindTurn(
   dependencies: AgentAttemptDependencies,
   input: StartAgentAttemptInput,
   contextDigest: string | undefined,
-  inherited?: AgentInheritedWork,
 ): Promise<AgentAttemptBinding> {
   const { workflow } = dependencies;
   // A resume writes nothing in the store, so the journal write is admitted on its own.
@@ -615,27 +673,15 @@ async function bindTurn(
     );
   }
 
-  const { ownerMessages: carried = [], ...bound } = input.turn;
-  const turn: AgentTurnBinding = {
-    ...bound,
-    boundAt: isoNow(workflow),
-    ...(contextDigest !== undefined ? { contextDigest } : {}),
-  };
+  const carried = input.turn.ownerMessages ?? [];
+  const turn = turnOf(dependencies, input, contextDigest);
   const journal = await dependencies.journal.read(binding.attemptId);
   if (!journal) {
-    await dependencies.journal.publish({
-      version: AGENT_ATTEMPT_JOURNAL_VERSION,
-      operationId: binding.attemptId,
-      subject: input.subject,
-      step: active.step,
-      attempt: active.attempt,
-      actor: active.actor as AgentActor,
-      workspaceId: binding.workspaceId,
-      turns: [turn],
-      ...(inherited !== undefined ? { inherited } : {}),
-    });
-
-    return binding;
+    // Removed, or written in another clone: nothing here says whether its agent ever ran.
+    throw new WorkflowError(
+      'WORKFLOW_POSITION_INVALID',
+      `This Project has no record of how the agent of ${active.step}#${String(active.attempt)} was started, so it cannot continue it; take the step over instead.`,
+    );
   }
 
   const known = journal.turns.find((entry) => entry.invocationId === turn.invocationId);

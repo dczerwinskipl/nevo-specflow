@@ -67,11 +67,16 @@ export interface StartOptions {
    * gates) and before anything is written: agent step execution's baseline admission and context
    * read. A throw refuses the start. `attemptData` is recorded with the attempt the start activates;
    * a resume keeps the active attempt's own. `step` is the work step the start activates or resumes;
-   * `before` the run as it is before the start, with its pinned definition.
+   * `before` the run as it is before the start, with its pinned definition, and the number of the
+   * attempt the start activates or resumes.
    */
   readonly admit?: (
     step: WorkStep,
-    before: { readonly run: WorkflowRun; readonly definition: WorkflowDefinition },
+    before: {
+      readonly run: WorkflowRun;
+      readonly definition: WorkflowDefinition;
+      readonly attempt: number;
+    },
   ) => Promise<AdmittedStart | void>;
 }
 
@@ -207,6 +212,7 @@ async function startSubject(
   const admitted = await options.admit?.(step, {
     run: loaded.run,
     definition: loaded.definition,
+    attempt: intent.attempt,
   });
   const attemptData = admitted?.attemptData;
   // The host data is known only once the start was admitted; the same decision records it.
@@ -290,13 +296,17 @@ async function handOverSubject(
     );
   }
 
-  const admitted = await options.admit?.(step, { run: current, definition: loaded.definition });
+  const attempt = decision.intent.attempt;
+  const admitted = await options.admit?.(step, {
+    run: current,
+    definition: loaded.definition,
+    attempt,
+  });
   const attemptData = admitted?.attemptData;
   const run =
     attemptData !== undefined
       ? decide(loaded.definition, current, { ...command, hostData: attemptData }).nextRun
       : decision.nextRun;
-  const attempt = decision.intent.attempt;
   await dependencies.store.apply(subject.specId, {
     ...changeFor(snapshot, loaded, run, loaded.revision),
     ...profilesOf(subject, admitted),

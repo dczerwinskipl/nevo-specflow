@@ -48,7 +48,7 @@ export interface OpenOwnerAttempt {
 export interface AgentTurnActivity {
   readonly step: string;
   readonly attempt: number;
-  readonly turn: 'working' | 'stopping' | 'unknown' | 'ended' | 'session-missing';
+  readonly turn: 'working' | 'stopping' | 'unknown' | 'ended' | 'session-missing' | 'unrecorded';
   readonly applying?: boolean;
   /** When the current Turn was bound (it started). */
   readonly startedAt: string;
@@ -213,7 +213,8 @@ export interface SpecificationAttempt {
  * Where an active agent attempt stands, from its Turn: `working` while the Turn runs or its
  * proposed result is applied (and when the Runtime cannot read the Turn: nothing says it stopped),
  * `stopping` once the owner stopped it, `outcome-unknown` when SpecFlow cannot tell whether its
- * process still runs (the owner checks the outcome; it is never said to have stopped), else
+ * process still runs, or has no record of the attempt (the owner checks the outcome; it is never
+ * said to have stopped), else
  * `stopped`: the Turn ended without a result that moved the run, or it never got its Session
  * (the owner continues, takes over or returns). With the time that state began.
  */
@@ -247,6 +248,7 @@ export function activeStateOf(
           };
     // Its process may still run: never said to have stopped.
     case 'unknown':
+    case 'unrecorded':
       return { state: 'outcome-unknown', at: current.startedAt };
     case 'session-missing':
       return { state: 'stopped', at: current.startedAt };

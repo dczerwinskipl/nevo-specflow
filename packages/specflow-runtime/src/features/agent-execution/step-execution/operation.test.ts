@@ -127,6 +127,8 @@ function fakes(
     allowlist?: readonly string[];
     /** What the subject's projection is before an agent attempt exists (default: ready). */
     before?: ActionProjection;
+    /** The active attempt has no journal in this Project. */
+    unrecorded?: true;
     /** The checkout's baseline refusal. */
     baseline?: Awaited<ReturnType<AgentStepEngine['baseline']>>;
     /** The model ids the provider lists. */
@@ -247,6 +249,16 @@ function fakes(
       : {}),
     actions: () => Promise.resolve(attempt ? active : (options.before ?? ready)),
     activeAttempt: () => Promise.resolve(attempt),
+    unrecordedAttempt: () =>
+      Promise.resolve(
+        options.unrecorded && {
+          attemptId: 'attempt-elsewhere',
+          step: 'breakdown',
+          attempt: 1,
+          startedAt: '2026-12-01T10:00:00.000Z',
+          actor: { class: 'agent', details: { provider: 'x', sessionId: 'elsewhere' } },
+        },
+      ),
     claimPhase: () =>
       Promise.resolve(
         live.unknown === 'claim'
@@ -1608,10 +1620,24 @@ describe('Hand to agent', () => {
     expect(calls).not.toContain('engine.start hand-over');
   });
 
-  it('says that an agent never began when its attempt has no journal, not that a person works', async () => {
-    await expect(fakes({ before: active }).execution.check(subject)).rejects.toThrow(
-      'An agent was given this step, but it never began.',
-    );
+  it('leaves an attempt without a journal to the owner, and never says that its agent works', async () => {
+    const { calls, execution } = fakes({ before: active, unrecorded: true, existing: [] });
+
+    expect((await execution.decorate(subject, active)).agentAttempt).toMatchObject({
+      attemptId: 'attempt-elsewhere',
+      turn: { turnId: '', state: 'unrecorded', boundAt: '2026-12-01T10:00:00.000Z' },
+      continue: { kind: 'unavailable', reason: 'session-unavailable' },
+      takeOver: { kind: 'available' },
+      interrupt: { kind: 'unavailable', reason: 'outcome-unknown' },
+    });
+    expect(await execution.turnActivity(subject)).toEqual({
+      step: 'breakdown',
+      attempt: 1,
+      turn: 'unrecorded',
+      startedAt: '2026-12-01T10:00:00.000Z',
+    });
+    await expect(execution.check(subject)).rejects.toThrow('has no record here');
+    expect(calls.filter((call) => call.startsWith('engine.start'))).toEqual([]);
   });
 
   it('says a provider the Runtime is still checking passes by itself, not as a fault', async () => {

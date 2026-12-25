@@ -31,6 +31,8 @@ export type AttemptCase =
   | 'stopping'
   | 'unknown'
   | 'session-missing'
+  /** This Project has no record of the attempt. */
+  | 'unrecorded'
   | 'stopped'
   | 'stopped-limit'
   | 'refused'
@@ -177,11 +179,13 @@ function view(c: Exclude<AttemptCase, 'confirmation'>): AgentAttemptView {
               ? { state: 'stopping' as const }
               : c === 'session-missing'
                 ? { state: 'session-missing' as const }
-                : c === 'stopped-limit'
-                  ? { ...ended, end: limitStop() }
-                  : c === 'resume-refused' || c === 'resume-refused-no-switch'
-                    ? { ...ended, end: resumeRefusedStop() }
-                    : ended),
+                : c === 'unrecorded'
+                  ? { turnId: '', state: 'unrecorded' as const }
+                  : c === 'stopped-limit'
+                    ? { ...ended, end: limitStop() }
+                    : c === 'resume-refused' || c === 'resume-refused-no-switch'
+                      ? { ...ended, end: resumeRefusedStop() }
+                      : ended),
   };
 
   return {
@@ -231,7 +235,7 @@ function view(c: Exclude<AttemptCase, 'confirmation'>): AgentAttemptView {
     interrupt:
       c === 'working' || c === 'stopping'
         ? { kind: 'unavailable', reason: 'agent-working' }
-        : c === 'unknown'
+        : c === 'unknown' || c === 'unrecorded'
           ? { kind: 'unavailable', reason: 'outcome-unknown' }
           : c === 'resume-refused-no-switch'
             ? { kind: 'unavailable', reason: 'facts-unreadable' }
@@ -261,7 +265,7 @@ function view(c: Exclude<AttemptCase, 'confirmation'>): AgentAttemptView {
             paths: ['src/auth/refresh.ts', 'docs/notes.md'],
             count: 2,
           }
-        : c === 'session-gone'
+        : c === 'session-gone' || c === 'unrecorded'
           ? { kind: 'unavailable', reason: 'session-unavailable', launch }
           : c === 'suspension-held'
             ? { kind: 'unavailable', reason: 'held-suspension', launch }

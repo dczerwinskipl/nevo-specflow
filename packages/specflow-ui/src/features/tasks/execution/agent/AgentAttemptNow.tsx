@@ -122,6 +122,7 @@ export interface AgentNow {
 function TakeOverDialogFor({
   specId,
   attemptId,
+  recorded,
   openedAt,
   sessionId,
   gone,
@@ -132,6 +133,8 @@ function TakeOverDialogFor({
 > & {
   readonly specId: string;
   readonly attemptId: string;
+  /** This Project has the record of the attempt, which its files are told apart by. */
+  readonly recorded: boolean;
   /** When the owner opened the dialog (`Date.now()`); `undefined` while it is closed. */
   readonly openedAt: number | undefined;
   readonly sessionId: string;
@@ -150,7 +153,11 @@ function TakeOverDialogFor({
   }, [open, refetch]);
   // An incomplete state cannot tell the attempt's files apart: as unknown as an unread one.
   const current =
-    git.state !== undefined && !git.state.incomplete && open && git.dataUpdatedAt >= openedAt;
+    recorded &&
+    git.state !== undefined &&
+    !git.state.incomplete &&
+    open &&
+    git.dataUpdatedAt >= openedAt;
   const paths = current
     ? (git.state?.attempts.find((entry) => entry.attemptId === attemptId)?.paths ?? [])
     : undefined;
@@ -758,6 +765,23 @@ function useAgentAttemptNowParts({
         ? commands.checkOutcome.error
         : undefined;
   const refusal = continueRefusal(view);
+  const canTakeOver = view.takeOver.kind === 'available';
+  const takeOverDialog = canTakeOver ? (
+    <TakeOverDialogFor
+      specId={subject.specId}
+      attemptId={view.attemptId}
+      recorded={view.turn.state !== 'unrecorded'}
+      sessionId={view.sessionId}
+      gone={ownRefusal(view.continue) === 'session-gone'}
+      openedAt={takeOverOpenedAt}
+      onOpenChange={setTakingOver}
+      stepTitle={stepTitle}
+      nextAttempt={attempt + 1}
+      pending={commands.takeOver.isPending}
+      error={commands.takeOver.error}
+      onConfirm={() => commands.takeOver.mutate(sent, { onSuccess: () => setTakingOver(false) })}
+    />
+  ) : null;
   const returnRequest = view.returnRequest;
   // The target's title, never its id; the Return menu is gone while the request waits.
   const returnTarget =
@@ -1031,7 +1055,6 @@ function useAgentAttemptNowParts({
           ) : null}
         </Typography>
       ) : null;
-    const canTakeOver = view.takeOver.kind === 'available';
     // The one button follows what can run now (owner, 2026-12-15 round 4): Resume agent unless it
     // is blocked (the Runtime refuses to start the agent); then Switch agent….
     // A provider the Runtime is still checking passes by itself: Resume agent keeps leading.
@@ -1235,23 +1258,7 @@ function useAgentAttemptNowParts({
               )
             }
           />
-          {canTakeOver ? (
-            <TakeOverDialogFor
-              specId={subject.specId}
-              attemptId={view.attemptId}
-              sessionId={view.sessionId}
-              gone={ownRefusal(view.continue) === 'session-gone'}
-              openedAt={takeOverOpenedAt}
-              onOpenChange={setTakingOver}
-              stepTitle={stepTitle}
-              nextAttempt={attempt + 1}
-              pending={commands.takeOver.isPending}
-              error={commands.takeOver.error}
-              onConfirm={() =>
-                commands.takeOver.mutate(sent, { onSuccess: () => setTakingOver(false) })
-              }
-            />
-          ) : null}
+          {takeOverDialog}
         </>
       ),
       keepsMenu: true,
@@ -1356,6 +1363,32 @@ function useAgentAttemptNowParts({
         actions: false,
         dialogs: null,
         keepsMenu: false,
+        showHandoff: true,
+      };
+    case 'unrecorded':
+      return {
+        // Only the owner can know that no agent works on it elsewhere: Take over… asks first.
+        executor: row('outcome-unknown', view.turn.boundAt, view, {
+          commands: [
+            {
+              id: 'take-over',
+              label: t('workflowExecution.nowGrammar.takeOver'),
+              icon: productIcons.ownerWorking,
+              onPress: () => setTakingOver(true),
+              act: true,
+            },
+          ],
+          sessionInMenu: true,
+        }),
+        note: (
+          <InlineNote tone="attention" role="alert">
+            <span className={STRONG}>{t('workflowExecution.agentAttempt.unrecorded.title')}</span>{' '}
+            {t('workflowExecution.agentAttempt.unrecorded.body')}
+          </InlineNote>
+        ),
+        actions: false,
+        dialogs: takeOverDialog,
+        keepsMenu: true,
         showHandoff: true,
       };
     case 'session-missing':

@@ -69,7 +69,7 @@ sequenceDiagram
   O->>RT: POST .../workflow/agent-execution {requestId, expected, provider?, model?}
   RT->>RT: availability (demo, provider ready, other writer, baseline)
   RT->>EN: startAgentAttempt(AgentActor, expected, workspace, Turn ids)
-  EN-->>RT: attempt (hostData binding) + journal with the Turn binding
+  EN-->>RT: journal with the Turn binding, then attempt (hostData binding)
   RT->>RT: create the fresh Session (id from the actor) or join the Task
   RT->>EN: admit the Turn's claim (intent.attempt), Turn admissible?
   RT->>RT: mint capability (scope from the Engine), baseline admitted again
@@ -105,8 +105,9 @@ sequenceDiagram
 2. **Engine start.** `startAgentAttempt` runs the ordinary start in one `serialize` section with
    the trusted `AgentActor {archetype, provider, model, sessionId}`, an expected position (a stale
    one refuses), the baseline admission and the attempt binding as `hostData`
-   (`{kind: agent-attempt, attemptId, workspaceId, contextDigest?, launch, configuration?, configurationChanges?}`), then records the Turn
-   binding `{invocationId, turnId, contextDigest?}` in the attempt's journal. The start's own store
+   (`{kind: agent-attempt, attemptId, workspaceId, contextDigest?, launch, configuration?, configurationChanges?}`). Just before that
+   write it records the Turn binding `{invocationId, turnId, contextDigest?}` in the attempt's journal,
+   so an attempt of a run always has a journal in the clone that started it. The start's own store
    change is attributed to the first Turn, so the attempt commit takes it. The agent context is read
    once, in the same section, in the start's admission hook: after the start's own checks
    (position, readiness, executors, entry gates), so a refusal never hashes it, and before anything
@@ -733,7 +734,7 @@ call them (the CLI refuses them inside a Turn, and the broker has no such operat
 | Confirm, Reject          | `POST .../workflow/confirmation/confirm\|reject`, `workflow confirm\|reject` | Decide a result that waits (`awaiting-confirmation`); with Git on, both only once the attempt commit ran; see [owner confirmation](../workflow/workflow-agent-attempts.md#owner-confirmation).                |
 | Retry commit             | `POST .../workflow/attempt-commit/retry`, `workflow retry-commit`            | Runs a failed or pending attempt commit (not while it runs); for a confirmed attempt whose commit ran, the confirmation's owner commit.                                                                       |
 
-The projection's `agentAttempt` (Session, Turn state `working|stopping|unknown|ended|session-missing`,
+The projection's `agentAttempt` (Session, Turn state `working|stopping|unknown|ended|session-missing|unrecorded`,
 proposal, `continue`, `returnRequest`, `takeOver`, `interrupt`, `work`) and `GET .../workflow/history` (each agent
 attempt's step events and the work it left, partial work never rolled back) are what the UI shows.
 `session-missing` is an attempt whose fresh Session was never created; Continue creates it. The Turn is
@@ -825,6 +826,7 @@ The capability is a secret of the Turn:
 
 | Crash or failure                                          | State left                                      | Resolution                                                                                                                                                                                                                              |
 | --------------------------------------------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| After the attempt's journal, before the run record        | Journal no run names, nothing started           | The start is made again; the same request takes that journal over. Another request leaves it: it holds nothing.                                                                                                                         |
 | After the Engine start, before the Session or Turn exists | Active attempt with a bound Turn and no process | The same request again completes it; Continue creates a missing fresh Session (`session-missing`).                                                                                                                                      |
 | Turn bound, claim never dispatched                        | Claim `admitted`                                | Abandoned as `not-dispatched`; an owner Return or Take over recorded meanwhile is applied (`settleAbandonedAgentTurn`).                                                                                                                 |
 | Runtime restart during a Turn                             | Claim `dispatched`, capability lost             | Native-stop evidence settles it through `finalizeAgentAttempt`; without evidence the Turn is `unknown` and blocks writers.                                                                                                              |
@@ -834,6 +836,14 @@ The capability is a secret of the Turn:
 | Attempt commit failed                                     | Step published, paths uncommitted               | Retry commit; Close lists the paths under `attempts` until committed; a waiting result cannot be confirmed or rejected meanwhile (`WORKFLOW_ATTEMPT_COMMIT_REQUIRED`). Recovery never retries a failed action by itself.                |
 | Interrupt cut short after its `interrupting` record       | Paths held, attempt locked out                  | The same request again, or `recoverAgentAttempts` at Runtime start, completes it once the last Turn is re-checked; another request is `WORKFLOW_ATTEMPT_MISMATCH`.                                                                      |
 | Crash between Confirm's store change and its journal      | Run decided, journal not                        | Repaired by the next Confirm or Reject of the attempt (the same request id replays it).                                                                                                                                                 |
+
+Whether an agent may have run is judged from what is recorded, in the order it is written: the attempt's
+journal with its Turn, the run, the Session, the claim, the process. A journal whose last Turn has no
+claim proves that no process was started for it, so the owner's Resume agent, or the same request, goes on
+with the attempt. An attempt without a journal proves nothing: the journal was removed, or the attempt was
+started in another clone. Its Turn state is `unrecorded`, the Specification lists it as `outcome-unknown`,
+nothing starts for it, and the owner takes the step over after a confirmation. The Engine refuses a
+Continue of it, and the Take over while a claim in this clone is unsettled.
 
 An attempt journal moves to `settled/` once the attempt ended and nothing of it is left to run.
 

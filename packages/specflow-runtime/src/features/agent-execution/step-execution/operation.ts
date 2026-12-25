@@ -64,7 +64,7 @@ import {
   type AgentRuntimeFacts,
   type ReuseFacts,
 } from './availability';
-import { redactBusyWriter, redactCheckoutHold } from './checkout-hold';
+import { redactBusyWriter, redactCheckoutHold, RUNTIME_ACTOR } from './checkout-hold';
 import type {
   ActiveAgentAttempt,
   AgentBrief,
@@ -188,7 +188,6 @@ export interface AgentStepExecutionRequest {
   readonly stillWanted?: () => Promise<void>;
 }
 
-const RUNTIME_ACTOR = 'runtime-agent-execution';
 const NO_RECORD =
   'SpecFlow has no record here of how the agent of this step was started. Make sure that no agent works on it in another clone, then take the step over.';
 
@@ -1245,8 +1244,9 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   }
 
   /**
-   * Where the Turn of an attempt without a journal is: by its unsettled claim, and by its Session,
-   * which still names the Turn it runs. Without a claim `unrecorded`, with an empty `turnId`.
+   * Where the Turn of an attempt without a journal is: by its unsettled claim, which says too whether
+   * the outcome is known, and by its Session, which still names the Turn it runs. Without a claim
+   * `unrecorded`, with an empty `turnId`.
    */
   async function unrecordedTurn({ actor, claim }: UnrecordedAgentAttempt): Promise<{
     readonly state: 'working' | 'stopping' | 'unknown' | 'unrecorded';
@@ -1263,12 +1263,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     const session = (await sessions?.turnEnding(sessionId, ''))?.session === true;
     const read = session ? await sessions?.snapshot(sessionId, RUNTIME_ACTOR) : undefined;
     const turnId = read?.activeTurn?.turnId ?? '';
-    // Without its Session nothing here can say that the agent works, or stop it.
-    if (
-      claim.phase === 'unknown' ||
-      read?.activeTurn?.state === 'unknown' ||
-      (sessions && !session)
-    ) {
+    if (claim.phase === 'unknown') {
       return { state: 'unknown', sessionId, turnId };
     }
 

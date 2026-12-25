@@ -72,7 +72,7 @@ import {
   type InterruptedTurnEnding,
 } from '../brief/render';
 import { turnEndOf, type TurnEndingRecord } from './turn-end';
-import { checkoutHoldOf } from './checkout-hold';
+import { checkoutHoldOf, withKnownOutcome, type ClaimedSessions } from './checkout-hold';
 import { workLeftBy } from './left-by';
 import type { AgentRuntimeFacts } from './availability';
 
@@ -428,6 +428,8 @@ export function createAgentStepEngine(dependencies: {
   readonly agentInstructions?: string;
   /** The Sessions' record of a Turn's end, for the brief of a continuation (ADR 0036). */
   readonly turnEnding?: TurnEndingReader;
+  /** What tells whether the outcome of a claimed Turn is known; absent: only the claim does. */
+  readonly sessions?: () => ClaimedSessions | undefined;
 }): AgentStepEngine {
   const { engine } = dependencies;
 
@@ -468,6 +470,21 @@ export function createAgentStepEngine(dependencies: {
     const page = await listUnsettledWorkspaceExecutions(engine, { limit: 100 });
 
     return page.items.filter((record) => record.phase !== 'settled');
+  }
+
+  /** {@link withKnownOutcome} of the unsettled claims `take` picks. */
+  async function claimsWhere(
+    take: (record: Awaited<ReturnType<typeof unsettled>>[number]) => boolean,
+  ) {
+    const claims = (await unsettled()).filter(take);
+
+    return claims.length === 0
+      ? []
+      : withKnownOutcome(
+          claims,
+          async (attemptId) => (await dependencies.openAttempts()).journal.read(attemptId),
+          dependencies.sessions?.(),
+        );
   }
 
   /** The subject of the Specification whose run has this agent attempt. */
@@ -564,7 +581,7 @@ export function createAgentStepEngine(dependencies: {
         return undefined;
       }
 
-      const claim = (await unsettled()).find(
+      const [claim] = await claimsWhere(
         (record) => record.intent.attempt?.attemptId === active.attemptId,
       );
 
@@ -581,7 +598,7 @@ export function createAgentStepEngine(dependencies: {
     claimPhase: async (invocationId) =>
       (await inspectWorkspaceExecution(engine, invocationId))?.phase,
     async busyWriter(workspaceId) {
-      const claims = (await unsettled()).filter((record) => holdsCheckout(record, workspaceId));
+      const claims = await claimsWhere((record) => holdsCheckout(record, workspaceId));
       const held = claims[0];
       if (!held) {
         return undefined;
@@ -608,10 +625,7 @@ export function createAgentStepEngine(dependencies: {
         .map((record) => record.intent.operationId);
     },
     async checkoutHold(workspaceId, specId) {
-      return holdOf(
-        (await unsettled()).filter((record) => holdsCheckout(record, workspaceId)),
-        specId,
-      );
+      return holdOf(await claimsWhere((record) => holdsCheckout(record, workspaceId)), specId);
     },
     async profileProblem(subject, workspaceId, expected, archetype) {
       return agentStartProfileProblem(await dependencies.openAttempts(), {

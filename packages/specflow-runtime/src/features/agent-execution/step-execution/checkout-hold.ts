@@ -170,6 +170,50 @@ export interface HoldingClaim {
   readonly intent: { readonly ownerId: string; readonly attempt?: { readonly attemptId: string } };
 }
 
+/** What the Sessions tell about the Turn of a claim; `actor` is this Runtime. */
+export interface ClaimedSessions {
+  turnEnding(sessionId: string, turnId: string): Promise<{ readonly session: boolean } | undefined>;
+  snapshot(
+    sessionId: string,
+    actor: string,
+  ): Promise<{ readonly activeTurn?: { readonly state: string } }>;
+}
+
+export const RUNTIME_ACTOR = 'runtime-agent-execution';
+
+/**
+ * The unsettled claims, `unknown` also where only the Session tells that nobody knows the outcome: its
+ * Turn is unknown (a Runtime that stopped leaves the claim as it was), or an attempt without a journal
+ * has no Session either. With its journal such an attempt is one whose Session is still being made. The
+ * one place that decides it: the state of an attempt without a journal and every hold of a checkout go by
+ * these claims.
+ */
+export async function withKnownOutcome<T extends HoldingClaim>(
+  claims: readonly T[],
+  journal: (attemptId: string) => Promise<AgentAttemptJournal | undefined>,
+  sessions: ClaimedSessions | undefined,
+): Promise<T[]> {
+  const isUnknown = async ({ intent: { ownerId, attempt } }: T): Promise<boolean> => {
+    if (!sessions) {
+      return false;
+    }
+
+    if ((await sessions.turnEnding(ownerId, ''))?.session !== true) {
+      return attempt !== undefined && (await journal(attempt.attemptId)) === undefined;
+    }
+
+    return (await sessions.snapshot(ownerId, RUNTIME_ACTOR)).activeTurn?.state === 'unknown';
+  };
+
+  return Promise.all(
+    claims.map(async (claim) =>
+      claim.phase !== 'settled' && claim.phase !== 'unknown' && (await isUnknown(claim))
+        ? { ...claim, phase: 'unknown' as const }
+        : claim,
+    ),
+  );
+}
+
 /**
  * The agent holding a checkout, from that checkout's claims: the first unsettled claim of an agent attempt's Turn whose subject
  * is known, the ones SpecFlow cannot tell the outcome of (`unknown`) first. The attempt's journal tells

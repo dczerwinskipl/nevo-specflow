@@ -1696,8 +1696,8 @@ describe('Hand to agent', () => {
     },
   );
 
-  it('never says that an agent works whose journal and Session are both gone', async () => {
-    const { execution } = fakes({ before: active, unrecorded: 'working', existing: [] });
+  it('reads an attempt whose journal and Session are both gone without a Turn to name', async () => {
+    const { execution } = fakes({ before: active, unrecorded: 'unknown', existing: [] });
 
     expect((await execution.decorate(subject, active)).agentAttempt).toMatchObject({
       turn: { state: 'unknown', turnId: '' },

@@ -4,6 +4,7 @@ import { ApiError } from '../../../../api';
 import { settleViewport } from '../../../../test-support/viewportSettle.stories-support';
 import { ManagedSession } from '../ManagedSession';
 import { liveFixtureApi } from '../managedSession.liveFeed.stories-support';
+import { readerScrollsTo } from '../managedSession.scrollPosition.stories-support';
 import { fixtureSessionId } from '../managedSession.stories-support';
 import {
   Environment,
@@ -63,6 +64,39 @@ const shownArtifacts = (canvasElement: HTMLElement) =>
     await expect(canvasElement.querySelector('[data-markdown-diagram="ready"]')).not.toBeNull();
   });
 
+/**
+ * The reader goes back to the end of the conversation, and it stands still there with everything the
+ * answers show at its height. Until then it moves under the header and the Composer, and the
+ * accessibility check that follows a play can meet a button they cover in passing. A play that
+ * presses a button out of view has made the browser scroll up to it, which a person cannot do.
+ */
+const conversationAtRest = (canvasElement: HTMLElement) => {
+  const scroller = canvasElement.querySelector<HTMLElement>('[data-session-scroller]')!;
+  readerScrollsTo(scroller, scroller.scrollHeight);
+
+  return waitFor(async () => {
+    const place = () => [scroller.scrollTop, scroller.scrollHeight, scroller.clientWidth];
+    const before = place();
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve(undefined))),
+    );
+    await expect(place()).toEqual(before);
+    await expect(
+      Math.abs(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop),
+    ).toBeLessThan(1);
+    await expect(canvasElement.querySelector('[data-entry-id] img.hidden')).toBeNull();
+    await expect(
+      canvasElement.querySelector(
+        '[data-entry-id] [data-markdown-diagram]:not([data-markdown-diagram="ready"])',
+      ),
+    ).toBeNull();
+    for (const block of canvasElement.querySelectorAll('[data-artifact-block]')) {
+      await expect(block).not.toBeEmptyDOMElement();
+      await expect(block.querySelector('.animate-spin')).toBeNull();
+    }
+  });
+};
+
 export const InAnAnswer: Story = {
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
@@ -79,6 +113,7 @@ export const InAnAnswer: Story = {
     await userEvent.click(older);
     const [, newer] = canvas.getAllByRole('group', { name: 'Ekran rezerwacji sali' });
     await expect(newer).toHaveFocus();
+    await conversationAtRest(canvasElement);
   },
 };
 
@@ -90,6 +125,7 @@ export const InAnAnswerPhone: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole('button', { name: /^Otwórz obok rozmowy/ })).toBeNull();
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+    await conversationAtRest(canvasElement);
   },
 };
 
@@ -129,6 +165,7 @@ export const NotAvailable: Story = {
     await expect(canvas.queryByText(/Porównanie wariantów wyboru godziny” nie jest/)).toBeNull();
     // Nothing to list: no section.
     await expect(activePanel(canvasElement).queryByText('Artefakty')).toBeNull();
+    await conversationAtRest(canvasElement);
   },
 };
 
@@ -172,6 +209,7 @@ export const InThePanel: Story = {
     await expect(panel().getAllByRole('tab')).toHaveLength(2);
     await userEvent.click(panel().getByRole('button', { name: 'Wróć do: Artefakty' }));
     await expect(await panel().findByRole('button', { name: /^Plan piętra/ })).toBeVisible();
+    await conversationAtRest(canvasElement);
   },
 };
 
@@ -191,6 +229,7 @@ export const BesideTheConversation: Story = {
     ).toBeVisible();
     await expect(await panel().findByRole('button', { name: 'Pokaż wersję 2' })).toBeVisible();
     await expect(panel().getByRole('button', { name: 'Wróć do: Artefakty' })).toBeVisible();
+    await conversationAtRest(canvasElement);
   },
 };
 
@@ -271,10 +310,12 @@ export const PublishedLive: Story = {
     await expect(
       await activePanel(canvasElement).findByRole('button', { name: 'Wersja 2' }),
     ).toBeVisible();
+    await conversationAtRest(canvasElement);
   },
 };
 
 async function openDelete(canvasElement: HTMLElement) {
+  await conversationAtRest(canvasElement);
   await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Więcej akcji' }));
   await userEvent.click(await within(document.body).findByRole('menuitem', { name: 'Usuń' }));
 
@@ -357,12 +398,15 @@ function unreliable(read: 'list' | 'version') {
 /** From the answer to the list under the artifact. */
 async function listUnderArtifact(canvasElement: HTMLElement) {
   await shownArtifacts(canvasElement);
-  await userEvent.click(
-    within(canvasElement).getByRole('button', { name: 'Otwórz obok rozmowy: Przebieg rezerwacji' }),
-  );
+  const opener = within(canvasElement).getByRole('button', {
+    name: 'Otwórz obok rozmowy: Przebieg rezerwacji',
+  });
+  await userEvent.click(opener);
   await userEvent.click(
     await activePanel(canvasElement).findByRole('button', { name: 'Wróć do: Artefakty' }),
   );
+  // Back gives the focus to what opened the artifact, after the list is shown.
+  await waitFor(() => expect(opener).toHaveFocus());
 }
 
 const listFails = unreliable('list');
@@ -399,6 +443,7 @@ export const ListNotRead: Story = {
     // The button went away: the list has its focus.
     await waitFor(() => expect(document.activeElement).toContainElement(row));
     await expect(document.body).not.toHaveFocus();
+    await conversationAtRest(canvasElement);
   },
 };
 
@@ -417,6 +462,7 @@ export const ListStillRead: Story = {
         canvasElement.querySelectorAll('[aria-busy="true"] [data-context-skeleton-row]'),
       ).toHaveLength(3),
     );
+    await conversationAtRest(canvasElement);
   },
 };
 
@@ -442,6 +488,36 @@ export const VersionNotRead: Story = {
       expect(canvasElement.querySelector('[data-markdown-diagram="ready"]')).toBeVisible(),
     );
     await expect(diagram.queryByText(/Nie udało się/)).toBeNull();
+    await conversationAtRest(canvasElement);
+  },
+};
+
+const withoutImages = artifactsSessionApi();
+
+/** An image that does not load keeps its line, and the focus on Retry, while it is asked for again. */
+export const ImageNotShown: Story = {
+  ...desktop,
+  args: {
+    api: {
+      ...withoutImages,
+      artifacts: { ...withoutImages.artifacts!, contentUrl: () => 'data:image/png,none' },
+    },
+    owner: 'artifacts-image-fails-story',
+  },
+  play: async ({ canvasElement }) => {
+    await settleViewport();
+    const [image] = await within(canvasElement).findAllByRole('group', {
+      name: 'Ekran rezerwacji sali',
+    });
+    const line = await within(image!).findByText(
+      /Nie udało się wczytać artefaktu „Ekran rezerwacji sali”\./,
+    );
+    const retry = within(image!).getByRole('button', { name: 'Spróbuj ponownie' });
+    await userEvent.click(retry);
+    await waitFor(() => expect(within(image!).queryByRole('status')).toBeNull());
+    await expect(line).toBeVisible();
+    await expect(retry).toHaveFocus();
+    await conversationAtRest(canvasElement);
   },
 };
 
@@ -493,5 +569,6 @@ export const BeingWritten: Story = {
     await expect(canvas.queryByText(/!\[/)).toBeNull();
     writing.write(text, 2);
     await expect(await canvas.findByRole('img', { name: 'Ekran rezerwacji sali' })).toBeVisible();
+    await conversationAtRest(canvasElement);
   },
 };

@@ -68,7 +68,7 @@ export function ServerPage({ settings }: { settings: Settings }) {
           label={t('settings.server.https')}
           setting={server.tlsEnabled}
           show={(on) => t(on ? 'settings.value.on' : 'settings.value.off')}
-          attention={!secure && !server.loopback}
+          problem={!secure && !server.loopback ? 'warning' : undefined}
           help={
             secure
               ? undefined

@@ -67,18 +67,25 @@ function NoDocumentation({
   reason,
   root,
   files,
-}: Pick<UnavailableContent, 'reason'> & { root: string; files: Settings['files'] }) {
+}: Pick<UnavailableContent, 'reason'> &
+  Pick<DocumentationSettings, 'root'> & {
+    files: Settings['files'];
+  }) {
   const { t } = useTranslation();
   if (reason === 'docs-file') {
     return null;
   }
 
   return reason === 'folder' ? (
-    <Alert tone="attention" title={t('settings.docs.noFolder', { folder: root })}>
+    <Alert
+      // Nobody asked for the default folder; a folder somebody set has to exist.
+      tone={root.source === 'default' ? 'attention' : 'danger'}
+      title={t('settings.docs.noFolder', { folder: root.value ?? 'docs' })}
+    >
       {t('settings.docs.noFolderHelp', { file: files.project })}
     </Alert>
   ) : (
-    <Alert tone="attention" title={t('settings.docs.invalid')}>
+    <Alert tone="danger" title={t('settings.docs.invalid')}>
       {t('settings.docs.invalidHelp', {
         files: [files.project, files.local].filter(Boolean).join(', '),
       })}
@@ -98,7 +105,7 @@ function UnavailableContentRows({
       <ValueRow label={t('settings.docs.folder')} setting={root} code />
       {reason === 'docs-file' ? (
         <SettingRow
-          attention
+          problem="error"
           label={t('settings.docs.contentSettings')}
           value={t('settings.docs.contentFailed')}
           help={t('settings.docs.contentFailedHelp', { file: `${root.value ?? 'docs'}/docs.yaml` })}
@@ -142,7 +149,7 @@ export function DocumentationPage({ settings }: { settings: Settings }) {
         aside={<ScopeLabel scope="project" />}
         notices={
           content.status === 'unavailable' ? (
-            <NoDocumentation reason={content.reason} root={root.value ?? 'docs'} files={files} />
+            <NoDocumentation reason={content.reason} root={root} files={files} />
           ) : null
         }
       />

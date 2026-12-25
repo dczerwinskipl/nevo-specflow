@@ -5,6 +5,7 @@ import type {
   WorkflowSettings,
 } from '@nevo/specflow-contracts/settings';
 import type { SettingsPageId } from '../pages/settingsPages';
+import type { ProblemLevel } from '../parts/ProblemMark';
 
 /** The definitions that could be read; files with errors are only in `problems`. */
 export type Definitions = Extract<DefinitionSettings, { status: 'available' }>;
@@ -68,7 +69,7 @@ export interface UnusableDefinition {
 /** A file with an error gives no definition, so it is not there for those that name it either. */
 export function unusableDefinition(
   definitions: Definitions,
-  page: 'agent-roles' | 'workflows',
+  page: 'agent-roles' | 'task-types' | 'workflows',
   id: string,
 ): UnusableDefinition | undefined {
   const { kind, list } = definitionPages[page];
@@ -85,22 +86,28 @@ export function unusableDefinition(
     : { reason: 'missing', path: definitionFolder(page) };
 }
 
-/** Whether the details of an entry say what to correct: in its file, or in what it names. */
-export function needsAttention(
+/**
+ * What the details of an entry have to correct. An error: it names a definition that cannot be used,
+ * so a step, a Task or the whole Specification does not start. A warning: a note about its own file,
+ * which is used in spite of it. The error wins.
+ */
+export function problemLevel(
   definitions: Definitions,
   entry: {
     readonly file: string;
     readonly steps?: WorkflowSettings['steps'];
     readonly workflow?: string;
+    readonly taskTypes?: readonly string[];
   },
-): boolean {
-  const { file, steps = [], workflow } = entry;
-
-  return (
-    problemsOfFile(definitions, file).length > 0 ||
+): ProblemLevel | undefined {
+  const { file, steps = [], workflow, taskTypes = [] } = entry;
+  const broken =
     steps.some(({ role }) => role && unusableDefinition(definitions, 'agent-roles', role.id)) ||
-    (workflow !== undefined && unusableDefinition(definitions, 'workflows', workflow) !== undefined)
-  );
+    (workflow !== undefined &&
+      unusableDefinition(definitions, 'workflows', workflow) !== undefined) ||
+    taskTypes.some((id) => unusableDefinition(definitions, 'task-types', id));
+
+  return broken ? 'error' : problemsOfFile(definitions, file).length > 0 ? 'warning' : undefined;
 }
 
 export const byId = <T extends { readonly id: string }>(
@@ -173,13 +180,8 @@ export function rolesInOrderOfWork(definitions: Definitions): readonly AgentRole
   ];
 }
 
-/** The agents of a role, the preferred one first. */
-export function roleAgents(role: AgentRoleSettings): AgentRoleSettings['providers'] {
-  const preferred = (agent: AgentRoleSettings['providers'][number]) =>
-    agent.provider === role.preferredProvider;
-
-  return [
-    ...role.providers.filter(preferred),
-    ...role.providers.filter((agent) => !preferred(agent)),
-  ];
-}
+/** The agent a role prefers, if it names one. */
+export const preferredAgent = (
+  role: AgentRoleSettings,
+): AgentRoleSettings['providers'][number] | undefined =>
+  role.providers.find(({ provider }) => provider === role.preferredProvider);

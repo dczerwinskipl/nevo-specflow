@@ -6218,7 +6218,13 @@
       "off": "Wyłączone",
       "onPlural": "Włączone",
       "offPlural": "Wyłączone",
-      "offFeminine": "Wyłączona"
+      "offFeminine": "Wyłączona",
+      "yes": "Tak",
+      "no": "Nie"
+    },
+    "problem": {
+      "error": "Błąd",
+      "warning": "Wymaga uwagi"
     },
     "technical": {
       "title": "Szczegóły techniczne",
@@ -6256,8 +6262,7 @@
         "document-types": "Uwagi do plików typów dokumentów",
         "agent-roles": "Uwagi do plików ról agentów"
       },
-      "marked": "Wymaga uwagi",
-      "markedHelp": "Co poprawić w pozycjach ze znakiem ostrzeżenia, zobaczysz w ich szczegółach.",
+      "markedHelp": "Co poprawić w oznaczonych pozycjach, zobaczysz w ich szczegółach.",
       "fileProblems": "Uwagi do pliku tej definicji",
       "exactPlaces": "Dokładne miejsca w plikach pokaże: nevo-specflow definitions validate.",
       "moreProblems": "To nie wszystkie problemy. Pozostałe pokaże: nevo-specflow definitions validate.",
@@ -6324,7 +6329,7 @@
       "intro": "Co należy do dokumentacji projektu i jak agenci oraz ludzie ją przeszukują.",
       "meaning": "Wyszukiwanie po znaczeniu",
       "meaningText": "Znajduje dokumenty, które odpowiadają na pytanie, choć używają innych słów. Wyszukiwanie po słowach działa zawsze.",
-      "use": "Używanie",
+      "semantic": "Wyszukiwanie semantyczne",
       "offHelp": "Dokumenty są wyszukiwane tylko po słowach.",
       "stateLabel": "Stan",
       "state": {
@@ -6408,7 +6413,7 @@
       "stepCount_other": "{{count}} kroku",
       "steps": "Kroki",
       "stepsText": "Kolejne kroki i to, kto je wykonuje. Agent pracuje według ustawień swojej roli.",
-      "agentOrPerson": "{{role}} lub osoba",
+      "agentOrByHand": "{{role}} lub ręcznie",
       "person": "Osoba",
       "anyAgent": "Agent bez roli",
       "waitsForTasks": "Czeka, aż zadania się zakończą",
@@ -6448,6 +6453,14 @@
       "unusableWorkflowHelp": {
         "missing": "Dodaj go w {{path}} albo wskaż inny.",
         "invalid": "Popraw plik {{path}} albo wskaż inny workflow."
+      },
+      "unusableTaskType": {
+        "missing": "Brakuje typu zadania „{{taskType}}”",
+        "invalid": "Typ zadania „{{taskType}}” ma błąd w pliku"
+      },
+      "unusableTaskTypeHelp": {
+        "missing": "Dodaj go w {{path}} albo usuń z listy. Do tego czasu SpecFlow nie rozpocznie pracy nad specyfikacją tego typu.",
+        "invalid": "Popraw plik {{path}}. Do tego czasu SpecFlow nie rozpocznie pracy nad specyfikacją tego typu."
       },
       "tasks": "Zadania",
       "everyTaskType": "Każdego typu",
@@ -6489,7 +6502,7 @@
         "denied": "Twoja rola nie pozwala zobaczyć limitów"
       },
       "settings": "Ustawienia",
-      "use": "Używanie",
+      "use": "Włączony",
       "workMode": "Tryb pracy",
       "defaultMode": "Domyślny tryb programu {{agent}}",
       "defaultModeHelp": "Tryb domyślny programu {{agent}}.",
@@ -6505,8 +6518,8 @@
       "ignoredHelp": "Komunikaty programu, których SpecFlow nie zna i pomija.",
       "errorLog": "Zapis błędów",
       "errorLogHelp": "Gdy {{agent}} przerwie pracę bez wyniku, dziennik SpecFlow może zawierać koniec jego komunikatów o błędach.",
-      "models": "Dostępne modele",
-      "modelsText": "Model domyślny i effort wybiera {{agent}}, jeśli nie zrobi tego rola ani ty przy starcie.",
+      "models": "Modele",
+      "modelsText": "Lista, którą podaje {{agent}}. SpecFlow nie sprawdza, czy twoje konto ma dostęp do każdego z nich.",
       "noModels": "{{agent}} nie podaje listy modeli.",
       "modelsLater": "Lista modeli i limity konta pojawią się, gdy agent będzie gotowy do pracy.",
       "modelsWhenOn": "Lista modeli i limity konta pojawią się po włączeniu agenta.",
@@ -6523,7 +6536,8 @@
     },
     "roles": {
       "agentAndModel": "Agent i model",
-      "agentAndModelText": "Krok workflow wskazuje tę rolę i przejmuje jej ustawienia. W nowej sesji możesz wybrać każdego gotowego agenta, a wcześniejszą kontynuuje tylko agent z tej listy.",
+      "agentAndModelText": "Krok workflow wskazuje tę rolę. SpecFlow zwykle proponuje preferowanego agenta, a gdy ten nie może pracować, wyczerpał limit lub sam wykonał ocenianą pracę, innego z tej listy. Przy starcie możesz to zmienić.",
+      "noPreferredText": "Krok workflow wskazuje tę rolę. Nie ma ona preferowanego agenta, więc wybierasz go przy starcie.",
       "column": {
         "agent": "Agent",
         "model": "Model",
@@ -6533,7 +6547,7 @@
       "preferred": "Preferowany",
       "noPreferred": "Bez preferowanego agenta",
       "chosenAtStart": "Wybierasz przy starcie",
-      "chosenByAgent": "Wybiera {{agent}}",
+      "defaultEffort": "Domyślny",
       "work": "Sposób pracy",
       "steps": "Kroki workflow",
       "session": "Sesja",
@@ -6543,8 +6557,8 @@
         "fresh": "Zawsze nowa"
       },
       "sessionPolicyHelp": {
-        "any": "Gdy workflow idzie dalej samo, agent wraca do ostatniej sesji tej roli, a jeśli jej nie ma, preferowany agent zaczyna nową. Gdy uruchamiasz krok samodzielnie, wybierasz sesję.",
-        "own": "Może kontynuować wcześniejszą rozmowę tej roli, ale nie rozmowę innej roli.",
+        "any": "Gdy workflow idzie dalej samo, SpecFlow zwykle wraca do ostatniej sesji tej roli w tym samym zadaniu lub specyfikacji, a gdy takiej nie ma, zaczyna nową. Gdy uruchamiasz krok samodzielnie, wybierasz sesję.",
+        "own": "Może kontynuować rozmowę tej roli z tego samego zadania lub specyfikacji, ale nie rozmowę innej roli.",
         "fresh": "Każdy krok zaczyna nową rozmowę, bez wcześniejszych ustaleń."
       },
       "profile": "Skill",
@@ -6567,7 +6581,7 @@
       "choice": "Wybór agenta",
       "agentAndModel": "Agent i model",
       "byRole": "Według roli",
-      "byRoleHelp": "Krok workflow wskazuje rolę, a rola preferowanego agenta. Przy starcie możesz wybrać innego.",
+      "byRoleHelp": "Krok workflow wskazuje rolę, a SpecFlow proponuje agenta z jej listy. Przy starcie możesz wybrać innego.",
       "instructions": "Wspólne instrukcje",
       "file": "Plik",
       "fileHelp": "Agent czyta go na początku każdego kroku.",
@@ -6596,7 +6610,7 @@
       "companyIncomplete": "{{name}} (niepełne ustawienia)",
       "companyHelp": "Dostawca tożsamości OIDC, na przykład Microsoft Entra ID lub Keycloak.",
       "companyText": "Logowanie kontem firmowym przez OIDC.",
-      "use": "Używanie",
+      "use": "Włączone",
       "issuer": "Adres dostawcy",
       "clientId": "Identyfikator klienta",
       "clientSecret": "Klucz tajny klienta",

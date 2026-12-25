@@ -70,7 +70,8 @@ function Work({ git }: { git: AvailableGit }) {
         <ValueRow
           label={t('settings.git.worktreesFolder')}
           setting={worktreesRoot}
-          attention={worktreesRoot.value === undefined}
+          // With Git on, no worktree is created until the folder is corrected.
+          problem={worktreesRoot.value === undefined ? (on ? 'error' : 'warning') : undefined}
           refused={t('settings.git.worktreesNotUsed')}
           unsetHelp={t('settings.git.worktreesRefused')}
           code
@@ -147,7 +148,7 @@ function NoGitSettings({
   const { t } = useTranslation();
 
   return reason === 'invalid' ? (
-    <Alert tone="attention" title={t('settings.git.invalid')}>
+    <Alert tone="danger" title={t('settings.git.invalid')}>
       {t('settings.git.invalidHelp', {
         files: [files.project, files.local].filter(Boolean).join(', '),
       })}

@@ -8,7 +8,13 @@ import { ScopeLabel } from '../parts/ScopeLabel';
 import { Section } from '../parts/Section';
 import { SettingRow } from '../parts/SettingRow';
 import { DefinitionFile } from '../parts/TechnicalDetails';
-import { byId, startingDocuments, titleOf, type Definitions } from './definitions';
+import {
+  byId,
+  startingDocuments,
+  titleOf,
+  unusableDefinition,
+  type Definitions,
+} from './definitions';
 import { DocumentTypeGlyph } from './DocumentTypeGlyph';
 import { Purpose } from './Purpose';
 import { WorkflowRow } from './WorkflowRow';
@@ -22,6 +28,12 @@ export function SpecificationTypePage({
 }) {
   const { t } = useTranslation();
   const { documentTypes, taskTypes } = definitions;
+  const unusableTaskTypes = (type.taskTypes ?? []).flatMap((id) => {
+    const unusable = unusableDefinition(definitions, 'task-types', id);
+
+    return unusable ? [{ id, ...unusable }] : [];
+  });
+  const usableTaskTypes = type.taskTypes?.filter((id) => byId(taskTypes, id));
 
   return (
     <>
@@ -76,13 +88,22 @@ export function SpecificationTypePage({
         <SettingRow
           label={t('settings.types.tasks')}
           value={
-            type.taskTypes === undefined
+            usableTaskTypes === undefined
               ? t('settings.types.everyTaskType')
-              : type.taskTypes.map((id) => titleOf(taskTypes, id)).join(', ') ||
+              : usableTaskTypes.map((id) => titleOf(taskTypes, id)).join(', ') ||
                 t('settings.value.none')
           }
           opens={{ page: 'task-types' }}
         />
+        {unusableTaskTypes.map(({ id, reason, path }) => (
+          <SettingRow
+            key={id}
+            label={t('settings.workflows.taskType')}
+            value={t(`settings.types.unusableTaskType.${reason}`, { taskType: id })}
+            problem="error"
+            help={t(`settings.types.unusableTaskTypeHelp.${reason}`, { path })}
+          />
+        ))}
       </Section>
       <DefinitionFile file={type.file} yaml={type.yaml} />
     </>

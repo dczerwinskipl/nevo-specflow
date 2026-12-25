@@ -6218,7 +6218,13 @@
       "off": "Off",
       "onPlural": "On",
       "offPlural": "Off",
-      "offFeminine": "Off"
+      "offFeminine": "Off",
+      "yes": "Yes",
+      "no": "No"
+    },
+    "problem": {
+      "error": "Error",
+      "warning": "Needs attention"
     },
     "technical": {
       "title": "Technical details",
@@ -6256,8 +6262,7 @@
         "document-types": "Notes about the document type files",
         "agent-roles": "Notes about the agent role files"
       },
-      "marked": "Needs attention",
-      "markedHelp": "The details of an entry with a warning mark say what to correct.",
+      "markedHelp": "The details of a marked entry say what to correct.",
       "fileProblems": "Notes about the file of this definition",
       "exactPlaces": "To see the exact places in the files, run nevo-specflow definitions validate.",
       "moreProblems": "There are more problems. To see them all, run nevo-specflow definitions validate.",
@@ -6324,7 +6329,7 @@
       "intro": "What belongs to the project’s documentation and how agents and people search it.",
       "meaning": "Search by meaning",
       "meaningText": "Finds documents that answer the question in other words. Search by words always works.",
-      "use": "Use",
+      "semantic": "Semantic search",
       "offHelp": "Documents are found by words only.",
       "stateLabel": "State",
       "state": {
@@ -6408,7 +6413,7 @@
       "stepCount_other": "{{count}} steps",
       "steps": "Steps",
       "stepsText": "The steps in order and who does them. An agent works by the settings of its role.",
-      "agentOrPerson": "{{role}} or a person",
+      "agentOrByHand": "{{role}} or manually",
       "person": "A person",
       "anyAgent": "An agent without a role",
       "waitsForTasks": "Waits until the tasks are finished",
@@ -6448,6 +6453,14 @@
       "unusableWorkflowHelp": {
         "missing": "Add it in {{path}} or name another one.",
         "invalid": "Correct {{path}} or name another workflow."
+      },
+      "unusableTaskType": {
+        "missing": "The task type “{{taskType}}” is missing",
+        "invalid": "The file of the task type “{{taskType}}” has an error"
+      },
+      "unusableTaskTypeHelp": {
+        "missing": "Add it in {{path}} or remove it from the list. Until then SpecFlow does not start work on a specification of this type.",
+        "invalid": "Correct {{path}}. Until then SpecFlow does not start work on a specification of this type."
       },
       "tasks": "Tasks",
       "everyTaskType": "Of every type",
@@ -6489,7 +6502,7 @@
         "denied": "Your role does not let you see the limits"
       },
       "settings": "Settings",
-      "use": "Use",
+      "use": "Enabled",
       "workMode": "Work mode",
       "defaultMode": "The default mode of {{agent}}",
       "defaultModeHelp": "The default mode of {{agent}}.",
@@ -6505,8 +6518,8 @@
       "ignoredHelp": "Messages of the program SpecFlow does not know and skips.",
       "errorLog": "Error log",
       "errorLogHelp": "When {{agent}} stops without a result, the SpecFlow log can hold the end of its error messages.",
-      "models": "Available models",
-      "modelsText": "{{agent}} chooses the default model and effort when neither the role nor you do.",
+      "models": "Models",
+      "modelsText": "The list {{agent}} reports. SpecFlow does not check whether your account can use each of them.",
       "noModels": "{{agent}} reports no list of models.",
       "modelsLater": "The models and account limits appear when the agent is ready to work.",
       "modelsWhenOn": "The models and account limits appear when the agent is turned on.",
@@ -6523,7 +6536,8 @@
     },
     "roles": {
       "agentAndModel": "Agent and model",
-      "agentAndModelText": "A workflow step names this role and takes its settings. In a new session you can choose any agent that is ready; only an agent of this list continues an earlier one.",
+      "agentAndModelText": "A workflow step names this role. SpecFlow usually suggests the preferred agent or, when it cannot work, has used its limit or did the work under review, another one of this list. You can change that at the start.",
+      "noPreferredText": "A workflow step names this role. It has no preferred agent, so you choose one at the start.",
       "column": {
         "agent": "Agent",
         "model": "Model",
@@ -6533,7 +6547,7 @@
       "preferred": "Preferred",
       "noPreferred": "No preferred agent",
       "chosenAtStart": "You choose at the start",
-      "chosenByAgent": "Chosen by {{agent}}",
+      "defaultEffort": "Default",
       "work": "How it works",
       "steps": "Workflow steps",
       "session": "Session",
@@ -6543,8 +6557,8 @@
         "fresh": "Always a new one"
       },
       "sessionPolicyHelp": {
-        "any": "When the workflow continues by itself, the agent returns to the latest session of this role; without one, the preferred agent starts a new one. When you start a step, you choose the session.",
-        "own": "It can continue an earlier conversation of this role, but never one of another role.",
+        "any": "When the workflow continues by itself, SpecFlow usually returns to the latest session of this role in the same task or specification, or starts a new one when there is none. When you start a step, you choose the session.",
+        "own": "It can continue a conversation of this role from the same task or specification, but never one of another role.",
         "fresh": "Every step starts a new conversation, without what was said before."
       },
       "profile": "Skill",
@@ -6567,7 +6581,7 @@
       "choice": "Choice of agent",
       "agentAndModel": "Agent and model",
       "byRole": "By role",
-      "byRoleHelp": "A workflow step names a role, and the role its preferred agent. You can choose another at the start.",
+      "byRoleHelp": "A workflow step names a role, and SpecFlow suggests an agent of its list. You can choose another at the start.",
       "instructions": "Shared instructions",
       "file": "File",
       "fileHelp": "An agent reads it at the start of every step.",
@@ -6596,7 +6610,7 @@
       "companyIncomplete": "{{name}} (incomplete settings)",
       "companyHelp": "An OIDC identity provider, for example Microsoft Entra ID or Keycloak.",
       "companyText": "Company account sign-in through OIDC.",
-      "use": "Use",
+      "use": "Enabled",
       "issuer": "Provider address",
       "clientId": "Client ID",
       "clientSecret": "Client secret",

@@ -1,5 +1,5 @@
 import type { Settings } from '@nevo/specflow-contracts/settings';
-import { useAgentProviders } from '../../sessions';
+import { useAgentProviders, useHoldEnd } from '../../sessions';
 import { agentPrograms, type AgentPrograms } from './agentPrograms';
 
 /**
@@ -9,6 +9,7 @@ import { agentPrograms, type AgentPrograms } from './agentPrograms';
 export function useAgentPrograms(settings: Settings, needed: boolean): AgentPrograms {
   const sessions = settings.execution.sessionsEnabled.value === true;
   const catalogue = useAgentProviders(undefined, { enabled: needed && sessions, fresh: true });
+  useHoldEnd(catalogue.data?.items, catalogue.refetch);
 
   return agentPrograms(
     settings.agents,

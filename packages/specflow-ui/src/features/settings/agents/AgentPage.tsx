@@ -64,6 +64,7 @@ function Availability({
   const ready = provider.readiness === 'ready';
   const found = ready || signIn || provider.executable !== undefined;
   const missing = provider.reasonCode === 'EXECUTABLE_NOT_FOUND';
+  const problem = state.tone === 'error' || state.tone === 'warning' ? state.tone : undefined;
   const off = provider.reasonCode === 'NOT_ENABLED_ON_WORKSTATION';
 
   return (
@@ -78,7 +79,7 @@ function Availability({
               : t('settings.agents.notChecked')
         }
         muted={!missing && !found}
-        attention={missing}
+        problem={missing ? problem : undefined}
         help={missing ? t('settings.agents.notFoundHelp', { agent: name }) : undefined}
       />
       <SettingRow
@@ -91,7 +92,7 @@ function Availability({
               : t('settings.agents.notChecked')
         }
         muted={!ready && !signIn}
-        attention={signIn}
+        problem={signIn ? problem : undefined}
         help={
           signIn && provider.signInCommand ? (
             <>
@@ -105,7 +106,7 @@ function Availability({
         <SettingRow
           label={t('settings.agents.problem')}
           value={text(state.text)}
-          attention={state.tone === 'attention'}
+          problem={problem}
           help={provider.reason}
         />
       )}
@@ -145,7 +146,6 @@ export function AgentPage({
     definitions.status === 'available'
       ? rolesInOrderOfWork(definitions).filter((role) => role.preferredProvider === providerId)
       : [];
-  const onOff = (value: boolean) => t(value ? 'settings.value.on' : 'settings.value.off');
 
   return (
     <>
@@ -179,12 +179,16 @@ export function AgentPage({
       ) : null}
       {ready ? <AgentLimits providerId={providerId} name={name} /> : null}
       <Section title={t('settings.agents.settings')} scope="project">
-        <ValueRow label={t('settings.agents.use')} setting={agent.enabled} show={onOff} />
+        <ValueRow
+          label={t('settings.agents.use')}
+          setting={agent.enabled}
+          show={(value) => t(value ? 'settings.value.yes' : 'settings.value.no')}
+        />
         <ValueRow
           label={t('settings.agents.workMode')}
           setting={agent.defaultModeId}
           show={modeName}
-          attention={unrestricted}
+          problem={unrestricted ? 'warning' : undefined}
           help={unrestricted ? t('settings.agents.mode.unrestricted') : help}
           unset={mode?.title ?? t('settings.agents.defaultMode', { agent: name })}
           unsetHelp={
@@ -216,7 +220,7 @@ export function AgentPage({
           <ValueRow
             label={t('settings.agents.errorLog')}
             setting={agent.logErrorOutput}
-            show={onOff}
+            show={(value) => t(value ? 'settings.value.on' : 'settings.value.off')}
             help={t('settings.agents.errorLogHelp', { agent: name })}
           />
         ) : null}

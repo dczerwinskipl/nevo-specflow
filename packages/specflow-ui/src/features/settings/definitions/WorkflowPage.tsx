@@ -31,10 +31,11 @@ function StepRow({
   return (
     <SettingRow
       as="li"
+      prose
       label={
         <Named icon={<span className="min-w-5 tabular-nums">{position}.</span>}>{step.title}</Named>
       }
-      attention={unusable !== undefined}
+      problem={unusable ? 'error' : undefined}
       value={
         kind === 'wait-for-tasks'
           ? t('settings.workflows.waitsForTasks')
@@ -43,7 +44,7 @@ function StepRow({
             : agent === undefined
               ? t('settings.workflows.person')
               : person
-                ? t('settings.workflows.agentOrPerson', { role: agent })
+                ? t('settings.workflows.agentOrByHand', { role: agent })
                 : agent
       }
       help={

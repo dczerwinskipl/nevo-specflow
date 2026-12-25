@@ -437,7 +437,8 @@ export const fullSettings: Settings = {
                   'WebFetch(domain:docs.internal.nevo.example)',
                 ],
               },
-              { provider: 'codex', model: 'gpt-7-codex-preview', effort: 'xhigh' },
+              // No effort: the program's own.
+              { provider: 'codex', model: 'gpt-7-codex-preview' },
               { provider: 'antigravity', effort: 'high' },
             ],
           })

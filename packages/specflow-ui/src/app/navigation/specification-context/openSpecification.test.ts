@@ -40,7 +40,7 @@ describe('the open Specification after a visit', () => {
     });
   });
 
-  it.each(['/', '/specs/new', '/specs/new/agent'])('ends at %s', (address) => {
+  it.each(['/', '/specs/new', '/specs/new/agent', '/sessions/new'])('ends at %s', (address) => {
     expect(afterVisit(documents, at(address, 2), 'unknown')).toBeUndefined();
   });
 
@@ -65,11 +65,12 @@ describe('the open Specification after a visit', () => {
 });
 
 describe('what an address is about', () => {
-  it('is a Specification or a Session, never the Create flow', () => {
+  it('is a Specification or a Session, never one that is only being created', () => {
     expect(addressSubject('/specs/a%20b/tasks/T-1')).toEqual({ specId: 'a b', view: '/tasks/T-1' });
     expect(addressSubject('/specs/100%')).toEqual({ specId: '100%', view: '' });
     expect(addressSubject('/sessions/s-1')).toEqual({ sessionId: 's-1' });
     expect(addressSubject('/specs/new/agent')).toEqual({});
+    expect(addressSubject('/sessions/new')).toEqual({});
     expect(addressSubject('/settings/git')).toEqual({});
   });
 });

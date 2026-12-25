@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import {
   claudeDescriptor,
   codexNotFound,
@@ -23,13 +24,47 @@ describe('the agents of Settings', () => {
     };
 
     expect(state('claude')).toEqual({ key: 'settings.agents.state.ready', tone: 'success' });
-    expect(state('codex').tone).toBe('attention');
+    expect(state('codex').tone).toBe('error');
     // Turned off on the host, and not in this catalogue at all.
     expect(state('antigravity')).toEqual({
       key: 'sessionStart.provider.status.turnedOff',
       tone: 'neutral',
     });
     expect(programs.name('antigravity')).toBe('Antigravity');
+  });
+
+  it('is an error only for an agent somebody turned on', () => {
+    const tone = (source: 'default' | 'project') =>
+      agentPrograms(
+        [{ ...claude!, enabled: { value: true, source } }],
+        [{ ...claudeDescriptor, readiness: 'authenticationRequired' }],
+        'ready',
+        () => undefined,
+      ).state('claude').tone;
+
+    expect(tone('project')).toBe('error');
+    expect(tone('default')).toBe('warning');
+  });
+
+  it('is not ready while its own limit holds it, and says until when if that is known', () => {
+    const state = (startHeld: ProviderDescriptor['startHeld']) => {
+      const { text, ...rest } = agentPrograms(
+        [claude!],
+        [{ ...claudeDescriptor, startHeld }],
+        'ready',
+        () => undefined,
+      ).state('claude');
+
+      return { key: text.key, ...rest };
+    };
+
+    expect(state({ cause: 'provider-limit', until: '2099-01-01T10:00:00Z' })).toEqual({
+      key: 'create.provider.limitReached',
+      tone: 'held',
+      until: '2099-01-01T10:00:00Z',
+    });
+    // Without the permission to view limits only that it is unavailable.
+    expect(state({})).toEqual({ key: 'create.provider.unavailableNow', tone: 'held' });
   });
 
   it('never calls an agent unavailable while nobody has checked it', () => {

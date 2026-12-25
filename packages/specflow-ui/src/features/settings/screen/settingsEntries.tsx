@@ -7,8 +7,8 @@ import { catalogueModelTitle, SessionProviderIcon } from '../../sessions';
 import { AgentStateLabel } from '../agents/AgentStateLabel';
 import type { AgentPrograms } from '../agents/agentPrograms';
 import {
-  needsAttention,
-  roleAgents,
+  preferredAgent,
+  problemLevel,
   rolesInOrderOfWork,
   startingDocuments,
   titleOf,
@@ -16,6 +16,7 @@ import {
 } from '../definitions/definitions';
 import { DocumentTypeGlyph } from '../definitions/DocumentTypeGlyph';
 import type { SettingsListPageId } from '../pages/settingsPages';
+import type { ProblemLevel } from '../parts/ProblemMark';
 
 /** An entry of a List + Details page: a definition or an agent. */
 export interface SettingsEntry {
@@ -25,9 +26,9 @@ export interface SettingsEntry {
   readonly note?: ReactNode;
   /** The heading it stands under; absent: the list has no headings. */
   readonly group?: string;
-  /** The definition's file, and whether the details say what to correct. */
+  /** The definition's file, and how bad what its details have to correct is. */
   readonly file?: string;
-  readonly needsAttention?: boolean;
+  readonly problem?: ProblemLevel | undefined;
 }
 
 /**
@@ -55,9 +56,9 @@ export function settingsEntries(
   }
 
   const { workflows, documentTypes } = definitions;
-  const kept = (definition: Parameters<typeof needsAttention>[1]) => ({
+  const kept = (definition: Parameters<typeof problemLevel>[1]) => ({
     file: definition.file,
-    needsAttention: needsAttention(definitions, definition),
+    problem: problemLevel(definitions, definition),
   });
   switch (page) {
     case 'workflows':
@@ -102,20 +103,20 @@ export function settingsEntries(
       }));
     case 'agent-roles':
       return rolesInOrderOfWork(definitions).map((role) => {
-        const [first] = role.preferredProvider === undefined ? [] : roleAgents(role);
+        const preferred = preferredAgent(role);
 
         return {
           id: role.id,
           title: role.title,
           ...kept(role),
           icon: <Icon name={productIcons.agent} size="sm" />,
-          note: first
+          note: preferred
             ? [
-                programs.name(first.provider),
-                first.model === undefined
+                programs.name(preferred.provider),
+                preferred.model === undefined
                   ? undefined
-                  : (catalogueModelTitle(programs.providers, first.provider, first.model) ??
-                    first.model),
+                  : (catalogueModelTitle(programs.providers, preferred.provider, preferred.model) ??
+                    preferred.model),
               ]
                 .filter(Boolean)
                 .join(' · ')

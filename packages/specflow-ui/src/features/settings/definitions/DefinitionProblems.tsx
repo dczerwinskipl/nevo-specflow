@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Icon } from '@nevo/ui';
+import { Alert } from '@nevo/ui';
 import {
   definitionPages,
-  needsAttention,
+  problemLevel,
   problemsOf,
   problemsOfFile,
   problemsWithoutEntry,
@@ -33,22 +33,6 @@ function Messages({ problems, name }: { problems: readonly DefinitionProblem[]; 
   );
 }
 
-/** Said beside the name of an entry whose details say what to correct. */
-export function ProblemMark() {
-  const { t } = useTranslation();
-
-  return (
-    <Icon
-      name="triangle-alert"
-      size="sm"
-      decorative={false}
-      role="img"
-      aria-label={t('settings.definitions.marked')}
-      className="text-status-attention"
-    />
-  );
-}
-
 /**
  * What is wrong with the files of a page, said at its list: the files that are not in the list with
  * their reasons, and where to read about an entry with the mark.
@@ -68,18 +52,16 @@ export function PageProblems({
 
   const unlisted = problemsWithoutEntry(definitions, page);
   const marked = definitions[definitionPages[page].list].some((entry) =>
-    needsAttention(definitions, entry),
+    problemLevel(definitions, entry),
   );
+  // Only a file that gave no definition has an error.
+  const failed = problems.some((problem) => problem.severity === 'error');
   const line = (text: ReactNode) => <p className="m-0">{text}</p>;
 
   return (
     <Alert
-      tone="attention"
-      title={
-        problems.some((problem) => problem.severity === 'error')
-          ? t(`settings.definitions.errors.${page}`)
-          : t(`settings.definitions.warnings.${page}`)
-      }
+      tone={failed ? 'danger' : 'attention'}
+      title={t(`settings.definitions.${failed ? 'errors' : 'warnings'}.${page}`)}
     >
       <div className="grid gap-2">
         {unlisted.length > 0 ? <Messages problems={unlisted} name /> : null}

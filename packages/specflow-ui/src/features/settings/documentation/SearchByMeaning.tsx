@@ -25,7 +25,8 @@ function ApiKeyRow({ apiKey, searchOn }: { apiKey: ApiKeySetting; searchOn: bool
           <span className="font-mono text-body-sm">{variable}</span>
         </>
       )}
-      attention={missing}
+      // With the search off nothing waits for the key.
+      problem={missing ? (searchOn ? 'error' : 'warning') : undefined}
       help={
         missing
           ? [
@@ -43,27 +44,27 @@ function ApiKeyRow({ apiKey, searchOn }: { apiKey: ApiKeySetting; searchOn: bool
 
 const states: Record<
   Exclude<SemanticSearchState, 'off'>,
-  { value: ParseKeys; help: ParseKeys; attention: boolean }
+  { value: ParseKeys; help: ParseKeys; works: boolean }
 > = {
   'no-endpoint': {
     value: 'settings.docs.state.noEndpoint',
     help: 'settings.docs.state.noEndpointHelp',
-    attention: true,
+    works: false,
   },
   'missing-api-key': {
     value: 'settings.docs.state.missingApiKey',
     help: 'settings.docs.state.missingApiKeyHelp',
-    attention: true,
+    works: false,
   },
   'missing-reranking-api-key': {
     value: 'settings.docs.state.missingRerankingApiKey',
     help: 'settings.docs.state.missingRerankingApiKeyHelp',
-    attention: true,
+    works: false,
   },
   configured: {
     value: 'settings.docs.state.configured',
     help: 'settings.docs.state.configuredHelp',
-    attention: false,
+    works: true,
   },
 };
 
@@ -87,7 +88,7 @@ export function SearchByMeaning({ documentation }: { documentation: Documentatio
     <>
       <Section title={t('settings.docs.meaning')} text={t('settings.docs.meaningText')}>
         <ValueRow
-          label={t('settings.docs.use')}
+          label={t('settings.docs.semantic')}
           setting={semantic.enabled}
           show={(on) => t(on ? 'settings.value.on' : 'settings.value.off')}
           help={state ? undefined : t('settings.docs.offHelp')}
@@ -97,7 +98,7 @@ export function SearchByMeaning({ documentation }: { documentation: Documentatio
             label={t('settings.docs.stateLabel')}
             value={t(state.value)}
             help={t(state.help)}
-            attention={state.attention}
+            problem={state.works ? undefined : 'error'}
             origin={<ScopeLabel scope="host" />}
           />
         ) : null}

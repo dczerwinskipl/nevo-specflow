@@ -16,14 +16,12 @@ export function DefaultLabel() {
   );
 }
 
-export interface ValueRowProps<T> extends Pick<SettingRowProps, 'code' | 'prose'> {
+export interface ValueRowProps<T> extends Pick<SettingRowProps, 'code' | 'problem' | 'prose'> {
   readonly label: string;
   readonly setting: Setting<T>;
   /** The value in words; the value itself when absent. */
   readonly show?: (value: T) => ReactNode;
   readonly help?: ReactNode;
-  /** The value needs a look. */
-  readonly attention?: boolean;
   /** What is in use while nothing is set, in words: marked as the default. Absent: "Not set". */
   readonly unset?: ReactNode;
   /** A file sets a value SpecFlow does not use: said in its place. */
@@ -44,7 +42,7 @@ export function ValueRow<T>({
   setting,
   show = (value) => String(value),
   help,
-  attention = false,
+  problem,
   unset,
   refused,
   unsetHelp,
@@ -74,7 +72,7 @@ export function ValueRow<T>({
       muted={hidden || (missing && unset === undefined && refused === undefined)}
       code={code && !missing && !hidden}
       prose={prose}
-      attention={attention}
+      problem={problem}
       help={
         projectValue === undefined ? (
           shownHelp

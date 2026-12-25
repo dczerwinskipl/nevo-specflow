@@ -6,11 +6,11 @@ import {
 import {
   byId,
   documentUseIn,
-  needsAttention,
+  preferredAgent,
+  problemLevel,
   problemsOf,
   problemsOfFile,
   problemsWithoutEntry,
-  roleAgents,
   rolesInOrderOfWork,
   startingDocuments,
   stepsOfRole,
@@ -34,13 +34,12 @@ describe('definitions of Settings', () => {
     ]);
   });
 
-  it('puts the preferred agent of a role first and keeps the order of the others', () => {
-    const reviewer = byId(definitions.agentRoles, 'reviewer')!;
-    expect(roleAgents(reviewer).map(({ provider }) => provider)).toEqual([
-      'claude',
-      'codex',
-      'antigravity',
-    ]);
+  it('finds the preferred agent of a role wherever its file lists it, and none that is not named', () => {
+    const { preferredProvider, ...role } = byId(definitions.agentRoles, 'reviewer')!;
+
+    expect(preferredProvider).toBe('claude');
+    expect(preferredAgent({ ...role, preferredProvider })).toBe(role.providers[1]);
+    expect(preferredAgent(role)).toBeUndefined();
   });
 
   it('lists starting documents by how they are offered, a repeated type by its strongest use', () => {
@@ -96,20 +95,41 @@ describe('definitions of Settings', () => {
       reason: 'missing',
       path: '.nevo/definitions/workflow',
     });
+    expect(unusableDefinition(brokenDefinitions, 'task-types', 'ui-implementation')?.reason).toBe(
+      'invalid',
+    );
+    expect(unusableDefinition(withoutProblems, 'task-types', 'ui-implementation')).toEqual({
+      reason: 'missing',
+      path: '.nevo/definitions/task-type',
+    });
   });
 
-  it('marks what has a note, and what names a definition that cannot be used', () => {
-    const marked = (of: typeof definitions) =>
-      ids(
-        [...of.workflows, ...of.specificationTypes, ...of.taskTypes].filter((entry) =>
-          needsAttention(of, entry),
-        ),
-      );
+  it('tells an error, a named definition that cannot be used, from a note about the own file', () => {
+    const levels = (of: typeof definitions) =>
+      Object.fromEntries(
+        [...of.workflows, ...of.specificationTypes, ...of.taskTypes].flatMap((entry) => {
+          const level = problemLevel(of, entry);
 
-    expect(marked(definitions)).toEqual([]);
-    const expected = ['specification-standard', 'task-standard', 'task-ui', 'minimal'];
-    expect(marked(brokenDefinitions)).toEqual(expected);
-    expect(marked({ ...brokenDefinitions, problems: [] })).toEqual(expected);
+          return level ? [[entry.id, level]] : [];
+        }),
+      );
+    // The reviewer role, the workflow of `minimal` and a task type of `architecture`; a file that
+    // has both a note and such a step (`task-standard`) is an error.
+    const expected = {
+      'specification-standard': 'error',
+      'task-standard': 'error',
+      'task-ui': 'error',
+      architecture: 'error',
+      minimal: 'error',
+    };
+
+    expect(levels(definitions)).toEqual({});
+    expect(levels(brokenDefinitions)).toEqual(expected);
+    expect(levels({ ...brokenDefinitions, problems: [] })).toEqual(expected);
+    expect(levels({ ...definitions, problems: brokenDefinitions.problems })).toEqual({
+      'task-standard': 'warning',
+      'ui-implementation': 'warning',
+    });
   });
 
   it('puts the agent roles in the order of the work, the unused ones last by name', () => {

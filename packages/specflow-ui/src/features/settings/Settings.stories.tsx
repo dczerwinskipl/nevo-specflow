@@ -22,7 +22,10 @@ const meta = {
       control: 'inline-radio',
       options: ['answered', 'loading', 'failed', 'stale', 'forbidden'],
     },
-    agents: { control: 'inline-radio', options: ['ready', 'unavailable', 'checking', 'failed'] },
+    agents: {
+      control: 'inline-radio',
+      options: ['ready', 'unavailable', 'held', 'checking', 'failed'],
+    },
     fromSpecification: { control: 'boolean' },
     locale: { control: 'inline-radio', options: ['pl', 'en'] },
   },
@@ -64,6 +67,18 @@ export const MinimalProject: Story = {
 export const AgentSignedOut: Story = {
   ...visual,
   args: { path: '/settings/agents/claude', agents: 'unavailable' },
+};
+
+/** A program its own limit stopped is not ready, though it is installed and signed in. */
+export const AgentHeldByItsLimit: Story = {
+  tags: ['contract'],
+  args: { path: '/settings/agents/claude', agents: 'held', locale: 'en' },
+  play: async ({ canvas }) => {
+    // In the list and at the title, both with the time; the other two agents are ready.
+    await waitFor(() => expect(canvas.getAllByText('Start blocked by limit')).toHaveLength(2));
+    await expect(canvas.getAllByText(/^Limit resets /)).toHaveLength(2);
+    await expect(canvas.getAllByText('Ready to work')).toHaveLength(2);
+  },
 };
 
 /** Its own effort, model and tools for an agent; every step starts a new conversation. */

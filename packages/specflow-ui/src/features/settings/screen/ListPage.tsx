@@ -19,7 +19,7 @@ function DefinitionNotice({ page, settings }: { page: DefinitionPageId; settings
   const { definitions } = settings;
 
   return definitions.status === 'unavailable' ? (
-    <Alert tone="attention" title={t('settings.definitions.unreadable')}>
+    <Alert tone="danger" title={t('settings.definitions.unreadable')}>
       {t('settings.definitions.unreadableHelp')}
     </Alert>
   ) : (

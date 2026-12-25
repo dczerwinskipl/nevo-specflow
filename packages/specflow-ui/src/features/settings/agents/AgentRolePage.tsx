@@ -1,9 +1,9 @@
 import type { AgentRoleSettings } from '@nevo/specflow-contracts/settings';
 import { useTranslation } from 'react-i18next';
-import { Icon } from '@nevo/ui';
+import { Icon, linkVariants } from '@nevo/ui';
 import { productIcons } from '../../../shared/product-icons';
 import { catalogueModelTitle, SessionProviderIcon } from '../../sessions';
-import { roleAgents, stepsOfRole, type Definitions } from '../definitions/definitions';
+import { preferredAgent, stepsOfRole, type Definitions } from '../definitions/definitions';
 import { PlaceLink } from '../pages/settingsPlace';
 import { Lines } from '../parts/Chips';
 import { LinkTable, type TableCell } from '../parts/LinkTable';
@@ -29,6 +29,7 @@ export function AgentRolePage({
 }) {
   const { t } = useTranslation();
   const steps = stepsOfRole(definitions, role);
+  const preferred = preferredAgent(role);
   const { value: sessionPolicy, declared } = role.sessionPolicy;
   const effortCell = ({ provider, model, effort }: RoleAgent): TableCell => {
     if (effort !== undefined) {
@@ -43,7 +44,7 @@ export function AgentRolePage({
     return modelHasNoEfforts(programs.providers, provider, model)
       ? { value: t('settings.agents.noEffort') }
       : {
-          value: t('settings.roles.chosenByAgent', { agent: programs.name(provider) }),
+          value: t('settings.roles.defaultEffort'),
           label: t('settings.roles.column.effort'),
         };
   };
@@ -58,7 +59,7 @@ export function AgentRolePage({
       />
       <Section
         title={t('settings.roles.agentAndModel')}
-        text={t('settings.roles.agentAndModelText')}
+        text={t(preferred ? 'settings.roles.agentAndModelText' : 'settings.roles.noPreferredText')}
         as="div"
       >
         <LinkTable
@@ -69,13 +70,11 @@ export function AgentRolePage({
             t('settings.roles.column.effort'),
             t('settings.roles.column.state'),
           ]}
-          rows={roleAgents(role).map((agent) => ({
+          rows={role.providers.map((agent) => ({
             key: agent.provider,
             icon: <SessionProviderIcon providerId={agent.provider} />,
             name: programs.name(agent.provider),
-            ...(agent.provider === role.preferredProvider
-              ? { badge: t('settings.roles.preferred') }
-              : {}),
+            ...(agent === preferred ? { badge: t('settings.roles.preferred') } : {}),
             cells: [
               {
                 value:
@@ -110,7 +109,7 @@ export function AgentRolePage({
                     <span className="text-content-muted"> · </span>
                     <PlaceLink
                       place={{ page: 'workflows', item: workflow.id }}
-                      className="text-content-link outline-none hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring"
+                      className={linkVariants()}
                     >
                       {workflow.title}
                     </PlaceLink>
@@ -142,7 +141,7 @@ export function AgentRolePage({
             muted={role.instructions === undefined}
           />
         )}
-        {roleAgents(role).map(({ provider, allowedTools }) =>
+        {role.providers.map(({ provider, allowedTools }) =>
           allowedTools?.length ? (
             <SettingRow
               key={provider}

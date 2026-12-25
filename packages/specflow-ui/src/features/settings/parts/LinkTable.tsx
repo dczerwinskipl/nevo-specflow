@@ -22,9 +22,10 @@ export interface TableRow {
   readonly opens: SettingsPlace;
 }
 
-// Wide: columns. Narrow: the facts in a line under the name.
+// Wide: columns, with room for the longest effort and state once there is some. Narrow: the facts
+// in a line under the name.
 const columnsClassName =
-  '@min-[36rem]/settings:grid @min-[36rem]/settings:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_6rem_9rem] @min-[36rem]/settings:items-center @min-[36rem]/settings:gap-x-4';
+  '@min-[36rem]/settings:grid @min-[36rem]/settings:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_6rem_9rem] @min-[42rem]/settings:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_8rem_11rem] @min-[36rem]/settings:items-center @min-[36rem]/settings:gap-x-4';
 
 /**
  * Rows with the same three facts, each leading to its details. The roles are given, because the

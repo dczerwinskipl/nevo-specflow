@@ -6,9 +6,9 @@ import { Icon, InformationList, Typography, cn } from '@nevo/ui';
 import { listboxIndex } from '../../../shared/context-switcher/listboxKeys';
 import { TreePane } from '../../../shared/document-tree/TreePaneLayout';
 import { treePaneTextClassName } from '../../../shared/document-tree/treePane';
-import { ProblemMark } from '../definitions/DefinitionProblems';
 import type { SettingsListPageId } from '../pages/settingsPages';
 import { PlaceLink, settingsTarget } from '../pages/settingsPlace';
+import { ProblemMark } from '../parts/ProblemMark';
 import { rowLinkClassName } from '../parts/rowStyles';
 import type { SettingsEntry } from './settingsEntries';
 
@@ -72,9 +72,9 @@ export function EntryRows({
             <span className="text-body-sm text-content-muted">{entry.note}</span>
           ) : null}
         </span>
-        {entry.needsAttention ? (
+        {entry.problem ? (
           <span className="flex h-5 shrink-0 items-center self-start">
-            <ProblemMark />
+            <ProblemMark level={entry.problem} />
           </span>
         ) : null}
         {leadsOn ? (

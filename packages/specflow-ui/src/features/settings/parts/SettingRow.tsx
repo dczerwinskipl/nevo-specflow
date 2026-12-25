@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import { Icon, cn } from '@nevo/ui';
 import type { SettingsPlace } from '../pages/settingsPages';
 import { PlaceLink } from '../pages/settingsPlace';
+import { ProblemMark, type ProblemLevel } from './ProblemMark';
 import { rowHoverClassName } from './rowStyles';
 
 export interface SettingRowProps {
@@ -11,15 +12,15 @@ export interface SettingRowProps {
   readonly help?: ReactNode;
   /** Where the value comes from, when that is not the page's own scope. */
   readonly origin?: ReactNode;
-  /** Something the reader should notice (a gap, an open door). */
-  readonly attention?: boolean;
+  /** The value needs a look (a gap, an open door), or something does not work because of it. */
+  readonly problem?: ProblemLevel;
   /** Nothing is set. */
   readonly muted?: boolean;
   /** A path, an address or a pattern. */
   readonly code?: boolean;
   /** One of many short rows. */
   readonly compact?: boolean;
-  /** A paragraph: the full width under its name when narrow. */
+  /** A paragraph or a step: the full width under its name when narrow. */
   readonly prose?: boolean;
   /** The whole row opens this place. */
   readonly opens?: SettingsPlace;
@@ -36,7 +37,7 @@ export function SettingRow({
   value,
   help,
   origin,
-  attention = false,
+  problem,
   muted = false,
   code = false,
   compact = false,
@@ -72,9 +73,9 @@ export function SettingRow({
             muted ? 'text-content-muted' : 'text-content-primary',
           )}
         >
-          {attention ? (
-            <span className="flex h-[1lh] shrink-0 items-center text-status-attention">
-              <Icon name="triangle-alert" size="sm" />
+          {problem ? (
+            <span className="flex h-[1lh] shrink-0 items-center">
+              <ProblemMark level={problem} />
             </span>
           ) : null}
           <div

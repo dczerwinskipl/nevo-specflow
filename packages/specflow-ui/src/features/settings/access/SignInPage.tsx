@@ -7,6 +7,7 @@ import { Section } from '../parts/Section';
 import { SettingRow } from '../parts/SettingRow';
 import { isHidden } from '../parts/hidden';
 import { ConfigurationFiles } from '../parts/TechnicalDetails';
+import type { ProblemLevel } from '../parts/ProblemMark';
 import { DefaultLabel, ValueRow } from '../parts/ValueRow';
 import { companyProviders } from './companyProviders';
 import { assignmentText } from './userRoles';
@@ -22,7 +23,7 @@ function WorksAs({ settings }: { settings: Settings }) {
     <SettingRow
       label={t('settings.access.worksAs')}
       value={t('settings.access.nobodyNamed')}
-      attention
+      problem="warning"
       help={t('settings.access.nobodyNamedHelp')}
       origin={<ScopeLabel scope="host" />}
     />
@@ -41,7 +42,14 @@ function WorksAs({ settings }: { settings: Settings }) {
 }
 
 /** One company sign-in: where it is and whether the host can use it. */
-function CompanyAccount({ provider }: { provider: SignInSettings['oidc'][number] }) {
+function CompanyAccount({
+  provider,
+  gap,
+}: {
+  provider: SignInSettings['oidc'][number];
+  /** What it means that something this sign-in needs is missing. */
+  gap: ProblemLevel;
+}) {
   const { t } = useTranslation();
   const { enabled, clientSecretPresent } = provider;
   // What is missing matters only to a sign-in that is on.
@@ -53,7 +61,7 @@ function CompanyAccount({ provider }: { provider: SignInSettings['oidc'][number]
         help={isHidden(value) ? t('settings.value.hiddenHelp') : undefined}
         code={value !== undefined && !isHidden(value)}
         muted={value === undefined || isHidden(value)}
-        attention={value === undefined}
+        problem={value === undefined ? gap : undefined}
       />
     );
 
@@ -61,7 +69,7 @@ function CompanyAccount({ provider }: { provider: SignInSettings['oidc'][number]
     <Section title={provider.name} text={t('settings.access.companyText')}>
       <SettingRow
         label={t('settings.access.use')}
-        value={t(enabled ? 'settings.value.on' : 'settings.value.off')}
+        value={t(enabled ? 'settings.value.yes' : 'settings.value.no')}
       />
       {needed(t('settings.access.issuer'), provider.issuer)}
       {needed(t('settings.access.clientId'), provider.clientId)}
@@ -74,7 +82,7 @@ function CompanyAccount({ provider }: { provider: SignInSettings['oidc'][number]
               : t('settings.access.secretMissing')
           }
           muted={!clientSecretPresent}
-          attention={!clientSecretPresent}
+          problem={clientSecretPresent ? undefined : gap}
           help={t(
             clientSecretPresent
               ? 'settings.access.secretPresentHelp'
@@ -93,6 +101,8 @@ export function SignInPage({ settings }: { settings: Settings }) {
   const required = mode.value === 'required';
   const byPassword = passwordEnabled.value === true;
   const company = companyProviders(oidc);
+  // Nobody signs in while sign-in is off, so nothing fails yet.
+  const gap = required ? 'error' : 'warning';
   const accounts = settings.users.items.reduce(
     (count, user) => count + user.passwordAccounts.length,
     0,
@@ -127,7 +137,7 @@ export function SignInPage({ settings }: { settings: Settings }) {
           label={t('settings.access.password')}
           setting={passwordEnabled}
           show={(on) => t(on ? 'settings.access.passwordOn' : 'settings.access.off')}
-          attention={required && byPassword && accounts === 0}
+          problem={required && byPassword && accounts === 0 ? 'error' : undefined}
           help={
             byPassword
               ? accounts > 0
@@ -147,12 +157,13 @@ export function SignInPage({ settings }: { settings: Settings }) {
                   .join(', ')
               : t('settings.access.off')
           }
+          problem={company.some(({ complete }) => !complete) ? gap : undefined}
           help={company.length > 0 ? undefined : t('settings.access.companyHelp')}
           origin={oidc.length === 0 ? <DefaultLabel /> : undefined}
         />
       </Section>
       {oidc.map((provider) => (
-        <CompanyAccount key={provider.id} provider={provider} />
+        <CompanyAccount key={provider.id} provider={provider} gap={gap} />
       ))}
       <ConfigurationFiles
         files={settings.files}

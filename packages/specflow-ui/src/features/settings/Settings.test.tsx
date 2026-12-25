@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
+import {
+  createBrowserHistory,
+  createMemoryHistory,
+  RouterProvider,
+  type RouterHistory,
+} from '@tanstack/react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthSessionResponse } from '@nevo/specflow-contracts/authentication';
+import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import type { Settings } from '@nevo/specflow-contracts/settings';
 import { createWorkspaceIntegrationApi } from '../../../test-support/specs/workspace/api';
 import { ApiError } from '../../api';
@@ -13,8 +19,12 @@ import { createSpecFlowRouter } from '../../app/router';
 import { createAuthStore } from '../../auth/store';
 import { createSpecFlowAppServices } from '../../services';
 import { installWorkspaceWidth } from '../../test-support/workspaceWidth.test-support';
+import type { ManagedSessionsApi } from '../sessions';
+import { claudeDescriptor } from '../sessions/start/catalogue/providerDescriptors.stories-support';
 import type { SettingsApi } from './read-model';
+import { settingsMenu } from './pages/settingsPages';
 import { repositorySettings, settingsSetups } from './settings.stories-support';
+import { brokenDefinitions } from './settingsDefinitions.stories-support';
 
 beforeEach(() => {
   installWorkspaceWidth(1400);
@@ -33,6 +43,7 @@ afterEach(() => {
   cleanup();
   openSpecificationStore.set(undefined);
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 const local: AuthSessionResponse = {
@@ -56,10 +67,16 @@ async function renderAt(
   {
     view = true,
     read = () => Promise.resolve(repositorySettings),
-  }: { view?: boolean; read?: SettingsApi['read'] } = {},
+    providers = () => Promise.reject(new Error('The programs do not answer')),
+    history = createMemoryHistory({ initialEntries: [address] }),
+  }: {
+    view?: boolean;
+    read?: SettingsApi['read'];
+    providers?: ManagedSessionsApi['providers'];
+    history?: RouterHistory;
+  } = {},
 ) {
   const defaults = createSpecFlowAppServices();
-  const history = createMemoryHistory({ initialEntries: [address] });
   const router = createSpecFlowRouter(
     history,
     createSpecFlowAppServices({
@@ -76,7 +93,7 @@ async function renderAt(
       settingsApi: { access: () => Promise.resolve({ view, manage: false }), read },
       managedSessionsApi: {
         ...defaults.managedSessionsApi,
-        providers: () => Promise.reject(new Error('The programs do not answer')),
+        providers,
       },
     }),
   );
@@ -140,7 +157,7 @@ describe('Settings', () => {
     installWorkspaceWidth(390);
     const { router } = await renderAt('/settings/workflows/task-standard');
     await title('Standard Task');
-    fireEvent.click(screen.getByRole('link', { name: 'Implementer or a person' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Implementer or manually' }));
 
     await title('Implementer');
     expect(router.state.location.pathname).toBe('/settings/agent-roles/implementer');
@@ -189,6 +206,45 @@ describe('Settings', () => {
     expect(row('Program path').getByText('Default')).toBeTruthy();
   });
 
+  it('asks every minute whether a held agent may start again, until it may', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const answer = (...items: ProviderDescriptor[]) => ({ items });
+    // Without the permission to view the limits the end of the hold is not told.
+    const providers = vi
+      .fn<ManagedSessionsApi['providers']>()
+      .mockResolvedValueOnce(answer({ ...claudeDescriptor, startHeld: {} }))
+      .mockResolvedValue(answer(claudeDescriptor));
+    await renderAt('/settings/agents/claude', { providers });
+    expect(await screen.findAllByText('Unavailable now')).not.toHaveLength(0);
+
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(await screen.findAllByText('Ready to work')).not.toHaveLength(0);
+    await act(() => vi.advanceTimersByTimeAsync(180_000));
+    expect(providers).toHaveBeenCalledTimes(2);
+  });
+
+  it('calls a missing documentation folder an error only when somebody set it', async () => {
+    const read = (source: 'default' | 'project'): Settings => ({
+      ...repositorySettings,
+      documentation: {
+        ...repositorySettings.documentation,
+        root: { value: 'docs', source },
+        content: { status: 'unavailable', reason: 'folder' },
+      },
+    });
+    const alertOf = async (source: 'default' | 'project') => {
+      await renderAt('/settings/documentation', { read: () => Promise.resolve(read(source)) });
+      const text = await screen.findByText('The documentation folder “docs” does not exist');
+      const { className } = text.closest<HTMLElement>('.rounded-composite')!;
+      cleanup();
+
+      return className;
+    };
+
+    expect(await alertOf('project')).toContain('danger');
+    expect(await alertOf('default')).not.toContain('danger');
+  });
+
   it('keeps the values of the last answer when a refresh fails', async () => {
     const read = vi.fn<SettingsApi['read']>().mockResolvedValueOnce(repositorySettings);
     read.mockRejectedValue(new Error('offline'));
@@ -227,7 +283,7 @@ describe('Settings', () => {
     expect(screen.queryByText(/<hidden>/, { ignore: 'pre' })).toBeNull();
   });
 
-  it('says who chooses the effort of a model, and never of a model not chosen yet', async () => {
+  it('calls an effort nobody sets the default, and says nothing of one without a model', async () => {
     const { definitions } = repositorySettings;
     const settings: Settings = {
       ...repositorySettings,
@@ -253,7 +309,7 @@ describe('Settings', () => {
         .getAllByRole('cell')
         .map((cell) => cell.textContent);
 
-    expect(cells(/^Claude Code/)[2]).toContain('Chosen by Claude Code');
+    expect(cells(/^Claude Code/)[2]).toContain('Default');
     expect(cells(/^Codex/)[2]).toContain('high');
     expect(cells(/^Antigravity/)[2]).toBe('–');
   });
@@ -264,8 +320,10 @@ describe('Settings', () => {
     });
     await title('Standard Task');
 
-    // Every workflow names the role whose file has an error; one of them also has a note.
-    expect(screen.getAllByRole('img', { name: 'Needs attention' })).toHaveLength(3);
+    // Every workflow names the role whose file has an error, and the open one says so in its step;
+    // its own note is no error and does not lower it.
+    expect(screen.getAllByRole('img', { name: 'Error' })).toHaveLength(4);
+    expect(screen.queryByRole('img', { name: 'Needs attention' })).toBeNull();
     expect(screen.getByText('The file of the role “reviewer” has an error')).toBeTruthy();
     const list = screen
       .getByText('Workflow files with errors are not used')
@@ -273,6 +331,73 @@ describe('Settings', () => {
     expect(list?.textContent).toContain('specification-small.yaml');
     expect(list?.textContent).not.toContain('Step "review"');
     expect(screen.getByText(/Step "review"/)).toBeTruthy();
+  });
+
+  it('marks a file that works in spite of a note as a warning', async () => {
+    const { definitions } = repositorySettings;
+    const settings: Settings = {
+      ...repositorySettings,
+      definitions:
+        definitions.status === 'available'
+          ? { ...definitions, problems: brokenDefinitions.problems.slice(-1) }
+          : definitions,
+    };
+    await renderAt('/settings/workflows/task-standard', { read: () => Promise.resolve(settings) });
+    await title('Standard Task');
+    expect(screen.getAllByRole('img', { name: 'Needs attention' })).toHaveLength(1);
+    expect(screen.queryByRole('img', { name: 'Error' })).toBeNull();
+  });
+
+  it('says in its place that a role, a workflow or a task type is missing', async () => {
+    const read = () =>
+      Promise.resolve<Settings>({
+        ...repositorySettings,
+        definitions: { ...brokenDefinitions, problems: [] },
+      });
+    const { router } = await renderAt('/settings/workflows/task-standard', { read });
+    await title('Standard Task');
+    expect(screen.getByText('The role “reviewer” is missing')).toBeTruthy();
+
+    const open = (item: string) =>
+      act(() =>
+        router.navigate({
+          to: '/settings/$page/$item',
+          params: { page: 'specification-types', item },
+        }),
+      );
+    await open('minimal');
+    await title('Minimal');
+    expect(row('Workflow').getByText('The workflow “specification-small” is missing')).toBeTruthy();
+    expect(row('Workflow').getByRole('img', { name: 'Error' })).toBeTruthy();
+
+    await open('architecture');
+    await title('Architecture');
+    expect(row('Tasks').getByText('Implementation')).toBeTruthy();
+    expect(row('Task type').getByText('The task type “ui-implementation” is missing')).toBeTruthy();
+    expect(row('Task type').getByRole('img', { name: 'Error' })).toBeTruthy();
+  });
+
+  it('says that a restart is needed only where the values wait for it', async () => {
+    const { router } = await renderAt('/settings/general', {
+      read: () => Promise.resolve({ ...repositorySettings, restartRequired: true }),
+    });
+    const notice = 'The configuration files changed after SpecFlow started';
+    const waits: Record<string, boolean> = {};
+    for (const page of settingsMenu.flatMap((group) => group.pages)) {
+      await act(() => router.navigate({ to: '/settings/$page', params: { page } }));
+      await vi.waitFor(() => expect(router.state.location.pathname).toBe(`/settings/${page}`));
+      waits[page] = screen.queryByText(notice) !== null;
+    }
+
+    expect(Object.keys(waits).filter((page) => !waits[page])).toEqual([
+      'git',
+      'workflows',
+      'specification-types',
+      'task-types',
+      'document-types',
+      'agent-roles',
+      'roles',
+    ]);
   });
 });
 
@@ -291,6 +416,29 @@ describe('the open Specification in Settings and Documentation', () => {
     await vi.waitFor(() =>
       expect(router.state.location.pathname).toBe('/specs/api-integration/tasks'),
     );
+  });
+
+  it('steps back in the history to its visit, past Settings and Documentation', async () => {
+    window.history.replaceState(null, '', '/specs/api-integration/tasks?collection=current');
+    const { router } = await renderAt('', { history: createBrowserHistory() });
+    await vi.waitFor(() =>
+      expect(router.state.location.pathname).toBe('/specs/api-integration/tasks'),
+    );
+    const { key, index } = {
+      key: router.state.location.state.__TSR_key,
+      index: router.state.location.state.__TSR_index,
+    };
+    await act(() => router.navigate({ to: '/settings/$page', params: { page: 'git' } }));
+    await title('Git');
+    await act(() => router.navigate({ to: '/docs' }));
+
+    fireEvent.click(await screen.findByRole('link', { name: 'Back to Tasks' }));
+    await vi.waitFor(() =>
+      expect(router.state.location.pathname).toBe('/specs/api-integration/tasks'),
+    );
+    // The entry itself, not a new visit of the same address.
+    expect(router.state.location.state).toMatchObject({ __TSR_key: key, __TSR_index: index });
+    router.history.destroy();
   });
 
   it('stays in Documentation too, where the Documentation row is the active one', async () => {

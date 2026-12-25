@@ -58,9 +58,9 @@ contracts keep `archetype`.
 - **Set, default and nothing are different.** A value from a file is shown as it is. What is in use
   because no file sets anything is marked **Default**: a default of the product, or behaviour such as
   a program found automatically and the program's own work mode. A setting with neither says
-  **Not set**, without the mark, and says what happens then when something does. What somebody else
-  chooses is not a default: for a role's model without an effort the agent program chooses it, and
-  the model of a role that names none is chosen when a step starts.
+  **Not set**, without the mark, and says what happens then when something does. A role's model
+  without an effort shows **Default** in the effort's place: the agent program's own. The model of a
+  role that names none is chosen when a step starts.
 - **A value of the host that wins over the project's** is shown as the value in use, with the
   project's own value under it. For a value made of two settings (an address, the request limit)
   that is only the part the project sets, never a part of the host's.
@@ -94,17 +94,28 @@ computer" would be read as the reader's own.
 ## Workflows
 
 A workflow shows its steps in the order of its file. A step names the agent role that does it, as a
-link to the role; a step only a person does says so, and so does a step that waits for Tasks. A role
-with no definition is an error the step shows. The role page links back to its workflows. Transitions,
-gates, a graph and an editor are not part of this page.
+link to the role, and says that it can also be done by hand; a step only a person does says so, and so
+does a step that waits for Tasks. A role that cannot be used is an error the step shows. The role page
+links back to its workflows. On a phone the number and the name of a step are one line, with the role
+and the description under them in full width. Transitions, gates, a graph and an editor are not part of
+this page.
 
 ## Agents and roles
 
 A role says who does the work and how: its preferred agent and, for each of its agents, the model and
-the effort. An agent program offers what it can do. So models of a role are on the role's page only;
-an agent's page has its state (installation, sign-in, limits, models) apart from its settings (use,
-work mode, program path) and links to the roles that prefer it. A setting that has no effect for a
-program is not on its page.
+the effort, in the order of its file. The preference is where the recommendation of a start begins,
+not a rule: the page says that another agent of the role may be recommended and that the person who
+starts can choose ([ADR 0030](../../../architecture/decisions/0030-session-policy-and-session-groups.md)).
+
+An agent program offers what it can do. So models of a role are on the role's page only; an agent's
+page has its state (installation, sign-in, limits, models) apart from its settings (use, work mode,
+program path) and links to the roles that prefer it. Its models are the list the program reports, and
+the page says that SpecFlow does not check whether the account may use each of them. A setting that
+has no effect for a program is not on its page.
+
+An agent whose account limit holds a start is not called ready. Its page, the list and the roles say
+that the start is held by the limit, in the words of the start dialog, and when the limit resets when
+that is known.
 
 Roles are listed in the order of the work: by the first step that names them in the workflows, and
 the unused ones by name.
@@ -114,11 +125,14 @@ the unused ones by name.
 Opening Settings or Documentation does not close the Specification one works in. When either is
 opened from a Specification, or from a Session of one, the navigation keeps the Specification's card
 and shows **Back to <page>** in place of its pages. Back opens the same address, where that screen
-restores its own state. Settings then sits below the Specification, collapsed until it is opened.
+restores what it restores after the browser's Back: a document and the Overview return to the reading
+position, the Tasks list and a Task open at the top. Settings then sits below the Specification,
+collapsed until it is opened.
 
 The context belongs to the browser tab and survives a reload. It ends with:
 
 - the Specifications list and Create;
+- the New session page (`/sessions/new`);
 - a Session without a Specification, and a Session whose Specification is not known yet or cannot be
   read, so that one Specification is never shown for a Session of another;
 - signing out and a change of user.
@@ -138,10 +152,10 @@ Every notice of a page stands in one place, under its title.
   Settings needs an administrator.
 - **Empty:** a kind with no definitions says so and names the folder they belong in.
 - **Faulty definition files:** a notice at the list names the kind and lists the files that could not
-  become an entry, with their problem. An entry whose details say what to correct carries a
-  warning mark: a note about its own file, under the title, or a role or workflow it names that
-  cannot be used, in that row. The row tells a file with an error, which it names, from a file that
-  is not there.
+  become an entry, with their problem. An entry whose details say what to correct carries a mark: a
+  note about its own file, under the title, or a role, a workflow or a task type it names that cannot
+  be used, in that row. The row tells a file with an error, which it names, from a file that is not
+  there.
 - **Nothing at this address:** an unknown page, or anything after a page without a list, is the
   application's "not found"; an unknown entry says so in the details, beside the list.
 - **Part of the read missing** (invalid Git settings, unreadable definitions): that page says it; the
@@ -155,3 +169,16 @@ Every notice of a page stands in one place, under its title.
 
 Opening a link inside a page moves the focus to the title of the page it opens. The list beside the
 details keeps the focus and moves with the arrow keys, as the other list panes do.
+
+### Error or warning
+
+One question decides the mark of a problem, on every page: does something the user turned on not work
+because of it?
+
+| Mark        | Meaning                                                                | Examples                                                                                                                                                                                  |
+| ----------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Error**   | It does not work until somebody corrects it. The danger tone and icon. | A step whose role cannot be used, a file that was not loaded, search by meaning that is on without a server, an agent that was turned on and is not found                                 |
+| **Warning** | It works, or nobody turned it on, but it deserves attention.           | A note about a file that is used, an unfinished company sign-in while sign-in is off, an agent that is on only by default and is not installed, a missing documentation folder nobody set |
+
+An entry with both shows the error. The marks differ in shape and in their accessible name, not only
+in colour. A state that passes by itself, such as an account limit, has neither.

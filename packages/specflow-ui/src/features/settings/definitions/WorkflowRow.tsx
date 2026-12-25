@@ -16,7 +16,7 @@ export function WorkflowRow({ id, definitions }: { id: string; definitions: Defi
           ? t(`settings.types.unusableWorkflow.${unusable.reason}`, { workflow: id })
           : workflow?.title
       }
-      attention={unusable !== undefined}
+      problem={unusable ? 'error' : undefined}
       help={
         unusable
           ? t(`settings.types.unusableWorkflowHelp.${unusable.reason}`, { path: unusable.path })

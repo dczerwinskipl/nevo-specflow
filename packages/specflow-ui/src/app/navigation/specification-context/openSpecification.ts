@@ -56,8 +56,8 @@ function viewOf(path: string): OpenSpecificationView {
     : 'overview';
 }
 
-/** Whether an address of the Create flow, which is about no Specification yet. */
-const createFlow = /^\/specs\/new(?:\/|$)/;
+/** Create and New session: about no Specification and no Session yet. */
+const createFlow = /^\/(?:specs|sessions)\/new(?:\/|$)/;
 
 function decoded(segment: string): string {
   try {

@@ -2,6 +2,7 @@ import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import type { AgentSettings, Settings } from '@nevo/specflow-contracts/settings';
 import { message, type Message } from '../../../i18n/message';
 import { startCatalogueFromProviders } from '../../sessions';
+import type { ProblemLevel } from '../parts/ProblemMark';
 
 /** The names of the agents the settings know, for when the catalogue cannot be read. */
 const programNames: Record<AgentSettings['providerId'], string> = {
@@ -28,7 +29,13 @@ export type AgentReadStatus = 'pending' | 'failed' | 'sessions-off' | 'ready';
 /** Whether an agent can work now, as the rows and headings say it. */
 export interface AgentState {
   readonly text: Message;
-  readonly tone: 'success' | 'attention' | 'neutral';
+  /**
+   * `held`: set up, but no agent starts on it for now; it passes by itself. A program nobody turned
+   * on, only the default did, is a warning when it cannot work: the project may not need it.
+   */
+  readonly tone: 'success' | 'held' | 'neutral' | ProblemLevel;
+  /** When a hold ends, if that is known. */
+  readonly until?: string;
 }
 
 const quiet = (text: Message): AgentState => ({ text, tone: 'neutral' });
@@ -63,9 +70,18 @@ export function agentState(
     return { text: message('settings.agents.state.ready'), tone: 'success' };
   }
 
+  const text = start.status ?? message('sessionStart.provider.status.unknown');
+  if (start.held) {
+    return { text, tone: 'held', ...start.held };
+  }
+
   return {
-    text: start.status ?? message('sessionStart.provider.status.unknown'),
-    tone: start.undetermined ? 'neutral' : 'attention',
+    text,
+    tone: start.undetermined
+      ? 'neutral'
+      : settings?.enabled.source === 'default'
+        ? 'warning'
+        : 'error',
   };
 }
 

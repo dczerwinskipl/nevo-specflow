@@ -123,11 +123,28 @@ const optionalDocument = (
 const specWriter = { id: 'spec-writer', title: 'Spec writer' };
 const reviewer = { id: 'reviewer', title: 'Reviewer' };
 
+type RoleAgents = Record<
+  'claude' | 'codex' | 'antigravity',
+  AgentRoleSettings['providers'][number]
+>;
+
+/** The agents of a role that judges or designs, and of one that builds. */
+const thinking: RoleAgents = {
+  claude: { provider: 'claude', model: 'opus', effort: 'high' },
+  codex: { provider: 'codex', model: 'gpt-6.3-astra', effort: 'high' },
+  antigravity: { provider: 'antigravity', model: 'gemini-4-neon-high' },
+};
+const building: RoleAgents = {
+  claude: { provider: 'claude', model: 'sonnet', effort: 'medium' },
+  codex: { provider: 'codex', model: 'gpt-6.3-astra', effort: 'medium' },
+  antigravity: { provider: 'antigravity', model: 'gemini-4-neon-medium' },
+};
+
 const roleOf = (
   id: string,
   title: string,
   description: string,
-  model: string,
+  { claude, codex, antigravity }: RoleAgents,
   overrides: Partial<Parameters<typeof agentRole>[0]> = {},
 ) =>
   agentRole({
@@ -136,7 +153,7 @@ const roleOf = (
     description,
     profile: `.agents/skills/nevo-agents-${id}/SKILL.md`,
     preferredProvider: 'claude',
-    providers: [{ provider: 'claude', model }, { provider: 'codex' }, { provider: 'antigravity' }],
+    providers: [claude, codex, antigravity],
     ...overrides,
   });
 
@@ -416,33 +433,29 @@ export const repositoryDefinitions: Definitions = {
       'implementer-ui',
       'UI implementer',
       'Implements scoped UI and design-system changes from an established UX contract.',
-      'claude-sonnet-5-5',
+      building,
     ),
     roleOf(
       'implementer',
       'Implementer',
       'Implements a scoped change following the repository architecture, documentation and verification rules.',
-      'claude-sonnet-5-5',
+      building,
     ),
     roleOf(
       'reviewer',
       'Reviewer',
       'Independent, evidence-based review of a scoped change, preferably by another provider than the author.',
-      'claude-opus-5-5',
+      thinking,
       {
         sessionPolicy: 'own',
-        providers: [
-          { provider: 'codex' },
-          { provider: 'claude', model: 'claude-opus-5-5' },
-          { provider: 'antigravity' },
-        ],
+        providers: [thinking.codex, thinking.claude, thinking.antigravity],
       },
     ),
     roleOf(
       'solution-designer',
       'Solution designer',
       'Designs the solution of a decided Specification against the existing architecture.',
-      'claude-opus-5-5',
+      thinking,
       {
         profile: undefined,
         instructions:
@@ -453,13 +466,13 @@ export const repositoryDefinitions: Definitions = {
       'spec-writer',
       'Spec writer',
       'Gathers requirements with the owner and writes a bounded, decision-complete Specification.',
-      'claude-opus-5-5',
+      thinking,
     ),
     roleOf(
       'task-planner',
       'Task planner',
       'Breaks a designed solution into cohesive, dependency-complete Tasks, each with its own task type.',
-      'claude-haiku-4-5-20251001',
+      thinking,
     ),
   ],
   problems: [],

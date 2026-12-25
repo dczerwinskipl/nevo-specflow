@@ -61,6 +61,18 @@ const agentCatalogues = {
     codexNotFound(),
     antigravityDescriptor,
   ],
+  /** Claude Code stopped by its own limit, the others ready. */
+  held: managedProviders.map((provider) =>
+    provider.providerId === 'claude'
+      ? {
+          ...claudeCode,
+          startHeld: {
+            cause: 'provider-limit',
+            until: new Date(Date.now() + 140 * 60_000).toISOString(),
+          },
+        }
+      : provider,
+  ),
 } satisfies Record<string, ProviderDescriptor[]>;
 
 export interface SettingsApplicationProps {
@@ -124,8 +136,11 @@ function createApplication({
     managedSessionsApi: {
       ...defaults.managedSessionsApi,
       providers: () =>
-        answer({ items: agentCatalogues[agents === 'unavailable' ? 'unavailable' : 'ready'] }),
-      providerLimits: () => answer(providerLimitsScenario('typical')),
+        answer({
+          items: agentCatalogues[agents === 'unavailable' || agents === 'held' ? agents : 'ready'],
+        }),
+      providerLimits: () =>
+        answer(providerLimitsScenario(agents === 'held' ? 'claudeAtLimit' : 'typical')),
     },
   });
   const router = createSpecFlowRouter(createMemoryHistory({ initialEntries: [path] }), services);

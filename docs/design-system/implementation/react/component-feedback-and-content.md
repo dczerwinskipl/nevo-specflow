@@ -216,8 +216,13 @@ Full screen opens the DS `Dialog` with a copy of the drawing under fresh SVG ids
 and style selector from the root id, so the copy renames that prefix instead of drawing again: no id is on
 the page twice and it opens at once). It opens fitted to the window, never enlarged and, as inline, never
 below 10 px text (a large diagram pans instead of shrinking), with the same controls and gestures; there
-is no page to scroll, so one finger pans the drawing too (`touch-action: none` on its viewport). Escape
-closes it and focus returns to the button. The pure geometry (fit, clamp, zoom about a point, keys) lives
+is no page to scroll, so one finger pans the drawing too (`touch-action: none` on its viewport). A tap of
+a finger on the inline drawing opens it too; a scroll, a pinch, a mouse click and a tap on a link in the
+drawing do not. Escape closes it and focus returns to the button. While it is open, `AppShell` keeps the
+layout below in its present mode (`useHoldLayout`): a turned phone crosses the split width, and the other
+layout would unmount the content the full screen belongs to. The layout follows the width again once it is
+closed. Content that rearranges itself at a width keeps its text in one place of the tree for the same
+reason. The pure geometry (fit, clamp, zoom about a point, keys) lives
 in `diagramView.ts`.
 
 While a diagram is drawn the ordinary code block shows; when the source cannot be drawn the code block stays
@@ -226,6 +231,7 @@ with a quiet `labels.diagramFailed` note beneath it, never Mermaid's error graph
 `diagramClose` labels; `data-source-line` sits on the block. A changed source (the Documents live preview
 while typing) is drawn only after it has been still for 500 ms; meanwhile the last good drawing stays,
 with its zoom, pan and an open full screen, so typing neither redraws on every keystroke nor flashes the
-failure note. Only a new source that cannot be drawn replaces it with the code and the note. Leave
-`diagrams` off for streamed text (an agent message). The Documents preview and the documentation reader
-turn it on.
+failure note. Only a new source that cannot be drawn replaces it with the code and the note. The Documents
+preview and the documentation reader turn it on. Text that still arrives (an agent's answer) uses
+`diagrams="closed"`: a fence without its closing line stays code, so each diagram is drawn once, when it is
+whole.

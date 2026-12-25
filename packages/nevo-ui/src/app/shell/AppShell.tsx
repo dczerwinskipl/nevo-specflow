@@ -16,6 +16,7 @@ import {
   designSlot,
   useDesignMetadata,
 } from '@nevo/figma-capture/metadata';
+import { LayoutHoldProvider, useHeldWidth } from '../../components/behaviors/layoutHold';
 import { useElementWidth, observeWidthCoalesced } from '../../components/behaviors/useElementWidth';
 import { AppBackground, WorkspaceSurface } from '../../components/foundations/Environment';
 import { Drawer, DrawerContent, DrawerTitle } from '../../components/overlays/Drawer';
@@ -152,8 +153,10 @@ export function AppShell({
   const {
     setElement: shellRef,
     element: shellElement,
-    width: shellWidth,
+    width: measuredWidth,
   } = useElementWidth<HTMLDivElement>();
+  // A view covering the window keeps the layout it was opened from until it closes.
+  const { width: shellWidth, hold: holdLayout } = useHeldWidth(measuredWidth);
   const { availableWidth, navigationMode, workspaceMaterialOwner, wide } =
     resolveAppShellLayout(shellWidth);
   const labels = { ...defaultAppShellLabels, ...labelsProp };
@@ -277,7 +280,7 @@ export function AppShell({
                   }
                   {...designSlot('AppShell', 'workspace')}
                 >
-                  {children}
+                  <LayoutHoldProvider value={holdLayout}>{children}</LayoutHoldProvider>
                 </WorkspaceSurface>
               </AppWorkspaceContext.Provider>
 

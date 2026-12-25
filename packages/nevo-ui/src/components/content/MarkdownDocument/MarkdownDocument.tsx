@@ -58,10 +58,11 @@ export interface MarkdownDocumentProps {
    * block shows (with `labels.diagramFailed` beneath it on failure). A changed source (a live
    * preview while typing) is drawn only once it has been still for 500 ms; meanwhile the last good
    * drawing stays (zoom, pan and an open full screen kept), and only a new source that cannot be
-   * drawn replaces it with the code and the note. Leave it off for streamed text (an agent
-   * message), whose fences are not edits a person pauses on.
+   * drawn replaces it with the code and the note. `closed` is for text that still arrives (an agent
+   * message): a fence without its closing line stays code, so a diagram is drawn once, when it is
+   * whole.
    */
-  diagrams?: boolean;
+  diagrams?: boolean | 'closed';
   /**
    * The size of the body text (paragraphs, lists, table cells, quotes). `document` (default) reads
    * as a document; `compact` matches the small body text around Markdown embedded in a dense row,
@@ -185,14 +186,52 @@ function remarkDropHtmlComments() {
   return walk;
 }
 
-/** The source of a fenced `mermaid` block (the `pre` element's only child is its `code`), else undefined. */
+interface FenceNode extends MdastNode {
+  position?: { start: { offset?: number }; end: { offset?: number } };
+  data?: { hProperties?: Record<string, unknown> };
+}
+
+/** Whether a fenced block, as written, ends with its closing line (possibly inside a quote or list). */
+function fenceIsClosed(block: string): boolean {
+  const opening = /^(`{3,}|~{3,})/.exec(block)?.[1];
+  const lastLine = block.lastIndexOf('\n');
+  const closing =
+    lastLine === -1 ? undefined : /^[\s>]*(`{3,}|~{3,})\s*$/.exec(block.slice(lastLine + 1))?.[1];
+
+  return opening !== undefined && closing?.startsWith(opening) === true;
+}
+
+/** Remark step for `diagrams="closed"`: a fence whose closing line has not arrived is marked. */
+function remarkMarkUnclosedFences() {
+  return (tree: FenceNode, file: { value: unknown }) => {
+    const source = String(file.value);
+    const walk = (node: FenceNode) => {
+      if (node.type === 'code' && node.position) {
+        const { start, end } = node.position;
+        if (!fenceIsClosed(source.slice(start.offset, end.offset))) {
+          node.data = { ...node.data, hProperties: { dataUnclosed: true } };
+        }
+      }
+
+      node.children?.forEach(walk);
+    };
+
+    walk(tree);
+  };
+}
+
+/**
+ * The source of a fenced `mermaid` block to draw (the `pre` element's only child is its `code`),
+ * else undefined: another language, or a fence marked as not closed yet.
+ */
 function mermaidSource(node: SourceNode | undefined): string | undefined {
   const code = node?.children?.[0];
   const className = code?.properties?.className;
   if (
     code?.tagName !== 'code' ||
     !Array.isArray(className) ||
-    !className.includes('language-mermaid')
+    !className.includes('language-mermaid') ||
+    code.properties?.dataUnclosed
   ) {
     return undefined;
   }
@@ -557,7 +596,7 @@ export function MarkdownDocument({
         renderLink,
         effectiveHeadingOffset,
         renderImage,
-        diagrams,
+        diagrams !== false,
         textSize,
         headingSize,
       ),
@@ -587,7 +626,11 @@ export function MarkdownDocument({
       <ReactMarkdown
         components={components}
         rehypePlugins={sourceLines ? [rehypeSourceLines] : []}
-        remarkPlugins={[remarkGfm, remarkDropHtmlComments]}
+        remarkPlugins={[
+          remarkGfm,
+          remarkDropHtmlComments,
+          ...(diagrams === 'closed' ? [remarkMarkUnclosedFences] : []),
+        ]}
       >
         {source}
       </ReactMarkdown>

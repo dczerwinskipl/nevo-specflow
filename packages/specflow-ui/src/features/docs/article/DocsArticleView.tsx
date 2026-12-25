@@ -115,8 +115,8 @@ export function DocsArticleView({
 
   // Entering the article: the remembered reading position (Back on Narrow), else the section the
   // address names, else the top.
-  // Only once the panel's width is known: the column arrangement re-parents the text, and a
-  // heading focused before that would lose focus.
+  // Only once the panel's width is known: the column arrangement changes the text's measure, so a
+  // position taken before that would be wrong.
   useLayoutEffect(() => {
     if (!panel || !measured) {
       return;
@@ -186,14 +186,10 @@ export function DocsArticleView({
             panelWidth={panelWidth}
             lead={lead}
             text={
-              column ? (
-                text
-              ) : (
-                <>
-                  <DocumentProperties properties={properties} />
-                  {text}
-                </>
-              )
+              <>
+                {column ? null : <DocumentProperties properties={properties} />}
+                {text}
+              </>
             }
             aside={
               column ? (

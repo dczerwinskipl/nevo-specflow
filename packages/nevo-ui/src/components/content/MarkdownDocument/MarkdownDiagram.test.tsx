@@ -155,6 +155,93 @@ describe('MarkdownDocument diagrams', () => {
     expect(full.getAttribute('data-diagram-scale')).toBe(startScale);
   });
 
+  it('draws arriving text once its fence is closed, and keeps that drawing as the text grows', async () => {
+    const arriving = (source: string) => <MarkdownDocument diagrams="closed" source={source} />;
+    const body = '```mermaid\nflowchart LR\n  a --> b';
+    const { rerender } = render(arriving(`Intro\n\n${body}`));
+    rerender(arriving(`Intro\n\n${body}\n\`\``));
+    await act(async () => Promise.resolve());
+    expect(screen.getByRole('group', { name: 'Code block' })).toBeTruthy();
+    expect(mermaid.render).not.toHaveBeenCalled();
+
+    rerender(arriving(`Intro\n\n${body}\n\`\`\``));
+    await screen.findByRole('img', { name: 'Diagram' });
+    const region = screen.getByRole('group', { name: 'Diagram' });
+    const drawing = region.querySelector('svg');
+    fireEvent.keyDown(region, { key: '+' });
+
+    // Text below, another diagram still arriving: the first keeps its element and its zoom.
+    rerender(arriving(`Intro\n\n${body}\n\`\`\`\n\nMore text\n\n${body}`));
+    await act(async () => Promise.resolve());
+    expect(screen.getByRole('group', { name: 'Diagram' })).toBe(region);
+    expect(region.querySelector('svg')).toBe(drawing);
+    expect(region.getAttribute('data-diagram-scale')).toBe('1.250');
+    expect(mermaid.render).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['a longer fence around backticks', '````mermaid\ngraph TD\n```\n````', true],
+    ['tildes', '~~~mermaid\ngraph TD\n~~~', true],
+    ['a list item', '- item\n\n  ```mermaid\n  graph TD\n  ```', true],
+    ['a quote', '> ```mermaid\n> graph TD\n> ```', true],
+    ['a shorter closing line', '````mermaid\ngraph TD\n```', false],
+    ['another marker', '```mermaid\ngraph TD\n~~~', false],
+    ['the opening line alone', '```mermaid', false],
+  ])('knows whether the fence is closed: %s', async (_name, source, closed) => {
+    render(<MarkdownDocument diagrams="closed" source={source} />);
+    await act(async () => Promise.resolve());
+    expect(mermaid.render).toHaveBeenCalledTimes(closed ? 1 : 0);
+  });
+
+  it('opens full screen on a tap of a finger, not on a mouse click or a link in the drawing', async () => {
+    mermaid.render.mockResolvedValueOnce({
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" id="linked" viewBox="0 0 400 200"><a href="#x"><text>link</text></a><g><text>node</text></g></svg>',
+      diagramType: 'flowchart',
+    });
+    render(<MarkdownDocument diagrams source={fence('flowchart LR\n  a --> b')} />);
+    await screen.findByRole('img', { name: 'Diagram' });
+    const press = (target: Element, pointerType: string) => {
+      const down = new MouseEvent('pointerdown', { bubbles: true, button: 2 });
+      Object.defineProperty(down, 'pointerType', { value: pointerType });
+      fireEvent(target, down);
+      fireEvent.click(target);
+    };
+
+    press(screen.getByText('node'), 'mouse');
+    press(screen.getByText('link'), 'touch');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    press(screen.getByText('node'), 'touch');
+    expect(await screen.findByRole('dialog', { name: 'Diagram' })).toBeTruthy();
+  });
+
+  it('zooms on a pinch whose fingers are on two shapes, and not with a finger outside the drawing', async () => {
+    mermaid.render.mockResolvedValueOnce({
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" id="shapes" viewBox="0 0 400 200"><g><text>one</text></g><g><text>two</text></g></svg>',
+      diagramType: 'flowchart',
+    });
+    render(<MarkdownDocument diagrams source={fence('flowchart LR\n  a --> b')} />);
+    await screen.findByRole('img', { name: 'Diagram' });
+    const region = screen.getByRole('group', { name: 'Diagram' });
+    const scale = () => region.getAttribute('data-diagram-scale');
+    const pinch = (first: Element, second: Element) => {
+      const fingers = (apart: number) => ({
+        touches: [
+          { target: first, clientX: 100 - apart, clientY: 50 },
+          { target: second, clientX: 100 + apart, clientY: 50 },
+        ],
+      });
+      fireEvent.touchStart(first, fingers(20));
+      fireEvent.touchMove(first, fingers(40));
+      fireEvent.touchEnd(first, { touches: [] });
+    };
+
+    const start = scale();
+    pinch(screen.getByText('one'), document.body);
+    expect(scale()).toBe(start);
+    pinch(screen.getByText('one'), screen.getByText('two'));
+    expect(scale()).not.toBe(start);
+  });
+
   it('renames every id of a copied drawing, and only its own prefix', () => {
     const svg =
       '<svg id="nevo-markdown-diagram-1"><style>#nevo-markdown-diagram-1 .a{}</style>' +

@@ -12,7 +12,8 @@ import { fail, type Row } from './encoding';
 
 /**
  * The artifact sidecar of the Session store: what agents published, its immutable versions and the
- * Sessions that refer to it. The content is not here: a version names its file by `digest`.
+ * Sessions that refer to it. The content is not here: a version names its file by `digest`, and that
+ * of its styles by `styles`.
  *
  * A reference is a Session that published a version or whose answer shows one. References alone keep
  * an artifact alive, and they are the only artifacts a person sees through a Session. The agent of a
@@ -25,6 +26,8 @@ export interface PublishedContent {
   digest: string;
   bytes: number;
   mediaType: ArtifactMediaType;
+  /** The style file of `html`; without it a next version keeps that of the version before. */
+  stylesDigest?: string;
 }
 export interface ArtifactPublication {
   type: ArtifactType;
@@ -44,6 +47,7 @@ export interface ReferringSession extends SessionIdentity {
 export interface StoredArtifactVersion {
   artifact: ArtifactVersion;
   digest: string;
+  stylesDigest?: string;
   /** Every version, newest first. */
   versions: { version: number; createdAt: string }[];
 }
@@ -54,7 +58,7 @@ const sameName = (a: string, b: string) =>
   a.trim().normalize('NFC').toLowerCase() === b.trim().normalize('NFC').toLowerCase();
 
 const VERSION_COLUMNS =
-  'a.id,a.type,a.title,v.version,v.digest,v.bytes,v.media_type,v.created AS published';
+  'a.id,a.type,a.title,v.version,v.digest,v.styles,v.bytes,v.media_type,v.created AS published';
 const LATEST =
   'JOIN artifact_versions v ON v.artifact=a.id AND v.version=(SELECT max(version) FROM artifact_versions WHERE artifact=a.id)';
 /** `?1` is the Session; the agent also reaches the artifacts of its home Specification. */
@@ -161,14 +165,20 @@ export function createSessionArtifacts({ get, all, run }: StoreDatabase) {
       content: PublishedContent,
       at: number,
     ): { artifact: ArtifactVersion; changed: boolean } {
-      if (!DIGEST.test(content.digest)) {
+      if (![content.digest, content.stylesDigest ?? content.digest].every((d) => DIGEST.test(d))) {
         fail('SESSION_INPUT_INVALID', 'Invalid artifact content.');
       }
 
       const { sessionId, turnId } = context;
       const existing = target(sessionId, publication);
+      const styles =
+        content.stylesDigest ?? (existing?.styles as string | null | undefined) ?? null;
       // The same content again, for example after a lost answer: nothing new to publish.
-      if (existing?.type === publication.type && existing.digest === content.digest) {
+      if (
+        existing?.type === publication.type &&
+        existing.digest === content.digest &&
+        existing.styles === styles
+      ) {
         return {
           artifact: versionOf(existing),
           changed: refer(sessionId, String(existing.id)),
@@ -203,7 +213,7 @@ export function createSessionArtifacts({ get, all, run }: StoreDatabase) {
       }
 
       run(
-        'INSERT INTO artifact_versions VALUES(?,?,?,?,?,?,?,?,?,?)',
+        'INSERT INTO artifact_versions VALUES(?,?,?,?,?,?,?,?,?,?,?)',
         artifactId,
         Number(existing?.version ?? 0) + 1,
         content.digest,
@@ -214,6 +224,7 @@ export function createSessionArtifacts({ get, all, run }: StoreDatabase) {
         context.provider,
         context.model ?? null,
         at,
+        styles,
       );
       refer(sessionId, artifactId);
 
@@ -264,6 +275,7 @@ export function createSessionArtifacts({ get, all, run }: StoreDatabase) {
       return {
         artifact: versionOf(row),
         digest: String(row.digest),
+        ...(row.styles != null ? { stylesDigest: String(row.styles) } : {}),
         versions: all(
           'SELECT version,created FROM artifact_versions WHERE artifact=? ORDER BY version DESC',
           artifactId,
@@ -275,7 +287,9 @@ export function createSessionArtifacts({ get, all, run }: StoreDatabase) {
     },
     /** The content files that must stay. */
     digests(): string[] {
-      return all('SELECT DISTINCT digest FROM artifact_versions').map((row) => String(row.digest));
+      return all(
+        'SELECT digest FROM artifact_versions UNION SELECT styles FROM artifact_versions WHERE styles IS NOT NULL',
+      ).map((row) => String(row.digest));
     },
   };
 }

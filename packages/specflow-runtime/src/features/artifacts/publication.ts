@@ -4,6 +4,7 @@ import {
   PublishArtifactSchema,
   ReadArtifactSchema,
   type ArtifactMediaType,
+  type ArtifactType,
   type PublishArtifact,
   type ReadArtifact,
 } from '@nevo/specflow-contracts/sessions';
@@ -16,7 +17,15 @@ import { readWorkspaceFileRaw } from '../workspaces';
 export interface PublicationContent {
   readonly data: Buffer;
   readonly mediaType: ArtifactMediaType;
+  /** The style file of `html`, when the publication names one. */
+  readonly styles?: Buffer;
 }
+
+const TEXT_MEDIA_TYPES = {
+  html: 'text/html',
+  mermaid: 'text/vnd.mermaid',
+  markdown: 'text/markdown',
+} as const satisfies Partial<Record<ArtifactType, ArtifactMediaType>>;
 
 function refuse(message: string): never {
   throw new SessionError('SESSION_INPUT_INVALID', message);
@@ -40,10 +49,6 @@ export function parsePublication(input: unknown): PublishArtifact {
     string,
     unknown
   >;
-  if (asked.type === 'html' || asked.styles !== undefined) {
-    refuse('HTML and styles cannot be published yet. Publish mermaid, markdown or an image.');
-  }
-
   const trimmed = typeof asked.title === 'string' ? { ...asked, title: asked.title.trim() } : input;
   if (!Value.Check(PublishArtifactSchema, trimmed)) {
     return refuse(problem(PublishArtifactSchema, trimmed));
@@ -55,6 +60,10 @@ export function parsePublication(input: unknown): PublishArtifact {
 
   if ((trimmed.content === undefined) === (trimmed.path === undefined)) {
     refuse('Give exactly one of content and path.');
+  }
+
+  if (trimmed.styles !== undefined && trimmed.type !== 'html') {
+    refuse('Only html takes styles.');
   }
 
   if (trimmed.title !== undefined) {
@@ -107,7 +116,7 @@ function isSvg(text: string): boolean {
 
 function textOf(data: Buffer): string {
   if (data.length > ArtifactLimits.textBytes) {
-    tooLarge('Mermaid, Markdown and SVG', '256 KiB');
+    tooLarge('HTML, a style file, Mermaid, Markdown and SVG', '256 KiB');
   }
 
   let text: string;
@@ -126,7 +135,38 @@ function textOf(data: Buffer): string {
   return text;
 }
 
-async function fileOf(path: string, workspace: string | undefined) {
+/**
+ * Tells an agent that reaches for a CDN why its page would not work. It protects nothing: the headers
+ * of the content do. A tag is searched only up to the next one, so the time stays linear.
+ */
+function assertSelfContained(html: string): void {
+  if (/<script\b[^<>]*\ssrc\s*=/iu.test(html)) {
+    refuse(
+      'A script cannot be loaded by address: there is no network. Put its code into the HTML.',
+    );
+  }
+
+  if (/<link\b[^<>]*\srel\s*=\s*["']?[^"'<>]{0,40}\bstylesheet\b/iu.test(html)) {
+    refuse(
+      'A style sheet cannot be loaded by address: there is no network. Put it into a <style> element, or pass a file of the checkout as styles.',
+    );
+  }
+}
+
+async function stylesOf(path: string, workspace: string | undefined): Promise<Buffer> {
+  if (!path.trim().toLowerCase().endsWith('.css')) {
+    refuse('styles must be the path of a .css file.');
+  }
+
+  const { data } = await fileOf(path, workspace, ', or publish without styles');
+  if (/<\/style/iu.test(textOf(data))) {
+    refuse('The style file must not contain "</style".');
+  }
+
+  return data;
+}
+
+async function fileOf(path: string, workspace: string | undefined, orElse = '') {
   if (workspace === undefined) {
     return refuse('This Turn has no checkout, so nothing can be published from a path.');
   }
@@ -134,6 +174,12 @@ async function fileOf(path: string, workspace: string | undefined) {
   const file = await readWorkspaceFileRaw(workspace, path);
   if (file.ok) {
     return file;
+  }
+
+  if (file.reason === 'not-found') {
+    refuse(
+      `This file cannot be published. ${file.message} If it is a build output, build it first${orElse}.`,
+    );
   }
 
   return file.reason === 'too-large'
@@ -150,11 +196,17 @@ export async function publicationContent(
     publication.path === undefined ? undefined : await fileOf(publication.path, workspace);
   const data = file?.data ?? Buffer.from(publication.content ?? '', 'utf8');
   if (publication.type !== 'image') {
-    textOf(data);
+    const text = textOf(data);
+    if (publication.type === 'html') {
+      assertSelfContained(text);
+    }
 
     return {
       data,
-      mediaType: publication.type === 'mermaid' ? 'text/vnd.mermaid' : 'text/markdown',
+      mediaType: TEXT_MEDIA_TYPES[publication.type],
+      ...(publication.styles !== undefined
+        ? { styles: await stylesOf(publication.styles, workspace) }
+        : {}),
     };
   }
 

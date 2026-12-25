@@ -29,15 +29,16 @@ export function artifactTool(server: unknown, tool: unknown): ArtifactToolName |
  * one sees nothing else at first.
  */
 export const artifactServerInstructions =
-  'Show the user a diagram, an image or a document inside your answer, when seeing beats reading. It changes no project file and is allowed in every mode, Plan and read-only included.';
+  'Show the user a working HTML page, a diagram, an image or a document inside your answer, when seeing beats reading. It changes no project file and is allowed in every mode, Plan and read-only included.';
 
 /** What the agent reads about each tool: the one place with the technical instructions. */
 export const artifactTools = [
   {
     name: 'publish_artifact',
-    description: `Show the user a visual or a document inside your answer: a Mermaid diagram, an image or a Markdown document. Use it when seeing beats reading; answer in plain text otherwise. It changes no project file and is allowed in every mode, Plan and read-only included.
+    description: `Show the user a visual or a document inside your answer: working HTML, a Mermaid diagram, an image or a Markdown document. Use it when seeing beats reading; answer in plain text otherwise. It changes no project file and is allowed in every mode, Plan and read-only included.
 Publish the smallest thing that answers the question; your answer carries the words. Publish each alternative as its own artifact with its own title.
 It must be readable on a light and a dark page, and in a column 390 px wide. An SVG paints its own background.
+HTML is one self-contained file that runs in a sandboxed frame. Scripts work; there is no network and no storage: put every script, style, font and image into it (images and fonts as data: addresses). A script or a style sheet loaded by address is refused, localStorage throws, and links work only to a #section. The frame has the height of the content, so reserve no empty space, and give no background to body. html carries data-theme "light" or "dark" and the matching color-scheme. Put data-page on the one element of a whole screen: it then fills the window in the full preview.
 The result is a reference. The user sees the artifact only where you put that reference: copy it unchanged into your final answer, on a line of its own, next to the sentence about it.
 To correct an artifact, publish it again with its artifactId: that makes its next version, and the earlier one stays.
 To show an artifact that exists, also one of an earlier conversation, never publish it again: copy its reference from list_artifacts or read_artifact into your final answer. Publish again only what changes.`,
@@ -46,7 +47,7 @@ To show an artifact that exists, also one of an earlier conversation, never publ
       additionalProperties: false,
       required: ['type'],
       properties: {
-        type: { type: 'string', enum: ['mermaid', 'markdown', 'image'] },
+        type: { type: 'string', enum: ['html', 'mermaid', 'markdown', 'image'] },
         title: {
           type: 'string',
           maxLength: ArtifactLimits.titleLength,
@@ -56,12 +57,17 @@ To show an artifact that exists, also one of an earlier conversation, never publ
         content: {
           type: 'string',
           description:
-            'Mermaid, Markdown or SVG source, at most 256 KiB. Give exactly one of content and path.',
+            'HTML, Mermaid, Markdown or SVG source, at most 256 KiB. Give exactly one of content and path.',
         },
         path: {
           type: 'string',
           description:
             'A file in your working directory instead of content. PNG, JPEG, GIF and WebP images, at most 10 MiB, are given only this way. The file is copied now.',
+        },
+        styles: {
+          type: 'string',
+          description:
+            'Only for html: a .css file in your working directory, at most 256 KiB, placed before the content, such as the compiled tokens of a design system. It is copied now, and what it imports is not loaded. The next version keeps it unless you name another.',
         },
         artifactId: {
           type: 'string',
@@ -79,7 +85,7 @@ To show an artifact that exists, also one of an earlier conversation, never publ
   {
     name: 'read_artifact',
     description:
-      'Read the content of one artifact of this conversation or its Specification, for example before you correct it, and the reference that shows it. A text is returned up to 48 KiB.',
+      'Read the content of one artifact of this conversation or its Specification, for example before you correct it, and the reference that shows it. A text is returned up to 48 KiB at a time: read a longer one to its end with offset.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -87,6 +93,11 @@ To show an artifact that exists, also one of an earlier conversation, never publ
       properties: {
         id: { type: 'string' },
         version: { type: 'integer', minimum: 1, description: 'The latest without it.' },
+        offset: {
+          type: 'integer',
+          minimum: 0,
+          description: 'The byte to continue a long text from, as the previous part says.',
+        },
       },
     },
   },

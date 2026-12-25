@@ -41639,6 +41639,12 @@
                               {
                                 "type": "string",
                                 "enum": [
+                                  "html"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
                                   "image"
                                 ]
                               },
@@ -41696,6 +41702,12 @@
                                 "type": "string",
                                 "enum": [
                                   "image/svg+xml"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "text/html"
                                 ]
                               },
                               {
@@ -41859,7 +41871,7 @@
         "tags": [
           "Sessions"
         ],
-        "description": "Read the facts of one version, the numbers and times of every version, and the text of a Mermaid or Markdown artifact. Requires session.view of a Session that published or shows the artifact. An artifact or version that does not exist and one this Session does not show get the same 404. A version never changes.",
+        "description": "Read the facts of one version, the numbers and times of every version, and the text of a Mermaid or Markdown artifact; an image and HTML have no text. Requires session.view of a Session that published or shows the artifact. An artifact or version that does not exist and one this Session does not show get the same 404. A version never changes.",
         "parameters": [
           {
             "schema": {
@@ -41927,6 +41939,12 @@
                             {
                               "type": "string",
                               "enum": [
+                                "html"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
                                 "image"
                               ]
                             },
@@ -41984,6 +42002,12 @@
                               "type": "string",
                               "enum": [
                                 "image/svg+xml"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "text/html"
                               ]
                             },
                             {
@@ -42137,7 +42161,7 @@
         "tags": [
           "Sessions"
         ],
-        "description": "Read the bytes of one version, for an image to show it. The same access and the same 404 as the version itself. Cache-Control: private, no-cache with the digest as a strong ETag: every read is authorized again, and If-None-Match may then return 304.",
+        "description": "Read the bytes of one version, for an image to show it. HTML is answered as the document of a sandboxed frame of the application: the script of the Runtime, the style file and the content, with a policy that isolates it. A request for HTML whose Sec-Fetch-Dest is anything but iframe gets 403 as plain text. The same access and the same 404 as the version itself. Cache-Control: private, no-cache with the digest as a strong ETag: every read is authorized again, and If-None-Match may then return 304.",
         "parameters": [
           {
             "schema": {
@@ -42192,7 +42216,19 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "Sandbox policy: no script and no other resource."
+                "description": "Sandbox policy: no other resource, and no script except inline ones of HTML."
+              },
+              "Connection-Allowlist": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "() for HTML: no connection of any kind."
+              },
+              "Vary": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Accept-Encoding, Sec-Fetch-Dest, for HTML."
               },
               "Cross-Origin-Resource-Policy": {
                 "schema": {
@@ -42204,7 +42240,185 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "Strong validator: the digest of the bytes."
+                "description": "Strong validator: the digest of the bytes as sent."
+              }
+            },
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the representation identified by the request `If-None-Match` is current."
+          },
+          "400": {
+            "description": "The request is invalid: a `session_error` with `code` `SESSION_INPUT_INVALID`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found: a `session_error` with `code` one of `SESSION_NOT_FOUND`, `SESSION_RESOURCE_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable: a `session_error` with `code` one of `SESSION_DISABLED`, `SESSION_STORE_BUSY`, `SESSION_STORE_UNAVAILABLE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sessions/{sessionId}/artifacts/{artifactId}/versions/{version}/export": {
+      "get": {
+        "operationId": "getSessionsBySessionIdArtifactsByArtifactIdVersionsByVersionExport",
+        "summary": "Download one version of an HTML artifact",
+        "tags": [
+          "Sessions"
+        ],
+        "description": "Download HTML as one file that works without SpecFlow. A file has no headers, so it isolates the content less than SpecFlow does. The same access and the same 404 as the version itself; any other type has no export and answers that 404 too.",
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SessionId"
+            },
+            "in": "path",
+            "name": "sessionId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path",
+            "name": "artifactId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,5}|1000000)$"
+            },
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "description": "The number of the version, from 1."
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page that holds the version in a sandboxed frame.",
+            "headers": {
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "text/html; charset=utf-8"
+              },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "attachment, named by the title."
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "nosniff"
+              },
+              "Content-Security-Policy": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Sandbox policy, in case the file is opened in place."
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Strong validator: the digest of the bytes as sent."
               }
             },
             "content": {

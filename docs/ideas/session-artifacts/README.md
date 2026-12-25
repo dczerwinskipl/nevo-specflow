@@ -463,7 +463,8 @@ Vary: Accept-Encoding, Sec-Fetch-Dest
 - The base style: no margin, transparent inline, 4 px of padding inline for focus rings, and `[data-page]`,
   which marks a whole screen that fills the window in the full preview.
 - The script sets the theme (`data-theme` and `color-scheme` on the root), reports size, the first error and
-  an unused Escape, keeps links from leaving the page, and lets `focus()` and `scrollIntoView()` act only
+  an unused Escape, keeps links and submitted forms from leaving the page (Chromium would replace it with
+  an error page), and lets `focus()` and `scrollIntoView()` act only
   while the frame has the focus. It is a convenience: whatever a frame sends is untrusted.
 
 ### The page of the application

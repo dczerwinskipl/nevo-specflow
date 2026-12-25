@@ -20,6 +20,7 @@ let workspace = '';
 let directory = '';
 /** The digests the store names; each publication adds its own. */
 let digests: string[] = [];
+let stylesDigest: string | undefined;
 let beforeRow: () => Promise<void> = () => Promise.resolve();
 let artifacts: Artifacts;
 
@@ -30,15 +31,16 @@ async function call(command: { op: string } & Record<string, unknown>): Promise<
   }
 
   if (command.op === 'artifact') {
-    return { artifact: { artifactId }, digest: digests.at(-1) };
+    return { artifact: { artifactId }, digest: digests.at(-1), stylesDigest };
   }
 
   await beforeRow();
   const { content, publication } = command as unknown as {
-    content: { digest: string; bytes: number; mediaType: string };
+    content: { digest: string; bytes: number; mediaType: string; stylesDigest?: string };
     publication: { type: string; title: string };
   };
   digests.push(content.digest);
+  stylesDigest = content.stylesDigest;
 
   return {
     ...publication,
@@ -112,7 +114,6 @@ describe('artifacts', () => {
     );
     const title = 'Any';
     for (const [input, reason] of [
-      [{ type: 'html', title, content: '<p>' }, 'HTML'],
       [{ type: 'markdown', title, content: 'a', path: 'b' }, 'exactly one'],
       [{ type: 'markdown', title }, 'exactly one'],
       [{ type: 'markdown', title: 'a\nb', content: 'a' }, 'one line'],
@@ -130,6 +131,43 @@ describe('artifacts', () => {
     }
 
     expect(digests).toEqual([]);
+  });
+
+  it('publishes HTML with a copy of its style file, and nothing that comes by address', async () => {
+    const type = 'html';
+    const title = 'Any';
+    const page = '<button>Save</button><script>let src = 1</script>';
+    const styles = 'tokens.css';
+    await writeFile(join(workspace, styles), 'body{color:red}');
+    expect(await publish({ type, title, content: page, styles })).toMatchObject({
+      mediaType: 'text/html',
+      bytes: page.length,
+    });
+    await rm(join(workspace, styles));
+    const stored = await artifacts.read('session', artifactId);
+    expect(String(await stored.content())).toBe(page);
+    expect(String(await stored.styles())).toBe('body{color:red}');
+
+    await writeFile(join(workspace, 'closing.css'), 'a{}</STYLE><script>');
+    await writeFile(join(workspace, 'huge.css'), 'a'.repeat(ArtifactLimits.textBytes + 1));
+    for (const [input, reason] of [
+      [{ content: '<script type="module"\n src="https://a.test/x.js"></script>' }, 'by address'],
+      [{ content: '<link href=//a.test/x.css rel="preload stylesheet">' }, 'by address'],
+      [{ content: 'a'.repeat(ArtifactLimits.textBytes + 1) }, '256 KiB'],
+      [{ content: page, styles: 'dist/styles.css' }, 'build it first, or publish without styles'],
+      [{ content: page, styles: 'closing.css' }, '</style'],
+      [{ content: page, styles: 'huge.css' }, '256 KiB'],
+      [{ content: page, styles: 'notes.md' }, '.css'],
+      [{ content: page, styles: '../outside.css' }, 'cannot be published'],
+      [{ type: 'markdown', content: page, styles }, 'Only html'],
+    ] as const) {
+      expect(await refusal({ type, title, ...input })).toContain(reason);
+    }
+
+    // Any other link stays.
+    expect(await refusal({ type, title, content: '<link rel=icon href="data:,">' })).toContain(
+      'published',
+    );
   });
 
   it('reads a path only under the workspace file rules', async () => {

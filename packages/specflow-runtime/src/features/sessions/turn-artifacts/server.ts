@@ -48,29 +48,47 @@ const facts = (artifact: ArtifactVersion) =>
 const listed = (artifact: ArtifactVersion) =>
   `${artifact.artifactId}, version ${String(artifact.version)}, ${artifact.type}, ${artifact.mediaType}, ${String(artifact.bytes)} bytes: ${artifactReference(artifact)}`;
 
-function textOf(data: Buffer): Content {
-  if (data.length <= RETURNED_TEXT_BYTES) {
+/** The last start of a character up to `at`, so a cut is never in the middle of one. */
+function boundary(data: Buffer, at: number): number {
+  let start = Math.min(at, data.length);
+  while (start < data.length && (data[start]! & 0xc0) === 0x80) {
+    start--;
+  }
+
+  return start;
+}
+
+function textOf(data: Buffer, offset: number): Content {
+  if (offset === 0 && data.length <= RETURNED_TEXT_BYTES) {
     return [text(data.toString('utf8'))];
   }
 
-  let end = RETURNED_TEXT_BYTES;
-  // Never in the middle of a character.
-  while ((data[end]! & 0xc0) === 0x80) {
-    end--;
+  if (offset >= data.length) {
+    throw new SessionError(
+      'SESSION_INPUT_INVALID',
+      `The text ends before this offset: it has ${String(data.length)} bytes.`,
+    );
   }
+
+  const start = boundary(data, offset);
+  const end = boundary(data, start + RETURNED_TEXT_BYTES);
 
   return [
     text(
-      `The text is cut: this is its beginning, ${String(end)} of ${String(data.length)} bytes. The user sees all of it.`,
+      `This is a part of the text: bytes ${String(start)} to ${String(end)} of ${String(data.length)}. ${
+        end < data.length
+          ? `Read the next part with offset ${String(end)} before you publish a corrected version. The user sees all of it.`
+          : 'It is the last part.'
+      }`,
     ),
-    text(data.subarray(0, end).toString('utf8')),
+    text(data.subarray(start, end).toString('utf8')),
   ];
 }
 
-function contentOf({ artifact, data }: ArtifactContent): Content {
+function contentOf({ artifact, data, offset }: ArtifactContent): Content {
   // Models read an SVG as text; it is no image format they take.
   if (artifact.type !== 'image' || artifact.mediaType === 'image/svg+xml') {
-    return textOf(data);
+    return textOf(data, offset);
   }
 
   return data.length > RETURNED_IMAGE_BYTES

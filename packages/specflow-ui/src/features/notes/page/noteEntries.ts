@@ -53,12 +53,6 @@ export function noteNext({ state }: AgentNoteEntry, specEnded: boolean): NoteNex
         : 'came-back';
   }
 
-  // Its agent asks the owner something, which only the Session says to the Runtime's attention.
-  const carrier = state.decision?.carrier;
-  if (carrier?.kind === 'session' && carrier.state === 'asks') {
-    return 'decide';
-  }
-
   if (state.plan) {
     return state.plan.tasks.some((task) => task.inWork && !task.handled) ? 'working' : 'waiting';
   }

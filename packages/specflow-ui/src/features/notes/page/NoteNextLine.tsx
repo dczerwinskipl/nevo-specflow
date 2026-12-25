@@ -91,7 +91,7 @@ export function NoteNextLine({
       const reason = state.attention?.reason;
       const carrier = state.decision?.carrier;
       const line =
-        reason && reason !== 'decision-not-carried-out'
+        reason && reason !== 'decision-not-carried-out' && reason !== 'decision-agent-asks'
           ? t(`agentNotes.next.attention.${reason}`)
           : // Decided: the owner starts the agent, or answers it.
             carrier && carrierRowText(t, { carrier });

@@ -654,7 +654,6 @@ export const decisionFactsOf = (
   decided: readonly AgentNoteEntry[] = [],
 ): DecisionFacts => ({
   returns,
-  executor: carrier.kind === 'step' ? carrier : { kind: 'none' },
   carrier,
   requests: decided.flatMap(({ note: { id, title }, state: { decision } }) =>
     decision?.phase === 'awaiting-execution' && decision.current
@@ -671,10 +670,14 @@ export const decisionFactsOf = (
 });
 
 /** An entry whose decision this one carries out (or would, while it still waits for the owner). */
-export const carriedBy = (entry: AgentNoteEntry, carrier: DecisionCarrier): AgentNoteEntry => ({
-  ...entry,
-  state: { ...entry.state, decision: { ...entry.state.decision, carrier } },
-});
+export function carriedBy(entry: AgentNoteEntry, carrier: DecisionCarrier): AgentNoteEntry {
+  const { attention: _before, ...state } = entry.state;
+
+  return withAttention({
+    ...entry,
+    state: { ...state, decision: { ...state.decision, carrier } },
+  });
+}
 
 /** The request with what its agent recommends; without a step, it recommends not to go back. */
 export function recommending(
@@ -1166,7 +1169,9 @@ function attentionOf({ state }: AgentNoteEntry): AgentNoteEntry['state']['attent
       ? { kind: 'decide', reason: 'decision-requested' }
       : state.decision.carrier?.kind === 'owner'
         ? { kind: 'decide', reason: 'decision-not-carried-out' }
-        : undefined;
+        : state.decision.carrier?.kind === 'session' && state.decision.carrier.state === 'asks'
+          ? { kind: 'decide', reason: 'decision-agent-asks' }
+          : undefined;
   }
 
   return {

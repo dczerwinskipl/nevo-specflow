@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createAuthorization } from '@nevo/authorization';
+import { createAuthorization, type RoleAssignment } from '@nevo/authorization';
 import {
   SessionCapabilities,
   artifactReference,
@@ -28,6 +28,7 @@ let directory = '';
 let store: SessionStore;
 let artifacts: Artifacts;
 let caller: typeof owner;
+let assignments: RoleAssignment[];
 let app: ReturnType<typeof routeTestApp>;
 
 beforeEach(async () => {
@@ -38,18 +39,22 @@ beforeEach(async () => {
     directory: join(directory, 'artifacts'),
   });
   caller = owner;
-  const authorization = createAuthorization({
-    resources: [SessionCapabilities],
-    roles: { viewer: [SessionCapabilities.capabilities.View] },
-    assignments: [
-      { subject: owner, role: 'viewer', scope: { projectId: 'project' } },
-      { subject: guest, role: 'viewer', scope: { projectId: 'project', specId: 'S1' } },
-    ],
-  });
+  assignments = [
+    { subject: owner, role: 'viewer', scope: { projectId: 'project' } },
+    { subject: guest, role: 'viewer', scope: { projectId: 'project', specId: 'S1' } },
+  ];
   app = routeTestApp();
   registerRuntimeErrorHandler(app);
   app.decorateRequest('authz', {
-    getter: () => createRequestAuthorization({ mode: 'subject', subject: caller }, authorization),
+    getter: () =>
+      createRequestAuthorization(
+        { mode: 'subject', subject: caller },
+        createAuthorization({
+          resources: [SessionCapabilities],
+          roles: { viewer: [SessionCapabilities.capabilities.View] },
+          assignments,
+        }),
+      ),
   });
   await createArtifactsFeature({
     artifacts,
@@ -123,6 +128,15 @@ describe('artifact routes', () => {
       otherSessions: { count: 1, title: 'Second' },
     });
     expect((await list(source.sessionId))[0]).not.toHaveProperty('sourceSession');
+
+    // With a grant on the second Session only: the others count, and are not named.
+    caller = { ...guest, id: 'colleague' };
+    assignments.push({
+      subject: caller,
+      role: 'viewer',
+      scope: { projectId: 'project', sessionId: second.sessionId },
+    });
+    expect(await list(second.sessionId)).toEqual([{ ...chart, otherSessions: { count: 1 } }]);
 
     caller = guest;
     expect((await get(source.sessionId + '/artifacts')).statusCode).toBe(403);

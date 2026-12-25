@@ -1,7 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { Type } from 'typebox';
 import {
-  ArtifactVersionNumberSchema,
   SessionArtifactListSchema,
   SessionArtifactVersionReadSchema,
   SessionCapabilities,
@@ -38,11 +37,15 @@ interface ArtifactParams {
 
 const closed = { additionalProperties: false } as const;
 const SessionParams = Type.Object({ sessionId: SessionIdSchema }, closed);
+/** Wire form: the Runtime does not coerce types, so `version` arrives as digits (1..1000000). */
 const VersionParams = Type.Object(
   {
     sessionId: SessionIdSchema,
     artifactId: SessionUuidSchema,
-    version: ArtifactVersionNumberSchema,
+    version: Type.String({
+      pattern: '^(?:[1-9][0-9]{0,5}|1000000)$',
+      description: 'The number of the version, from 1.',
+    }),
   },
   closed,
 );

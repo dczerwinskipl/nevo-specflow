@@ -41856,13 +41856,13 @@
           },
           {
             "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 1000000
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,5}|1000000)$"
             },
             "in": "path",
             "name": "version",
-            "required": true
+            "required": true,
+            "description": "The number of the version, from 1."
           }
         ],
         "security": [
@@ -42134,13 +42134,13 @@
           },
           {
             "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 1000000
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,5}|1000000)$"
             },
             "in": "path",
             "name": "version",
-            "required": true
+            "required": true,
+            "description": "The number of the version, from 1."
           }
         ],
         "security": [

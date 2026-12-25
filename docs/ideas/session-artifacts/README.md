@@ -26,9 +26,9 @@ related:
 
 # Session artifacts
 
-> **Status: direction accepted by the owner on 2026-12-25; the detailed technical contract is not
-> accepted yet.** Owner decisions are marked **[owner]**, the rest is a recommendation. New visual
-> surfaces still need a reviewed mock accepted by the owner before they are implemented.
+> **Status: direction, the mock of the whole experience and the [contract of PR 2](#contract-of-pr-2)
+> accepted by the owner on 2026-12-25; the security design of PR 3 is not accepted yet.** Owner
+> decisions are marked **[owner]**, the rest is a recommendation.
 
 The four conditions of the architecture [owner]: publishing also in Plan; a model independent of
 format and provider; artifacts that can be kept independently of the Session; isolation of untrusted
@@ -73,7 +73,7 @@ An artifact is independent of HTML and of the message that shows it [owner].
 | ---------- | ---------------------------------------------------------------------------- |
 | `id`       | Stable identity, created by the Runtime                                      |
 | `type`     | `html`, `image`, `mermaid`, `markdown`; fixed for the life of the artifact   |
-| `title`    | One line; may change with a version                                          |
+| `title`    | One line; belongs to the artifact and never changes                          |
 | `versions` | Immutable, numbered from 1; content, size, digest, time, style file used     |
 | `author`   | Provider and model of the Turn                                               |
 | `context`  | Session and Turn, and the Session's Specification and Tasks when it has them |
@@ -146,8 +146,8 @@ versions, references and storage live in that service. A provider adapter only c
 - `path` is for files that already exist in the checkout, mostly screenshots. The existing workspace
   file rules decide what may be read; the Runtime copies the bytes at once.
 - `artifactId` publishes the next version. It must be an artifact of the same Session or Specification.
-- Limits: 1 MiB for HTML, Mermaid and Markdown, 10 MiB for an image (the limits of workspace files
-  today), 20 publications in one Turn. A refusal names the limit.
+- Limits: 256 KiB for text, 10 MiB for an image, 20 publications in one Turn. A refusal names the
+  limit. PR 3 sets the limit for HTML.
 - **Allowed in every work mode, Plan included [owner].** Publishing changes no file of the project.
   A Plan Turn gets these three operations and no other write. Today a read-only Turn (Plan of Claude
   and Codex) has no capability at all, so it needs a narrow one of its own. Plan of Antigravity runs
@@ -279,7 +279,8 @@ The wrapped download let nothing out in the same attacks, and its scripts still 
 
 Other rules: SVG is shown as an image, never as markup. An image at a foreign address in a message is
 a link, not an automatic request. Who may read a Session that refers to an artifact, or another
-Session of the same Specification, may read the artifact; PR 2 settles the exact rule. A document follows the access to its Specification.
+Session of the same Specification, may read the artifact; see [Access](#access) for the exact rule.
+A document follows the access to its Specification.
 
 ### Messages between the frame and the application
 
@@ -321,6 +322,78 @@ answer [owner].
   diagram shows a fifth of itself, so a tap on it opens the full screen, and turning the phone keeps
   the full screen open (PR 1).
 - Charts: Mermaid for simple ones, HTML for the rest. No chart library is added.
+
+## Contract of PR 2
+
+Accepted by the owner on 2026-12-25.
+
+### Storage
+
+| Table                 | Holds                                                                                                       |
+| --------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `artifacts`           | id, type, title, the Specification copied from the publishing Session (may be empty), time                  |
+| `artifact_versions`   | artifact, version, digest, size, media type, Session, Turn, provider, model, time; never changed afterwards |
+| `artifact_references` | Session and artifact; the only thing that keeps an artifact alive                                           |
+
+- Content is a file named by its digest under `.nevo/local/state/sessions/artifacts/`, beside the
+  Session database. The file is written first (temporary file, then rename), the rows after it, so a
+  crash can leave an unused file but never a version without content.
+- One function removes files that no version names. It runs when the Runtime starts and after a Session
+  is deleted, in one queue with publishing.
+- Deleting a Session removes, in one transaction, its references, the artifacts left with none and
+  their versions.
+
+### Types
+
+| Type                          | Given as                                    | Limit   |
+| ----------------------------- | ------------------------------------------- | ------- |
+| `mermaid`, `markdown`         | `content` or `path`                         | 256 KiB |
+| `image`: PNG, JPEG, GIF, WebP | `path`, checked by its first bytes          | 10 MiB  |
+| `image`: SVG                  | `content` or `path`, shown only as an image | 256 KiB |
+
+HTML and `styles` are refused until PR 3 can show them. Larger text does not fit the message limits of
+the provider adapters today, and a message over the limit ends the Turn.
+
+### Names and versions
+
+- A name already used in the Session or its Specification is refused without `artifactId` (compared
+  without case and outer spaces). The refusal gives the existing id and version and says: pass
+  `artifactId` to correct it, or choose another name.
+- With `artifactId` the name is left out or equal, and the type stays.
+- Publishing the content of the latest version again returns that version, so a lost answer can be
+  repeated.
+
+### Access
+
+| Case                                                | Agent        | Person, through a Session they may view      |
+| --------------------------------------------------- | ------------ | -------------------------------------------- |
+| An artifact this Session published or shows         | Yes          | Yes                                          |
+| An artifact of another Session of the Specification | Yes          | Only in a Session that published or shows it |
+| A Session without a Specification                   | Only its own | Only its own                                 |
+
+- Showing an artifact in a Session shares it with everyone who may view that Session. The title of the
+  source Session appears only to those who may view that one too.
+- An artifact that is missing and one that is not allowed get the same answer.
+- The reference of a message is recorded with the answer of the agent, in the same transaction, and
+  only for an artifact the agent may read.
+
+### Capability of a Turn
+
+The Turn gets a port with exactly the three operations, bound to its Session, Turn, invocation and
+checkout; it ends with the Turn. It is not the broker of [ADR 0026](../../architecture/decisions/0026-agent-step-execution.md):
+no environment values, no Engine operation, no command. No input names a destination, and an adapter
+allows the three exact tool names, never a whole server. So a Turn that only reads still has no write
+to the project.
+
+### Reading in the application
+
+- `GET /api/sessions/:sessionId/artifacts`, `…/:artifactId/versions/:version` and `…/content` need the
+  right to view the Session.
+- Content is served with a type from a fixed list, `nosniff`, its own restrictive CSP with `sandbox`,
+  and the digest as `ETag`.
+- A Session event says that its artifacts changed and the screen reads the list again. Nothing polls.
+- Only an answer renders artifacts; the text between the agent's operations stays plain.
+- An artifact that cannot be read shows "Artefakt „…” nie jest dostępny."
 
 ## Pull requests
 

@@ -112,10 +112,10 @@ function setup() {
         hasTurn: (_id: string, turn: string) =>
           Promise.resolve(started.some(({ turnId }) => turnId === turn)),
         snapshot: () => {
-          const { turnId } = started.at(-1)!;
+          const turnId = started.at(-1)?.turnId;
 
           return Promise.resolve({
-            ...(state.turn === 'ended'
+            ...(turnId === undefined || state.turn === 'ended'
               ? {}
               : {
                   activeTurn: { turnId, state: state.turn === 'unknown' ? 'unknown' : 'running' },
@@ -259,6 +259,22 @@ describe('the start of an agent for a decision', () => {
     await f.carryOut();
     expect(f.created).toHaveLength(1);
     expect(f.started).toHaveLength(1);
+  });
+
+  it('counts when the owner had an agent work in its Session, though its own Turn was never recorded', async () => {
+    const f = setup();
+    let entries: Awaited<ReturnType<typeof f.store.read>> = [];
+    f.state.onStart = async () => {
+      entries = await f.store.read(SPEC);
+    };
+
+    f.state.failsBefore = new Error('stopped');
+    await expect(f.carryOut()).rejects.toThrow('stopped');
+    // A Runtime that stops here leaves the entry and the empty Session.
+    await f.store.update(SPEC, () => Promise.resolve(entries));
+    expect(await f.lastTry()).toBeUndefined();
+    f.state.turnByHand = 'by-hand';
+    expect(await f.lastTry()).toMatchObject({ state: 'ended' });
   });
 
   it('counts when it failed after its Turn was recorded', async () => {

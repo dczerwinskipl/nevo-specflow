@@ -97,9 +97,10 @@ export function createDecisionSessions({
     }
 
     const { sessionId, turnId } = start;
-    if (!(await sessions.hasTurn(sessionId, turnId))) {
+    const recorded = await sessions.hasTurn(sessionId, turnId);
+    if (!recorded && !(await sessions.hasSession(sessionId))) {
       // Without its Session nothing is proven: it may have been deleted after its agent ran.
-      return (await sessions.hasSession(sessionId)) ? 'not-started' : 'refused';
+      return 'refused';
     }
 
     // Also a later Turn: the owner may have sent the agent on.
@@ -108,15 +109,19 @@ export function createDecisionSessions({
       return interaction?.turnId === activeTurn.turnId ? 'asks' : 'working';
     }
 
-    const { ending } = await sessions.turnEnding(sessionId, turnId);
-    const neverRan =
-      activeTurn === undefined &&
-      ending?.neverDispatched === true &&
-      // The owner did not want this agent, or had one work in its Session by hand.
-      !ending.stopRequested &&
-      entries.every((entry) => turns.has(entry.turnId));
+    // The owner may have had an agent work in the Session by hand, also when this Turn was never recorded.
+    if (activeTurn !== undefined || !entries.every((entry) => turns.has(entry.turnId))) {
+      return 'ended';
+    }
 
-    return neverRan ? 'not-started' : 'ended';
+    if (!recorded) {
+      return 'not-started';
+    }
+
+    const { ending } = await sessions.turnEnding(sessionId, turnId);
+
+    // The owner did not want an agent they stopped.
+    return ending?.neverDispatched === true && !ending.stopRequested ? 'not-started' : 'ended';
   }
 
   /**

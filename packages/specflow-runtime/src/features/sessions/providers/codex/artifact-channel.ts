@@ -10,8 +10,11 @@ const tokenVariable = 'NEVO_ARTIFACTS_TOKEN';
 
 /** What the Codex process of a Turn needs to reach the artifact tools. */
 export interface CodexArtifactLaunch {
-  /** The value of Codex's `mcp_servers` setting: this one server with exactly its tools. */
-  readonly servers: string;
+  /**
+   * This one MCP server with exactly its tools; and its token withheld from the commands the agent
+   * runs, which inherit the environment of the process, so it reaches neither them nor a transcript.
+   */
+  readonly settings: readonly string[];
   readonly environment: Readonly<Record<string, string>>;
   readonly secrets: readonly string[];
 }
@@ -33,7 +36,7 @@ export async function createCodexArtifactChannel(options: {
     onError: options.onError,
   });
   await listener.listen();
-  const settings = [
+  const server = [
     'url=' + JSON.stringify(listener.endpoint.baseUrl + path),
     'bearer_token_env_var=' + JSON.stringify(tokenVariable),
     'enabled_tools=' + JSON.stringify(artifactToolNames),
@@ -41,7 +44,11 @@ export async function createCodexArtifactChannel(options: {
     'default_tools_approval_mode="approve"',
   ];
   const launch: CodexArtifactLaunch = {
-    servers: '{' + JSON.stringify(artifactServerName) + '={' + settings.join(',') + '}}',
+    settings: [
+      'mcp_servers={' + JSON.stringify(artifactServerName) + '={' + server.join(',') + '}}',
+      // It replaces no other list: a machine or user configuration of Codex is never loaded.
+      'shell_environment_policy.exclude=' + JSON.stringify([tokenVariable]),
+    ],
     environment: { [tokenVariable]: listener.token },
     secrets: [listener.token],
   };

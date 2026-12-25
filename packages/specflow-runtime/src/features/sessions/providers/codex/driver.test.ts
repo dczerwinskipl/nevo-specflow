@@ -1,6 +1,8 @@
 import { expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { resolve } from 'node:path';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import type { DriverFact } from '../../persistence/protocol';
 import { SessionError } from '../../errors';
 import { createCodexDriver } from './driver';
@@ -9,7 +11,14 @@ import { ProviderUnavailableError } from '../unavailable';
 import type { launchOwnedProcess } from '../process';
 
 function fixture(
-  options: { write?: boolean; managed?: boolean; modes?: string[]; defaultModeId?: string } = {},
+  options: {
+    write?: boolean;
+    managed?: boolean;
+    modes?: string[];
+    defaultModeId?: string;
+    launch?: typeof launchOwnedProcess;
+    temporaryRoot?: string;
+  } = {},
 ) {
   let fingerprint = 'a'.repeat(64);
   const installation = () => ({
@@ -46,12 +55,12 @@ function fixture(
   const driver = createCodexDriver(
     {
       workspace: resolve('workspace'),
-      temporaryRoot: resolve('temporary'),
+      temporaryRoot: options.temporaryRoot ?? resolve('temporary'),
       homeRoot: resolve('private-native-home'),
       managedWrites: options.managed !== false,
       ...(options.defaultModeId ? { defaultModeId: options.defaultModeId } : {}),
     },
-    { inspect, probe, readLimits },
+    { inspect, probe, readLimits, ...(options.launch ? { launch: options.launch } : {}) },
   );
 
   return {
@@ -229,6 +238,38 @@ it('keeps native execution restrictions and dotted Windows paths as literal argu
   expect(args).toContain('mcp_servers={}');
   expect(args).toContain('sandbox_workspace_write.network_access=false');
   expect(args).not.toContain('danger-full-access');
+});
+
+it('gives the process of a Turn its artifact tools, and their token to nothing it runs', async () => {
+  const temporaryRoot = await mkdtemp(join(tmpdir(), 'nevo-codex-driver-'));
+  const launch = vi.fn<typeof launchOwnedProcess>(() => Promise.reject(new Error('Not started.')));
+  const f = fixture({ launch, temporaryRoot });
+  const operation = f.driver.start(
+    {
+      sessionId: randomUUID(),
+      turnId: randomUUID(),
+      invocationId: randomUUID(),
+      request: { requestId: randomUUID(), message: 'Hello' },
+      selection: { providerId: 'codex', mode: 'read-only', providerModeId: 'plan' },
+      executionContext: { kind: 'read-only', workspace: resolve('workspace'), temporaryRoot },
+      providerContext: { nativeSessionId: 'reservation', resume: false, scope: 'account-scope' },
+      beforeDispatch: () => Promise.resolve(),
+      artifacts: { publish: vi.fn(), list: vi.fn(), read: vi.fn() },
+    },
+    () => Promise.resolve(),
+    signal(),
+  );
+  await operation.done;
+  await rm(temporaryRoot, { recursive: true, force: true });
+  const { args, environment, secrets } = launch.mock.calls[0]![0];
+  expect(args).toContainEqual(
+    expect.stringMatching(/^mcp_servers=\{"specflow-artifacts"=\{url="http:[^{}]+\}\}$/),
+  );
+  expect(args).toContain('shell_environment_policy.exclude=["NEVO_ARTIFACTS_TOKEN"]');
+  const token = environment.values.NEVO_ARTIFACTS_TOKEN;
+  expect(token).toBeTruthy();
+  expect(secrets).toContain(token);
+  expect(args.join()).not.toContain(token);
 });
 
 it('maps unrestricted mode to danger-full-access and approval never without mutating workspace-write', () => {

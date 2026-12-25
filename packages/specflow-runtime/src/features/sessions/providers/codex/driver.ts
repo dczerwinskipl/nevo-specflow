@@ -646,7 +646,7 @@ export function createCodexDriver(
               invocationId: invocation.invocationId,
               scope: temporary,
               cwd: workspace,
-              args: codexArguments(workspace, false, invocation.selection, artifacts?.servers),
+              args: codexArguments(workspace, false, invocation.selection, artifacts?.settings),
               signal: operationSignal,
               diagnostics,
               diagnosticStreams: ['stderr'],

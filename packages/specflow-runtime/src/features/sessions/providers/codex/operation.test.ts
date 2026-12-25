@@ -979,13 +979,10 @@ const artifactServer = { name: 'specflow-artifacts', tools: { publish_artifact: 
 it('serves the artifact tools to its own process while the Turn runs, also when Codex asks', async () => {
   const port = artifactPort();
   const f = fixture({ artifacts: port, servers: [artifactServer] });
-  await f.ready();
-  const { servers, environment } = f.launched[0]!;
-  expect(servers).toContain(
-    'enabled_tools=["publish_artifact","list_artifacts","read_artifact"],default_tools_approval_mode="approve"',
-  );
-  const call = () =>
-    fetch(/http:[^"]+/.exec(servers)![0], {
+  const call = () => {
+    const { settings, environment } = f.launched[0]!;
+
+    return fetch(/http:[^"]+/.exec(settings[0]!)![0], {
       method: 'POST',
       headers: {
         authorization: 'Bearer ' + Object.values(environment)[0]!,
@@ -999,6 +996,17 @@ it('serves the artifact tools to its own process while the Turn runs, also when 
         params: { name: 'list_artifacts', arguments: {} },
       }),
     });
+  };
+
+  let early: Response | undefined;
+  f.beforeDispatch.mockImplementationOnce(async () => {
+    early = await call();
+  });
+  await f.ready();
+  expect(f.launched[0]!.settings[0]).toContain(
+    'enabled_tools=["publish_artifact","list_artifacts","read_artifact"],default_tools_approval_mode="approve"',
+  );
+  expect(early?.status).toBe(403);
   expect((await call()).status).toBe(200);
   expect(port.list).toHaveBeenCalledOnce();
 

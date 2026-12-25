@@ -24,7 +24,12 @@ import { documentGateFix, draftsGateFix, notesGateFix } from '../presentation';
 import type { AttentionEntry } from '../now/AttentionWorkRow';
 import { NowLastCompleted } from '../now/NowLastCompleted';
 import { notesInNeedsYou } from '../now/heldNotes';
-import { holdingUnknownWork, nextWorkOf, taskListDigestOf } from '../now/nowModel';
+import {
+  holdingUnknownWork,
+  nextWorkOf,
+  showsUnknownHold,
+  taskListDigestOf,
+} from '../now/nowModel';
 import { NOW_STALE_REASON_ID, NowStaleProvider } from '../now/nowStale';
 import { PhaseBar } from '../now/PhaseBar';
 import { phaseBarOf } from '../now/phases';
@@ -450,6 +455,7 @@ function SpecificationNowBlock({
           specId,
           ...(workflow.openNewTask ? { onNewTask: workflow.openNewTask } : {}),
           waitingContent,
+          holdShown: !terminal && showsUnknownHold(projection.checkoutHold, specId, activeWorks),
           ...(heldBy !== undefined ? { agentHeldBy: heldBy } : {}),
           ...(otherWork ? { activeWorks: otherWork } : {}),
           notesInNeedsYou: notesInNeedsYou(attention, activeWorks),

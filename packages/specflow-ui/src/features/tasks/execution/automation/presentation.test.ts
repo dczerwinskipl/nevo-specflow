@@ -169,6 +169,9 @@ describe('the row of automation', () => {
       'Wstrzymywanie automatyzacji · ukończono 2 z 6 wybranych zadań · kończy się rozpoczęte uruchomienie agenta',
     );
     expect(buttons(pausing)).toEqual(['Continue automation']);
+    // It leads only once the pause is complete.
+    expect(automationRowCommands(t, pausing, actions, false).leads).toBe(false);
+    expect(automationRowCommands(t, situation(paused), actions, false).leads).toBe(true);
     expect(text(situation(paused, { agentWorks: true }))).toBe(
       'Automation is paused · 2 of 6 chosen tasks done · the current agent finishes its step, no further steps start',
     );

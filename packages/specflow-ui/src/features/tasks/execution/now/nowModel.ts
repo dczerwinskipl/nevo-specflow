@@ -4,6 +4,7 @@ import type {
   TaskListResponse,
   TaskListRow,
 } from '@nevo/specflow-contracts/specs/workspace';
+import type { CheckoutHold } from '@nevo/specflow-contracts/workflow';
 import { returnsWork } from '../presentation';
 
 /**
@@ -34,6 +35,30 @@ export function holdingUnknownWork<Work extends Pick<ActiveWork, 'state' | 'unre
   works: readonly Work[],
 ): Work | undefined {
   return works.find((work) => work.state === 'outcome-unknown' && !work.unrecorded);
+}
+
+/**
+ * A Needs you row shows the attempt whose unknown outcome holds the checkout: it says what waits and
+ * offers Check outcome and the Session, so the note about the hold would only repeat it.
+ */
+export function showsUnknownHold(
+  hold: CheckoutHold | undefined,
+  specId: string,
+  works: readonly ActiveWork[],
+): boolean {
+  return (
+    hold?.kind === 'agent-outcome-unknown' &&
+    'subject' in hold &&
+    hold.subject.specId === specId &&
+    works.some(
+      (work) =>
+        work.needsOwner &&
+        work.state === 'outcome-unknown' &&
+        !work.unrecorded &&
+        work.taskId === hold.subject.taskId &&
+        work.sessionId === hold.sessionId,
+    )
+  );
 }
 
 /**

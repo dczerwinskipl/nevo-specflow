@@ -23,7 +23,7 @@ const state = (files: readonly File[]): CheckoutGitState => ({
   waits: { runWithAgent: false, close: true, confirm: false },
 });
 
-function renderBlock(git: CheckoutGitState, onOpenRepository?: () => void) {
+function renderBlock(git: CheckoutGitState, onOpenRepository?: () => void, commitHeld?: string) {
   const services = createSpecFlowAppServices({
     checkoutGitApi: { state: vi.fn(() => Promise.resolve(git)), commit: vi.fn() },
   });
@@ -35,6 +35,7 @@ function renderBlock(git: CheckoutGitState, onOpenRepository?: () => void) {
           <RepositoryBlock
             specId="spec-1"
             onCommit={() => undefined}
+            commitHeld={commitHeld}
             {...(onOpenRepository ? { onOpenRepository } : {})}
           />
         </LocalizationProvider>
@@ -94,6 +95,17 @@ describe('RepositoryBlock', () => {
 
     expect(await screen.findByText('1 uncommitted file')).toBeTruthy();
     expect(document.querySelector('[data-repository-blocker]')?.textContent ?? null).toBe(line);
+  });
+
+  it.each([
+    ['free', undefined, true],
+    ['held', 'Commit waits.', false],
+  ])('fills Commit only while it can be pressed: %s', async (_, held, filled) => {
+    renderBlock(state([{ path: 'src/a.ts', status: 'M', kind: 'saved' }]), undefined, held);
+
+    const commit = await screen.findByRole<HTMLButtonElement>('button', { name: 'Commit' });
+    expect(commit.disabled).toBe(!filled);
+    expect(commit.className.split(' ').includes('bg-action-primary')).toBe(filled);
   });
 
   it('links to the Repository screen from its header where one is given', async () => {

@@ -100,6 +100,8 @@ export interface WorkflowNowProps {
     readonly waitingContent?: NowBlockProps['waitingContent'];
     /** A Task's agent outcome is unknown (its title): every agent start waits for it (SD5). */
     readonly agentHeldBy?: string;
+    /** A row of the page shows the agent that holds the checkout: no note repeats it. */
+    readonly holdShown?: boolean;
     /** The Tasks' active works, when the Now is not at its wait step (there they follow the progress). */
     readonly activeWorks?: ReactNode;
     /** The notes its Needs you rows show, which the block names once. */
@@ -795,7 +797,7 @@ export function WorkflowNow({
           {[whoActs, handBlocked].filter(Boolean).join(' ')}
         </Typography>
       ) : null}
-      {checkoutHold ? (
+      {checkoutHold && !specification?.holdShown ? (
         <CheckoutHoldNote hold={checkoutHold} hasAction={offeredActions !== undefined} />
       ) : null}
       {agentNow?.note}

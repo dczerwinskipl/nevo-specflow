@@ -401,7 +401,8 @@ panel. Where the Runtime has no automation (the demo) nothing about it is shown,
 - **Paused by the owner.** While a start is under way that can still end in a working agent (`starting`)
   the row reads "Pausing automation"; it is read every 4 s until that start ended. Then it says
   that the current agent finishes its step, or only that no further steps start: an agent started by hand
-  may work, so it never says that none does. Continue automation is there all the time.
+  may work, so it never says that none does. Continue automation is there all the time, but
+  neither it nor a start in Next is the primary until that start ended.
 - **Finished.** "Automation has finished" (Review changes with Git, Choose more tasks… while Tasks are
   left) asks nothing of the owner: the row stays in its place over the groups, is not counted in Needs
   you and never holds the primary.

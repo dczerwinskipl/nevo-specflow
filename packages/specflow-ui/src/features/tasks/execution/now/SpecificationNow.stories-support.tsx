@@ -628,6 +628,8 @@ const automationResults = (): RecentResult[] => [
   approval('T-01', 'Evaluate identity provider SDKs', { minutes: 60 * 20, sequence: 9 }),
   breakdownApproved(),
 ];
+/** The Session of the attempt that holds the checkout. */
+const HOLDING_SESSION = sessionIdOf(60);
 const T03 = (state: ActiveWork['state'], minutes = 6) =>
   work('T-03', 'Sign-in button and provider redirect', STEP.implement, state, minutes);
 const DECISION_ATTENTION: WorkspaceAttention = {
@@ -805,7 +807,7 @@ const AUTOMATION_SCENARIOS = {
     results: 'automation',
   },
   automationAgentUnknown: {
-    works: () => [T03('outcome-unknown', 12)],
+    works: () => [{ ...T03('outcome-unknown', 12), sessionId: HOLDING_SESSION }],
     tasks: AUTOMATION_RUNNING,
     results: 'automation',
     unknownHeld: true,
@@ -1954,7 +1956,7 @@ export function SpecificationNowScreen({
                         taskId: 'T-03',
                         title: 'Sign-in button and provider redirect',
                       },
-                      sessionId: sessionIdOf(1),
+                      sessionId: HOLDING_SESSION,
                     },
                   }
                 : {}),

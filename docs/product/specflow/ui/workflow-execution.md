@@ -948,7 +948,9 @@ Every other subject in the same checkout shows one note above its own content in
 
 - **Outcome unknown**: an attention alert "Nothing can be saved in this checkout right now. SpecFlow
   cannot tell whether an agent is still running. Check its outcome in <subject>. Session: <title>",
-  the subject as a link to its page. The block offers none of its own actions.
+  the subject as a link to its page. The block offers none of its own actions. The Overview leaves the
+  alert out while a Needs you row shows that Task: the row says it and offers Check outcome and the
+  Session.
 - **The agent works** (running normally): an info note, shown only where the block has an action
   the hold would refuse ("Another agent is working in this checkout. Until it stops, starting,
   finishing or returning a step here is refused; this page updates by itself when it stops. Agents

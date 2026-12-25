@@ -678,6 +678,12 @@ describe('automation in the groups', () => {
     expect(filled().map((button) => button.textContent)).toEqual(['Continue automation']);
   });
 
+  it('leaves the page without a primary while a start of a paused automation is still ending', () => {
+    // It may be the start of the Task in Next.
+    renderGroups({ next, automation: row('pausing', false) });
+    expect(filled()).toEqual([]);
+  });
+
   it('stands outside Needs you once it finished, and is not counted there', () => {
     renderGroups({ next, automation: row('finished', false) });
     expect(group('Needs you')).toBeNull();

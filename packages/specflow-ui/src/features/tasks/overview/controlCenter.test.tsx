@@ -54,6 +54,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const OTHER_SESSION = '0193a5f2-6a1b-7c3d-8e4f-000000000999';
 const local: AuthSessionResponse = {
   authenticationRequired: false,
   authenticated: false,
@@ -695,6 +696,67 @@ describe('Specification control center', () => {
           vi.useRealTimers();
         }
       });
+
+      it.each([
+        ['this Task, which has its row', {}, {}, false],
+        ['another attempt of the Task', { sessionId: OTHER_SESSION }, {}, true],
+        ['another Specification', { specId: 'spec-9' }, {}, true],
+        ['a Task without a record here', {}, { unrecorded: true }, true],
+      ] as const)(
+        'notes an unknown hold only when no row shows it: %s',
+        async (_, hold, work, noted) => {
+          const read = await scenarioReads.workspace('automationAgentUnknown');
+          const tasksOf = read.sections.tasks;
+          if (tasksOf.state !== 'available') {
+            throw new Error('the scenario has its Tasks');
+          }
+
+          const [unknown] = tasksOf.data.activeWorks;
+          const { specId = SPEC, sessionId = unknown!.sessionId! } = hold as Record<string, string>;
+          const projection = {
+            ...controlCenterProjection('waiting'),
+            checkoutHold: {
+              kind: 'agent-outcome-unknown' as const,
+              subject: { specId, taskId: 'T-03', title: first },
+              sessionId,
+            },
+          };
+          await renderAt(
+            `/specs/${SPEC}`,
+            'waiting',
+            () =>
+              Promise.resolve({
+                ...read,
+                sections: {
+                  ...read.sections,
+                  tasks: {
+                    ...tasksOf,
+                    data: { ...tasksOf.data, activeWorks: [{ ...unknown!, ...work }] },
+                  },
+                },
+              }),
+            undefined,
+            {
+              taskAuthoringApi: fakeTaskAuthoringApi({
+                specificationActions: () => Promise.resolve(projection),
+              }),
+            },
+          );
+
+          await waitFor(() => expect(naming(rowsOf('needs-you'), first)).toHaveLength(1));
+          expect(document.querySelector('[data-checkout-hold]') !== null).toBe(noted);
+          if (!noted) {
+            // What the note linked to is in the row.
+            const row = within(rowsOf('needs-you')[0]!);
+            expect(row.getByText(/nothing can start, be saved or be committed/)).toBeTruthy();
+            expect(row.getByRole('button', { name: /Check outcome/ })).toBeTruthy();
+            const menu = row.getByRole('button', { name: /more|actions/i });
+            fireEvent.keyDown(menu, { key: 'Enter' });
+            fireEvent.click(menu);
+            expect(await screen.findByRole('menuitem', { name: /Open session/ })).toBeTruthy();
+          }
+        },
+      );
 
       it('shows a Task left to the owner under Needs you, with its start', async () => {
         await renderAt(

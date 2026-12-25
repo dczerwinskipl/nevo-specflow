@@ -295,7 +295,8 @@ export function automationRowCommands(
           leads: waiting,
           commands: [...(waiting ? [command('choose', () => actions.choose())] : []), off],
         }
-      : { leads: true, commands: [resume, change, off] };
+      : // Continue is there while a start is still being ended, but it is not what to do next.
+        { leads: !automation.starting, commands: [resume, change, off] };
   }
 
   if (standing?.kind === 'cannot-go-on') {

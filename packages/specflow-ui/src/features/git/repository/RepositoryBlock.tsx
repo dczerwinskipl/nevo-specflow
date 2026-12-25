@@ -179,7 +179,8 @@ export function RepositoryBlock({
               {!state.incomplete && count > 0 ? (
                 <Button
                   size="sm"
-                  variant={commitEmphasis}
+                  // A disabled action is never the page's primary.
+                  variant={commitHeld === undefined ? commitEmphasis : 'secondary'}
                   leadingIcon={productIcons.commit}
                   onClick={onCommit}
                   disabled={commitHeld !== undefined}

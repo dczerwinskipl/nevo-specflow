@@ -269,6 +269,8 @@ export function SpecificationWorkGroups({
   const leftToOwner =
     next === 'failed' || next === undefined ? [] : (next.needsOwner ?? []).map(nextEntryOf);
   const automationNeedsOwner = automation !== undefined && automationNeedsYou(automation);
+  // A start of automation is still being ended: another start is not what to do next.
+  const pausing = automation?.view.look === 'pausing';
   const candidates: PrimaryCandidate[] = [
     ...(ownRow || ownPrimary ? [{ key: 'own', group: 'needs-you' as const, available: true }] : []),
     ...[...needsYou, ...attentionItems].map(({ key, commands }) => ({
@@ -297,8 +299,8 @@ export function SpecificationWorkGroups({
       key,
       group: index < leftToOwner.length ? ('needs-you' as const) : ('next' as const),
       available: target
-        ? target.canExecutePrimary && !rows.starting(row.taskId, readAt) && !stale
-        : hasAvailableCommand(commands, stale),
+        ? target.canExecutePrimary && !rows.starting(row.taskId, readAt) && !stale && !pausing
+        : hasAvailableCommand(commands, stale) && !pausing,
     })),
   ];
   const primary = primaryKeyOf(candidates, { stale, outcomeUnknown: unknown !== undefined });

@@ -106,7 +106,12 @@ export function EntryDetails({
       const role = byId(definitions.agentRoles, item);
 
       return role ? (
-        <AgentRolePage role={role} definitions={definitions} programs={programs} />
+        <AgentRolePage
+          role={role}
+          settings={settings}
+          definitions={definitions}
+          programs={programs}
+        />
       ) : (
         missing
       );

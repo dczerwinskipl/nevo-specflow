@@ -2,18 +2,30 @@ import type {
   ApiKeySetting,
   DocumentationSettings,
   SemanticSearchState,
+  Setting,
 } from '@nevo/specflow-contracts/settings';
 import type { ParseKeys } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Section } from '../parts/Section';
 import { SettingRow } from '../parts/SettingRow';
-import { ScopeLabel } from '../parts/ScopeLabel';
-import { DefaultLabel, ValueRow } from '../parts/ValueRow';
+import { ValueRow } from '../parts/ValueRow';
 
 /** Which variable holds a server's key and whether the host has it; the key itself is never read. */
-function ApiKeyRow({ apiKey, searchOn }: { apiKey: ApiKeySetting; searchOn: boolean }) {
+function ApiKeyRow({
+  apiKey,
+  server,
+  searchOn,
+}: {
+  apiKey: ApiKeySetting;
+  /** The address the key is for. */
+  server: Setting<string>;
+  searchOn: boolean;
+}) {
   const { t } = useTranslation();
   const missing = apiKey.present === false;
+  // SpecFlow drops the project's key when the local file replaces the address, and the answer does not
+  // say whether there was one. So the levels, which would say that the project has none, are not shown.
+  const maybeDropped = apiKey.variable.source === 'unset' && server.source === 'local';
 
   return (
     <ValueRow
@@ -37,7 +49,10 @@ function ApiKeyRow({ apiKey, searchOn }: { apiKey: ApiKeySetting; searchOn: bool
               .join(' ')
           : t('settings.docs.apiKeyPresent')
       }
-      unsetHelp={t('settings.docs.apiKeyUnset')}
+      {...(maybeDropped
+        ? { notSet: t('settings.docs.withoutKey') }
+        : { byDefault: t('settings.docs.withoutKey') })}
+      unsetHelp={t(maybeDropped ? 'settings.docs.apiKeyUnsetLocally' : 'settings.docs.apiKeyUnset')}
     />
   );
 }
@@ -86,9 +101,9 @@ export function SearchByMeaning({ documentation }: { documentation: Documentatio
 
   return (
     <>
-      <Section title={t('settings.docs.meaning')} text={t('settings.docs.meaningText')}>
+      <Section title={t('settings.docs.semantic')} text={t('settings.docs.meaningText')}>
         <ValueRow
-          label={t('settings.docs.semantic')}
+          label={t('settings.docs.use')}
           setting={semantic.enabled}
           show={(on) => t(on ? 'settings.value.on' : 'settings.value.off')}
           help={state ? undefined : t('settings.docs.offHelp')}
@@ -99,7 +114,6 @@ export function SearchByMeaning({ documentation }: { documentation: Documentatio
             value={t(state.value)}
             help={t(state.help)}
             problem={state.works ? undefined : 'error'}
-            origin={<ScopeLabel scope="host" />}
           />
         ) : null}
         {state || hasServer ? (
@@ -116,18 +130,24 @@ export function SearchByMeaning({ documentation }: { documentation: Documentatio
         ) : null}
         {hasServer ? (
           <>
-            <ApiKeyRow apiKey={embeddings.apiKey} searchOn={state !== undefined} />
+            <ApiKeyRow
+              apiKey={embeddings.apiKey}
+              server={embeddings.baseUrl}
+              searchOn={state !== undefined}
+            />
             <ValueRow
               label={t('settings.docs.similarity')}
               setting={embeddings.minSimilarity}
               show={number}
               help={t('settings.docs.similarityHelp')}
+              byDefault={t('settings.docs.withoutThreshold')}
               unsetHelp={t('settings.docs.similarityUnset')}
             />
             <ValueRow
               prose
               label={t('settings.docs.instruction')}
               setting={embeddings.queryInstruction}
+              byDefault={t('settings.docs.withoutInstruction')}
               help={t('settings.docs.instructionHelp')}
             />
             <ValueRow
@@ -140,7 +160,7 @@ export function SearchByMeaning({ documentation }: { documentation: Documentatio
             <ValueRow
               label={t('settings.docs.batch')}
               setting={embeddings.batchSize}
-              show={(count) => t('settings.docs.fragments', { count })}
+              show={number}
             />
             <ValueRow
               label={t('settings.docs.timeout')}
@@ -152,6 +172,7 @@ export function SearchByMeaning({ documentation }: { documentation: Documentatio
                 label={t('settings.docs.dimensions')}
                 setting={embeddings.dimensions}
                 show={number}
+                byDefault={t('settings.docs.anyDimensions')}
                 help={t('settings.docs.dimensionsHelp')}
               />
             )}
@@ -160,17 +181,18 @@ export function SearchByMeaning({ documentation }: { documentation: Documentatio
                 label={t('settings.docs.space')}
                 setting={embeddings.spaceId}
                 code
+                byDefault={t('settings.docs.derivedSpace')}
                 help={t('settings.docs.spaceHelp')}
               />
             )}
           </>
         ) : null}
         {hasReranking ? null : (
-          <SettingRow
+          <ValueRow
             label={t('settings.docs.checking')}
-            value={t('settings.value.offFeminine')}
+            setting={{ source: 'unset' }}
+            byDefault={t('settings.value.offFeminine')}
             help={t('settings.docs.checkingHelp')}
-            origin={<DefaultLabel />}
           />
         )}
       </Section>
@@ -182,7 +204,11 @@ export function SearchByMeaning({ documentation }: { documentation: Documentatio
             code
             help={t('settings.docs.serverHelp')}
           />
-          <ApiKeyRow apiKey={reranking.apiKey} searchOn={state !== undefined} />
+          <ApiKeyRow
+            apiKey={reranking.apiKey}
+            server={reranking.baseUrl}
+            searchOn={state !== undefined}
+          />
           <ValueRow
             label={t('settings.docs.minScore')}
             setting={reranking.minScore}

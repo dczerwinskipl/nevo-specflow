@@ -1,9 +1,8 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ComponentProps } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, within, fn, waitFor } from 'storybook/test';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@nevo/ui';
-import type { TextPreview } from '@nevo/specflow-contracts/sessions';
 import { StoryLocalization } from '../../../i18n/StoryLocalization';
 import { ReadableText, type ReadableTextHandle } from './MessageText';
 import { fixtureApi, fixtureSessionId, sessionFixture } from './managedSession.stories-support';
@@ -29,7 +28,11 @@ import { fixtureApi, fixtureSessionId, sessionFixture } from './managedSession.s
  * (`textRef` + `handleCopy`), without that component's hover-reveal chrome or icon swap — those
  * are `ManagedSession`-specific presentation, not part of `ReadableText`'s own contract.
  */
-function ReadableTextHarness({ value, markdown }: { value: TextPreview; markdown?: boolean }) {
+function ReadableTextHarness({
+  value,
+  markdown,
+  onOpenWorkspaceFile,
+}: Pick<ComponentProps<typeof ReadableText>, 'value' | 'markdown' | 'onOpenWorkspaceFile'>) {
   const { t } = useTranslation();
   const ref = useRef<ReadableTextHandle>(null);
   const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
@@ -42,6 +45,7 @@ function ReadableTextHarness({ value, markdown }: { value: TextPreview; markdown
         sessionId={fixtureSessionId}
         value={value}
         markdown={markdown}
+        onOpenWorkspaceFile={onOpenWorkspaceFile}
       />
       <div className="flex items-center gap-2">
         <Button
@@ -114,6 +118,22 @@ export const AutoStitchedLongText: Story = {
     await expect(
       canvas.queryByText(/Czytaj dalej|Poprzedni fragment|Następny fragment/),
     ).toBeNull();
+  },
+};
+
+/** Links to files of the workspace: in a sentence, named by a path in code, and over two lines. */
+export const WorkspaceFileLinks: Story = {
+  args: {
+    markdown: true,
+    onOpenWorkspaceFile: fn(),
+    value: {
+      complete: true,
+      text: [
+        'Zasady są w [instrukcjach repozytorium](.nevo/agent-instructions.md) i w `AGENTS.md`.',
+        'Najpierw przeczytaj [`.nevo/agent-instructions.md`](.nevo/agent-instructions.md).',
+        '[Opis tego, jak ustawienia projektu, ustawienia lokalne i wartości wbudowane w SpecFlow łączą się w jedną konfigurację](docs/architecture/runtime/configuration.md)',
+      ].join('\n\n'),
+    },
   },
 };
 

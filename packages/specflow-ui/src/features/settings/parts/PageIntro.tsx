@@ -12,7 +12,7 @@ export function PageIntro({
   title: string;
   icon?: ReactNode;
   intro?: ReactNode;
-  /** The page's scope, or the state of the agent. */
+  /** The state of what the page is about. */
   aside?: ReactNode;
   /** What this page alone has to say before its values. */
   notices?: ReactNode;

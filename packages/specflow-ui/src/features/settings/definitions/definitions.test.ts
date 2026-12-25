@@ -13,24 +13,22 @@ import {
   problemsWithoutEntry,
   rolesInOrderOfWork,
   startingDocuments,
-  stepsOfRole,
   unusableDefinition,
+  workflowsOfRole,
   workflowUsers,
 } from './definitions';
 
 const ids = (items: readonly { readonly id: string }[]) => items.map(({ id }) => id);
 
 describe('definitions of Settings', () => {
-  it('names the types that use a workflow and the steps a role does', () => {
+  it('names the types that use a workflow, and the workflows of a role with its steps', () => {
     const users = workflowUsers(definitions, byId(definitions.workflows, 'task-ui')!);
-    expect(ids(users.taskTypes)).toEqual(['ui-implementation']);
-    expect(users.specificationTypes).toEqual([]);
+    expect(users.page).toBe('task-types');
+    expect(ids(users.types)).toEqual(['ui-implementation']);
 
-    const steps = stepsOfRole(definitions, byId(definitions.agentRoles, 'reviewer')!);
-    expect(steps.map(({ workflow, step }) => `${workflow.id}/${step.id}`)).toEqual([
-      'specification-standard/breakdown-review',
-      'task-standard/review',
-      'task-ui/review',
+    const used = workflowsOfRole(definitions, byId(definitions.agentRoles, 'spec-writer')!);
+    expect(used.map(({ workflow, steps }) => [workflow.id, ids(steps)])).toEqual([
+      ['specification-standard', ['requirements', 'specification']],
     ]);
   });
 

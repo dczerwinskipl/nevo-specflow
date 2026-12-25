@@ -1,129 +1,62 @@
-import type { AgentRoleSettings } from '@nevo/specflow-contracts/settings';
+import type { AgentRoleSettings, Settings } from '@nevo/specflow-contracts/settings';
 import { useTranslation } from 'react-i18next';
-import { Icon, linkVariants } from '@nevo/ui';
+import { Icon } from '@nevo/ui';
 import { productIcons } from '../../../shared/product-icons';
-import { catalogueModelTitle, SessionProviderIcon } from '../../sessions';
-import { preferredAgent, stepsOfRole, type Definitions } from '../definitions/definitions';
-import { PlaceLink } from '../pages/settingsPlace';
+import { preferredAgent, workflowsOfRole, type Definitions } from '../definitions/definitions';
 import { Lines } from '../parts/Chips';
-import { LinkTable, type TableCell } from '../parts/LinkTable';
 import { PageIntro } from '../parts/PageIntro';
-import { ScopeLabel } from '../parts/ScopeLabel';
 import { Section } from '../parts/Section';
 import { SettingRow } from '../parts/SettingRow';
+import { TargetsRow } from '../parts/TargetsRow';
 import { DefinitionFile } from '../parts/TechnicalDetails';
-import { DefaultLabel } from '../parts/ValueRow';
-import { AgentStateLabel } from './AgentStateLabel';
-import { modelHasNoEfforts, type AgentPrograms } from './agentPrograms';
-
-type RoleAgent = AgentRoleSettings['providers'][number];
+import { ValueRow } from '../parts/ValueRow';
+import type { AgentPrograms } from './agentPrograms';
+import { RoleAgents } from './RoleAgents';
 
 export function AgentRolePage({
   role,
+  settings,
   definitions,
   programs,
 }: {
   role: AgentRoleSettings;
+  settings: Settings;
   definitions: Definitions;
   programs: AgentPrograms;
 }) {
   const { t } = useTranslation();
-  const steps = stepsOfRole(definitions, role);
-  const preferred = preferredAgent(role);
+  const workflows = workflowsOfRole(definitions, role);
   const { value: sessionPolicy, declared } = role.sessionPolicy;
-  const effortCell = ({ provider, model, effort }: RoleAgent): TableCell => {
-    if (effort !== undefined) {
-      return { value: effort, label: t('settings.roles.column.effort') };
-    }
-
-    // Without a model there is nothing to say of its effort yet.
-    if (model === undefined) {
-      return {};
-    }
-
-    return modelHasNoEfforts(programs.providers, provider, model)
-      ? { value: t('settings.agents.noEffort') }
-      : {
-          value: t('settings.roles.defaultEffort'),
-          label: t('settings.roles.column.effort'),
-        };
-  };
 
   return (
     <>
       <PageIntro
         title={role.title}
         icon={<Icon name={productIcons.agent} size="sm" />}
-        aside={<ScopeLabel scope="project" />}
         intro={role.description}
       />
       <Section
         title={t('settings.roles.agentAndModel')}
-        text={t(preferred ? 'settings.roles.agentAndModelText' : 'settings.roles.noPreferredText')}
+        text={t(
+          preferredAgent(role)
+            ? 'settings.roles.agentAndModelText'
+            : 'settings.roles.noPreferredText',
+        )}
         as="div"
       >
-        <LinkTable
-          label={t('settings.roles.agentAndModel')}
-          columns={[
-            t('settings.roles.column.agent'),
-            t('settings.roles.column.model'),
-            t('settings.roles.column.effort'),
-            t('settings.roles.column.state'),
-          ]}
-          rows={role.providers.map((agent) => ({
-            key: agent.provider,
-            icon: <SessionProviderIcon providerId={agent.provider} />,
-            name: programs.name(agent.provider),
-            ...(agent === preferred ? { badge: t('settings.roles.preferred') } : {}),
-            cells: [
-              {
-                value:
-                  agent.model === undefined ? (
-                    t('settings.roles.chosenAtStart')
-                  ) : (
-                    <span className="text-content-primary">
-                      {catalogueModelTitle(programs.providers, agent.provider, agent.model) ??
-                        agent.model}
-                    </span>
-                  ),
-              },
-              effortCell(agent),
-              { value: <AgentStateLabel state={programs.state(agent.provider)} /> },
-            ],
-            opens: { page: 'agents', item: agent.provider },
-          }))}
-        />
+        <RoleAgents role={role} agents={settings.agents} programs={programs} />
       </Section>
       <Section title={t('settings.roles.work')}>
-        <SettingRow
-          label={t('settings.roles.steps')}
-          muted={steps.length === 0}
-          value={
-            steps.length === 0 ? (
-              t('settings.value.none')
-            ) : (
-              <span className="grid gap-1">
-                {steps.map(({ workflow, step }) => (
-                  <span key={`${workflow.id}/${step.id}`}>
-                    {step.title}
-                    <span className="text-content-muted"> · </span>
-                    <PlaceLink
-                      place={{ page: 'workflows', item: workflow.id }}
-                      className={linkVariants()}
-                    >
-                      {workflow.title}
-                    </PlaceLink>
-                  </span>
-                ))}
-              </span>
-            )
-          }
-        />
-        <SettingRow
+        <ValueRow<typeof sessionPolicy>
           label={t('settings.roles.session')}
-          value={t(`settings.roles.sessionPolicy.${sessionPolicy}`)}
+          setting={
+            declared
+              ? { value: sessionPolicy, source: 'project', defaultValue: 'any' }
+              : { value: sessionPolicy, source: 'default' }
+          }
+          show={(policy) => t(`settings.roles.sessionPolicy.${policy}`)}
           help={t(`settings.roles.sessionPolicyHelp.${sessionPolicy}`)}
-          origin={declared ? undefined : <DefaultLabel />}
+          file={role.file}
         />
         {role.profile === undefined ? null : (
           <SettingRow
@@ -148,10 +81,19 @@ export function AgentRolePage({
               label={t('settings.roles.allowedTools', { agent: programs.name(provider) })}
               value={<Lines items={allowedTools} />}
               code
-              help={t('settings.roles.allowedToolsHelp')}
             />
           ) : null,
         )}
+      </Section>
+      <Section title={t('settings.roles.usedBy')}>
+        <TargetsRow
+          label={t('settings.menu.pages.workflows')}
+          targets={workflows.map(({ workflow, steps }) => ({
+            place: { page: 'workflows', item: workflow.id },
+            title: workflow.title,
+            note: steps.map((step) => step.title).join(', '),
+          }))}
+        />
       </Section>
       <DefinitionFile file={role.file} yaml={role.yaml} />
     </>

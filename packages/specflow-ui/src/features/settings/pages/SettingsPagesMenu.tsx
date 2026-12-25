@@ -8,10 +8,10 @@ export function SettingsPagesMenu({ current }: { current: SettingsPageId | undef
   const { t } = useTranslation();
 
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-5 pt-2">
       {settingsMenu.map((group) => (
         <section key={group.id} aria-label={t(`settings.menu.groups.${group.id}`)}>
-          <Typography as="div" variant="section-label" className="px-2 pb-0.5 text-content-muted">
+          <Typography as="div" variant="section-label" className="px-2 pb-1 text-content-muted">
             {t(`settings.menu.groups.${group.id}`)}
           </Typography>
           <NavigationList>

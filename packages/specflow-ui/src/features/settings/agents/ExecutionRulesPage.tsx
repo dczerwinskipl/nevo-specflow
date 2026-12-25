@@ -1,9 +1,7 @@
 import type { Settings } from '@nevo/specflow-contracts/settings';
 import { useTranslation } from 'react-i18next';
 import { PageIntro } from '../parts/PageIntro';
-import { ScopeLabel } from '../parts/ScopeLabel';
 import { Section } from '../parts/Section';
-import { SettingRow } from '../parts/SettingRow';
 import { ConfigurationFiles } from '../parts/TechnicalDetails';
 import { ValueRow } from '../parts/ValueRow';
 
@@ -17,9 +15,8 @@ export function ExecutionRulesPage({ settings }: { settings: Settings }) {
       <PageIntro
         title={t('settings.menu.pages.execution-rules')}
         intro={t('settings.execution.intro')}
-        aside={<ScopeLabel scope="project" />}
       />
-      <Section title={t('settings.execution.starting')}>
+      <Section>
         <ValueRow
           label={t('settings.execution.sessions')}
           setting={sessionsEnabled}
@@ -32,21 +29,12 @@ export function ExecutionRulesPage({ settings }: { settings: Settings }) {
           show={(count) => t('settings.execution.upToAgents', { count })}
           help={t('settings.execution.concurrentHelp')}
         />
-      </Section>
-      <Section title={t('settings.execution.choice')}>
-        <SettingRow
-          label={t('settings.execution.agentAndModel')}
-          value={t('settings.execution.byRole')}
-          help={t('settings.execution.byRoleHelp')}
-          opens={{ page: 'agent-roles' }}
-        />
-      </Section>
-      <Section title={t('settings.execution.instructions')}>
         <ValueRow
-          label={t('settings.execution.file')}
+          label={t('settings.execution.instructions')}
           setting={agentInstructions}
           code
           help={t('settings.execution.fileHelp')}
+          byDefault={t('settings.execution.withoutInstructions')}
           unsetHelp={t('settings.execution.fileUnset')}
         />
       </Section>
@@ -54,7 +42,6 @@ export function ExecutionRulesPage({ settings }: { settings: Settings }) {
         files={settings.files}
         yaml={yaml}
         keys={['sessions.enabled', 'sessions.maxConcurrentAgents', 'sessions.agentInstructions']}
-        host={t('settings.technical.hostAll')}
       />
     </>
   );

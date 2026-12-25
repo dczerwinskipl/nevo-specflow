@@ -15,12 +15,14 @@
     "FileSearch",
     "FileText",
     "Files",
+    "FolderGit2",
     "GitBranch",
     "GitCommitHorizontal",
     "GitCompare",
     "Glasses",
     "History",
     "Home",
+    "Laptop",
     "Library",
     "Lightbulb",
     "ListChecks",
@@ -49,7 +51,7 @@
     "Workflow",
     "Wrench"
   ],
-  "retired": ["BookUser", "FileCheck", "FolderGit2"],
+  "retired": ["BookUser", "FileCheck"],
   "registryNames": [
     "book-open",
     "book-user",

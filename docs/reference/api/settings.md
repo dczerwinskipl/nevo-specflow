@@ -43,8 +43,23 @@ Each setting that the two configuration files can set has a `source`:
 | `unset`   | Nothing is in use, so there is no `value` (not set, or SpecFlow does not use what is set) |
 
 With `local`, `projectValue` holds the project value that the local file replaces, when the project
-sets a valid one. The value and its source follow the merge described in
+sets a valid one. With `project` and `local`, `defaultValue` holds the product default that the file
+replaces: the value that would be in use if neither file set the key. The value and its source follow
+the merge described in
 [Runtime configuration](../../architecture/runtime/configuration.md#project-versus-local).
+
+There is no `defaultValue` when:
+
+- the product has no default: `server.host`, `server.port`, `server.tlsEnabled`, `signIn.mode` and
+  `signIn.passwordEnabled` must be set in the project file, and the addresses, models, certificate
+  files, key variables and similar settings are simply not in use when they are not set;
+- the default is decided elsewhere: `agents[].defaultModeId` by the agent program and its model, and
+  `agents[].executable` by looking for the program;
+- `execution.agentInstructions` is set and the project folder has no `AGENTS.md`.
+
+The default of `git.enabled` is off: Git is off in a project whose files have no `git` section. A project
+file that has the section must set `enabled`, so removing that one key is an error, not a way to the
+default.
 
 `signIn.mode` and `signIn.passwordEnabled` always have the source `project`: the project file must set
 them, and the local file cannot override them. Company sign-in providers and users are project-only and

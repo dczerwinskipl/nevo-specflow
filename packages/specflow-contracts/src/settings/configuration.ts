@@ -29,6 +29,10 @@ export const GitSettingsSchema = Type.Union([
   Type.Object(
     {
       status: Type.Literal('available'),
+      /**
+       * `defaultValue` is off: Git is off in a project whose files have no `git` section. A project
+       * file with a `git` section must set `enabled`.
+       */
       enabled: flag(),
       branchPattern: text(),
       /** `HEAD`: the commit checked out in the project folder. */

@@ -9,6 +9,7 @@ import { Lines } from '../parts/Chips';
 import { PageIntro } from '../parts/PageIntro';
 import { Section } from '../parts/Section';
 import { SettingRow } from '../parts/SettingRow';
+import { TargetLinks } from '../parts/TargetLink';
 import { ConfigurationFiles } from '../parts/TechnicalDetails';
 import { ValueRow } from '../parts/ValueRow';
 import { AgentLimits } from './AgentLimits';
@@ -173,16 +174,16 @@ export function AgentPage({
         }
       />
       {on ? (
-        <Section title={t('settings.agents.availability')} scope="host">
+        <Section title={t('settings.agents.availability')}>
           <Availability name={name} provider={provider} programs={programs} />
         </Section>
       ) : null}
-      {ready ? <AgentLimits providerId={providerId} name={name} /> : null}
-      <Section title={t('settings.agents.settings')} scope="project">
+      {ready ? <AgentLimits providerId={providerId} name={name} limits={programs.limits} /> : null}
+      <Section title={t('settings.agents.settings')}>
         <ValueRow
           label={t('settings.agents.use')}
           setting={agent.enabled}
-          show={(value) => t(value ? 'settings.value.yes' : 'settings.value.no')}
+          show={(value) => t(value ? 'settings.value.onMasculine' : 'settings.value.offMasculine')}
         />
         <ValueRow
           label={t('settings.agents.workMode')}
@@ -190,22 +191,18 @@ export function AgentPage({
           show={modeName}
           problem={unrestricted ? 'warning' : undefined}
           help={unrestricted ? t('settings.agents.mode.unrestricted') : help}
-          unset={mode?.title ?? t('settings.agents.defaultMode', { agent: name })}
-          unsetHelp={
-            mode ? (
-              <>
-                {t('settings.agents.defaultModeHelp', { agent: name })}{' '}
-                {unrestricted ? t('settings.agents.mode.unrestricted') : help}
-              </>
-            ) : null
+          program={{ providerId, name }}
+          // Once a file sets the mode, the catalogue no longer says which one is the program's own.
+          byDefault={
+            (agent.defaultModeId.value === undefined ? mode?.title : undefined) ??
+            t('settings.agents.defaultMode', { agent: name })
           }
         />
         <ValueRow
           label={t('settings.agents.path')}
           setting={agent.executable}
-          scope="host"
           code
-          unset={t('settings.agents.detectedPath')}
+          byDefault={t('settings.agents.detectedPath')}
         />
         {agent.ignoreUnknownFrames?.value?.length ? (
           <ValueRow
@@ -213,6 +210,7 @@ export function AgentPage({
             setting={agent.ignoreUnknownFrames}
             show={(items) => <Lines items={items} />}
             code
+            byDefault={t('settings.value.none')}
             help={t('settings.agents.ignoredHelp')}
           />
         ) : null}
@@ -236,7 +234,6 @@ export function AgentPage({
               ? t('settings.agents.modelsLater')
               : t('settings.agents.modelsWhenOn')
         }
-        scope="host"
       >
         {models.length > 0
           ? models.map((model) => (
@@ -267,15 +264,21 @@ export function AgentPage({
             ))
           : null}
       </Section>
-      <Section title={t('settings.agents.roles')} scope="project">
+      <Section title={t('settings.agents.roles')}>
         <SettingRow
           label={t('settings.agents.preferredIn')}
           value={
-            preferredIn.length > 0
-              ? preferredIn.map((role) => role.title).join(', ')
-              : t('settings.agents.preferredInNone')
+            preferredIn.length > 0 ? (
+              <TargetLinks
+                places={preferredIn.map(({ id, title }) => ({
+                  place: { page: 'agent-roles', item: id },
+                  title,
+                }))}
+              />
+            ) : (
+              t('settings.agents.preferredInNone')
+            )
           }
-          opens={{ page: 'agent-roles' }}
         />
       </Section>
       <ConfigurationFiles
@@ -290,10 +293,12 @@ export function AgentPage({
             : []),
           ...(agent.logErrorOutput ? [`sessions.providers.${providerId}.logErrorOutput`] : []),
         ]}
-        host={t(
-          agent.ignoreUnknownFrames
-            ? 'settings.agents.hostRuleWithIgnored'
-            : 'settings.agents.hostRule',
+        limits={t(
+          agent.logErrorOutput
+            ? 'settings.agents.limitsOfFilesWithErrorLog'
+            : agent.ignoreUnknownFrames
+              ? 'settings.agents.limitsOfFilesWithIgnored'
+              : 'settings.agents.limitsOfFiles',
         )}
       >
         {executable ? (

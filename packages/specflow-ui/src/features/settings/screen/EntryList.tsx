@@ -87,7 +87,7 @@ export function EntryRows({
   const groups = [...new Set(entries.map((entry) => entry.group))];
 
   return (
-    <div className="grid gap-4" onKeyDown={moveFocus}>
+    <div className={cn('grid gap-5', groups[0] !== undefined && 'pt-2')} onKeyDown={moveFocus}>
       {groups.map((group) => (
         <section key={group ?? ''} aria-label={group}>
           {group === undefined ? null : (
@@ -124,9 +124,6 @@ export function EntryPane({
           <Typography as="h2" variant="section-title" className="text-content-primary">
             {t(`settings.menu.pages.${page}`)}
           </Typography>
-          <p className="m-0 text-body-sm text-content-secondary">
-            {t(`settings.menu.listIntros.${page}`)}
-          </p>
         </div>
       }
     >

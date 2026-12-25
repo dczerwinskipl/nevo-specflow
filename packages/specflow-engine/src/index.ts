@@ -89,6 +89,7 @@ export {
   DEFAULT_BRANCH_PATTERN,
   effectiveAutoCommit,
   parseCommitsPolicy,
+  parseGitWorktreePolicy,
   type AutoCommitSettings,
   type AutoCommitSource,
   type CommitCapability,

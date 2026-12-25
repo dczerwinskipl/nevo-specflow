@@ -1,56 +1,64 @@
-import type { DocumentationSettings, Settings } from '@nevo/specflow-contracts/settings';
+import type { DocumentationSettings, Setting, Settings } from '@nevo/specflow-contracts/settings';
 import { useTranslation } from 'react-i18next';
 import { Alert } from '@nevo/ui';
 import { Chips, Lines } from '../parts/Chips';
 import { PageIntro } from '../parts/PageIntro';
-import { ScopeLabel } from '../parts/ScopeLabel';
 import { Section } from '../parts/Section';
 import { SettingRow } from '../parts/SettingRow';
 import { ConfigurationFiles, ExtraFile } from '../parts/TechnicalDetails';
-import { DefaultLabel, ValueRow } from '../parts/ValueRow';
+import { ValueRow } from '../parts/ValueRow';
 import { SearchByMeaning } from './SearchByMeaning';
 
 type AvailableContent = Extract<DocumentationSettings['content'], { status: 'available' }>;
+
+/** `docs.yaml` belongs to the project, and the local file cannot replace anything of it. */
+const setInFile = (value: readonly string[]): Setting<readonly string[]> => ({
+  value,
+  source: 'project',
+});
+const unset: Setting<readonly string[]> = { source: 'unset' };
 
 function Content({
   root,
   content,
 }: Pick<DocumentationSettings, 'root'> & { content: AvailableContent }) {
   const { t } = useTranslation();
-  const origin = content.present ? undefined : <DefaultLabel />;
-  const folders = (items: readonly string[]) =>
-    items.length > 0
-      ? { value: <Lines items={items} />, code: true }
-      : { value: t('settings.value.none'), muted: true };
+  const { file, exclude, proposals } = content;
+  const none = t('settings.value.none');
+  // An absent list and an empty one mean the same: nothing is left out, no folder has ideas.
+  const folders = (items: readonly string[]) => ({
+    setting: items.length > 0 ? setInFile(items) : unset,
+    show: (of: readonly string[]) => <Lines items={of} />,
+    code: true,
+    byDefault: none,
+    file,
+  });
   // Without a list of its own every name is accepted, also when the file sets other things.
-  const names = (items: readonly string[] | undefined) =>
-    items === undefined
-      ? { value: t('settings.docs.anyName'), origin: <DefaultLabel /> }
-      : { value: items.length > 0 ? <Chips items={items} /> : t('settings.value.none'), origin };
+  const names = (items: readonly string[] | undefined) => ({
+    setting: items === undefined ? unset : setInFile(items),
+    show: (of: readonly string[]) => (of.length > 0 ? <Chips items={of} /> : none),
+    byDefault: t('settings.docs.anyName'),
+    file,
+  });
 
   return (
     <>
       <Section title={t('settings.docs.content')}>
         <ValueRow label={t('settings.docs.folder')} setting={root} code />
-        <SettingRow
-          label={t('settings.docs.leftOut')}
-          {...folders(content.exclude)}
-          origin={origin}
-        />
-        <SettingRow
+        <ValueRow label={t('settings.docs.leftOut')} {...folders(exclude)} />
+        <ValueRow
           label={t('settings.docs.ideas')}
-          {...folders(content.proposals)}
-          help={content.proposals.length > 0 ? t('settings.docs.ideasHelp') : undefined}
-          origin={origin}
+          {...folders(proposals)}
+          help={proposals.length > 0 ? t('settings.docs.ideasHelp') : undefined}
         />
       </Section>
       <Section title={t('settings.docs.vocabularies')}>
-        <SettingRow
+        <ValueRow
           label={t('settings.docs.scopes')}
           {...names(content.scopes)}
           help={t('settings.docs.scopesHelp')}
         />
-        <SettingRow
+        <ValueRow
           label={t('settings.docs.areas')}
           {...names(content.areas)}
           help={t('settings.docs.areasHelp')}
@@ -145,8 +153,6 @@ export function DocumentationPage({ settings }: { settings: Settings }) {
     <>
       <PageIntro
         title={t('settings.menu.pages.documentation')}
-        intro={t('settings.docs.intro')}
-        aside={<ScopeLabel scope="project" />}
         notices={
           content.status === 'unavailable' ? (
             <NoDocumentation reason={content.reason} root={root} files={files} />
@@ -168,7 +174,7 @@ export function DocumentationPage({ settings }: { settings: Settings }) {
         files={files}
         yaml={documentation.yaml}
         keys={settingNames}
-        host={t('settings.docs.hostRule')}
+        limits={t('settings.docs.limits')}
         restart={t('settings.docs.restartRule')}
       >
         {content.status === 'available' && content.yaml !== undefined ? (

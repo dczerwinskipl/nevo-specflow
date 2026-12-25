@@ -12,7 +12,6 @@ import {
 import { useTranslation } from 'react-i18next';
 import {
   Button,
-  Icon,
   MarkdownDocument,
   Spinner,
   type MarkdownDocumentImageProps,
@@ -22,6 +21,7 @@ import { utf8Bytes, type ContentRef, type TextPreview } from '@nevo/specflow-con
 import { useMarkdownLabels } from '../../../i18n/useMarkdownLabels';
 import type { ManagedSessionsApi } from './api';
 import { copyText } from '../../../shared/clipboard/copyText';
+import { iconLinkClassName, IconLinkContent } from '../../../shared/controls/IconLink';
 import { productIcons } from '../../../shared/product-icons';
 import {
   classifyMarkdownHref,
@@ -248,14 +248,9 @@ const RevisionText = forwardRef<
           data-workspace-file-ref={reference.path}
           title={title ?? `${reference.path}${lineSuffix}`}
           onClick={() => onOpenWorkspaceFileRef.current?.(reference)}
-          className="inline-flex cursor-pointer items-baseline gap-1 rounded-control-inline text-left text-content-link underline decoration-border-strong underline-offset-2 hover:text-content-link-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
+          className={iconLinkClassName}
         >
-          <Icon
-            name={productIcons.document.item}
-            size="sm"
-            className="shrink-0 self-center opacity-80"
-          />
-          <span>{children}</span>
+          <IconLinkContent icon={productIcons.document.item}>{children}</IconLinkContent>
         </button>
       );
     },
@@ -287,14 +282,11 @@ const RevisionText = forwardRef<
           data-workspace-file-ref={reference.path}
           title={title ?? reference.path}
           onClick={() => onOpenWorkspaceFileRef.current?.(reference)}
-          className="inline-flex cursor-pointer items-baseline gap-1 rounded-control-inline text-left text-content-link underline decoration-border-strong underline-offset-2 hover:text-content-link-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
+          className={iconLinkClassName}
         >
-          <Icon
-            name={productIcons.document.item}
-            size="sm"
-            className="shrink-0 self-center opacity-80"
-          />
-          <span>{alt && alt.length > 0 ? alt : reference.path}</span>
+          <IconLinkContent icon={productIcons.document.item}>
+            {alt && alt.length > 0 ? alt : reference.path}
+          </IconLinkContent>
         </button>
       );
     },

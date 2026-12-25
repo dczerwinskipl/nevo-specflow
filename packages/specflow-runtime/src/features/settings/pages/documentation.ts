@@ -4,6 +4,7 @@ import type {
   SemanticSearchState,
 } from '@nevo/specflow-contracts/settings';
 import {
+  DEFAULT_DOCS_SETTINGS,
   readProjectDocsFile,
   readProjectDocsSettings,
   SEARCH_DEFAULTS,
@@ -70,6 +71,8 @@ export function documentationSettings(source: DocumentationSource): Documentatio
   const reranking = loaded.config.docs?.reranking;
   const setting = <T>(path: string, value: T | undefined, address = false) =>
     settingOf({ documents, path, value, address });
+  const withDefault = <T>(path: string, value: T | undefined, defaultValue: T) =>
+    settingOf({ documents, path, value, defaultValue });
   const apiKey = (
     path: string,
     variable: string | undefined,
@@ -81,13 +84,18 @@ export function documentationSettings(source: DocumentationSource): Documentatio
 
   return {
     semantic: {
-      enabled: setting('docs.search.semantic', docs?.search.semantic),
+      enabled: withDefault(
+        'docs.search.semantic',
+        docs?.search.semantic,
+        DEFAULT_DOCS_SETTINGS.search.semantic,
+      ),
       state: semanticState(docs, embeddings, reranking, environment),
     },
     embeddings: {
-      protocol: setting(
+      protocol: withDefault<string>(
         'ai.embeddings.protocol',
         embeddings?.protocol ?? SEARCH_DEFAULTS.embeddings.protocol,
+        SEARCH_DEFAULTS.embeddings.protocol,
       ),
       baseUrl: setting('ai.embeddings.baseUrl', embeddings?.baseUrl, true),
       model: setting('ai.embeddings.model', embeddings?.model),
@@ -96,26 +104,30 @@ export function documentationSettings(source: DocumentationSource): Documentatio
       dimensions: setting('ai.embeddings.dimensions', embeddings?.dimensions),
       spaceId: setting('ai.embeddings.spaceId', embeddings?.spaceId),
       queryInstruction: setting('ai.embeddings.queryInstruction', embeddings?.queryInstruction),
-      batchSize: setting(
+      batchSize: withDefault<number>(
         'ai.embeddings.batchSize',
         embeddings?.batchSize ?? SEARCH_DEFAULTS.embeddings.batchSize,
+        SEARCH_DEFAULTS.embeddings.batchSize,
       ),
-      timeoutMs: setting(
+      timeoutMs: withDefault<number>(
         'ai.embeddings.timeoutMs',
         embeddings?.timeoutMs ?? SEARCH_DEFAULTS.embeddings.timeoutMs,
+        SEARCH_DEFAULTS.embeddings.timeoutMs,
       ),
     },
     reranking: {
       baseUrl: setting('ai.reranking.baseUrl', reranking?.baseUrl, true),
       minScore: setting('ai.reranking.minScore', reranking?.minScore),
-      minQueryLength: setting(
+      minQueryLength: withDefault<number>(
         'ai.reranking.minQueryLength',
         reranking?.minQueryLength ?? SEARCH_DEFAULTS.reranking.minQueryLength,
+        SEARCH_DEFAULTS.reranking.minQueryLength,
       ),
       apiKey: apiKey('ai.reranking.apiKeyEnv', reranking?.apiKeyEnv, isRerankingKey),
-      timeoutMs: setting(
+      timeoutMs: withDefault<number>(
         'ai.reranking.timeoutMs',
         reranking?.timeoutMs ?? SEARCH_DEFAULTS.reranking.timeoutMs,
+        SEARCH_DEFAULTS.reranking.timeoutMs,
       ),
     },
     // A local `docs.root` is for the `docs` commands only, so it is not the value in use here.
@@ -123,6 +135,7 @@ export function documentationSettings(source: DocumentationSource): Documentatio
       documents: { project: documents.project },
       path: 'docs.root',
       value: docs?.root,
+      defaultValue: DEFAULT_DOCS_SETTINGS.root,
     }),
     content:
       docs === undefined

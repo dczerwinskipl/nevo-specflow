@@ -93,7 +93,7 @@ export function SettingsFrame({
                 </div>
               ) : null}
               <AppWorkspaceBody key={contentKey} scroll="area" contentClassName="px-8 py-6">
-                <div className="@container/settings w-full max-w-content-form">{children}</div>
+                <div className="@container/settings w-full">{children}</div>
               </AppWorkspaceBody>
             </div>
           ) : (

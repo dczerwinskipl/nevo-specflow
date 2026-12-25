@@ -76,22 +76,30 @@ function assertNoCapability(text: string): void {
   }
 }
 
+/** Where the XML declaration, comment or doctype at the start of `text` ends; -1 when it does not. */
+function prologEnd(text: string): number {
+  if (text.startsWith('<!--')) {
+    const end = text.indexOf('-->', '<!--'.length);
+
+    return end === -1 ? -1 : end + '-->'.length;
+  }
+
+  // A doctype may declare entities between brackets, as some drawing programs write it.
+  const end = (/^<!DOCTYPE[^>[]*\[/iu.test(text) ? /\]\s*>/u : />/u).exec(text);
+
+  return end ? end.index + end[0].length : -1;
+}
+
 /** Whether the first element is `<svg>`, after an XML declaration, comments and a doctype. */
 function isSvg(text: string): boolean {
   let rest = text.replace(/^\uFEFF/u, '').trimStart();
   while (rest.startsWith('<?') || rest.startsWith('<!')) {
-    // A doctype may declare entities between brackets, as some drawing programs write it.
-    const close = rest.startsWith('<!--')
-      ? /-->/u
-      : /^<!DOCTYPE[^>[]*\[/iu.test(rest)
-        ? /\]\s*>/u
-        : />/u;
-    const end = close.exec(rest);
-    if (!end) {
+    const end = prologEnd(rest);
+    if (end === -1) {
       return false;
     }
 
-    rest = rest.slice(end.index + end[0].length).trimStart();
+    rest = rest.slice(end).trimStart();
   }
 
   return /^<svg[\s/>]/u.test(rest);

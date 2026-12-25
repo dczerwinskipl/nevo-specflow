@@ -113,7 +113,8 @@ export function TaskAuthoringView({
   // Repository's Commit waits too, and says why. A failed one leaves it open: the owner's commit is
   // the recovery (Commit as owner…, ADR 0029).
   const interruptedCommit = projection?.interrupted;
-  const commitHeld = unknownOutcomeHolds(projection)
+  const outcomeUnknown = unknownOutcomeHolds(projection);
+  const commitHeld = outcomeUnknown
     ? t('git.repository.agentUnknown')
     : interruptedCommit?.commit.state === 'pending'
       ? t('switchAgent.repository.pending', { attempt: interruptedCommit.attempt })
@@ -358,6 +359,7 @@ export function TaskAuthoringView({
           specId={specId}
           title={workspace?.title ?? specId}
           commitHeld={commitHeld}
+          commitHeldHint={outcomeUnknown ? t('git.repository.agentUnknownHint') : undefined}
         />
       </div>
     </div>

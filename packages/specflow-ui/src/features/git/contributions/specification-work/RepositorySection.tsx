@@ -32,6 +32,7 @@ export function RepositorySection({ specId, data, actions }: SpecificationWorkSe
           ? t('git.repository.agentUnknown')
           : pending && t('git.repository.attemptPending', { attempt: pending.attempt })
       }
+      commitHeldHint={unknown ? t('git.repository.agentUnknownHint') : undefined}
       {...(linked
         ? { pullRequest: { number: linked.number, onViewChanges: () => actions.openChanges('mr') } }
         : {})}

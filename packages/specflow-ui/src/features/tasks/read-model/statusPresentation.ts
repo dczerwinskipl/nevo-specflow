@@ -188,8 +188,8 @@ export const activeWorkLook: Record<
     tone: 'attention',
   },
   'outcome-unknown': {
-    mark: { icon: 'circle-alert', className: taskToneText.danger },
-    tone: 'danger',
+    mark: { icon: 'circle-alert', className: taskToneText.attention },
+    tone: 'attention',
   },
   'owner-working': {
     mark: { icon: productIcons.ownerWorking, className: taskToneText.info },

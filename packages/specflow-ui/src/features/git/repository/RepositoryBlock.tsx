@@ -1,5 +1,14 @@
 import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
-import { Button, Icon, InlineNote, Typography } from '@nevo/ui';
+import {
+  Button,
+  Icon,
+  IconButton,
+  InlineNote,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  Typography,
+} from '@nevo/ui';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../shared/actions';
@@ -80,6 +89,7 @@ export function RepositoryBlock({
   headingTag = 'h3',
   commitEmphasis = 'primary',
   commitHeld,
+  commitHeldHint,
   onOpenRepository,
 }: {
   readonly specId: string;
@@ -100,6 +110,8 @@ export function RepositoryBlock({
    * nothing else asks for a commit.
    */
   readonly commitHeld?: string | undefined;
+  /** More about it, behind an (i). */
+  readonly commitHeldHint?: string | undefined;
 }) {
   const { t } = useTranslation();
   const { hidden, state, refetch } = useCheckoutGitState(specId);
@@ -164,7 +176,37 @@ export function RepositoryBlock({
                     ))}
                   </Typography>
                 ) : null}
-                {commitHeld && count > 0 ? (
+                {commitHeld && commitHeldHint && count > 0 ? (
+                  <Typography
+                    as="p"
+                    variant="body-sm"
+                    className="flex items-center text-content-secondary"
+                    data-repository-commit-held=""
+                  >
+                    <span>{commitHeld}</span>
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <IconButton
+                          icon="info"
+                          size="xs"
+                          variant="ghost"
+                          aria-label={t('git.repository.aboutCommitHeld')}
+                          className="-my-1 ml-0.5"
+                        />
+                      </PopoverTrigger>
+                      <PopoverContent
+                        align="start"
+                        collisionPadding={16}
+                        aria-label={t('git.repository.aboutCommitHeld')}
+                        className="w-72 p-3"
+                      >
+                        <Typography as="p" variant="body-sm" className="text-content-secondary">
+                          {commitHeldHint}
+                        </Typography>
+                      </PopoverContent>
+                    </Popover>
+                  </Typography>
+                ) : commitHeld && count > 0 ? (
                   <InlineNote tone="info" data-repository-commit-held="">
                     {commitHeld}
                   </InlineNote>

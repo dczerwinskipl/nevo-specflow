@@ -93,10 +93,10 @@ describe('TaskAuthoringView layout', () => {
       return commitHeld.mock.lastCall?.[0] as string | undefined;
     };
 
-    expect(held(agentAttemptProjection('unknown'))).toContain('Commit waits until that is known');
+    expect(held(agentAttemptProjection('unknown'))).toContain('Commit waits for the agent');
     expect(
       held({ ...ready, checkoutHold: { kind: 'agent-outcome-unknown', redacted: true } }),
-    ).toContain('Commit waits until that is known');
+    ).toContain('Commit waits for the agent');
     expect(held(agentAttemptProjection('unrecorded'))).toBeUndefined();
   });
 

@@ -210,6 +210,25 @@ const checkedOn = (checkOutcome: ControlCenterSource['checkOutcome']): Story => 
     );
   },
 });
+/** The (i) beside the state: it is not part of the row's link, and the keyboard opens it. */
+export const AgentUnknownHint: Story = {
+  args: AgentUnknown.args,
+  play: async ({ canvasElement }) => {
+    (
+      await within(canvasElement).findByRole(
+        'button',
+        { name: /^(About the agent’s status|O stanie agenta)$/ },
+        wait,
+      )
+    ).focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() =>
+      expect(
+        within(document.body).getByText(/end the agent’s process|zakończ proces agenta/),
+      ).toBeVisible(),
+    );
+  },
+};
 export const AgentUnknownChecking: Story = checkedOn(() => new Promise(() => undefined));
 /** On a phone the row keeps its layout while it checks: the button does not jump beside the text. */
 export const AgentUnknownCheckingPhone: Story = {

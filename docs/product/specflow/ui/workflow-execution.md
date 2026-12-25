@@ -228,8 +228,8 @@ blocks the manual start. A held Task's **Resume task** is its Needs you row's co
 Overview and the main action of its own Now. **One primary** per page: none while the page is stale;
 while an agent's outcome is unknown it is **Check outcome**, the only way on (a secondary button when
 the person may not check it). While it checks it reads "Checking…" and cannot be pressed again; an
-outcome that stays unknown is said there: "SpecFlow still cannot tell whether the agent is working.
-You can check again later." No other disabled control is ever filled.
+outcome that stays unknown changes the row's one line ("The agent may still be working. Check again
+in a moment."). No other disabled control is ever filled.
 
 **Stale**: when the subject's projection read fails twice in a row (counted from the last good
 read, never by the data's age), or the owner's own Refresh failed, while the last projection is
@@ -928,21 +928,26 @@ of the provider after a restart.
   A refused return shows "The return to <target> was not applied: <reason> (<code>). The attempt
   stays as it is."
 - **Outcome unknown** (the agent's process may still run): the row reads "Agent status
-  unknown" (red, "started … ago") with **Check outcome** and Open session, a danger note (alert): SpecFlow
-  cannot confirm whether the agent is still running; until this is known no agent can start and nothing can be
+  unknown" with an (i) (attention tone, "started … ago"), **Check outcome** and Open session, and one
+  line: "Check whether the agent has finished." No box and no second message (owner, 2026-12-25). The
+  (i), a popover opened by mouse, keyboard or tap, says what SpecFlow waits for and what to do if
+  checking does not help: end the agent's process on the computer running SpecFlow, then check again.
+  Until the outcome is known no agent can start and nothing can be
   saved or committed in this checkout (this specification's steps, documents and tasks, those of other
   specifications in the same checkout, and changes to the project's workflow definitions;
   specifications in their own worktrees go on). **Check outcome** asks the machine running SpecFlow
-  again. While nothing proves the outcome, the page and the Specification's row say "SpecFlow still cannot
-  tell whether the agent is working. You can check again later."; only an answer that did not arrive is
-  called lost. If checking does not help, the owner ends the agent's process there and checks again. Distinct from Stopping: nobody asked it to stop, and it
+  again. While nothing proves the outcome, the line on the page and on the Specification's row becomes
+  "The agent may still be working. Check again in a moment." and is announced; a refused check or an
+  answer that did not arrive says so in place of the line. Repository then says "Commit waits for the
+  agent" with an (i). Distinct from Stopping: nobody asked it to stop, and it
   blocks its whole checkout, not one step. The ⋯ menu is gone and the inspector's Return waits
   until the outcome is known. An agent SpecFlow stopped itself
   (it refused the agent's output) is shown here only when its process tree cannot be proven ended;
   once it is proven ended the attempt is **Stopped without a result**, with the reason in its
-  Session. Without the agent's Session there is no Check outcome, and the note says why.
+  Session. Without the agent's Session there is no Check outcome, and the line says why.
 - **No record of the attempt** (`unrecorded`: started in another clone, or its record was removed, and
-  nothing here says that its agent works): the note says so and **Take over…** is its command. Its dialog
+  nothing here says that its agent works): the same row with the line "Take the step over if no agent
+  works on it in another clone.", an (i) with the rest, and **Take over…** as its command. Its dialog
   adds that an agent still running in another clone is not stopped and that its changes may
   conflict. Such an attempt holds nothing in this checkout.
 
@@ -950,9 +955,9 @@ of the provider after a restart.
 
 Every other subject in the same checkout shows one note above its own content in its Now block:
 
-- **Outcome unknown**: an attention alert "Nothing can be saved in this checkout right now. SpecFlow
-  cannot tell whether an agent is still running. Check its outcome in <subject>. Session: <title>",
-  the subject as a link to its page. The block offers none of its own actions. The Overview leaves the
+- **Outcome unknown**: one line, "First check whether the agent has finished: <subject>", the
+  subject as a link to its page (a Session's own Turn: a link to the Session), with the same (i).
+  The block offers none of its own actions. The Overview leaves the
   alert out while a Needs you row shows that Task: the row says it and offers Check outcome and the
   Session.
 - **The agent works** (running normally): an info note, shown only where the block has an action

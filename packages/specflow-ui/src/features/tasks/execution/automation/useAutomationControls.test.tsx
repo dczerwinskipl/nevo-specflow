@@ -295,18 +295,6 @@ describe('automation on a page', () => {
     expect(state).toHaveBeenCalledTimes(reads);
   });
 
-  it('asks to take a step over only while no recorded agent has an unknown status', async () => {
-    renderPage('automationOn', {
-      standing: { kind: 'stopped', cause: 'agent-outcome-unknown', source: 'T-03' },
-    });
-    await screen.findByText('Automation waits for you');
-    const lost = { taskId: 'T-03', state: 'outcome-unknown', unrecorded: true } as ActiveWork;
-    act(() => readWorkspace([lost]));
-    expect(screen.getByRole('listitem').textContent).toContain('until you take the step over');
-    act(() => readWorkspace([lost, { taskId: 'T-05', state: 'outcome-unknown' } as ActiveWork]));
-    expect(screen.getByRole('listitem').textContent).toContain('until the agent');
-  });
-
   it('says no number of the Tasks left from a read before the last one was completed', async () => {
     const api = renderPage('automationOn', {});
     fireEvent.click(await button('open'));

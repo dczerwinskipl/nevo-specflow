@@ -6,7 +6,7 @@ import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
 import type { AttentionItem } from '../../../specs/read-model';
 import type { AutomationInNow } from '../automation/AutomationRow';
-import { forbiddenAnswer } from '../agent/checkTurnOutcome.test-support';
+import { forbiddenAnswer, lostAnswer } from '../agent/checkTurnOutcome.test-support';
 import { OutcomeStillUnknown } from '../refusal';
 import type { AttentionEntry } from './AttentionWorkRow';
 import { needsYouAttention } from './AttentionWorkRow';
@@ -528,31 +528,50 @@ describe('SpecificationWorkGroups', () => {
     expect(onOpenTask).toHaveBeenCalledWith('T-3', 'now');
   });
 
-  // T3 review M8: what an unknown outcome holds and what Check outcome does, on its row.
-  it('explains an unknown outcome on its row', () => {
+  // Owner, 2026-12-25: one line says what to do; what SpecFlow waits for is behind the (i).
+  it('says in one line what to do about an unknown status, the rest behind its (i)', async () => {
     renderGroups({ activeWorks: [work('T-1', 'outcome-unknown')] });
     const row = screen.getByRole('link', { name: /Task T-1/ }).closest('li')!;
 
     expect(row.textContent).toContain('Agent status unknown');
-    expect(row.textContent).toContain('nothing can start, be saved or be committed');
-    expect(row.textContent).toContain('Check outcome asks');
+    expect(within(row).getByRole('status').textContent).toBe(
+      'Check whether the agent has finished.',
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(
       within(row)
         .getAllByRole('button')
         .map((button) => button.textContent || button.getAttribute('aria-label')),
-    ).toEqual(['Check outcome', 'More for Task T-1']);
+    ).toEqual(['About the agent’s status', 'Check outcome', 'More for Task T-1']);
+
+    const about = within(row).getByRole('button', { name: 'About the agent’s status' });
+    expect(about.closest('a')).toBeNull();
+    expect(screen.queryByText(/end the agent’s process/)).toBeNull();
+    fireEvent.click(about);
+    expect(await screen.findByText(/end the agent’s process/)).toBeTruthy();
+  });
+
+  it('says only why a check did not happen when it was refused or lost', () => {
+    commands.failures.set('T-1', lostAnswer());
+    renderGroups({ activeWorks: [work('T-1', 'outcome-unknown')] });
+
+    expect(screen.getByRole('alert').textContent).toContain('The answer was lost');
+    expect(screen.queryByText('Check whether the agent has finished.')).toBeNull();
   });
 
   it('says that a check proved nothing, only while the outcome is unknown', () => {
     commands.failures.set('T-1', new OutcomeStillUnknown(undefined));
     renderGroups({ activeWorks: [work('T-1', 'outcome-unknown')] });
-    expect(screen.getByRole('alert').textContent).toBe(
-      'SpecFlow still cannot tell whether the agent is working. You can check again later.',
+    // In place of the line before, in the same live region: no second message.
+    expect(screen.getByRole('status').textContent).toBe(
+      'The agent may still be working. Check again in a moment.',
     );
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText('Check whether the agent has finished.')).toBeNull();
 
     cleanup();
     renderGroups({ activeWorks: [work('T-1', 'stopped')] });
-    expect(screen.queryByText(/still cannot tell/)).toBeNull();
+    expect(screen.queryByText(/may still be working/)).toBeNull();
   });
 
   // Without a record of the attempt there is no Turn to check, and nothing says that it holds the checkout.
@@ -564,8 +583,10 @@ describe('SpecificationWorkGroups', () => {
     });
     const row = screen.getByRole('link', { name: /Task T-1/ }).closest('li')!;
 
-    expect(row.textContent).toContain('may have been started in another clone');
-    expect(row.textContent).not.toContain('nothing can start');
+    expect(row.textContent).toContain(
+      'Take the step over if no agent works on it in another clone.',
+    );
+    expect(row.textContent).not.toContain('Check whether');
     expect(within(row).queryByRole('button', { name: 'Check outcome' })).toBeNull();
     fireEvent.click(within(row).getByRole('button', { name: 'Open task' }));
     expect(onOpenTask).toHaveBeenCalledWith('T-1', 'now');

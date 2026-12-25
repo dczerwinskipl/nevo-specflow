@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { RepositorySection } from './RepositorySection';
@@ -26,8 +26,7 @@ vi.mock('../../read-model', async (original) => ({
 }));
 afterEach(cleanup);
 
-const REASON =
-  'SpecFlow cannot confirm whether an agent is still running here. Commit waits until that is known.';
+const REASON = 'Commit waits for the agent';
 const hold = (kind: 'agent-working' | 'agent-outcome-unknown'): WorkflowActionProjection => {
   const { agentAttempt: _, ...waiting } = agentAttemptProjection('unrecorded');
 
@@ -51,6 +50,12 @@ it.each([
   );
   if (held) {
     await screen.findByText(REASON);
+    // The rest is behind its (i).
+    expect(screen.queryByText(/may still be changing files/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Why Commit waits' }));
+    await screen.findByText(/may still be changing files/);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    await vi.waitFor(() => expect(screen.queryByText(/may still be changing files/)).toBeNull());
   } else {
     await vi.waitFor(() => expect(screen.getByText(/^Commit required/)).toBeTruthy());
   }

@@ -4,7 +4,6 @@ import { Drawer } from '@nevo/ui';
 import type { Automation } from '@nevo/specflow-contracts/automation';
 import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
 import type { AttentionItem } from '../../../specs/read-model';
-import { holdingUnknownWork } from '../now/nowModel';
 import { openTasksText } from '../presentation';
 import { refusedTasks, workflowRefusalKey, workflowRefusalOf } from '../refusal';
 import { AutomationPanel } from './AutomationPanel';
@@ -101,8 +100,6 @@ export function useAutomationControls({
     ownStart:
       automation.needsYou.length === 1 &&
       automation.needsYou.every(({ taskId }) => ownStarts.has(taskId) && inRows?.has(taskId)),
-    unrecorded:
-      !holdingUnknownWork(activeWorks) && activeWorks.some((work) => work.unrecorded === true),
   };
   const view = automationRowView(t, situation);
   const send = (input: AutomationChange, onDone?: (changed: Automation) => void) =>

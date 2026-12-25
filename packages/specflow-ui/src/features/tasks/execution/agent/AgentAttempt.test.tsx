@@ -275,9 +275,12 @@ describe('an agent working on a step', () => {
     const filled = () =>
       Array.from(container.querySelectorAll('button.bg-action-primary'), (it) => it.textContent);
 
-    expect(screen.getByRole('alert').textContent).toContain(
-      'cannot confirm whether the agent is still running',
-    );
+    expect(screen.getByRole('status').textContent).toBe('Check whether the agent has finished.');
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'About the agent’s status' }));
+    expect(await screen.findByText(/end the agent’s process/)).toBeTruthy();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByText(/end the agent’s process/)).toBeNull());
     expect(filled()).toEqual(['Check outcome']);
     fireEvent.click(screen.getByRole('button', { name: 'Check outcome' }));
 
@@ -308,21 +311,26 @@ describe('an agent working on a step', () => {
     const { showAfterRead } = renderNow('unknown', {}, { reconcile });
     fireEvent.click(screen.getByRole('button', { name: 'Check outcome' }));
 
-    await screen.findByText(
-      'SpecFlow still cannot tell whether the agent is working. You can check again later.',
+    // The one line changes in place, in a live region: no box, no second message.
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe(
+        'The agent may still be working. Check again in a moment.',
+      ),
     );
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByText(/The answer was lost/)).toBeNull();
 
     showAfterRead(agentAttemptProjection('stopped'));
-    expect(screen.queryByText(/still cannot tell/)).toBeNull();
+    expect(screen.queryByText(/may still be working/)).toBeNull();
   });
 
   it('says that the answer of a check was lost when none arrived', async () => {
     renderNow('unknown', {}, { reconcile: vi.fn(() => Promise.reject(lostAnswer())) });
     fireEvent.click(screen.getByRole('button', { name: 'Check outcome' }));
 
-    await screen.findByText(/The answer was lost/);
-    expect(screen.queryByText(/still cannot tell/)).toBeNull();
+    expect((await screen.findByRole('alert')).textContent).toContain('The answer was lost');
+    expect(screen.queryByText('Check whether the agent has finished.')).toBeNull();
+    expect(screen.queryByText(/may still be working/)).toBeNull();
   });
 });
 
@@ -343,9 +351,10 @@ it('offers no check of an unknown outcome without the Session, and says why', ()
   );
 
   expect(actions(container)).not.toContain('Check outcome');
-  const said = screen.getByRole('alert').textContent;
-  expect(said).toContain('session is missing, so its outcome cannot be checked here');
-  expect(said).not.toContain('Check outcome');
+  expect(
+    screen.getByText(/session is missing, so its outcome cannot be checked here/),
+  ).toBeTruthy();
+  expect(screen.queryByText('Check whether the agent has finished.')).toBeNull();
 });
 
 describe('an attempt this Project has no record of', () => {
@@ -358,7 +367,10 @@ describe('an attempt this Project has no record of', () => {
     );
 
     expect(rowState(container)).toBe('outcome-unknown');
-    expect(screen.getByRole('alert').textContent).toContain('no record here of how this agent');
+    // The safety condition of Take over stays in view.
+    expect(screen.getByRole('status').textContent).toBe(
+      'Take the step over if no agent works on it in another clone.',
+    );
     expect(actions(container)).toEqual(['Take over…']);
     fireEvent.click(screen.getByRole('button', { name: 'Take over…' }));
     const dialog = await screen.findByRole('dialog');

@@ -101,17 +101,6 @@ describe('the row of automation', () => {
     expect(text(situation({ ...waiting, needsYou }))).toMatch(/ done · 1 task needs you$/);
   });
 
-  it('names taking over as what an attempt without a record waits for', () => {
-    const unknown = { standing: standing('stopped', 'agent-outcome-unknown', 'T-1') };
-    const unrecorded = situation(unknown, { unrecorded: true });
-    expect(text(unrecorded)).toMatch(
-      / done · automation starts nothing until you take the step over$/,
-    );
-    expect(text(unrecorded, polish)).toMatch(
-      / · automatyzacja nic nie rozpocznie, dopóki nie przejmiesz kroku$/,
-    );
-  });
-
   it('says that it goes on by itself after the specification could not be read', () => {
     const unread = situation({ standing: standing('stopped', 'look-failed') });
     expect(text(unread)).toBe(
@@ -149,13 +138,11 @@ describe('the row of automation', () => {
   });
 
   it('does not show an unknown outcome as an ordinary wait', () => {
-    // Overview and the Tasks page's button say the same, and no action is named: a Task may lack it.
+    // The title says who is next; the agent's own row says what to do, so it is not repeated here.
     for (const kind of ['waiting', 'stopped']) {
       const unknown = situation({ standing: standing(kind, 'agent-outcome-unknown', 'T-1') });
       expect(automationRowView(t, unknown)?.look).toBe('waits');
-      expect(text(unknown)).toBe(
-        "Automation waits for you · 2 of 6 chosen tasks done · nothing starts until the agent's status is known",
-      );
+      expect(text(unknown)).toBe('Automation waits for you · 2 of 6 tasks');
     }
   });
 

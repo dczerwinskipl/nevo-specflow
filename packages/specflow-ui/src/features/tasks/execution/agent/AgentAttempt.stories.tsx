@@ -226,15 +226,15 @@ export const TakeOver: Story = {
   },
 };
 
-/** Outcome unknown: a danger note, and Check outcome as the main action. */
+/** Outcome unknown: one line says what to do, and Check outcome is the main action. */
 export const OutcomeUnknown: Story = {
   args: { scenario: 'attempt-unknown', git: stoppedAttemptGit },
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
-    const alert = await within(now).findByRole('alert', {}, wait);
     await expect(
-      within(alert).getByText(/cannot confirm whether the agent is still running/),
+      await within(now).findByText('Check whether the agent has finished.', {}, wait),
     ).toBeVisible();
+    await expect(within(now).queryByRole('alert')).toBeNull();
     await expect(actionsOf(now)).toEqual(['Check outcome', 'Open session']);
   },
 };
@@ -257,6 +257,26 @@ const checkedOn = (
     );
   },
 });
+/** The (i) beside the state, opened from the keyboard. */
+export const OutcomeHint: Story = {
+  args: OutcomeUnknown.args!,
+  play: async ({ canvasElement }) => {
+    const now = await findNow(canvasElement);
+    (
+      await within(now).findByRole(
+        'button',
+        { name: /^(About the agent’s status|O stanie agenta)$/ },
+        wait,
+      )
+    ).focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() =>
+      expect(
+        within(document.body).getByText(/end the agent’s process|zakończ proces agenta/),
+      ).toBeVisible(),
+    );
+  },
+};
 export const OutcomeChecking: Story = checkedOn(() => new Promise(() => undefined));
 export const OutcomeStillUnknown: Story = checkedOn(() => Promise.reject(stillUnknownAnswer()));
 
@@ -544,22 +564,18 @@ export const FinishedCommitted: Story = {
 };
 
 /*
- * Another subject's agent holds this checkout (ADR 0028). Its outcome unknown: the Overview says nothing can be
- * saved, links the holding Task and its Session, and offers no action of its own.
+ * Another subject's agent holds this checkout (ADR 0028). Its outcome unknown: the Overview says in one
+ * line where to check it, and offers no action of its own.
  */
 export const HoldOutcomeUnknownOnOtherSubject: Story = {
   args: { scenario: 'hold-outcome-unknown' },
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
-    const alert = await within(now).findByRole('alert', {}, wait);
+    const note = (
+      await within(now).findByText(/First check whether the agent has finished/, {}, wait)
+    ).closest<HTMLElement>('[data-checkout-hold]')!;
     await expect(
-      within(alert).getByText('Nothing can be saved in this checkout right now.'),
-    ).toBeVisible();
-    await expect(
-      within(alert).getByRole('link', { name: 'Rate-limit session refresh' }),
-    ).toBeVisible();
-    await expect(
-      within(alert).getByRole('link', { name: 'Implement session refresh limits' }),
+      within(note).getByRole('link', { name: 'Rate-limit session refresh' }),
     ).toBeVisible();
     await expect(actionsOf(now)).toEqual([]);
   },

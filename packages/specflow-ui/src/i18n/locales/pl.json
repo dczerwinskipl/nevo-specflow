@@ -3591,7 +3591,7 @@
     },
     "refusal": {
       "generic": "Przepływ się nie zmienił. Spróbuj ponownie.",
-      "outcomeStillUnknown": "SpecFlow nadal nie wie, czy agent pracuje. Możesz sprawdzić ponownie później.",
+      "outcomeStillUnknown": "Agent może jeszcze pracować. Sprawdź ponownie za chwilę.",
       "outcomeUnknown": "Odpowiedź zaginęła; zmiana mogła zostać wprowadzona. Odśwież przed ponowną próbą.",
       "outcomeUnknownRetrySafe": "Odpowiedź zaginęła; krok mógł się zakończyć. Ponowne zakończenie z tymi samymi danymi jest bezpieczne: nic nie zostanie zapisane dwa razy.",
       "definitionChanged": "Definicja przepływu się zmieniła albo nie można jej znaleźć. Jeśli nic jeszcze nie ruszyło, przejrzyj nową i potwierdź ponownie. Rozpoczęta praca potrzebuje przywrócenia definicji, na której się rozpoczęła.",
@@ -3644,14 +3644,7 @@
       },
       "stoppingNote": "Poproszono agenta o zatrzymanie. Krok {{step}} pozostaje zablokowany, dopóki SpecFlow nie zobaczy, że proces agenta się zakończył; wtedy można kontynuować lub wrócić.",
       "unknown": {
-        "title": "SpecFlow nie może potwierdzić, czy agent nadal działa.",
-        "body": "Dopóki nie będzie to wiadome, w tym checkoucie nie można uruchamiać agentów, zapisywać ani robić commitów.",
-        "check": "Jeśli „Sprawdź wynik” nie pomoże, zakończ proces agenta na komputerze ze SpecFlow i sprawdź ponownie.",
         "noSession": "Brakuje sesji agenta, więc nie da się tu sprawdzić jego wyniku."
-      },
-      "unrecorded": {
-        "title": "SpecFlow nie ma tu zapisu o tym, jak uruchomiono tego agenta.",
-        "body": "Próba mogła zostać uruchomiona w innym klonie albo usunięto jej lokalny zapis. Upewnij się, że żaden agent nie pracuje tam nad tym krokiem, a potem przejmij krok. Pliki zostaną bez zmian."
       },
       "missing": {
         "title": "Agent się nie uruchomił.",
@@ -3993,10 +3986,8 @@
     "checkoutHold": {
       "session": "Sesja:",
       "unknown": {
-        "title": "Nic nie może się teraz zapisać w tym checkoucie.",
-        "body": "SpecFlow nie wie, czy agent nadal działa. Sprawdź jego wynik w:",
-        "sessionTurn": "SpecFlow nie wie, czy tura agenta sesji nadal działa w tym checkoucie. Sprawdź to w jej sesji.",
-        "redacted": "SpecFlow nie wie, czy agent innej specyfikacji lub sesji nadal tu działa."
+        "check": "Najpierw sprawdź, czy agent skończył:",
+        "redacted": "Czeka, aż skończy agent innej specyfikacji lub sesji."
       },
       "working": {
         "body": "W tym checkoucie pracuje inny agent. Dopóki się nie zatrzyma, rozpoczęcie, zakończenie i cofnięcie kroku tutaj jest odrzucane; ta strona odświeży się sama, gdy agent się zatrzyma. Agenci we własnych worktree innych specyfikacji nie blokują tej strony. Pracuje nad:",
@@ -4417,13 +4408,16 @@
       "nextUnreadable": "Nie udało się odczytać gotowych zadań.",
       "allSettled": "Wszystkie zadania zakończone",
       "movedOn": "To zadanie zmieniło się od odczytu tej strony, więc nie da się już tego zrobić stąd.",
-      "unknownDetail": "SpecFlow nie może potwierdzić, czy agent nadal działa, więc w tym checkoucie nic nie może się zacząć, zostać zapisane ani trafić do commita. „Sprawdź wynik” ponownie pyta komputer, na którym działa SpecFlow.",
-      "unrecordedDetail": "Agent mógł zostać uruchomiony w innym klonie. Otwórz zadanie, aby przejąć krok.",
       "viewAll": "Zobacz wszystkie",
       "viewResult": "Zobacz wynik",
       "viewFeedback": "Zobacz informację zwrotną",
       "session": "Sesja",
-      "startHeld": "Start będzie możliwy po zakończeniu bieżącego wykonania."
+      "startHeld": "Start będzie możliwy po zakończeniu bieżącego wykonania.",
+      "unknownLine": "Sprawdź, czy agent skończył.",
+      "unrecordedLine": "Przejmij krok, jeśli agent nie działa w innym klonie.",
+      "unknownHint": "SpecFlow czeka, aż będzie wiadomo, czy agent skończył. Jeśli sprawdzanie nie pomaga, zakończ proces agenta na komputerze, na którym działa SpecFlow, i sprawdź ponownie. Sprawdzanie nie zmienia plików.",
+      "unrecordedHint": "Agent mógł zostać uruchomiony w innym klonie albo usunięto tu zapis jego uruchomienia. Gdy przejmiesz krok, dokończysz go samodzielnie. Pliki zostaną bez zmian.",
+      "aboutAgentStatus": "O stanie agenta"
     },
     "inspector": {
       "title": "Przepływ pracy",
@@ -4690,8 +4684,8 @@
         "escalated": "Przekazane do specyfikacji: {{tasks}}. Zdecyduj o każdym zadaniu albo cofnij specyfikację do wcześniejszego kroku.",
         "broken": "Pliki zadania są niespójne: przywróć je z Gita.",
         "interrupted": "Agent zatrzymał się bez wyniku: kontynuuj go, przejmij pracę albo cofnij krok.",
-        "outcomeUnknown": "SpecFlow nie wie, czy agent nadal pracuje: sprawdź wynik w zadaniu.",
-        "outcomeUnknownSpecification": "SpecFlow nie wie, czy agent nadal pracuje: sprawdź wynik w jego sesji.",
+        "outcomeUnknown": "Sprawdź w zadaniu, czy agent skończył.",
+        "outcomeUnknownSpecification": "Sprawdź w sesji agenta, czy skończył.",
         "sessionInput": "{{session}} czeka na Twoją odpowiedź"
       }
     },
@@ -5016,8 +5010,10 @@
       "outside_few": "{{count}} zmienione poza SpecFlow",
       "outside_many": "{{count}} zmienionych poza SpecFlow",
       "outside_other": "{{count}} zmienionego poza SpecFlow",
-      "agentUnknown": "SpecFlow nie może potwierdzić, czy agent nadal tu działa. Commit czeka, aż będzie to wiadomo.",
-      "attemptPending": "Trwa commit pracy próby {{attempt}}. Commit czeka na niego."
+      "agentUnknown": "Commit czeka na agenta",
+      "attemptPending": "Trwa commit pracy próby {{attempt}}. Commit czeka na niego.",
+      "agentUnknownHint": "Agent może jeszcze zmieniać pliki. Commit będzie możliwy, gdy będzie wiadomo, że agent skończył.",
+      "aboutCommitHeld": "Dlaczego commit czeka"
     },
     "commit": {
       "title": "Zapisz zmiany w commicie",
@@ -6246,7 +6242,6 @@
       "othersGoOn_many": "{{count}} wybranych zadań czeka na ciebie, reszta idzie dalej",
       "othersGoOn_other": "{{count}} wybranego zadania czeka na ciebie, reszta idzie dalej",
       "unknownCause": "przyczyna nieznana; SpecFlow może sprawdzić ponownie",
-      "unrecorded": "automatyzacja nic nie rozpocznie, dopóki nie przejmiesz kroku",
       "yourStart": "czeka, aż wykonasz jeden krok",
       "mayWaitForDecision": "po zakończeniu pracy agenta kolejne kroki mogą czekać na twoją decyzję"
     },
@@ -6264,7 +6259,6 @@
       "agent-interrupted": "agent zakończył działanie przed ukończeniem kroku",
       "agent-no-result": "agent zakończył pracę bez wyniku",
       "agent-failed": "praca agenta zakończyła się błędem",
-      "agent-outcome-unknown": "nic się nie zacznie, dopóki stan agenta jest nieznany",
       "attempt-commit-failed": "commit ukończonego kroku się nie udał",
       "notes-unreadable": "nie udało się odczytać notatek specyfikacji",
       "uncommitted-changes": "w checkoucie są zmiany bez commitu",
@@ -6334,7 +6328,11 @@
       "openRequest": "Otwórz prośbę o decyzję",
       "cannotStart": "Nie wystartuje, dopóki tego nie naprawisz"
     },
-    "conflictInRow": "Ktoś w międzyczasie zmienił automatyzację. Sprawdź ją i spróbuj ponownie."
+    "conflictInRow": "Ktoś w międzyczasie zmienił automatyzację. Sprawdź ją i spróbuj ponownie.",
+    "progressShort_one": "{{completed}} z {{count}} zadania",
+    "progressShort_few": "{{completed}} z {{count}} zadań",
+    "progressShort_many": "{{completed}} z {{count}} zadań",
+    "progressShort_other": "{{completed}} z {{count}} zadań"
   },
   "settings": {
     "title": "Ustawienia",

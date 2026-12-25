@@ -25,8 +25,6 @@ export interface AutomationSituation {
   readonly step?: string | undefined;
   /** The one thing it waits for is a start that automation leaves to the owner, in a row of the page. */
   readonly ownStart?: boolean;
-  /** The agent whose status is unknown has no record here: only taking its step over goes on. */
-  readonly unrecorded?: boolean;
 }
 
 export interface AutomationRowView {
@@ -87,7 +85,6 @@ const CAUSE_FACTS = [
   'agent-interrupted',
   'agent-no-result',
   'agent-failed',
-  'agent-outcome-unknown',
   'attempt-commit-failed',
   'notes-unreadable',
   'uncommitted-changes',
@@ -117,7 +114,6 @@ export function automationRowView(
     waiting,
     step,
     ownStart = false,
-    unrecorded = false,
   }: AutomationSituation,
 ): AutomationRowView | undefined {
   const { state, pausedBy, standing, progress, needsYou, missing } = automation;
@@ -207,21 +203,25 @@ export function automationRowView(
               ? 'stopped'
               : 'waits',
         title,
-        done,
+        // The title says that it waits for the owner, and the agent's own row what to do.
+        cause === 'agent-outcome-unknown'
+          ? t('automation.progressShort', {
+              completed: progress.completed,
+              count: progress.total,
+            })
+          : done,
         cause === 'tasks-need-you'
           ? ownStart
             ? t('automation.fact.yourStart')
             : t('automation.fact.tasksNeedYou', { count: needsYou.length })
-          : cause === 'agent-outcome-unknown' && unrecorded
-            ? t('automation.fact.unrecorded')
-            : cause &&
-                hasFact(cause) &&
-                // The Turn of an open attempt is not started again by itself.
-                !(cause === 'agent-unavailable' && standing.source !== undefined)
-              ? t(`automation.cause.${cause}`)
-              : stoppedForUnknownCause(standing)
-                ? t('automation.fact.unknownCause')
-                : undefined,
+          : cause &&
+              hasFact(cause) &&
+              // The Turn of an open attempt is not started again by itself.
+              !(cause === 'agent-unavailable' && standing.source !== undefined)
+            ? t(`automation.cause.${cause}`)
+            : stoppedForUnknownCause(standing)
+              ? t('automation.fact.unknownCause')
+              : undefined,
       );
     }
 

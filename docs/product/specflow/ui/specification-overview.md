@@ -154,9 +154,12 @@ dashboard configuration). The Overview renders what the reads deliver.
   answer (the Session mark), ready for your confirmation (the review mark) and stopped, needs
   your decision (the pause mark) are in the attention tone with "asked / stopped … ago" (a result waiting for your confirmation
   says no time, so its row stays one line on a phone, owner 2026-12-11);
-  an unknown outcome is the danger tone with the alert mark ("Agent status unknown ·
-  started … ago"), never "stopped", with what it holds under it: SpecFlow cannot confirm whether the
-  agent is still running, nothing can start, be saved or be committed in the checkout, and Check outcome asks the machine running SpecFlow again. An
+  an unknown outcome is in the attention tone too ("Agent status unknown (i) ·
+  started … ago"), never "stopped" and never red (owner, 2026-12-25), with one line that says what to
+  do: "Check whether the agent has finished.", or "The agent may still be working. Check again in a
+  moment." after a check that proved nothing. What SpecFlow waits for, and what to do if checking does
+  not help, is behind the (i). Without a record of the attempt the line is "Take the step over if no
+  agent works on it in another clone." On a phone the command goes under the text. An
   interrupted row whose attempt records why its agent stopped (`activeWorks[].stop`, issue #249) says
   it in one short sentence under its line, in the row's existing detail, naming the provider when
   it is known ("Claude reached its usage limit. Limit resets at 6:00 PM.", "Stopped by you.",
@@ -394,7 +397,8 @@ panel. Where the Runtime has no automation (the demo) nothing about it is shown,
   waits or has stopped; it follows the command that leads, if one does. Change tasks… and Switch
   automation off are in its `⋯`.
   What stopped it keeps its own row (a question, a decision request, a usage limit with its reset
-  time), so the automation row neither repeats it nor holds a button that repairs it. A cause without
+  time), so the automation row neither repeats it nor holds a button that repairs it. While an agent's
+  status is unknown it is only "Automation waits for you · 2 of 6 tasks". A cause without
   such a row has Check now, which looks again; Continue is only for a paused automation. Check now does
   not lead where the Runtime checks by itself (an unavailable agent, a usage limit). A cause the client
   does not know reads "Automation has stopped", that the cause is not known and that SpecFlow can check

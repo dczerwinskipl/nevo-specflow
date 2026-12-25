@@ -16,7 +16,7 @@ import { actorLabel, agentOfActor, formatWhen, humanizeId, transitionLabel } fro
 import { useAgentTitles } from './modelTitles';
 import type { NowLinks } from '../StartBlockerLines';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
-import { workflowRefusalOf } from '../refusal';
+import { workflowRefusalKey, workflowRefusalOf } from '../refusal';
 import { TextAction } from '../../../../shared/actions';
 import { KeptDocuments } from './KeptDocuments';
 import { SessionLink } from '../../../sessions';
@@ -58,6 +58,8 @@ import { stopCauseText } from './stopCause';
 import { agentNameParts } from '../../../../shared/agents/agentDisplayName';
 import { productIcons } from '../../../../shared/product-icons';
 import { RowCommands, type RowCommand } from '../now/TaskWorkRow';
+import { StateHint } from '../now/StateHint';
+import { UnknownStatusLine } from '../now/UnknownStatusLine';
 import {
   interruptUnavailableHint,
   limitHint,
@@ -769,6 +771,7 @@ function useAgentAttemptNowParts({
             !workflowRefusalOf(commands.checkOutcome.error).stillUnknown)
         ? commands.checkOutcome.error
         : undefined;
+  const failedStillUnknown = workflowRefusalOf(failed).stillUnknown === true;
   const refusal = continueRefusal(view);
   const canTakeOver = view.takeOver.kind === 'available';
   const takeOverDialog = canTakeOver ? (
@@ -1335,6 +1338,18 @@ function useAgentAttemptNowParts({
       return {
         // Check outcome leads (owner, 2026-12-25), then Open session, as on the Specification's row.
         executor: row('outcome-unknown', view.turn.boundAt, view, {
+          hint: <StateHint text={t('workflowExecution.nowGrammar.unknownHint')} />,
+          // One line: what to do next, or why the last check did not happen.
+          detail:
+            failed && !failedStillUnknown ? (
+              <span role="alert" className="text-status-danger">
+                {t(workflowRefusalKey(workflowRefusalOf(failed)))}
+              </span>
+            ) : view.turn.turnId ? (
+              <UnknownStatusLine checked={failedStillUnknown} />
+            ) : (
+              t('workflowExecution.agentAttempt.unknown.noSession')
+            ),
           // Without its Session there is no Turn to ask about.
           actions: view.turn.turnId ? (
             <Button
@@ -1359,21 +1374,7 @@ function useAgentAttemptNowParts({
             </Button>
           ) : undefined,
         }),
-        note: (
-          <div className="grid gap-2">
-            {/* The answer of the check stands right under its button. */}
-            {failed ? <WorkflowRefusalAlert error={failed} specId={subject.specId} /> : null}
-            <InlineNote tone="danger" role="alert">
-              <span className={STRONG}>{t('workflowExecution.agentAttempt.unknown.title')}</span>{' '}
-              {t('workflowExecution.agentAttempt.unknown.body')}{' '}
-              {t(
-                view.turn.turnId
-                  ? 'workflowExecution.agentAttempt.unknown.check'
-                  : 'workflowExecution.agentAttempt.unknown.noSession',
-              )}
-            </InlineNote>
-          </div>
-        ),
+        note: null,
         actions: false,
         dialogs: null,
         keepsMenu: false,
@@ -1383,6 +1384,8 @@ function useAgentAttemptNowParts({
       return {
         // Only the owner can know that no agent works on it elsewhere: Take over… asks first.
         executor: row('outcome-unknown', view.turn.boundAt, view, {
+          hint: <StateHint text={t('workflowExecution.nowGrammar.unrecordedHint')} />,
+          detail: <UnknownStatusLine unrecorded />,
           commands: canTakeOver
             ? [
                 {
@@ -1396,12 +1399,7 @@ function useAgentAttemptNowParts({
             : [],
           sessionInMenu: canTakeOver,
         }),
-        note: (
-          <InlineNote tone="attention" role="alert">
-            <span className={STRONG}>{t('workflowExecution.agentAttempt.unrecorded.title')}</span>{' '}
-            {t('workflowExecution.agentAttempt.unrecorded.body')}
-          </InlineNote>
-        ),
+        note: null,
         actions: false,
         dialogs: takeOverDialog,
         keepsMenu: true,

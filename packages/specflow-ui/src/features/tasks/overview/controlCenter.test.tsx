@@ -751,7 +751,7 @@ describe('Specification control center', () => {
           if (!noted) {
             // What the note linked to is in the row.
             const row = within(rowsOf('needs-you')[0]!);
-            expect(row.getByText(/nothing can start, be saved or be committed/)).toBeTruthy();
+            expect(row.getByText('Check whether the agent has finished.')).toBeTruthy();
             expect(row.getByRole('button', { name: /Check outcome/ })).toBeTruthy();
             const menu = row.getByRole('button', { name: /more|actions/i });
             fireEvent.keyDown(menu, { key: 'Enter' });

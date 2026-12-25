@@ -388,6 +388,7 @@ export function TaskWorkRow({
   onOpenTask,
   commands,
   detail,
+  hint,
   notice,
 }: {
   readonly work: WorkRowSource;
@@ -397,8 +398,10 @@ export function TaskWorkRow({
   readonly ownTitle?: string | undefined;
   readonly onOpenTask?: () => void;
   readonly commands: ReactNode;
-  /** One sentence under the facts (what an unknown outcome holds). */
+  /** One sentence under the facts (what to do about an unknown outcome). */
   readonly detail?: ReactNode;
+  /** The state's (i), right after its words. */
+  readonly hint?: ReactNode;
   readonly notice?: ReactNode;
 }) {
   const { t, i18n } = useTranslation();
@@ -437,9 +440,20 @@ export function TaskWorkRow({
     <NowRow
       data={work.state}
       mark={look.mark}
-      title={own ? (ownTitle ?? state) : work.taskTitle}
+      title={
+        own ? (
+          <>
+            {ownTitle ?? state}
+            {hint}
+          </>
+        ) : (
+          work.taskTitle
+        )
+      }
       {...(own ? { titleTone: look.tone } : {})}
-      {...(!own && href && onOpenTask ? { open: { href, onOpen: onOpenTask } } : {})}
+      {...(!own && href && onOpenTask
+        ? { open: { href, onOpen: onOpenTask }, titleLink: hint !== undefined }
+        : {})}
       facts={
         <NowFacts
           parts={
@@ -449,7 +463,7 @@ export function TaskWorkRow({
                   work.step.title,
                   // One line (owner, 2026-12-11): a running attempt names its tool (never the
                   // model, the Session's detail), any other state names itself.
-                  running ? tool : { text: state, tone: look.tone },
+                  running ? tool : { text: state, tone: look.tone, hint },
                   time,
                 ]
           }

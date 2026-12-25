@@ -3591,7 +3591,7 @@
     },
     "refusal": {
       "generic": "The workflow did not change. Try again.",
-      "outcomeStillUnknown": "SpecFlow still cannot tell whether the agent is working. You can check again later.",
+      "outcomeStillUnknown": "The agent may still be working. Check again in a moment.",
       "outcomeUnknown": "The answer was lost; the change may have been made. Reload before trying again.",
       "outcomeUnknownRetrySafe": "The answer was lost; the step may have finished. Finishing again with the same input is safe: nothing is recorded twice.",
       "definitionChanged": "The workflow definition changed or cannot be found. If nothing started yet, review the new one and confirm again. A run that already started needs the definition it started with restored.",
@@ -3644,14 +3644,7 @@
       },
       "stoppingNote": "Asked the agent to stop. {{step}} stays locked until SpecFlow sees its process has ended; then you can continue or return.",
       "unknown": {
-        "title": "SpecFlow cannot confirm whether the agent is still running.",
-        "body": "Until this is known, no agent can start and nothing can be saved or committed in this checkout.",
-        "check": "If Check outcome does not help, end the agent’s process on the machine running SpecFlow, then check again.",
         "noSession": "The agent’s session is missing, so its outcome cannot be checked here."
-      },
-      "unrecorded": {
-        "title": "SpecFlow has no record here of how this agent was started.",
-        "body": "The attempt may have been started in another clone, or its local record was removed. Make sure that no agent works on this step there, then take the step over. The files stay as they are."
       },
       "missing": {
         "title": "The agent did not start.",
@@ -3993,10 +3986,8 @@
     "checkoutHold": {
       "session": "Session:",
       "unknown": {
-        "title": "Nothing can be saved in this checkout right now.",
-        "body": "SpecFlow cannot tell whether an agent is still running. Check its outcome in",
-        "sessionTurn": "SpecFlow cannot tell whether a session’s agent turn is still running in this checkout. Check it in its session.",
-        "redacted": "SpecFlow cannot tell whether an agent of another specification or session is still running here."
+        "check": "First check whether the agent has finished:",
+        "redacted": "Waits for an agent of another specification or session to finish."
       },
       "working": {
         "body": "Another agent is working in this checkout. Until it stops, starting, finishing or returning a step here is refused; this page updates by itself when it stops. Agents in other specifications' worktrees do not block this page. It works on",
@@ -4417,13 +4408,16 @@
       "nextUnreadable": "The ready tasks could not be read.",
       "allSettled": "All tasks settled",
       "movedOn": "This task moved on since this page was read, so that cannot be done from here any more.",
-      "unknownDetail": "SpecFlow cannot confirm whether the agent is still running, so nothing can start, be saved or be committed in this checkout. Check outcome asks the machine running SpecFlow again.",
-      "unrecordedDetail": "The agent may have been started in another clone. Open the task to take the step over.",
       "viewAll": "View all",
       "viewResult": "View result",
       "viewFeedback": "View feedback",
       "session": "Session",
-      "startHeld": "Start available after the current execution finishes."
+      "startHeld": "Start available after the current execution finishes.",
+      "unknownLine": "Check whether the agent has finished.",
+      "unrecordedLine": "Take the step over if no agent works on it in another clone.",
+      "unknownHint": "SpecFlow waits until it is known whether the agent has finished. If checking does not help, end the agent’s process on the computer running SpecFlow, then check again. Checking does not change any files.",
+      "unrecordedHint": "The agent may have been started in another clone, or the record of its start was removed here. When you take the step over, you finish it yourself. The files stay as they are.",
+      "aboutAgentStatus": "About the agent’s status"
     },
     "inspector": {
       "title": "Workflow",
@@ -4690,8 +4684,8 @@
         "escalated": "Escalated to the specification: {{tasks}}. Decide each task, or return the specification to an earlier step.",
         "broken": "The files of the task are inconsistent: restore them from Git.",
         "interrupted": "The agent stopped without a result: continue it, take it over or return the step.",
-        "outcomeUnknown": "SpecFlow cannot tell whether the agent is still working: check its outcome on the task.",
-        "outcomeUnknownSpecification": "SpecFlow cannot tell whether the agent is still working: check its outcome in its session.",
+        "outcomeUnknown": "Check on the task whether the agent has finished.",
+        "outcomeUnknownSpecification": "Check in its session whether the agent has finished.",
         "sessionInput": "{{session}} waits for your input"
       }
     },
@@ -5016,8 +5010,10 @@
       "outside_few": "{{count}} changed outside SpecFlow",
       "outside_many": "{{count}} changed outside SpecFlow",
       "outside_other": "{{count}} changed outside SpecFlow",
-      "agentUnknown": "SpecFlow cannot confirm whether an agent is still running here. Commit waits until that is known.",
-      "attemptPending": "Attempt {{attempt}}’s work is being committed. Commit waits for it."
+      "agentUnknown": "Commit waits for the agent",
+      "attemptPending": "Attempt {{attempt}}’s work is being committed. Commit waits for it.",
+      "agentUnknownHint": "The agent may still be changing files. You can commit once it is known that it has finished.",
+      "aboutCommitHeld": "Why Commit waits"
     },
     "commit": {
       "title": "Commit changes",
@@ -6246,7 +6242,6 @@
       "othersGoOn_many": "{{count}} chosen tasks need you, the others go on",
       "othersGoOn_other": "{{count}} chosen tasks need you, the others go on",
       "unknownCause": "the cause is not known; SpecFlow can check again",
-      "unrecorded": "automation starts nothing until you take the step over",
       "yourStart": "waits for you to do one step",
       "mayWaitForDecision": "after the agent finishes, next steps may wait for your decision"
     },
@@ -6264,7 +6259,6 @@
       "agent-interrupted": "the agent ended before it finished the step",
       "agent-no-result": "the agent ended without a result",
       "agent-failed": "the agent failed",
-      "agent-outcome-unknown": "nothing starts until the agent's status is known",
       "attempt-commit-failed": "the commit of a finished step failed",
       "notes-unreadable": "the notes of the specification could not be read",
       "uncommitted-changes": "the checkout has uncommitted changes",
@@ -6334,7 +6328,11 @@
       "openRequest": "Open the request",
       "cannotStart": "Will not start until you fix it"
     },
-    "conflictInRow": "Automation was changed meanwhile. Check it, then try again."
+    "conflictInRow": "Automation was changed meanwhile. Check it, then try again.",
+    "progressShort_one": "{{completed}} of {{count}} task",
+    "progressShort_few": "{{completed}} of {{count}} tasks",
+    "progressShort_many": "{{completed}} of {{count}} tasks",
+    "progressShort_other": "{{completed}} of {{count}} tasks"
   },
   "settings": {
     "title": "Settings",

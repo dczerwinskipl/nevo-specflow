@@ -31,6 +31,7 @@ export function NowExecutor({
   primary,
   subject,
   detail,
+  hint,
 }: {
   readonly agent: AgentNameSource & { readonly provider: string };
   /** The attempt's state, as the Specification's `activeWorks` names it. */
@@ -66,6 +67,8 @@ export function NowExecutor({
   readonly subject?: string | undefined;
   /** One sentence under the line. */
   readonly detail?: ReactNode;
+  /** The state's (i), right after its words. */
+  readonly hint?: ReactNode;
 }) {
   const { t } = useTranslation();
   const stale = useNowStale();
@@ -101,7 +104,9 @@ export function NowExecutor({
         ]
       : []),
   ];
-  const gone = sessionGone ? t('workflowExecution.now.sessionGone') : undefined;
+  // While the agent's status is unknown its line says what to do; the Session would not help.
+  const gone =
+    sessionGone && state !== 'outcome-unknown' ? t('workflowExecution.now.sessionGone') : undefined;
 
   return (
     <ul className="grid min-w-0" data-now-executor={state}>
@@ -115,6 +120,7 @@ export function NowExecutor({
           taskTitle: subject ?? '',
         }}
         ownTitle={title}
+        hint={hint}
         detail={
           detail && gone ? (
             <>

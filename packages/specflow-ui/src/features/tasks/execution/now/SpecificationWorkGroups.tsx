@@ -40,6 +40,8 @@ import {
 import { changesRequestedMark, readyToContinueMark } from '../../read-model';
 import { NowFacts, NowGroup, NowRow, runningMark } from './NowRows';
 import { useNowStale } from './nowStale';
+import { StateHint } from './StateHint';
+import { UnknownStatusLine } from './UnknownStatusLine';
 import {
   RowCommands,
   TaskWorkRow,
@@ -363,6 +365,25 @@ export function SpecificationWorkGroups({
     return error === undefined || outdated ? undefined : <RowFailureNote error={error} />;
   };
 
+  // One line that says what to do next; the rest is in the state's (i).
+  const unknownStatusOf = (work: ActiveWork) => {
+    const notice = failureNote(work.taskId, work.state);
+    if (work.state !== 'outcome-unknown') {
+      return { notice };
+    }
+
+    const kind = work.unrecorded ? 'unrecorded' : 'unknown';
+    const stillUnknown = workflowRefusalOf(rows.failureOf(work.taskId)).stillUnknown === true;
+
+    return {
+      hint: <StateHint text={t(`workflowExecution.nowGrammar.${kind}Hint`)} />,
+      // A refused or lost check says so instead of the line.
+      ...(notice && !stillUnknown
+        ? { notice }
+        : { detail: <UnknownStatusLine unrecorded={work.unrecorded} checked={stillUnknown} /> }),
+    };
+  };
+
   const workRow = ({ key, work, commands }: (typeof inProgress)[number]) => (
     <TaskWorkRow
       key={key}
@@ -370,17 +391,7 @@ export function SpecificationWorkGroups({
       href={fullTaskHref(work.taskId)}
       onOpenTask={() => onOpenTask(work.taskId)}
       commands={commandsOf(key, commands, work.taskTitle, work.state === 'stopped')}
-      // What an unknown outcome holds and what Check outcome does (explain before action).
-      detail={
-        work.state === 'outcome-unknown'
-          ? t(
-              work.unrecorded
-                ? 'workflowExecution.nowGrammar.unrecordedDetail'
-                : 'workflowExecution.nowGrammar.unknownDetail',
-            )
-          : undefined
-      }
-      notice={failureNote(work.taskId, work.state)}
+      {...unknownStatusOf(work)}
     />
   );
 

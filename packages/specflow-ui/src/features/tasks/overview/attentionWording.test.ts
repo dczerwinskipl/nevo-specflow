@@ -22,9 +22,9 @@ describe('attentionReason', () => {
         return translateMessage(t, attentionReason(item(kind), undefined)!, locale);
       };
 
-      expect(say('task')).toMatch(locale === 'en' ? /on the task\.$/ : /w zadaniu\.$/);
+      expect(say('task')).toMatch(locale === 'en' ? /^Check on the task / : /^Sprawdź w zadaniu/);
       expect(say('specification')).toMatch(
-        locale === 'en' ? /in its session\.$/ : /w jego sesji\.$/,
+        locale === 'en' ? /^Check in its session / : /^Sprawdź w sesji agenta/,
       );
     }
   });

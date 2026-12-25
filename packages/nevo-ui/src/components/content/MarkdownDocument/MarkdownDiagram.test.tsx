@@ -112,7 +112,7 @@ describe('MarkdownDocument diagrams', () => {
     expect(document.body.textContent).not.toContain('Parse error');
   });
 
-  it('zooms with the keyboard and the controls, resets, and opens a copy full screen', async () => {
+  it('zooms with the keyboard and the controls, fits, and opens a copy full screen', async () => {
     render(<MarkdownDocument diagrams source={fence('flowchart LR\n  a --> b')} />);
     await screen.findByRole('img', { name: 'Diagram' });
     const region = screen.getByRole('group', { name: 'Diagram' });

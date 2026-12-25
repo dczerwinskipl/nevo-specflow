@@ -3,7 +3,9 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type DragEvent,
   type KeyboardEvent,
+  type MouseEvent,
   type PointerEvent,
 } from 'react';
 import {
@@ -25,6 +27,9 @@ import {
 /** Space between the box edge and the drawing, in pixels. */
 export const diagramInset = 12;
 
+/** How far a pressed mouse or pen moves, in pixels, before the press is a drag and not a click. */
+const dragThreshold = 4;
+
 const sameView = (a: DiagramView, b: DiagramView) =>
   Math.abs(a.scale - b.scale) < 1e-4 && Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5;
 
@@ -33,8 +38,9 @@ const sameView = (a: DiagramView, b: DiagramView) =>
  * or pans (so it follows a resize); Fit returns to it. Ctrl/Cmd + wheel and pinch zoom; a pointer
  * drag or two fingers pan. Inline, plain wheel and one-finger touch are left to the page; full
  * screen (`window`), where there is no page to scroll, one finger pans the drawing too.
+ * `onTap`: a finger tapped the drawing, not a link in it.
  */
-export function useDiagramView(content: Size, mode: 'inline' | 'window') {
+export function useDiagramView(content: Size, mode: 'inline' | 'window', onTap?: () => void) {
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const [measured, setMeasured] = useState<Size>({ width: 0, height: 0 });
   /** The user's view; `null` while the diagram shows its fitted view. */
@@ -135,16 +141,19 @@ export function useDiagramView(content: Size, mode: 'inline' | 'window') {
       update((current, g) => zoomAt(current, Math.exp(-event.deltaY * 0.0015), point, g));
     };
 
-    // `targetTouches`: only fingers that started on the drawing count, so a finger resting on a
-    // control does not turn a one-finger pan into a pinch.
+    // Only fingers that started on the drawing count, so a finger resting on a control does not turn
+    // a one-finger pan into a pinch. Not `targetTouches`: two fingers on two shapes of the drawing
+    // have two targets, and each would count alone.
+    const fingersOn = (event: TouchEvent) =>
+      [...event.touches].filter((touch) => viewport.contains(touch.target as Node));
     let pinch: { distance: number; middle: Point } | undefined;
     /** Full screen only: the last point of a one-finger pan. */
     let finger: Point | undefined;
-    const oneFinger = (touches: TouchList) =>
+    const oneFinger = (touches: Touch[]) =>
       mode === 'window' && touches.length === 1
         ? local(touches[0]!.clientX, touches[0]!.clientY)
         : undefined;
-    const twoFingers = (touches: TouchList) => {
+    const twoFingers = (touches: Touch[]) => {
       const [a, b] = [touches[0]!, touches[1]!];
 
       return {
@@ -154,28 +163,30 @@ export function useDiagramView(content: Size, mode: 'inline' | 'window') {
     };
 
     const onTouchStart = (event: TouchEvent) => {
-      pinch = event.targetTouches.length === 2 ? twoFingers(event.targetTouches) : undefined;
-      finger = oneFinger(event.targetTouches);
+      const fingers = fingersOn(event);
+      pinch = fingers.length === 2 ? twoFingers(fingers) : undefined;
+      finger = oneFinger(fingers);
     };
 
     const onTouchMove = (event: TouchEvent) => {
+      const fingers = fingersOn(event);
       const from = finger;
-      if (from && event.targetTouches.length === 1) {
+      if (from && fingers.length === 1) {
         event.preventDefault();
-        const to = oneFinger(event.targetTouches)!;
+        const to = oneFinger(fingers)!;
         finger = to;
         update((current, g) => panBy(current, to.x - from.x, to.y - from.y, g));
 
         return;
       }
 
-      if (event.targetTouches.length !== 2 || !pinch) {
+      if (fingers.length !== 2 || !pinch) {
         return;
       }
 
       event.preventDefault();
       const start = pinch;
-      const now = twoFingers(event.targetTouches);
+      const now = twoFingers(fingers);
       pinch = now;
       // Zoom about where the fingers were, then follow them: the content under them stays put.
       update((current, g) =>
@@ -190,8 +201,9 @@ export function useDiagramView(content: Size, mode: 'inline' | 'window') {
 
     // Lifting one of two fingers continues as a one-finger pan from where that finger is.
     const onTouchEnd = (event: TouchEvent) => {
-      pinch = event.targetTouches.length === 2 ? twoFingers(event.targetTouches) : undefined;
-      finger = oneFinger(event.targetTouches);
+      const fingers = fingersOn(event);
+      pinch = fingers.length === 2 ? twoFingers(fingers) : undefined;
+      finger = oneFinger(fingers);
     };
 
     viewport.addEventListener('wheel', onWheel, { passive: false });
@@ -209,15 +221,17 @@ export function useDiagramView(content: Size, mode: 'inline' | 'window') {
     };
   }, [viewport, update, mode]);
 
-  // A mouse or pen drag pans; touch has its own listeners above.
-  const drag = useRef<{ id: number; x: number; y: number } | undefined>(undefined);
+  // A mouse or pen drag pans; touch has its own listeners above. The pointer is captured only once it
+  // moves: a capture on the press would take the click away from a link of the drawing.
+  const drag = useRef<{ id: number; x: number; y: number; moved: boolean } | undefined>(undefined);
+  const pressedBy = useRef<string | undefined>(undefined);
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    pressedBy.current = event.pointerType;
     if (event.pointerType === 'touch' || event.button !== 0) {
       return;
     }
 
-    event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
   };
 
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
@@ -226,13 +240,38 @@ export function useDiagramView(content: Size, mode: 'inline' | 'window') {
       return;
     }
 
-    drag.current = { id: start.id, x: event.clientX, y: event.clientY };
+    if (!start.moved) {
+      if (event.buttons === 0) {
+        // Released outside the box before the pointer was captured.
+        drag.current = undefined;
+
+        return;
+      }
+
+      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) < dragThreshold) {
+        return;
+      }
+
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+
+    drag.current = { id: start.id, x: event.clientX, y: event.clientY, moved: true };
     update((current, g) => panBy(current, event.clientX - start.x, event.clientY - start.y, g));
   };
 
   const onPointerEnd = (event: PointerEvent<HTMLDivElement>) => {
     if (drag.current?.id === event.pointerId) {
       drag.current = undefined;
+    }
+  };
+
+  // The browser's own drag of a link would end the pan.
+  const onDragStart = (event: DragEvent<HTMLDivElement>) => event.preventDefault();
+
+  // The browser tells a tap from a scroll and a pinch: neither ends in a click.
+  const onClick = (event: MouseEvent<HTMLDivElement>) => {
+    if (pressedBy.current === 'touch' && !(event.target as Element).closest('a')) {
+      onTap?.();
     }
   };
 
@@ -274,6 +313,8 @@ export function useDiagramView(content: Size, mode: 'inline' | 'window') {
     reset,
     viewportRef: setViewport,
     viewportProps: {
+      onClick,
+      onDragStart,
       onKeyDown,
       onPointerDown,
       onPointerMove,

@@ -130,8 +130,13 @@ function diagramConfig(): MermaidConfig {
   };
 }
 
-/** Draws one diagram to SVG markup (sanitised by Mermaid's strict mode); throws on a syntax error. */
-async function renderDiagram(source: string): Promise<string> {
+/**
+ * Draws one diagram to SVG markup (sanitised by Mermaid's strict mode); throws on a syntax error,
+ * and on an image in the drawing unless `images`. Mermaid returns text and loads no image itself; the
+ * browser would request the image once the markup is on the page. The drawing is checked rather than
+ * the parsed source, because it also holds the images of diagrams nested in a node.
+ */
+async function renderDiagram(source: string, images: boolean): Promise<string> {
   const mermaid = await loadMermaid();
   mermaid.initialize(diagramConfig());
   const { svg } = await mermaid.render(nextDiagramId(), source);
@@ -139,6 +144,18 @@ async function renderDiagram(source: string): Promise<string> {
   // the drawing boundary: diagrams are flat, including in the full-screen copy, without requiring
   // consumers to overpower the generated SVG's ID selectors with important CSS.
   const drawing = new DOMParser().parseFromString(svg, 'image/svg+xml');
+  if (!images && drawing.querySelector('image')) {
+    throw new Error('The diagram contains an image');
+  }
+
+  // A link leaves the page as a Markdown link does: in a new tab. An anchor stays on the page.
+  for (const link of drawing.querySelectorAll('a')) {
+    if (!link.getAttribute('href')?.startsWith('#')) {
+      link.setAttribute('target', '_blank');
+      link.setAttribute('rel', 'noopener noreferrer');
+    }
+  }
+
   // DiagramViewer already wraps the drawing in `role="img"` with `aria-label`; Mermaid 13 adds
   // `role="img"` on the root `<svg>` without an accessible name, which fails `svg-img-alt`.
   if (drawing.documentElement.getAttribute('role') === 'img') {
@@ -170,12 +187,12 @@ export type DiagramState =
  * The drawing of `source`; a result that arrives for an older source is never shown as this
  * source's drawing, but while the new one is drawn the last good one is offered as `previous`.
  */
-export function useDiagram(source: string): DiagramState {
+export function useDiagram(source: string, images: boolean): DiagramState {
   const [result, setResult] = useState<{ source: string; svg: string | null }>();
 
   useEffect(() => {
     let current = true;
-    renderDiagram(source).then(
+    renderDiagram(source, images).then(
       (svg) => current && setResult({ source, svg }),
       () => current && setResult({ source, svg: null }),
     );
@@ -183,7 +200,7 @@ export function useDiagram(source: string): DiagramState {
     return () => {
       current = false;
     };
-  }, [source]);
+  }, [source, images]);
 
   if (result?.source !== source) {
     return result?.svg ? { status: 'loading', previous: result.svg } : { status: 'loading' };

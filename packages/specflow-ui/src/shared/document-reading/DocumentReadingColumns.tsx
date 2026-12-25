@@ -21,6 +21,8 @@ const columnGap = 32;
  *   stay in view beside it, each `outlineColumnWidth(panelWidth)` wide after a 32 px gap; the group
  *   is centred, so a wider panel gets two equal outer gutters instead of one empty band;
  * - without one, the text alone at its readable measure, centred.
+ * The text keeps its place in the tree in both, so a column coming or going (a turned phone) keeps
+ * its state, such as the open full screen of a diagram.
  * `lead` is the first line of the content (a note), in the flow above the text. A heading reached
  * with a pointer drops its focus ring (`useHeadingNavigation`).
  */
@@ -44,15 +46,7 @@ export function DocumentReadingColumns({
   const columnWidth = outlineColumnWidth(panelWidth);
   const leadBlock = lead ? <div className="mb-4">{lead}</div> : null;
   const quietFocus = '[&_[data-quiet-focus=pointer]]:outline-none';
-  if (!aside && !extraColumn) {
-    return (
-      <div className={cn('mx-auto max-w-content-narrow', quietFocus)}>
-        {leadBlock}
-        {text}
-      </div>
-    );
-  }
-
+  const columns = Boolean(aside) || Boolean(extraColumn);
   const besideWidth =
     (aside ? columnWidth + columnGap : 0) + (extraColumn ? columnWidth + columnGap : 0);
 
@@ -64,8 +58,8 @@ export function DocumentReadingColumns({
       style={{ maxWidth: `calc(var(--spacing-content-narrow) + ${besideWidth}px)` }}
     >
       {leadBlock ? <div className="max-w-content-narrow">{leadBlock}</div> : null}
-      <div className="flex items-start gap-8">
-        <div className="min-w-0 max-w-content-narrow flex-1">{text}</div>
+      <div className={columns ? 'flex items-start gap-8' : undefined}>
+        <div className={columns ? 'min-w-0 max-w-content-narrow flex-1' : undefined}>{text}</div>
         {aside && (
           <aside
             aria-label={t('documentReading.outline.columnLabel')}

@@ -36,18 +36,21 @@ function useSettledSource(source: string): string {
  */
 export function MarkdownDiagram({
   source,
+  images,
   labels,
   codeBlock,
   sourceLine,
 }: {
   source: string;
+  /** Whether a diagram may show images; if not, one that has any stays code with the note. */
+  images: boolean;
   labels: MarkdownDiagramLabels;
   /** The fence as an ordinary code block, without outer margins. */
   codeBlock: ReactNode;
   sourceLine: { 'data-source-line'?: number };
 }) {
   const settled = useSettledSource(source);
-  const diagram = useDiagram(settled);
+  const diagram = useDiagram(settled, images);
   // While the source changes, a half-written fence gets no verdict: the last good drawing stays
   // (with its zoom, pan and an open full screen) until the new one is drawn; it is replaced by the
   // code and the note only if the new source cannot be drawn.

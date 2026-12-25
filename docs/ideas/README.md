@@ -79,6 +79,7 @@ rationale whose premise no longer holds is marked superseded or removed.
 - [SpecFlow Runtime / AI adapter hardening](specflow-runtime/ai-adapters/README.md)
 - [SpecFlow Runtime / provider capability backlog](specflow-runtime/provider-migration-plan.md)
 - [SpecFlow Runtime / Session backend gaps](specflow-runtime/session-v10-backend-readiness.md)
+- [Session artifacts: proposals, images and diagrams in the conversation](session-artifacts/README.md)
 - [SpecFlow Runtime / server-side Work history filter](specflow-runtime/work-history-server-filter.md)
 - [SpecFlow Runtime / agent access policy](specflow-runtime/agent-access-policy.md) (deferred from PR #169)
 - [Developer workspace / code inspection and IDE integration](developer-workspace/README.md)

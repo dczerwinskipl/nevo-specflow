@@ -20,12 +20,13 @@ export function toolVerb(
 ): string {
   const words =
     form === 'done' ? 'managedSession.toolVerb' : 'managedSession.workSummary.live.operation';
-  if (operation && operation !== 'other') {
-    return t(`${words}.${operation}`);
+  const own = ownWords(tool);
+  if (own) {
+    return t(`${words}.${own}`);
   }
 
-  if (isQuestionTool(tool)) {
-    return t(`${words}.question`);
+  if (operation && operation !== 'other') {
+    return t(`${words}.${operation}`);
   }
 
   return (
@@ -38,19 +39,26 @@ export function toolVerb(
   );
 }
 
-/** Whether the UI has its own words for a tool (its operation, or a question tool). */
+/** Whether the UI has its own words for a tool (its operation, or the tool itself). */
 export function toolHasWords(operation: ToolOperation | undefined, tool: string): boolean {
-  return (!!operation && operation !== 'other') || isQuestionTool(tool);
+  return (!!operation && operation !== 'other') || !!ownWords(tool);
 }
 
 /**
- * A provider's tool that asks the person a question (Claude's `AskUserQuestion`): it has words of
- * its own, never its raw tool name.
+ * Tools with words of their own, never their raw name: a provider's question to the person
+ * (Claude's `AskUserQuestion`), and SpecFlow's artifact tools, whose operations (`read`, `list`)
+ * would otherwise speak of files.
  */
-const questionTools: ReadonlySet<string> = new Set(['AskUserQuestion']);
+const toolsWithOwnWords = {
+  AskUserQuestion: 'question',
+  read_artifact: 'readArtifact',
+  list_artifacts: 'listArtifacts',
+} as const;
 
-function isQuestionTool(tool: string): boolean {
-  return questionTools.has(tool);
+function ownWords(tool: string) {
+  return Object.hasOwn(toolsWithOwnWords, tool)
+    ? toolsWithOwnWords[tool as keyof typeof toolsWithOwnWords]
+    : undefined;
 }
 
 /** "Ran command · mkdir -p …": the verb, then the subject when there is one. */
@@ -119,11 +127,9 @@ export function workItemTitleParts(t: TFunction, item: WorkSummary): WorkTitlePa
     };
   }
 
-  if (isQuestionTool(item.title.text)) {
-    return { label: t('managedSession.toolVerb.question') };
-  }
+  const own = ownWords(item.title.text);
 
-  return { label: item.title.text };
+  return { label: own ? t(`managedSession.toolVerb.${own}`) : item.title.text };
 }
 
 /** The same title as one line of text (search, the actions screen's heading). */

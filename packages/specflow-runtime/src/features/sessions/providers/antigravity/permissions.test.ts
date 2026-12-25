@@ -82,6 +82,39 @@ describe('native Antigravity hook policy', () => {
     ).rejects.toThrow();
   });
 
+  it('allows exactly the artifact tools, and reading their descriptions, only when offered', async () => {
+    const f = await fixture();
+    const toolDescriptions = join(f.outside, 'mcp');
+    const offered = { ...f.context, artifactsEnabled: true, toolDescriptions };
+    const call = (ToolName: string, ServerName = 'specflow-artifacts') =>
+      f.hook('call_mcp_tool', { ServerName, ToolName, Arguments: { title: 'Flow' } });
+    const written = (file: string) =>
+      f.hook('view_file', { AbsolutePath: join(toolDescriptions, 'specflow-artifacts', file) });
+    for (const tool of ['publish_artifact', 'list_artifacts', 'read_artifact']) {
+      for (const request of [call(tool), written(tool + '.json'), written('instructions.md')]) {
+        const allowed = await prepareAntigravityPermission(request, offered);
+        expect(allowed.decision).toEqual({ decision: 'allow' });
+        expect(allowed.interaction).toBeUndefined();
+        await expect(
+          prepareAntigravityPermission(request, { ...offered, artifactsEnabled: false }),
+        ).rejects.toThrow();
+      }
+    }
+
+    for (const request of [
+      call('delete_artifact'),
+      call('publish_artifact', 'external'),
+      written('other.json'),
+      written('../../secret.json'),
+      f.hook('write_to_file', {
+        TargetFile: join(toolDescriptions, 'specflow-artifacts', 'publish_artifact.json'),
+        CodeContent: 'x',
+      }),
+    ]) {
+      await expect(prepareAntigravityPermission(request, offered)).rejects.toThrow();
+    }
+  });
+
   it('allows only the exact Runtime question MCP tool without duplicating canonical admission', async () => {
     const f = await fixture();
     const args = {

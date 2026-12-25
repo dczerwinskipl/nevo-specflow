@@ -1,8 +1,24 @@
 import type { Invocation } from '../driver';
 import { SessionError } from '../../errors';
+import {
+  artifactServerName,
+  artifactToolNames,
+  type ArtifactToolName,
+} from '../../turn-artifacts/tools';
 
 export const claudeReadTools = ['Read', 'Glob', 'Grep', 'AskUserQuestion'] as const;
 export const claudeAgentTools = [...claudeReadTools, 'Edit', 'Write', 'Bash'] as const;
+/** The artifact tools as Claude names them: exactly these, never the whole server. */
+export const claudeArtifactTools: readonly string[] = artifactToolNames.map(claudeName);
+function claudeName(tool: ArtifactToolName): string {
+  return `mcp__${artifactServerName}__${tool}`;
+}
+
+/** The artifact tool a native tool name means. */
+export function claudeArtifactTool(name: string): ArtifactToolName | undefined {
+  return artifactToolNames.find((tool) => claudeName(tool) === name);
+}
+
 export const claudeModes = [
   { modeId: 'auto', nativeMode: 'auto', title: 'Auto', mode: 'workspace-write' },
   {

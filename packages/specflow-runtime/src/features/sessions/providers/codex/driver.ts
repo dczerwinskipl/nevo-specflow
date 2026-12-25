@@ -582,7 +582,7 @@ export function createCodexDriver(
 
             requireAuthentication(current.authenticationFingerprint);
           },
-          async launch(operationSignal) {
+          async launch(operationSignal, artifacts) {
             const base = await readyInstallation(operationSignal);
             validateSelection(invocation.selection);
             let installation = base;
@@ -619,10 +619,10 @@ export function createCodexDriver(
               invocation.invocationId,
             );
 
-            const mergedEnvironment = withRuntimeEntries(
-              installation.environment,
-              invocation.runtimeEnvironment?.values,
-            );
+            const mergedEnvironment = withRuntimeEntries(installation.environment, {
+              ...invocation.runtimeEnvironment?.values,
+              ...artifacts?.environment,
+            });
             const environment = {
               ...mergedEnvironment,
               values: withAbsolutePath(mergedEnvironment.values, process.platform),
@@ -638,11 +638,15 @@ export function createCodexDriver(
             return launch({
               ...installation,
               environment,
-              secrets: [...installation.secrets, ...(invocation.runtimeEnvironment?.secrets ?? [])],
+              secrets: [
+                ...installation.secrets,
+                ...(invocation.runtimeEnvironment?.secrets ?? []),
+                ...(artifacts?.secrets ?? []),
+              ],
               invocationId: invocation.invocationId,
               scope: temporary,
               cwd: workspace,
-              args: codexArguments(workspace, false, invocation.selection),
+              args: codexArguments(workspace, false, invocation.selection, artifacts?.settings),
               signal: operationSignal,
               diagnostics,
               diagnosticStreams: ['stderr'],

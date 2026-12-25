@@ -40291,6 +40291,12 @@
                             {
                               "type": "string",
                               "enum": [
+                                "publish"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
                                 "other"
                               ]
                             }
@@ -40690,6 +40696,11 @@
                                     "minimum": 0,
                                     "maximum": 9007199254740991
                                   },
+                                  "publish": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
                                   "other": {
                                     "type": "integer",
                                     "minimum": 0,
@@ -40737,6 +40748,11 @@
                                     "maximum": 9007199254740991
                                   },
                                   "web": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "publish": {
                                     "type": "integer",
                                     "minimum": 0,
                                     "maximum": 9007199254740991
@@ -41488,6 +41504,733 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable: a `session_error` with `code` one of `SESSION_DISABLED`, `SESSION_STORE_BUSY`, `SESSION_STORE_UNAVAILABLE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sessions/{sessionId}/artifacts": {
+      "get": {
+        "operationId": "getSessionsBySessionIdArtifacts",
+        "summary": "List the artifacts of a Session",
+        "tags": [
+          "Sessions"
+        ],
+        "description": "List what the agent of a Session published or showed in an answer, by the latest version of each artifact, newest first. Requires session.view of this Session, which is enough for every artifact it shows. The Session that published an artifact first and a title of another Session that shows it appear only when the caller may view those Sessions too; the number of other Sessions counts all of them. The stream event `artifacts` says when to read the list again. In demo mode the list is empty.",
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SessionId"
+            },
+            "in": "path",
+            "name": "sessionId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "artifactId",
+                          "type",
+                          "title",
+                          "version",
+                          "mediaType",
+                          "bytes",
+                          "createdAt",
+                          "otherSessions"
+                        ],
+                        "properties": {
+                          "artifactId": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                          },
+                          "type": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "image"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "mermaid"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "markdown"
+                                ]
+                              }
+                            ]
+                          },
+                          "title": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 120
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 1000000
+                          },
+                          "mediaType": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "image/png"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "image/jpeg"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "image/gif"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "image/webp"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "image/svg+xml"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "text/vnd.mermaid"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "text/markdown"
+                                ]
+                              }
+                            ]
+                          },
+                          "bytes": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "sourceSession": {
+                            "type": "object",
+                            "required": [
+                              "sessionId"
+                            ],
+                            "properties": {
+                              "sessionId": {
+                                "$ref": "#/components/schemas/SessionId"
+                              },
+                              "title": {
+                                "type": "string",
+                                "maxLength": 256
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "otherSessions": {
+                            "type": "object",
+                            "required": [
+                              "count"
+                            ],
+                            "properties": {
+                              "count": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "title": {
+                                "type": "string",
+                                "maxLength": 256
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "maxItems": 200
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid: a `session_error` with `code` `SESSION_INPUT_INVALID`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found: a `session_error` with `code` `SESSION_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable: a `session_error` with `code` one of `SESSION_DISABLED`, `SESSION_STORE_BUSY`, `SESSION_STORE_UNAVAILABLE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sessions/{sessionId}/artifacts/{artifactId}/versions/{version}": {
+      "get": {
+        "operationId": "getSessionsBySessionIdArtifactsByArtifactIdVersionsByVersion",
+        "summary": "Read one version of an artifact",
+        "tags": [
+          "Sessions"
+        ],
+        "description": "Read the facts of one version, the numbers and times of every version, and the text of a Mermaid or Markdown artifact. Requires session.view of a Session that published or shows the artifact. An artifact or version that does not exist and one this Session does not show get the same 404. A version never changes.",
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SessionId"
+            },
+            "in": "path",
+            "name": "sessionId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path",
+            "name": "artifactId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,5}|1000000)$"
+            },
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "description": "The number of the version, from 1."
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "artifact",
+                    "versions"
+                  ],
+                  "properties": {
+                    "artifact": {
+                      "type": "object",
+                      "required": [
+                        "artifactId",
+                        "type",
+                        "title",
+                        "version",
+                        "mediaType",
+                        "bytes",
+                        "createdAt"
+                      ],
+                      "properties": {
+                        "artifactId": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                        },
+                        "type": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "image"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "mermaid"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "markdown"
+                              ]
+                            }
+                          ]
+                        },
+                        "title": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120
+                        },
+                        "version": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 1000000
+                        },
+                        "mediaType": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "image/png"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "image/jpeg"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "image/gif"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "image/webp"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "image/svg+xml"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "text/vnd.mermaid"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "text/markdown"
+                              ]
+                            }
+                          ]
+                        },
+                        "bytes": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "createdAt": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "versions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "version",
+                          "createdAt"
+                        ],
+                        "properties": {
+                          "version": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 1000000
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "minItems": 1
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid: a `session_error` with `code` `SESSION_INPUT_INVALID`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found: a `session_error` with `code` one of `SESSION_NOT_FOUND`, `SESSION_RESOURCE_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable: a `session_error` with `code` one of `SESSION_DISABLED`, `SESSION_STORE_BUSY`, `SESSION_STORE_UNAVAILABLE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sessions/{sessionId}/artifacts/{artifactId}/versions/{version}/content": {
+      "get": {
+        "operationId": "getSessionsBySessionIdArtifactsByArtifactIdVersionsByVersionContent",
+        "summary": "Read the content of one version of an artifact",
+        "tags": [
+          "Sessions"
+        ],
+        "description": "Read the bytes of one version, for an image to show it. The same access and the same 404 as the version itself. Cache-Control: private, no-cache with the digest as a strong ETag: every read is authorized again, and If-None-Match may then return 304.",
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SessionId"
+            },
+            "in": "path",
+            "name": "sessionId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path",
+            "name": "artifactId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]{0,5}|1000000)$"
+            },
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "description": "The number of the version, from 1."
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bytes of the version.",
+            "headers": {
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The media type of the version, of the fixed list."
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "nosniff"
+              },
+              "Content-Security-Policy": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Sandbox policy: no script and no other resource."
+              },
+              "Cross-Origin-Resource-Policy": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "same-origin"
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Strong validator: the digest of the bytes."
+              }
+            },
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the representation identified by the request `If-None-Match` is current."
+          },
+          "400": {
+            "description": "The request is invalid: a `session_error` with `code` `SESSION_INPUT_INVALID`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found: a `session_error` with `code` one of `SESSION_NOT_FOUND`, `SESSION_RESOURCE_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionError"
                 }
               }
             }
@@ -42520,6 +43263,11 @@
                                     "minimum": 0,
                                     "maximum": 9007199254740991
                                   },
+                                  "publish": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
                                   "other": {
                                     "type": "integer",
                                     "minimum": 0,
@@ -42567,6 +43315,11 @@
                                     "maximum": 9007199254740991
                                   },
                                   "web": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "publish": {
                                     "type": "integer",
                                     "minimum": 0,
                                     "maximum": 9007199254740991
@@ -48965,6 +49718,12 @@
                               {
                                 "type": "string",
                                 "enum": [
+                                  "publish"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
                                   "other"
                                 ]
                               }
@@ -49754,6 +50513,12 @@
                                 "type": "string",
                                 "enum": [
                                   "web"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "publish"
                                 ]
                               },
                               {

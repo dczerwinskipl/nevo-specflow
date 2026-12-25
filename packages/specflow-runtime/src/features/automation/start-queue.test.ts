@@ -122,7 +122,10 @@ describe('two Specifications in one checkout', () => {
 
     f.endTurn();
     await vi.waitFor(() => expect(f.attempts(waits)).toMatchObject([{ turn: 'working' }]));
-    expect(await f.standing(waits)).toMatchObject({ kind: 'running' });
+    // The standing is written after the attempt.
+    await vi.waitFor(async () =>
+      expect(await f.standing(waits)).toMatchObject({ kind: 'running' }),
+    );
     expect(f.failures).toEqual([]);
   });
 

@@ -9,6 +9,7 @@ import type {
 } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact, MeasurementFact } from '../persistence/protocol';
 import type { NativeProcessIdentity } from './process/process-identity';
+import type { TurnArtifacts } from '../turn-artifacts/port';
 import { PROVIDER_DISCOVERY_BUDGET_MS, SessionLimits } from '@nevo/specflow-contracts/sessions';
 
 export interface ProviderTelemetryBinding {
@@ -94,6 +95,11 @@ export interface Invocation {
    * permissions. Read only by a driver with `supportsPermissionAllowlist`.
    */
   permissions?: { readonly allow: readonly string[] };
+  /**
+   * The Turn's artifacts, in every work mode. An adapter that offers them allows exactly their three
+   * tool names (`turn-artifacts/tools.ts`); they refuse everything once the Turn ended.
+   */
+  artifacts?: TurnArtifacts;
   beforeDispatch?: () => Promise<void>;
   /**
    * Durably records the native-stop evidence of the invocation's provider process; a driver passes

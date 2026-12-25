@@ -1,0 +1,153 @@
+import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import {
+  CallToolRequestSchema,
+  ErrorCode,
+  ListToolsRequestSchema,
+  McpError,
+  type CallToolResult,
+} from '@modelcontextprotocol/sdk/types.js';
+import { artifactReference, type ArtifactVersion } from '@nevo/specflow-contracts/sessions';
+
+import { SessionError } from '../errors';
+import type { ArtifactContent, TurnArtifacts } from './port';
+import {
+  artifactServerInstructions,
+  artifactServerName,
+  artifactToolNames,
+  artifactTools,
+  type ArtifactToolName,
+} from './tools';
+
+/**
+ * The largest image an agent gets back. A provider may repeat a tool result in one message, and in
+ * base64 a larger one could pass the 1 MiB an adapter accepts, which ends the Turn.
+ */
+const RETURNED_IMAGE_BYTES = 256 * 1024;
+/**
+ * The most text an agent gets back in one call. A provider bounds a tool result by its tokens; over
+ * that Claude Code gives the agent the local path of a file instead of the text. This much passes
+ * also when the text is as dense as random characters.
+ */
+const RETURNED_TEXT_BYTES = 48 * 1024;
+
+type Content = CallToolResult['content'];
+const text = (value: string): Content[number] => ({ type: 'text', text: value });
+
+/** One line of facts: of a read, it alone goes to the transcript (`artifactToolOutput`). */
+const facts = (artifact: ArtifactVersion) =>
+  JSON.stringify({
+    id: artifact.artifactId,
+    version: artifact.version,
+    type: artifact.type,
+    title: artifact.title,
+    mediaType: artifact.mediaType,
+    bytes: artifact.bytes,
+  });
+
+/** One line of a list: what `artifactId` and `type` of a publication need, and the reference. */
+const listed = (artifact: ArtifactVersion) =>
+  `${artifact.artifactId}, version ${String(artifact.version)}, ${artifact.type}, ${artifact.mediaType}, ${String(artifact.bytes)} bytes: ${artifactReference(artifact)}`;
+
+function textOf(data: Buffer): Content {
+  if (data.length <= RETURNED_TEXT_BYTES) {
+    return [text(data.toString('utf8'))];
+  }
+
+  let end = RETURNED_TEXT_BYTES;
+  // Never in the middle of a character.
+  while ((data[end]! & 0xc0) === 0x80) {
+    end--;
+  }
+
+  return [
+    text(
+      `The text is cut: this is its beginning, ${String(end)} of ${String(data.length)} bytes. The user sees all of it.`,
+    ),
+    text(data.subarray(0, end).toString('utf8')),
+  ];
+}
+
+function contentOf({ artifact, data }: ArtifactContent): Content {
+  // Models read an SVG as text; it is no image format they take.
+  if (artifact.type !== 'image' || artifact.mediaType === 'image/svg+xml') {
+    return textOf(data);
+  }
+
+  return data.length > RETURNED_IMAGE_BYTES
+    ? [text('This image is too large to be read here (over 256 KiB).')]
+    : [{ type: 'image', data: data.toString('base64'), mimeType: artifact.mediaType }];
+}
+
+async function call(port: TurnArtifacts, name: ArtifactToolName, input: unknown): Promise<Content> {
+  switch (name) {
+    case 'publish_artifact': {
+      const artifact = await port.publish(input);
+
+      return [
+        text(
+          `Published version ${String(artifact.version)}. Put this line into your final answer, on a line of its own:\n\n${artifactReference(artifact)}`,
+        ),
+      ];
+    }
+
+    case 'list_artifacts': {
+      const artifacts = await port.list();
+
+      return [
+        text(
+          [
+            // Of a list, this line alone goes to the transcript.
+            `Artifacts: ${String(artifacts.length)}`,
+            ...(artifacts.length > 0 ? ['Each line ends with the reference that shows it.'] : []),
+            ...artifacts.map(listed),
+          ].join('\n'),
+        ),
+      ];
+    }
+
+    case 'read_artifact': {
+      const read = await port.read(input);
+
+      return [
+        text(facts(read.artifact)),
+        text(`The reference that shows this version: ${artifactReference(read.artifact)}`),
+        ...contentOf(read),
+      ];
+    }
+  }
+}
+
+/**
+ * The MCP handler over a Turn's port. An adapter only connects it to its transport and closes it
+ * with the Turn. A refusal is a tool error the agent reads and acts on; it never ends the Turn.
+ */
+export function createArtifactToolServer(port: TurnArtifacts): Server {
+  const server = new Server(
+    { name: artifactServerName, version: '1.0.0' },
+    { capabilities: { tools: {} }, instructions: artifactServerInstructions },
+  );
+  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: artifactTools }));
+  server.setRequestHandler(CallToolRequestSchema, async ({ params }): Promise<CallToolResult> => {
+    const name = artifactToolNames.find((tool) => tool === params.name);
+    if (!name) {
+      throw new McpError(ErrorCode.InvalidParams, 'Unknown artifact tool.');
+    }
+
+    try {
+      return { content: await call(port, name, params.arguments ?? {}) };
+    } catch (error) {
+      return {
+        isError: true,
+        content: [
+          text(
+            error instanceof SessionError
+              ? error.message
+              : 'SpecFlow could not do this with the artifact. Go on without it, and say so.',
+          ),
+        ],
+      };
+    }
+  });
+
+  return server;
+}

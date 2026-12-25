@@ -834,7 +834,8 @@
         "implementing managed Session storage or admission",
         "implementing Session tail reads and restart recovery",
         "recovering a Session blocked by an unknown Turn",
-        "changing the Session SQLite schema"
+        "changing the Session SQLite schema",
+        "changing how published artifacts are stored or removed"
       ],
       "summary": "Independent Sessions, worker-owned SQLite, one local Runtime owner, transactional admission, store admission bounds, bounded reads, schema migration, and positive-evidence crash recovery.",
       "related": [
@@ -843,6 +844,7 @@
         "architecture.runtime.ownership-and-lifecycle",
         "reference.api.sessions",
         "architecture.ai.session-association-and-list",
+        "adr.0043-session-artifacts",
         "engineering.shared.session-recovery",
         "reference.protocols.session-provider-driver"
       ],
@@ -3653,6 +3655,35 @@
       ]
     },
     {
+      "id": "adr.0043-session-artifacts",
+      "type": "adr",
+      "title": "A Turn publishes artifacts through a port of its own, kept by the Sessions that show them",
+      "status": "current",
+      "file": "docs/architecture/decisions/0043-session-artifacts.md",
+      "read_when": [],
+      "summary": "An artifact is a model of its own, independent of its format and of the provider. Every Turn, also one that only reads, gets a port with three operations: publish, list and read. The port is not the broker of agent step execution. References from Sessions are the only thing that keeps an artifact, a person reads it only through a Session they may view, and each provider carries the same three tools in the way it supports.",
+      "related": [
+        "architecture.ai.provider-boundary",
+        "adr.0026-agent-step-execution",
+        "ideas.session-artifacts",
+        "architecture.ai.session-storage-and-lifecycle"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ai",
+        "runtime",
+        "security"
+      ],
+      "tags": [
+        "sessions",
+        "artifacts",
+        "read-only",
+        "plan-mode",
+        "mcp",
+        "access-control"
+      ]
+    },
+    {
       "id": "design-system.implementation.library-packaging",
       "type": "engineering",
       "title": "UI library packaging boundary",
@@ -4596,7 +4627,8 @@
         "architecture.ai.session-association-and-list",
         "architecture.runtime.agent-step-execution",
         "product.specflow.ui.full-session",
-        "adr.0031-agent-notes"
+        "adr.0031-agent-notes",
+        "adr.0043-session-artifacts"
       ],
       "scope": "specflow",
       "areas": [

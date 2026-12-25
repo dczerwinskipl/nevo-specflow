@@ -20,6 +20,7 @@ import type { SessionEvents, SessionTurn } from '../events';
 import { failureDetails, type SessionLog } from './log';
 import { createTurnEvents } from './turn-events';
 import { setTimeout as delay } from 'node:timers/promises';
+import type { SessionArtifacts } from '../turn-artifacts/port';
 import type { SessionStore } from '../persistence/store';
 import {
   createFingerprint,
@@ -147,6 +148,8 @@ export function createSessionCoordinator(
   log?: SessionLog,
   /** Where Sessions say what happened to a Turn. */
   events: EventPublisher<SessionEvents> = { emit: () => undefined },
+  /** Gives every Turn its artifacts, whatever its work mode. */
+  artifacts?: SessionArtifacts,
 ) {
   const driverList: readonly SessionDriver[] = Array.isArray(drivers)
     ? drivers
@@ -1105,6 +1108,7 @@ export function createSessionCoordinator(
           done: Promise.resolve(),
         };
         active.set(admitted.turnId, live);
+        const ended = new AbortController();
         handedOver = true;
         live.done = (async () => {
           try {
@@ -1128,6 +1132,20 @@ export function createSessionCoordinator(
               selection: effectiveSelection,
               executionContext:
                 effectiveSelection.providerId === 'mock' ? { kind: 'no-effects' } : context,
+              ...(artifacts
+                ? {
+                    artifacts: artifacts.forTurn({
+                      sessionId,
+                      turnId: admitted.turnId,
+                      invocationId: admitted.invocationId,
+                      ...(effectiveSelection.modelId
+                        ? { modelId: effectiveSelection.modelId }
+                        : {}),
+                      ...(context.kind !== 'no-effects' ? { workspace: context.workspace } : {}),
+                      ended: ended.signal,
+                    }),
+                  }
+                : {}),
               ...(admitted.providerContext
                 ? {
                     providerContext: admitted.providerContext,
@@ -1258,6 +1276,7 @@ export function createSessionCoordinator(
             });
           } finally {
             live.admitted.resolve();
+            ended.abort();
             turnHold?.end();
             turns.ending(admitted.turnId);
             if (active.get(admitted.turnId) === live) {
@@ -1509,6 +1528,8 @@ export function createSessionCoordinator(
       }
 
       await call({ op: 'delete', sessionId });
+      // Unused content is no reason to say the deletion failed: the next start sweeps it again.
+      void artifacts?.sweep().catch(() => undefined);
     },
     async close() {
       if (closed) {

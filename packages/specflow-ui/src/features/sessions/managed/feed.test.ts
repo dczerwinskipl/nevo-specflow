@@ -469,6 +469,37 @@ describe('Session feed operation lifetime', () => {
       feed.disconnect();
     }
   });
+  it('signals artifacts after each snapshot load and on every change of them', async () => {
+    const { storage, api } = setup();
+    let publish: () => void = () => undefined;
+    const published = new Promise<void>((resolve) => {
+      publish = resolve;
+    });
+    api.watch = async function* (_id, _after, signal) {
+      await published;
+      yield {
+        sessionId: 'session',
+        eventSeq: 1,
+        kind: 'artifacts',
+        changes: { artifactId: '00000000-0000-4000-8000-000000000001' },
+      } satisfies SessionChange;
+      await new Promise<void>((resolve) =>
+        signal.addEventListener('abort', () => resolve(), { once: true }),
+      );
+    };
+
+    const feed = createSessionFeed(api, 'session', 'actor', storage);
+    const artifacts = vi.fn();
+    feed.subscribeArtifacts(artifacts);
+    feed.connect();
+    try {
+      await vi.waitFor(() => expect(artifacts).toHaveBeenCalledTimes(1));
+      publish();
+      await vi.waitFor(() => expect(artifacts).toHaveBeenCalledTimes(2));
+    } finally {
+      feed.disconnect();
+    }
+  });
   it('does not clear a newer owner draft or command when an unmounted request settles', async () => {
     const { storage, api } = setup();
     let accept: () => void = () => {

@@ -30,6 +30,7 @@ import type { SessionCoordinator } from './lifecycle/coordinator';
 import { createSpecificationWorkspaceResolver } from './workspace/specification-workspace';
 import { withheldProviderDescriptor } from './providers/withheld';
 import type { InvocationCapabilities } from './lifecycle/invocation-capabilities';
+import type { SessionArtifacts } from './turn-artifacts/port';
 
 /**
  * The registered Sessions runtime, read at request time by the features composed over it (the
@@ -57,6 +58,8 @@ export function createSessionsFeature(
     };
     /** The invocation capabilities of write Turns (the agent-execution feature, D11). */
     invocationCapabilities?: InvocationCapabilities;
+    /** The artifacts of Turns (the artifacts feature). */
+    artifacts?: SessionArtifacts;
     /** The finalize that settles a Turn of an agent attempt (the agent-execution feature, D12). */
     settleAgentAttempt?: AgentAttemptSettlement;
     /** The admission and abandon judgement of agent attempt Turns (the agent-execution feature). */
@@ -235,6 +238,7 @@ export function createSessionsFeature(
             options.invocationCapabilities,
             app.log,
             options.events,
+            options.artifacts,
           )
         : undefined;
       if (coordinator) {
@@ -245,6 +249,12 @@ export function createSessionsFeature(
 
       if (coordinator) {
         await coordinator.recoverEffects();
+        // Content a crash or a locked file left behind; the Runtime works without this.
+        await options.artifacts
+          ?.sweep()
+          .catch((error: unknown) =>
+            app.log.warn({ err: error }, 'Unused artifact content could not be removed.'),
+          );
       }
 
       // The first probe of each provider starts now, in the background: startup does not wait for

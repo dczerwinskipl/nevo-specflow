@@ -21,6 +21,7 @@ import {
   TextInput,
 } from '@nevo/ui';
 import type { ApiErrorKind } from '../../../../api';
+import { DeletedArtifactsNote } from '../artifacts/DeletedArtifactsNote';
 import type { SessionCommandFailure, TurnBlockNote } from './sessionCommandFailure';
 
 /** The contract's `SessionTitleSchema` limit. */
@@ -287,6 +288,7 @@ export function SessionActionDialogs({
             {/* The Session's own name on its own line, as Documents delete shows the path. */}
             <span className="mb-3 block break-words text-content-primary">{title}</span>
             {t('managedSession.sessionActions.deleteDescription')}
+            <DeletedArtifactsNote />
           </>
         }
         view={remove}

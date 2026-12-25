@@ -17,6 +17,7 @@ const runtimeSharedPatterns = [
   },
 ];
 const runtimeFeatures = [
+  'artifacts',
   'auth',
   'docs',
   'documents',

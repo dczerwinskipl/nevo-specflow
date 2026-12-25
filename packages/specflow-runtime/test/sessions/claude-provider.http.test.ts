@@ -130,8 +130,14 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
         cwd: process.cwd(),
         permissionMode: args[args.indexOf('--permission-mode')+1],
         claude_code_version: version,
-        tools: args[args.indexOf('--tools')+1].split(','),
-        mcp_servers: [],
+        // As the real CLI: the servers and the allowed tools of the launch arguments.
+        tools: [
+          ...args[args.indexOf('--tools')+1].split(','),
+          ...args[args.indexOf('--allowedTools')+1].split(','),
+        ],
+        mcp_servers: Object.keys(
+          JSON.parse(args[args.indexOf('--mcp-config')+1]).mcpServers,
+        ).map((name) => ({ name, status: 'connected', source: 'sdk' })),
         plugins: [],
       });
       if (f.message.content === 'write') {

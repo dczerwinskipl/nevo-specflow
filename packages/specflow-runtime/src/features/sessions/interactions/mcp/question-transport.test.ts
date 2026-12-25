@@ -23,7 +23,7 @@ async function fixture(
     signal: controller.signal,
     extension: revalidate
       ? {
-          paths: ['/permission'],
+          paths: { '/permission': McpQuestionTransportLimits.requestBytes },
           handle: async (_path, _envelope, response) => {
             try {
               const answer = await bridge.requestInteraction({

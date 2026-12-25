@@ -271,6 +271,15 @@ questions only; multi-selection is rejected before creating an Interaction. Ques
 requires activation after durable correlation and dispatch. Disconnect, cancellation and restart
 expire live interactions; lost acknowledgement never retransmits.
 
+## Artifacts
+
+The invocation-private `specflow-artifacts` MCP server on the same loopback port offers SpecFlow's three
+artifact tools in every mode, from dispatch until the Turn ends. Its path and the tool hooks take
+bodies up to 1 MiB, so a whole document passes; every other path keeps 64 KiB. Antigravity tells the
+agent only the names of MCP tools and writes their descriptions to its private home: the hook allows
+reading the description files of exactly the tools SpecFlow offers there, and nothing else outside
+the workspace.
+
 ## Workspace discovery
 
 The invocation-private `specflow-discovery` MCP server offers exactly:

@@ -23,6 +23,13 @@ export interface ConversationScroll {
    * Stable for the scroller's lifetime.
    */
   layoutChanged: () => void;
+  /**
+   * Re-applies the position after a commit that changed the Composer's text. Its height is taken
+   * from that text, so the scroll range may have shortened and the browser moved the view up to the
+   * range's end: reported at once, that move is not mistaken for the reader's once more content
+   * arrives. Stable for the scroller's lifetime.
+   */
+  composerEdited: () => void;
   /** The reader asked for the latest messages: follow them again from now on. */
   followLatest: () => void;
 }
@@ -224,7 +231,7 @@ export function useConversationScroll(
   content: HTMLElement | null,
   onAwaySettled: (away: boolean) => void,
 ): ConversationScroll {
-  const isLayoutInduced = useLayoutInducedScroll(scroller);
+  const { isLayoutInduced, markLayout } = useLayoutInducedScroll(scroller);
   const awaySettled = useRef(onAwaySettled);
   useLayoutEffect(() => {
     awaySettled.current = onAwaySettled;
@@ -447,5 +454,12 @@ export function useConversationScroll(
     apply();
   }, [apply, position]);
 
-  return { layoutChanged: apply, followLatest };
+  const composerEdited = useCallback(() => {
+    markLayout();
+    apply();
+    // `markLayout` is recreated every render over the same ref.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apply]);
+
+  return { layoutChanged: apply, composerEdited, followLatest };
 }

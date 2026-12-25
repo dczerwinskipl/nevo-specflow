@@ -399,7 +399,8 @@ panel. Where the Runtime has no automation (the demo) nothing about it is shown,
   them ticked and marked. The choice never grows without the owner's command.
 - **Queued for automation** is the state of a chosen Task that could start, in Next and on the Tasks
   page. While automation is on, no chosen Task has a start button in Next, also not just before a start or
-  between two steps; paused or off, the buttons are back. They are also back when automation stopped and
+  between two steps; paused or off, the buttons are back. A Task that waits for the decision on another
+  one keeps its button while automation stands. The buttons are also back when automation stopped and
   the owner can get past that with a start of their own: no agent is available, a usage limit no Task
   shows, an agent of another Specification whose outcome is unknown, a person who may not run agents, a
   refused start, or a cause the client does not know. The time a limit resets is then only in the start

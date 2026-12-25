@@ -208,7 +208,13 @@ describe('the Tasks automation starts itself', () => {
     ['waiting', 'decision-request', 'note'],
     ['waiting', 'newer'],
   ])('stay its own while it is %s with %s', (kind, cause, source?) => {
-    expect(own(kind, cause, source)).toEqual(T);
+    const standingStill = { tasks: T, queued: T, standing: standing(kind, cause, source) };
+    expect([...startsItselfOf(automation(standingStill))]).toEqual(T);
+  });
+
+  it('leaves out one the look did not queue: it waits for the decision on another Task', () => {
+    const waiting = { tasks: T, queued: ['T-1'], standing: standing('waiting', 'tasks-need-you') };
+    expect([...startsItselfOf(automation(waiting))]).toEqual(['T-1']);
   });
 });
 

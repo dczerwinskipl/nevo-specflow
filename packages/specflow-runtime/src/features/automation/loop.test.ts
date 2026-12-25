@@ -755,12 +755,21 @@ describe('stops', () => {
       launch: { archetype: 'any', provider: '', model: '' },
       providerRequired: true,
     };
-    await switchOn(w.loop());
+    const loop = w.loop();
+    await switchOn(loop);
     expect(w.sent).toHaveLength(0);
     expect(await record()).toMatchObject({
       standing: { kind: 'waiting', cause: 'tasks-need-you' },
       needsYou: [{ taskId: 'a', cause: 'agent-not-chosen' }],
     });
+
+    let checked: Awaited<ReturnType<typeof record>> | undefined;
+    w.state.onCheck = async () => {
+      checked = await record();
+    };
+
+    await loop.look(SPEC);
+    expect(checked).toMatchObject({ queued: [] });
   });
 
   it.each(['its check', 'its start'])(

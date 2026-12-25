@@ -72,9 +72,10 @@ const leavesStartsToOwner = (standing: AutomationStanding): boolean =>
     OWNER_MAY_START.has(standing.cause));
 
 /**
- * The Tasks automation starts itself, whose start buttons give way: while it is on every chosen one,
+ * The Tasks automation starts itself, whose start buttons give way: while it runs every chosen one,
  * also just started or between two steps, except those it leaves to the owner. Until its first look
- * after a change it has left none.
+ * after a change it has left none. While it stands it is those the look found: a Task that waits for the
+ * decision on another one is not among them.
  */
 export function startsItselfOf(automation: Automation | undefined): ReadonlySet<string> {
   if (
@@ -82,6 +83,11 @@ export function startsItselfOf(automation: Automation | undefined): ReadonlySet<
     (automation.standing && leavesStartsToOwner(automation.standing))
   ) {
     return new Set();
+  }
+
+  const { standing } = automation;
+  if (standing && standing.kind !== 'running' && standing.cause !== 'look-failed') {
+    return new Set(automation.queued);
   }
 
   const left = new Set(

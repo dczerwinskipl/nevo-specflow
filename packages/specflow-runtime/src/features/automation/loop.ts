@@ -385,8 +385,23 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
         return 'done';
       }
 
-      // The check can take a while, and a reader follows by this what ended before it.
-      await updateLooked(record, (stored) => ({ ...stored, ...foundIn(decision), progress }));
+      // The check can take a while, and a reader follows by this what ended before it. A Task that the
+      // last check left to the owner is not queued before this one says otherwise.
+      await updateLooked(record, (stored) => {
+        const found = foundIn(decision);
+        const leftBefore = new Set(
+          stored.needsYou.flatMap(({ taskId, cause }) =>
+            cause === 'agent-not-chosen' || cause === 'session-unavailable' ? [taskId] : [],
+          ),
+        );
+
+        return {
+          ...stored,
+          ...found,
+          queued: found.queued.filter((taskId) => !leftBefore.has(taskId)),
+          progress,
+        };
+      });
 
       const same = JSON.stringify(next);
       const changes =

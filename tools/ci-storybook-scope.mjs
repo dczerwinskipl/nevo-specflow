@@ -39,8 +39,10 @@ import { packageShards } from './ci-package-shards.mjs';
 const FULL_PATTERNS = [
   /^tools\/storybook\//,
   /^pnpm-(lock|workspace)\.yaml$/,
-  /^packages\/nevo-ui\/(?!src\/)(?!.*\.md$)/,
-  /^(turbo|tsconfig\.[\w-]+)\.json$/,
+  // The jobs use the built packages. The build of Nevo UI also reads some of its styles by path.
+  /^packages\/[^/]+\/(package|tsconfig[\w.-]*)\.json$/,
+  /^packages\/nevo-ui\/((?!src\/)(?!.*\.md$)|.*\.css$)/,
+  /^(turbo\.json|tsconfig\.[\w-]+\.json|\.nvmrc)$/,
   /^tools\/(build-package|ci-storybook-scope|ci-package-shards)\.mjs$/,
   /^\.github\/(workflows\/ci\.yml$|actions\/setup\/)/,
 ];
@@ -66,7 +68,7 @@ const UNFOLLOWED = /import\.meta\.glob|new URL\([^)]*import\.meta\.url|import\((
 // files of SpecFlow UI mount the whole application (about 10 s each), the others take about 4 s.
 const NEVO_UI_FILE_SECONDS = 1.2;
 const STORY_FILE_SECONDS = 10;
-const PART_SECONDS = 350;
+const PART_SECONDS = 200;
 
 /** `checkout('base' | 'head')` gives the directory with the sources of that commit. */
 async function storybookScope(changed, checkout) {
@@ -406,6 +408,9 @@ async function selfTest() {
     ['a component style', replace(`${ui}/button.css`, 'red', 'blue'), 'full'],
     ['what the preview loads', replace(`${ui}/theme.ts`, 'dark', 'light'), 'full'],
     ['the source of the tokens', replace(`${ui}/tokens.ts`, "'a'", "'b'"), 'full'],
+    ['a style the design system build reads by path', { [`${ui}/fonts.css`]: 'x' }, 'full'],
+    ['a package manifest', { 'packages/contracts/package.json': '{}' }, 'full'],
+    ['a package tsconfig', { 'packages/contracts/tsconfig.build.json': '{}' }, 'full'],
     ['the design system build', { 'packages/nevo-ui/vite.config.ts': 'x' }, 'full'],
     ['the lockfile', { 'pnpm-lock.yaml': 'x' }, 'full'],
     ['Storybook itself', { 'tools/storybook/vitest.config.ts': 'x' }, 'full'],
@@ -443,7 +448,7 @@ async function selfTest() {
 
   const files = (count) => Array.from({ length: count }, (_, n) => `packages/specflow-ui/${n}`);
   assert.deepEqual(
-    [1, 35, 36, 200].map((count) => partsOf(files(count))),
+    [1, 20, 21, 41].map((count) => partsOf(files(count))),
     [1, 1, 2, 3],
   );
   console.log(`ci-storybook-scope self-test passed (${cases.length} changes)`);
@@ -454,13 +459,13 @@ if (process.argv[2] === '--self-test') {
 } else if (process.argv.length === 4) {
   const [base, head] = process.argv.slice(2);
   const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-  const changed = execFileSync('git', ['diff', '--name-only', '--no-renames', base, head], {
+  const changed = execFileSync('git', ['diff', '--name-only', '--no-renames', '-z', base, head], {
     cwd: repository,
     encoding: 'utf8',
   });
   const directory = realpathSync(mkdtempSync(join(tmpdir(), 'storybook-scope-')));
   try {
-    const scope = await storybookScope(changed.split('\n').filter(Boolean), (side) =>
+    const scope = await storybookScope(changed.split('\0').filter(Boolean), (side) =>
       extract(repository, { base, head }[side], join(directory, side)),
     );
     process.stdout.write(`${JSON.stringify(scope)}\n`);

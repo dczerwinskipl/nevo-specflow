@@ -96,22 +96,22 @@ three parts. A pull request runs only the story files whose code it changes, cho
    whole. A changed message runs the stories whose code names its key, or the beginning of a key
    built at run time (``t(`notes.kind.${kind}`)``).
 
-| Change                                                                                              | Stories run on the PR                                  |
-| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| a module, style, asset or story                                                                     | the story files whose bundle contains the changed code |
-| a translation                                                                                       | the story files whose code names the message           |
-| Runtime, Engine, documentation, types or comments only                                              | none                                                   |
-| what every story loads: `preview.ts` and its imports, all styles of Nevo UI, the design tokens      | all                                                    |
-| Storybook and its configuration, the lockfile, the build of Nevo UI, shared build tooling, `ci.yml` | all (`FULL_PATTERNS` in the script)                    |
-| a bundle that cannot be built, `import.meta.glob` or another import esbuild does not follow         | all                                                    |
+| Change                                                                                                                                        | Stories run on the PR                                  |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| a module, style, asset or story                                                                                                               | the story files whose bundle contains the changed code |
+| a translation                                                                                                                                 | the story files whose code names the message           |
+| Runtime, Engine, documentation, types or comments only                                                                                        | none                                                   |
+| what every story loads: `preview.ts` and its imports, all styles of Nevo UI, the design tokens                                                | all                                                    |
+| Storybook and its configuration, the lockfile, a package's `package.json` or `tsconfig`, the build of Nevo UI, shared build tooling, `ci.yml` | all (`FULL_PATTERNS` in the script)                    |
+| a bundle that cannot be built, `import.meta.glob` or another import esbuild does not follow                                                   | all                                                    |
 
-About 57 story files mount the whole application (they import `app/router`), and they hold about two
-thirds of the corpus time. A change to any screen changes their code, so they run on almost every
+About 57 story files mount the whole application (they import `app/router`), and they hold about 60% of
+the corpus time. A change to any screen changes their code, so they run on almost every
 pull request that touches `packages/specflow-ui`. A story that needs only a screen should not import
 the router.
 
 The script also prints the number of parts, from the measured seconds per story file: one job up to
-about 6 minutes of stories, at most three. Story files still run one after another inside a job (see
+about 200 seconds of stories, at most three. Story files still run one after another inside a job (see
 `tools/storybook/vitest.config.ts`). All jobs count towards `verify tests`; when no story is
 affected there is no Storybook job. The `plan tests` log shows the chosen story files and the reason.
 

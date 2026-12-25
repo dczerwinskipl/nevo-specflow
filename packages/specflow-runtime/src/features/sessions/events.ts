@@ -18,7 +18,8 @@ export interface SessionEvents {
   'session.turn-asks': SessionTurn;
   /**
    * The Turn ended completely: its claim is settled and its Session takes the next Turn, or its outcome
-   * is `unknown`. Comes a second time only after `unknown`, when that outcome was settled later.
+   * is `unknown`: nothing proves it yet, or it could not be read just then. Comes a second time only
+   * after `unknown`, when an unproven outcome was settled later.
    */
   'session.turn-ended': SessionTurn & { readonly outcome: TurnOutcome | 'unknown' };
 }

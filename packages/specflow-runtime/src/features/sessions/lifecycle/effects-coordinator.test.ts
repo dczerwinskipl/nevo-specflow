@@ -392,6 +392,33 @@ it('settles once when Check outcome races the settlement at the end of the Turn'
   );
 }, 20000);
 
+it('says once that a Turn ended when the same Check outcome is sent twice at once', async () => {
+  const emit = vi.fn();
+  const gate = Promise.withResolvers<void>();
+  const recovery: Parameters<typeof fixture>[3] = { fails: true, events: { emit } };
+  const f = await fixture(false, undefined, 1, recovery);
+  const { turnId } = await runtime!.start('actor', f.sessionId, {
+    requestId: randomUUID(),
+    message: 'Write',
+  });
+  await runtime!.turnEnded(turnId);
+  emit.mockClear();
+  Object.assign(recovery, { fails: false, gate: gate.promise });
+  const asked = f.reconciles();
+  const requestId = randomUUID();
+  const both = [1, 2].map(() => runtime!.reconcile('actor', f.sessionId, turnId, requestId));
+  // Neither found the other's answer when it began.
+  await vi.waitFor(() => expect(f.reconciles()).toBe(asked + 2));
+  gate.resolve();
+  const answer = { turnId, outcome: 'interrupted', reconciled: true };
+  expect(await Promise.all(both)).toEqual([answer, answer]);
+  // A second event would first read the Specification of the Session: the store answers in order.
+  await runtime!.snapshot(f.sessionId, 'actor');
+  expect(emit.mock.calls).toEqual([
+    ['session.turn-ended', { sessionId: f.sessionId, turnId, outcome: 'interrupted' }],
+  ]);
+}, 20000);
+
 it('closes promptly while a settlement at the end of a Turn still waits, and says nothing of it', async () => {
   const warn = vi.fn();
   const gate = Promise.withResolvers<void>();

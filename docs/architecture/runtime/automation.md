@@ -51,7 +51,8 @@ starts the next step or says why nothing starts. The Specification of that Turn 
 step gets the place its agent left. Every other Specification with automation is looked at after it, because it
 may wait for that place.
 
-The hook after a change over HTTP and the timer are the next to become events.
+The hook after a change over HTTP is the next to become an event. The timer stays: it finds changes made
+outside this process.
 
 A failed look is logged. After three in a row the standing is `stopped` with `look-failed`, until a look
 succeeds. Only the Runtime that has the Session store of the project looks. It stops before its Sessions

@@ -33,6 +33,7 @@ import type {
   SnapshotSource,
   StartAdmission,
   StoreCommand,
+  EffectReconciliation,
   EffectRecoveryCandidate,
   SessionView,
 } from '../persistence/protocol';
@@ -544,7 +545,7 @@ export function createSessionCoordinator(
       );
     }
 
-    const result = await call<ReconcileTurnResult>({
+    const { replayed, ...result } = await call<EffectReconciliation>({
       op: 'reconcile-effect',
       ...identity,
       ...(binding !== undefined ? { binding } : {}),
@@ -562,8 +563,8 @@ export function createSessionCoordinator(
         : { source: receipt!.source, outcome: receipt!.outcome }),
       recovered: true,
     });
-    // Another try may have settled it first and said so.
-    if (result.reconciled) {
+    // Only the call that settled it says so: another try, or the same request, may have been first.
+    if (result.reconciled && !replayed) {
       void turns.settled(identity, result.outcome);
     }
 

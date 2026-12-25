@@ -219,11 +219,14 @@ An ordinary conversation can use it, so no choice of a role on the start screen 
 | Antigravity | Listed by the model with the flags of SpecFlow                                      |
 | Claude      | None: `--safe-mode`, `--restricted`, no setting sources, `--disable-slash-commands` |
 
-The gap is therefore only in Claude, and it concerns every skill, not artifacts. Loading the project's
-settings would also bring in its permissions, which SpecFlow keeps out on purpose
-([ADR 0026](../../architecture/decisions/0026-agent-step-execution.md)). The proposed general fix keeps
-the isolation: the Runtime tells Claude the name, description and path of each project skill, and
-Claude reads the file it needs, as a step's brief already does with a profile.
+How skills reach an agent is a **separate topic, to be settled on its own** [owner, 2026-12-25]. It
+concerns every skill, not artifacts, and no PR of this feature waits for it. The direction of the
+owner: outside the SpecFlow process an agent uses what is in the repository; in the controlled
+environment the engine passes it; no agent gets the same skill twice.
+
+Material for that discussion. Claude is launched without the project's settings on purpose, to keep
+out its permissions ([ADR 0026](../../architecture/decisions/0026-agent-step-execution.md)). As a trial
+it was given a list of the skills with their paths, to read as ordinary files.
 
 In a trial with this list Claude read the skill in both runs that said "act as a UX designer", and in
 neither of the two that only asked for a design. Without the list it never did. The native skills of
@@ -231,9 +234,6 @@ Claude were not picked up in three runs either. With a description that
 mentions screens and mocks, Claude picked the skill by itself in two of four design questions, and not
 for a question about code. So naming the role in the message is the sure way, and a better description
 helps. It was one model at low effort and few runs.
-
-The fix is a separate small change before PR 3. It also gives the skill a clearer description and what
-it lacks about working through visual proposals, in its canonical definition.
 
 ### Styles of the designed application
 
@@ -329,9 +329,6 @@ Each is useful alone. The order is fixed by dependencies.
 | **2. Artifacts**               | Model, storage, versions, the three operations on three providers in every mode, images and Mermaid inline, index in the panel | An agent in Plan publishes a screenshot and a diagram on each provider; no project file changes      |
 | **3. Interactive HTML**        | Isolated renderer, application CSP, `styles`, full preview, own address, download                                              | The attacks listed above fail in all three ways of showing; one file works in light, dark and 390 px |
 | **4. Working with a proposal** | Answers, versions as outputs of a step (`workflow finish --artifact`), reading from later Sessions                             | Claude makes three versions, the owner accepts the second, Codex implements exactly that one         |
-
-Project skills for Claude ([above](#how-the-role-reaches-an-ordinary-conversation)) come as a separate
-general change before PR 3, where designing with artifacts starts.
 
 They are stages of one feature, not four projects [owner]. Before PR 2 and PR 3 the owner accepts
 **one coherent mock of the whole experience**, after an independent UX review. It shows, each also on a

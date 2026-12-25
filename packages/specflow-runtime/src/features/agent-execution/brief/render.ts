@@ -432,7 +432,8 @@ function renderRouting(context: StepContext, scope: AgentWriteScope): string[] {
             'A mistake or a contradiction in how the work is described that the approved design already settles, or a small open choice that is easy to change later; never work to add or leave out',
             `${
               judges
-                ? 'Accept work that follows the approved design or a sound choice; anything else is a finding. Correct nothing yourself'
+                ? // The results do not tell a reviewer from an author step that may send work back.
+                  'In work another step did, accept what follows the approved design or a sound choice; anything else is a finding, and you correct nothing yourself. In work of this step, settle it within your scope the same way and name it as an assumption in the finish feedback'
                 : 'Settle it yourself within your scope: follow the approved design, or take the option you would recommend. Name it as an assumption in the finish feedback'
             }; \`notes add --target-task\` when another Task must know`,
             gated

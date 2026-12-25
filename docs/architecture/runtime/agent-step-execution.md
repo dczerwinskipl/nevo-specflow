@@ -739,7 +739,8 @@ attempt's step events and the work it left, partial work never rolled back) are 
 `session-missing` is an attempt whose fresh Session was never created; Continue creates it. The Turn is
 bound before its Session exists and before it is claimed; while its start still runs in this Runtime the
 views say `working`, held in memory only: after a crash or a failed start they say what is recorded, and
-the start, the messages and the recovery always go by the record. An `ended`
+the start, the messages and the recovery always go by the record. Stop waits for that start and then
+cancels the Turn. An `ended`
 Turn carries `turn.end`, why it ended, read from the Session store's record of that Turn (outcome,
 error code and reason; never the Engine journal or error text); the Specification's `activeWorks`
 repeats it as `stop`. Once the

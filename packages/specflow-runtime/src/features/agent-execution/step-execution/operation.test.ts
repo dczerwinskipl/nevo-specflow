@@ -1435,6 +1435,42 @@ describe('agent step execution', () => {
     },
   );
 
+  it.each([
+    ['makes the Session', 'slowCreate', 'session.create'],
+    ['sends the Turn', 'slowTurn', 'session.start'],
+  ] as const)(
+    'stops an agent whose start still %s: only once that start is through',
+    async (_name, slow, reached) => {
+      let go: () => void = () => undefined;
+      const f = fakes({
+        [slow]: new Promise<void>((resolve) => {
+          go = resolve;
+        }),
+      });
+      const id = '00000000-0000-4000-8000-000000000009';
+      const start = f.execution.startAgentStepExecution(request(id));
+      await vi.waitFor(() => expect(f.calls.some((call) => call.startsWith(reached))).toBe(true));
+
+      const stop = f.execution.stopAgentStepExecution({
+        subject,
+        principal: 'p1',
+        requestId: '00000000-0000-4000-8000-00000000000a',
+        attemptId: f.attempt()!.attemptId,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(f.calls.filter((call) => call.startsWith('session.cancel'))).toEqual([]);
+
+      go();
+      const { turnId } = await start;
+      await stop;
+
+      const started = f.calls.findIndex((call) => call.startsWith('session.start'));
+      const cancelled = f.calls.indexOf(`session.cancel ${derivedId(id, 'session')} ${turnId}`);
+      expect(started).toBeGreaterThan(-1);
+      expect(cancelled).toBeGreaterThan(started);
+    },
+  );
+
   it('after a Reject of a held suspension, a lost Session is said and Continue recreates it; the attempt and its work stay', async () => {
     const { execution, attempt, editJournal, loseSession } = fakes();
     const id = '00000000-0000-4000-8000-00000000000c';

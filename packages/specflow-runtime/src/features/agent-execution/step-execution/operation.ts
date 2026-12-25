@@ -984,8 +984,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     return phase !== undefined && phase !== 'settled' ? { state: 'working' } : ended();
   }
 
-  /** The Turns (by invocation) whose start runs in this process now, with how many calls make it. */
-  const starting = new Map<string, number>();
+  /** The Turns (by invocation) whose start runs in this process now, with the calls that make it. */
+  const starting = new Map<string, Set<Promise<unknown>>>();
 
   /**
    * What a reader is told of the attempt's current Turn (`shown`), beside what is recorded of it. A
@@ -2167,14 +2167,14 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   ): Promise<AgentStepExecutionResult> {
     const invocationId = derivedId(request.requestId, 'invocation');
     const run = async () => {
-      starting.set(invocationId, (starting.get(invocationId) ?? 0) + 1);
+      const calls = starting.get(invocationId) ?? new Set();
+      const call = startAgentStepExecutionInOperation(request, progress);
+      starting.set(invocationId, calls.add(call));
       try {
-        return await startAgentStepExecutionInOperation(request, progress);
+        return await call;
       } finally {
-        const others = starting.get(invocationId)! - 1;
-        if (others > 0) {
-          starting.set(invocationId, others);
-        } else {
+        calls.delete(call);
+        if (calls.size === 0) {
           starting.delete(invocationId);
         }
       }
@@ -2538,6 +2538,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   /**
    * Stop (D19): cancels the agent attempt's running Turn. The claim stays held until the agent's
    * process is proven stopped; then the Turn's settlement finalizes the attempt as a Turn that ended.
+   * A Turn whose start still runs here has nothing to cancel yet, so Stop waits for that start first.
    */
   async function stopAgentStepExecution(request: {
     readonly subject: WorkflowSubject;
@@ -2546,12 +2547,23 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     readonly attemptId: string;
   }): Promise<StopAgentStepExecutionResult> {
     const sessions = dependencies.sessions();
-    const active = await engine.activeAttempt(request.subject);
-    if (active?.attemptId !== request.attemptId) {
-      throw new WorkflowError(
-        'WORKFLOW_ATTEMPT_MISMATCH',
-        'This agent attempt is not the active attempt any more.',
-      );
+    const attempt = async () => {
+      const active = await engine.activeAttempt(request.subject);
+      if (active?.attemptId !== request.attemptId) {
+        throw new WorkflowError(
+          'WORKFLOW_ATTEMPT_MISMATCH',
+          'This agent attempt is not the active attempt any more.',
+        );
+      }
+
+      return active;
+    };
+
+    let active = await attempt();
+    const starts = starting.get(active.journal.turns.at(-1)?.invocationId ?? '');
+    if (starts) {
+      await Promise.allSettled(starts);
+      active = await attempt();
     }
 
     const turn = active.journal.turns.at(-1);

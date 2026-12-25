@@ -47,6 +47,20 @@ function bookingScreen(summary: boolean): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="636" height="308" viewBox="0 0 636 308" font-family="Arial, sans-serif"><rect x=".5" y=".5" width="635" height="307" rx="10" fill="#fff" stroke="#d4d4d4"/><text x="32" y="46" font-size="20" font-weight="700" fill="#171717">Sala Brzoza</text><text x="32" y="74" font-size="15" fill="#525252">Wtorek, 6 osób, ekran i tablica</text>${cells}${footer}</svg>`;
 }
 
+/** The same choice on a phone: as tall as the conversation lets an image be. */
+function phoneScreen(summary: boolean): string {
+  const hours = ['8:00', '9:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00'];
+  const rows = hours
+    .map((hour, index) => {
+      const chosen = summary && index === 2;
+
+      return `<rect x="24" y="${112 + index * 64}" width="342" height="52" rx="6" fill="${chosen ? '#262626' : '#fff'}" stroke="#a3a3a3"/><text x="195" y="${144 + index * 64}" text-anchor="middle" font-size="16" fill="${chosen ? '#fff' : '#262626'}">${hour}</text>`;
+    })
+    .join('');
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="390" height="780" viewBox="0 0 390 780" font-family="Arial, sans-serif"><rect x=".5" y=".5" width="389" height="779" rx="10" fill="#fff" stroke="#d4d4d4"/><text x="24" y="50" font-size="22" font-weight="700" fill="#171717">Sala Brzoza</text><text x="24" y="80" font-size="16" fill="#525252">Wtorek, 6 osób</text>${rows}<rect x="24" y="692" width="342" height="52" rx="6" fill="#262626"/><text x="195" y="724" text-anchor="middle" font-size="16" fill="#fff">${summary ? 'Rezerwuj 10:00' : 'Rezerwuj'}</text></svg>`;
+}
+
 const flow = `flowchart LR
   A[Wybór sali] --> B[Wybór godziny]
   B --> C{Sala wolna?}
@@ -119,6 +133,22 @@ export const artifactFixtures = (): readonly Fixture[] => [
     versions: [{ createdAt: at('16:02', 1), content: flow }],
   },
 ];
+
+/** The booking screen as it looks on a phone. */
+export const phoneScreenFixtures = (): readonly Fixture[] => {
+  const [screen, ...others] = artifactFixtures();
+
+  return [
+    {
+      ...screen!,
+      versions: screen!.versions.map((version, index) => ({
+        ...version,
+        content: phoneScreen(index > 0),
+      })),
+    },
+    ...others,
+  ];
+};
 
 const read = ({ artifact, versions }: Fixture, version = versions.length): ArtifactVersion => ({
   artifactId: artifact.artifactId,
@@ -220,6 +250,40 @@ export function artifactsSnapshot(): SessionSnapshot {
       ),
     ],
   };
+}
+
+/** The conversation went on after the newer version, so that one is not at its end. */
+export function continuedSnapshot(): SessionSnapshot {
+  const snapshot = artifactsSnapshot();
+  const [request, answer] = snapshot.entries;
+  const more = [
+    ['Co z długimi rezerwacjami?', 'Długa rezerwacja zajmuje kilka pól siatki.'],
+    ['A z cyklicznymi?', 'Każdy termin ma swoją rezerwację.'],
+    ['Kto może je odwołać?', 'Osoba, która je założyła, i opiekun sali.'],
+    ['Czy sala może mieć przerwę?', 'Tak, zajęte godziny wyglądają wtedy tak samo.'],
+    ['Co widać po rezerwacji?', 'Potwierdzenie z salą, dniem i godziną.'],
+  ].flatMap(([question, reply], index): ConversationEntry[] => {
+    const turnId = id(90 + index);
+
+    return [
+      {
+        ...request!,
+        id: `artifact-more-${index}-request`,
+        turnId,
+        ordinal: 5 + index * 2,
+        text: { text: question!, complete: true },
+      },
+      {
+        ...answer!,
+        id: `artifact-more-${index}-answer`,
+        turnId,
+        ordinal: 6 + index * 2,
+        text: { text: reply!, complete: true },
+      },
+    ];
+  });
+
+  return { ...snapshot, entries: [...snapshot.entries, ...more] };
 }
 
 export function artifactsSessionApi(

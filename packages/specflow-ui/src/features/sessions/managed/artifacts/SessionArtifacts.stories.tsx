@@ -1,10 +1,14 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { ApiError } from '../../../../api';
+import { browserPage } from '../../../../test-support/browserPage';
 import { settleViewport } from '../../../../test-support/viewportSettle.stories-support';
 import { ManagedSession } from '../ManagedSession';
 import { liveFixtureApi } from '../managedSession.liveFeed.stories-support';
-import { readerScrollsTo } from '../managedSession.scrollPosition.stories-support';
+import {
+  readerScrollsTo,
+  scrollOwnerSettled,
+} from '../managedSession.scrollPosition.stories-support';
 import { fixtureSessionId } from '../managedSession.stories-support';
 import {
   Environment,
@@ -15,6 +19,8 @@ import {
   artifactFixtures,
   artifactsSessionApi,
   artifactsSnapshot,
+  continuedSnapshot,
+  phoneScreenFixtures,
   reference,
 } from './sessionArtifacts.stories-support';
 
@@ -125,6 +131,108 @@ export const InAnAnswerPhone: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole('button', { name: /^Otwórz obok rozmowy/ })).toBeNull();
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+    await conversationAtRest(canvasElement);
+  },
+};
+
+const continued = artifactsSessionApi(phoneScreenFixtures, continuedSnapshot());
+
+/** The answers' two versions of the screen, and what covers the conversation around them. */
+const versionsInView = (canvasElement: HTMLElement) => {
+  const box = (element: Element) => element.getBoundingClientRect();
+  const [older, newer] = within(canvasElement).getAllByRole('group', {
+    name: 'Ekran rezerwacji sali',
+  });
+  const scroller = canvasElement.querySelector<HTMLElement>('[data-session-scroller]')!;
+  const covered = parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0;
+
+  return {
+    older: box(older!),
+    newer: box(newer!),
+    top: box(scroller).top + covered,
+    bottom: box(canvasElement.querySelector('[data-composer-overlay]')!).top,
+  };
+};
+
+const newerVersionWhole = (canvasElement: HTMLElement) =>
+  waitFor(async () => {
+    const { newer, top, bottom } = versionsInView(canvasElement);
+    await expect(newer.top).toBeGreaterThanOrEqual(top);
+    await expect(newer.bottom).toBeLessThanOrEqual(bottom);
+  });
+
+/**
+ * "Show version 2" brings the whole newer answer above the Composer. Back in the panel then leaves
+ * the conversation there, unless the person uses the keyboard and has to see where the focus is.
+ */
+export const NewerVersionInView: Story = {
+  ...desktop,
+  args: { api: continued, owner: 'artifacts-newer-story' },
+  play: async ({ canvasElement }) => {
+    // Real input: only that tells the browser whether the person uses the keyboard.
+    const { userEvent: person } = await import('vitest/browser');
+    const page = await browserPage();
+    const press = (element: HTMLElement) => person.click(page.elementLocator(element));
+    await settleViewport();
+    await shownArtifacts(canvasElement);
+    const canvas = within(canvasElement);
+    const [opener] = canvas.getAllByRole('button', {
+      name: 'Otwórz obok rozmowy: Ekran rezerwacji sali',
+    });
+    const back = () =>
+      activePanel(canvasElement).findByRole('button', { name: 'Wróć do: Artefakty' });
+    await press(opener!);
+    await back();
+    // The panel took its width; a scroll while it does counts as the layout's.
+    await scrollOwnerSettled(canvasElement.querySelector<HTMLElement>('[data-session-scroller]')!);
+    await press(
+      canvasElement
+        .querySelector<HTMLElement>('[data-artifact-block]')!
+        .querySelector<HTMLElement>('p button')!,
+    );
+    await newerVersionWhole(canvasElement);
+
+    await press(await back());
+    await waitFor(() => expect(opener).toHaveFocus());
+    await newerVersionWhole(canvasElement);
+    await expect(versionsInView(canvasElement).older.bottom).toBeLessThan(0);
+
+    await person.keyboard('{Enter}');
+    const button = await back();
+    await newerVersionWhole(canvasElement);
+    button.focus();
+    await person.keyboard('{Enter}');
+    await waitFor(() => expect(opener).toHaveFocus());
+    await waitFor(async () => {
+      const { top, bottom } = versionsInView(canvasElement);
+      const row = opener!.getBoundingClientRect();
+      await expect(row.top).toBeGreaterThanOrEqual(top);
+      await expect(row.bottom).toBeLessThanOrEqual(bottom);
+    });
+    await conversationAtRest(canvasElement);
+  },
+};
+
+/** Between the floating buttons and the Composer; what does not fit there starts at its top. */
+export const NewerVersionInViewPhone: Story = {
+  ...phone,
+  args: { api: continued, owner: 'artifacts-newer-phone-story' },
+  play: async ({ canvasElement }) => {
+    await settleViewport(390, 844);
+    await shownArtifacts(canvasElement);
+    const show = () =>
+      userEvent.click(within(canvasElement).getByRole('button', { name: 'Pokaż wersję 2' }));
+    await show();
+    await newerVersionWhole(canvasElement);
+
+    await settleViewport(390, 500);
+    await show();
+    await waitFor(async () => {
+      const { newer, top, bottom } = versionsInView(canvasElement);
+      await expect(newer.height).toBeGreaterThan(bottom - top);
+      await expect(newer.top).toBeGreaterThanOrEqual(top);
+      await expect(newer.top).toBeLessThan(top + 24);
+    });
     await conversationAtRest(canvasElement);
   },
 };

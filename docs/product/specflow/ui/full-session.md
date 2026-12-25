@@ -781,7 +781,8 @@ viewer with its full screen; Markdown is shown whole. One quiet row under it has
   on a phone);
 - the version, only once there are two. An older one says "Version 1 · Show version 2". The link
   scrolls to the newer version in its message and moves the focus there, or opens that version from the
-  panel when the message is not loaded.
+  panel when the message is not loaded. The version stands between the header and the Composer: whole
+  when it fits there, otherwise from its top.
 
 Only the agent's answers load artifacts. Commentary and the owner's messages never do. An artifact that
 is missing or not allowed is one muted sentence, 'The artifact "Title" is not available.'; which of the

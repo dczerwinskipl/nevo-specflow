@@ -22,6 +22,22 @@ import { useArtifactVersion, useLatestVersion } from './sessionArtifacts';
 const blockOf = (address: string) =>
   document.querySelector<HTMLElement>(`[data-artifact-block="${CSS.escape(address)}"]`);
 
+/** Whether all of it fits between what covers the conversation at the top and the Composer. */
+function fitsFreeArea(block: HTMLElement) {
+  const scroller = block.closest<HTMLElement>('[data-session-scroller]');
+  if (!scroller) {
+    return true;
+  }
+
+  const { scrollMarginTop, scrollMarginBottom } = getComputedStyle(block);
+  const covered = [getComputedStyle(scroller).scrollPaddingTop, scrollMarginTop, scrollMarginBottom]
+    // `auto` covers nothing.
+    .map((length) => parseFloat(length) || 0)
+    .reduce((sum, length) => sum + length);
+
+  return block.offsetHeight <= scroller.clientHeight - covered;
+}
+
 /** Which version this is, once there are two; from an older one, the way to the newest. */
 function VersionFact({ shown, latest }: { shown: ShownArtifact; latest: number }) {
   const { t } = useTranslation();
@@ -30,7 +46,7 @@ function VersionFact({ shown, latest }: { shown: ShownArtifact; latest: number }
     const block = blockOf(artifactAddress(shown.artifactId, latest));
     if (block) {
       block.scrollIntoView({
-        block: 'center',
+        block: fitsFreeArea(block) ? 'center' : 'start',
         behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
       });
       block.focus({ preventScroll: true });
@@ -112,7 +128,8 @@ function AnswerArtifact({
       tabIndex={-1}
       role="group"
       aria-label={title}
-      className="rounded-control-inline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus-ring"
+      // Between the header and the Composer, which lies over the end of the conversation.
+      className="scroll-mt-4 scroll-mb-(--session-composer-height) rounded-control-inline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus-ring"
     >
       <ArtifactContent
         artifactId={artifactId}

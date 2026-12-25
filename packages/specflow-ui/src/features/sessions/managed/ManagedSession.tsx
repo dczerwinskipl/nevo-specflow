@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
 } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -835,6 +836,10 @@ function ManagedSessionConversation({
                     // stack from the top instead of stretching their rows across it.
                     snapshot.entries.length ? 'content-start' : 'grid-rows-[1fr]',
                   )}
+                  // What is brought into view here stays above the Composer (`scroll-margin-bottom`).
+                  // Not the scroller's `scroll-padding`: the sticky Composer is inside it, so typing
+                  // in it would scroll the conversation.
+                  style={{ '--session-composer-height': `${composerHeight}px` } as CSSProperties}
                 >
                   {/* Auto-loads on scroll near the top instead of a manual button
                           (`maybeLoadOlder`); this is just its busy indicator. */}

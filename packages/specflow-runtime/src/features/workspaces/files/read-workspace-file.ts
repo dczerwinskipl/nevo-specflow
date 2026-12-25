@@ -37,9 +37,21 @@ const WINDOWS_RESERVED_NAMES = new Set([
   'lpt9',
 ]);
 
+/** What exactly was refused; one `code` covers several. */
+export type WorkspaceFileRefusal =
+  | 'invalid-path'
+  | 'outside'
+  | 'excluded'
+  | 'link'
+  | 'not-a-file'
+  | 'too-large'
+  | 'not-found'
+  | 'unreadable';
+
 export interface WorkspaceFileReadFailure {
   readonly ok: false;
   readonly code: WorkspaceFileErrorCode;
+  readonly reason: WorkspaceFileRefusal;
   readonly message: string;
 }
 
@@ -133,7 +145,12 @@ function resolveRelativePosixPath(
 ): { ok: true; relativePosixPath: string } | WorkspaceFileReadFailure {
   const normalizedInput = normalizeCandidateInput(rawPath);
   if (normalizedInput === undefined) {
-    return { ok: false, code: 'WORKSPACE_FILE_INVALID_PATH', message: 'Invalid file path.' };
+    return {
+      ok: false,
+      code: 'WORKSPACE_FILE_INVALID_PATH',
+      reason: 'invalid-path',
+      message: 'Invalid file path.',
+    };
   }
 
   const slashNormalized = normalizedInput.replaceAll('\\', '/');
@@ -142,6 +159,7 @@ function resolveRelativePosixPath(
     return {
       ok: false,
       code: 'WORKSPACE_FILE_ACCESS_DENIED',
+      reason: 'outside',
       message: 'File path is outside the workspace.',
     };
   }
@@ -161,6 +179,7 @@ function resolveRelativePosixPath(
       return {
         ok: false,
         code: 'WORKSPACE_FILE_ACCESS_DENIED',
+        reason: 'outside',
         message: 'File path is outside the workspace.',
       };
     }
@@ -180,6 +199,7 @@ function resolveRelativePosixPath(
       return {
         ok: false,
         code: 'WORKSPACE_FILE_ACCESS_DENIED',
+        reason: 'outside',
         message: 'File path is outside the workspace.',
       };
     }
@@ -199,6 +219,7 @@ function resolveRelativePosixPath(
       code: segments.includes('..')
         ? 'WORKSPACE_FILE_ACCESS_DENIED'
         : 'WORKSPACE_FILE_INVALID_PATH',
+      reason: segments.includes('..') ? 'outside' : 'invalid-path',
       message: segments.includes('..')
         ? 'Path traversal outside the workspace is not allowed.'
         : 'Invalid file path.',
@@ -277,6 +298,7 @@ async function openValidatedRegularFile(
       return {
         ok: false,
         code: 'WORKSPACE_UNAVAILABLE',
+        reason: 'unreadable',
         message: 'The workspace root is unavailable.',
       };
     }
@@ -286,6 +308,7 @@ async function openValidatedRegularFile(
     return {
       ok: false,
       code: 'WORKSPACE_UNAVAILABLE',
+      reason: 'unreadable',
       message: 'The workspace root is unavailable.',
     };
   }
@@ -301,6 +324,7 @@ async function openValidatedRegularFile(
     return {
       ok: false,
       code: 'WORKSPACE_FILE_ACCESS_DENIED',
+      reason: 'excluded',
       message: 'Access to this file is denied.',
     };
   }
@@ -318,6 +342,7 @@ async function openValidatedRegularFile(
         return {
           ok: false,
           code: 'WORKSPACE_FILE_NOT_FOUND',
+          reason: 'not-found',
           message: 'The requested file does not exist.',
         };
       }
@@ -325,6 +350,7 @@ async function openValidatedRegularFile(
       return {
         ok: false,
         code: 'WORKSPACE_FILE_ACCESS_DENIED',
+        reason: 'unreadable',
         message: 'Access to this file is denied.',
       };
     }
@@ -333,6 +359,7 @@ async function openValidatedRegularFile(
       return {
         ok: false,
         code: 'WORKSPACE_FILE_ACCESS_DENIED',
+        reason: 'link',
         message: 'Symbolic links and junctions cannot be accessed.',
       };
     }
@@ -342,6 +369,7 @@ async function openValidatedRegularFile(
       return {
         ok: false,
         code: 'WORKSPACE_FILE_NOT_FOUND',
+        reason: 'not-found',
         message: 'The requested file does not exist.',
       };
     }
@@ -350,6 +378,7 @@ async function openValidatedRegularFile(
       return {
         ok: false,
         code: 'WORKSPACE_FILE_ACCESS_DENIED',
+        reason: 'not-a-file',
         message: 'Only regular files can be opened.',
       };
     }
@@ -366,6 +395,7 @@ async function openValidatedRegularFile(
       return {
         ok: false,
         code: 'WORKSPACE_FILE_NOT_FOUND',
+        reason: 'not-found',
         message: 'The requested file does not exist.',
       };
     }
@@ -373,6 +403,7 @@ async function openValidatedRegularFile(
     return {
       ok: false,
       code: 'WORKSPACE_FILE_ACCESS_DENIED',
+      reason: 'unreadable',
       message: 'Access to this file is denied.',
     };
   }
@@ -395,6 +426,7 @@ async function openValidatedRegularFile(
       return {
         ok: false,
         code: 'WORKSPACE_FILE_ACCESS_DENIED',
+        reason: 'unreadable',
         message: 'Access to this file is denied.',
       };
     }
@@ -405,6 +437,7 @@ async function openValidatedRegularFile(
       return {
         ok: false,
         code: 'WORKSPACE_FILE_ACCESS_DENIED',
+        reason: 'outside',
         message: 'Access to this file is denied.',
       };
     }
@@ -418,6 +451,7 @@ async function openValidatedRegularFile(
       return {
         ok: false,
         code: 'WORKSPACE_FILE_ACCESS_DENIED',
+        reason: 'excluded',
         message: 'Access to this file is denied.',
       };
     }
@@ -435,6 +469,7 @@ async function openValidatedRegularFile(
     return {
       ok: false,
       code: 'WORKSPACE_FILE_ACCESS_DENIED',
+      reason: 'unreadable',
       message: 'Access to this file is denied.',
     };
   }
@@ -629,6 +664,7 @@ export async function readWorkspaceFileRaw(
       return {
         ok: false,
         code: 'WORKSPACE_FILE_TOO_LARGE',
+        reason: 'too-large',
         message: 'The file exceeds the maximum download size.',
       };
     }
@@ -638,6 +674,7 @@ export async function readWorkspaceFileRaw(
       return {
         ok: false,
         code: 'WORKSPACE_FILE_TOO_LARGE',
+        reason: 'too-large',
         message: 'The file exceeds the maximum download size.',
       };
     }

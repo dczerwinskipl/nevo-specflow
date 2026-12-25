@@ -6554,9 +6554,70 @@
         "fresh": "Każdy krok zaczyna nową sesję."
       },
       "profile": "Skill",
-      "profileHelp": "Plik z instrukcjami dla agenta w tej roli.",
       "instructions": "Instrukcje",
       "allowedTools": "Narzędzia bez pytania o zgodę ({{agent}})",
+      "instructionsText": "Agent dostaje ten tekst z opisem kroku. Zmienisz go w pliku <code>{{file}}</code>.",
+      "onlyShared": "Ta rola nie ma własnych instrukcji. Agent dostaje opis kroku i wspólne instrukcje.",
+      "onlyStep": "Ta rola nie ma własnych instrukcji. Agent dostaje tylko opis kroku.",
+      "reads": "Co agent czyta",
+      "readsText": "Agent ma przeczytać te pliki, zanim zacznie krok.",
+      "documents": "Dokumenty",
+      "skillFile": {
+        "missing": "Nie ma takiego pliku. Bez niego agent nie zacznie kroku w tej roli. Dodaj go albo popraw <code>profile</code> w <code>{{file}}</code>.",
+        "missingGenerated": "Nie ma takiego pliku. Bez niego agent nie zacznie kroku w tej roli. Uruchom <command>nevo-specflow agents build</command> i zacommituj utworzony plik.",
+        "link": "To dowiązanie, a nie zwykły plik, więc agent nie zacznie kroku w tej roli. Zamień je na plik albo popraw <code>profile</code> w <code>{{file}}</code>.",
+        "not-a-file": "To folder, a nie plik, więc agent nie zacznie kroku w tej roli. Popraw <code>profile</code> w <code>{{file}}</code>.",
+        "letter-case": "Nazwa pliku ma inne wielkie i małe litery niż ta ścieżka, więc agent nie zacznie kroku w tej roli. Popraw <code>profile</code> w <code>{{file}}</code>.",
+        "unreadable": "Nie można odczytać tego pliku, więc agent nie zacznie kroku w tej roli. Sprawdź uprawnienia do pliku.",
+        "excluded": "Agent czyta ten plik. Ustawienia go nie pokazują, bo SpecFlow go ukrywa.",
+        "not-markdown": "Agent czyta ten plik. Ustawienia pokazują tylko pliki Markdown.",
+        "too-large": "Agent czyta ten plik. Ustawienia go nie pokazują, bo ma ponad 1 MB."
+      },
+      "skillState": {
+        "outdated": {
+          "title": "Skill jest starszy niż jego instrukcje",
+          "text": "Agent czyta poprzednią wersję. Uruchom <command>nevo-specflow agents build</command> i zacommituj zmieniony plik."
+        },
+        "edited": {
+          "title": "Wygenerowany skill zmieniono ręcznie",
+          "text": "Agent czyta zmieniony plik, więc jego treść może się różnić od instrukcji poniżej. Przenieś zmiany do instrukcji, uruchom <command>nevo-specflow agents build --force</command> i zacommituj plik. To polecenie nadpisze lub usunie też inne ręcznie zmienione skille."
+        }
+      },
+      "definition": {
+        "invalid": "Ustawienia nie mogą pokazać instrukcji i dokumentów tego skilla",
+        "builtBefore": "Agent czyta wcześniej utworzony plik.",
+        "correct": "Przyczyna jest podana niżej. Po jej usunięciu uruchom <command>nevo-specflow agents build</command>.",
+        "missing": "Nie ma już definicji tego skilla",
+        "missingText": "Polecenie <command>nevo-specflow agents build</command> może usunąć jego plik, a bez niego agent nie zacznie kroku w tej roli. Przywróć definicję w <code>.nevo/agents/definitions</code>.",
+        "missingEdited": "Plik skilla zmieniono ręcznie, więc polecenie <command>nevo-specflow agents build</command> bez opcji <command>--force</command> nie zmieni go ani nie usunie. Aby znów go budować, przywróć definicję w <code>.nevo/agents/definitions</code>."
+      },
+      "parts": {
+        "title": "Instrukcje w skillu",
+        "readAll": "Agent czyta wszystkie.",
+        "conditional": "Te z warunkiem stosuje w zadaniach, których dotyczą.",
+        "conditionalOnly": "Agent stosuje te z warunkiem w zadaniach, których dotyczą.",
+        "rebuild": "Po zmianie instrukcji uruchom <command>nevo-specflow agents build</command>.",
+        "openAll": "Rozwiń wszystkie",
+        "closeAll": "Zwiń wszystkie",
+        "instruction": "Instrukcja",
+        "when": "Kiedy obowiązuje",
+        "always": "Zawsze",
+        "optional": "Nieobowiązkowa",
+        "onlyLink": "W skillu jest tylko link",
+        "usedBy_one": "Korzysta z niej też: {{users}}",
+        "usedBy_few": "Korzystają z niej też: {{users}}",
+        "usedBy_many": "Korzystają z niej też: {{users}}",
+        "usedBy_other": "Korzystają z niej też: {{users}}",
+        "textNotShown": "Ustawienia nie pokazują treści tego pliku.",
+        "chapters": "Treść skilla",
+        "manualText": "Skill jest napisany ręcznie. Zmieniasz go w jego pliku.",
+        "builtInText": "Ten skill dostarcza SpecFlow.",
+        "introduction": "Wstęp",
+        "noText": "Brak tekstu.",
+        "emptySkill": "Plik jest pusty.",
+        "loading": "Wczytywanie instrukcji",
+        "failed": "Nie udało się wczytać instrukcji i dokumentów"
+      },
       "usedBy": "Gdzie jest używana"
     },
     "execution": {
@@ -6675,6 +6736,14 @@
       "perMinute": "{{max}} na minutę",
       "perSeconds": "{{max}} w ciągu {{seconds}} s",
       "limits": "Certyfikat i jego klucz ustawisz tylko lokalnie."
+    },
+    "files": {
+      "refused": {
+        "notFound": "W folderze projektu nie ma takiego pliku.",
+        "tooLarge": "Plik ma ponad 1 MB, a Ustawienia pokazują tylko mniejsze.",
+        "notShown": "Ustawienia pokazują tylko pliki Markdown z folderu projektu. Nie otwierają dowiązań ani plików, które SpecFlow ukrywa.",
+        "noProject": "Nie można odczytać folderu projektu."
+      }
     }
   }
 }

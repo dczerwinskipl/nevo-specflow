@@ -47,6 +47,9 @@ import { DocumentProperties } from '../document-reading/DocumentProperties';
 import { parseFrontmatter } from '../document-reading/frontmatter';
 import { formatFileSize } from '../file-size/formatFileSize';
 
+/** One function for every render: a new one would build the document, and the focused link in it, again. */
+const noImage = () => null;
+
 export type WorkspaceFileViewerState =
   | { readonly status: 'loading' }
   | { readonly status: 'ready'; readonly file: WorkspaceFileContent }
@@ -54,6 +57,8 @@ export type WorkspaceFileViewerState =
       readonly status: 'error';
       readonly code?: WorkspaceFileErrorCode;
       readonly message: string;
+      /** Reads the file again, for a failure that can pass. */
+      readonly onRetry?: () => void;
     };
 
 export interface WorkspaceFileViewerProps {
@@ -64,6 +69,11 @@ export interface WorkspaceFileViewerProps {
   readonly column?: number;
   readonly rawUrl?: string;
   readonly onDownload?: () => void;
+  /**
+   * Decides the links of a shown Markdown file, as `MarkdownDocument` does. Without it only links out
+   * of the application and anchors work.
+   */
+  readonly renderLink?: (props: MarkdownDocumentLinkProps) => ReactNode;
 }
 
 const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
@@ -247,6 +257,7 @@ export function WorkspaceFileViewer({
   column,
   rawUrl,
   onDownload,
+  renderLink = safeMarkdownLink,
 }: WorkspaceFileViewerProps) {
   const { t, i18n } = useTranslation();
   const markdownLabels = useMarkdownLabels();
@@ -559,6 +570,13 @@ export function WorkspaceFileViewer({
                         ? t('workspaceFileViewer.error.accessDeniedBody')
                         : state.message}
                 </span>
+                {state.onRetry ? (
+                  <span className="mt-2">
+                    <Button size="sm" variant="secondary" onClick={state.onRetry}>
+                      {t('common.retry')}
+                    </Button>
+                  </span>
+                ) : null}
               </span>
             </InlineNote>
           </div>
@@ -654,8 +672,8 @@ export function WorkspaceFileViewer({
             <MarkdownDocument
               source={renderedMarkdownSource}
               labels={markdownLabels}
-              renderLink={safeMarkdownLink}
-              renderImage={() => null}
+              renderLink={renderLink}
+              renderImage={noImage}
             />
           </div>
         </ScrollArea>

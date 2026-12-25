@@ -7448,9 +7448,10 @@
       "read_when": [
         "changing the Settings pages, their menu or what they show of the configuration",
         "adding a configuration key or a definition field that Settings should show",
+        "changing what Settings shows of agent instructions, skills or project files",
         "changing how the navigation keeps the open Specification in Settings and Documentation"
       ],
-      "summary": "Settings shows how a project is set up, read only and for administrators: its pages and menu, how it tells a set value from a default and from nothing, where a value comes from, the steps of a workflow with their agent roles, and how the open Specification stays in the navigation.",
+      "summary": "Settings shows how a project is set up, read only and for administrators: its pages and menu, how it tells a set value from a default and from nothing, where a value comes from, the steps of a workflow with their agent roles, the instructions an agent in a role reads, the project files it opens, and how the open Specification stays in the navigation.",
       "related": [
         "product.specflow.ui.interaction-model",
         "product.specflow.ui.data-loading-and-integration",
@@ -7985,10 +7986,11 @@
       "file": "docs/reference/api/settings.md",
       "read_when": [
         "calling or changing GET /api/settings",
+        "reading a repository file or the instructions of an agent role for the Settings screen",
         "adding a configuration key that the Settings screen should show",
         "checking which configuration values the Runtime may return to a client"
       ],
-      "summary": "GET /api/settings returns the settings in use and where each comes from (project file, local file, product default or nothing), read only, for settings.view at the global scope. Which parts are read live, what restartRequired means and how secrets are kept out of the answer.",
+      "summary": "GET /api/settings returns the settings in use and where each comes from (project file, local file, product default or nothing), read only, for settings.view at the global scope. Which parts are read live, what restartRequired means and how secrets are kept out of the answer. Two more reads answer a Markdown file of the project folder and the skill an agent role works by.",
       "related": [
         "product.specflow.ui.settings",
         "architecture.runtime.configuration",

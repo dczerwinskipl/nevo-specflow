@@ -410,3 +410,6 @@ export {
 
 // Deterministic workflow execution (Specification and Task entry points over one core).
 export * from './workflow';
+
+// Agent definitions and the skills built from them (`nevo-specflow agents`, Settings).
+export * from './agent-skills';

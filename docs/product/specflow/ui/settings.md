@@ -9,11 +9,13 @@ tags: [settings, configuration, workflows, agents, roles, navigation, read-only]
 read_when:
   - changing the Settings pages, their menu or what they show of the configuration
   - adding a configuration key or a definition field that Settings should show
+  - changing what Settings shows of agent instructions, skills or project files
   - changing how the navigation keeps the open Specification in Settings and Documentation
 summary: >
   Settings shows how a project is set up, read only and for administrators: its pages and menu,
   how it tells a set value from a default and from nothing, where a value comes from, the steps of
-  a workflow with their agent roles, and how the open Specification stays in the navigation.
+  a workflow with their agent roles, the instructions an agent in a role reads, the project files it
+  opens, and how the open Specification stays in the navigation.
 related:
   - product.specflow.ui.interaction-model
   - product.specflow.ui.data-loading-and-integration
@@ -25,7 +27,8 @@ related:
 
 Settings answers "how is this project set up?" for an administrator without opening a YAML file. It
 is read only: it has no edit controls, not even disabled ones, and does not say so either. A page
-has no text that only describes the page. Values, names and errors come from one read, `GET /api/settings` ([reference](../../../reference/api/settings.md)); the state of
+has no text that only describes the page. Values, names and errors come from one read, `GET /api/settings` ([reference](../../../reference/api/settings.md)); the skill of a
+role and an opened file have reads of their own, made when they are shown. The state of
 the agent programs comes from the provider catalogue and the account limits that starting a Session
 already uses.
 
@@ -44,7 +47,8 @@ only to a caller with `settings.view`.
 
 Workflows, the three kinds of types, agents and agent roles are a list with details, built on the
 list pane Documents and Notes use: side by side on a desktop, the list and then the entry on a
-phone. The other pages are one column. A page uses the whole width beside the menu, and only the lines
+phone. The other pages are one column, and so is an [opened file](#project-files)
+(`/settings/files/<path>`). A page uses the whole width beside the menu, and only the lines
 of text keep a reading width. Every page has an address (`/settings/:page`, `/settings/:page/:item`).
 
 "Specification type" is the interface's word for a Specification archetype. The YAML keys and the
@@ -55,6 +59,8 @@ contracts keep `archetype`.
 - **A value is shown in words**, with a short explanation only where it tells the reader something the
   name and the value do not. Keys, file
   names and YAML are in **Technical details**, closed by default, with the full name of every setting.
+  The exception is a file the reader can open or has to correct: its path is the value or stands in the
+  help.
 - **Set, default and nothing are different.** Every value says
   [where it comes from](#where-a-value-comes-from). A setting with neither a value nor a default says
   **Not set** and what happens then, when something does. A role's model without an effort shows
@@ -148,6 +154,40 @@ and when they cannot be read the state says that; neither is green.
 Roles are listed in the order of the work: by the first step that names them in the workflows, and
 the unused ones by name.
 
+### What an agent reads
+
+The page of a role answers two questions: which instructions an agent in it follows, and when each of
+them applies. It shows them as the main project folder has them now. An agent works in the folder of
+its Specification, whose branch can have another version; the screen does not say so.
+
+**What the agent reads** lists the files the agent is told to read before a step, each a link to the
+file: the skill the role names, the shared instructions and the documents the skill requires. The shared
+instructions are the value of `sessions.agentInstructions`; `AGENTS.md` is only its default.
+
+What follows depends on the skill:
+
+| Skill                                | Shown                                                                                                   |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| Built from a definition              | **Instructions in the skill**: its parts, those that always apply first, each with when it applies      |
+| Written by hand                      | **Text of the skill**: its chapters; the file does not say when they apply                              |
+| Supplied by SpecFlow                 | The same, but it says who supplies it and not that the project can change it                            |
+| Its definition cannot be used        | The reason in place of the parts. The skill can still be opened, because the agent reads the built file |
+| Its definition is gone               | That the next build can remove the file, or that it leaves a file changed by hand                       |
+| No agent can work by the file        | An error at the path, what it means and what to do; the path is no link                                 |
+| Only Settings does not show the file | Why, without an error: the agent reads it                                                               |
+
+Everything is closed at first, and **Expand all** opens every part. An open part gives the file to edit,
+who else uses it and the text of the file as it is now. A skill that is older than its instructions, or
+was changed by hand, says so above the files, because the agent then reads something else than the parts
+say. A condition is shown in the words of the definition.
+
+Instructions written in the file of the role itself are short, so they are shown at once. A role with
+neither says what the agent gets instead.
+
+The list of roles marks a role whose skill has a problem: an error when no agent can work by it, a
+warning when only its definition cannot be used. An outdated skill, or one changed by hand, works and has
+no mark there.
+
 What applies to every agent (whether Sessions are on, how many agents work at once, the shared
 instructions) is on **Shared settings**.
 
@@ -156,6 +196,25 @@ instructions) is on **Shared settings**.
 A link inside a page looks like a file link in a Session: the link colour, an underline and the product
 icon of what it opens. An agent's own icon stands beside its name in place of that. Only the name is the
 link, never the whole row, and a row has no arrow to another page.
+
+## Project files
+
+Settings opens the Markdown files its pages name, and those they link to, in the viewer a Session opens
+files in. It opens no other type. A link in an opened file leads:
+
+| Target                                                    | Result                                       |
+| --------------------------------------------------------- | -------------------------------------------- |
+| A Markdown file of the project                            | Opens here, from the folder of the open file |
+| `http`, `https`, `mailto`                                 | Leaves the application                       |
+| Another type, a heading, a path out of the project folder | Plain text with the address as a hint        |
+
+A file that is not there, or that Settings does not show, says why in the place of its text, and never
+that an agent cannot read it.
+
+The address names the page the first file was opened from (`?from=agent-roles/reviewer`), so a refresh
+keeps the breadcrumb and the selected page of the menu. The breadcrumb leads to that page from every
+further file. Going back to a page finds it as it was left, with its open parts and its scroll position,
+as long as the tab was not reloaded. An address opened without that page has no Back.
 
 ## The open Specification
 
@@ -191,7 +250,7 @@ Every notice of a page stands in one place, under its title.
 - **Faulty definition files:** a notice at the list names the kind and lists the files that could not
   become an entry, with their problem. An entry whose details say what to correct carries a mark: a
   note about its own file, under the title, or a role, a workflow or a task type it names that cannot
-  be used, in that row. The row tells a file with an error, which it names, from a file that is not
+  be used, or a skill, in that row. The row tells a file with an error, which it names, from a file that is not
   there.
 - **Nothing at this address:** an unknown page, or anything after a page without a list, says so in
   the content, with the navigation in place and a way to General; an unknown entry says so in the
@@ -203,6 +262,8 @@ Every notice of a page stands in one place, under its title.
   settings are invalid, its folder does not exist, or `docs.yaml` cannot be read. A project without
   a `docs.yaml` is not a problem: the defaults apply. Search by meaning that is on but has no API key
   for the model that checks the results says that documents are found by words only.
+- **Instructions of a role not read:** the rest of its page stays, with the links to the files; the place
+  of the instructions has the shared alert with Retry.
 - **Agent programs not checked** (the catalogue is loading or failed): the settings of an agent stay
   visible and its state says that it is not known, never that the agent is unavailable.
 
@@ -214,10 +275,10 @@ details keeps the focus and moves with the arrow keys, as the other list panes d
 One question decides the mark of a problem, on every page: does something the user turned on not work
 because of it?
 
-| Mark        | Meaning                                                                | Examples                                                                                                                                                                                  |
-| ----------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Error**   | It does not work until somebody corrects it. The danger tone and icon. | A step whose role cannot be used, a file that was not loaded, search by meaning that is on without a server, an agent that was turned on and is not found                                 |
-| **Warning** | It works, or nobody turned it on, but it deserves attention.           | A note about a file that is used, an unfinished company sign-in while sign-in is off, an agent that is on only by default and is not installed, a missing documentation folder nobody set |
+| Mark        | Meaning                                                                | Examples                                                                                                                                                                                                                           |
+| ----------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Error**   | It does not work until somebody corrects it. The danger tone and icon. | A step whose role cannot be used, a role whose skill is missing, a file that was not loaded, search by meaning that is on without a server, an agent that was turned on and is not found                                           |
+| **Warning** | It works, or nobody turned it on, but it deserves attention.           | A note about a file that is used, a skill whose definition cannot be used, an unfinished company sign-in while sign-in is off, an agent that is on only by default and is not installed, a missing documentation folder nobody set |
 
 An entry with both shows the error. The marks differ in shape and in their accessible name, not only
 in colour. A state that passes by itself, such as an account limit, has neither.

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { Link } from '@tanstack/react-router';
+import { Link, useRouterState } from '@tanstack/react-router';
 import { Settings } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { NavigationRow } from '@nevo/ui';
-import { isSettingsPath, settingsPageOfPath, SettingsPagesMenu } from '../../features/settings';
+import { isSettingsPath, settingsPageOf, SettingsPagesMenu } from '../../features/settings';
 
 /**
  * Settings, the last entry of the navigation: its pages open under it, the way the latest Sessions
@@ -12,7 +12,7 @@ import { isSettingsPath, settingsPageOfPath, SettingsPagesMenu } from '../../fea
 export function SettingsNavigationRow({ pathname }: { pathname: string }) {
   const { t } = useTranslation();
   const inSettings = isSettingsPath(pathname);
-  const page = settingsPageOfPath(pathname);
+  const page = useRouterState({ select: ({ location }) => settingsPageOf(location) });
   const [disclosure, setDisclosure] = useState({ inSettings, expanded: inSettings });
   if (disclosure.inSettings !== inSettings) {
     setDisclosure({ inSettings, expanded: inSettings });

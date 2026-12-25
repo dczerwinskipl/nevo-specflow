@@ -11,6 +11,8 @@ export interface ValueRowProps<T> extends Pick<SettingRowProps, 'code' | 'proble
   readonly setting: Setting<T>;
   /** The value in words; the value itself when absent. */
   readonly show?: (value: T) => ReactNode;
+  /** The value in use as a link to what it names; the values of the levels stay text. */
+  readonly link?: (value: T) => ReactNode;
   readonly help?: ReactNode;
   /** The default in words, when the settings have no value for it. */
   readonly byDefault?: ReactNode;
@@ -31,6 +33,7 @@ export function ValueRow<T>({
   label,
   setting,
   show = (value) => String(value),
+  link = show,
   help,
   problem,
   byDefault,
@@ -72,7 +75,7 @@ export function ValueRow<T>({
           ? t('settings.value.hidden')
           : missing
             ? (byDefault ?? notSet ?? t('settings.value.notSet'))
-            : show(value)
+            : link(value)
       }
       muted={hidden || (missing && byDefault === undefined && notSet === undefined)}
       code={code && !missing && !hidden}

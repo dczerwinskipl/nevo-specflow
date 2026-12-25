@@ -1,7 +1,4 @@
-import type { RenderedFile } from './model';
-import { stampGeneratedSkill } from './render';
-
-export const PORTABLE_SKILL_NAME = 'nevo-specflow';
+import { PORTABLE_SKILL_NAME, stampGeneratedSkill, type RenderedFile } from '@nevo/specflow-engine';
 
 const PORTABLE_SKILL_DESCRIPTION =
   'Work with Nevo SpecFlow Specifications, Tasks, documents, notes, and workflows through the nevo-specflow CLI outside managed Runtime sessions.';

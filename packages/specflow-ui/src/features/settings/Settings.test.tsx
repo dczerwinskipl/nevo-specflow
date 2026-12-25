@@ -21,6 +21,12 @@ import { createSpecFlowAppServices } from '../../services';
 import { installWorkspaceWidth } from '../../test-support/workspaceWidth.test-support';
 import type { ManagedSessionsApi } from '../sessions';
 import { claudeDescriptor } from '../sessions/start/catalogue/providerDescriptors.stories-support';
+import {
+  projectFile,
+  roleInstructionsOf,
+  withReviewerSkill,
+  type ReviewerSkill,
+} from './agentInstructions.stories-support';
 import type { SettingsApi } from './read-model';
 import { settingsMenu } from './pages/settingsPages';
 import { faultySettings, repositorySettings, settingsSetups } from './settings.stories-support';
@@ -67,12 +73,16 @@ async function renderAt(
   {
     view = true,
     read = () => Promise.resolve(repositorySettings),
+    roleInstructions = (roleId) => Promise.resolve(roleInstructionsOf(roleId, 'current')),
+    file = projectFile,
     providers = () => Promise.reject(new Error('The programs do not answer')),
     providerLimits = () => Promise.resolve({ items: [] }),
     history = createMemoryHistory({ initialEntries: [address] }),
   }: {
     view?: boolean;
     read?: SettingsApi['read'];
+    roleInstructions?: SettingsApi['roleInstructions'];
+    file?: SettingsApi['file'];
     providers?: ManagedSessionsApi['providers'];
     providerLimits?: ManagedSessionsApi['providerLimits'];
     history?: RouterHistory;
@@ -92,7 +102,12 @@ async function renderAt(
         local,
       ),
       specificationApi: createWorkspaceIntegrationApi(),
-      settingsApi: { access: () => Promise.resolve({ view, manage: false }), read },
+      settingsApi: {
+        access: () => Promise.resolve({ view, manage: false }),
+        read,
+        roleInstructions,
+        file,
+      },
       managedSessionsApi: {
         ...defaults.managedSessionsApi,
         providers,
@@ -578,6 +593,248 @@ describe('Settings', () => {
       'agent-roles',
       'roles',
     ]);
+  });
+});
+
+describe('the instructions of an agent role', () => {
+  const reviewer = '/settings/agent-roles/reviewer';
+  const readAs =
+    (skill: ReviewerSkill): SettingsApi['roleInstructions'] =>
+    (roleId) =>
+      Promise.resolve(roleInstructionsOf(roleId, skill));
+  const openedAs = (skill: ReviewerSkill) => ({
+    read: () => Promise.resolve(withReviewerSkill(repositorySettings, skill)),
+    roleInstructions: readAs(skill),
+  });
+  const part = (name: string) => screen.findByRole('button', { name: new RegExp(`^${name}`) });
+  const skillPath = '.agents/skills/nevo-agents-reviewer/SKILL.md';
+  const opened = (name: string) => screen.findByText(name, { selector: '[aria-current="page"]' });
+  const menuPage = (name: string) =>
+    within(screen.getByRole('navigation', { name: 'Product navigation' }))
+      .getByRole('link', { name })
+      .getAttribute('aria-current');
+  const back = (name: string) => screen.findByRole('button', { name: `Back to ${name}` });
+
+  it('lists those that always apply first, and opens all of them at once', async () => {
+    await renderAt(reviewer);
+    const first = await part('Reviewer role');
+    const parts = screen
+      .getAllByRole('button', { expanded: false })
+      .filter((button) => /(Always|reviewing|evaluating|adding)/.test(button.textContent ?? ''));
+    expect(parts.map(({ textContent }) => textContent?.includes('Always'))).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+    expect(first.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
+    expect(first.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('returns from a file to the role as it was left, also through a second file', async () => {
+    const { router } = await renderAt(reviewer);
+    fireEvent.click(await part('Testing'));
+    fireEvent.click(screen.getByRole('link', { name: '.nevo/agents/instructions/testing.md' }));
+    await opened('testing.md');
+    fireEvent.click(await screen.findByRole('link', { name: 'Git workflow' }));
+    await opened('git.md');
+    expect(await screen.findByText(/^Before performing Git work/)).toBeTruthy();
+    expect(router.state.location.href).toBe(
+      '/settings/files/.nevo/agents/instructions/git.md?from=agent-roles%2Freviewer',
+    );
+    // The page the file belongs to stays selected in the menu.
+    expect(menuPage('Agent roles')).toBe('page');
+
+    fireEvent.click(screen.getByRole('link', { name: 'Reviewer' }));
+    await title('Reviewer');
+    expect((await part('Testing')).getAttribute('aria-expanded')).toBe('true');
+    expect((await part('Git workflow')).getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(
+      screen.getByRole('link', { name: '.nevo/agents/instructions/testing.md' }),
+    );
+  });
+
+  it('keeps the links of an open instruction, and the focus on one, when it is shown again', async () => {
+    await renderAt(reviewer);
+    fireEvent.click(await part('Testing'));
+    const link = screen.getByRole('link', { name: 'Git workflow' });
+    link.focus();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+    expect((await part('Git workflow')).getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(link);
+  });
+
+  it('moves the focus to the title of an opened file', async () => {
+    await renderAt(reviewer);
+    await part('Testing');
+    fireEvent.click(row('Skill').getByRole('link', { name: skillPath }));
+    await opened('SKILL.md');
+    expect(document.activeElement).toBe(
+      screen.getByRole('heading', { level: 1, name: 'SKILL.md' }),
+    );
+  });
+
+  it('reads a file that was missing again when it is opened again', async () => {
+    const file = vi
+      .fn<SettingsApi['file']>()
+      .mockRejectedValueOnce(
+        new ApiError({
+          kind: 'not-found',
+          operation: 'settings.file',
+          outcome: 'not-applied',
+          retryable: false,
+          status: 404,
+          code: 'WORKSPACE_FILE_NOT_FOUND',
+        }),
+      )
+      .mockImplementation(projectFile);
+    await renderAt(reviewer, { file });
+    await part('Testing');
+    fireEvent.click(row('Skill').getByRole('link', { name: skillPath }));
+    await screen.findByText('There is no such file in the project folder.');
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('link', { name: 'Reviewer' }));
+    await title('Reviewer');
+    fireEvent.click(row('Skill').getByRole('link', { name: skillPath }));
+    await opened('SKILL.md');
+    await vi.waitFor(() =>
+      expect(screen.queryByText('There is no such file in the project folder.')).toBeNull(),
+    );
+    expect(file).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads a file again on the return from another file', async () => {
+    const file = vi.fn<SettingsApi['file']>(projectFile);
+    const { router } = await renderAt(reviewer, { file });
+    fireEvent.click(await part('Testing'));
+    fireEvent.click(screen.getByRole('link', { name: '.nevo/agents/instructions/testing.md' }));
+    await opened('testing.md');
+    fireEvent.click(await screen.findByRole('link', { name: 'Git workflow' }));
+    await opened('git.md');
+    act(() => router.history.back());
+    await opened('testing.md');
+    await vi.waitFor(() =>
+      expect(file.mock.calls.map(([path]) => path.slice(path.lastIndexOf('/') + 1))).toEqual([
+        'testing.md',
+        'git.md',
+        'testing.md',
+      ]),
+    );
+  });
+
+  it('gives the focus to the title when the followed link is gone on the return', async () => {
+    const { definitions } = repositorySettings;
+    const unused = { ...repositorySettings, definitions: { ...definitions, workflows: [] } };
+    const read = vi
+      .fn<SettingsApi['read']>()
+      .mockResolvedValueOnce(repositorySettings)
+      .mockResolvedValue(unused);
+    const { router } = await renderAt(reviewer, { read });
+    await part('Testing');
+    fireEvent.click(row('Workflows').getByRole('link', { name: 'Standard Specification' }));
+    await title('Standard Specification');
+    returnToApplication();
+    await vi.waitFor(() => expect(screen.queryByText('Standard Specification')).toBeNull());
+    act(() => router.history.back());
+    await title('Reviewer');
+    expect(document.activeElement).toBe(
+      screen.getByRole('heading', { level: 1, name: 'Reviewer' }),
+    );
+  });
+
+  it('offers to read a file again after a failure that can pass', async () => {
+    const file = vi
+      .fn<SettingsApi['file']>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockImplementation(projectFile);
+    await renderAt('/settings/files/.nevo/agents/instructions/git.md', { file });
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText(/^Before performing Git work/)).toBeTruthy();
+  });
+
+  it('reads the instructions of a role again on the return from a file', async () => {
+    const roleInstructions = vi
+      .fn<SettingsApi['roleInstructions']>()
+      .mockImplementationOnce(readAs('current'))
+      .mockImplementation(readAs('outdated'));
+    await renderAt(reviewer, { roleInstructions });
+    await part('Testing');
+    fireEvent.click(row('Skill').getByRole('link', { name: skillPath }));
+    await opened('SKILL.md');
+    fireEvent.click(screen.getByRole('link', { name: 'Reviewer' }));
+    expect(await screen.findByText('The skill is older than its instructions')).toBeTruthy();
+  });
+
+  it('gives only the command that works for a skill changed by hand', async () => {
+    await renderAt(reviewer, openedAs('edited'));
+    await part('Testing');
+    expect(screen.getByText('nevo-specflow agents build --force')).toBeTruthy();
+    expect(screen.queryByText('nevo-specflow agents build')).toBeNull();
+    expect(screen.queryByText(/reads all of them/)).toBeNull();
+  });
+
+  it('leads Back on a phone through the files to the role', async () => {
+    installWorkspaceWidth(390);
+    await renderAt('/settings/execution-rules', {
+      read: () => Promise.resolve(settingsSetups['agents-file']),
+    });
+    await title('Shared settings');
+    fireEvent.click(screen.getByRole('link', { name: 'AGENTS.md' }));
+    await back('Shared settings');
+    fireEvent.click(await screen.findByRole('link', { name: '.nevo/agent-instructions.md' }));
+
+    fireEvent.click(await back('AGENTS.md'));
+    fireEvent.click(await back('Shared settings'));
+    await title('Shared settings');
+  });
+
+  it('says why a file is not shown, and has no way back at an address opened directly', async () => {
+    await renderAt('/settings/files/docs/removed.md');
+    expect(await screen.findByText('There is no such file in the project folder.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Back to/ })).toBeNull();
+  });
+
+  it('marks a role no agent can work in, in the list and at the path, which is no link', async () => {
+    await renderAt(reviewer, openedAs('missing'));
+    expect(await screen.findByText(/^There is no such file\. Without it/)).toBeTruthy();
+    expect(row('Skill').getByRole('img', { name: 'Error' })).toBeTruthy();
+    expect(row('Skill').queryByRole('link')).toBeNull();
+    expect(screen.getAllByRole('img', { name: 'Error' })).toHaveLength(2);
+  });
+
+  it('shows the chapters of a skill of SpecFlow, and does not call it the project’s own', async () => {
+    await renderAt(reviewer, openedAs('built-in'));
+    fireEvent.click(await part('Documents'));
+    expect(screen.getByText(/^Read the documents of a Specification/)).toBeTruthy();
+    expect(screen.getByText('SpecFlow supplies this skill.')).toBeTruthy();
+    expect(screen.queryByText(/written by hand/)).toBeNull();
+  });
+
+  it('gives the reason in place of the instructions, without a link to a folder', async () => {
+    await renderAt(reviewer, openedAs('unreadable-definitions'));
+    expect(await screen.findByText(/links are not followed$/)).toBeTruthy();
+    expect(screen.getByText(/links are not followed$/).closest('a')).toBeNull();
+    expect(row('Skill').getByRole('link', { name: skillPath })).toBeTruthy();
+  });
+
+  it('keeps the rest of the role when its skill cannot be read, and reads it again', async () => {
+    const roleInstructions = vi
+      .fn<SettingsApi['roleInstructions']>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockImplementation(readAs('current'));
+    await renderAt(reviewer, { roleInstructions });
+    await screen.findByText('The instructions and documents could not be loaded');
+    expect(row('Skill').getByRole('link', { name: skillPath })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await part('Reviewer role')).toBeTruthy();
   });
 });
 

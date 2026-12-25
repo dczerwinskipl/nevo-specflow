@@ -1,11 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useWorkspaceCapabilities } from '@nevo/ui';
-import { isApiError } from '../../../api';
 import { agentName } from '../agents/agentPrograms';
 import { isSettingsListPage, type SettingsPlace } from '../pages/settingsPages';
 import { PageIntro } from '../parts/PageIntro';
-import { useSettings } from '../read-model';
+import { isSettingsForbidden, useSettings } from '../read-model';
 import { EntryPane } from './EntryList';
 import { SettingsContent } from './SettingsContent';
 import { SettingsFrame } from './SettingsFrame';
@@ -59,7 +58,7 @@ export function SettingsScreen({ place }: { place: SettingsPlace }) {
   const { data, error, isFetching, refetch } = useSettings();
   const { t } = useTranslation();
   useTitleFocus(place);
-  if (isApiError(error) && error.kind === 'forbidden') {
+  if (isSettingsForbidden(error)) {
     return <SettingsForbidden />;
   }
 

@@ -6554,9 +6554,70 @@
         "fresh": "Every step starts a new session."
       },
       "profile": "Skill",
-      "profileHelp": "The file with instructions for an agent in this role.",
       "instructions": "Instructions",
       "allowedTools": "Tools without approval ({{agent}})",
+      "instructionsText": "The agent gets this text with the description of the step. You can change it in <code>{{file}}</code>.",
+      "onlyShared": "This role has no instructions of its own. The agent gets the description of the step and the shared instructions.",
+      "onlyStep": "This role has no instructions of its own. The agent gets only the description of the step.",
+      "reads": "What the agent reads",
+      "readsText": "The agent is told to read these files before it starts a step.",
+      "documents": "Documents",
+      "skillFile": {
+        "missing": "There is no such file. Without it an agent cannot start a step in this role. Add it or correct <code>profile</code> in <code>{{file}}</code>.",
+        "missingGenerated": "There is no such file. Without it an agent cannot start a step in this role. Run <command>nevo-specflow agents build</command> and commit the new file.",
+        "link": "This is a link and not a regular file, so an agent cannot start a step in this role. Replace it with a file or correct <code>profile</code> in <code>{{file}}</code>.",
+        "not-a-file": "This is a folder and not a file, so an agent cannot start a step in this role. Correct <code>profile</code> in <code>{{file}}</code>.",
+        "letter-case": "The name of the file has other upper and lower case letters than this path, so an agent cannot start a step in this role. Correct <code>profile</code> in <code>{{file}}</code>.",
+        "unreadable": "This file cannot be read, so an agent cannot start a step in this role. Check the permissions of the file.",
+        "excluded": "The agent reads this file. Settings does not show it, because SpecFlow hides it.",
+        "not-markdown": "The agent reads this file. Settings shows only Markdown files.",
+        "too-large": "The agent reads this file. Settings does not show it, because it is over 1 MB."
+      },
+      "skillState": {
+        "outdated": {
+          "title": "The skill is older than its instructions",
+          "text": "The agent reads the previous version. Run <command>nevo-specflow agents build</command> and commit the changed file."
+        },
+        "edited": {
+          "title": "The generated skill was changed by hand",
+          "text": "The agent reads the changed file, so it may differ from the instructions below. Move the changes to the instructions, run <command>nevo-specflow agents build --force</command> and commit the file. This command also overwrites or removes other skills changed by hand."
+        }
+      },
+      "definition": {
+        "invalid": "Settings cannot show the instructions and documents of this skill",
+        "builtBefore": "The agent reads the file built earlier.",
+        "correct": "The reason is below. After you correct it, run <command>nevo-specflow agents build</command>.",
+        "missing": "The definition of this skill is gone",
+        "missingText": "<command>nevo-specflow agents build</command> can remove its file, and without it an agent cannot start a step in this role. Restore the definition in <code>.nevo/agents/definitions</code>.",
+        "missingEdited": "The file of the skill was changed by hand, so <command>nevo-specflow agents build</command> without <command>--force</command> neither changes nor removes it. To build it again, restore the definition in <code>.nevo/agents/definitions</code>."
+      },
+      "parts": {
+        "title": "Instructions in the skill",
+        "readAll": "The agent reads all of them.",
+        "conditional": "It follows those with a condition in the tasks they are about.",
+        "conditionalOnly": "The agent follows those with a condition in the tasks they are about.",
+        "rebuild": "After you change an instruction, run <command>nevo-specflow agents build</command>.",
+        "openAll": "Expand all",
+        "closeAll": "Collapse all",
+        "instruction": "Instruction",
+        "when": "When it applies",
+        "always": "Always",
+        "optional": "Optional",
+        "onlyLink": "The skill has only a link",
+        "usedBy_one": "Also used by: {{users}}",
+        "usedBy_few": "Also used by: {{users}}",
+        "usedBy_many": "Also used by: {{users}}",
+        "usedBy_other": "Also used by: {{users}}",
+        "textNotShown": "Settings does not show the text of this file.",
+        "chapters": "Text of the skill",
+        "manualText": "The skill is written by hand. You change it in its file.",
+        "builtInText": "SpecFlow supplies this skill.",
+        "introduction": "Introduction",
+        "noText": "No text.",
+        "emptySkill": "The file is empty.",
+        "loading": "Loading the instructions",
+        "failed": "The instructions and documents could not be loaded"
+      },
       "usedBy": "Where it is used"
     },
     "execution": {
@@ -6675,6 +6736,14 @@
       "perMinute": "{{max}} per minute",
       "perSeconds": "{{max}} in {{seconds}} s",
       "limits": "You can set the certificate and its key only locally."
+    },
+    "files": {
+      "refused": {
+        "notFound": "There is no such file in the project folder.",
+        "tooLarge": "The file is over 1 MB, and Settings shows only smaller ones.",
+        "notShown": "Settings shows only Markdown files of the project folder. It does not open links or files that SpecFlow hides.",
+        "noProject": "The project folder cannot be read."
+      }
     }
   }
 }

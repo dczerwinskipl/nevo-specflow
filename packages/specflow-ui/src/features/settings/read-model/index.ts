@@ -1,2 +1,9 @@
 export { createRuntimeSettingsApi, settingsReadOperation, type SettingsApi } from './api';
-export { settingsKeys, useOffersSettings, useSettings } from './useSettings';
+export {
+  isSettingsForbidden,
+  settingsKeys,
+  useOffersSettings,
+  useRoleInstructions,
+  useSettings,
+  useSettingsFile,
+} from './useSettings';

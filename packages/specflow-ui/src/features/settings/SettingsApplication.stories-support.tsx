@@ -23,6 +23,12 @@ import {
   managedProviders,
 } from '../sessions/start/catalogue/providerDescriptors.stories-support';
 import { specificationKeys } from '../specs/read-model/queries';
+import {
+  projectFile,
+  roleInstructionsOf,
+  withReviewerSkill,
+  type ReviewerSkill,
+} from './agentInstructions.stories-support';
 import { settingsKeys } from './read-model';
 import { settingsSetups, type SettingsSetup } from './settings.stories-support';
 
@@ -80,6 +86,9 @@ export interface SettingsApplicationProps {
   readonly setup?: SettingsSetup;
   /** How `GET /api/settings` answers; `stale`: it did once, and not since. */
   readonly read?: 'answered' | 'loading' | 'failed' | 'stale' | 'forbidden';
+  /** What the reviewer role works by, and how the read of a role's skill answers. */
+  readonly skill?: ReviewerSkill;
+  readonly instructions?: 'answered' | 'loading' | 'failed';
   /**
    * How the catalogue of agents and their limits answer; `used-up`: Codex has used its limit, which
    * holds no start.
@@ -94,8 +103,11 @@ function createApplication({
   path,
   setup = 'repository',
   read = 'answered',
+  skill = 'current',
+  instructions = 'answered',
   agents = 'ready',
 }: SettingsApplicationProps) {
+  const settings = withReviewerSkill(settingsSetups[setup], skill);
   const queryClient = createSpecFlowQueryClient();
   queryClient.setQueryDefaults(specificationKeys.all, { staleTime: Infinity });
   queryClient.setQueryData(
@@ -103,7 +115,7 @@ function createApplication({
     createSpecificationWorkspaceFixture('working', 'admission'),
   );
   if (read === 'stale') {
-    queryClient.setQueryData(settingsKeys.values, settingsSetups[setup], { updatedAt: 1 });
+    queryClient.setQueryData(settingsKeys.values, settings, { updatedAt: 1 });
   }
 
   const answer = <T,>(value: T): Promise<T> =>
@@ -133,8 +145,15 @@ function createApplication({
           : read === 'forbidden'
             ? Promise.reject(failure('forbidden', 403))
             : read === 'answered'
-              ? Promise.resolve(settingsSetups[setup])
+              ? Promise.resolve(settings)
               : Promise.reject(failure('network')),
+      roleInstructions: (roleId) =>
+        instructions === 'loading'
+          ? pending()
+          : instructions === 'failed'
+            ? Promise.reject(failure('network'))
+            : Promise.resolve(roleInstructionsOf(roleId, skill)),
+      file: projectFile,
     },
     managedSessionsApi: {
       ...defaults.managedSessionsApi,

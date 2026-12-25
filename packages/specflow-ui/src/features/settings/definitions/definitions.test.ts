@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { AgentRoleSkillProblem } from '@nevo/specflow-contracts/settings';
 import {
   brokenDefinitions,
   repositoryDefinitions as definitions,
@@ -55,6 +56,19 @@ describe('definitions of Settings', () => {
     expect(startingDocuments(type)[0]).toBe(overview);
     expect(documentUseIn(type, 'overview')).toBe('always');
     expect(documentUseIn(type, 'architecture')).toBeUndefined();
+  });
+
+  it('calls a skill no agent can work by an error, and one that cannot be rebuilt a warning', () => {
+    const role = byId(definitions.agentRoles, 'reviewer')!;
+    const level = (skillProblem?: AgentRoleSkillProblem) =>
+      problemLevel(definitions, { ...role, ...(skillProblem ? { skillProblem } : {}) });
+
+    expect([level(), level('missing'), level('unusable'), level('invalid-definition')]).toEqual([
+      undefined,
+      'error',
+      'error',
+      'warning',
+    ]);
   });
 
   it('shows a page the problems of its own files and those of no kind', () => {

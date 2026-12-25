@@ -14,6 +14,16 @@ function sha256Hex(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex');
 }
 
+/** Whether SpecFlow wrote the skill at some time, also when it was edited afterwards. */
+export function hasGeneratedMarker(content: string): boolean {
+  return GENERATED_MARKER_RE.test(content.replace(/\r\n/g, '\n'));
+}
+
+/** The content of a skill without the line by which SpecFlow knows what it wrote. */
+export function withoutGeneratedMarker(content: string): string {
+  return content.replace(/\r\n/g, '\n').replace(GENERATED_MARKER_RE, '');
+}
+
 export function stampGeneratedSkill(frontmatter: string, bodySections: readonly string[]): string {
   const payload = [frontmatter, ...bodySections]
     .filter((part) => part.trim().length > 0)
@@ -68,7 +78,31 @@ function effectiveDelivery(
   return mode === 'embed' ? 'inline' : 'reference';
 }
 
-function linkFrom(skillPath: string, sourcePath: string, repoRoot: string): string {
+/** How a skill gives an instruction: its text, or a link to its file. */
+export interface DeliveredInstruction {
+  readonly instruction: LoadedInstruction;
+  readonly delivery: 'inline' | 'reference';
+}
+
+/** The instructions in the order a skill has them: the texts, then the links, the conditional last. */
+export function deliveredInstructions(
+  agent: LoadedAgent,
+  mode: ContentMode,
+): DeliveredInstruction[] {
+  const delivered = agent.instructions.map((instruction) => ({
+    instruction,
+    delivery: effectiveDelivery(instruction, mode),
+  }));
+  const links = delivered.filter(({ delivery }) => delivery === 'reference');
+
+  return [
+    ...delivered.filter(({ delivery }) => delivery === 'inline'),
+    ...links.filter(({ instruction }) => instruction.applies === 'always'),
+    ...links.filter(({ instruction }) => instruction.applies !== 'always'),
+  ];
+}
+
+export function linkFrom(skillPath: string, sourcePath: string, repoRoot: string): string {
   const target = relative(dirname(skillPath), sourcePath).replaceAll('\\', '/');
   const repositoryPath = relative(repoRoot, sourcePath).replaceAll('\\', '/');
 
@@ -178,20 +212,13 @@ export function renderSkill(
   outputPath: string,
   mode: ContentMode,
 ): RenderedFile {
-  const inline: LoadedInstruction[] = [];
-  const alwaysRefs: LoadedInstruction[] = [];
-  const conditionalRefs: LoadedInstruction[] = [];
-
-  for (const instruction of agent.instructions) {
-    const delivery = effectiveDelivery(instruction, mode);
-    if (delivery === 'inline') {
-      inline.push(instruction);
-    } else if (instruction.applies === 'always') {
-      alwaysRefs.push(instruction);
-    } else {
-      conditionalRefs.push(instruction);
-    }
-  }
+  const delivered = deliveredInstructions(agent, mode);
+  const inline = delivered.filter(({ delivery }) => delivery === 'inline');
+  const references = delivered
+    .filter(({ delivery }) => delivery === 'reference')
+    .map(({ instruction }) => instruction);
+  const alwaysRefs = references.filter(({ applies }) => applies === 'always');
+  const conditionalRefs = references.filter(({ applies }) => applies !== 'always');
 
   const frontmatter = [
     '---',
@@ -202,7 +229,7 @@ export function renderSkill(
   const sections = [
     `# ${agent.name}\n\nCanonical profile: \`${agent.id}\`.\n\n${renderSelection(agent)}`,
     renderRequiredKnowledge(agent),
-    ...inline.map(renderInline),
+    ...inline.map(({ instruction }) => renderInline(instruction)),
     renderReferenceTable('Read also', alwaysRefs, outputPath, repoRoot, false),
     renderReferenceTable('Conditional instructions', conditionalRefs, outputPath, repoRoot, true),
   ];

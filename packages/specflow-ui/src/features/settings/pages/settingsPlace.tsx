@@ -5,7 +5,7 @@ import { rowLinkClassName } from '../parts/rowStyles';
 import type { SettingsPlace } from './settingsPages';
 
 /** The place the reader is at, which a link inside a page hands to the page it opens. */
-const CurrentPlaceContext = createContext<SettingsPlace>({ page: 'general' });
+export const CurrentPlaceContext = createContext<SettingsPlace>({ page: 'general' });
 export const CurrentPlaceProvider = CurrentPlaceContext.Provider;
 
 /** Router navigation options of a place. */

@@ -8,7 +8,9 @@ import {
   locateSeedDirectory,
   openSpecFlowEngine,
   ProjectHomeError,
+  type ContentMode,
   type InstalledCommit,
+  type Provider,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 import { parse, stringify } from 'yaml';
@@ -21,7 +23,6 @@ import {
   uniqueProviderRoots,
   writeManagedSkillFiles,
 } from './generate';
-import type { ContentMode, Provider } from './model';
 
 const NEVO_BEGIN = '<!-- nevo:begin -->';
 const NEVO_END = '<!-- nevo:end -->';

@@ -1,12 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import {
-  AppShell,
-  AppWorkspaceProvider,
-  defineSecondaryStack,
-  useSecondaryNavigation,
-} from '@nevo/ui';
+import { AppShell, AppWorkspaceProvider, useSecondaryNavigation } from '@nevo/ui';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
@@ -56,26 +51,13 @@ const provider: ProviderDescriptor = {
   },
 };
 
-const runtimeStack = defineSecondaryStack<object, object, { page: object }>({
-  id: 'runtime-tab',
-  initial: 'page',
-  useData: (params) => ({ status: 'ready', data: params }),
-  screens: { page: { title: 'Runtime tab', component: () => <div>Runtime page</div> } },
-});
-
-/** The side panel's tabs, and a way to open one beside the pinned Context. */
 function TabProbe() {
-  const { tabs, isOpen, openTab } = useSecondaryNavigation();
+  const { tabs, isOpen } = useSecondaryNavigation();
 
   return (
-    <>
-      <output data-testid="tabs" data-visible={String(isOpen)} data-active={tabs.activeTabId ?? ''}>
-        {tabs.tabs.map((tab) => tab.title).join('|')}
-      </output>
-      <button type="button" onClick={() => void openTab(runtimeStack, {})}>
-        Open a tab
-      </button>
-    </>
+    <output data-testid="tabs" data-visible={String(isOpen)} data-active={tabs.activeTabId ?? ''}>
+      {tabs.tabs.map((tab) => tab.title).join('|')}
+    </output>
   );
 }
 
@@ -135,14 +117,19 @@ describe('F15 the narrow Context of a new Session follows the choice', () => {
 });
 
 describe('N3 the side-panel toggle of the New Session screen hides the whole panel', () => {
-  it('with a runtime tab active: one press hides it, the next shows it again', async () => {
+  it('with a placeholder tab active: one press hides it, the next shows it again', async () => {
     renderStart(() => Promise.resolve({ items: [provider] }), 1400);
     await settle();
-    fireEvent.click(screen.getByRole('button', { name: 'Open a tab' }));
+    // Before Start, Context lists only the planned areas the agent will read and work in.
+    expect(screen.getByText('Environment')).toBeDefined();
+    expect(screen.queryByText('Files / Changes')).toBeNull();
+    expect(screen.queryByText('Handovers')).toBeNull();
+    // Opening one makes a runtime tab beside the pinned Context.
+    fireEvent.click(screen.getByText('Instructions').closest('button')!);
     await settle();
-    const runtimeTab = screen.getByTestId('tabs').dataset.active;
+    const placeholderTab = screen.getByTestId('tabs').dataset.active;
     expect(screen.getByTestId('tabs').textContent).toContain('Context|');
-    expect(runtimeTab).not.toBe('$workspace-pinned$');
+    expect(placeholderTab).not.toBe('$workspace-pinned$');
 
     const toggle = screen.getByRole('button', { name: 'Side panel' });
     fireEvent.click(toggle);
@@ -153,13 +140,13 @@ describe('N3 the side-panel toggle of the New Session screen hides the whole pan
     fireEvent.click(toggle);
     await settle();
     expect(toggle.getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByTestId('tabs').dataset.active).toBe(runtimeTab);
+    expect(screen.getByTestId('tabs').dataset.active).toBe(placeholderTab);
   });
 
-  it('with Context active and a runtime tab in the background it hides everything and brings Context back', async () => {
+  it('with Context active and a placeholder tab in the background it hides everything and brings Context back', async () => {
     renderStart(() => Promise.resolve({ items: [provider] }), 1400);
     await settle();
-    fireEvent.click(screen.getByRole('button', { name: 'Open a tab' }));
+    fireEvent.click(screen.getByText('Instructions').closest('button')!);
     await settle();
     fireEvent.click(screen.getByRole('tab', { name: 'Context' }));
     await settle();

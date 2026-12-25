@@ -8,6 +8,7 @@ import {
 } from '@nevo/ui';
 import { translateNow } from '../../../../i18n/message';
 import { ContextExecutorSection } from './ContextExecutorSection';
+import { ContextPlannedAreasSection } from './ContextPlannedAreasSection';
 import { ContextNote } from './ContextSectionFrame';
 import { ContextSpecificationSection } from './ContextSpecificationSection';
 import { isSectionPresent } from './sessionContextAvailability';
@@ -22,6 +23,7 @@ import type {
   OpenSecondaryStack,
   SessionWorkflowContext,
 } from '../../extensions/sessionWorkflowNotices';
+import type { PlaceholderRootTab } from './SessionContextPlaceholderTabs';
 import { taskStack, tasksStack } from './SessionTasksInspector';
 import { SessionTelemetrySection } from './SessionTelemetrySection';
 import {
@@ -40,11 +42,12 @@ import type {
  *
  * Fixed section order, top to bottom: Executor (+ the scope note), Specification (identity row +
  * Documents row), Current execution, Attention, Related Tasks, Work, the workflow's sections
- * (Changes, contributed by the workflow's owner), then Session details (telemetry) always last.
- * Each fact-backed section resolves its `ContextFact` through `resolveSection`
- * (`sessionContextAvailability.ts`, §7.6): no association is omitted, loading is label + skeleton
- * rows, data that exists but cannot be read is a warning note, a missing required reference an
- * error note. The sections live in their own files next to this one.
+ * (Changes, contributed by the workflow's owner), Planned areas, then Session
+ * details (telemetry) always last. Each fact-backed section resolves its `ContextFact` through
+ * `resolveSection` (`sessionContextAvailability.ts`, §7.6): no association is omitted, loading is
+ * label + skeleton rows, data that exists but cannot be read is a warning note, a missing required
+ * reference an error note. Planned areas are a flat preview of subjects without a real screen yet.
+ * The sections live in their own files next to this one.
  */
 export function SessionContext({
   sessionId,
@@ -126,6 +129,18 @@ export function SessionContext({
     openTasksTab(taskStack, task);
   }
 
+  /** Planned-area rows open their placeholder tab the same way as Tasks (`openStack`/`openTab`). */
+  function openPlaceholderTab(tab: PlaceholderRootTab) {
+    const params = { sessionId };
+    if (openStack) {
+      void openStack(tab.stack, params);
+
+      return;
+    }
+
+    void navigation.openTab(tab.stack, params);
+  }
+
   /** Opens/reselects the Work history tab of one Turn: one tab per Turn (`workStack`'s
    * `instanceId`), shared with that Turn's chat Work block; another Turn has its own. */
   function openWorkHistory(turnId: string) {
@@ -183,6 +198,7 @@ export function SessionContext({
               open={openStack ?? navigation.openTab}
             />
           ) : null}
+          <ContextPlannedAreasSection only={value.plannedAreas} onOpen={openPlaceholderTab} />
           <SessionTelemetrySection
             telemetry={value.telemetry}
             runningTurnId={value.runningTurnId}

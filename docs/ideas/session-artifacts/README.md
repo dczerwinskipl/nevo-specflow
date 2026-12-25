@@ -61,8 +61,9 @@ coordinates of a mock, MCP Apps, a separate file manager. Publishing is never a 
    artifact. The older message keeps showing the version it was written about.
 5. **Answering inside a proposal.** See [Answers](#answers-from-an-artifact).
 6. **Artifacts in the Session panel** is an index of what the agent published, never the main place
-   to look. It appears only when there is something in it. The four announced empty tabs (Handovers,
-   Artifacts, Instructions, Environment) are removed.
+   to look. In PR 2 it takes the place of the announced area Artifacts, and it appears only when
+   there is something in it. The other announced areas (Handovers, Instructions, Environment) stay
+   until each has a real screen; only what the product already shows elsewhere is removed [owner].
 
 ## Artifact model
 
@@ -325,7 +326,7 @@ Each is useful alone. The order is fixed by dependencies.
 
 | PR                             | Contents                                                                                                                       | Done when                                                                                            |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| **1. Messages**                | Mermaid in messages, phone fixes, foreign images as links, the four empty tabs removed                                         | A diagram in an answer is readable and can be opened on a phone, also after turning it               |
+| **1. Messages**                | Mermaid in messages, phone fixes, foreign images as links                                                                      | A diagram in an answer is readable and can be opened on a phone, also after turning it               |
 | **2. Artifacts**               | Model, storage, versions, the three operations on three providers in every mode, images and Mermaid inline, index in the panel | An agent in Plan publishes a screenshot and a diagram on each provider; no project file changes      |
 | **3. Interactive HTML**        | Isolated renderer, application CSP, `styles`, full preview, own address, download                                              | The attacks listed above fail in all three ways of showing; one file works in light, dark and 390 px |
 | **4. Working with a proposal** | Answers, versions as outputs of a step (`workflow finish --artifact`), reading from later Sessions                             | Claude makes three versions, the owner accepts the second, Codex implements exactly that one         |

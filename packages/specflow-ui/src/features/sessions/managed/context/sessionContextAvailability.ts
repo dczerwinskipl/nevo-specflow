@@ -1,6 +1,6 @@
 import type { ContextFact, SessionScope } from './sessionContextTypes';
 
-/** The Context sections whose data is a `ContextFact` (telemetry is not). */
+/** The Context sections whose data is a `ContextFact` (telemetry and the planned areas are not). */
 export type ContextSection =
   'executor' | 'specification' | 'executionScope' | 'attention' | 'relatedTasks' | 'workHistory';
 

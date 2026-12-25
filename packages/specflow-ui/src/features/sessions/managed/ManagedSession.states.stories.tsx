@@ -575,7 +575,7 @@ async function openContextOnNarrow(canvasElement: HTMLElement) {
 }
 
 /** A standalone Session (no `sessionContext` prop): executor from the provider catalogue, Work
- * history derived from the snapshot, and no note. No Specification/Execution/
+ * history derived from the snapshot, then Planned areas, and no note. No Specification/Execution/
  * Attention/Related Tasks (nothing is promised there). */
 export const RealRouteContext: Story = {
   tags: ['contract'],
@@ -586,6 +586,7 @@ export const RealRouteContext: Story = {
     await expect(await canvas.findByText('Agent')).toBeVisible();
     await expect(await canvas.findByRole('button', { name: /^Historia pracy/ })).toBeVisible();
     await expect(canvas.queryByText(/Nie udało się wczytać powiązań/)).toBeNull();
+    await expect(canvas.getByText('Planowane obszary')).toBeVisible();
     await expect(canvas.queryByText('Specyfikacja')).toBeNull();
     await expect(canvas.queryByText('Aktualne wykonanie')).toBeNull();
   },

@@ -224,7 +224,7 @@ params.turnId`) makes every distinct derived value its own tab.
   scoped to a method whose whole contract is "the instance id is the full identity," unlike `open`.
   It is additive and never retargets: an open id keeps its flow, so a stack that can show many
   objects needs an `instanceId` per object (Session: one Task tab per Task, one Work history tab per
-  Turn). Consumers today: Session (Tasks, Work history, Changes) and Documents.
+  Turn). Consumers today: Session (Tasks, Work history, Context placeholders) and Documents.
 - `activateTab(id)` switches the active tab without touching any flow. Unknown ids are ignored,
   mirroring `useOpenedItems.activate`. Operates uniformly over pinned/legacy-slot/`openTab` entries.
   **Leaving the visible tab consults its leave guard** (its screen unmounts when it stops being

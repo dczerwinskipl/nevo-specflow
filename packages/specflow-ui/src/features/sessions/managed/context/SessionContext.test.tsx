@@ -213,6 +213,44 @@ describe('Related Tasks rows', () => {
   });
 });
 
+describe('navigation skeleton (other root tabs)', () => {
+  it('opens a real Secondary tab with a clearly-labelled placeholder screen for each of the four remaining placeholder subjects', async () => {
+    const value: SessionContextViewModel = { scope: { kind: 'standalone' } };
+    await renderContextWithRelatedTasks(value);
+
+    clickButtonByText('Handovers');
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const openTabs = screen.getByLabelText('open-tabs');
+    expect(openTabs.querySelectorAll('li')).toHaveLength(1);
+    expect(within(openTabs).getByText('Handovers')).toBeTruthy();
+    // A real, navigable tab — not faked content: an honestly-labelled "not implemented yet"
+    // placeholder, same shared screen every one of the six subjects uses today.
+    expect(screen.getByText('This area is a preview — its content will come later.')).toBeTruthy();
+  });
+
+  it("opens each remaining subject as its OWN independent tab, never reusing another subject's tab", async () => {
+    const value: SessionContextViewModel = { scope: { kind: 'standalone' } };
+    await renderContextWithRelatedTasks(value);
+
+    clickButtonByText('Instructions');
+    await act(async () => {
+      await Promise.resolve();
+    });
+    clickButtonByText('Environment');
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const openTabs = screen.getByLabelText('open-tabs');
+    expect(openTabs.querySelectorAll('li')).toHaveLength(2);
+    expect(within(openTabs).getByText('Instructions')).toBeTruthy();
+    expect(within(openTabs).getByText('Environment')).toBeTruthy();
+  });
+});
+
 describe('Work history row', () => {
   // Minimal stand-in for `createWorkInspector`'s own stack, same shape (`{sessionId, turnId}` ->
   // a tab titled "Work history"), sufficient to test `SessionContext`'s own wiring (row
@@ -269,6 +307,10 @@ describe('Work history row', () => {
 
     const section = screen.getByText('Work').closest('section')!;
     expect(section.textContent).toContain('Work history');
+    // Planned areas do not own it any more.
+    expect(screen.getByText('Planned areas').closest('section')!.textContent).not.toContain(
+      'Work history',
+    );
 
     clickButtonByText('Work history');
     await act(async () => {
@@ -372,7 +414,7 @@ describe('data states', () => {
     expect(screen.getByRole('region', { name: 'Provider limits' })).toBeTruthy();
   });
 
-  it('association loading: the executor only, no note and no Specification skeleton; never a full-pane EmptyState', () => {
+  it('association loading: executor and planned areas, no note and no Specification skeleton; never a full-pane EmptyState', () => {
     const { container } = renderContext({
       scope: { kind: 'unknown', reason: 'loading' },
       executor,
@@ -385,16 +427,8 @@ describe('data states', () => {
     for (const absent of ['Specification', 'Current execution', 'Attention / next actions']) {
       expect(screen.queryByText(absent)).toBeNull();
     }
-  });
 
-  it('shows no empty section: only the Agent for a standalone Session, nothing without one', () => {
-    const { container, unmount } = renderContext({ scope: { kind: 'standalone' }, executor });
-    expect(container.querySelectorAll('section')).toHaveLength(1);
-    expect(screen.getByRole('region', { name: 'Agent' })).toBeTruthy();
-    unmount();
-
-    const empty = renderContext({ scope: { kind: 'standalone' } }).container;
-    expect(empty.querySelectorAll('section, h3')).toHaveLength(0);
+    expect(screen.getByText('Planned areas')).toBeTruthy();
   });
 
   it('a standalone Session shows no scope note at all', () => {
@@ -412,6 +446,23 @@ describe('data states', () => {
 
     expect(screen.getByText('Couldn’t load this session’s links.')).toBeTruthy();
     expect(container.querySelector('.text-status-attention')).toBeTruthy();
+  });
+
+  it('groups the four placeholder rows in one flat "Planned areas" section and says they are a preview', () => {
+    renderContext({ scope: { kind: 'standalone' } });
+
+    const section = screen.getByText('Planned areas').closest('section')!;
+    for (const label of ['Handovers', 'Artifacts', 'Instructions', 'Environment']) {
+      expect(within(section).getByText(label)).toBeTruthy();
+    }
+
+    // Files / Changes is no planned area any more: a workflow contributes the real Changes (#418).
+    expect(within(section).queryByText('Files / Changes')).toBeNull();
+
+    // No sub-group headings any more.
+    expect(screen.queryByText('Results & resources')).toBeNull();
+    expect(screen.queryByText('History & reference')).toBeNull();
+    expect(screen.queryByText('Other areas')).toBeNull();
   });
 
   it('loading sections keep their label, are aria-busy and show skeleton rows (executor)', () => {
@@ -655,6 +706,8 @@ describe('Specification entry', () => {
     expect(screen.getByText('Workflow admission hardening').className).toContain('text-title-sm');
     expect(screen.getByText('Deterministic admission').className).toContain('text-title-sm');
     expect(screen.getByText('Admission guard').className).toContain('text-title-sm');
+    // Navigation subjects are not bold just because they are clickable.
+    expect(screen.getByText('Handovers').className).toContain('text-body-md');
     // Technical identifiers stay muted on the secondary line.
     expect(screen.getByText('SPEC-A').closest('.text-content-muted')).toBeTruthy();
   });

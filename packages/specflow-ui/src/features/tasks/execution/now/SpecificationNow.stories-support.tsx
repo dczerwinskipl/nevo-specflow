@@ -729,6 +729,26 @@ const AUTOMATION_SCENARIOS = {
     tasks: AUTOMATION_RUNNING,
     results: 'automation',
   },
+  /** The agent of T-03 ended its step and the next one is not started yet. */
+  automationBetween: {
+    works: () => [],
+    tasks: automationTasks({
+      'T-04': DONE,
+      'T-07': DONE,
+      'T-03': { group: 'in-progress', readyStep: 'review' },
+    }),
+    results: 'automation',
+  },
+  automationReview: {
+    works: () => [work('T-03', 'Sign-in button and provider redirect', STEP.review, 'working', 0)],
+    tasks: AUTOMATION_RUNNING,
+    results: 'automation',
+  },
+  automationSecond: {
+    works: () => [work('T-05', 'Audit log of sign-in events', STEP.implement, 'working', 0)],
+    tasks: automationTasks({ 'T-03': DONE, 'T-04': DONE, 'T-07': DONE }),
+    results: 'automation',
+  },
   automationQuestion: {
     works: () => [T03('waiting-for-owner', 3)],
     tasks: AUTOMATION_RUNNING,
@@ -1970,6 +1990,9 @@ export function SpecificationNowScreen({
 
   return <RoutedSpecificationApp source={source} page={page} path={path} locale={locale} />;
 }
+
+/** The reads the pages make of a scenario, for a test that goes from one to the next. */
+export const scenarioReads = { workspace: workspaceOf, taskList: taskListOf };
 
 /** The Tasks of a scenario with Tasks of its own, as automation's options need them. */
 export function scenarioTasksOf(scenario: Scenario): readonly ScenarioTask[] {

@@ -15,7 +15,9 @@ import { registerRuntimeErrorHandler } from '../../server/error-handler';
 import { registerSharedContracts } from '../../server/shared-contracts';
 import type { AgentStepExecution } from '../agent-execution';
 import { createRequestAuthorization } from '../auth/authorization/request-authorization';
+import { automationOf } from './endpoint';
 import { createAutomationFeature } from './feature';
+import type { StoredAutomation } from './store';
 import type { AutomationView } from './view';
 
 const { ajv, schemaController } = RUNTIME_FASTIFY_OPTIONS;
@@ -147,6 +149,7 @@ it('lets View read and Manage change', async () => {
     tasks: [],
     needsYou: [],
     queued: [],
+    starts: 0,
     missing: [],
     progress: { completed: 0, total: 0 },
     capabilities: { manage: false },
@@ -261,4 +264,28 @@ it('answers 503 without an Engine', async () => {
   void createAutomationFeature().register!(app);
   expect((await app.inject(URL)).statusCode).toBe(503);
   await app.close();
+});
+
+it('answers how many starts were made, never which', () => {
+  const subject = { kind: 'task' as const, specId: SPEC, taskId: 'a' };
+  const record: StoredAutomation = {
+    version: 1,
+    specId: SPEC,
+    revision: 1,
+    principal: 'user:manager',
+    state: 'on',
+    scope: { tasks: ['a'], specificationSteps: [] },
+    started: [
+      { subject, step: 'one', sequence: 1 },
+      { subject, step: 'two', sequence: 2 },
+    ],
+    specificationReturn: 0,
+    needsYou: [],
+    queued: [],
+    missing: [],
+    progress: { completed: 0, total: 1 },
+  };
+  const answer = automationOf(SPEC, record, { seesLimits: true, manages: true });
+  expect(answer.starts).toBe(2);
+  expect(answer).not.toHaveProperty('started');
 });

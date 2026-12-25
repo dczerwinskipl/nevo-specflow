@@ -86,6 +86,25 @@ describe('nextWorkOf', () => {
     expect(next.count).toBe(5);
   });
 
+  it('keeps Tasks left to the owner apart, also beyond the three, and leaves out those shown elsewhere', () => {
+    const next = nextWorkOf(
+      list([
+        row('a', fresh),
+        row('b', fresh),
+        row('c', fresh),
+        row('d', ready('x')),
+        row('e', fresh),
+      ]),
+      [],
+      undefined,
+      { shownElsewhere: new Set(['a']), needsOwner: new Set(['d', 'e']) },
+    );
+
+    expect(next.rows.map((entry) => entry.taskId)).toEqual(['b', 'c']);
+    expect(next.needsOwner?.map((entry) => entry.taskId)).toEqual(['d', 'e']);
+    expect(next).toMatchObject({ count: 2, continuations: 0 });
+  });
+
   it('leaves out Tasks that cannot start, changed definitions and started work', () => {
     const next = nextWorkOf(
       list([

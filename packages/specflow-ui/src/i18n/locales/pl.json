@@ -6251,7 +6251,8 @@
       "uncommitted-changes": "w checkoucie są zmiany bez commitu",
       "not-allowed": "osoba, która ją włączyła, nie może uruchamiać agentów",
       "start-refused": "nie udało się uruchomić kolejnego kroku",
-      "look-failed": "SpecFlow spróbuje ponownie za około minutę"
+      "look-failed": "SpecFlow spróbuje ponownie za około minutę",
+      "agent-unavailable": "SpecFlow sprawdza go ponownie co około minutę"
     },
     "action": {
       "pause": "Wstrzymaj automatyzację",

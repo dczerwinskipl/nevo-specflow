@@ -10,7 +10,7 @@ import type {
 import { useSpecificationWorkspace, type TaskProgressData } from '../../../specs/read-model';
 import { TextAction } from '../../../../shared/actions';
 import { useCheckoutGitState } from '../../../git/read-model';
-import { leftToOwnerOf, openRequestOf } from '../automation/automationModel';
+import { leftToOwnerOf, needsOwnerOf, openRequestOf } from '../automation/automationModel';
 import { useAutomationControls } from '../automation/useAutomationControls';
 import { useOverviewTaskList } from '../../list/useOverviewTaskList';
 import { terminalSummary } from '../../overview/progress';
@@ -211,12 +211,14 @@ function SpecificationNowBlock({
     ) : undefined;
   const next =
     list.data !== undefined
-      ? nextWorkOf(
-          list.data,
-          recentResults,
-          stepTitleOf,
-          leftToOwnerOf(items, automation.automation),
-        )
+      ? nextWorkOf(list.data, recentResults, stepTitleOf, {
+          // Also while the workspace and the Tasks are read again one after the other.
+          shownElsewhere: new Set([
+            ...leftToOwnerOf(items, automation.automation),
+            ...activeWorks.map(({ taskId }) => taskId),
+          ]),
+          needsOwner: needsOwnerOf(items, automation.automation),
+        })
       : list.isError
         ? ('failed' as const)
         : undefined;
@@ -288,7 +290,7 @@ function SpecificationNowBlock({
         {...(onOpenReadyTasks ? { onOpenReadyTasks } : {})}
         startHeld={startHeld}
         automation={automation.row}
-        queued={automation.queuedInNext}
+        queued={automation.queued}
       />
       {stuck && stuck.length > 0 ? (
         <InlineNote tone="attention" icon="circle-alert" data-now-stuck="">

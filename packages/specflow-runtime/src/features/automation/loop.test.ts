@@ -339,6 +339,31 @@ describe('automation of a Specification', () => {
     expect(w.sent).toHaveLength(2);
   });
 
+  it('shows the end of a step before the check of the next start, and counts each start', async () => {
+    const w = world();
+    const loop = w.loop();
+    await switchOn(loop);
+    expect(await record()).toMatchObject({ queued: [], started: [{ sequence: 1 }] });
+
+    let checked: Awaited<ReturnType<typeof record>> | undefined;
+    w.state.onCheck = async () => {
+      checked = await record();
+    };
+
+    w.finish();
+    await loop.look(SPEC);
+    expect(checked).toMatchObject({
+      queued: ['a'],
+      started: [{ sequence: 1 }],
+      standing: { kind: 'running', number: 1 },
+    });
+    expect(await record()).toMatchObject({
+      queued: [],
+      started: [{ sequence: 1 }, { sequence: 2 }],
+      standing: { kind: 'running', number: 1 },
+    });
+  });
+
   it('continues a Session without naming its agent', async () => {
     const w = world();
     w.state.option = {

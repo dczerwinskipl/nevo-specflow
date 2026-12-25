@@ -4,7 +4,11 @@ import {
   type AutomationStanding,
   type AutomationTaskOption,
 } from '@nevo/specflow-contracts/automation';
-import type { ActiveWork, ActiveWorkState } from '@nevo/specflow-contracts/specs/workspace';
+import {
+  attentionPlacementOf,
+  type ActiveWork,
+  type ActiveWorkState,
+} from '@nevo/specflow-contracts/specs/workspace';
 import type { AttentionItem } from '../../../specs/read-model';
 
 /** Paused with its choice kept as it is; a return of the Specification asks to check it. */
@@ -48,25 +52,71 @@ export const stoppedForUnknownCause = ({ kind, cause }: AutomationStanding): boo
   kind === 'stopped' && (cause === undefined || !KNOWN_CAUSES.has(cause));
 
 /**
- * No Task shows what stopped automation, and it goes on only once the owner acts: they continue it, or
- * start a Task themselves, also with another agent. The Runtime takes such a start while it is on.
+ * Stops no Task shows and that the owner can get past by starting a Task themselves, with another agent
+ * or their own rights: the Runtime takes such a start while automation is on. The others either pass
+ * (`look-failed`) or refuse a start by hand too, until what they name is repaired (uncommitted changes).
  */
+const OWNER_MAY_START: ReadonlySet<string | undefined> = new Set([
+  'agent-unavailable',
+  'provider-limit',
+  // An agent of another Specification: nothing here leads to it.
+  'agent-outcome-unknown',
+  'not-allowed',
+  'start-refused',
+]);
+
 const leavesStartsToOwner = (standing: AutomationStanding): boolean =>
   stoppedForUnknownCause(standing) ||
   (standing.kind === 'stopped' &&
     standing.source === undefined &&
-    (standing.cause === 'agent-unavailable' ||
-      standing.cause === 'provider-limit' ||
-      // An agent of another Specification: nothing here leads to it.
-      standing.cause === 'agent-outcome-unknown'));
+    OWNER_MAY_START.has(standing.cause));
 
-/** The Tasks automation starts itself: their start buttons give way, only while it can start them. */
-export const queuedOf = (automation: Automation | undefined): ReadonlySet<string> =>
-  new Set(
-    automation?.state === 'on' && !(automation.standing && leavesStartsToOwner(automation.standing))
-      ? automation.queued
-      : [],
+/**
+ * The Tasks automation starts itself, whose start buttons give way: while it is on every chosen one,
+ * also just started or between two steps, except those it leaves to the owner. Until its first look
+ * after a change it has left none.
+ */
+export function startsItselfOf(automation: Automation | undefined): ReadonlySet<string> {
+  if (
+    automation?.state !== 'on' ||
+    (automation.standing && leavesStartsToOwner(automation.standing))
+  ) {
+    return new Set();
+  }
+
+  const left = new Set(
+    awaitsLookOf(automation) ? [] : automation.needsYou.map(({ taskId }) => taskId),
   );
+
+  return new Set(automation.tasks.filter((taskId) => !left.has(taskId)));
+}
+
+/**
+ * The Tasks automation leaves to the owner and that nothing else in Needs you shows, such as one that
+ * was returned by hand or whose agent has to be chosen. A decision request has its own row.
+ */
+export function needsOwnerOf(
+  attention: readonly Pick<AttentionItem, 'code' | 'targetId'>[],
+  automation: Automation | undefined,
+): ReadonlySet<string> {
+  if (automation?.state !== 'on' || awaitsLookOf(automation)) {
+    return new Set();
+  }
+
+  const shown = new Set(
+    attention.flatMap((item) =>
+      item.targetId !== undefined && attentionPlacementOf(item) === 'needs-you'
+        ? [item.targetId]
+        : [],
+    ),
+  );
+
+  return new Set(
+    automation.needsYou.flatMap(({ taskId, cause }) =>
+      cause === 'decision-request' || shown.has(taskId) ? [] : [taskId],
+    ),
+  );
+}
 
 /**
  * The Tasks whose row in Needs you is their only one: their work was sent back too often, or

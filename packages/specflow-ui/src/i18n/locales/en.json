@@ -6251,7 +6251,8 @@
       "uncommitted-changes": "the checkout has uncommitted changes",
       "not-allowed": "the person who switched it on may not run agents",
       "start-refused": "the next step could not be started",
-      "look-failed": "SpecFlow tries again in about a minute"
+      "look-failed": "SpecFlow tries again in about a minute",
+      "agent-unavailable": "SpecFlow checks it again about every minute"
     },
     "action": {
       "pause": "Pause automation",

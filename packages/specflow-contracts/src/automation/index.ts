@@ -145,6 +145,8 @@ export type AutomationNeed = Static<typeof AutomationNeedSchema>;
  * - `standing`: what the last look found. Absent while `state` is `on`: the Runtime has not looked since
  *   it was switched on, continued or its choice was changed. The first look, also one that fails, sets it;
  * - `queued`: those it will start and that could start now;
+ * - `starts`: how many starts it has made. A client that follows the workflow reads it again when this or
+ *   anything else here changed: a step can end and the next start between two reads;
  * - `missing`: Tasks that were not chosen and that chosen ones need, also indirectly;
  * - `progress`: the completed ones of the chosen Tasks;
  * - `revision`: names the state a change is based on; 0 before it was ever switched on;
@@ -160,6 +162,7 @@ export const AutomationSchema = Type.Object(
     standing: Type.Optional(AutomationStandingSchema),
     needsYou: Type.Array(AutomationNeedSchema),
     queued: Type.Array(TaskIdSchema),
+    starts: Type.Integer({ minimum: 0 }),
     missing: Type.Array(TaskIdSchema),
     progress: Type.Object(
       { completed: Type.Integer({ minimum: 0 }), total: Type.Integer({ minimum: 0 }) },

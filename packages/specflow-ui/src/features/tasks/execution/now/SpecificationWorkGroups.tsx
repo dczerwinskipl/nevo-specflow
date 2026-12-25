@@ -241,7 +241,7 @@ export function SpecificationWorkGroups({
         )
       : undefined;
 
-  const nexts = nextRows.map((row) => {
+  const nextEntryOf = (row: NextRow) => {
     const isQueued = queued.has(row.taskId);
 
     return {
@@ -251,7 +251,12 @@ export function SpecificationWorkGroups({
       target: isQueued ? undefined : nextTargetOf(row),
       commands: isQueued ? [] : nextCommands(row),
     };
-  });
+  };
+
+  const nexts = nextRows.map(nextEntryOf);
+  // Automation leaves them to the owner, so they are not merely what could be done next.
+  const leftToOwner =
+    next === 'failed' || next === undefined ? [] : (next.needsOwner ?? []).map(nextEntryOf);
   const automationNeedsOwner = automation !== undefined && automationNeedsYou(automation);
   const candidates: PrimaryCandidate[] = [
     ...(ownRow || ownPrimary ? [{ key: 'own', group: 'needs-you' as const, available: true }] : []),
@@ -277,9 +282,9 @@ export function SpecificationWorkGroups({
       group: 'in-progress' as const,
       available: hasAvailableCommand(commands, stale),
     })),
-    ...nexts.map(({ key, row, target, commands }) => ({
+    ...[...leftToOwner, ...nexts].map(({ key, row, target, commands }, index) => ({
       key,
-      group: 'next' as const,
+      group: index < leftToOwner.length ? ('needs-you' as const) : ('next' as const),
       available: target
         ? target.canExecutePrimary && !rows.starting(row.taskId, readAt) && !stale
         : hasAvailableCommand(commands, stale),
@@ -328,12 +333,92 @@ export function SpecificationWorkGroups({
   const hiddenInProgress = inProgress.slice(IN_PROGRESS_VISIBLE);
   const hiddenNeedYou = hiddenInProgress.filter(({ work }) => work.needsOwner).length;
   const needsYouCount =
-    (ownRow ? 1 : 0) + needsYou.length + attentionItems.length + (automationNeedsOwner ? 1 : 0);
+    (ownRow ? 1 : 0) +
+    needsYou.length +
+    attentionItems.length +
+    leftToOwner.length +
+    (automationNeedsOwner ? 1 : 0);
   const automationRow = automation ? (
     <AutomationRow automation={automation} primary={primary === 'automation'} stale={stale} />
   ) : null;
   // Why the starts wait is said only where a row offers one.
-  const startsWait = heldReason !== undefined && nexts.some((row) => !row.queued);
+  const startsWait =
+    heldReason !== undefined && (leftToOwner.length > 0 || nexts.some((row) => !row.queued));
+  const startsWaitLine = (
+    <Typography
+      as="p"
+      variant="body-sm"
+      id={NEXT_HELD_ID}
+      className="flex items-start gap-1.5 py-1 text-content-secondary"
+      data-now-next-held=""
+    >
+      <span className="flex h-[1lh] shrink-0 items-center">
+        <Icon name="info" size="sm" aria-hidden="true" />
+      </span>
+      {heldReason}
+    </Typography>
+  );
+  const startRow = ({
+    key,
+    row,
+    target,
+    commands,
+    queued: isQueued,
+  }: ReturnType<typeof nextEntryOf>) => {
+    const starting = rows.starting(row.taskId, readAt);
+    const opening =
+      rows.openAgent.isPending &&
+      (typeof rows.openAgent.variables === 'string'
+        ? rows.openAgent.variables === row.taskId
+        : rows.openAgent.variables?.taskId === row.taskId);
+
+    return (
+      <NextWorkRow
+        key={key}
+        specId={specId}
+        row={row}
+        target={target}
+        starting={starting}
+        queued={isQueued}
+        href={fullTaskHref(row.taskId)}
+        onOpenTask={() => onOpenTask(row.taskId)}
+        commands={
+          target && row.nextExecution ? (
+            <ExecutionSplitButton
+              specId={specId}
+              target={target}
+              hasAgentOption={offersAgent(row.nextExecution.agent)}
+              primaryVariant={primary === key ? 'primary' : 'secondary'}
+              primaryDescribedBy={heldReason ? NEXT_HELD_ID : undefined}
+              agentDisabled={unknown !== undefined || startHeld || starting || opening || stale}
+              manualDisabled={
+                stale || unknown !== undefined || startHeld || rows.startManual.isPending
+              }
+              manualBusy={
+                starting ||
+                (rows.startManual.isPending && rows.startManual.variables === row.taskId)
+              }
+              onSelectAgent={(selection) =>
+                rows.openAgent.mutate({
+                  taskId: row.taskId,
+                  ...(selection ? { session: selection } : {}),
+                })
+              }
+              onExecuteManual={() =>
+                row.label.kind === 'fresh'
+                  ? onOpenTask(row.taskId, 'now')
+                  : rows.startManual.mutate(row.taskId)
+              }
+            />
+          ) : (
+            commandsOf(key, commands)
+          )
+        }
+        notice={failureNote(row.taskId)}
+      />
+    );
+  };
+
   const nextCount = next !== undefined && next !== 'failed' ? next.count : 0;
 
   return (
@@ -369,12 +454,14 @@ export function SpecificationWorkGroups({
           group="needs-you"
           label={t('workflowExecution.nowGrammar.groups.needs-you')}
           count={needsYouCount}
+          {...(startsWait && leftToOwner.length > 0 ? { lead: startsWaitLine } : {})}
         >
           {ownRow}
           {needsYou.map(workRow)}
           {attentionItems.map(({ key, entry, commands }) => (
             <AttentionWorkRow key={key} entry={entry} commands={commandsOf(key, commands)} />
           ))}
+          {leftToOwner.map(startRow)}
           {automationNeedsOwner ? automationRow : null}
         </NowGroup>
       ) : null}
@@ -427,81 +514,9 @@ export function SpecificationWorkGroups({
               </TextAction>
             ) : undefined
           }
-          {...(startsWait
-            ? {
-                lead: (
-                  <Typography
-                    as="p"
-                    variant="body-sm"
-                    id={NEXT_HELD_ID}
-                    className="flex items-start gap-1.5 py-1 text-content-secondary"
-                    data-now-next-held=""
-                  >
-                    <span className="flex h-[1lh] shrink-0 items-center">
-                      <Icon name="info" size="sm" aria-hidden="true" />
-                    </span>
-                    {heldReason}
-                  </Typography>
-                ),
-              }
-            : {})}
+          {...(startsWait && leftToOwner.length === 0 ? { lead: startsWaitLine } : {})}
         >
-          {nexts.map(({ key, row, target, commands, queued: isQueued }) => {
-            const starting = rows.starting(row.taskId, readAt);
-            const opening =
-              rows.openAgent.isPending &&
-              (typeof rows.openAgent.variables === 'string'
-                ? rows.openAgent.variables === row.taskId
-                : rows.openAgent.variables?.taskId === row.taskId);
-
-            return (
-              <NextWorkRow
-                key={key}
-                specId={specId}
-                row={row}
-                target={target}
-                starting={starting}
-                queued={isQueued}
-                href={fullTaskHref(row.taskId)}
-                onOpenTask={() => onOpenTask(row.taskId)}
-                commands={
-                  target && row.nextExecution ? (
-                    <ExecutionSplitButton
-                      specId={specId}
-                      target={target}
-                      hasAgentOption={offersAgent(row.nextExecution.agent)}
-                      primaryVariant={primary === key ? 'primary' : 'secondary'}
-                      primaryDescribedBy={heldReason ? NEXT_HELD_ID : undefined}
-                      agentDisabled={
-                        unknown !== undefined || startHeld || starting || opening || stale
-                      }
-                      manualDisabled={
-                        stale || unknown !== undefined || startHeld || rows.startManual.isPending
-                      }
-                      manualBusy={
-                        starting ||
-                        (rows.startManual.isPending && rows.startManual.variables === row.taskId)
-                      }
-                      onSelectAgent={(selection) =>
-                        rows.openAgent.mutate({
-                          taskId: row.taskId,
-                          ...(selection ? { session: selection } : {}),
-                        })
-                      }
-                      onExecuteManual={() =>
-                        row.label.kind === 'fresh'
-                          ? onOpenTask(row.taskId, 'now')
-                          : rows.startManual.mutate(row.taskId)
-                      }
-                    />
-                  ) : (
-                    commandsOf(key, commands)
-                  )
-                }
-                notice={failureNote(row.taskId)}
-              />
-            );
-          })}
+          {nexts.map(startRow)}
         </NowGroup>
       ) : null}
       {rows.dialogs}

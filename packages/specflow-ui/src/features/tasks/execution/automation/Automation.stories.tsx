@@ -166,6 +166,17 @@ export const Limit: Story = {
     automation: { standing: { kind: 'stopped', cause: 'provider-limit', source: 'T-03' } },
   },
 };
+/** The owner returned it by hand: its start is theirs. */
+export const LeftToOwner: Story = {
+  args: {
+    scenario: 'automationBetween',
+    automation: {
+      tasks: ['T-03', 'T-04', 'T-07'],
+      standing: { kind: 'waiting', cause: 'tasks-need-you' },
+      needsYou: [{ taskId: 'T-03', cause: 'owner-action' }],
+    },
+  },
+};
 /** For who may not see limits. */
 export const Unavailable: Story = {
   args: {

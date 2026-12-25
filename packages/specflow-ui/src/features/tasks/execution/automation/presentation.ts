@@ -89,6 +89,7 @@ const CAUSE_FACTS = [
   'not-allowed',
   'start-refused',
   'look-failed',
+  'agent-unavailable',
 ] as const;
 type CauseFact = (typeof CAUSE_FACTS)[number];
 const hasFact = (cause: string): cause is CauseFact =>
@@ -183,7 +184,10 @@ export function automationRowView(
         done,
         cause === 'tasks-need-you'
           ? t('automation.fact.tasksNeedYou', { count: needsYou.length })
-          : cause && hasFact(cause)
+          : cause &&
+              hasFact(cause) &&
+              // The Turn of an open attempt is not started again by itself.
+              !(cause === 'agent-unavailable' && standing.source !== undefined)
             ? t(`automation.cause.${cause}`)
             : stoppedForUnknownCause(standing)
               ? t('automation.fact.unknownCause')

@@ -20,6 +20,11 @@ import { installWorkspaceWidth } from '../../../test-support/workspaceWidth.test
 import { fakeTaskAuthoringApi } from '../authoring/authoring.test-support';
 import type { AutomationApi } from '../execution/automation/api';
 import { TASKS_REFRESH_MS } from '../list/TasksScreen';
+import {
+  automationApiOf,
+  type AutomationFixture,
+} from '../execution/automation/automation.stories-support';
+import { scenarioReads, type Scenario } from '../execution/now/SpecificationNow.stories-support';
 import { SPEC } from '../execution/projections.stories-support';
 import { OVERVIEW_REFRESH_MS } from '../execution/specification/useSpecificationOverviewRefresh';
 import {
@@ -520,6 +525,7 @@ describe('Specification control center', () => {
       needsYou: [],
       missing: [],
       queued: [],
+      starts: 0,
       progress: { completed: 0, total: 1 },
       capabilities: { manage: true },
     };
@@ -540,6 +546,180 @@ describe('Specification control center', () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    describe('follows each start and end of a step within one read of its state', () => {
+      const tasks = ['T-03', 'T-05'];
+      const [first, second] = [
+        'Sign-in button and provider redirect',
+        'Audit log of sign-in events',
+      ];
+      const running = { kind: 'running' } as const;
+      /** What the Runtime answers one after another; `starts` alone tells two steps apart. */
+      const ANSWERS: readonly {
+        readonly scenario: Scenario;
+        readonly automation: AutomationFixture & Partial<Pick<Automation, 'queued' | 'starts'>>;
+        readonly next: readonly string[];
+        readonly working?: readonly [title: string, step: string];
+      }[] = [
+        {
+          scenario: 'automationIdle',
+          automation: { tasks, standing: running, queued: tasks, starts: 0 },
+          next: [first, second],
+        },
+        {
+          scenario: 'automationOn',
+          automation: { tasks, standing: running, queued: ['T-05'], starts: 1 },
+          next: [second],
+          working: [first, 'Implementation'],
+        },
+        {
+          scenario: 'automationReview',
+          automation: { tasks, standing: running, queued: ['T-05'], starts: 2 },
+          next: [second],
+          working: [first, 'Review'],
+        },
+        {
+          scenario: 'automationBetween',
+          automation: { tasks, standing: running, queued: tasks, starts: 2 },
+          next: [first, second],
+        },
+        {
+          scenario: 'automationSecond',
+          automation: { tasks, standing: running, queued: [], starts: 3 },
+          next: [],
+          working: [second, 'Implementation'],
+        },
+      ];
+
+      /** A Runtime that goes through the answers, and the page read 100 ms at a time. */
+      async function open(page: string) {
+        let at = 0;
+        const now = () => ANSWERS[at]!;
+        // The reads end one after the other, so the page shows some of them older than the others.
+        const later = async <T,>(ms: number, answer: () => T | Promise<T>) => {
+          const value = await answer();
+          await new Promise((resolve) => setTimeout(resolve, ms));
+
+          return value;
+        };
+
+        await renderAt(
+          `/specs/${SPEC}${page}`,
+          'waiting',
+          () => later(400, () => scenarioReads.workspace(now().scenario)),
+          undefined,
+          {
+            taskApi: {
+              getTask: () => new Promise(() => undefined),
+              getTaskList: (_specId, query) =>
+                later(200, () => scenarioReads.taskList(now().scenario, query)),
+            },
+            automationApi: {
+              state: () => automationApiOf(now().scenario, now().automation).state(SPEC),
+              options: () => automationApiOf(now().scenario, now().automation).options(SPEC),
+              set: vi.fn(),
+            },
+          },
+        );
+
+        return {
+          goTo: (index: number) => {
+            at = index;
+          },
+          pass: async (ms: number, each: () => void = () => undefined) => {
+            for (let left = ms; left > 0; left -= 100) {
+              await act(() => vi.advanceTimersByTimeAsync(100));
+              each();
+            }
+          },
+        };
+      }
+
+      const rowsOf = (group: string) => [
+        ...document.querySelectorAll<HTMLElement>(`[data-now-group="${group}"] li`),
+      ];
+      const naming = (rows: readonly HTMLElement[], title: string) =>
+        rows.filter((row) => row.textContent.includes(title));
+
+      it('on the Overview, and never offers a start of a chosen Task', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+          const page = await open('');
+          await page.pass(700);
+          const never = () => {
+            for (const title of [first, second]) {
+              const next = naming(rowsOf('next'), title);
+              expect(next.flatMap((row) => within(row).queryAllByRole('button'))).toEqual([]);
+              expect(next.length + naming(rowsOf('in-progress'), title).length).toBeLessThan(2);
+            }
+          };
+
+          for (const [index, { next, working }] of ANSWERS.entries()) {
+            page.goTo(index);
+            await page.pass(index === 0 ? 100 : 4600, never);
+            for (const title of [first, second]) {
+              expect(
+                naming(rowsOf('next'), title).map((row) =>
+                  row.textContent.includes('Queued for automation'),
+                ),
+              ).toEqual(next.includes(title) ? [true] : []);
+            }
+
+            expect(rowsOf('in-progress')).toHaveLength(working ? 1 : 0);
+            for (const part of working ?? []) {
+              expect(rowsOf('in-progress')[0]!.textContent).toContain(part);
+            }
+          }
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it('on the Tasks page, where only what can start is queued', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+          const page = await open('/tasks');
+          await page.pass(700);
+          for (const [index, { next }] of ANSWERS.entries()) {
+            page.goTo(index);
+            await page.pass(index === 0 ? 100 : 4600);
+            const queued = [...document.querySelectorAll<HTMLElement>('[data-row-task]')].filter(
+              (row) => row.textContent.includes('Queued for automation'),
+            );
+            expect(queued.map((row) => row.dataset.rowTask).sort()).toEqual(
+              next.map((title) => (title === first ? 'T-03' : 'T-05')),
+            );
+          }
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it('shows a Task left to the owner under Needs you, with its start', async () => {
+        await renderAt(
+          `/specs/${SPEC}`,
+          'waiting',
+          () => scenarioReads.workspace('automationBetween'),
+          undefined,
+          {
+            taskApi: {
+              getTask: () => new Promise(() => undefined),
+              getTaskList: (_specId, query) =>
+                Promise.resolve(scenarioReads.taskList('automationBetween', query)),
+            },
+            automationApi: automationApiOf('automationBetween', {
+              tasks,
+              standing: { kind: 'waiting', cause: 'tasks-need-you' },
+              needsYou: [{ taskId: 'T-03', cause: 'owner-action' }],
+            }),
+          },
+        );
+
+        await waitFor(() => expect(naming(rowsOf('needs-you'), first)).toHaveLength(1));
+        expect(within(rowsOf('needs-you')[0]!).getAllByRole('button')).not.toEqual([]);
+        expect(naming(rowsOf('next'), first)).toEqual([]);
+      });
     });
 
     it('offers no start in Next between Continue and the first look', async () => {

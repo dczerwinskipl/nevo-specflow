@@ -46,7 +46,7 @@ function Page() {
         {controls.row ? <AutomationRow automation={controls.row} primary stale={false} /> : null}
       </ul>
       {controls.open ? <button onClick={controls.open}>open</button> : null}
-      <output>{[...controls.queuedInNext].join(' ')}</output>
+      <output>{[...controls.queued].join(' ')}</output>
       {controls.panel}
     </>
   );
@@ -221,7 +221,6 @@ describe('automation on a page', () => {
       await pass(1000);
       expect(state).toHaveBeenCalledTimes(2);
       expect(title()).toContain('Automation is on');
-      expect(inNext()).not.toBe('T-03 T-05');
       await pass(1900);
       expect(state).toHaveBeenCalledTimes(2);
     });
@@ -240,6 +239,38 @@ describe('automation on a page', () => {
       await pass(3500);
       expect(state).toHaveBeenCalledTimes(reads);
     });
+  });
+
+  it('says no number of the Tasks left from a read before the last one was completed', async () => {
+    const api = renderPage('automationOn', {});
+    fireEvent.click(await button('open'));
+    const panel = await screen.findByRole('dialog');
+    await within(panel).findByRole('button', { name: 'Save' });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    const done = automationApiOf('automationDone', {
+      state: 'off',
+      standing: { kind: 'finished' },
+    });
+    let answer: () => void = () => undefined;
+    vi.spyOn(api, 'options').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = () => void done.options('spec-1').then(resolve);
+        }),
+    );
+    vi.spyOn(api, 'state').mockImplementation(() => done.state('spec-1'));
+    await refocus();
+    const row = await screen.findByText('Automation has finished');
+    const facts = () => row.closest('li')!.textContent;
+    expect(facts()).toContain('6 of 6 chosen tasks done');
+    expect(facts()).not.toContain('left');
+    await act(async () => {
+      answer();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(facts()).toContain('3 other tasks are left');
   });
 
   it('keeps the answer to a change when an older read ends after it', async () => {

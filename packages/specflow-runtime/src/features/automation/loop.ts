@@ -385,6 +385,9 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
         return 'done';
       }
 
+      // The check can take a while, and a reader follows by this what ended before it.
+      await updateLooked(record, (stored) => ({ ...stored, ...foundIn(decision), progress }));
+
       const same = JSON.stringify(next);
       const changes =
         timed && record.standing?.cause === 'uncommitted-changes'
@@ -637,8 +640,7 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
   ): StoredAutomation {
     return {
       ...stood(stored, standing, needsOf(decision)),
-      queued: [...decision.queued],
-      missing: [...decision.missing],
+      ...foundIn(decision),
       progress,
       ...(standing.kind === 'finished'
         ? { state: 'off' as const, revision: stored.revision + 1 }
@@ -790,6 +792,11 @@ const switchedOff = (
 const progressOf = (view: AutomationView, tasks: readonly string[]) => ({
   completed: view.completed(tasks),
   total: tasks.length,
+});
+
+const foundIn = ({ queued, missing }: AutomationDecision) => ({
+  queued: [...queued],
+  missing: [...missing],
 });
 
 /** An open attempt holds everything, never one Task, so its end is no cause here. */

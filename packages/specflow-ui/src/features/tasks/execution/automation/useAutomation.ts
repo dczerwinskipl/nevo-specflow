@@ -18,8 +18,8 @@ export type AutomationChange = Omit<SetAutomationRequest, 'expectedRevision'> & 
 };
 
 /** What the pages show of the workflow follows what automation did. */
-const digestOf = ({ revision, standing, queued, progress }: Automation): string =>
-  JSON.stringify([revision, standing?.number, queued, progress.completed]);
+const digestOf = ({ revision, standing, queued, starts, progress }: Automation): string =>
+  JSON.stringify([revision, standing?.number, queued, starts, progress.completed]);
 
 /** How often the state is read until the Runtime looked for the first time after it was switched on. */
 const FIRST_LOOK_POLL_MS = 1000;
@@ -91,13 +91,32 @@ export function useAutomation(specId: string, enabled = true) {
   };
 }
 
-export function useAutomationOptions(specId: string, enabled: boolean) {
+/**
+ * The Tasks automation could do. `current`: they were read at the state `automation` shows; an older
+ * read may still count a Task as open that was completed since.
+ */
+export function useAutomationOptions(
+  specId: string,
+  automation: Automation | undefined,
+  enabled: boolean,
+) {
   const { automationApi } = useAppServices();
-
-  return useQuery({
+  const queryClient = useQueryClient();
+  const query = useQuery({
     queryKey: automationKeys.options(specId),
-    queryFn: ({ signal }) => automationApi.options(specId, signal),
+    queryFn: async ({ signal }) => {
+      const readAt = queryClient.getQueryData<Automation>(automationKeys.state(specId));
+      const { tasks } = await automationApi.options(specId, signal);
+
+      return { tasks, digest: readAt && digestOf(readAt) };
+    },
     enabled,
     staleTime: 0,
   });
+  const current =
+    automation !== undefined && query.data?.digest === digestOf(automation)
+      ? query.data.tasks
+      : undefined;
+
+  return { ...query, current };
 }

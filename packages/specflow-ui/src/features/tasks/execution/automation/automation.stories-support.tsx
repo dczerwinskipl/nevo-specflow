@@ -93,6 +93,7 @@ export function automationApiOf(
     queued: all.flatMap(({ id, group, readyStep }) =>
       choice.includes(id) && !left.has(id) && (group === 'ready' || readyStep) ? [id] : [],
     ),
+    starts: 0,
     progress: {
       completed: choice.filter((id) => completed.has(id)).length,
       total: choice.length,

@@ -65,6 +65,8 @@ export interface NextRow {
 export interface NextWork {
   /** At most {@link NEXT_LIMIT}: continuations first, then fresh starts, each in list order. */
   readonly rows: readonly NextRow[];
+  /** Eligible Tasks of `NextApart.needsOwner`, all of them: they stand in Needs you instead. */
+  readonly needsOwner?: readonly NextRow[];
   /** Every eligible Task (the group's count; "View all" when it exceeds the rows). */
   readonly count: number;
   /** Eligible started Tasks ready to continue: not in the Tasks page's "Ready to start" group. */
@@ -130,17 +132,25 @@ function labelOf(
     : { kind: 'next-step' };
 }
 
+/** Eligible Tasks that Next does not list. */
+export interface NextApart {
+  /** Their one row stands elsewhere: they are being worked on, or an item in Needs you names them. */
+  readonly shownElsewhere?: ReadonlySet<string>;
+  /** Automation leaves them to the owner. */
+  readonly needsOwner?: ReadonlySet<string>;
+}
+
 /**
  * Next, composed from the Tasks list read (the Tasks page's rows in its order): a Task is eligible
  * when its next step can start (`facts.startable`) and its pinned workflow did not change. A ready
  * step of a started Task is a continuation, a Task not started a fresh start; continuations come
- * first, each kind in the list's order. A Task in `leftToOwner` has its one row in Needs you.
+ * first, each kind in the list's order.
  */
 export function nextWorkOf(
   list: TaskListResponse | undefined,
   recent: readonly RecentResult[],
   stepTitleOf: (typeId: string, stepId: string) => string | undefined = () => undefined,
-  leftToOwner: ReadonlySet<string> = new Set(),
+  { shownElsewhere, needsOwner }: NextApart = {},
 ): NextWork {
   const continuations: NextRow[] = [];
   const fresh: NextRow[] = [];
@@ -150,7 +160,7 @@ export function nextWorkOf(
         !('facts' in task) ||
         !task.facts.startable ||
         task.facts.definitionChanged ||
-        leftToOwner.has(task.id)
+        shownElsewhere?.has(task.id)
       ) {
         continue;
       }
@@ -194,12 +204,16 @@ export function nextWorkOf(
     }
   }
 
-  const eligible = [...continuations, ...fresh];
+  const startable = [...continuations, ...fresh];
+  const isNext = ({ taskId }: NextRow) => needsOwner?.has(taskId) !== true;
+  const eligible = startable.filter(isNext);
+  const apart = startable.filter((row) => !isNext(row));
 
   return {
     rows: eligible.slice(0, NEXT_LIMIT),
+    ...(apart.length > 0 ? { needsOwner: apart } : {}),
     count: eligible.length,
-    continuations: continuations.length,
+    continuations: continuations.filter(isNext).length,
   };
 }
 

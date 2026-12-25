@@ -397,11 +397,18 @@ panel. Where the Runtime has no automation (the demo) nothing about it is shown,
   Tasks are left) and "Automation cannot go on" are the last row of Needs you. When one Task that was
   not chosen is missing, Add and start this task adds it; for several, Choose tasks… opens the panel with
   them ticked and marked. The choice never grows without the owner's command.
-- **Queued for automation** is the state of the Tasks it starts itself, in Next and on the Tasks page.
-  Their Next rows have no start button; paused or off, the buttons are back. They are also back when
-  automation stopped because no agent is available, at a usage limit no Task shows, or for a cause
-  the client does not know: the owner continues it or starts a Task, also with another agent. The
-  time a limit resets is then only in the start dialog, since the Tasks list knows no limits.
+- **Queued for automation** is the state of a chosen Task that could start, in Next and on the Tasks
+  page. While automation is on, no chosen Task has a start button in Next, also not just before a start or
+  between two steps; paused or off, the buttons are back. They are also back when automation stopped and
+  the owner can get past that with a start of their own: no agent is available, a usage limit no Task
+  shows, an agent of another Specification whose outcome is unknown, a person who may not run agents, a
+  refused start, or a cause the client does not know. The time a limit resets is then only in the start
+  dialog, since the Tasks list knows no limits. After uncommitted changes the buttons stay away, since a
+  start by hand is refused too. An unavailable agent is checked again about every minute; the row says so.
+- **A Task left to the owner** that could start (`needsYou`, such as one the owner returned or whose agent
+  has to be chosen) stands under Needs you with its start button, not in Next. One with a row there
+  already, such as repeated findings or a decision request, gets no second one. A chosen Task that is on
+  hold or a draft again, or that a person works on, is counted by the row but has no row in Needs you.
 - **After a return of the Specification** to an earlier step automation is paused. The row says so at
   that step, and once the Tasks can start again Choose tasks… asks to check the choice.
 - **The panel** has the layout of the Commit panel. Its introduction says what automation does and
@@ -414,7 +421,9 @@ panel. Where the Runtime has no automation (the demo) nothing about it is shown,
   and no other failure lets the next save replace anything.
 
 While it is on, its state is read every 4 s in a visible tab, and a change in it reads the workspace
-and the Tasks again. Off or paused, an open Overview reads it with its refresh every 10 s, so it shows
+and the Tasks again. Each end and start of a step is such a change (`queued`, `starts`), so both pages
+follow it within one read. A Task that is worked on is never in Next, also while the two reads end one
+after the other, and "3 other tasks are left" waits for a read made after the last Task was completed. Off or paused, an open Overview reads it with its refresh every 10 s, so it shows
 what somebody else switched on; the Tasks page reads it when the tab gets the focus again.
 
 The Runtime answers Continue and Switch automation on before it looks at the Tasks. Until the first

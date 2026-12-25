@@ -2,7 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Automation, AutomationTaskOption } from '@nevo/specflow-contracts/automation';
 import { createSpecFlowI18n } from '../../../../i18n';
 import { automationRowCommands, automationRowView, type AutomationSituation } from './presentation';
-import { choiceToSave, leftToOwnerOf, queuedOf, withoutChosenMissing } from './automationModel';
+import {
+  choiceToSave,
+  leftToOwnerOf,
+  needsOwnerOf,
+  startsItselfOf,
+  withoutChosenMissing,
+} from './automationModel';
 
 const { t } = createSpecFlowI18n('en');
 const polish = createSpecFlowI18n('pl').t;
@@ -14,6 +20,7 @@ const automation = (fields: Partial<Automation> = {}): Automation => ({
   tasks: ['T-1', 'T-2', 'T-3', 'T-4', 'T-5', 'T-6'],
   needsYou: [],
   queued: [],
+  starts: 0,
   missing: [],
   progress: { completed: 2, total: 6 },
   capabilities: { manage: true },
@@ -72,7 +79,7 @@ describe('the row of automation', () => {
     expect(text(limit)).toBe('Usage limit stopped automation · 2 of 6 chosen tasks done');
     expect(buttons(limit)).toEqual([]);
     expect(text(situation({ standing: standing('stopped', 'agent-unavailable') }))).toBe(
-      'An unavailable agent stopped automation · 2 of 6 chosen tasks done',
+      'An unavailable agent stopped automation · 2 of 6 chosen tasks done · SpecFlow checks it again about every minute',
     );
   });
 
@@ -158,22 +165,81 @@ describe('the row of automation', () => {
 });
 
 describe('the Tasks automation starts itself', () => {
-  const queued = (kind: string, cause?: string, source?: string) => [
-    ...queuedOf(automation({ queued: ['T-1'], standing: standing(kind, cause, source) })),
+  const T = ['T-1', 'T-2'];
+  const own = (kind: string, cause?: string, source?: string) => [
+    ...startsItselfOf(automation({ tasks: T, standing: standing(kind, cause, source) })),
   ];
 
-  it('gives their start back where only the owner can go on, and no Task says why', () => {
-    expect(queued('running')).toEqual(['T-1']);
-    expect(queued('stopped', 'agent-unavailable')).toEqual([]);
-    expect(queued('stopped', 'provider-limit')).toEqual([]);
-    expect(queued('stopped', 'newer')).toEqual([]);
-    expect(queued('stopped', 'agent-outcome-unknown')).toEqual([]);
-    expect(queued('stopped', 'agent-outcome-unknown', 'T-3')).toEqual(['T-1']);
-    // The Task of the stopped agent has the way on; the unread Specification is read again.
-    expect(queued('stopped', 'provider-limit', 'T-3')).toEqual(['T-1']);
-    expect(queued('stopped', 'look-failed')).toEqual(['T-1']);
-    expect(queued('waiting', 'newer')).toEqual(['T-1']);
+  it('are all chosen ones, whatever the last look found queued, but those left to the owner', () => {
+    expect(own('running')).toEqual(T);
+    const needsYou = [{ taskId: 'T-2', cause: 'owner-action' as const }];
+    const running = automation({ tasks: T, needsYou, standing: standing('running') });
+    expect([...startsItselfOf(running)]).toEqual(['T-1']);
+    // Not looked yet: what the owner was left before says nothing about this choice.
+    expect([...startsItselfOf(automation({ tasks: T, needsYou }))]).toEqual(T);
+    expect([...startsItselfOf({ ...running, state: 'paused' })]).toEqual([]);
   });
+
+  it.each([
+    'agent-unavailable',
+    'provider-limit',
+    'agent-outcome-unknown',
+    'not-allowed',
+    'start-refused',
+    'newer',
+  ])('are none while it stopped with %s, which the owner gets past with a start', (cause) => {
+    expect(own('stopped', cause)).toEqual([]);
+  });
+
+  it.each([
+    // The Task of the stopped agent has the way on.
+    ['stopped', 'provider-limit', 'T-3'],
+    ['stopped', 'agent-outcome-unknown', 'T-3'],
+    ['stopped', 'agent-stopped', 'T-3'],
+    ['stopped', 'attempt-commit-failed', 'T-3'],
+    // It is read again by itself.
+    ['stopped', 'look-failed'],
+    // A start by hand is refused too.
+    ['stopped', 'uncommitted-changes'],
+    // It goes on by itself, or after an answer that has its own row.
+    ['waiting', 'checkout-busy'],
+    ['waiting', 'agent-limit'],
+    ['waiting', 'provider-checking'],
+    ['waiting', 'decision-request', 'note'],
+    ['waiting', 'newer'],
+  ])('stay its own while it is %s with %s', (kind, cause, source?) => {
+    expect(own(kind, cause, source)).toEqual(T);
+  });
+});
+
+describe('the Tasks left to the owner', () => {
+  const left = (cause: string, attention: Parameters<typeof needsOwnerOf>[0] = []) => [
+    ...needsOwnerOf(
+      attention,
+      automation({
+        needsYou: [{ taskId: 'T-1', cause: cause as 'owner-action' }],
+        standing: standing('waiting', 'tasks-need-you'),
+      }),
+    ),
+  ];
+
+  it('stand in Needs you once: by themselves unless another row there shows them', () => {
+    expect(left('owner-action')).toEqual(['T-1']);
+    expect(left('agent-not-chosen')).toEqual(['T-1']);
+    // The item of a ready step shows as its row in Next, so it is no other row.
+    expect(left('owner-action', [{ code: 'owner-action', targetId: 'T-1' }])).toEqual(['T-1']);
+    expect(
+      left('gates-unsatisfied', [{ code: 'entry-gate-unsatisfied', targetId: 'T-1' }]),
+    ).toEqual([]);
+    expect(left('decision-request')).toEqual([]);
+  });
+});
+
+it('says that an unavailable agent is checked again, unless it was stopped in its step', () => {
+  const said = (source?: string) =>
+    text(situation({ standing: standing('stopped', 'agent-unavailable', source) }));
+  expect(said()).toContain('SpecFlow checks it again about every minute');
+  expect(said('T-3')).not.toContain('checks it again');
 });
 
 describe('the choice', () => {

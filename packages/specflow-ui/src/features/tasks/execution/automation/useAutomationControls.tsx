@@ -7,7 +7,7 @@ import { openTasksText } from '../presentation';
 import { refusedTasks, workflowRefusalKey, workflowRefusalOf } from '../refusal';
 import { AutomationPanel } from './AutomationPanel';
 import type { AutomationInNow } from './AutomationRow';
-import { agentWorksOn, awaitsLookOf, hasFinished, queuedOf } from './automationModel';
+import { agentWorksOn, hasFinished, startsItselfOf } from './automationModel';
 import {
   automationRowCommands,
   automationRowView,
@@ -36,11 +36,6 @@ export interface AutomationControls {
   readonly automation: Automation | undefined;
   /** The Tasks it starts itself. */
   readonly queued: ReadonlySet<string>;
-  /**
-   * The same for Next, which lists only Tasks that can start: until the first look after a change
-   * the whole choice counts, so no start is offered that automation is about to make.
-   */
-  readonly queuedInNext: ReadonlySet<string>;
   /** Its row; absent while it is off and has nothing to say. */
   readonly row?: AutomationInNow | undefined;
   readonly look?: AutomationLook | undefined;
@@ -73,21 +68,17 @@ export function useAutomationControls({
     automation !== undefined &&
     (hasFinished(automation) ||
       (automation.state === 'on' && automation.standing?.kind === 'cannot-go-on'));
-  const options = useAutomationOptions(specId, enabled && (panel.open || namesTasks));
+  const options = useAutomationOptions(specId, automation, enabled && (panel.open || namesTasks));
   const factsOf = useAutomationTaskFacts(specId, activeWorks, enabled && panel.open);
 
   if (!automation) {
-    const none = queuedOf(undefined);
-
-    return { automation, queued: none, queuedInNext: none, panel: null };
+    return { automation, queued: startsItselfOf(undefined), panel: null };
   }
-
-  const queued = queuedOf(automation);
 
   const mayChange = automation.capabilities.manage;
   const situation: AutomationSituation = {
     automation,
-    options: options.data?.tasks,
+    options: options.current,
     agentWorks: activeWorks.some(
       (work) => automation.tasks.includes(work.taskId) && agentWorksOn(work),
     ),
@@ -135,8 +126,7 @@ export function useAutomationControls({
 
   return {
     automation,
-    queued,
-    queuedInNext: awaitsLookOf(automation) ? new Set(automation.tasks) : queued,
+    queued: startsItselfOf(automation),
     ...(view
       ? {
           look: view.look,

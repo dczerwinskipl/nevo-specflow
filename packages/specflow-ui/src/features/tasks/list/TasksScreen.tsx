@@ -69,7 +69,7 @@ export function TasksScreen({
     onOpenTask,
   });
 
-  // Automation takes a Task from step to step without a change in its own state.
+  // What automation does is followed by its state; this is for what others do to the Tasks meanwhile.
   const queryClient = useQueryClient();
   usePolling(
     automation.automation?.state === 'on',

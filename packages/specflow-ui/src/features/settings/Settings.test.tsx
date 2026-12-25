@@ -68,11 +68,13 @@ async function renderAt(
     view = true,
     read = () => Promise.resolve(repositorySettings),
     providers = () => Promise.reject(new Error('The programs do not answer')),
+    providerLimits = () => Promise.resolve({ items: [] }),
     history = createMemoryHistory({ initialEntries: [address] }),
   }: {
     view?: boolean;
     read?: SettingsApi['read'];
     providers?: ManagedSessionsApi['providers'];
+    providerLimits?: ManagedSessionsApi['providerLimits'];
     history?: RouterHistory;
   } = {},
 ) {
@@ -94,6 +96,7 @@ async function renderAt(
       managedSessionsApi: {
         ...defaults.managedSessionsApi,
         providers,
+        providerLimits,
       },
     }),
   );
@@ -304,6 +307,67 @@ describe('Settings', () => {
     await title('Documentation');
     expect(row('Server address').getByText('Not set')).toBeTruthy();
     expect(row('Server address').queryByRole('button')).toBeNull();
+  });
+
+  it('says what SpecFlow does without a value, where that is defined', async () => {
+    const settings: Settings = {
+      ...settingsSetups['mixed-sources'],
+      execution: { ...repositorySettings.execution, agentInstructions: { source: 'unset' } },
+      signIn: { ...repositorySettings.signIn, localUserId: undefined },
+    };
+    const { router } = await renderAt('/settings/documentation', {
+      read: () => Promise.resolve(settings),
+    });
+    const builtIn = async (setting: string) => {
+      fireEvent.click(
+        row(setting).getByRole('button', { name: new RegExp(`^${setting}, source:`) }),
+      );
+      const levels = await screen.findByRole('dialog', { name: setting });
+      const text = within(levels).getAllByRole('listitem')[2]?.textContent;
+      fireEvent.keyDown(levels, { key: 'Escape' });
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+      return text;
+    };
+
+    const open = async (page: string, heading: string) => {
+      await act(() => router.navigate({ to: '/settings/$page', params: { page } }));
+      await title(heading);
+    };
+
+    await title('Documentation');
+    expect(await builtIn('Similarity threshold')).toMatch(/^SpecFlowOverriddenNo threshold/);
+    expect(await builtIn('Instruction for the model')).toMatch(/^SpecFlowOverriddenNo instruction/);
+    // The local file replaced the address, so a key of the project may have been dropped: the levels
+    // would say that the project has none.
+    expect(row('API key').getByText('No key')).toBeTruthy();
+    expect(row('API key').getByText(/^A key set in the project is not sent/)).toBeTruthy();
+    expect(row('API key').queryByRole('button')).toBeNull();
+
+    await open('execution-rules', 'Shared settings');
+    expect(await builtIn('Shared instructions')).toMatch(/^SpecFlowIn useNo shared instructions/);
+    await open('sign-in', 'Sign-in');
+    expect(await builtIn('You work as')).toMatch(/^SpecFlowIn useNobody is named/);
+  });
+
+  it('says what the project sets of an address when only the host sets the rest', async () => {
+    await renderAt('/settings/server', {
+      read: () =>
+        Promise.resolve({
+          ...repositorySettings,
+          server: {
+            ...repositorySettings.server,
+            address: 'http://127.0.0.1:4500',
+            host: { value: '127.0.0.1', source: 'project' },
+            port: { value: 4500, source: 'local' },
+          },
+        }),
+    });
+    await title('Server');
+    fireEvent.click(screen.getByRole('button', { name: 'Address, source: Local' }));
+    const levels = await screen.findByRole('dialog', { name: 'Address' });
+    expect(within(levels).getByText('http://127.0.0.1:4500')).toBeTruthy();
+    expect(within(levels).getByText('http://127.0.0.1')).toBeTruthy();
   });
 
   it('says that an address is hidden instead of showing what is left of it', async () => {

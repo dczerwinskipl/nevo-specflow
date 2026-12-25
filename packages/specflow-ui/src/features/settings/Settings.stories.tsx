@@ -95,12 +95,12 @@ const levelsOf = (setting: string): Story => ({
   },
 });
 
-/** The local value in use over the project's; SpecFlow has none. */
+/** The local value in use over the project's; without both there is no threshold. */
 export const LevelsOfLocalValue: Story = levelsOf('Similarity threshold');
 
 export const LevelsOfProjectValue: Story = levelsOf('Time to answer');
 
-export const LevelsOfBuiltInValue: Story = levelsOf('In one request');
+export const LevelsOfBuiltInValue: Story = levelsOf('Passage limit per request');
 
 /** Search by meaning with every optional setting, and a second model without its key. */
 export const DocumentationWithSearchByMeaning: Story = {

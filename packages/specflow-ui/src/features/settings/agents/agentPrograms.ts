@@ -56,6 +56,7 @@ export function agentState(
   provider: ProviderDescriptor | undefined,
   read: AgentReadStatus,
   limit?: ProviderLimitState,
+  limitsRead?: ProviderLimitsState['status'],
 ): AgentState {
   if (settings?.enabled.value === false) {
     return quiet(message('sessionStart.provider.status.turnedOff'));
@@ -80,6 +81,15 @@ export function agentState(
       tone: 'attention',
       ...(limit.until === undefined ? {} : { until: limit.until }),
     };
+  }
+
+  // Ready only when the limits say nothing against it, or nobody may see them.
+  if (start.available && limitsRead === 'pending') {
+    return quiet(message('settings.agents.state.checking'));
+  }
+
+  if (start.available && limitsRead === 'initial-error') {
+    return quiet(message('settings.agents.limits.failed'));
   }
 
   if (start.available) {
@@ -208,6 +218,7 @@ export function agentPrograms({
         providers?.find((provider) => provider.providerId === providerId),
         status,
         providerLimitState(limits.readings?.get(providerId), now),
+        limits.status,
       ),
   };
 }

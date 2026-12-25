@@ -16,7 +16,7 @@ const host = <T>(value: T, projectValue?: T, defaultValue?: T): Setting<T> => ({
 });
 
 const address = (name: Setting<string>, port: Setting<number>) =>
-  joinedSettings(name, port, 'in use', (first, second) => `${first}:${second}`);
+  joinedSettings(name, port, 'in use', (first, second) => `${first ?? '?'}:${second ?? '?'}`);
 
 describe('a value made of two settings', () => {
   it('has the source of the strongest part', () => {
@@ -35,16 +35,18 @@ describe('a value made of two settings', () => {
     expect(address(host('0.0.0.0', undefined, 'localhost'), project(443)).projectValue).toBe(
       'localhost:443',
     );
-    // Only the host sets the port, and it has no default.
-    expect(address(host('0.0.0.0', '127.0.0.1'), host(443)).projectValue).toBeUndefined();
+    // Only the host sets the port, and it has no default: the project's own half is still said.
+    expect(address(host('0.0.0.0', '127.0.0.1'), host(443)).projectValue).toBe('127.0.0.1:?');
+    expect(address(host('0.0.0.0'), host(443, 4318)).projectValue).toBe('?:4318');
   });
 
-  it('has a default only when both parts have one', () => {
+  it('has a default when a part has one', () => {
     expect(address(host('0.0.0.0', 'a', 'localhost'), project(443, 4318)).defaultValue).toBe(
       'localhost:4318',
     );
     expect(address(project('a', 'localhost'), byDefault(4318)).defaultValue).toBe('localhost:4318');
-    expect(address(project('a'), project(443, 4318)).defaultValue).toBeUndefined();
+    expect(address(project('a'), project(443, 4318)).defaultValue).toBe('?:4318');
+    expect(address(project('a'), project(443)).defaultValue).toBeUndefined();
   });
 
   it('has no project value when the project sets neither part', () => {

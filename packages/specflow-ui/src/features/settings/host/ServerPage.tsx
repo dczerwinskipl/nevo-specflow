@@ -4,18 +4,24 @@ import { PageIntro } from '../parts/PageIntro';
 import { Section } from '../parts/Section';
 import { ConfigurationFiles } from '../parts/TechnicalDetails';
 import { ValueRow } from '../parts/ValueRow';
+import { isHidden } from '../parts/hidden';
 import { joinedSettings } from './joinedSettings';
+
+/** An address the way the Runtime says the one in use. */
+const addressOf = (secure: boolean, host: string, port: number | undefined) =>
+  `${secure ? 'https' : 'http'}://${host.includes(':') ? `[${host}]` : host}${port === undefined ? '' : `:${port}`}`;
 
 export function ServerPage({ settings }: { settings: Settings }) {
   const { t } = useTranslation();
   const { server, signIn } = settings;
   const secure = server.tlsEnabled.value === true;
   const companySignIn = signIn.oidc.some((provider) => provider.enabled);
-  const address = joinedSettings(
-    server.host,
-    server.port,
-    server.address,
-    (host, port) => `${host}:${port}`,
+  const address = joinedSettings(server.host, server.port, server.address, (host, port) =>
+    host === undefined
+      ? t('settings.server.onlyPort', { port })
+      : isHidden(host)
+        ? host
+        : addressOf(secure, host, port),
   );
   const requests = (max: number, windowMs: number) =>
     windowMs === 60_000
@@ -26,7 +32,8 @@ export function ServerPage({ settings }: { settings: Settings }) {
     rateLimitMax,
     rateLimitWindowMs,
     requests(rateLimitMax.value ?? 0, rateLimitWindowMs.value ?? 0),
-    requests,
+    (max, windowMs) =>
+      max === undefined || windowMs === undefined ? undefined : requests(max, windowMs),
   );
 
   return (

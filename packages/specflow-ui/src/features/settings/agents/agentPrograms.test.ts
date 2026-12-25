@@ -99,6 +99,15 @@ describe('the agents of Settings', () => {
     expect(state(readingsOf(providerLimitsScenario('typical'))).tone).toBe('success');
     expect(state(readingsOf(providerLimitsScenario('hidden'))).tone).toBe('success');
     expect(state({ status: 'denied' }).tone).toBe('success');
+    // While the limits are read, or when that failed, nobody knows that it is ready.
+    expect(state({ status: 'pending' })).toMatchObject({
+      text: { key: 'settings.agents.state.checking' },
+      tone: 'neutral',
+    });
+    expect(state({ status: 'initial-error', retry: () => undefined })).toMatchObject({
+      text: { key: 'settings.agents.limits.failed' },
+      tone: 'neutral',
+    });
   });
 
   it('gives a role the mode its model starts in, and none that nobody knows', () => {

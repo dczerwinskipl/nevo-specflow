@@ -2,6 +2,7 @@ import type {
   ApiKeySetting,
   DocumentationSettings,
   SemanticSearchState,
+  Setting,
 } from '@nevo/specflow-contracts/settings';
 import type { ParseKeys } from 'i18next';
 import { useTranslation } from 'react-i18next';
@@ -10,9 +11,21 @@ import { SettingRow } from '../parts/SettingRow';
 import { ValueRow } from '../parts/ValueRow';
 
 /** Which variable holds a server's key and whether the host has it; the key itself is never read. */
-function ApiKeyRow({ apiKey, searchOn }: { apiKey: ApiKeySetting; searchOn: boolean }) {
+function ApiKeyRow({
+  apiKey,
+  server,
+  searchOn,
+}: {
+  apiKey: ApiKeySetting;
+  /** The address the key is for. */
+  server: Setting<string>;
+  searchOn: boolean;
+}) {
   const { t } = useTranslation();
   const missing = apiKey.present === false;
+  // SpecFlow drops the project's key when the local file replaces the address, and the answer does not
+  // say whether there was one. So the levels, which would say that the project has none, are not shown.
+  const maybeDropped = apiKey.variable.source === 'unset' && server.source === 'local';
 
   return (
     <ValueRow
@@ -36,8 +49,10 @@ function ApiKeyRow({ apiKey, searchOn }: { apiKey: ApiKeySetting; searchOn: bool
               .join(' ')
           : t('settings.docs.apiKeyPresent')
       }
-      byDefault={t('settings.docs.withoutKey')}
-      unsetHelp={t('settings.docs.apiKeyUnset')}
+      {...(maybeDropped
+        ? { notSet: t('settings.docs.withoutKey') }
+        : { byDefault: t('settings.docs.withoutKey') })}
+      unsetHelp={t(maybeDropped ? 'settings.docs.apiKeyUnsetLocally' : 'settings.docs.apiKeyUnset')}
     />
   );
 }
@@ -115,7 +130,11 @@ export function SearchByMeaning({ documentation }: { documentation: Documentatio
         ) : null}
         {hasServer ? (
           <>
-            <ApiKeyRow apiKey={embeddings.apiKey} searchOn={state !== undefined} />
+            <ApiKeyRow
+              apiKey={embeddings.apiKey}
+              server={embeddings.baseUrl}
+              searchOn={state !== undefined}
+            />
             <ValueRow
               label={t('settings.docs.similarity')}
               setting={embeddings.minSimilarity}
@@ -185,7 +204,11 @@ export function SearchByMeaning({ documentation }: { documentation: Documentatio
             code
             help={t('settings.docs.serverHelp')}
           />
-          <ApiKeyRow apiKey={reranking.apiKey} searchOn={state !== undefined} />
+          <ApiKeyRow
+            apiKey={reranking.apiKey}
+            server={reranking.baseUrl}
+            searchOn={state !== undefined}
+          />
           <ValueRow
             label={t('settings.docs.minScore')}
             setting={reranking.minScore}

@@ -36,7 +36,7 @@ function WorksAs({ settings }: { settings: Settings }) {
         ].join(', ')
       }
       problem={localUserId === undefined ? 'warning' : undefined}
-      notSet={t('settings.access.nobodyNamed')}
+      byDefault={t('settings.access.nobodyNamed')}
       unsetHelp={t('settings.access.nobodyNamedHelp')}
     />
   );

@@ -6342,6 +6342,7 @@
       "apiKeyMissing": "Zmienna nie ma wartości.",
       "apiKeyMissingEffect": "Dokumenty są wyszukiwane tylko po słowach.",
       "apiKeyUnset": "Jeśli serwer wymaga klucza, podaj nazwę zmiennej, która go zawiera.",
+      "apiKeyUnsetLocally": "Klucz ustawiony w projekcie nie jest wysyłany na inny adres. Jeśli ten serwer wymaga klucza, podaj lokalnie nazwę zmiennej, która go zawiera.",
       "similarity": "Próg podobieństwa",
       "similarityHelp": "Minimalny wynik dokumentu znalezionego tylko po znaczeniu.",
       "similarityUnset": "Wyniki mogą zawierać słabo pasujące dokumenty.",
@@ -6380,14 +6381,14 @@
       "invalidHelp": "Dokumentacja nie działa. Popraw sekcję docs w: {{files}}.",
       "noFolder": "Brak folderu dokumentacji „{{folder}}”",
       "noFolderHelp": "Dokumentacja nie działa. Utwórz ten folder albo popraw docs.root w {{file}}.",
-      "restartRule": "Zmiana serwerów i modeli wymaga ponownego uruchomienia SpecFlow. Pozostałe działają od razu.",
+      "restartRule": "Zmiana serwerów, modeli i ich ustawień wymaga ponownego uruchomienia SpecFlow. Włączenie wyszukiwania i zmiany w zawartości działają od razu.",
       "vocabularies": "Słowniki",
       "anyName": "Dowolne",
       "scopes": "Zakresy",
       "scopesHelp": "Każdy dokument ma jeden zakres.",
       "areas": "Obszary",
       "areasHelp": "Dokument może mieć kilka obszarów.",
-      "limits": "Folder, zakresy i obszary ustawisz tylko w projekcie. Jeśli projekt wyłączy wyszukiwanie semantyczne, lokalnie nie da się go włączyć.",
+      "limits": "Folder, zakresy i obszary ustawisz tylko w projekcie.",
       "withoutKey": "Bez klucza",
       "withoutThreshold": "Bez progu",
       "withoutInstruction": "Bez instrukcji",
@@ -6519,7 +6520,8 @@
       "preferredInNone": "W żadnej",
       "runs": "Uruchamiany program:",
       "limitsOfFiles": "Ścieżkę programu ustawisz tylko lokalnie.",
-      "limitsOfFilesWithIgnored": "Ścieżkę programu i ignorowane komunikaty ustawisz tylko lokalnie."
+      "limitsOfFilesWithIgnored": "Ścieżkę programu i ignorowane komunikaty ustawisz tylko lokalnie.",
+      "limitsOfFilesWithErrorLog": "Ścieżkę programu i zapis błędów ustawisz tylko lokalnie."
     },
     "roles": {
       "agentAndModel": "Agent i model",
@@ -6565,6 +6567,7 @@
       "concurrentHelp": "Dotyczy agentów, którzy zmieniają pliki. Każdy pracuje w innym folderze.",
       "instructions": "Wspólne instrukcje",
       "fileHelp": "Agent czyta ten plik na początku każdego kroku.",
+      "withoutInstructions": "Bez wspólnych instrukcji",
       "fileUnset": "W folderze projektu nie ma też AGENTS.md. Agent dostaje tylko instrukcje kroku i roli."
     },
     "access": {
@@ -6627,7 +6630,7 @@
       },
       "addsTo": "Uprawnienia roli {{role}} oraz:",
       "signInLimits": "Użytkownika, konta z hasłem i klucze tajne ustawisz tylko lokalnie. Resztę tylko w projekcie.",
-      "usersLimits": "Hasła do kont ustawisz tylko lokalnie."
+      "usersLimits": "Użytkowników i ich role ustawisz tylko w projekcie, a hasła tylko lokalnie."
     },
     "permissions": {
       "specifications": "Specyfikacje i zadania",
@@ -6652,6 +6655,7 @@
     "server": {
       "availability": "Dostępność",
       "address": "Adres",
+      "onlyPort": "Port {{port}}",
       "hostOnly": "Dostępny tylko z komputera, na którym działa SpecFlow.",
       "network": "Dostępny także z innych komputerów w sieci.",
       "publicAddress": "Adres publiczny",

@@ -34,6 +34,7 @@ export function ExecutionRulesPage({ settings }: { settings: Settings }) {
           setting={agentInstructions}
           code
           help={t('settings.execution.fileHelp')}
+          byDefault={t('settings.execution.withoutInstructions')}
           unsetHelp={t('settings.execution.fileUnset')}
         />
       </Section>

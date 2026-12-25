@@ -294,9 +294,11 @@ export function AgentPage({
           ...(agent.logErrorOutput ? [`sessions.providers.${providerId}.logErrorOutput`] : []),
         ]}
         limits={t(
-          agent.ignoreUnknownFrames
-            ? 'settings.agents.limitsOfFilesWithIgnored'
-            : 'settings.agents.limitsOfFiles',
+          agent.logErrorOutput
+            ? 'settings.agents.limitsOfFilesWithErrorLog'
+            : agent.ignoreUnknownFrames
+              ? 'settings.agents.limitsOfFilesWithIgnored'
+              : 'settings.agents.limitsOfFiles',
         )}
       >
         {executable ? (

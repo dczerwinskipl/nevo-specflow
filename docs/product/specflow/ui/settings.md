@@ -98,9 +98,12 @@ setting out has a defined effect, that effect is the value of the SpecFlow level
 similarity threshold is **No threshold**, and no list of allowed branches is every branch that is not
 protected. **No value** is left for what nothing decides, such as the address of a server or a model.
 One component shows the level and its popover on every page (`SettingOrigin`, used through `ValueRow`).
-For a value
-made of two settings (an address, the request limit) a half that a level does not set comes from the
-next level below.
+For a value made of two settings (an address, the request limit) a half that a level does not set
+comes from the next level below; when no level below sets it, the level shows only its own half.
+
+SpecFlow does not send the project's API key to an address the local file sets, and the answer does not
+say that it dropped one. So an API key that is not set for such an address has no origin, and its help
+says that the project's key is not sent there.
 
 Only settings have a level. The project's folder, the state of an agent, account limits, the models and
 the content of definitions have none, and neither have headings.
@@ -137,7 +140,8 @@ has no effect for a program is not on its page.
 An agent whose account limit is used up, or holds a start, is not called ready. Its page, the list and
 the roles say so in the attention tone and in the words of the start dialog, with the reset when that is
 known. A used-up limit does not block a start, so the text never says that it does. A reader who may not
-see the limits sees the state without them.
+see the limits sees the state without them. While the limits are being read the state is **Checking…**,
+and when they cannot be read the state says that; neither is green.
 
 Roles are listed in the order of the work: by the first step that names them in the workflows, and
 the unused ones by name.

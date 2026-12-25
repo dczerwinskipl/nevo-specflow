@@ -6342,6 +6342,7 @@
       "apiKeyMissing": "The variable has no value.",
       "apiKeyMissingEffect": "Documents are found by words only.",
       "apiKeyUnset": "If the server needs a key, give the name of the variable that holds it.",
+      "apiKeyUnsetLocally": "A key set in the project is not sent to another address. If this server needs a key, give the name of the variable that holds it locally.",
       "similarity": "Similarity threshold",
       "similarityHelp": "The lowest score for a document found only by meaning.",
       "similarityUnset": "Results can include weak matches.",
@@ -6380,14 +6381,14 @@
       "invalidHelp": "Documentation does not work. Fix the docs section in: {{files}}.",
       "noFolder": "No documentation folder “{{folder}}”",
       "noFolderHelp": "Documentation does not work. Create the folder or fix docs.root in {{file}}.",
-      "restartRule": "Restart SpecFlow after changing servers or models. Other changes apply at once.",
+      "restartRule": "Restart SpecFlow after changing servers, models or their settings. Turning the search on and changes to the content apply at once.",
       "vocabularies": "Vocabularies",
       "anyName": "Any",
       "scopes": "Scopes",
       "scopesHelp": "Each document has one scope.",
       "areas": "Areas",
       "areasHelp": "A document can have several areas.",
-      "limits": "You can set the folder, scopes and areas only in the project. If the project turns semantic search off, you cannot turn it on locally.",
+      "limits": "You can set the folder, scopes and areas only in the project.",
       "withoutKey": "No key",
       "withoutThreshold": "No threshold",
       "withoutInstruction": "No instruction",
@@ -6519,7 +6520,8 @@
       "preferredInNone": "In none",
       "runs": "The program that runs:",
       "limitsOfFiles": "You can set the program path only locally.",
-      "limitsOfFilesWithIgnored": "You can set the program path and the ignored messages only locally."
+      "limitsOfFilesWithIgnored": "You can set the program path and the ignored messages only locally.",
+      "limitsOfFilesWithErrorLog": "You can set the program path and the error log only locally."
     },
     "roles": {
       "agentAndModel": "Agent and model",
@@ -6565,6 +6567,7 @@
       "concurrentHelp": "For agents that change files. Each works in its own folder.",
       "instructions": "Shared instructions",
       "fileHelp": "The agent reads this file at the start of every step.",
+      "withoutInstructions": "No shared instructions",
       "fileUnset": "The project folder has no AGENTS.md either. The agent gets only the step and role instructions."
     },
     "access": {
@@ -6627,7 +6630,7 @@
       },
       "addsTo": "The permissions of {{role}}, plus:",
       "signInLimits": "You can set the user, password accounts and client secrets only locally. Everything else is set only in the project.",
-      "usersLimits": "You can set account passwords only locally."
+      "usersLimits": "You can set users and their roles only in the project, and passwords only locally."
     },
     "permissions": {
       "specifications": "Specifications and tasks",
@@ -6652,6 +6655,7 @@
     "server": {
       "availability": "Availability",
       "address": "Address",
+      "onlyPort": "Port {{port}}",
       "hostOnly": "Available only from the computer running SpecFlow.",
       "network": "Also available from other computers on the network.",
       "publicAddress": "Public address",

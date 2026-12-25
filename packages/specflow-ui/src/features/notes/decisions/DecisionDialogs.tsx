@@ -28,7 +28,6 @@ import type { DecisionFacts } from '@nevo/specflow-contracts/workflow';
 import { focusInitial } from '../../tasks/execution/focusInitial';
 import { ChangeFailure } from '../actions/NoteActionDialog';
 import type { NoteChangeInput } from '../actions/useNoteChange';
-import type { NoteText } from '../page/useNoteText';
 import type { ReturnBlock } from './decisionRequests';
 
 const IN_PLACE = 'in-place';
@@ -56,21 +55,17 @@ export interface DecideDialogProps extends ChangeDialogState {
   readonly facts: DecisionFacts | undefined;
   /** Why a return cannot be decided now, said where the returns are offered. */
   readonly returnBlock?: ReturnBlock;
-  readonly text: NoteText;
 }
 
 /** One truncated line on a short viewport. */
 const SHORT_VIEWPORT_ONE_LINE = '[@media(max-height:560px)]:truncate';
 
 /**
- * Decide, or Change decision (#328 S2): where the decision is carried out, then the instruction
- * (required). The checkpoints are the run's legal returns as plain options, the agent's
- * recommendation first and preselected, right under the instruction (so it stays in view on a
- * phone while the instruction is typed);
- * what every return does is said once under them, and only In place, whose effect differs, says who
- * carries it out. A return that cannot be taken now (a result waits for confirmation, an agent's
- * attempt is open) is said where the returns are, before anything is sent. A return done already is
- * a fact; changing the decision defaults to In place (only the instruction changes).
+ * Decide, or Change decision (#328 S2): what the agent should do (required), then whether the work
+ * goes back to an earlier step. The step list appears only for a return; the agent's recommended
+ * step is named and chosen from the start. A return that cannot be taken now stays visible and
+ * says what to do first. Changing a decision starts without going back: a return done already is a
+ * fact.
  */
 export function DecideDialog({ entry, ...props }: DecideDialogProps) {
   const { t } = useTranslation();
@@ -171,7 +166,7 @@ function DecideBody({
           id={formId}
           noValidate
           onSubmit={submit}
-          className="grid gap-5 pb-1"
+          className="grid gap-5 pb-4"
           data-decide-dialog=""
         >
           {error ? <ChangeFailure error={error} /> : null}

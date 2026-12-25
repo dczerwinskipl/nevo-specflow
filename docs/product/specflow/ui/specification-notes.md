@@ -280,17 +280,18 @@ or a specification session you start`). When no step will carry the decision out
   owner again, among the other requests in the order in which they started to wait. The banner says who gave it back and why, **To
   decide** keeps the original question, and History has **Decision given back**, with the earlier decision
   marked as no longer in force.
-- **Decide dialog.** **Your instruction** (required) first, then where the decision is carried out,
-  with the recommended checkpoint as the first option right under the instruction. On a short
-  viewport (a phone with the keyboard open) the dialog's description steps aside and the note's title
-  keeps one truncated line, so the recommendation stays in view while the instruction is typed. The agent's recommended
-  checkpoint leads the options and is chosen, with a **Recommended** badge; then **In place**, with
-  who carries it out (the only option whose effect differs), then the other checkpoints as plain
-  options. One line under them says what every return does: "Returning keeps existing Task statuses.
-  The next agent receives your instruction." While a result waits for confirmation or the active
-  step's attempt is an agent's, the returns are disabled and a note says why and what to do (In place
-  can still be decided). Changing a decision starts on In place with the instruction in force; a
-  return done already is a fact. The submit reads **Decide and return** for a return.
+- **Decide dialog.** The note's title, then **What should the agent do?** (required), then **What
+  next?** with two choices: **Don't go back** and **Go back to an earlier step**. Going back shows the
+  step list (**Choose a step**) in workflow order; the agent's recommended step reads
+  `<step> (agent's recommendation)` and is chosen from the start. With nothing recommended the dialog
+  starts on Don't go back. When no step will carry the decision out, Don't go back says to start an
+  agent with **Carry out in a session** afterwards; otherwise neither choice has a hint. While a
+  result waits for confirmation or the active step's attempt is an agent's, going back is disabled and
+  says what to do first (**First confirm or reject the result of `<step>`**, **First take over the
+  agent's work on `<step>`**). A missing instruction or step is named at its field, which takes the
+  focus. Changing a decision starts on Don't go back with the instruction in force; a return done
+  already is a fact. The submit reads **Decide and go back** for a return. On a short viewport the
+  note's title keeps one truncated line.
 - **New note.** The page header's **New note** (not on an ended Specification): kind, title,
   observation (required), what it is about, and **Needs my decision**, which fixes the target to the
   Specification and says why.

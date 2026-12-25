@@ -446,6 +446,14 @@ const nowBlock = async (canvasElement: HTMLElement): Promise<HTMLElement> => {
   return canvasElement.querySelector<HTMLElement>('[data-workflow-now]')!;
 };
 
+/** Opens the Decide dialog of the shown note. */
+const openDecide = async (canvasElement: HTMLElement) => {
+  const decide = await within(canvasElement).findByRole('button', { name: 'Decide' }, wait);
+  await userEvent.click(decide);
+
+  return within(await within(canvasElement.ownerDocument.body).findByRole('dialog'));
+};
+
 /** How often the Now block names a note. */
 const timesNamed = (now: HTMLElement, { note }: AgentNoteEntry) =>
   now.innerText.split(note.title).length - 1;
@@ -615,7 +623,36 @@ export const NoteSettled: Story = {
 export const NoteOwnerCreated: Story = { args: { noteId: ownerDecisionNote.note.id } };
 /** An agent Turn holds the checkout: every action waits; the Session is linked. */
 export const NoteBusy: Story = { args: { situation: 'busy', noteId: awaiting.note.id } };
-/** A result waits for confirmation: the Decide dialog says returns wait for it. */
+/** The Decide dialog starts on the step the agent recommends. */
+export const DecideRecommendedReturn: Story = {
+  args: { noteId: awaiting.note.id },
+  play: async ({ canvasElement }) => {
+    const dialog = await openDecide(canvasElement);
+    await expect(dialog.getByRole('radio', { name: 'Go back to an earlier step' })).toBeChecked();
+    await expect(dialog.getByRole('combobox', { name: 'Choose a step' })).toHaveTextContent(
+      /^Solution/,
+    );
+  },
+};
+/** Nothing recommended: the Decide dialog starts without going back and shows no step list. */
+export const DecideInPlace: Story = {
+  args: { noteId: ownerDecisionNote.note.id },
+  play: async ({ canvasElement }) => {
+    const dialog = await openDecide(canvasElement);
+    await expect(dialog.getByRole('radio', { name: 'Don’t go back' })).toBeChecked();
+    await expect(dialog.queryByRole('combobox')).toBeNull();
+  },
+};
+/** A result waits for confirmation: going back is disabled and says to settle the result first. */
+export const DecideReturnBlocked: Story = {
+  args: { situation: 'confirmation', noteId: awaiting.note.id },
+  play: async ({ canvasElement }) => {
+    const dialog = await openDecide(canvasElement);
+    await expect(dialog.getByRole('radio', { name: 'Go back to an earlier step' })).toBeDisabled();
+    await expect(dialog.getByText(/^First confirm or reject the result of/)).toBeVisible();
+  },
+};
+/** A result waits for confirmation: the request can still be decided without going back. */
 export const NoteAwaitingConfirmation: Story = {
   args: { situation: 'confirmation', noteId: awaiting.note.id },
 };

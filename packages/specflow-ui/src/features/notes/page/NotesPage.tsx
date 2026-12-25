@@ -346,7 +346,6 @@ function NotesWorkspace({
         entry={request?.kind === 'decide' ? requested : undefined}
         facts={decisions}
         {...(returnBlock ? { returnBlock } : {})}
-        text={text}
         pending={change.isPending}
         error={change.error}
         onSubmit={submit}

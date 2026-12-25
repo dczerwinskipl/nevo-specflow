@@ -53,6 +53,8 @@ export const CLAUDE_PROBE_REFRESH_MS = 15 * 60_000;
  * Turn; each further failure doubles it, so a mode this CLI does not have costs few processes.
  */
 export const CLAUDE_MODE_RETRY_MS = 60_000;
+/** The time that check alone may take: nothing but a Turn in that mode waits for it. */
+const CLAUDE_MODE_RETRY_LIMIT_MS = 15_000;
 /** How often a catalogue read starts a background check of the installation's identity. */
 export const CLAUDE_REVALIDATE_MS = 30_000;
 
@@ -168,6 +170,7 @@ export function createClaudeDriver(
   const authentication = createProviderAuthentication();
   const modeModels = new Map<string, ProviderDescriptor['models']>();
   /** The modes whose last check failed, and when they are checked again. */
+  let retrying: Promise<void> | undefined;
   let retry:
     | { readonly modeIds: ReadonlySet<string>; readonly at: number; readonly delay: number }
     | undefined;
@@ -357,7 +360,7 @@ export function createClaudeDriver(
                 }
 
                 failed.add(mode.modeId);
-                if (!signal.aborted) {
+                if (!closing.signal.aborted) {
                   options.logModeFailure?.(mode.modeId, failureOf(error));
                 }
 
@@ -398,6 +401,63 @@ export function createClaudeDriver(
         : mode;
     });
 
+  /**
+   * Starts the check of the modes that failed once it is due, one at a time and never awaited here:
+   * whatever becomes of it, the modes that work stay ready. Only a refused login counts for all.
+   */
+  function retryModes(installation: Awaited<ReturnType<typeof inspect>>): void {
+    if (!retry || now() < retry.at || retrying || closing.signal.aborted) {
+      return;
+    }
+
+    const { modeIds, delay } = retry;
+    const checked = checkedAt;
+    const { models: all, compatibility } = descriptor;
+    const version = compatibility?.version;
+    retrying = checkModes(
+      claudeModes.filter((mode) => modeIds.has(mode.modeId)),
+      installation,
+      { models: all, ...(version ? { version } : {}) },
+      AbortSignal.any([closing.signal, AbortSignal.timeout(CLAUDE_MODE_RETRY_LIMIT_MS)]),
+    )
+      .then(
+        (again) => {
+          // A whole check, or a refusal, meanwhile says more.
+          if (checkedAt !== checked) {
+            return;
+          }
+
+          for (const [mode, models] of again.models) {
+            modeModels.set(mode, models);
+          }
+
+          const renewed = withModelIds(again.modes, again.models, all);
+          descriptor = {
+            ...descriptor,
+            providerModes: (descriptor.providerModes ?? []).map(
+              (mode) => renewed.find((entry) => entry.modeId === mode.modeId) ?? mode,
+            ),
+          };
+          retry = retryOf(again.failed, delay * 2);
+        },
+        (error: unknown) => {
+          if (checkedAt === checked) {
+            invalidate(error, installation.authenticationFingerprint);
+          }
+        },
+      )
+      .finally(() => {
+        retrying = undefined;
+      });
+  }
+
+  /** A Turn in a mode that is being checked again waits for the answer; no other Turn does. */
+  async function retriedMode(selection: Invocation['selection']): Promise<void> {
+    if (!modeModels.has(claudeMode(selection).modeId)) {
+      await retrying;
+    }
+  }
+
   /** One discovery at a time; a caller during one waits for it. */
   async function discover(signal: AbortSignal): Promise<ProviderDescriptor> {
     discovery ??= (async () => {
@@ -417,37 +477,7 @@ export function createClaudeDriver(
             installation.fingerprint === checkedFingerprint &&
             now() - checkedAt < CLAUDE_PROBE_REFRESH_MS
           ) {
-            if (!retry || now() < retry.at) {
-              return structuredClone(descriptor);
-            }
-
-            const { modeIds, delay } = retry;
-            const version = descriptor.compatibility?.version;
-            const again = await checkModes(
-              claudeModes.filter((mode) => modeIds.has(mode.modeId)),
-              installation,
-              { models: descriptor.models, ...(version ? { version } : {}) },
-              boundedSignal,
-            );
-            inspectedAuthentication = undefined;
-            const after = await inspect(boundedSignal);
-            if (after.fingerprint !== installation.fingerprint) {
-              continue;
-            }
-
-            requireAuthentication(installation.authenticationFingerprint);
-            for (const [mode, models] of again.models) {
-              modeModels.set(mode, models);
-            }
-
-            const renewed = withModelIds(again.modes, again.models, descriptor.models);
-            descriptor = {
-              ...descriptor,
-              providerModes: (descriptor.providerModes ?? []).map(
-                (mode) => renewed.find((entry) => entry.modeId === mode.modeId) ?? mode,
-              ),
-            };
-            retry = retryOf(again.failed, delay * 2);
+            retryModes(installation);
 
             return structuredClone(descriptor);
           }
@@ -811,6 +841,7 @@ export function createClaudeDriver(
       closing.abort();
       // The probe disposes its process tree before its discovery settles (its cwd is the workspace).
       await discovery?.catch(() => undefined);
+      await retrying;
     },
     async validate(selection, signal = AbortSignal.timeout(ProviderTimeouts.discoveryMs)) {
       if (selection.providerId !== 'claude') {
@@ -825,6 +856,7 @@ export function createClaudeDriver(
       }
 
       await readyInstallation(signal);
+      await retriedMode(selection);
       validateModel(selection);
     },
     start(invocation, emit, signal) {
@@ -905,6 +937,7 @@ export function createClaudeDriver(
             const installation = await readyInstallation(operationSignal);
             launchFingerprint = installation.fingerprint;
             launchAuthentication = installation.authenticationFingerprint;
+            await retriedMode(invocation.selection);
             validateModel(invocation.selection);
             if (installation.accountScope !== invocation.providerContext?.scope) {
               throw new SessionError(

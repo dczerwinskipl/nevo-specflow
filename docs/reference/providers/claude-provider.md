@@ -69,8 +69,9 @@ policy:
   whose process was lost or failed is no such evidence: the descriptor keeps its readiness and
   models, and the next read probes again in the background.
 - **A native mode whose check failed** is checked again on its own about a minute later, by the next
-  read or Turn, and each further failure doubles that time; the modes that work are not probed again for
-  it. The Runtime log names the mode and why its check failed, without native output.
+  read or Turn, and each further failure doubles that time. The check runs in the background within
+  15 s: the modes that work stay ready whatever becomes of it, and only a Turn in that mode waits for
+  the answer. The Runtime log names the mode and why its check failed, without native output.
 - **Check again** (`?recheck=true`, the owner's explicit recheck) probes now and is awaited.
 - **A Turn never runs on a stale answer**: validation and launch read the installation again and
   probe again first when its identity differs from the one probed.

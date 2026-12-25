@@ -365,6 +365,42 @@ it('checks a native mode that failed again on its own, later each time it fails'
   expect(f.probe).toHaveBeenCalledTimes(first + 2);
 });
 
+it('keeps the modes that work ready, and their Turns unhindered, while the retry of another hangs', async () => {
+  const clock = { now: 1_000_000 };
+  const f = fixture(true, () => clock.now);
+  const auto = { providerId: 'claude', mode: 'workspace-write', providerModeId: 'auto' } as const;
+  const plan = { providerId: 'claude', mode: 'read-only' } as const;
+  let hangs = false;
+  f.probe.mockImplementation(({ selection, signal }) =>
+    selection?.providerModeId !== 'auto'
+      ? Promise.resolve({ models, version: '2.1.296' })
+      : hangs
+        ? new Promise((_done, reject) => {
+            signal.addEventListener('abort', () => reject(new Error('aborted')));
+          })
+        : Promise.reject(new ProviderUnavailableError('PROBE_FAILED', 'No answer.')),
+  );
+  await f.driver.validate(plan);
+  const before = f.driver.describe();
+  const probes = f.probe.mock.calls.length;
+
+  hangs = true;
+  clock.now += CLAUDE_MODE_RETRY_MS;
+  await f.driver.validate(plan);
+  await f.driver.validate(plan);
+  expect(f.probe).toHaveBeenCalledTimes(probes + 1);
+  // Only a Turn in that mode waits for it.
+  const waiting = vi.fn();
+  const turn = Promise.resolve(f.driver.validate(auto)).catch(waiting);
+  await new Promise((done) => setTimeout(done, 20));
+  expect(waiting).not.toHaveBeenCalled();
+
+  await f.driver.close!();
+  await turn;
+  expect(waiting).toHaveBeenCalledOnce();
+  expect(f.driver.describe()).toEqual(before);
+});
+
 it('aborts an in-flight probe at close and resolves only once it settled', async () => {
   const f = fixture();
   const events: string[] = [];

@@ -156,7 +156,7 @@ describe('MarkdownDocument diagrams', () => {
   });
 
   it('draws arriving text once its fence is closed, and keeps that drawing as the text grows', async () => {
-    const arriving = (source: string) => <MarkdownDocument diagrams="closed" source={source} />;
+    const arriving = (source: string) => <MarkdownDocument diagrams="message" source={source} />;
     const body = '```mermaid\nflowchart LR\n  a --> b';
     const { rerender } = render(arriving(`Intro\n\n${body}`));
     rerender(arriving(`Intro\n\n${body}\n\`\``));
@@ -188,9 +188,36 @@ describe('MarkdownDocument diagrams', () => {
     ['another marker', '```mermaid\ngraph TD\n~~~', false],
     ['the opening line alone', '```mermaid', false],
   ])('knows whether the fence is closed: %s', async (_name, source, closed) => {
-    render(<MarkdownDocument diagrams="closed" source={source} />);
+    render(<MarkdownDocument diagrams="message" source={source} />);
     await act(async () => Promise.resolve());
     expect(mermaid.render).toHaveBeenCalledTimes(closed ? 1 : 0);
+  });
+
+  it('keeps a diagram with an image as code in a message, and draws it in a document', async () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" id="pictured" viewBox="0 0 400 200"><g><image href="https://example.com/a.png"/></g></svg>';
+    mermaid.render.mockResolvedValue({ svg, diagramType: 'flowchart' });
+    const source = fence('flowchart LR\n  a@{ img: "https://example.com/a.png" }');
+    const { container, rerender } = render(<MarkdownDocument diagrams="message" source={source} />);
+    await screen.findByText('Diagram could not be rendered');
+    expect(container.querySelector('image')).toBeNull();
+    expect(screen.getByRole('group', { name: 'Code block' })).toBeTruthy();
+
+    rerender(<MarkdownDocument diagrams source={source} />);
+    await screen.findByRole('img', { name: 'Diagram' });
+    expect(container.querySelector('image')).not.toBeNull();
+  });
+
+  it('opens a link in the drawing in a new tab, and an anchor on the page', async () => {
+    mermaid.render.mockResolvedValueOnce({
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" id="links" viewBox="0 0 400 200"><a href="https://example.com/"><text>away</text></a><a href="#x"><text>here</text></a></svg>',
+      diagramType: 'flowchart',
+    });
+    render(<MarkdownDocument diagrams source={fence('flowchart LR\n  a --> b')} />);
+    const away = (await screen.findByText('away')).closest('a')!;
+    expect(away.getAttribute('target')).toBe('_blank');
+    expect(away.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(screen.getByText('here').closest('a')!.hasAttribute('target')).toBe(false);
   });
 
   it('opens full screen on a tap of a finger, not on a mouse click or a link in the drawing', async () => {

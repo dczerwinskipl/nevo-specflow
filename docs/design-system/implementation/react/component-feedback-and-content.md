@@ -232,6 +232,10 @@ with a quiet `labels.diagramFailed` note beneath it, never Mermaid's error graph
 while typing) is drawn only after it has been still for 500 ms; meanwhile the last good drawing stays,
 with its zoom, pan and an open full screen, so typing neither redraws on every keystroke nor flashes the
 failure note. Only a new source that cannot be drawn replaces it with the code and the note. The Documents
-preview and the documentation reader turn it on. Text that still arrives (an agent's answer) uses
-`diagrams="closed"`: a fence without its closing line stays code, so each diagram is drawn once, when it is
-whole.
+preview and the documentation reader turn it on. An agent's message uses `diagrams="message"`. Its text
+still arrives, so a fence without its closing line stays code and each diagram is drawn once, when it is
+whole. Showing it must request nothing, so a diagram with an image in it stays code with the same note
+(Mermaid returns the drawing as text and loads no image; the check comes before that text is on the page).
+
+A link in a drawing opens in a new tab with `rel="noopener noreferrer"`, as a Markdown link does; an
+in-page anchor (`#…`) stays on the page.

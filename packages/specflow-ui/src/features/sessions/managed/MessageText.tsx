@@ -1,8 +1,6 @@
 import {
-  createContext,
   forwardRef,
   useCallback,
-  useContext,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -14,8 +12,6 @@ import {
 import { useTranslation } from 'react-i18next';
 import {
   Button,
-  Icon,
-  Link,
   MarkdownDocument,
   Spinner,
   type MarkdownDocumentImageProps,
@@ -32,6 +28,7 @@ import {
   linkifyWorkspaceFileReferences,
   type WorkspaceFileReference,
 } from './workspaceFiles/fileReferences';
+import { ExternalLink, InsideLink, isForeignAddress, MessageImage } from './messageLinks';
 
 /** Imperative handle exposed by {@link ReadableText}: the one owner of the message's fully
  * resolved text (initial preview plus every auto-stitched page), for actions that need the whole
@@ -43,42 +40,6 @@ export interface ReadableTextHandle {
    * partial message is never copied as if it were whole. */
   copy: () => Promise<boolean>;
 }
-
-/** Whether the Markdown being rendered is already inside a link. */
-const InsideLink = createContext(false);
-
-function ExternalLink({ children, href, title }: MarkdownDocumentLinkProps) {
-  return (
-    <Link href={href} rel="noreferrer noopener" target="_blank" title={title}>
-      <InsideLink.Provider value>{children}</InsideLink.Provider>
-    </Link>
-  );
-}
-
-/** An image at a foreign address: the owner opens it; showing the message never requests it. */
-function ForeignImageLink({ alt, src, title }: MarkdownDocumentImageProps) {
-  const insideLink = useContext(InsideLink);
-  const name = (
-    <>
-      {/* The no-break space keeps the icon on the line of the first word. */}
-      <span className="whitespace-nowrap">
-        <Icon name="image" size="sm" className="inline align-[-2px]" />
-        {'\u00a0'}
-      </span>
-      {alt && alt.length > 0 ? alt : src}
-    </>
-  );
-
-  return insideLink ? (
-    name
-  ) : (
-    <ExternalLink href={src} title={title}>
-      {name}
-    </ExternalLink>
-  );
-}
-
-const isForeignAddress = (src: string) => /^(?:https?:|\/\/)/i.test(src);
 
 /** The shown text of a message as revisions of its content arrive. */
 interface TextIdentity {
@@ -340,18 +301,16 @@ const ContentText = forwardRef<
     );
   }, []);
 
-  const renderImage = useCallback(({ alt, src, title }: MarkdownDocumentImageProps) => {
-    if (!src) {
-      return alt ? <span>{alt}</span> : null;
-    }
-
-    if (isForeignAddress(src)) {
-      return <ForeignImageLink alt={alt} src={src} title={title} />;
-    }
-
+  const renderImage = useCallback((image: MarkdownDocumentImageProps) => {
+    const { alt, src, title } = image;
     const classified = classifyMarkdownHref(src);
-    if (!onOpenWorkspaceFileRef.current || classified.kind === 'external') {
-      return <img alt={alt ?? ''} className="my-3 h-auto max-w-full" src={src} title={title} />;
+    if (
+      !src ||
+      isForeignAddress(src) ||
+      !onOpenWorkspaceFileRef.current ||
+      classified.kind === 'external'
+    ) {
+      return <MessageImage {...image} />;
     }
 
     if (classified.kind === 'blocked') {
@@ -384,7 +343,7 @@ const ContentText = forwardRef<
           source={markdownSource}
           labels={markdownLabels}
           headingOffset={1}
-          diagrams={diagrams && 'closed'}
+          diagrams={diagrams && 'message'}
           sourceLines
           renderLink={renderLink}
           renderImage={renderImage}

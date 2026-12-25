@@ -58,11 +58,12 @@ export interface MarkdownDocumentProps {
    * block shows (with `labels.diagramFailed` beneath it on failure). A changed source (a live
    * preview while typing) is drawn only once it has been still for 500 ms; meanwhile the last good
    * drawing stays (zoom, pan and an open full screen kept), and only a new source that cannot be
-   * drawn replaces it with the code and the note. `closed` is for text that still arrives (an agent
-   * message): a fence without its closing line stays code, so a diagram is drawn once, when it is
-   * whole.
+   * drawn replaces it with the code and the note. `message` is for an agent's message: its
+   * text still arrives, so a fence without its closing line stays code and a diagram is drawn once,
+   * when it is whole; and showing it must request nothing, so a diagram with an image stays code
+   * with the note.
    */
-  diagrams?: boolean | 'closed';
+  diagrams?: boolean | 'message';
   /**
    * The size of the body text (paragraphs, lists, table cells, quotes). `document` (default) reads
    * as a document; `compact` matches the small body text around Markdown embedded in a dense row,
@@ -201,7 +202,7 @@ function fenceIsClosed(block: string): boolean {
   return opening !== undefined && closing?.startsWith(opening) === true;
 }
 
-/** Remark step for `diagrams="closed"`: a fence whose closing line has not arrived is marked. */
+/** Remark step for `diagrams="message"`: a fence whose closing line has not arrived is marked. */
 function remarkMarkUnclosedFences() {
   return (tree: FenceNode, file: { value: unknown }) => {
     const source = String(file.value);
@@ -309,7 +310,7 @@ function markdownComponents(
   renderLink?: (props: MarkdownDocumentLinkProps) => ReactNode,
   headingOffset = 0,
   renderImage?: (props: MarkdownDocumentImageProps) => ReactNode,
-  diagrams = false,
+  diagrams: boolean | 'message' = false,
   textSize: 'document' | 'compact' = 'document',
   headingSize: 'document' | 'compact' = 'document',
 ): Components {
@@ -484,6 +485,7 @@ function markdownComponents(
               {children}
             </CodeBlock>
           }
+          images={diagrams !== 'message'}
           labels={labels}
           source={diagram}
           sourceLine={sourceLine(rest)}
@@ -596,7 +598,7 @@ export function MarkdownDocument({
         renderLink,
         effectiveHeadingOffset,
         renderImage,
-        diagrams !== false,
+        diagrams,
         textSize,
         headingSize,
       ),
@@ -629,7 +631,7 @@ export function MarkdownDocument({
         remarkPlugins={[
           remarkGfm,
           remarkDropHtmlComments,
-          ...(diagrams === 'closed' ? [remarkMarkUnclosedFences] : []),
+          ...(diagrams === 'message' ? [remarkMarkUnclosedFences] : []),
         ]}
       >
         {source}

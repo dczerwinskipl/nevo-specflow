@@ -54,12 +54,13 @@ The conversation is a chat, not a debugging console.
   [shared diagram viewer](../../../design-system/implementation/react/component-feedback-and-content.md#markdowndocument-diagrams),
   as in documents, once its closing fence has arrived; until then it is code. While the rest of the
   answer arrives below, the drawing stays as it is, with its zoom. A diagram that cannot be drawn
-  stays code with the quiet note. The owner's messages, the step's brief and Commentary show the
+  stays code with the quiet note, and so does one that holds an image, which drawing would request. The owner's messages, the step's brief and Commentary show the
   source as text.
 - **Images in a message.** An image at an http(s) address is a link with the image icon, named by its
   alt text (else its address), which opens in a new tab: showing a message never sends a request to
   a foreign address. An image that is already inside a link is that link's text. An image of the
-  workspace is a file reference.
+  workspace is a file reference. An opened brief treats an image at an http(s) address the same way: it
+  can hold an earlier agent's words.
 - **Reading position.** At the latest message the view follows it. A reader above it keeps the entry
   they were reading in place, and inside a long answer the paragraph, whatever arrives or is drawn
   above or below it.

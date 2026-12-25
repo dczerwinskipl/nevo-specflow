@@ -288,7 +288,7 @@ function SpecificationNowBlock({
         {...(onOpenReadyTasks ? { onOpenReadyTasks } : {})}
         startHeld={startHeld}
         automation={automation.row}
-        queued={automation.queued}
+        queued={automation.queuedInNext}
       />
       {stuck && stuck.length > 0 ? (
         <InlineNote tone="attention" icon="circle-alert" data-now-stuck="">

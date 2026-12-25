@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../../../../api';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
 import { AutomationRow } from './AutomationRow';
 import { automationApiOf, type AutomationFixture } from './automation.stories-support';
@@ -25,6 +26,8 @@ vi.stubGlobal(
 );
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
+  focusManager.setFocused(undefined);
   facts.cannotStart = false;
 });
 
@@ -43,6 +46,7 @@ function Page() {
         {controls.row ? <AutomationRow automation={controls.row} primary stale={false} /> : null}
       </ul>
       {controls.open ? <button onClick={controls.open}>open</button> : null}
+      <output>{[...controls.queuedInNext].join(' ')}</output>
       {controls.panel}
     </>
   );
@@ -69,6 +73,14 @@ function renderPage(
 
   return api;
 }
+
+/** The person comes back to the tab: the state is read again. */
+const refocus = () =>
+  act(async () => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await Promise.resolve();
+  });
 
 const button = (name: string) => screen.findByRole('button', { name });
 const box = (panel: HTMLElement, name: RegExp) =>
@@ -167,6 +179,158 @@ describe('automation on a page', () => {
 
     await waitFor(() => expect(api.sent).toHaveLength(2));
     expect(api.sent[1]).toMatchObject({ state: 'paused', expectedRevision: 5 });
+  });
+
+  describe('after it was switched on', () => {
+    const LIMIT: AutomationFixture = {
+      tasks: ['T-03', 'T-05'],
+      standing: { kind: 'stopped', cause: 'provider-limit' },
+    };
+    const title = () => screen.getByRole('listitem').textContent;
+    const inNext = () => screen.getByRole('status').textContent;
+    // In steps: React applies what a timer changed only at the end of an `act`.
+    const pass = async (ms: number) => {
+      for (let left = ms; left >= 0; left -= 100) {
+        await act(() => vi.advanceTimersByTimeAsync(Math.min(left, 100)));
+      }
+    };
+
+    async function resume(readsBeforeLook: number) {
+      vi.useFakeTimers();
+      const api = renderPage('automationOn', LIMIT, { readsBeforeLook });
+      const state = vi.spyOn(api, 'state');
+      await pass(0);
+      expect(title()).toContain('Usage limit');
+      expect(inNext()).toBe('');
+      fireEvent.click(screen.getByRole('button', { name: 'Continue automation' }));
+      await pass(10);
+
+      return state;
+    }
+
+    it('shows neither the last standing nor starts until the Runtime looked', async () => {
+      const state = await resume(1);
+      expect(title()).toContain('Automation is on');
+      expect(title()).not.toContain('Usage limit');
+      expect(inNext()).toBe('T-03 T-05');
+
+      // The first read is too early, the second finds the look.
+      await pass(1000);
+      expect(state).toHaveBeenCalledTimes(1);
+      expect(inNext()).toBe('T-03 T-05');
+      await pass(1000);
+      expect(state).toHaveBeenCalledTimes(2);
+      expect(title()).toContain('Automation is on');
+      expect(inNext()).not.toBe('T-03 T-05');
+      await pass(1900);
+      expect(state).toHaveBeenCalledTimes(2);
+    });
+
+    it('stops waiting when the look ended as the last one did', async () => {
+      const state = await resume(100);
+      await pass(3900);
+      expect(title()).toContain('Automation is on');
+      await pass(200);
+      expect(title()).toContain('Usage limit');
+      expect(inNext()).toBe('');
+
+      // Only the ordinary poll is left.
+      const reads = state.mock.calls.length;
+      expect(reads).toBeLessThanOrEqual(4);
+      await pass(3500);
+      expect(state).toHaveBeenCalledTimes(reads);
+    });
+  });
+
+  it('keeps the answer to a change when an older read ends after it', async () => {
+    const api = renderPage('automationOn', {});
+    await button('Pause automation');
+    const old = await api.state('spec-1');
+    let end: () => void = () => undefined;
+    const state = vi.spyOn(api, 'state');
+    state.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          end = () => resolve(old);
+        }),
+    );
+    await refocus();
+    await waitFor(() => expect(state).toHaveBeenCalled());
+    fireEvent.click(await button('Pause automation'));
+    await button('Continue automation');
+    await act(async () => {
+      end();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    expect(screen.queryByRole('button', { name: 'Continue automation' })).not.toBeNull();
+  });
+
+  describe('a change of somebody else under the open panel', () => {
+    async function openPanel() {
+      const api = renderPage('automationOn', {});
+      fireEvent.click(await button('open'));
+      const panel = await screen.findByRole('dialog');
+      await within(panel).findByRole('button', { name: 'Save' });
+
+      return { api, panel, save: () => fireEvent.click(within(panel).getByText('Save')) };
+    }
+
+    it('is still refused after a pause in the panel', async () => {
+      const { api, panel, save } = await openPanel();
+      api.changeMeanwhile(['T-03']);
+      const read = vi.spyOn(api, 'state');
+      await refocus();
+      await waitFor(() => expect(read).toHaveBeenCalled());
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      fireEvent.click(within(panel).getByRole('button', { name: 'Pause automation' }));
+      await within(panel).findByRole('button', { name: 'Continue automation' });
+      save();
+
+      expect((await within(panel).findByRole('alert')).textContent).toContain('changed meanwhile');
+      expect(api.sent.map(({ expectedRevision }) => expectedRevision)).toEqual([5, 4]);
+      // Seen now: the next save replaces it.
+      save();
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(api.sent[2]).toMatchObject({ expectedRevision: 6 });
+    });
+
+    it('is not taken as seen because of another failure', async () => {
+      const { api, panel, save } = await openPanel();
+      api.changeMeanwhile(['T-03']);
+      const set = vi.spyOn(api, 'set').mockRejectedValueOnce(
+        new ApiError({
+          kind: 'server',
+          operation: 'automation.set',
+          outcome: 'not-applied',
+          retryable: true,
+          status: 503,
+        }),
+      );
+      save();
+      await within(panel).findByRole('alert');
+      save();
+
+      await waitFor(() =>
+        expect(within(panel).getByRole('alert').textContent).toContain('changed meanwhile'),
+      );
+      expect(set.mock.calls.map(([, { expectedRevision }]) => expectedRevision)).toEqual([4, 4]);
+    });
+
+    it('is refused again when it came after the conflict was shown', async () => {
+      const { api, panel, save } = await openPanel();
+      api.changeMeanwhile(['T-03']);
+      save();
+      await within(panel).findByRole('alert');
+      api.changeMeanwhile(['T-04']);
+      await refocus();
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      save();
+
+      await waitFor(() => expect(api.sent).toHaveLength(2));
+      expect(api.sent[1]).toMatchObject({ expectedRevision: 5 });
+      expect((await within(panel).findByRole('alert')).textContent).toContain('changed meanwhile');
+    });
   });
 
   it('shows the state without any switch to who may not change it', async () => {

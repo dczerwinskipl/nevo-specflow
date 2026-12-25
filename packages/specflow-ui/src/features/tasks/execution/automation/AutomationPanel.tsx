@@ -37,6 +37,8 @@ export interface AutomationPanelProps {
   readonly request?: { readonly title: string; readonly onOpen: () => void } | undefined;
   readonly busy: boolean;
   readonly failure?: string | undefined;
+  /** While a conflict is shown: the revision that was read with it. */
+  readonly seenInConflict?: number | undefined;
   readonly onChange: (change: AutomationChange, onDone?: (changed: Automation) => void) => void;
   readonly onOpenTask: (taskId: string) => void;
   readonly onClose: () => void;
@@ -123,8 +125,14 @@ export function AutomationPanel(props: AutomationPanelProps) {
                 disabled={busy}
                 onClick={() =>
                   onChange(
-                    { state: byOwner ? 'on' : 'paused', tasks: automation.tasks },
-                    ({ revision }) => setBasedOn(revision),
+                    {
+                      state: byOwner ? 'on' : 'paused',
+                      tasks: automation.tasks,
+                      basedOn: automation.revision,
+                    },
+                    // A change of somebody else in between stays one the owner has not seen.
+                    ({ revision }) =>
+                      setBasedOn((before) => (before === automation.revision ? revision : before)),
                   )
                 }
               >
@@ -167,6 +175,7 @@ function AutomationChoice({
   request,
   busy,
   failure,
+  seenInConflict,
   onChange,
   onOpenTask,
   onClose,
@@ -188,7 +197,6 @@ function AutomationChoice({
   // A Task that closed under the open panel is not in the list any more.
   const chosen = new Set([...ticked].filter((taskId) => canChoose.has(taskId)));
   const [noneChosen, setNoneChosen] = useState(false);
-  const [refusedAt, setRefusedAt] = useState<number>();
   const changesOn = automation.state === 'on' || pausedByOwner(automation);
   const all = open.length > 0 && chosen.size === open.length;
 
@@ -215,10 +223,9 @@ function AutomationChoice({
       return;
     }
 
-    // After a refusal the owner saw that it changed: the next try goes by what is true now.
-    const basis = refusedAt === basedOn ? automation.revision : basedOn;
+    // After a conflict the owner knows the change that was read with it, and replaces only that one.
+    const basis = seenInConflict ?? basedOn;
     onBasedOn(basis);
-    setRefusedAt(basis);
     onChange(
       {
         state: automation.state === 'paused' && changesOn ? 'paused' : 'on',

@@ -6201,7 +6201,7 @@
       "unavailable": "Niedostępny agent zatrzymał automatyzację",
       "unreadable": "Automatyzacja czeka: nie udało się odczytać specyfikacji",
       "stopped": "Automatyzacja zatrzymana",
-      "pausedByOwner": "Automatyzacja wstrzymana przez ciebie",
+      "pausedByOwner": "Automatyzacja jest wstrzymana",
       "paused": "Automatyzacja wstrzymana",
       "finished": "Automatyzacja zakończona",
       "cannotGoOn": "Automatyzacja nie może ruszyć dalej"

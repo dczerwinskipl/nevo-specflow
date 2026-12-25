@@ -1,15 +1,21 @@
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button } from '@nevo/ui';
 import type { SpecificationWorkspaceData } from '../../specs/read-model';
 import { NewTaskDialog } from '../authoring/NewTaskDialog';
 import { taskStepTitlesOf, useSpecificationActions } from '../read-model';
 import { emptyTasks } from '../overview/tasksStepLine';
+import { usePolling } from '../execution/agent/usePolling';
 import { openRequestOf } from '../execution/automation/automationModel';
 import { useAutomationControls } from '../execution/automation/useAutomationControls';
+import { taskKeys } from '../queries';
 import { activeWorkStateOf } from './activeWorkState';
 import { TasksPage } from './TasksPage';
 import { useTaskListState } from './useTaskListState';
+
+/** How often the Tasks are read again while automation is on. */
+export const TASKS_REFRESH_MS = 10_000;
 
 export interface TasksScreenProps {
   readonly specId: string;
@@ -62,6 +68,14 @@ export function TasksScreen({
     request: request && { title: request.title, onOpen: () => onOpenNote(request.noteId) },
     onOpenTask,
   });
+
+  // Automation takes a Task from step to step without a change in its own state.
+  const queryClient = useQueryClient();
+  usePolling(
+    automation.automation?.state === 'on',
+    () => queryClient.invalidateQueries({ queryKey: taskKeys.lists(specId) }),
+    TASKS_REFRESH_MS,
+  );
 
   const inProgress = data.taskOverview?.rows.find((row) => row.groupId === 'in-progress')?.count;
   const ready = data.taskOverview?.rows.find((row) => row.groupId === 'ready')?.count;

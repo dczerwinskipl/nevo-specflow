@@ -6201,7 +6201,7 @@
       "unavailable": "An unavailable agent stopped automation",
       "unreadable": "Automation is waiting: the specification could not be read",
       "stopped": "Automation has stopped",
-      "pausedByOwner": "You paused automation",
+      "pausedByOwner": "Automation is paused",
       "paused": "Automation is paused",
       "finished": "Automation has finished",
       "cannotGoOn": "Automation cannot go on"

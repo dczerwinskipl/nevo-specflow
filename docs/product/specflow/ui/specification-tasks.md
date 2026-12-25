@@ -33,7 +33,9 @@ configured order, with the groups the configuration collapses (by default Done a
 section count is the progress text and the header offers **New task** when the Specification
 projection allows it. Beside it, whoever may change it has the button of
 [automation](specification-overview.md#automation), named after its state ("Automate tasks…",
-"Automation is on…"); it opens the panel. A Task automation starts says "Queued for automation". No
+"Automation is on…"); it opens the panel. A Task automation starts says "Queued for automation".
+While automation is on the visible page reads the Tasks again every 10 s, since a Task can go to its
+next step without a change in the state of automation. No
 checkboxes and no bulk actions (plan 06 F12 is deferred).
 
 Each group sits under the shared group header of every grouped list, the same as on the

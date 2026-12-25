@@ -71,6 +71,7 @@ function SpecificationTasksRouteScreen() {
     >
       {(data) => (
         <TasksScreen
+          key={specId}
           specId={specId}
           collection={collection}
           data={data}

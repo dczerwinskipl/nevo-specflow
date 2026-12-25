@@ -45,15 +45,28 @@ export interface AutomationFixture extends Partial<
   readonly standing?: Pick<NonNullable<Automation['standing']>, 'kind' | 'cause' | 'source'>;
 }
 
-/** Automation of a scenario as the Runtime would answer it; a change keeps the choice and the state. */
+/**
+ * Automation of a scenario as the Runtime would answer it. A change is answered before the look it
+ * causes: without queued Tasks and with the standing of the last look. `readsBeforeLook` reads after
+ * it still find that.
+ */
 export function automationApiOf(
   scenario: Scenario,
   { state = 'on', tasks = CHOSEN, standing, ...fixture }: AutomationFixture,
   {
     mayChange = true,
     refuse,
-  }: { readonly mayChange?: boolean; readonly refuse?: string | undefined } = {},
-): AutomationApi & { readonly sent: SetAutomationRequest[] } {
+    readsBeforeLook = 0,
+  }: {
+    readonly mayChange?: boolean;
+    readonly refuse?: string | undefined;
+    readonly readsBeforeLook?: number;
+  } = {},
+): AutomationApi & {
+  readonly sent: SetAutomationRequest[];
+  /** Somebody else changes the choice. */
+  readonly changeMeanwhile: (tasks: readonly string[]) => void;
+} {
   const all = scenarioTasksOf(scenario);
   const completed = new Set(all.filter(({ group }) => group === 'done').map(({ id }) => id));
   const left = new Set(fixture.needsYou?.map(({ taskId }) => taskId));
@@ -85,30 +98,69 @@ export function automationApiOf(
     ...(standing ? { standing: { number: 7, since: '2026-12-15T11:52:00Z', ...standing } } : {}),
   });
   const sent: SetAutomationRequest[] = [];
+  let looked: Automation | undefined;
+  let reads = 0;
+  const refusal = (code: string) =>
+    Promise.reject(
+      new ApiError({
+        kind: 'conflict',
+        operation: 'automation.set',
+        outcome: 'not-applied',
+        retryable: false,
+        status: 409,
+        code,
+      }),
+    );
 
   return {
     sent,
-    state: () => Promise.resolve(current),
+    changeMeanwhile: (choice) => {
+      current = { ...current, revision: current.revision + 1, tasks: [...choice] };
+    },
+    state: () => {
+      if (looked && reads++ >= readsBeforeLook) {
+        current = looked;
+        looked = undefined;
+      }
+
+      return Promise.resolve(current);
+    },
     options: () => Promise.resolve({ specId: SPEC, tasks: optionsOf(scenario) }),
     set: (_specId, input) => {
       sent.push(input);
       if (refuse) {
-        return Promise.reject(
-          new ApiError({
-            kind: 'conflict',
-            operation: 'automation.set',
-            outcome: 'not-applied',
-            retryable: false,
-            status: 409,
-            code: refuse,
-          }),
-        );
+        return refusal(refuse);
       }
 
-      current = answer(current.revision + 1, input.tasks, {
+      if (input.expectedRevision !== current.revision) {
+        return refusal('WORKFLOW_STATE_CONFLICT');
+      }
+
+      const { standing: last, needsYou, missing } = current;
+      const change = {
         state: input.state,
         ...(input.state === 'paused' ? { pausedBy: 'owner' as const } : {}),
+      };
+      current = answer(current.revision + 1, input.tasks, {
+        ...change,
+        needsYou,
+        missing,
+        queued: [],
+        ...(last ? { standing: last } : {}),
       });
+      reads = 0;
+      looked =
+        input.state === 'on'
+          ? answer(current.revision, input.tasks, {
+              ...change,
+              needsYou,
+              standing: {
+                kind: 'running',
+                number: (last?.number ?? 0) + 1,
+                since: '2026-12-15T12:00:00Z',
+              },
+            })
+          : undefined;
 
       return Promise.resolve(current);
     },

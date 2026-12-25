@@ -36,6 +36,11 @@ export interface AutomationControls {
   readonly automation: Automation | undefined;
   /** The Tasks it starts itself. */
   readonly queued: ReadonlySet<string>;
+  /**
+   * The same for Next, which lists only Tasks that can start: until the first look after a change
+   * the whole choice counts, so no start is offered that automation is about to make.
+   */
+  readonly queuedInNext: ReadonlySet<string>;
   /** Its row; absent while it is off and has nothing to say. */
   readonly row?: AutomationInNow | undefined;
   readonly look?: AutomationLook | undefined;
@@ -57,7 +62,7 @@ export function useAutomationControls({
   onReviewChanges,
 }: AutomationContext): AutomationControls {
   const { t } = useTranslation();
-  const { automation, change } = useAutomation(specId, enabled);
+  const { automation, awaitsLook, change, seenInConflict } = useAutomation(specId, enabled);
   // `opened` counts the openings: each starts from the choice as it is then.
   const [panel, setPanel] = useState<{
     readonly open: boolean;
@@ -72,8 +77,12 @@ export function useAutomationControls({
   const factsOf = useAutomationTaskFacts(specId, activeWorks, enabled && panel.open);
 
   if (!automation) {
-    return { automation, queued: queuedOf(undefined), panel: null };
+    const none = queuedOf(undefined);
+
+    return { automation, queued: none, queuedInNext: none, panel: null };
   }
+
+  const queued = queuedOf(automation);
 
   const mayChange = automation.capabilities.manage;
   const situation: AutomationSituation = {
@@ -126,7 +135,8 @@ export function useAutomationControls({
 
   return {
     automation,
-    queued: queuedOf(automation),
+    queued,
+    queuedInNext: awaitsLook ? new Set(automation.tasks) : queued,
     ...(view
       ? {
           look: view.look,
@@ -160,6 +170,7 @@ export function useAutomationControls({
             request={request}
             busy={change.isPending}
             failure={failure}
+            seenInConflict={seenInConflict}
             onChange={send}
             onOpenTask={(taskId) => {
               setOpen(false);

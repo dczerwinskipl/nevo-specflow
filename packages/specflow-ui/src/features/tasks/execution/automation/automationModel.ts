@@ -59,7 +59,10 @@ const leavesStartsToOwner = (standing: AutomationStanding): boolean =>
   stoppedForUnknownCause(standing) ||
   (standing.kind === 'stopped' &&
     standing.source === undefined &&
-    (standing.cause === 'agent-unavailable' || standing.cause === 'provider-limit'));
+    (standing.cause === 'agent-unavailable' ||
+      standing.cause === 'provider-limit' ||
+      // An agent of another Specification: nothing here leads to it.
+      standing.cause === 'agent-outcome-unknown'));
 
 /** The Tasks automation starts itself: their start buttons give way, only while it can start them. */
 export const queuedOf = (automation: Automation | undefined): ReadonlySet<string> =>

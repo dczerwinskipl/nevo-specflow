@@ -167,6 +167,8 @@ describe('the Tasks automation starts itself', () => {
     expect(queued('stopped', 'agent-unavailable')).toEqual([]);
     expect(queued('stopped', 'provider-limit')).toEqual([]);
     expect(queued('stopped', 'newer')).toEqual([]);
+    expect(queued('stopped', 'agent-outcome-unknown')).toEqual([]);
+    expect(queued('stopped', 'agent-outcome-unknown', 'T-3')).toEqual(['T-1']);
     // The Task of the stopped agent has the way on; the unread Specification is read again.
     expect(queued('stopped', 'provider-limit', 'T-3')).toEqual(['T-1']);
     expect(queued('stopped', 'look-failed')).toEqual(['T-1']);

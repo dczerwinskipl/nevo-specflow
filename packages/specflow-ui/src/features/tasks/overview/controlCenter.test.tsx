@@ -14,10 +14,12 @@ import { createSpecFlowRouter } from '../../../app/router';
 import { builtInUiModuleRegistry } from '../../../app/ui-modules/builtInUiModules';
 import { UiModulesProvider } from '../../../app/ui-modules/UiModulesProvider';
 import { appI18n } from '../../../i18n';
-import { createSpecFlowAppServices } from '../../../services';
+import { createSpecFlowAppServices, type SpecFlowAppServices } from '../../../services';
 import { specificationKeys } from '../../specs/read-model/queries';
 import { installWorkspaceWidth } from '../../../test-support/workspaceWidth.test-support';
 import { fakeTaskAuthoringApi } from '../authoring/authoring.test-support';
+import type { AutomationApi } from '../execution/automation/api';
+import { TASKS_REFRESH_MS } from '../list/TasksScreen';
 import { SPEC } from '../execution/projections.stories-support';
 import { OVERVIEW_REFRESH_MS } from '../execution/specification/useSpecificationOverviewRefresh';
 import {
@@ -59,6 +61,7 @@ async function renderAt(
   scenario: ControlCenterScenario,
   workspace: () => Promise<SpecificationWorkspaceResponse> = () => controlCenterWorkspace(scenario),
   start = vi.fn(() => Promise.resolve({}) as never),
+  more: Partial<SpecFlowAppServices> = {},
 ) {
   const projection = controlCenterProjection(scenario);
   const specificationActions = vi.fn(() => Promise.resolve(projection));
@@ -113,6 +116,7 @@ async function renderAt(
         closeOccupancy: vi.fn(),
         close: vi.fn(),
       },
+      ...more,
     }),
   );
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -502,6 +506,91 @@ describe('Specification control center', () => {
     await waitFor(() =>
       expect(document.querySelectorAll('[data-row-task]').length).toBeGreaterThan(1),
     );
+  });
+
+  describe('with automation', () => {
+    type Automation = Awaited<ReturnType<AutomationApi['state']>>;
+    const on: Automation = {
+      specId: SPEC,
+      revision: 1,
+      state: 'on',
+      tasks: controlCenterTaskList('waiting').groups.flatMap(({ tasks }) =>
+        tasks.map(({ id }) => id),
+      ),
+      needsYou: [],
+      missing: [],
+      queued: [],
+      progress: { completed: 0, total: 1 },
+      capabilities: { manage: true },
+    };
+
+    it('reads the Tasks page again while it is on, also when its state stays the same', async () => {
+      const getTaskList = vi.fn(() => Promise.resolve(controlCenterTaskList('waiting')));
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        await renderAt(`/specs/${SPEC}/tasks`, 'waiting', undefined, undefined, {
+          taskApi: { getTask: () => new Promise(() => undefined), getTaskList },
+          automationApi: { state: () => Promise.resolve(on), options: vi.fn(), set: vi.fn() },
+        });
+        await screen.findByRole('button', { name: 'Automation is on…' });
+        const before = getTaskList.mock.calls.length;
+        await act(() => vi.advanceTimersByTimeAsync(TASKS_REFRESH_MS));
+
+        expect(getTaskList.mock.calls.length).toBe(before + 1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('offers no start in Next between Continue and the first look', async () => {
+      const stopped: Automation = {
+        ...on,
+        standing: {
+          kind: 'stopped',
+          cause: 'agent-unavailable',
+          number: 3,
+          since: '2026-12-15T12:00:00Z',
+        },
+      };
+      await renderAt(`/specs/${SPEC}`, 'waiting', undefined, undefined, {
+        automationApi: {
+          state: () => Promise.resolve(stopped),
+          options: () => new Promise(() => undefined),
+          set: () => Promise.resolve({ ...stopped, revision: 2 }),
+        },
+      });
+      const starts = () =>
+        within(screen.getByRole('group', { name: 'Next' })).queryAllByRole('button', {
+          name: 'Run with agent…',
+        });
+      const resume = await screen.findByRole('button', { name: 'Continue automation' });
+      await waitFor(() => expect(starts()).not.toHaveLength(0));
+      fireEvent.click(resume);
+
+      await waitFor(() => expect(starts()).toHaveLength(0));
+      expect(screen.getByText('Automation is on')).toBeTruthy();
+    });
+  });
+
+  it('starts the Tasks page of another Specification without an open New task', async () => {
+    const { router } = await renderAt(`/specs/other/tasks`, 'waiting');
+    await screen.findByRole('button', { name: 'New task' });
+    const go = (specId: string) =>
+      act(() =>
+        router.navigate({
+          to: '/specs/$specId/tasks',
+          params: { specId },
+          search: { collection: 'current' },
+        }),
+      );
+    // Both are read by now, so no loading state comes between them.
+    await go(SPEC);
+    fireEvent.click(await screen.findByRole('button', { name: 'New task' }));
+    await screen.findByRole('dialog');
+    await go('other');
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/specs/other/tasks'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('offers New task on the Tasks page while the Specification runs', async () => {

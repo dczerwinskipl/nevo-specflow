@@ -410,10 +410,17 @@ panel. Where the Runtime has no automation (the demo) nothing about it is shown,
   offers to choose it too. A chosen Task that cannot start until something about it is repaired says
   so and links to it; Tasks that cannot be chosen yet are listed with the reason. Nothing is sent
   before Save or Switch automation on. When somebody changed it meanwhile the choice stays and the
-  panel says that saving again replaces that change.
+  panel says that saving again replaces that change. A later change is refused again,
+  and no other failure lets the next save replace anything.
 
 While it is on, its state is read every 4 s in a visible tab, and a change in it reads the workspace
-and the Tasks again.
+and the Tasks again. Off or paused, an open Overview reads it with its refresh every 10 s, so it shows
+what somebody else switched on; the Tasks page reads it when the tab gets the focus again.
+
+The Runtime answers Continue and Switch automation on before it looks at the Tasks. Until the first
+look the row says only that automation is on, and the chosen Tasks in Next have no start button. The
+state is read after 1, 2 and 4 seconds for it; after the last of these reads the page shows what the
+Runtime says, since a look can also end as the one before it did.
 
 ## Task inventory and row presentation
 

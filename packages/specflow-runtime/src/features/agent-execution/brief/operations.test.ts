@@ -99,7 +99,7 @@ describe('brief operations', () => {
       {
         ...scope,
         operations: scope.operations.filter(
-          (operation) => operation !== 'documents.authoring' && !operation.startsWith('notes.'),
+          (operation) => operation.startsWith('documents.') && operation !== 'documents.authoring',
         ),
       },
       { specId: 'S1', taskId: 'T1', templateIds: ['t'] },

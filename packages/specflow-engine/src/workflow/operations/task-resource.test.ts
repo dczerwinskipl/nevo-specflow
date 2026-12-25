@@ -555,6 +555,49 @@ describe('creating and editing Tasks', () => {
     );
   });
 
+  it('creates a draft in a Session of the Specification, with its text at once (ADR 0042)', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    const agent = {
+      class: 'agent',
+      details: { provider: 'claude', sessionId: 'session-1' },
+    } as const;
+    const inSession = (document?: string) =>
+      create(dependencies, 'api', {
+        actor: agent,
+        agentSession: { sessionId: 'session-1' },
+        ...(document !== undefined ? { document } : {}),
+      });
+
+    await expect(inSession()).rejects.toMatchObject({
+      code: 'WORKFLOW_INPUT_INVALID',
+      message: expect.stringContaining('--content-file') as unknown,
+    });
+    const { task, revision } = await inSession('# API\n\nThe routes.\n');
+    expect(task).toMatchObject({
+      status: 'draft',
+      origin: { kind: 'session', sessionId: 'session-1' },
+    });
+
+    // The Session's rights end there: the owner edits, removes or approves the draft.
+    await expect(
+      editTask(dependencies, {
+        specId: SPEC,
+        taskId: 'api',
+        expectedRevision: revision,
+        title: 'Other',
+        actor: agent,
+      }),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_EXECUTOR_NOT_ALLOWED' });
+    await expect(
+      removeTask(dependencies, {
+        specId: SPEC,
+        taskId: 'api',
+        expectedRevision: revision,
+        actor: agent,
+      }),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_EXECUTOR_NOT_ALLOWED' });
+  });
+
   it('only lets the owner create a Task', async () => {
     const dependencies = memoryDependencies(catalogue);
 

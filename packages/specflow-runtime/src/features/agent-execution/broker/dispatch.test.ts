@@ -148,6 +148,7 @@ describe('agent broker dispatch', () => {
             'documents.classify',
             'documents.accept-initial',
             'documents.authoring',
+            'tasks.create',
             'notes.add',
             'notes.resolve',
             'notes.reject',
@@ -398,7 +399,8 @@ describe('agent broker dispatch', () => {
   });
 
   it.each([
-    [{ name: 'tasks.create', specId: 'S1' }, 'operation-not-in-scope'],
+    [{ name: 'tasks.edit', specId: 'S1' }, 'operation-not-in-scope'],
+    [{ name: 'tasks.remove', specId: 'S1' }, 'operation-not-in-scope'],
     [{ name: 'workflow.finish' }, 'operation-not-in-scope'],
   ])('refuses %o as out of scope with an actionable reason', async (operation, reason) => {
     const f = fixture();

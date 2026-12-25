@@ -72,8 +72,9 @@ export const AGENT_BROKER_LIMITS = {
 
 /**
  * Agent operations the broker knows. The scope of a Turn admits a subset: an ad-hoc Turn (D11b)
- * the documents of its home Specification and agent notes (`notes.add`, ADR 0031, and their
- * lifecycle `notes.resolve|reject|reopen|retarget`, ADR 0032); an agent attempt
+ * the documents of its home Specification, agent notes (`notes.add`, ADR 0031, and their
+ * lifecycle `notes.resolve|reject|reopen|retarget`, ADR 0032) and new draft Tasks (`tasks.create`,
+ * ADR 0042); an agent attempt
  * (agent step execution) the documents of a Specification subject, Task drafts for a step that
  * produces Tasks (`tasks.create`, `tasks.edit`, `tasks.remove`, and the documents of a draft: a
  * document operation naming the draft's `taskId`) the finish proposal of the bound attempt

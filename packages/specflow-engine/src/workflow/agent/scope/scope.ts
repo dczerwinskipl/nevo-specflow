@@ -7,7 +7,8 @@
  *
  * - `ad-hoc`: a Turn of a Session associated with a Specification, without an agent attempt (D11b):
  *   it may create, save and classify documents of that home Specification, and record agent notes
- *   about it and change their lifecycle (`notes.*`, ADR 0031 and 0032). A Session not associated with a Specification has no binding,
+ *   about it and change their lifecycle (`notes.*`, ADR 0031 and 0032), and create a draft Task
+ *   (`tasks.create`, ADR 0042: the owner approves it; it neither edits nor removes one). A Session not associated with a Specification has no binding,
  *   so no capability and no write at all;
  * - `attempt`: a Turn of an agent attempt of a step (agent step execution): the documents of its subject
  *   Specification, Task drafts (create, edit, remove, and the documents of a draft) only when the
@@ -142,7 +143,12 @@ export function deriveAgentScope(binding: AgentScopeBinding): AgentWriteScope {
     return {
       kind: 'ad-hoc',
       specId: binding.specId,
-      operations: [...DOCUMENT_OPERATIONS, 'documents.authoring', ...NOTE_OPERATIONS],
+      operations: [
+        ...DOCUMENT_OPERATIONS,
+        'documents.authoring',
+        'tasks.create',
+        ...NOTE_OPERATIONS,
+      ],
     };
   }
 

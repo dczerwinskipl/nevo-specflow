@@ -278,6 +278,27 @@ describe('a checkout another writer holds', () => {
     );
   });
 
+  it('asks in the section of each claim whether what the Turn is for still holds', async () => {
+    const engine = engineIn(join(tmpdir(), 'checkout'));
+    const claims = (refusal?: Error) =>
+      admit.mockImplementationOnce(async (_engine, _intent, _target, options) => {
+        await options?.admissible?.();
+
+        throw refusal ?? new Error('Claimed.');
+      });
+    const stillHolds = vi
+      .fn<() => Promise<void>>()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('The decision changed.'));
+    claims(held('document-change'));
+    claims();
+
+    await expect(
+      createEngineSessionEffects(engine).admit(identityIn(engine), stillHolds),
+    ).rejects.toMatchObject({ code: 'TURN_CONFLICT', message: 'The decision changed.' });
+    expect(stillHolds).toHaveBeenCalledTimes(2);
+  });
+
   it('is refused when the commits still hold it', async () => {
     const engine = engineIn(join(tmpdir(), 'checkout'));
     admit.mockRejectedValue(held('document-change'));

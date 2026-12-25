@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { createSessionCoordinator, type SessionCoordinator } from './coordinator';
 import { openSessionStore, type SessionStore } from '../persistence/store';
 import type { SessionEffects, SessionEffectIdentity } from './effects';
@@ -947,6 +947,45 @@ describe('per-turn read-only conversation while checkout write lock is active', 
     ).rejects.toMatchObject({ code: 'TURN_CONFLICT' });
     expect(admit).not.toHaveBeenCalled();
     expect(observed).toEqual([]);
+  });
+
+  it('proves that no agent ran for a Turn its admission refused, and only for that one', async () => {
+    const { sessionId, observed, admit } = await lockedSetup({
+      modes: ['read-only', 'workspace-write'],
+      locked: () => false,
+    });
+    const admissible = vi.fn(() =>
+      Promise.reject(new SessionError('TURN_CONFLICT', 'The decision changed.')),
+    );
+    (admit as unknown as MockInstance<SessionEffects['admit']>).mockImplementationOnce(
+      async (_identity, stillHolds) => {
+        await stillHolds!();
+
+        throw new Error('Admitted.');
+      },
+    );
+    const run = async (options: Parameters<SessionCoordinator['start']>[3]) => {
+      const { turnId } = await runtime!.start(
+        'actor',
+        sessionId,
+        { requestId: randomUUID(), message: 'Carry it out.' },
+        options,
+      );
+      await runtime!.turnEnded(turnId);
+
+      return (await runtime!.turnEnding(sessionId, turnId)).ending;
+    };
+
+    expect(await run({ mustWrite: true, admissible })).toEqual({
+      outcome: 'failed',
+      error: { code: 'TURN_CONFLICT', message: 'The decision changed.' },
+      neverDispatched: true,
+    });
+    expect(admissible).toHaveBeenCalledOnce();
+    expect(observed).toEqual([]);
+
+    expect(await run({ mustWrite: true })).toEqual({ outcome: 'completed' });
+    expect(observed).toHaveLength(1);
   });
 
   it('tells the agent, not the owner record, that a fallback Turn is read-only, and once that writing is back', async () => {

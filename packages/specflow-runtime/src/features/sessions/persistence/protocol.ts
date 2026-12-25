@@ -189,7 +189,8 @@ export type StoreCommand =
   | { op: 'has-turn'; sessionId: string; turnId: string }
   /**
    * Whether the Session exists and, once its Turn ended, how (`TurnEnding`): the outcome, the error
-   * it recorded and whether a stop request (`cancel`) asked for it. No `ending` while the Turn has
+   * it recorded, whether a stop request (`cancel`) asked for it and whether it is proven that no agent
+   * ran for the Turn (`neverDispatched`). No `ending` while the Turn has
    * not ended, its outcome is unknown, or the Session does not have it. `reportedModel`: the model
    * the provider said the Turn runs on, ended or not.
    */
@@ -514,6 +515,8 @@ export interface StoredTurn {
   summary: TurnSummary;
   invocationId: string;
   cancelRequested: boolean;
+  /** The Turn ended with proof that no agent ran for it. Absent for Turns that ended before it was kept. */
+  neverDispatched?: true;
   /** Read-only only because another writer held the checkout (`StoredSession.toldReadOnly`). */
   readOnlyFallback?: true;
   /**

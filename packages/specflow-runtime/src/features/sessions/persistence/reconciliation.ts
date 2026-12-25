@@ -162,6 +162,14 @@ export function createEffectReconciliation(db: Dependencies) {
       fail('SESSION_RECOVERY_REQUIRED', 'Verified outcome was not committed.');
     }
 
+    if (c.source === 'not-dispatched') {
+      db.run(
+        `UPDATE turns SET data=json_set(data,'$.neverDispatched',json('true')) WHERE id=? AND session=?`,
+        c.turnId,
+        c.sessionId,
+      );
+    }
+
     const result = { turnId: c.turnId, outcome: settled.outcome, reconciled: true };
     db.remember(c.actor, 'reconcile', scope, c.requestId, input, result);
 

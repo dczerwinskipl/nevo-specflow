@@ -990,6 +990,7 @@ export async function runSessionWorker(): Promise<void> {
               outcome: summary.outcome,
               ...(summary.error ? { error: summary.error } : {}),
               ...(stored!.cancelRequested ? { stopRequested: true } : {}),
+              ...(stored!.neverDispatched ? { neverDispatched: true } : {}),
             },
           }
         : { session: true, ...reported };

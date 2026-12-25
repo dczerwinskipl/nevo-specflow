@@ -291,7 +291,7 @@ export function createEngineSessionEffects(
         after = page.nextAfter;
       }
     },
-    async admit(identity) {
+    async admit(identity, stillHolds) {
       const target = await claimTarget(identity);
       if (!target) {
         throw new SessionError(
@@ -303,20 +303,24 @@ export function createEngineSessionEffects(
       const request = intent(identity);
       const { attemptId } = identity;
       const turns = options.agentTurns;
-      const check =
+      const checks = [
         attemptId !== undefined && turns
           ? await guarded(() => turns.admissible(attemptId, identity.invocationId))
-          : undefined;
-      const admissible = check
+          : undefined,
+        stillHolds,
+      ].filter((check) => check !== undefined);
+      const admissible = checks.length
         ? async () => {
             try {
-              await check();
+              for (const check of checks) {
+                await check();
+              }
             } catch (error) {
-              // The owner ended the attempt or replaced the Turn: refused before any claim, so
-              // the Turn ends as never started.
+              // The owner ended the attempt, replaced the Turn or decided otherwise: refused before any
+              // claim, so the Turn ends as never started.
               throw new SessionError(
                 'TURN_CONFLICT',
-                error instanceof Error ? error.message : 'The agent attempt cannot run.',
+                error instanceof Error ? error.message : 'The agent cannot run any more.',
               );
             }
           }

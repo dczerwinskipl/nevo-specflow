@@ -948,6 +948,26 @@ describe('after this Session’s attempt ended', () => {
     expect(start).toHaveBeenCalledOnce();
   });
 
+  it('accepts the default of the next step as the default, so a changed one is refused', async () => {
+    const start = vi.fn<WorkflowExecutionApi['startAgentExecution']>(never);
+    const agent: AgentOption = {
+      ...agentOptions.fresh,
+      recommendation: { state: 'recommended', excluded: [] },
+    };
+    renderNotice(nextWith(agent), {
+      startAgentExecution: start,
+      checkAgentExecution: () => Promise.resolve({ position: { step: 'review' }, agent }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Run with agent…' }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByRole('radio', { name: /Claude/ });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Run with agent' }));
+
+    await waitFor(() => expect(start).toHaveBeenCalledOnce());
+    expect(start.mock.lastCall![1]).toMatchObject({ asRecommended: true });
+  });
+
   it('shows the compact session and agent target for a next step', async () => {
     renderNotice(nextWith(agentOptions.fresh));
 

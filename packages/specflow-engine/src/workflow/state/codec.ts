@@ -180,6 +180,7 @@ const AgentAttemptBindingSchema = closed({
       effort: optional(Type.String({ minLength: 1, maxLength: 64 })),
     }),
   ),
+  reportedModel: optional(text(200)),
   // Only in a run that carries its definition: the state version of such a run keeps out a SpecFlow
   // that does not know the field, so the entries keep their version.
   configuration: optional(closed(turnConfiguration)),

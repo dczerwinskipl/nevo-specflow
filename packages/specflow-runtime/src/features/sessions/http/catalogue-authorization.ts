@@ -6,6 +6,7 @@ import {
   type ProviderDescriptor,
 } from '@nevo/specflow-contracts/sessions';
 import { SessionError } from '../errors';
+import { canViewLimits } from '../limit-privacy';
 import type { SessionIdentity } from '../persistence/protocol';
 import { sessionScope } from '../scope';
 import { requireStartSession } from '../start-authorization';
@@ -61,6 +62,20 @@ export async function authorizeProviderCatalogue(
 
   return { projectId };
 }
+
+/**
+ * Whether the caller may see the providers' limits for the start the catalogue is read for: the
+ * `session.view-provider-limits` capability at `{projectId}`, or `{projectId, specId}`.
+ */
+export function canViewProviderLimits(request: FastifyRequest, projectId: string): boolean {
+  const { specId } = request.query as { specId?: string };
+
+  return canViewLimits(request.authz, projectId, specId);
+}
+
+/** The catalogue for a caller who may not see limits: a held provider says neither why nor until when. */
+export const withoutHoldReasons = (items: ProviderDescriptor[]): ProviderDescriptor[] =>
+  items.map((provider) => (provider.startHeld ? { ...provider, startHeld: {} } : provider));
 
 /** Marks each provider's own `workspace-write` modes with the caller's `execute-write`. */
 export function authorizedProviderModes(

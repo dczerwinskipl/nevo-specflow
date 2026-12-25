@@ -23,6 +23,10 @@ export interface ExecutionSplitButtonProps {
   readonly primaryVariant?: 'primary' | 'secondary' | undefined;
   readonly primaryDescribedBy?: string | undefined;
   readonly size?: 'sm' | 'md' | undefined;
+  /**
+   * Opens the agent's start. `selection`: only a Session the owner chose in the menu; without one the
+   * start follows the default, also when it became another one meanwhile.
+   */
   readonly onSelectAgent: (selection?: SessionSelection) => void;
   readonly onExecuteManual?: (() => void) | undefined;
   /** Optional explicit action to inspect the unstarted step's definition (replaces chevron navigation). */
@@ -114,7 +118,7 @@ export function ExecutionSplitButton({
       ) : null}
       {(sessionItems.length > 0 || hasManualItem) && hasConfigureItem ? <MenuSeparator /> : null}
       {hasConfigureItem ? (
-        <MenuItem disabled={agentDisabled} onSelect={() => onSelectAgent(target.sessionSelection)}>
+        <MenuItem disabled={agentDisabled} onSelect={() => onSelectAgent()}>
           {primaryExecutionLabel(t, target.reuseOption ? 'continue-with-agent' : 'run-with-agent')}
         </MenuItem>
       ) : null}
@@ -165,7 +169,7 @@ export function ExecutionSplitButton({
       leadingIcon="circle-play"
       disabled={agentDisabled || !target.canExecutePrimary}
       aria-describedby={primaryDescribedBy}
-      onClick={() => onSelectAgent(target.sessionSelection)}
+      onClick={() => onSelectAgent()}
       menu={menu}
       menuDisabled={menuDisabled}
       menuTriggerLabel={t('workflowExecution.execution.alternatives.trigger')}

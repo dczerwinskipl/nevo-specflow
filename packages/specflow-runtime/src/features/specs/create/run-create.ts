@@ -188,10 +188,14 @@ export async function runCreate(input: RunCreateInput): Promise<RunCreateOutcome
         progress?.agentNotStarted();
       }
 
-      const withFirstStep: CreatedSpec = { ...created, firstStep: started };
-      progress?.complete(withFirstStep);
+      // The stream is read by anyone who may create: it carries what each of them may see. The
+      // caller's own view is only in the response (and in what the inspection answers them).
+      progress?.complete({
+        ...created,
+        firstStep: await firstStep.owner.withoutCaller(started, created.specId),
+      });
 
-      return withFirstStep;
+      return { ...created, firstStep: started };
     } catch (error) {
       const code = createErrorCode(error);
       progress?.fail(code);

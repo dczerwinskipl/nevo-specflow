@@ -5,7 +5,12 @@ import { formatList } from '../../../../i18n/formatList';
 import { message, useMessage } from '../../../../i18n/message';
 import type { StartCatalogue } from '../catalogue/startCatalogue';
 import { AgentDiagnosisPanel } from './AgentDiagnosisPanel';
-import { agentAvailability, onlyRestartHelps, recheckCanHelp } from './agentAvailability';
+import {
+  agentAvailability,
+  diagnosable,
+  onlyRestartHelps,
+  recheckCanHelp,
+} from './agentAvailability';
 import { agentStatusText } from './agentStatus';
 import { DiagnosisMessage } from './DiagnosisText';
 
@@ -95,20 +100,23 @@ export function AgentAvailabilityNote({
   const { unavailable, onlyUndetermined } = summary;
   const recheck = unavailable.some(recheckCanHelp);
   const restartOnly = unavailable.every(onlyRestartHelps);
-  const details = (primary: boolean) => (
-    <Button
-      ref={trigger}
-      type="button"
-      variant={primary ? 'primary' : 'secondary'}
-      size="sm"
-      aria-haspopup="dialog"
-      onClick={() => setOpen(true)}
-    >
-      {onlyUndetermined
-        ? t('sessionStart.diagnostics.details')
-        : t('sessionStart.diagnostics.howToFix')}
-    </Button>
-  );
+  // One that is only held has nothing to fix: its card says until when.
+  const explained = diagnosable(unavailable);
+  const details = (primary: boolean) =>
+    explained.length > 0 && (
+      <Button
+        ref={trigger}
+        type="button"
+        variant={primary ? 'primary' : 'secondary'}
+        size="sm"
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+      >
+        {onlyUndetermined
+          ? t('sessionStart.diagnostics.details')
+          : t('sessionStart.diagnostics.howToFix')}
+      </Button>
+    );
   const checkAgain = (primary: boolean) =>
     onRefresh && (
       <Button
@@ -126,7 +134,7 @@ export function AgentAvailabilityNote({
     <AgentDiagnosisPanel
       open={open}
       onOpenChange={setOpen}
-      agents={unavailable}
+      agents={explained}
       refreshing={refreshing}
       onRefresh={onRefresh}
       onCloseAutoFocus={returnFocus}
@@ -153,16 +161,18 @@ export function AgentAvailabilityNote({
                 ? t('sessionStart.diagnostics.undeterminedHeading')
                 : t('sessionStart.diagnostics.noneHeading')}
             </Typography>
-            <Typography as="p" variant="body-sm" className="text-content-secondary">
-              {undetermined
-                ? t('sessionStart.diagnostics.undeterminedLine')
-                : t('sessionStart.diagnostics.noneLine')}
-            </Typography>
+            {explained.length > 0 && (
+              <Typography as="p" variant="body-sm" className="text-content-secondary">
+                {undetermined
+                  ? t('sessionStart.diagnostics.undeterminedLine')
+                  : t('sessionStart.diagnostics.noneLine')}
+              </Typography>
+            )}
           </div>
         </div>
         <div className="flex flex-wrap gap-2 pl-6">
           {undetermined ? checkAgain(true) : details(true)}
-          {undetermined ? details(false) : recheck && checkAgain(false)}
+          {undetermined ? details(false) : recheck && checkAgain(explained.length === 0)}
         </div>
         {restartOnly && (
           // Every fix needs a restart: no recheck can change this, so the next step is said.

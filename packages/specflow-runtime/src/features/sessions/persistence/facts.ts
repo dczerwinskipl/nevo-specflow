@@ -152,6 +152,10 @@ export function createProviderFacts({
         );
       }
 
+      if (f.limitId !== undefined) {
+        t.limitId = f.limitId;
+      }
+
       settle(s, t, f.outcome, f.error);
 
       return true;
@@ -227,6 +231,12 @@ export function createProviderFacts({
       if (context) {
         run('UPDATE provider_contexts SET confirmed=1 WHERE session=?', c.sessionId);
       }
+    }
+
+    // Free text of the provider that ends in a committed file and on the screen: one that is no plain
+    // line counts as not reported.
+    if (f.kind === 'model' && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u.test(f.model)) {
+      t.reportedModel = f.model;
     }
 
     if (f.kind === 'interaction-expired') {
@@ -453,7 +463,7 @@ export function createProviderFacts({
     }
 
     if (f.kind === 'measurement') {
-      telemetry.measurement(s, t, f);
+      telemetry.measurement(s, t, f, c.endedLimitStops);
     }
 
     if (f.kind === 'text') {
@@ -499,7 +509,7 @@ export function createProviderFacts({
           undefined,
           entryId,
           undefined,
-          undefined,
+          f.error,
           f.notice ? { severity: f.notice } : undefined,
         ).id;
         if (f.channel === 'answer') {

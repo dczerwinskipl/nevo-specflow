@@ -25,6 +25,7 @@ import {
   task,
   work,
   type Dependencies,
+  withoutModel,
 } from './operations.test-support';
 import { returnToStep } from './return';
 import { startTaskExecution } from './start';
@@ -117,7 +118,7 @@ describe('setTaskStatus', () => {
   });
 
   it('refuses to hold a Task with an active attempt; between steps it holds until it is resumed', async () => {
-    const dependencies = memoryDependencies(catalogue);
+    const dependencies = memoryDependencies(withoutModel(catalogue, 'reviewer', 'codex'));
     await specificationWithTasks(dependencies);
     const started = await startTask(dependencies, 'api');
     if (started.kind === 'terminal') {

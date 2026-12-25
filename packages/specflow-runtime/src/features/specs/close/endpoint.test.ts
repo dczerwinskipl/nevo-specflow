@@ -23,12 +23,16 @@ vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   planPublicWorkspaceCloseOperation: vi.fn(),
 }));
 
+// The Runtime's validator options and serializer factory. Fastify's default serializer resolves
+// every shared contract for every route and status, which takes seconds for each app a test builds.
+const { ajv, schemaController } = RUNTIME_FASTIFY_OPTIONS;
+
 const SPEC = '00000000-0000-4000-8000-000000000001';
 const WORKSPACE = '00000000-0000-4000-8000-000000000002';
 const engine = { context: { project: { projectId: 'project-1' } } } as unknown as SpecFlowEngine;
 
 function appWithEngine() {
-  const app = Fastify({ ajv: RUNTIME_FASTIFY_OPTIONS.ajv });
+  const app = Fastify({ ajv, schemaController });
   registerSharedContracts(app);
   registerRuntimeErrorHandler(app);
   // Every capability is granted: authorization is not what this test is about.

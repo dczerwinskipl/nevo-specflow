@@ -38,6 +38,8 @@ export function initializeSessionSchema(db: DatabaseSync, get: StoreDatabase['ge
     CREATE TABLE IF NOT EXISTS provider_contexts(session TEXT PRIMARY KEY,native TEXT UNIQUE NOT NULL,workspace TEXT NOT NULL,confirmed INTEGER NOT NULL,dispatched INTEGER NOT NULL,scope TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS turns(id TEXT PRIMARY KEY,session TEXT NOT NULL REFERENCES sessions(id),state TEXT NOT NULL,data TEXT NOT NULL);
     CREATE UNIQUE INDEX IF NOT EXISTS one_active_turn ON turns(session) WHERE state!='terminal';
+    CREATE INDEX IF NOT EXISTS turns_limit_stops ON turns(session) WHERE json_extract(data,'$.summary.error.reason')='provider-limit';
+    CREATE INDEX IF NOT EXISTS turns_ended ON turns(json_extract(data,'$.summary.completedAt')) WHERE state='terminal';
     CREATE TABLE IF NOT EXISTS entries(id TEXT PRIMARY KEY,session TEXT NOT NULL REFERENCES sessions(id),ordinal INTEGER NOT NULL,turn TEXT NOT NULL,data TEXT NOT NULL);
     CREATE UNIQUE INDEX IF NOT EXISTS conversation_order ON entries(session,ordinal);
     CREATE TABLE IF NOT EXISTS work(id TEXT PRIMARY KEY,session TEXT NOT NULL,turn TEXT NOT NULL,ordinal INTEGER NOT NULL,native TEXT NOT NULL,data TEXT NOT NULL);

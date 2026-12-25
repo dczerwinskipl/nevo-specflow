@@ -9,7 +9,7 @@ const option = { sessionId: 's1' };
 const agent = {
   kind: 'available',
   launch: { archetype: 'a', provider: 'p', model: 'm' },
-  session: { reuse: [option], candidates: [{ sessionId: 's1', option }] },
+  session: { reuse: [option], candidates: [{ sessionId: 's1', option }], facts: {} },
 };
 const nextAt = (kind: 'not-started' | 'ready' | 'blocked') =>
   ({
@@ -28,11 +28,15 @@ describe('the projection the actions route serves', () => {
     ['ready', nextAt('ready')],
     ['blocked', nextAt('blocked')],
     ['an attempt of the owner', handed],
-  ])('has the listed Sessions and no candidates: %s', async (_name, projection) => {
-    for (const given of [projection, await demoAgentAvailability(subject, projection)]) {
-      const text = JSON.stringify(withoutSessionCandidates(given));
-      expect(text).toContain('"reuse":[{"sessionId":"s1"}]');
-      expect(text).not.toContain('candidates');
-    }
-  });
+  ])(
+    'has the listed Sessions and nothing the Runtime chooses from: %s',
+    async (_name, projection) => {
+      for (const given of [projection, await demoAgentAvailability(subject, projection)]) {
+        const text = JSON.stringify(withoutSessionCandidates(given));
+        expect(text).toContain('"reuse":[{"sessionId":"s1"}]');
+        expect(text).not.toContain('candidates');
+        expect(text).not.toContain('facts');
+      }
+    },
+  );
 });

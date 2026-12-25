@@ -219,15 +219,16 @@ export function taskWorkCommands(
     readonly switchAgent?: (() => void) | undefined;
     readonly switching?: boolean;
     /**
-     * Resume agent is blocked now (the provider limit that stopped it is still exhausted): its
+     * Resume agent is blocked now (its provider cannot start an agent, by its own limit): its
      * short reason ("Usage limit · 14:20"); Switch agent… then leads (owner, round 4).
      */
     readonly resumeBlocked?: string | undefined;
     /**
-     * The provider refused to resume the conversation (ADR 0036): its short reason ("Provider
-     * refused to resume"). Switch agent… leads; Resume agent stays available in the ⋯ with it.
+     * Resume agent can run, but Switch agent… leads: the short reason. The provider refused to
+     * resume the conversation (ADR 0036, "Provider refused to resume"), or the limit that stopped
+     * the attempt still reads 100%. Resume agent stays available in the ⋯ with it.
      */
-    readonly resumeRefused?: string | undefined;
+    readonly resumeBehind?: string | undefined;
   },
 ): readonly RowCommand[] {
   const session = (label: string): RowCommand[] =>
@@ -271,8 +272,8 @@ export function taskWorkCommands(
       return [onTask('review', t('workflowExecution.nowGrammar.reviewResult'))];
     case 'stopped': {
       const limited = handlers.resumeBlocked !== undefined && handlers.switchAgent !== undefined;
-      const refused = handlers.resumeRefused !== undefined && handlers.switchAgent !== undefined;
-      const blocked = limited || refused;
+      const behind = handlers.resumeBehind !== undefined && handlers.switchAgent !== undefined;
+      const blocked = limited || behind;
       const resume: RowCommand = {
         id: 'resume',
         label: handlers.resuming
@@ -284,8 +285,8 @@ export function taskWorkCommands(
         icon: 'circle-play',
         ...(limited
           ? { disabled: true, hint: handlers.resumeBlocked, inMenu: true }
-          : refused
-            ? { hint: handlers.resumeRefused, inMenu: true }
+          : behind
+            ? { hint: handlers.resumeBehind, inMenu: true }
             : {}),
       };
       const switchAgent: RowCommand[] = handlers.switchAgent

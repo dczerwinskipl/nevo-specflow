@@ -63,5 +63,14 @@ export function toArchetypeCatalogue(
 }
 
 function firstStepEntry(step: ArchetypeFirstStep | undefined) {
-  return step ? { firstStep: { id: step.id, title: step.title, agent: step.agent } } : {};
+  return step
+    ? {
+        firstStep: {
+          id: step.id,
+          title: step.title,
+          agent: step.agent,
+          ...(step.roleAgents ? { roleAgents: step.roleAgents } : {}),
+        },
+      }
+    : {};
 }

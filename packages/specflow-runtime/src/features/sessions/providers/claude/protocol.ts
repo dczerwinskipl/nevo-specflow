@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto';
-import { PROVIDER_LIMIT_REASON, type ProviderLimit } from '@nevo/specflow-contracts/sessions';
+import {
+  PROVIDER_LIMIT_REASON,
+  type ProviderLimit,
+  type TelemetryLimitWindow,
+} from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../../persistence/protocol';
 import type { EmitFact } from '../driver';
 import { claudeReadTools } from './modes';
@@ -28,13 +32,30 @@ export function claudeFrameName(frame: Record<string, unknown>): string {
 }
 
 /**
- * The opaque identity of a Claude plan window (`five_hour`, `seven_day`), shared by the native
+ * The opaque identity of a Claude limit (`five_hour`, `seven_day`, …), shared by the native
  * `rate_limit_event` and the read-only usage read so both update the same account window.
  */
-export function claudeLimitWindowId(windowType: 'five_hour' | 'seven_day'): string {
+export function claudeLimitWindowId(windowType: string): string {
   return createHash('sha256')
     .update('claude:' + windowType)
     .digest('hex');
+}
+
+/**
+ * Whether the account's windows show that the limit `limitId` (Claude's `rateLimitType`) no longer
+ * stops agents: that same window is read and has room. The other windows say nothing about it, used
+ * up or not, so a limit the reading does not carry (a model's weekly limit, `overage`) stays.
+ */
+export function claudeLimitHasRoom(
+  limitId: string,
+  windows: readonly TelemetryLimitWindow[],
+): boolean {
+  const windowId = claudeLimitWindowId(limitId);
+
+  return windows.some(
+    (window) =>
+      window.windowId === windowId && window.unit === 'percent' && Number(window.used ?? NaN) < 100,
+  );
 }
 
 /**
@@ -297,6 +318,8 @@ export function createClaudeProtocol(
    * that failed for a limit; never written to the account's limits.
    */
   let rejectedLimit: ProviderLimit | undefined;
+  /** Claude's own name of that limit (`rateLimitType`), kept to judge later readings of it. */
+  let rejectedLimitId: string | undefined;
   /** Claude's assistant frame reported the structured error `rate_limit` in this Turn. */
   let rateLimitError = false;
   /** Claude's assistant frame reported the structured error `authentication_failed`. */
@@ -374,6 +397,14 @@ export function createClaudeProtocol(
         return;
       }
 
+      if (frame.subtype === 'init') {
+        // The version Claude resolved the requested model or alias to for this Turn.
+        const { model } = frame;
+        if (typeof model === 'string' && model !== '' && model.length <= 200) {
+          await emit({ kind: 'model', model });
+        }
+      }
+
       if (frame.subtype === 'task_summary') {
         // Claude's own one-line summary of what the running Turn does (2.1.312; null once it ends).
         // Progress only, it carries no effect.
@@ -437,6 +468,10 @@ export function createClaudeProtocol(
       const info = object(frame.rate_limit_info);
       if (info.status === 'rejected') {
         rejectedLimit = claudeRejectedLimit(info);
+        rejectedLimitId =
+          typeof info.rateLimitType === 'string' && /^[a-z0-9_]{1,64}$/.test(info.rateLimitType)
+            ? info.rateLimitType
+            : undefined;
       }
 
       const windowSeconds =
@@ -836,6 +871,8 @@ export function createClaudeProtocol(
       }
     }
 
+    const unauthenticated = frame.api_error_status === 401 || authenticationError;
+    const limited = !unauthenticated && (frame.api_error_status === 429 || rateLimitError);
     await emit(
       interrupted
         ? {
@@ -848,26 +885,27 @@ export function createClaudeProtocol(
           : {
               kind: 'outcome',
               outcome: 'failed',
-              error:
-                frame.api_error_status === 401 || authenticationError
+              error: unauthenticated
+                ? {
+                    code: 'PROVIDER_AUTH_REQUIRED',
+                    message: 'Claude authentication is required.',
+                  }
+                : limited
                   ? {
-                      code: 'PROVIDER_AUTH_REQUIRED',
-                      message: 'Claude authentication is required.',
+                      code: 'PROVIDER_FAILED',
+                      message: 'Claude quota or rate limit prevented the operation.',
+                      reason: PROVIDER_LIMIT_REASON,
+                      limit: rejectedLimit ?? { kind: 'unspecified' },
                     }
-                  : frame.api_error_status === 429 || rateLimitError
-                    ? {
-                        code: 'PROVIDER_FAILED',
-                        message: 'Claude quota or rate limit prevented the operation.',
-                        reason: PROVIDER_LIMIT_REASON,
-                        limit: rejectedLimit ?? { kind: 'unspecified' },
-                      }
-                    : {
-                        code: 'PROVIDER_FAILED',
-                        message: 'Claude reported an unsuccessful result.',
-                      },
+                  : {
+                      code: 'PROVIDER_FAILED',
+                      message: 'Claude reported an unsuccessful result.',
+                    },
+              ...(limited && rejectedLimitId !== undefined ? { limitId: rejectedLimitId } : {}),
             },
     );
     rejectedLimit = undefined;
+    rejectedLimitId = undefined;
     rateLimitError = false;
     authenticationError = false;
     tools.clear();

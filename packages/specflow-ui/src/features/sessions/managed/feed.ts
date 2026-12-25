@@ -7,11 +7,10 @@ import type {
   ReconcileTurnResult,
 } from '@nevo/specflow-contracts/sessions';
 import { utf8Bytes, SessionLimits } from '@nevo/specflow-contracts/sessions';
-import { isHttpClientError } from '@nevo/http-client';
 import { isApiError, type ApiErrorKind } from '../../../api';
 import { writeOutcomeUnknown } from '../../../shared/http/apiErrorCode';
 import { sendRetained, type RequestAttempt } from '../../../shared/operations/retainedRequest';
-import { sessionErrorCode, type ManagedSessionsApi } from './api';
+import { refusalReason, sessionErrorCode, type ManagedSessionsApi } from './api';
 import { applySessionEvent, conversationWindow, mergeEntries, prependHistory } from './model';
 import { newId } from '../../../shared/ids/newId';
 
@@ -109,18 +108,6 @@ interface BrowserStorage {
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
 }
-/** The `details.reason` of a refused call, when its body names one. */
-function refusalReason(error: unknown): string | undefined {
-  const source = isApiError(error) ? error.cause : error;
-  if (!isHttpClientError(source) || typeof source.data !== 'object' || source.data === null) {
-    return undefined;
-  }
-
-  const details = (source.data as { details?: { reason?: unknown } }).details;
-
-  return typeof details?.reason === 'string' ? details.reason : undefined;
-}
-
 /** Where a Session's unsent Composer message is kept in the browser's storage, per signed-in owner. */
 const sessionStorageKey = (owner: string, sessionId: string) =>
   'nevo:session:' + owner + ':' + sessionId;

@@ -180,11 +180,16 @@ function fixture(
       cliVersion: () => '1.5.25',
     },
   );
-  const init = (id = nativeId) =>
+  const init = (id = nativeId, model?: string) =>
     push({
       event: 'init',
       conversation_id: id,
-      init: { cwd: '/workspace', tools: ['view_file'], permission_mode: 'strict' },
+      init: {
+        cwd: '/workspace',
+        tools: ['view_file'],
+        permission_mode: 'strict',
+        ...(model !== undefined ? { model } : {}),
+      },
     });
   const result = () =>
     push({
@@ -459,6 +464,17 @@ describe('Antigravity operation lifecycle', () => {
       },
     });
     expect(f.facts.some((fact) => fact.kind === 'outcome')).toBe(false);
+  });
+
+  it('says the model of its init, and nothing when it names none', async () => {
+    for (const model of ['gemini-3-pro', undefined]) {
+      const f = fixture();
+      f.init(undefined, model);
+      await f.ready();
+      expect(f.facts.filter((fact) => fact.kind === 'model')).toEqual(
+        model === undefined ? [] : [{ kind: 'model', model }],
+      );
+    }
   });
 
   it('validates native setup, persists actual context and dispatches exactly once before accepting questions', async () => {

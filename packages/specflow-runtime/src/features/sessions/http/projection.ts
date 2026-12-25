@@ -8,6 +8,7 @@ import {
   type ProviderDescriptor,
 } from '@nevo/specflow-contracts/sessions';
 import type { SessionListSummary, StoredListSummary } from '../persistence/protocol';
+import { withoutLimitErrors } from '../limit-privacy';
 import { resolveSessionPermissions, type SessionScopeIdentity } from '../scope';
 
 type ProviderFacts = Pick<SessionInfo, 'providerId' | 'providerModeId' | 'mode'>;
@@ -137,6 +138,17 @@ export function effective(
   return s;
 }
 
+/** A Session read as this caller may see it: without what a provider's limit did, unless they may. */
+export function readableBy<T>(
+  value: T,
+  request: FastifyRequest,
+  identity: SessionScopeIdentity,
+): T {
+  return resolveSessionPermissions(request.authz, identity)['view-provider-limits']
+    ? value
+    : withoutLimitErrors(value);
+}
+
 export function effectiveEvent(
   event: SessionChange,
   request: FastifyRequest,
@@ -162,5 +174,5 @@ export function effectiveEvent(
     );
   }
 
-  return event;
+  return readableBy(event, request, identity);
 }

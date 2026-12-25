@@ -202,6 +202,36 @@ describe('workflow.previous', () => {
     expect(json).not.toMatch(/curl|contentId|workId|abcd/);
   });
 
+  it('says that a Turn failed, not that a limit stopped it, which only some may see', async () => {
+    const sessions = {
+      'session-A2': [
+        entry('turn-A2', 'commentary', 'Limit.', {
+          notice: { severity: 'error' },
+          error: { code: 'PROVIDER_FAILED', message: 'Limit.', reason: 'provider-limit' },
+        }),
+        entry('turn-A2', 'outcome', 'failed', {
+          error: { code: 'PROVIDER_FAILED', message: 'Limit.', reason: 'provider-limit' },
+        }),
+        entry('turn-A2', 'outcome', 'failed', {
+          error: {
+            code: 'SESSION_RECOVERY_REQUIRED',
+            message: 'Gone.',
+            reason: 'native-resume-refused',
+          },
+        }),
+      ],
+    };
+
+    const read = await reader(sessions).previous.read(binding(), {});
+
+    expect(read.ok ? read.page.entries.map((item) => item.error) : undefined).toEqual([
+      { code: 'SESSION_RECOVERY_REQUIRED', reason: 'native-resume-refused' },
+      { code: 'PROVIDER_FAILED' },
+      undefined,
+    ]);
+    expect(JSON.stringify(read)).not.toMatch(/limit\./i);
+  });
+
   it('selects another attempt of the chain and refuses any id outside it', async () => {
     const sessions = {
       'session-A1': [entry('turn-A1', 'answer', 'from A1')],

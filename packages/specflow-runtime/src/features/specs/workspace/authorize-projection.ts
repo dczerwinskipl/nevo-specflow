@@ -1,12 +1,16 @@
 import type { SpecificationWorkspaceResponse } from '@nevo/specflow-contracts/specs/workspace';
+import { withoutLimitCause } from '../../sessions';
 import { WORKSPACE_ACTIVITY_LIMIT } from './activity';
+
 /**
  * A single policy for all Session references. Sources must mark generic
- * Session-owned activity with relatedSessionId; unbound Session events are dropped.
+ * Session-owned activity with relatedSessionId; unbound Session events are dropped. Without
+ * `viewLimits`, an agent its provider's limit stopped is one that ended with an error.
  */
 export function authorizeSessionReferences(
   data: SpecificationWorkspaceResponse,
   canReadSession: (sessionId: string) => boolean,
+  viewLimits: boolean,
 ): SpecificationWorkspaceResponse {
   const sections = data.sections;
   const sessions = sections.sessions;
@@ -39,7 +43,11 @@ export function authorizeSessionReferences(
                 ...sections.tasks.data,
                 attention: visibleAttention(sections.tasks.data.attention),
                 // A Session the caller may not view is neither linked nor said to wait.
-                activeWorks: sections.tasks.data.activeWorks.map((work) => {
+                activeWorks: sections.tasks.data.activeWorks.map((active) => {
+                  const work =
+                    active.stop && !viewLimits
+                      ? { ...active, stop: withoutLimitCause(active.stop) }
+                      : active;
                   if (!work.sessionId || isAllowed(work.sessionId)) {
                     return work;
                   }

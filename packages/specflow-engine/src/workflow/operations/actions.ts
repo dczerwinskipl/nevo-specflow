@@ -17,6 +17,11 @@ import {
   type LaunchBlocker,
 } from '../continuation/resolve';
 import {
+  recommendationFacts,
+  type AgentRecommendation,
+  type RecommendationFacts,
+} from '../continuation/recommend';
+import {
   chooseSessions,
   type SessionCandidate,
   type SessionSelection,
@@ -191,6 +196,8 @@ export const RUNTIME_AGENT_UNAVAILABLE_REASONS = [
   'agent-limit',
   'profile-missing',
   'demo',
+  /** The start accepted the default it was shown, and the default is another one by now. */
+  'recommendation-changed',
   /** Continue only: the owner interrupted the attempt (ADR 0036); no Turn of it runs again. */
   'interrupted',
 ] as const;
@@ -212,7 +219,6 @@ export type AgentUnavailableReason =
 /** Why an existing Session cannot be continued by a new attempt (the contracts document each). */
 export type SessionUnavailableReason =
   | 'session-policy'
-  | 'provider-not-allowed'
   | 'session-missing'
   | 'session-archived'
   | 'session-busy'
@@ -222,7 +228,7 @@ export type SessionUnavailableReason =
 /**
  * An existing Session of the run a new attempt could continue (`current`: the run's latest agent
  * attempt's; `earlier`: any other), whether it can be now, and the agent it runs. The Engine judges
- * the definitions (`session-policy`, `provider-not-allowed`); the Runtime adds what only it knows
+ * the definitions (`session-policy`); the Runtime adds what only it knows
  * (missing, archived, busy, outcome unknown, provider not ready, how full its context is).
  */
 export interface SessionReuseOption {
@@ -237,6 +243,12 @@ export interface SessionReuseOption {
   readonly available: boolean;
   readonly reason?: SessionUnavailableReason;
   readonly detail?: string;
+  /**
+   * `provider-not-ready` (Runtime): its provider stopped a Turn on its limit, until `until`, or
+   * cannot start for a reason the caller may not see.
+   */
+  readonly cause?: 'provider-limit' | 'agent-unavailable';
+  readonly until?: string;
   readonly launch: AgentLaunch;
   readonly workMode?: { readonly providerModeId: string; readonly title: string };
   readonly context?: { readonly occupiedTokens: number; readonly capacityTokens: number };
@@ -245,7 +257,7 @@ export interface SessionReuseOption {
 /** A Session of the run as the choice reads it, with what a client would get of it. */
 export type SessionOptionCandidate = Pick<
   SessionCandidate,
-  'sessionId' | 'refusal' | 'roleOrder'
+  'sessionId' | 'refusal' | 'roleOrder' | 'provider'
 > & { readonly option: SessionReuseOption };
 
 /** The Sessions a new agent attempt may work in (ADR 0030), resolved for clients. */
@@ -257,10 +269,15 @@ export interface SessionOptions {
   readonly omitted?: number;
   /**
    * Only in the Runtime's own read (`inspectActionsForRead`), never in `inspectActions` or on the
-   * wire: every Session of the run, so that the Runtime can choose again (`chooseSessions`) without
-   * those it knows are gone, and judge one a start names beyond the list.
+   * wire: every Session of the run, so that the Runtime can choose the default (`recommendAgent`)
+   * without those it knows are gone, and judge one a start names beyond the list.
    */
   readonly candidates?: readonly SessionOptionCandidate[];
+  /**
+   * With `candidates`, only in the Runtime's own read: what the definitions and the run's history say
+   * about the agent of the attempt, which the Runtime judges with what it knows (`recommendAgent`).
+   */
+  readonly facts?: RecommendationFacts;
 }
 
 /**
@@ -276,6 +293,12 @@ export type AgentOption =
       readonly launch: AgentLaunch;
       /** A new attempt's Session choices; absent for Continue (its own Session). */
       readonly session?: SessionOptions;
+      /** What the default of a new attempt is worth. Only the Runtime sets it. */
+      readonly recommendation?: AgentRecommendation;
+      /** The providers their own limit stops now. Only the Runtime sets it. */
+      readonly stoppedProviders?: readonly { readonly provider: string; readonly until?: string }[];
+      /** The role's agents as their providers offer them. Only the Runtime sets it. */
+      readonly roleAgents?: readonly AgentLaunch[];
       /**
        * The Runtime did not read the checkout for this answer (`unchecked`: the projection never runs
        * Git); its explicit check and the start judge the baseline.
@@ -289,9 +312,10 @@ export type AgentOption =
        */
       readonly modelRequired?: true;
       /**
-       * The archetype names no preferred provider, so no agent is assigned (`launch.provider` and
-       * `launch.model` are empty, with `modelRequired`): the owner chooses the agent and its model
-       * before the start. Set by the Engine.
+       * No agent is preselected (`launch.provider` and `launch.model` are empty, with
+       * `modelRequired`): the owner chooses the agent and its model before the start. The Engine sets
+       * it when the archetype names no preferred provider; the Runtime when no agent of the archetype
+       * can be proposed now (`recommendation.cause`).
        */
       readonly providerRequired?: true;
       /**
@@ -312,11 +336,15 @@ export type AgentOption =
       readonly cause?:
         | 'sessions-disabled'
         | 'provider-not-enabled'
+        | 'provider-limit'
+        | 'agent-unavailable'
         | 'attempt-working'
         | 'attempt-outcome-unknown'
         | 'holder-outcome-unknown';
       /** `provider-not-ready`: the Runtime is still checking the provider (it passes by itself). */
       readonly checking?: true;
+      /** `provider-limit`: when the limit resets, as the provider reported it. */
+      readonly until?: string;
       /**
        * `dirty-baseline`, `baseline-changed`, `owner-work-uncommitted`, `owner-state-uncommitted`:
        * the first paths of `count`.
@@ -330,6 +358,12 @@ export type AgentOption =
       /** The launch once the blocker is resolved (a Runtime reason over a resolved launch). */
       readonly launch?: AgentLaunch;
       readonly session?: SessionOptions;
+      /** As on the available option: what the default is worth once the blocker is resolved. */
+      readonly recommendation?: AgentRecommendation;
+      /** The providers their own limit stops now. Only the Runtime sets it. */
+      readonly stoppedProviders?: readonly { readonly provider: string; readonly until?: string }[];
+      /** The role's agents as their providers offer them. Only the Runtime sets it. */
+      readonly roleAgents?: readonly AgentLaunch[];
       /**
        * What the launch leaves for the owner to choose (as on the available option); a blocker of
        * the start now does not change it.
@@ -1239,15 +1273,16 @@ export function inspectActions(
 }
 
 /**
- * {@link inspectActions} for the Runtime, which judges the Sessions itself: each agent option also
- * carries every Session of the run (`SessionOptions.candidates`).
+ * {@link inspectActions} for the Runtime, which judges the default itself: each agent option also
+ * carries every Session of the run (`SessionOptions.candidates`) and what the definitions and the
+ * run's history say about the agent (`SessionOptions.facts`).
  */
 export function inspectActionsWithCandidates(
   outer: ActionDependencies,
   subject: WorkflowSubject,
 ): Promise<ActionProjection> {
   return readActions(outer, subject, (projection, snapshot) =>
-    withSessionCandidates(projection, snapshot, outer.catalogue),
+    withRecommendationFacts(projection, snapshot, outer.catalogue),
   );
 }
 
@@ -1429,6 +1464,7 @@ function sessionOptionCandidates(
 
   return stepSessionCandidates(history, step, archetype).map((candidate) => ({
     sessionId: candidate.sessionId,
+    provider: candidate.provider,
     ...(candidate.refusal !== undefined ? { refusal: candidate.refusal } : {}),
     ...(candidate.roleOrder !== undefined ? { roleOrder: candidate.roleOrder } : {}),
     option: optionOf(candidate),
@@ -1449,8 +1485,11 @@ function sessionOptionsOf(candidates: readonly SessionOptionCandidate[]): Sessio
   };
 }
 
-/** The projection with every Session of the run on the agent options a new attempt would start from. */
-function withSessionCandidates(
+/**
+ * The projection with what the Runtime chooses the default from on the agent options a new attempt
+ * would start from: every Session of the run and the recommendation facts.
+ */
+function withRecommendationFacts(
   projection: ActionProjection,
   snapshot: ExecutionSnapshot,
   catalogue: ExecutionCatalogue,
@@ -1460,10 +1499,18 @@ function withSessionCandidates(
     subject.kind === 'specification'
       ? snapshot.specification?.value.run
       : snapshot.runs.find(({ value }) => value.taskId === subject.taskId)?.value.run;
-  const definition = run && pinnedDefinitionIfUnchanged(catalogue, run);
+  // Before a first start: the definition the run would pin, as the projection resolved it.
+  const definition = run
+    ? pinnedDefinitionIfUnchanged(catalogue, run)
+    : projection.workflow && catalogue.workflow(projection.workflow.workflowId);
   if (!definition) {
     return projection;
   }
+
+  const signals = run
+    ? runFindings(definition, run, findingDecisionsOf(snapshot, subject))?.signals
+    : undefined;
+  const history = { ...(run ? { run } : {}), definition };
 
   const extended = (option: AgentOption, stepId: string): AgentOption => {
     const step = findStep(definition, stepId);
@@ -1473,9 +1520,15 @@ function withSessionCandidates(
       return option;
     }
 
-    const candidates = sessionOptionCandidates({ run, definition }, step, archetype);
+    const candidates = sessionOptionCandidates(history, step, archetype);
+    const facts = recommendationFacts({
+      ...history,
+      step,
+      archetype,
+      ...(signals ? { signals } : {}),
+    });
 
-    return { ...option, session: { ...option.session, candidates } };
+    return { ...option, session: { ...option.session, candidates, facts } };
   };
 
   const hand = actions.handToAgent;

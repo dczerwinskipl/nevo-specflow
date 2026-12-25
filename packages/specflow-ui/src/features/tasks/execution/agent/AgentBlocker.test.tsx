@@ -25,6 +25,32 @@ function renderBlocker(option: UnavailableAgent, locale: 'en' | 'pl' = 'en') {
 }
 
 describe('AgentBlocker', () => {
+  it.each([
+    ['en', 'This agent cannot start now.', 'Choose another agent, or check again later.'],
+    [
+      'pl',
+      'Ten agent nie może teraz wystartować.',
+      'Wybierz innego agenta albo sprawdź ponownie później.',
+    ],
+  ] as const)(
+    'says only that the agent is unavailable when no cause is told (%s)',
+    (locale, body, hint) => {
+      const { container } = renderBlocker(
+        {
+          kind: 'unavailable',
+          reason: 'provider-not-ready',
+          cause: 'agent-unavailable',
+          detail: 'The agent is unavailable.',
+        },
+        locale,
+      );
+
+      expect(container.textContent).toContain(body);
+      expect(container.textContent).toContain(hint);
+      expect(container.textContent).not.toMatch(/limit|reset/i);
+    },
+  );
+
   it("says the agent limit in the catalogue's words, the setting on its own line", () => {
     const { container } = renderBlocker({
       kind: 'unavailable',

@@ -2,7 +2,7 @@ import { activeAttempt, decide } from '@nevo/workflow';
 
 import { SpecificationBusyError, WorkflowError } from '../../errors';
 import { attemptCommitRequired } from '../../attempt-commit-admission';
-import { inspectActions } from '../../operations/actions';
+import { inspectActionsWithCandidates } from '../../operations/actions';
 import type {
   AgentInterruptOption,
   AgentInterruptUnavailableReason,
@@ -194,7 +194,8 @@ function interruptedSnapshot(
 /**
  * The next attempt of the step as it would be judged once the attempt is interrupted (its work
  * treated as committed): readiness, entry gates and the agent option of a new Session, from the
- * action projection of the run with the interrupt applied in memory. `undefined` when it cannot be
+ * action projection of the run with the interrupt applied in memory; as in the Runtime's own read
+ * of the projection, the option carries what the Runtime chooses the default from. `undefined` when it cannot be
  * judged (the interrupt itself would be refused).
  */
 async function successorOf(
@@ -210,7 +211,7 @@ async function successorOf(
     return undefined;
   }
 
-  const projection = await inspectActions(
+  const projection = await inspectActionsWithCandidates(
     {
       ...workflow,
       store: {

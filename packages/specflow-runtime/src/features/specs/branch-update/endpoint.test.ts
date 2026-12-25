@@ -29,6 +29,10 @@ import type { SessionCoordinator } from '../../sessions';
 import { specsBranchUpdateEndpoint } from './endpoint';
 import type { BranchUpdateResolver } from './resolver';
 
+// The Runtime's validator options and serializer factory. Fastify's default serializer resolves
+// every shared contract for every route and status, which takes seconds for each app a test builds.
+const { ajv, schemaController } = RUNTIME_FASTIFY_OPTIONS;
+
 // Only the Engine operations are replaced: the routes' capability and refusal mapping are under test.
 vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nevo/specflow-engine')>()),
@@ -96,7 +100,7 @@ function appWithEngine(
   resolver: BranchUpdateResolver = resolverMock().resolver,
   can: RequestAuthorization['can'] = () => true,
 ) {
-  const app = Fastify({ ajv: RUNTIME_FASTIFY_OPTIONS.ajv });
+  const app = Fastify({ ajv, schemaController });
   registerSharedContracts(app);
   registerRuntimeErrorHandler(app);
   app.decorateRequest('authz', {
@@ -344,7 +348,7 @@ describe('the commit list tells a reader whether they may open each commit (#428
       assignments: [{ subject, role, scope }],
     });
     vi.mocked(readBranchCommits).mockResolvedValue(page(range));
-    const app = Fastify({ ajv: RUNTIME_FASTIFY_OPTIONS.ajv });
+    const app = Fastify({ ajv, schemaController });
     registerSharedContracts(app);
     registerRuntimeErrorHandler(app);
     app.decorateRequest('authz', {
@@ -407,7 +411,7 @@ describe('the status tells a reader whether they may compare the branch (#428 B4
         fingerprint: 'f'.repeat(64),
       },
     } as unknown as Awaited<ReturnType<typeof readBranchUpdateStatus>>);
-    const app = Fastify({ ajv: RUNTIME_FASTIFY_OPTIONS.ajv });
+    const app = Fastify({ ajv, schemaController });
     registerSharedContracts(app);
     registerRuntimeErrorHandler(app);
     app.decorateRequest('authz', {

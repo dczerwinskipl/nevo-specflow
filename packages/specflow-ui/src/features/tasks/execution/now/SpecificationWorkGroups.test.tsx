@@ -20,7 +20,7 @@ const commands = vi.hoisted(() => ({
   openSwitch: vi.fn(),
   resume: vi.fn(),
   startManual: vi.fn(),
-  resumeBlocked: new Map<string, string>(),
+  resumeBlocked: new Map<string, { hint: string; held: boolean }>(),
   starting: new Set<string>(),
   failures: new Map<string, unknown>(),
 }));
@@ -334,10 +334,10 @@ describe('SpecificationWorkGroups', () => {
     ]);
   });
 
-  // Owner round 4: while the provider limit that stopped it is still exhausted, Switch agent…
-  // leads; Resume agent waits in the ⋯ with the limit, and Switch agent… opens its dialog here.
-  it('leads a stopped row with Switch agent… while its limit is still exhausted', () => {
-    commands.resumeBlocked.set('T-3', 'Usage limit · 14:20');
+  // Switch agent… leads and opens its dialog here; Resume agent waits in the ⋯ with the limit,
+  // disabled only while the Runtime holds the provider, not by a limit reading of 100% alone.
+  it.each([true, false])('leads a stopped row with Switch agent… at a limit, held: %s', (held) => {
+    commands.resumeBlocked.set('T-3', { hint: 'Usage limit · 14:20', held });
     try {
       renderGroups({ activeWorks: [work('T-3', 'stopped')] });
       const row = screen.getByRole('link', { name: /Task T-3/ }).closest('li')!;
@@ -347,7 +347,10 @@ describe('SpecificationWorkGroups', () => {
           .map((button) => button.textContent),
       ).toEqual(['Switch agent…', '', '']);
       fireEvent.click(within(row).getByRole('button', { name: 'Switch agent…' }));
-      expect(commands.openSwitch).toHaveBeenCalledWith({ taskId: 'T-3', providerBlocked: true });
+      expect(commands.openSwitch).toHaveBeenCalledWith({
+        taskId: 'T-3',
+        ...(held ? {} : { whenUnavailable: expect.any(Function) as () => void }),
+      });
       fireEvent.pointerDown(
         within(row).getByRole('button', { name: 'Other ways to run this step' }),
         {
@@ -356,7 +359,7 @@ describe('SpecificationWorkGroups', () => {
         },
       );
       const resume = screen.getByRole('menuitem', { name: /Resume agent/ });
-      expect(resume.getAttribute('aria-disabled')).toBe('true');
+      expect(resume.getAttribute('aria-disabled') === 'true').toBe(held);
       expect(resume.textContent).toContain('Usage limit · 14:20');
     } finally {
       commands.resumeBlocked.clear();
@@ -364,7 +367,7 @@ describe('SpecificationWorkGroups', () => {
   });
 
   // ADR 0036 (C1 PR 2, owner option a): the provider refused to resume at the last Turn. Switch
-  // agent… leads, the same provider stays preselectable (the provider itself can run), and Resume
+  // agent… leads, and Resume
   // agent stays available in the ⋯ with why it is not the lead.
   it('leads a stopped row with Switch agent… after a refused resume', () => {
     const onOpenTask = vi.fn();
@@ -376,7 +379,6 @@ describe('SpecificationWorkGroups', () => {
     fireEvent.click(within(row).getByRole('button', { name: 'Switch agent…' }));
     expect(commands.openSwitch).toHaveBeenCalledWith({
       taskId: 'T-4',
-      providerBlocked: false,
       whenUnavailable: expect.any(Function) as () => void,
     });
     // The row cannot know whether the interrupt can run: when it cannot, Switch agent… opens the
@@ -432,7 +434,7 @@ describe('SpecificationWorkGroups', () => {
     expect(screen.getByText('The ready tasks could not be read.')).toBeTruthy();
   });
 
-  it('uses nextExecution on Next rows to show step title, target agent, and Continue with agent SplitButton', () => {
+  it('uses nextExecution on Next rows to show step title, target Session, and Continue with agent SplitButton', () => {
     const row = fresh('T-7');
     renderGroups({
       next: {
@@ -485,15 +487,14 @@ describe('SpecificationWorkGroups', () => {
 
     const item = screen.getByRole('link', { name: /Task T-7/ }).closest('li')!;
     expect(item.textContent).toContain('Implementation');
-    expect(item.textContent).toContain('Claude · opus-5-5 · high');
+    // The start may propose another agent: the row names none.
+    expect(item.textContent).not.toContain('Claude');
     expect(within(item).getByRole('button', { name: 'Continue with agent…' })).toBeTruthy();
     expect(within(item).getByRole('button', { name: 'Other ways to run this step' })).toBeTruthy();
 
     fireEvent.click(within(item).getByRole('button', { name: 'Continue with agent…' }));
-    expect(commands.openAgent).toHaveBeenCalledWith({
-      taskId: 'T-7',
-      session: { kind: 'reuse', sessionId: 's-impl' },
-    });
+    // The default is no choice of the owner: the start judges it again.
+    expect(commands.openAgent).toHaveBeenCalledWith({ taskId: 'T-7' });
   });
 });
 

@@ -3,12 +3,13 @@ import { Link, useRouter } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { Icon, Typography, cn } from '@nevo/ui';
 import { workModeFor, type ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
-import type { AgentLaunch, SessionReuseOption } from '@nevo/specflow-contracts/workflow';
+import type { SessionReuseOption } from '@nevo/specflow-contracts/workflow';
 import { SessionProviderIcon } from '../../shared/SessionProviderIcon';
 import type { ProviderLimitsSource } from '../../limits/useProviderLimits';
 import { agentCanStart, type StartCatalogue } from '../catalogue/startCatalogue';
+import type { AgentMark } from '../fields/AgentPicker';
 import { AgentConfiguration } from '../fields/AgentConfiguration';
-import { offeredEffort } from './providerDraft';
+import { offeredEffort, roleChoice, type RoleAgent } from './providerDraft';
 import { agentDisplayName } from '../../../../shared/agents/agentDisplayName';
 import { productIcons } from '../../../../shared/product-icons';
 
@@ -163,11 +164,14 @@ export function AgentSession({
   sideBySide,
   dense,
   role,
-  launch,
+  fromSettings = false,
+  roleAgents,
   catalogue,
   choice,
   modelUnassigned = false,
   agentUnassigned = false,
+  unassignedSaid = false,
+  marks,
   workMode,
   onChoice,
   modelTriggerRef,
@@ -185,7 +189,13 @@ export function AgentSession({
   /** A dialog: the agent cards take less space. */
   readonly dense?: boolean;
   readonly role: string;
-  readonly launch: AgentLaunch | undefined;
+  /** The choice is the one of the role's settings, not the owner's own. */
+  readonly fromSettings?: boolean;
+  /**
+   * The role's agents: a provider picked by hand starts with the model and effort the role names for
+   * it, when the provider offers them; else with the provider's first model.
+   */
+  readonly roleAgents?: readonly RoleAgent[] | undefined;
   readonly catalogue: AgentCatalogue;
   readonly choice: FreshChoice;
   /**
@@ -198,6 +208,10 @@ export function AgentSession({
    * its model for this start.
    */
   readonly agentUnassigned?: boolean;
+  /** The caller says why no agent is selected, so the section does not. */
+  readonly unassignedSaid?: boolean;
+  /** What is said at single agents (`AgentPicker`). */
+  readonly marks?: ReadonlyMap<string, AgentMark>;
   /**
    * The work mode the Runtime named for this choice. Absent: the one it will use (`workModeFor`, the
    * rule the start itself applies), so the card names the mode of every choice.
@@ -224,9 +238,9 @@ export function AgentSession({
       : undefined);
   // The catalogue could not be read: the ids as recorded, through the shared formatter.
   const agentLine = agentDisplayName({
-    provider: launch?.provider,
-    model: launch?.model,
-    effort: launch?.effort,
+    provider: choice.providerId,
+    model: choice.modelId,
+    effort: choice.effort,
   });
 
   return (
@@ -253,11 +267,12 @@ export function AgentSession({
                 sideBySide={sideBySide}
                 dense={dense}
                 limits={ready.limits}
+                marks={marks}
                 onSelect={(providerId) => {
                   const next = ready.providers.find(
                     (candidate) => candidate.providerId === providerId,
                   );
-                  onChoice({ providerId, modelId: next?.models[0]?.modelId ?? '' });
+                  onChoice(next ? roleChoice(next, roleAgents) : { providerId, modelId: '' });
                 }}
                 settings={
                   provider
@@ -306,10 +321,14 @@ export function AgentSession({
             <Typography as="p" variant="body-sm" className="text-content-secondary">
               {agentUnassigned || modelUnassigned
                 ? t('workflowExecution.agent.session.catalogueFailedUnassigned', { role })
-                : t('workflowExecution.agent.session.catalogueFailed', { agent: agentLine, role })}
+                : fromSettings
+                  ? t('workflowExecution.agent.session.catalogueFailed', { agent: agentLine, role })
+                  : t('workflowExecution.agent.session.catalogueFailedChosen', {
+                      agent: agentLine,
+                    })}
             </Typography>
           )}
-          {agentUnassigned && ready ? (
+          {agentUnassigned && !unassignedSaid && ready ? (
             <Typography as="p" variant="body-sm" className="text-content-primary" role="status">
               {t('workflowExecution.agent.session.agentUnassigned', { role })}
             </Typography>

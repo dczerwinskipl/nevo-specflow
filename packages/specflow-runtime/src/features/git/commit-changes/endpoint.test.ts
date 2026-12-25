@@ -32,6 +32,10 @@ import {
 import { createGitFeature } from '../feature';
 import { createEngineCheckoutGitSource, type CheckoutGitSource } from '../source';
 
+// The Runtime's validator options and serializer factory. Fastify's default serializer resolves
+// every shared contract for every route and status, which takes seconds for each app a test builds.
+const { ajv, schemaController } = RUNTIME_FASTIFY_OPTIONS;
+
 const PROJECT = 'project-1';
 const SPEC = '00000000-0000-4000-8000-000000000001';
 const SHA = 'a'.repeat(40);
@@ -123,7 +127,7 @@ function fakeSource(overrides: Partial<CommitSource> = {}) {
 function listen(source: CheckoutGitSource | undefined, refuse = false, repository = false) {
   const checks: { capability: string; scope: unknown }[] = [];
   const asked: { capability: string; scope: unknown }[] = [];
-  const app = Fastify({ ajv: RUNTIME_FASTIFY_OPTIONS.ajv });
+  const app = Fastify({ ajv, schemaController });
   registerSharedContracts(app);
   registerRuntimeErrorHandler(app);
   app.decorateRequest('authz', {
@@ -479,7 +483,7 @@ function listenAs(grant: Grant) {
     assignments: [{ subject, ...assignment }],
   });
   const source = ruleSource();
-  const app = Fastify({ ajv: RUNTIME_FASTIFY_OPTIONS.ajv });
+  const app = Fastify({ ajv, schemaController });
   registerSharedContracts(app);
   registerRuntimeErrorHandler(app);
   app.decorateRequest('authz', {

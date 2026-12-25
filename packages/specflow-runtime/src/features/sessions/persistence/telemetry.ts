@@ -11,6 +11,7 @@ import type {
 import type { StoreDatabase } from './database';
 import type { StoredSession, StoredTurn, DriverFact } from './protocol';
 import { fail, stable } from './encoding';
+import { endLimitStopsByReading } from './limit-stops';
 import { createProviderLimits } from './provider-limits';
 import {
   normalizeTokenUsage,
@@ -444,8 +445,13 @@ export function createSessionTelemetry(
     fact: Extract<Measurement, { metric: 'limits' }>,
     observedAt: string,
     account: string,
+    endedLimitStops: readonly string[],
   ) {
     const provider = s.snapshot.session.providerId;
+    endLimitStopsByReading(
+      { run },
+      { turnIds: endedLimitStops, providerId: provider, account, observedAt },
+    );
     if (
       sharedLimits.observe(provider, account, fact.value.windows, observedAt, !fact.windowUpdate)
     ) {
@@ -453,7 +459,12 @@ export function createSessionTelemetry(
     }
   }
 
-  function measurement(s: StoredSession, t: StoredTurn, f: Measurement) {
+  function measurement(
+    s: StoredSession,
+    t: StoredTurn,
+    f: Measurement,
+    endedLimitStops: readonly string[] = [],
+  ) {
     const sid = s.snapshot.session.sessionId;
     const hash = createHash('sha256').update(stable(f)).digest('hex');
     const sample = get(
@@ -501,7 +512,7 @@ export function createSessionTelemetry(
       if (f.metric === 'limits') {
         // Limits belong to the account the native invocation is bound to.
         if (typeof scope === 'string' && scope) {
-          limitsObservation(s, f, now(), scope);
+          limitsObservation(s, f, now(), scope, endedLimitStops);
         }
 
         return;
@@ -1031,6 +1042,7 @@ export function createSessionTelemetry(
     account: string,
     measurements: readonly Measurement[],
     observedAt: string,
+    endedLimitStops: readonly string[] = [],
   ) {
     if (
       !account ||
@@ -1041,6 +1053,11 @@ export function createSessionTelemetry(
     ) {
       fail('SESSION_INPUT_INVALID', 'Invalid account limits observation.');
     }
+
+    endLimitStopsByReading(
+      { run },
+      { turnIds: endedLimitStops, providerId: provider, account, observedAt },
+    );
 
     for (const f of measurements) {
       if (f.metric !== 'limits') {

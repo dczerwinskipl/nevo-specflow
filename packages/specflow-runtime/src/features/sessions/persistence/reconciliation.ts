@@ -120,6 +120,7 @@ export function createEffectReconciliation(db: Dependencies) {
       kind: 'outcome' as const,
       outcome: c.outcome,
       ...(error ? { error } : {}),
+      ...(c.limitId !== undefined ? { limitId: c.limitId } : {}),
     };
     validateDriverFact(outcome);
     let seq = Number(

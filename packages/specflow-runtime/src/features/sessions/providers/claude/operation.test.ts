@@ -240,6 +240,7 @@ describe('Claude bidirectional operation', () => {
         channel: 'commentary',
         text: unsupported,
         notice: 'error',
+        error: interrupted.error,
       },
       interrupted,
     ]);
@@ -521,6 +522,7 @@ describe('Claude bidirectional operation', () => {
       channel: 'commentary',
       text: 'Claude quota or rate limit prevented the operation.',
       notice: 'error',
+      error: (f.facts.at(-1) as Extract<DriverFact, { kind: 'outcome' }>).error,
     });
     expect(f.facts.at(-1)).toMatchObject({ kind: 'outcome', outcome: 'failed' });
     expect(JSON.stringify(f.facts)).not.toContain('private native diagnostic');

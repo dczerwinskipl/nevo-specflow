@@ -1001,6 +1001,22 @@ export const AgentStepExecutionRequestSchema = Type.Object(
     model: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
     effort: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
     /**
+     * The owner accepts the default they were shown (its Session, provider, model and effort) and
+     * chose nothing else: the start is refused when the default is another one by now. Absent: the
+     * owner's own choice, which no changed default refuses. For a new Session, `provider` and `model`
+     * name what was shown (and `effort`, when one was). The object form when `effort` is not the
+     * default's but one the client took over from earlier work without the owner choosing it: it names
+     * the default's own effort (none: the default names none), which is compared instead. The refusal is `WORKFLOW_AGENT_UNAVAILABLE`
+     * with reason `recommendation-changed` and the default of now; nothing was started. Refused with
+     * Continue, which has no default.
+     */
+    asRecommended: Type.Optional(
+      Type.Union([
+        Type.Literal(true),
+        Type.Object({ effort: Type.Optional(Type.String()) }, { additionalProperties: false }),
+      ]),
+    ),
+    /**
      * The owner's note to the agent, sent after the brief in the same Turn (a Continue's note goes
      * into the attempt's own Turn, with its scope; it never widens it) and recorded on the Turn in
      * the attempt journal.
@@ -1610,6 +1626,11 @@ export const WorkflowHistorySchema = Type.Object(
           startedAt: Type.String(),
           endedAt: Type.Optional(Type.String()),
           actor: Type.Optional(WorkflowActorSchema),
+          /**
+           * The model the agent's provider said the attempt ran on, beside the configured one of the
+           * actor (an alias names another version over time); absent when it said none.
+           */
+          reportedModel: Type.Optional(Type.String()),
           outcome: Type.Optional(AttemptOutcomeSchema),
           /** The workflow's label of the transition the attempt took ("Breakdown approved"). */
           transitionLabel: Type.Optional(Type.String()),

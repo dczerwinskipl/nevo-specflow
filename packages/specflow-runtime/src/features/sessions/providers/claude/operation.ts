@@ -289,6 +289,7 @@ export function createClaudeOperation(
           channel: 'commentary',
           text: fact.error.message,
           notice: 'error',
+          error: fact.error,
         });
       }
     } finally {

@@ -60,7 +60,7 @@ describe('authorizeSessionReferences: recent results', () => {
   it('keeps every result and drops only the Session link the caller may not view', () => {
     const response = workspace([result(3, HIDDEN), result(2, VISIBLE), result(1)]);
 
-    const { tasks } = authorizeSessionReferences(response, (id) => id === VISIBLE).sections;
+    const { tasks } = authorizeSessionReferences(response, (id) => id === VISIBLE, true).sections;
 
     expect(tasks.state === 'available' && tasks.data.recentResults).toEqual({
       items: [
@@ -70,5 +70,39 @@ describe('authorizeSessionReferences: recent results', () => {
       ],
       hasMore: true,
     });
+  });
+});
+
+describe('authorizeSessionReferences: an agent its provider stopped on a limit', () => {
+  it('ended with an error for a caller who may not view limits', () => {
+    const stop = {
+      cause: 'provider-limit' as const,
+      limit: { kind: 'usage' as const, resetsAt: '2026-12-01T17:00:00.000Z' },
+    };
+    const response = workspace([]);
+    if (response.sections.tasks.state === 'available') {
+      response.sections.tasks.data.activeWorks = [
+        {
+          taskId: 'task-1',
+          taskTitle: 'Task',
+          step: { id: 'build', title: 'Build' },
+          attempt: 1,
+          state: 'stopped',
+          needsOwner: true,
+          actor: { provider: 'claude' },
+          activityAt: '2026-12-01T10:00:00.000Z',
+          stop,
+        },
+      ];
+    }
+
+    const stopFor = (viewLimits: boolean) => {
+      const { tasks } = authorizeSessionReferences(response, () => true, viewLimits).sections;
+
+      return tasks.state === 'available' ? tasks.data.activeWorks[0]?.stop : undefined;
+    };
+
+    expect(stopFor(true)).toEqual(stop);
+    expect(stopFor(false)).toEqual({ cause: 'provider-error' });
   });
 });

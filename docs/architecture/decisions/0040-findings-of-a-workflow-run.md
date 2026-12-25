@@ -78,7 +78,9 @@ place to answer one point, and the owner had none to accept one risk without pas
    fixes, blocking findings at one place in several rounds, and rounds without progress. Progress is a
    blocking finding closed or reported fixed; a dispute alone is not. After work a person finished
    without a word about findings nothing is known, so it is not counted as a lack of progress. The signals
-   are computed. They accept nothing, lower no standard and refuse no start.
+   are computed. They accept nothing, lower no standard and refuse no start. A signal may change the
+   default of the next start (amended 2026-12-24, [ADR 0030](0030-session-policy-and-session-groups.md)
+   decision 9). It still refuses nothing.
 10. **The owner's decision outside a finish is a create-only file** beside the history entries of the
     run. The run record is not rewritten and no sequence number is used, so the decision can be made
     while an attempt is open, and a second one is refused. It is the record of an accepted risk, so the

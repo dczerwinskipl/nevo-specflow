@@ -65,6 +65,16 @@ const permission = Type.Object(
   },
   closed,
 );
+const turnError = Type.Object(
+  {
+    code: text(64),
+    message: text(2048),
+    reason: Type.Optional(text(128)),
+    limit: Type.Optional(ProviderLimitSchema),
+    stop: Type.Optional(TurnStopSchema),
+  },
+  closed,
+);
 const schema = Type.Union([
   Type.Object(
     {
@@ -113,6 +123,7 @@ const schema = Type.Union([
   ),
   Type.Object({ kind: Type.Literal('interaction-expired'), key }, closed),
   Type.Object({ kind: Type.Literal('correlation'), providerSessionId: key }, closed),
+  Type.Object({ kind: Type.Literal('model'), model: text(200) }, closed),
   Type.Object({ kind: Type.Literal('context-compacted') }, closed),
   Type.Object(
     {
@@ -162,6 +173,7 @@ const schema = Type.Union([
       ),
       text: text(16384),
       notice: Type.Optional(NoticeSeveritySchema),
+      error: Type.Optional(turnError),
     },
     closed,
   ),
@@ -173,18 +185,8 @@ const schema = Type.Union([
     {
       kind: Type.Literal('outcome'),
       outcome: TurnOutcomeSchema,
-      error: Type.Optional(
-        Type.Object(
-          {
-            code: text(64),
-            message: text(2048),
-            reason: Type.Optional(text(128)),
-            limit: Type.Optional(ProviderLimitSchema),
-            stop: Type.Optional(TurnStopSchema),
-          },
-          closed,
-        ),
-      ),
+      error: Type.Optional(turnError),
+      limitId: Type.Optional(text(64)),
     },
     closed,
   ),
@@ -229,6 +231,10 @@ export function validateDriverFact(fact: DriverFact): void {
 
   if (fact.kind === 'text' && fact.notice && fact.channel !== 'commentary') {
     throw new SessionError('SESSION_INPUT_INVALID', 'Only commentary can be a SpecFlow notice.');
+  }
+
+  if (fact.kind === 'text' && fact.error && !fact.notice) {
+    throw new SessionError('SESSION_INPUT_INVALID', 'Only a SpecFlow notice can repeat an error.');
   }
 
   if (

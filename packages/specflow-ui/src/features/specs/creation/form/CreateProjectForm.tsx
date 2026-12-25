@@ -62,7 +62,10 @@ import { useStartWay } from '../start/useStartWay';
 import {
   agentCanStart,
   restoreProviderDraft,
+  roleChoice,
+  roleProvider,
   startableAgents,
+  useKeptDefault,
   useProviderDrafts,
 } from '../../../sessions';
 import { CreateFirstStepNotice } from './CreateFirstStepNotice';
@@ -111,7 +114,8 @@ export function CreateProjectForm({
   const [goal, setGoal] = useState(draft?.goal ?? '');
   // Back to form after the archetypes changed: the choice is kept (if it still exists) with the
   // new default ticks; after an unknown archetype the default archetype is selected.
-  // The agent the owner picked (absent: the first one that can start, derived below).
+  // The agent the owner picked (absent: the first one that can start, with the model and effort the
+  // first step's role names for it, derived below).
   const [agentChoice, setAgentChoice] = useState<FreshChoice | undefined>(() =>
     draft?.agent
       ? {
@@ -177,21 +181,28 @@ export function CreateProjectForm({
     fieldsSnapshot !== initialFields ||
     (initialChoice !== undefined && choiceSnapshot !== initialChoice);
 
-  // The agent path: the agents that can start and the one
-  // the Specification's first step runs with, by default the first that can start. When a separate
-  // worktree is selected, checkout-bound providers are marked unavailable before Create runs.
+  // The agent path: the agents that can start and the one the Specification's first step runs with, by
+  // default the first its role prefers that can start, else any that can. When a separate worktree is
+  // selected, checkout-bound providers are marked unavailable before Create runs.
   const tile = workspaceOptions ? activeTile(place.choice, workspaceOptions) : null;
   const createAgents = useCreateAgents(agentPath, tile === 'new' || tile === 'existing');
   const { agents } = createAgents;
   const readyAgents = agents.status === 'ready' ? agents : undefined;
   const startable = readyAgents ? startableAgents(readyAgents.catalogue) : [];
-  const defaultAgent = startable[0];
-  const agent: FreshChoice = agentChoice ?? {
-    providerId: defaultAgent?.id ?? '',
-    modelId:
-      readyAgents?.providers.find((provider) => provider.providerId === defaultAgent?.id)?.models[0]
-        ?.modelId ?? '',
-  };
+  const firstStep = archetype?.firstStep;
+  const defaultId = useKeptDefault(
+    roleProvider(startable, firstStep?.roleAgents)?.id,
+    startable.map(({ id }) => id),
+    JSON.stringify([archetype?.id, tile]),
+  );
+  const defaultProvider = readyAgents?.providers.find(
+    (provider) => provider.providerId === defaultId,
+  );
+  const agent: FreshChoice =
+    agentChoice ??
+    (defaultProvider
+      ? roleChoice(defaultProvider, firstStep?.roleAgents)
+      : { providerId: '', modelId: '' });
   const providerDrafts = useProviderDrafts<FreshChoice>((remembered) =>
     readyAgents
       ? restoreProviderDraft(
@@ -205,7 +216,6 @@ export function CreateProjectForm({
     (item) => item.providerId === agent.providerId,
   );
   const chosenModel = chosenProvider?.models.find((item) => item.modelId === agent.modelId);
-  const firstStep = archetype?.firstStep;
   // The project's limit of agents at once, checked as Run with agent checks it: explained in the
   // Agent section before submit instead of a Create whose agent then does not start.
   const admissionApi = projectCreationApi.agentAdmission;

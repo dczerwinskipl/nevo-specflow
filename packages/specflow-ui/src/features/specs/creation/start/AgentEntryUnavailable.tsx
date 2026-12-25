@@ -4,10 +4,13 @@ import { Typography } from '@nevo/ui';
 import { formatList } from '../../../../i18n/formatList';
 import { useMessage } from '../../../../i18n/message';
 import { TextAction } from '../../../../shared/actions/TextAction';
+import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import {
   AgentDiagnosisPanel,
   agentAvailability,
   agentStatusText,
+  diagnosable,
+  limitResetText,
   recheckCanHelp,
 } from '../../../sessions';
 import type { AgentCatalogue } from '../../../sessions';
@@ -53,6 +56,7 @@ export function AgentEntryUnavailable({
 }) {
   const { t, i18n } = useTranslation();
   const text = useMessage();
+  const now = useNow();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -72,6 +76,16 @@ export function AgentEntryUnavailable({
 
   const summary = agentAvailability(agents.catalogue);
   const unavailable = summary.kind !== 'all' && summary.kind !== 'empty' ? summary.unavailable : [];
+  // One that is only held has nothing to fix; when the first of them can start again is said instead.
+  const explained = diagnosable(unavailable);
+  const reset = limitResetText(
+    t,
+    unavailable
+      .flatMap(({ held }) => held?.until ?? [])
+      .sort((a, b) => Date.parse(a) - Date.parse(b))[0],
+    i18n.language,
+    now,
+  );
   const undetermined = summary.kind === 'undetermined';
   const { demo } = agents.catalogue;
   const line =
@@ -103,22 +117,22 @@ export function AgentEntryUnavailable({
   return (
     <div ref={root} role="status" className="grid gap-1">
       <Typography as="p" variant="body-sm" className="text-content-secondary">
-        {line}
+        {reset ? `${line} ${reset}` : line}
       </Typography>
       <p className="m-0 flex flex-wrap gap-x-4 gap-y-1 text-body-sm">
         {undetermined && checkAgain}
-        {unavailable.length > 0 && (
+        {explained.length > 0 && (
           <TextAction ref={trigger} aria-haspopup="dialog" onClick={() => setOpen(true)}>
             {t('sessionStart.diagnostics.howToFix')}
           </TextAction>
         )}
         {!undetermined && checkAgain}
       </p>
-      {unavailable.length > 0 && (
+      {explained.length > 0 && (
         <AgentDiagnosisPanel
           open={open}
           onOpenChange={setOpen}
-          agents={unavailable}
+          agents={explained}
           refreshing={refreshing}
           onRefresh={onRefresh}
           onCloseAutoFocus={(event) => {

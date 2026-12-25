@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { BranchUpdateError, type BranchUpdateOperationView } from '@nevo/specflow-engine';
 import { describe, expect, it, vi } from 'vitest';
 
+import { SessionError } from '../../sessions';
+
 import {
   createBranchUpdateResolver,
   type BranchUpdateEnginePort,
@@ -75,6 +77,8 @@ function sessions(calls: string[], overrides: Partial<BranchUpdateSessions> = {}
   const value = {
     provider: vi.fn(() => undefined),
     validate: vi.fn(() => Promise.resolve(undefined)),
+    assertStartable: vi.fn(() => Promise.resolve(undefined)),
+    hasTurn: vi.fn(() => Promise.resolve(false)),
     create: vi.fn((_actor: string, _input: unknown, association: unknown, options: unknown) => {
       const { sessionId } = options as { sessionId: string };
       known.set(sessionId, (association as { specId: string }).specId);
@@ -103,6 +107,37 @@ function sessions(calls: string[], overrides: Partial<BranchUpdateSessions> = {}
 }
 
 describe('Resolve with agent', () => {
+  it('refuses a provider its own limit stops before anything is written, and answers a repeated request', async () => {
+    const engine = port();
+    const s = sessions(engine.calls, {
+      assertStartable: () =>
+        Promise.reject(new SessionError('PROVIDER_UNAVAILABLE', 'This agent is unavailable now.')),
+    });
+    const resolver = createBranchUpdateResolver({ port: engine.port, sessions: () => s.value });
+    const asked = { specId, operationId, principal: 'owner', requestId: randomUUID() };
+    s.known.set('reused', specId);
+
+    for (const session of [
+      { kind: 'fresh' as const },
+      { kind: 'reuse' as const, sessionId: 'reused' },
+    ]) {
+      await expect(
+        resolver.resolveWithAgent({ ...asked, session, provider: 'codex' }),
+      ).rejects.toMatchObject({
+        code: 'BRANCH_UPDATE_UNAVAILABLE',
+        message:
+          'The agent cannot run: This agent is unavailable now. Choose another provider or model.',
+      });
+    }
+
+    expect(engine.calls).toEqual([]);
+
+    vi.mocked(s.value.hasTurn).mockResolvedValue(true);
+    await expect(
+      resolver.resolveWithAgent({ ...asked, session: { kind: 'fresh' }, provider: 'codex' }),
+    ).resolves.toMatchObject({ session: 'fresh' });
+  });
+
   it('creates a Session of the Specification, records it as resolver, then starts the bound Turn', async () => {
     const engine = port();
     const s = sessions(engine.calls);

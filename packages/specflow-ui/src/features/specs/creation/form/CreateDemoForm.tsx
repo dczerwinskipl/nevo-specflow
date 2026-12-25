@@ -309,7 +309,6 @@ export function CreateDemoForm({
             mode="fresh"
             sideBySide
             role={t('workflowExecution.agent.roleFallback')}
-            launch={undefined}
             catalogue={agentCatalogue}
             choice={agent}
             labelledBy={agentHeadingId}

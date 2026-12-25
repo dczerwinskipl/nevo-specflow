@@ -142,6 +142,29 @@ describe('the agent attempt in the history', () => {
     expect(screen.getByRole('link', { name: 'Open session' })).toBeTruthy();
   });
 
+  it('names the version the model ran as, only when it says more than the configured model', () => {
+    const history = finishedAttemptHistory({ state: 'pending' });
+    const item = agentAttemptOf(history, 'implement', 2)!;
+    const shown = (reportedModel?: string) => {
+      const reported = {
+        ...history,
+        items: history.items.map((entry) =>
+          entry === item && reportedModel ? { ...entry, reportedModel } : entry,
+        ),
+      } as WorkflowHistory;
+      const { unmount } = renderAttempt(reported);
+      const text = document.querySelector('[data-attempt-model]')?.textContent;
+      unmount();
+
+      return text;
+    };
+
+    expect(shown('claude-sonnet-5-20261201')).toBe('Model used: claude-sonnet-5-20261201');
+    expect(shown()).toBeUndefined();
+    const actor = item.actor?.class === 'agent' ? item.actor.details : undefined;
+    expect(shown(item.agent.model ?? actor?.model)).toBeUndefined();
+  });
+
   it('retries a failed commit from the history, as the Now block does', async () => {
     const retry = vi.fn(never);
     renderAttempt(

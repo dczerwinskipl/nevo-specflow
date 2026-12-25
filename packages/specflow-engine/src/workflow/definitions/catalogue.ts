@@ -84,6 +84,8 @@ export interface ArchetypeFirstStepInfo {
   readonly title: string;
   /** The step's executors include an agent. */
   readonly agent: boolean;
+  /** The providers of the step's agent role with the model and effort it names, in its order. */
+  readonly roleAgents?: { provider: string; model?: string; effort?: string }[];
 }
 
 /**
@@ -105,10 +107,22 @@ export function archetypeFirstStep(
     return undefined;
   }
 
+  const agent = entry.kind === 'work' && entry.executors.includes('agent');
+  const role = agent ? catalogue.archetype(entry.annotations.archetype ?? '') : undefined;
+
   return {
     id: entry.id,
     title: entry.title,
-    agent: entry.kind === 'work' && entry.executors.includes('agent'),
+    agent,
+    ...(role?.providers.length
+      ? {
+          roleAgents: role.providers.map(({ provider, model, effort }) => ({
+            provider,
+            ...(model !== undefined ? { model } : {}),
+            ...(effort !== undefined ? { effort } : {}),
+          })),
+        }
+      : {}),
   };
 }
 

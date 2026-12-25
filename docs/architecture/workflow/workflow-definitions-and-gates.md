@@ -133,8 +133,9 @@ does the next step is chosen when it starts.
 **Which Session the next agent works in (ADR 0030).** The default is the run's newest Session of the
 same role: one in which an agent of the step's archetype, or of a step in its `sessionGroup`, worked.
 A Session that is archived, gone or was last interrupted is not the default.
-The archetype's `sessionPolicy` and providers decide which Sessions may be continued; the owner may
-choose any of them. A person's attempt in between changes nothing: the role's Session is still read from the recorded agent attempts. A preferred Session that cannot be continued now is said,
+The archetype's `sessionPolicy` decides which Sessions may be continued; the owner may choose any of
+them. Its providers are a preference: they give the order of the agents proposed for a new Session and
+refuse nothing. Usage limits and a finding that came back may change the default (decision 9). A person's attempt in between changes nothing: the role's Session is still read from the recorded agent attempts. A preferred Session that cannot be continued now is said,
 and nothing falls back to a fresh Session on its own; the owner may still choose a new one.
 
 ### Finish without a result

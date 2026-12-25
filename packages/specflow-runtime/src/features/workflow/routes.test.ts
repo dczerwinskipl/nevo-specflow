@@ -29,6 +29,10 @@ import type { WorkflowPort } from './port';
 import { workflowEndpoint } from './routes';
 import { workflowFailure } from './refusal';
 
+// The Runtime's validator options and serializer factory. Fastify's default serializer resolves
+// every shared contract for every route and status, which takes seconds for each app a test builds.
+const { ajv, schemaController } = RUNTIME_FASTIFY_OPTIONS;
+
 const SPEC = 'spec-1';
 const alice = { kind: 'user' as const, id: 'alice' };
 const viewer = { kind: 'user' as const, id: 'viewer' };
@@ -184,7 +188,7 @@ function fakePort(overrides: Partial<WorkflowPort> = {}): { port: WorkflowPort; 
 }
 
 function appWith(port: WorkflowPort, user: { kind: 'user'; id: string } = alice) {
-  const app = Fastify({ ajv: RUNTIME_FASTIFY_OPTIONS.ajv });
+  const app = Fastify({ ajv, schemaController });
   registerSharedContracts(app);
   registerRuntimeErrorHandler(app);
   app.decorateRequest('authz', {

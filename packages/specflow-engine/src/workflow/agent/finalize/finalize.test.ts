@@ -20,6 +20,7 @@ import { agentPostActionId, type AgentReturnRequest } from '../journal/model';
 import { memoryAgentDependencies } from '../memory.test-support';
 import { proposeAgentFinish, type AgentTurnIdentity } from '../proposal/propose';
 import { readAgentAttemptWork } from '../history/attempt';
+import { readWorkflowHistory } from '../history/workflow';
 import { startAgentAttempt } from '../start';
 import { addAgentNote } from '../../notes/add';
 import { finalizeAgentAttempt, type FinalizeBoundary } from './finalize';
@@ -571,6 +572,37 @@ describe('finalizeAgentAttempt', () => {
         paths: [{ path: 'src/a.ts', sha256: 'b'.repeat(64) }],
       },
     });
+  });
+
+  it('records the model a Turn said it ran on beside the configured one, the latest one', async () => {
+    const fixture = await agentTurn({ proposal: false });
+    const reported = async () =>
+      (await readWorkflowHistory(fixture.workflow, specification)).items.map((item) =>
+        item.kind === 'attempt' ? item.reportedModel : undefined,
+      );
+
+    await finalizeAgentAttempt(fixture.dependencies, {
+      ...finalizeInput(),
+      reportedModel: 'model-5-5',
+    });
+    expect(await reported()).toEqual(['model-5-5']);
+    await continueAttempt(fixture);
+    await proposeAgentFinish(fixture.dependencies, { turn: turn(INVOCATION_2), input: {} });
+    fixture.state.claimDispatched = false;
+    const last = { ...finalizeInput(INVOCATION_2), reportedModel: 'model-5-6' };
+    expect(await finalizeAgentAttempt(fixture.dependencies, last)).toMatchObject({
+      kind: 'finished',
+    });
+    expect(await reported()).toEqual(['model-5-6']);
+  });
+
+  it('settles a Turn that said no model without a word about it', async () => {
+    const fixture = await agentTurn();
+    await finalizeAgentAttempt(fixture.dependencies, finalizeInput());
+
+    const [item] = (await readWorkflowHistory(fixture.workflow, specification)).items;
+    expect(item).toMatchObject({ kind: 'attempt', actor: writer });
+    expect(item).not.toHaveProperty('reportedModel');
   });
 
   it("applies the owner's recorded return request once the Turn is proven stopped", async () => {

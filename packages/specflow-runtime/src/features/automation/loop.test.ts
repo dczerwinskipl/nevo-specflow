@@ -56,9 +56,9 @@ function world(steps: string[] = ['one', 'two']) {
     specificationReturn: 0,
     manage: true,
     option: available,
-    /** The Task is left to the owner for this reason. */
     /** The agent of a second Task `b` of one step, which may start while `a` is passed over. */
     other: undefined as AgentOption | undefined,
+    /** The Task is left to the owner for this reason. */
     needs: undefined as AutomationDecision['needsYou'][number] | undefined,
     /** Runs when a start is sent, before the run records it; it may throw. */
     onSend: undefined as (() => void | Promise<void>) | undefined,
@@ -783,6 +783,15 @@ describe('stops', () => {
     expect(await record()).toMatchObject({
       standing: { kind: 'stopped', cause: 'agent-unavailable', number: 1 },
     });
+  });
+
+  it('has them checked again also while something else holds the next Task', async () => {
+    const w = world();
+    w.state.option = refused('agent-unavailable');
+    w.state.other = { kind: 'unavailable', reason: 'checkout-busy' };
+    await switchOn(w.loop(undefined, 20));
+    await vi.waitFor(() => expect(w.count.rechecks).toBeGreaterThan(0));
+    expect((await record()).standing).toMatchObject({ cause: 'checkout-busy' });
   });
 
   it('stops while every agent has used its limit, and starts after the reset', async () => {

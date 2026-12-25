@@ -169,8 +169,8 @@ export function createClaudeDriver(
   let checkedInstallation: Awaited<ReturnType<typeof inspect>> | undefined;
   const authentication = createProviderAuthentication();
   const modeModels = new Map<string, ProviderDescriptor['models']>();
-  /** The modes whose last check failed, and when they are checked again. */
   let retrying: Promise<void> | undefined;
+  /** The modes whose last check failed, and when they are checked again. */
   let retry:
     | { readonly modeIds: ReadonlySet<string>; readonly at: number; readonly delay: number }
     | undefined;

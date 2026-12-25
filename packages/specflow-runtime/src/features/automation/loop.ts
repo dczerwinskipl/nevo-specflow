@@ -362,10 +362,6 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
         updateLooked(record, (stored) => said(stored, decision, standing, progress));
       const [unready] = passed.values();
       if (!next && unready) {
-        if (timed && [...passed.values()].some(({ cause }) => cause === 'agent-unavailable')) {
-          dependencies.recheckProviders?.();
-        }
-
         await say({ kind: unready.standing, cause: unready.cause });
 
         return 'done';
@@ -426,6 +422,10 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
         AGENT_NOT_READY.has(outcome.cause)
       ) {
         passed.set(next.subject.taskId, outcome);
+        if (timed && outcome.cause === 'agent-unavailable') {
+          dependencies.recheckProviders?.();
+        }
+
         continue;
       }
 

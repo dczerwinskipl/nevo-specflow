@@ -64,6 +64,11 @@ export interface FeedState {
    */
   pendingUnreadable: boolean;
   draft: string;
+  /**
+   * A Send waits for its answer: its message is out of `draft`, which takes the next one. A Send
+   * that fails puts it back in front of what was typed meanwhile.
+   */
+  sending: boolean;
   /** Next-Turn model override; omitted inherits the Session's current model. */
   modelOverride?: string;
   /** Next-Turn effort override; omitted inherits the Session's current effort. */
@@ -157,6 +162,16 @@ export function createSessionFeed(
     } catch {
       /* Browser storage may be unavailable; current in-memory draft remains usable. */
     }
+  };
+
+  /** A sent message back in front of the text typed after it. */
+  const withSent = (message: string, typed: string) =>
+    typed ? `${message.trimEnd()}\n\n${typed}` : message;
+  /** The text typed after a sent message; text that does not start with it stays as it is. */
+  const withoutSent = (message: string, draft: string) => {
+    const front = withSent(message, ' ').slice(0, -1);
+
+    return draft === message ? '' : draft.startsWith(front) ? draft.slice(front.length) : draft;
   };
 
   let pending: StartTurn | undefined;
@@ -258,6 +273,7 @@ export function createSessionFeed(
     notFound: false,
     archivedRefusal: false,
     draft: read(':draft'),
+    sending: false,
     ...(pending ? { pending } : {}),
   };
   const listeners = new Set<() => void>();
@@ -641,7 +657,15 @@ export function createSessionFeed(
     }
 
     sentAfter ??= state.pending ? undefined : latestOrdinal;
-    notify({ ...state, pending: request, commandBusy: true, commandError: false });
+    // The stored draft keeps the message in front until it is accepted, for a view opened meanwhile.
+    notify({
+      ...state,
+      pending: request,
+      sending: true,
+      draft: withoutSent(request.message, state.draft),
+      commandBusy: true,
+      commandError: false,
+    });
     try {
       const started = await api.start(sessionId, request);
       sentAfter = undefined;
@@ -655,12 +679,8 @@ export function createSessionFeed(
         throw new Error('Pending command cleanup could not be confirmed.');
       }
 
-      const draft = state.draft === request.message ? '' : state.draft;
-      if (read(':draft') === request.message) {
-        save(':draft', '');
-      }
-
-      const next: FeedState = { ...state, draft, commandBusy: false };
+      save(':draft', withoutSent(request.message, read(':draft')));
+      const next: FeedState = { ...state, sending: false, commandBusy: false };
       delete next.pending;
       notify(next);
       if (started.delivery === 'queued' || started.delivery === 'delivered') {
@@ -679,6 +699,8 @@ export function createSessionFeed(
       const definite = code === 'SESSION_RECOVERY_REQUIRED' || !writeOutcomeUnknown(error);
       const next: FeedState = {
         ...state,
+        sending: false,
+        draft: withSent(request.message, state.draft),
         commandBusy: false,
         // Archived elsewhere: a definite refusal with its own note, not the retry copy.
         commandError: !archived,
@@ -810,7 +832,11 @@ export function createSessionFeed(
     }
 
     sentAfter = undefined;
-    const next: FeedState = { ...state, commandError: false, draft: request.message };
+    const next: FeedState = {
+      ...state,
+      commandError: false,
+      draft: withSent(request.message, withoutSent(request.message, state.draft)),
+    };
     delete next.pending;
     notify(next);
   }
@@ -945,7 +971,10 @@ export function createSessionFeed(
       controller?.abort();
     },
     setDraft(draft: string) {
-      save(':draft', draft);
+      save(
+        ':draft',
+        state.sending && state.pending ? withSent(state.pending.message, draft) : draft,
+      );
       notify({ ...state, draft });
     },
     /** Selects the next Turn's model/effort override; absent values inherit the Session's current pair. */

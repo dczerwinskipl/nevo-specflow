@@ -96,7 +96,7 @@ const refusal = (code: string) =>
   });
 
 describe('the Composer Send', () => {
-  it('shows the send at once and locks the message while the Runtime has not answered', async () => {
+  it('shows the send at once and takes the next message while the Runtime has not answered', async () => {
     let answer!: (value: { turnId: string }) => void;
     const start = vi.fn<ManagedSessionsApi['start']>(
       () => new Promise((resolve) => (answer = resolve)),
@@ -107,8 +107,10 @@ describe('the Composer Send', () => {
 
     expect(screen.getByRole('status', { name: 'Sending…' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
-    expect(editor.disabled).toBe(true);
-    expect(editor.value).toBe('Please review');
+    expect(editor.disabled).toBe(false);
+    expect(document.activeElement).toBe(editor);
+    expect(editor.value).toBe('');
+    fireEvent.change(editor, { target: { value: 'And the tests' } });
     // No second request while the first is in flight.
     fireEvent.submit(editor.closest('form')!);
     await settle();
@@ -120,7 +122,7 @@ describe('the Composer Send', () => {
     });
     await settle();
     expect(screen.queryByRole('status', { name: 'Sending…' })).toBeNull();
-    expect(editor.value).toBe('');
+    expect(editor.value).toBe('And the tests');
   });
 
   it('says in plain words why the Runtime refused it and keeps the message', async () => {

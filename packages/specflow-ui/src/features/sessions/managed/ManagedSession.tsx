@@ -750,6 +750,11 @@ function ManagedSessionConversation({
     // Who writes goes back to the end: that is where the message and its answer come.
     conversationScroll.followLatest();
     feed.setAway(false);
+    if (isSplit) {
+      // The pressed button is gone while the message is being sent.
+      editorRef.current?.focus({ preventScroll: true });
+    }
+
     if (detached) {
       // The end is not loaded; once the message is there, it is read with it.
       void sent.then(() => feed.latest());
@@ -1354,7 +1359,9 @@ function ManagedSessionConversation({
                               value={state.draft}
                               onChange={(event) => feed.setDraft(event.target.value)}
                               disabled={
-                                !!state.pending || snapshot.session.readiness === 'unavailable'
+                                // The next message can be written while one is being sent.
+                                (!!state.pending && !state.sending) ||
+                                snapshot.session.readiness === 'unavailable'
                               }
                             />
                             <MessageComposer.Toolbar>
@@ -1465,7 +1472,7 @@ function ManagedSessionConversation({
                                 />
                                 {sending ? (
                                   // Shown at once, whatever the Runtime takes to answer: the
-                                  // message stays in the read-only editor until it is accepted.
+                                  // next one can be written, and waits for this one to be accepted.
                                   <span className="inline-flex size-control-height-compact items-center justify-center">
                                     <Spinner size="sm" label={t('managedSession.sending')} />
                                   </span>

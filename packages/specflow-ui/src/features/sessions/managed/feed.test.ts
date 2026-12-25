@@ -560,7 +560,56 @@ describe('Session feed operation lifetime', () => {
     accepted();
     await sent;
     expect(feed.getSnapshot().draft).toBe('New text');
+    expect(createSessionFeed(api, 'session', 'actor', storage).getSnapshot().draft).toBe(
+      'New text',
+    );
   });
+  it.each([
+    ['refused', 'conflict', 409, undefined],
+    ['without an answer', 'timeout', undefined, 'First'],
+  ] as const)(
+    'puts a message %s back in front of what was typed meanwhile',
+    async (_name, kind, status, pending) => {
+      const { storage, api } = setup();
+      let settle: () => void = () => undefined;
+      const start = vi.fn<ManagedSessionsApi['start']>().mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            settle = () =>
+              reject(
+                new ApiError({
+                  kind,
+                  operation: 'sessions.start',
+                  outcome: status ? 'not-applied' : 'unknown',
+                  retryable: !status,
+                  ...(status ? { status, code: 'TURN_CONFLICT' } : {}),
+                }),
+              );
+          }),
+      );
+      start.mockResolvedValue({ turnId: 'turn' });
+      api.start = start;
+      const feed = createSessionFeed(api, 'session', 'actor', storage);
+      const opened = () => createSessionFeed(api, 'session', 'actor', storage).getSnapshot();
+      feed.setDraft('First');
+      const sent = feed.send();
+      expect(feed.getSnapshot()).toMatchObject({ draft: '', sending: true });
+      expect(opened().draft).toBe('First');
+      feed.setDraft('Next');
+      expect(opened().draft).toBe('First\n\nNext');
+      settle();
+      await sent;
+      expect(feed.getSnapshot()).toMatchObject({ draft: 'First\n\nNext', sending: false });
+      expect(opened().draft).toBe('First\n\nNext');
+      expect(feed.getSnapshot().pending?.message).toBe(pending);
+
+      await feed.send();
+      // A kept request goes again as it was, and leaves the rest to be sent.
+      expect(start.mock.calls[1]![1].message).toBe(pending ?? 'First\n\nNext');
+      expect(feed.getSnapshot().draft).toBe(pending ? 'Next' : '');
+      expect(opened().draft).toBe(pending ? 'Next' : '');
+    },
+  );
   it('threads the selected next-Turn model/effort override into StartTurn', async () => {
     const { storage, api } = setup();
     const start = vi.fn<ManagedSessionsApi['start']>().mockResolvedValue({ turnId: 'turn' });

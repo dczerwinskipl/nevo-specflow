@@ -427,6 +427,9 @@ RESULT                        Copy    the original output, verbatim, no gutter
   model keeps the chosen effort when it offers it, else takes its own first one, shown at once.
   There is no **Default** effort here: a Turn that names none inherits the Session's. A provider
   without models or without the model override renders neither.
+- **While a message is being sent** (until the Runtime accepts it) the Composer empties, keeps the focus
+  and takes the next message; only Send waits. A Send that fails puts its message back in front of what was
+  typed meanwhile. While its outcome is unknown the text is locked, because a retry sends the same request.
 - **Refused vs unknown outcome.** A definitely refused Send (any 4xx, including a start's 409
   `SESSION_RECOVERY_REQUIRED`: its admission is one transaction, so nothing was started) is
   released: draft and overrides stay for the user to adjust and resend. Only an answer that was lost

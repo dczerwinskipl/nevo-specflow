@@ -9,6 +9,8 @@ import type { SessionEffects, SessionEffectIdentity } from './effects';
 import type { SessionDriver, Invocation, EmitFact } from '../providers/driver';
 import { createMockDriver } from '../providers/mock';
 import { SessionError } from '../errors';
+import type { EventPublisher } from '../../../events';
+import type { SessionEvents } from '../events';
 import type { SessionLog } from './log';
 import type { TurnOutcome } from '@nevo/specflow-contracts/sessions';
 import { spawn } from 'node:child_process';
@@ -42,7 +44,7 @@ async function fixture(
     log?: SessionLog;
     /** The Engine's answers to the next settlements: the native result, then each recovery. */
     refusals?: Error[];
-    onTurnChange?: () => void;
+    events?: EventPublisher<SessionEvents>;
   } = {},
 ) {
   const entered = Promise.withResolvers<void>();
@@ -231,7 +233,7 @@ async function fixture(
     undefined,
     undefined,
     recovery.log,
-    recovery.onTurnChange,
+    recovery.events,
   );
   const { sessionId } = await runtime.create('actor', {
     requestId: randomUUID(),
@@ -361,7 +363,12 @@ it('keeps the Turn unknown and reports why when the settlement at its end fails'
 it('settles once when Check outcome races the settlement at the end of the Turn', async () => {
   const warn = vi.fn();
   const gate = Promise.withResolvers<void>();
-  const f = await fixture(false, undefined, 1, { gate: gate.promise, log: { warn } });
+  const emit = vi.fn();
+  const f = await fixture(false, undefined, 1, {
+    gate: gate.promise,
+    log: { warn },
+    events: { emit },
+  });
   await runtime!.start('actor', f.sessionId, { requestId: randomUUID(), message: 'Write' });
   // The settlement at the Turn's end waits in the Engine; the owner presses Check outcome now.
   await f.entered;
@@ -375,6 +382,10 @@ it('settles once when Check outcome races the settlement at the end of the Turn'
   expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn).toBeUndefined();
   const snapshot = await runtime!.snapshot(f.sessionId, 'actor');
   expect(snapshot.entries.filter((entry) => entry.kind === 'outcome')).toHaveLength(1);
+  expect(emit.mock.calls).toEqual([
+    ['session.turn-started', { sessionId: f.sessionId, turnId }],
+    ['session.turn-ended', { sessionId: f.sessionId, turnId, outcome: 'interrupted' }],
+  ]);
   expect(warn).not.toHaveBeenCalledWith(
     expect.anything(),
     expect.stringContaining('could not be settled') as string,
@@ -422,19 +433,26 @@ describe('a settlement the busy project refused', () => {
   const paused = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
   it('is made by itself once the project is free, and then reported as a change', async () => {
-    const onTurnChange = vi.fn();
+    const emit = vi.fn();
+    const ends = () =>
+      (emit.mock.calls as [string, object][]).filter(([type]) => type === 'session.turn-ended');
     // The native result, the try at the end of the Turn and the first one after it.
     const refusals = [busy(), busy(), busy()];
-    const f = await fixture(false, undefined, 0, { refusals, onTurnChange });
+    const f = await fixture(false, undefined, 0, { refusals, events: { emit } });
     const { turnId } = await write(f.sessionId);
     await runtime!.turnEnded(turnId);
     // Unknown and holding the checkout meanwhile; what reads the Turn is told so at once.
     expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn?.state).toBe('unknown');
     expect(f.phase()).toBe('unknown');
-    await vi.waitFor(() => expect(onTurnChange).toHaveBeenCalled());
-    onTurnChange.mockClear();
+    expect(ends()).toEqual([
+      ['session.turn-ended', { sessionId: f.sessionId, turnId, outcome: 'unknown' }],
+    ]);
+    emit.mockClear();
 
-    await vi.waitFor(() => expect(onTurnChange).toHaveBeenCalledTimes(1), { timeout: 10_000 });
+    await vi.waitFor(() => expect(emit).toHaveBeenCalledTimes(1), { timeout: 10_000 });
+    expect(ends()).toEqual([
+      ['session.turn-ended', { sessionId: f.sessionId, turnId, outcome: 'interrupted' }],
+    ]);
     expect(refusals).toHaveLength(0);
     expect(f.phase()).toBe('settled');
     expect(f.settlements()).toBe(1);
@@ -499,10 +517,16 @@ describe('a settlement the busy project refused', () => {
 
   it('is made once when Check outcome settles the Turn during the wait', async () => {
     const warn = vi.fn();
-    const f = await fixture(false, undefined, 0, { refusals: [busy(), busy()], log: { warn } });
+    const emit = vi.fn();
+    const f = await fixture(false, undefined, 0, {
+      refusals: [busy(), busy()],
+      log: { warn },
+      events: { emit },
+    });
     const { turnId } = await write(f.sessionId);
     await runtime!.turnEnded(turnId);
     warn.mockClear();
+    emit.mockClear();
     await expect(
       runtime!.reconcile('actor', f.sessionId, turnId, randomUUID()),
     ).resolves.toMatchObject({ outcome: 'interrupted' });
@@ -512,6 +536,10 @@ describe('a settlement the busy project refused', () => {
     expect(f.settlements()).toBe(1);
     expect(await outcomes(f.sessionId)).toHaveLength(1);
     expect(warn).not.toHaveBeenCalled();
+    // Whoever settles it says so, and nobody else.
+    expect(emit.mock.calls).toEqual([
+      ['session.turn-ended', { sessionId: f.sessionId, turnId, outcome: 'interrupted' }],
+    ]);
   }, 20000);
 
   it('is waited for at startup too', async () => {

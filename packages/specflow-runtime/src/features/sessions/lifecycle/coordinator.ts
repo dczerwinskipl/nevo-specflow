@@ -15,7 +15,10 @@ import type {
 } from '@nevo/specflow-contracts/sessions';
 import { isWritingSessionMode, SessionLimits, utf8Bytes } from '@nevo/specflow-contracts/sessions';
 import { SessionError } from '../errors';
+import type { EventPublisher } from '../../../events';
+import type { SessionEvents, SessionTurn } from '../events';
 import { failureDetails, type SessionLog } from './log';
+import { createTurnEvents } from './turn-events';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { SessionStore } from '../persistence/store';
 import {
@@ -139,12 +142,8 @@ export function createSessionCoordinator(
   invocationCapabilities?: InvocationCapabilities,
   /** Where contained failures are reported (the Runtime's logger). */
   log?: SessionLog,
-  /**
-   * Called when a Turn started, when its agent asks the owner something, and once it ended completely:
-   * its claim is settled and its Session takes the next Turn, or its outcome is unknown. Called again
-   * when an unknown one was settled later without a click. It must not throw.
-   */
-  onTurnChange?: () => void,
+  /** Where Sessions say what happened to a Turn. */
+  events: EventPublisher<SessionEvents> = { emit: () => undefined },
 ) {
   const driverList: readonly SessionDriver[] = Array.isArray(drivers)
     ? drivers
@@ -371,6 +370,23 @@ export function createSessionCoordinator(
   let closed = false;
   const closing = new AbortController();
   const call = store.call;
+  const readTurnEnding = (sessionId: string, turnId: string) =>
+    call<{
+      readonly session: boolean;
+      readonly reportedModel?: string;
+      readonly ending?: {
+        readonly outcome: TurnOutcome;
+        readonly error?: TurnError;
+        readonly stopRequested?: true;
+      };
+    }>({ op: 'turn-ending', sessionId, turnId });
+  const turns = createTurnEvents(events, {
+    outcome: async ({ sessionId, turnId }) =>
+      (await readTurnEnding(sessionId, turnId)).ending?.outcome,
+    specOf: async (sessionId) =>
+      (await call<StoredAssociation | null>({ op: 'association', sessionId }))?.specId,
+  });
+
   async function persistFact(
     command: Extract<StoreCommand, { op: 'fact' }>,
     providerId: string,
@@ -528,7 +544,7 @@ export function createSessionCoordinator(
       );
     }
 
-    return call<ReconcileTurnResult>({
+    const result = await call<ReconcileTurnResult>({
       op: 'reconcile-effect',
       ...identity,
       ...(binding !== undefined ? { binding } : {}),
@@ -546,6 +562,12 @@ export function createSessionCoordinator(
         : { source: receipt!.source, outcome: receipt!.outcome }),
       recovered: true,
     });
+    // Another try may have settled it first and said so.
+    if (result.reconciled) {
+      void turns.settled(identity, result.outcome);
+    }
+
+    return result;
   }
 
   /**
@@ -624,10 +646,6 @@ export function createSessionCoordinator(
         }
 
         unsettled(error, sessionId, turnId, 'could not be settled once the project was free.');
-      }
-
-      if (!closed) {
-        onTurnChange?.();
       }
 
       return;
@@ -1005,6 +1023,14 @@ export function createSessionCoordinator(
           return { turnId: admitted.turnId };
         }
 
+        const specId = placement.resolved?.specId ?? options.origin?.specId;
+        const turn: SessionTurn = {
+          sessionId,
+          turnId: admitted.turnId,
+          ...(specId !== undefined ? { specId } : {}),
+          ...(options.origin?.task ? { taskId: options.origin.task.id } : {}),
+          ...(options.agentAttempt ? { attemptId: options.agentAttempt.attemptId } : {}),
+        };
         const controller = new AbortController();
         const readers = new Map<string, () => Promise<void>>();
         let seq = 0,
@@ -1050,7 +1076,7 @@ export function createSessionCoordinator(
 
             seq = next;
             if (fact.kind === 'interaction') {
-              onTurnChange?.();
+              turns.asks(turn);
             }
 
             if (fact.kind === 'owner-message') {
@@ -1226,6 +1252,7 @@ export function createSessionCoordinator(
             });
           } finally {
             turnHold?.end();
+            turns.ending(admitted.turnId);
             if (active.get(admitted.turnId) === live) {
               active.delete(admitted.turnId);
             }
@@ -1237,12 +1264,12 @@ export function createSessionCoordinator(
               await settleDetached(sessionId, admitted.turnId);
             }
 
-            onTurnChange?.();
+            await turns.ended(turn);
           }
         })();
         // Store errors must not become unhandled rejection; lifecycle remains recoverable on disk.
         void live.done.catch(() => undefined);
-        onTurnChange?.();
+        turns.started(turn);
 
         return { turnId: admitted.turnId };
       } finally {
@@ -1341,16 +1368,7 @@ export function createSessionCoordinator(
      * asked for it). No `ending` while it has not ended, its outcome is unknown, or it is not there.
      * `reportedModel`: the model the provider said the Turn runs on, when it said one.
      */
-    turnEnding: (sessionId: string, turnId: string) =>
-      call<{
-        readonly session: boolean;
-        readonly reportedModel?: string;
-        readonly ending?: {
-          readonly outcome: TurnOutcome;
-          readonly error?: TurnError;
-          readonly stopRequested?: true;
-        };
-      }>({ op: 'turn-ending', sessionId, turnId }),
+    turnEnding: readTurnEnding,
     /** The providers their own limit still stops at `now` (local store, no provider is asked). */
     limitStops,
     /** Whether the Session has the Turn `turnId` (a Turn start that may have been admitted). */

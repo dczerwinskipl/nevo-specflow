@@ -1,3 +1,4 @@
+export type { SessionEvents, SessionTurn } from './events';
 export { createSessionsFeature, type SessionsRuntime } from './feature';
 export {
   checkoutSessions,

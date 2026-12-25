@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSessionCoordinator, type SessionCoordinator } from './coordinator';
 import { openSessionStore, type SessionStore } from '../persistence/store';
 import { SessionError } from '../errors';
+import type { EventPublisher } from '../../../events';
+import type { SessionEvents } from '../events';
 import { createMockDriver, type MockScenario } from '../providers/mock';
 import type { SessionDriver } from '../providers/driver';
 import type { StoreCommand } from '../persistence/protocol';
@@ -25,7 +27,7 @@ async function setup(
   scenario?: MockScenario,
   driver?: SessionDriver,
   wrapStore?: (store: SessionStore) => SessionStore,
-  onTurnChange?: () => void,
+  events?: EventPublisher<SessionEvents>,
 ) {
   directory = await mkdtemp(join(tmpdir(), 'nevo-session-lifecycle-'));
   const store = await openSessionStore({ directory, projectId: 'project' });
@@ -40,7 +42,7 @@ async function setup(
     undefined,
     undefined,
     undefined,
-    onTurnChange,
+    events,
   );
 
   return runtime.create('actor', {
@@ -201,8 +203,9 @@ describe('Session coordinator', () => {
       await store.close();
     }
   });
-  it('says when a Turn started, when its agent asks and once the Session takes the next Turn', async () => {
-    const seen: (string | undefined)[] = [];
+  it('says once each that a Turn started, that its agent asks and that it ended, when the Session takes the next one', async () => {
+    const seen: string[] = [];
+    const said: unknown[] = [];
     const reads: Promise<unknown>[] = [];
     let sessionId = '';
     ({ sessionId } = await setup(
@@ -218,14 +221,17 @@ describe('Session coordinator', () => {
       },
       undefined,
       undefined,
-      () => {
-        reads.push(
-          runtime!
-            .snapshot(sessionId, 'actor')
-            .then(({ activeTurn, interaction }) =>
-              seen.push(interaction ? 'asks' : activeTurn ? 'works' : 'free'),
-            ),
-        );
+      {
+        emit: (type, event) => {
+          said.push([type, event]);
+          reads.push(
+            runtime!
+              .snapshot(sessionId, 'actor')
+              .then(({ activeTurn, interaction }) =>
+                seen.push(interaction ? 'asks' : activeTurn ? 'works' : 'free'),
+              ),
+          );
+        },
       },
     ));
     const { turnId } = await runtime!.start('actor', sessionId, {
@@ -236,7 +242,12 @@ describe('Session coordinator', () => {
     await runtime!.cancel('actor', sessionId, turnId, randomUUID());
     await waitFor(() => expect(seen).toContain('free'));
     await Promise.all(reads);
-    expect(reads).toHaveLength(3);
+    const turn = { sessionId, turnId };
+    expect(said).toEqual([
+      ['session.turn-started', turn],
+      ['session.turn-asks', turn],
+      ['session.turn-ended', { ...turn, outcome: 'cancelled' }],
+    ]);
   });
   it.each(['before-commit', 'lost-acknowledgement'] as const)(
     'recovers a known terminal fact after transient storage pressure: %s',

@@ -49,6 +49,7 @@ async function fixture(
     Promise.reject(new SessionError('TURN_CONFLICT', 'Claimed.')),
   );
   const occupancy = createWorkspaceOccupancy();
+  const emit = vi.fn();
   // The Turn's agent finishes only when the test releases it.
   let finish: () => void = () => undefined;
   const finished = new Promise<void>((resolve) => {
@@ -100,6 +101,9 @@ async function fixture(
     },
     resolve,
     occupancy,
+    undefined,
+    undefined,
+    { emit },
   );
 
   async function create(mode: 'read-only' | 'workspace-write', specId?: string) {
@@ -126,6 +130,7 @@ async function fixture(
     admit,
     create,
     occupancy,
+    emit,
     finish,
   };
 }
@@ -241,6 +246,25 @@ describe("A Specification's Session workspace", () => {
     expect(start).not.toHaveBeenCalled();
     // The hold taken for the check is released.
     expect(occupancy.runningSessions('worktree-1')).toEqual([]);
+  });
+
+  it('names the Specification and the Task of a Turn in its events, never a text', async () => {
+    const f = await fixture();
+    const sessionId = await f.create('read-only', 'S1');
+    const origin = {
+      kind: 'specflow-step-brief' as const,
+      specId: 'S1',
+      task: { id: 'T1', title: 'A Task' },
+      step: { id: 'review', title: 'Review' },
+      attempt: 1,
+    };
+    const { turnId } = await runtime!.start('actor', sessionId, turn(), { origin });
+    await runtime!.turnEnded(turnId);
+    const event = { sessionId, turnId, specId: 'S1', taskId: 'T1' };
+    expect(f.emit.mock.calls).toEqual([
+      ['session.turn-started', event],
+      ['session.turn-ended', { ...event, outcome: 'completed' }],
+    ]);
   });
 
   it("keeps a standalone Session in the Runtime's checkout", async () => {

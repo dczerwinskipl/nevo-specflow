@@ -43,6 +43,8 @@ import {
   sendAgentBrokerRequest,
 } from '../../src/features/agent-execution/broker/client';
 import type { RequestAuthorization } from '../../src/features/auth';
+import { createEventBus, type EventPublisher } from '../../src/events';
+import { handleSessionEvents } from '../../src/features/automation/handlers';
 import { createAutomationLoop, type AutomationLoop } from '../../src/features/automation/loop';
 import { createFileAutomationStore } from '../../src/features/automation/store';
 import { engineAutomationViews } from '../../src/features/automation/view';
@@ -55,6 +57,7 @@ import {
   createSessionCoordinator,
   type SessionCoordinator,
 } from '../../src/features/sessions/lifecycle/coordinator';
+import type { SessionEvents } from '../../src/features/sessions/events';
 import type { DriverFact } from '../../src/features/sessions/persistence/protocol';
 import { openSessionStore } from '../../src/features/sessions/persistence/store';
 import {
@@ -167,7 +170,7 @@ async function runtime(
   engine: Awaited<ReturnType<typeof project>>['engine'],
   checkout: string,
   driver: ReturnType<typeof createWritableTestDriver>,
-  onTurnChange?: () => void,
+  events?: EventPublisher<SessionEvents>,
   /** The settlement of an attempt's Turn instead of the feature's own. */
   settleAgentAttempt?: AgentAttemptSettlement,
 ) {
@@ -198,7 +201,7 @@ async function runtime(
     undefined,
     agentExecution.capabilities,
     undefined,
-    onTurnChange,
+    events,
   );
 
   return agentExecution;
@@ -861,9 +864,14 @@ it('automation takes a Task through a return from review, a return by the owner 
     );
   });
   const automation: { loop?: AutomationLoop } = {};
-  const { agentStepExecution } = await runtime(engine, checkout, driver, () => {
-    void automation.loop?.lookAtAll();
+  const failedHandlers: unknown[] = [];
+  const events = createEventBus<SessionEvents>({
+    onFailure: (failure) => failedHandlers.push(failure),
   });
+  handleSessionEvents(events, () => automation.loop);
+  const ended: SessionEvents['session.turn-ended'][] = [];
+  events.on('session.turn-ended', 'test', (event) => void ended.push(event));
+  const { agentStepExecution } = await runtime(engine, checkout, driver, events);
   const subject = { kind: 'task', specId, taskId: 'api' } as const;
   const overtaken: unknown[] = [];
   const store = createFileAutomationStore(() => join(root, 'automation'));
@@ -935,6 +943,12 @@ it('automation takes a Task through a return from review, a return by the owner 
     { timeout: 120_000 },
   );
   loop.stop();
+  events.close();
+  expect(failedHandlers).toEqual([]);
+  // One end per Turn, bound to its Task and its own attempt.
+  expect(ended).toHaveLength(results.length);
+  expect(ended).toMatchObject(results.map(() => ({ specId, taskId: 'api', outcome: 'completed' })));
+  expect(new Set(ended.map((event) => event.attemptId)).size).toBe(results.length);
 
   expect(answers.every((answer) => answer.ok)).toBe(true);
   // One attempt per result, none twice.

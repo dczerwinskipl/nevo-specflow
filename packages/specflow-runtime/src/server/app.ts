@@ -36,6 +36,7 @@ import {
   runtimeCheckoutQuiescence,
   type SessionReferenceOwner,
   type SessionDriver,
+  type SessionEvents,
 } from '../features/sessions';
 import {
   createEngineRowAttempts,
@@ -98,6 +99,7 @@ import {
   type OperationEventsStreamOptions,
   type OperationProgressRegistry,
 } from '../features/operations';
+import { createEventBus } from '../events';
 import type { RuntimeFeature } from '../features/runtime-feature';
 import { registerRuntimeErrorHandler } from './error-handler';
 import { registerEndpointPolicy } from './endpoint-policy';
@@ -283,6 +285,16 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
           progress: { registry: progressRegistry, stream: progressStream },
         })
       : undefined;
+  // What happened, said by the feature that owns it to whoever reacts; each owner types its events.
+  const events = createEventBus<SessionEvents>({
+    onFailure: ({ type, handler, error }) =>
+      app.log.warn({ err: error, event: type, handler }, 'An event handler failed'),
+  });
+  // Close hooks run in reverse, so this one runs after those of the features.
+  app.addHook('onClose', (_instance, done) => {
+    events.close();
+    done();
+  });
   // Automation of a Specification starts agents through agent step execution (#381).
   const automation = createAutomationFeature(
     engine && taskEngine && agentExecution
@@ -290,6 +302,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
           engine,
           openWorkflow: taskEngine.openWorkflow,
           agentStepExecution: agentExecution.agentStepExecution,
+          events,
           providersReady: async () => {
             await agentExecution.firstStepStarter.ready?.();
           },
@@ -302,7 +315,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
   );
   const sessionsFeature = createSessionsFeature({
     ...(engine ? { engine } : {}),
-    onTurnChange: automation.lookAgain,
+    events,
     ...(dependencies.sessions?.agentStepOrigins
       ? { agentStepOrigins: dependencies.sessions.agentStepOrigins }
       : mode === 'project' && taskEngine

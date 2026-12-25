@@ -1383,7 +1383,10 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         if (!hand) {
           throw new WorkflowError(
             'WORKFLOW_POSITION_INVALID',
-            'A person works on the active step, and an agent cannot do it.',
+            // An agent's attempt without a journal: the Runtime stopped between the two (`start`).
+            position.attempt.actor.class === 'agent'
+              ? 'An agent was given this step, but it never began. Return to the step to start it again.'
+              : 'A person works on the active step, and an agent cannot do it.',
           );
         }
 

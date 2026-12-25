@@ -1514,6 +1514,12 @@ describe('Hand to agent', () => {
     expect(calls).not.toContain('engine.start hand-over');
   });
 
+  it('says that an agent never began when its attempt has no journal, not that a person works', async () => {
+    await expect(fakes({ before: active }).execution.check(subject)).rejects.toThrow(
+      'An agent was given this step, but it never began.',
+    );
+  });
+
   it('says a provider the Runtime is still checking passes by itself, not as a fault', async () => {
     const { execution } = fakes({ providerUnchecked: true });
 

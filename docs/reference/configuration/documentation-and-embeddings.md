@@ -193,7 +193,7 @@ branch's configuration cannot redirect where document text is sent. Semantic sea
 when the effective `docs.search.semantic` is `true` and the Runtime has a trusted `ai.embeddings`.
 Project Home's local value overrides the checkout's project value, including an explicit `false`.
 If neither is set, the default is `false`. The project setting is a shared default, not an enforced
-policy. The Runtime must have a trusted `ai.embeddings` ([ADR 0022 section 3](../../architecture/decisions/0022-workspace-scoped-documentation-reader.md)).
+policy. See [ADR 0022 section 3](../../architecture/decisions/0022-workspace-scoped-documentation-reader.md).
 
 In a linked worktree, the CLI keeps `docs.root`, `docs.yaml` and project-level
 `docs.search.semantic` checkout-specific, while inheriting Project Home's effective AI

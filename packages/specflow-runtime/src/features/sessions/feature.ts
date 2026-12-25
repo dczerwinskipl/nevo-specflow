@@ -114,6 +114,7 @@ export function createSessionsFeature(
               ...(options.agentTurns ? { agentTurns: options.agentTurns } : {}),
               maxConcurrentAgents:
                 options.config?.maxConcurrentAgents ?? DEFAULT_MAX_CONCURRENT_AGENTS,
+              log: app.log,
             })
           : undefined;
       if (options.config?.providers.mock.enabled) {

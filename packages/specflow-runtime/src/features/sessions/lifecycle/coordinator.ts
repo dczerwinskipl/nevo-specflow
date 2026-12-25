@@ -39,7 +39,7 @@ import type { BriefDeliveries } from '../persistence/brief-deliveries';
 import { validateDriverFact } from '../providers/facts';
 import { nativeStopEvidence } from '../providers/process';
 import { stoppedOutcome } from '../providers/stop';
-import { executionBinding, isProjectBusy, type SessionEffects } from './effects';
+import { engineCode, executionBinding, isProjectBusy, type SessionEffects } from './effects';
 import { createManagedInvocation } from './managed-invocation';
 import { redactFact, type InvocationCapabilities } from './invocation-capabilities';
 import { redactAgentCapabilityShapes } from '@nevo/specflow-contracts/runtime';
@@ -589,16 +589,18 @@ export function createSessionCoordinator(
       'A Turn with an unknown outcome ' + what,
     );
     if (busy) {
-      void settleOnceFree(sessionId, turnId);
+      void settleOnceFree(sessionId, turnId, engineCode(error));
     }
   }
 
   /**
    * Asks for the settlement of a detached Turn again while the project is busy, with growing pauses,
    * until it is settled (also by Check outcome), another error answers or the Runtime closes. Its
-   * claim holds the checkout meanwhile, so nothing starts there. It never rejects.
+   * claim holds the checkout meanwhile, so nothing starts there. It never rejects. `refusal` is the
+   * code already logged: another one is logged once, and no refusal at every try.
    */
-  async function settleOnceFree(sessionId: string, turnId: string) {
+  async function settleOnceFree(sessionId: string, turnId: string, refusal: unknown) {
+    const logged = new Set([refusal]);
     for (let pause = BUSY_PAUSE_MS; ; pause = Math.min(pause * 2, BUSY_PAUSE_MAX_MS)) {
       await delay(pause, undefined, { signal: closing.signal, ref: false }).catch(() => undefined);
       if (closed) {
@@ -609,6 +611,15 @@ export function createSessionCoordinator(
         await recoverTurn(sessionId, turnId);
       } catch (error) {
         if (isProjectBusy(error)) {
+          const code = engineCode(error);
+          if (!closed && !logged.has(code)) {
+            logged.add(code);
+            log?.warn(
+              { ...failureDetails(error), sessionId, turnId, retrying: true },
+              'A Turn with an unknown outcome still waits for the project to be free.',
+            );
+          }
+
           continue;
         }
 

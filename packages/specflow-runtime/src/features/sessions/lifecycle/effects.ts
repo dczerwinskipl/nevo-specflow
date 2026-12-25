@@ -70,14 +70,21 @@ export interface SessionEffects {
   settleStopped(identity: SessionEffectIdentity, closing?: AbortSignal): Promise<void>;
 }
 /**
- * Whether the Engine refused only because the project control lock stayed held by another operation.
- * A settlement refused so may be asked again: what it had written before is found and not repeated.
+ * Whether the Engine refused only because the project control lock stayed held: by a running
+ * operation (`CONTROL_LOCK_BUSY`), or by a holder it can prove neither running nor gone
+ * (`CONTROL_LOCK_RECOVERY_REQUIRED`: a Windows command-line process records no start time), which may
+ * still release it. Both are thrown before the refused section runs, so a settlement may be asked
+ * again: what it had written before is found and not repeated. Asking again never touches the lock.
  */
 export function isProjectBusy(error: unknown): boolean {
-  const cause =
-    error instanceof Error ? (error.cause as { code?: unknown } | undefined) : undefined;
+  const code = engineCode(error);
 
-  return cause?.code === 'CONTROL_LOCK_BUSY';
+  return code === 'CONTROL_LOCK_BUSY' || code === 'CONTROL_LOCK_RECOVERY_REQUIRED';
+}
+
+/** The Engine's own code of a failure that was mapped to a Session error (its cause). */
+export function engineCode(error: unknown): unknown {
+  return error instanceof Error ? (error.cause as { code?: unknown } | undefined)?.code : undefined;
 }
 
 export function executionBinding(

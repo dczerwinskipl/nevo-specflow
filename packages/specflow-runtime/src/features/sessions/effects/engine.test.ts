@@ -92,6 +92,16 @@ it.each([
 it.each([
   ['the busy project', busy, true],
   [
+    'a lock whose holder cannot be judged',
+    () => new ProjectControlLockError('CONTROL_LOCK_RECOVERY_REQUIRED', 'Held.'),
+    true,
+  ],
+  [
+    'an unreadable lock',
+    () => new ProjectControlLockError('CONTROL_LOCK_CORRUPT', 'No readable owner.'),
+    false,
+  ],
+  [
     'a corrupt claim',
     () => new WorkspaceExecutionError('EXECUTION_CORRUPT', 'Journal is inconsistent.'),
     false,
@@ -130,7 +140,8 @@ it('goes on with the finalize of an attempt whose claim is settled, and answers 
     settlement: { kind: 'native-result', receipt },
   } as unknown as Awaited<ReturnType<typeof inspectWorkspaceExecution>>);
   const settleAgentAttempt = vi.fn(() => Promise.resolve());
-  const effects = createEngineSessionEffects(engine, { settleAgentAttempt });
+  const warn = vi.fn();
+  const effects = createEngineSessionEffects(engine, { settleAgentAttempt, log: { warn } });
   const { signal } = new AbortController();
 
   await expect(effects.reconcile(identity, signal)).resolves.toEqual({
@@ -139,12 +150,23 @@ it('goes on with the finalize of an attempt whose claim is settled, and answers 
   });
   expect(settleAgentAttempt).toHaveBeenCalledExactlyOnceWith(intent, receipt);
 
-  // Still busy: asked again later. Anything else does not take the settlement back.
+  // Still busy: asked again later. Anything else does not take the settlement back, but is logged.
   settleAgentAttempt.mockRejectedValueOnce(busy());
   const refused = await effects.reconcile(identity, signal).catch((error: unknown) => error);
   expect(isProjectBusy(refused)).toBe(true);
-  settleAgentAttempt.mockRejectedValueOnce(new Error('The attempt cannot be read.'));
+  expect(warn).not.toHaveBeenCalled();
+  settleAgentAttempt.mockRejectedValueOnce(
+    new WorkspaceExecutionError('EXECUTION_CORRUPT', 'The attempt cannot be read.'),
+  );
   await expect(effects.reconcile(identity, signal)).resolves.toMatchObject(receipt);
+  expect(warn).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      code: 'EXECUTION_CORRUPT',
+      sessionId: identity.sessionId,
+      attemptId: intent.attempt.attemptId,
+    }),
+    'The finalize of a settled agent attempt could not be run again.',
+  );
 });
 
 it('binds a resolver Turn to its branch update and records its agent in the admission section', async () => {

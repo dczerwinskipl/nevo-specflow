@@ -282,12 +282,16 @@ its commit, the owner's commit of a return it applied) waits about a minute
 (`withPatientProjectControlLock`). The Turn is still shown as running, and its claim holds the
 checkout. Once the Runtime closes, the wait is the usual one again, counted from its start.
 
-When the lock is busy for longer than that (`CONTROL_LOCK_BUSY`), the Turn becomes unknown, but the
-refusal says nothing about the proof. The Runtime asks again by itself, here and at startup, with
-pauses that double from half a second to 30 seconds, until the Turn is settled (also by Check
-outcome), another error answers or the Runtime closes. A claim that was settled before the lock was
-busy has its attempt's finalize run again, which goes on with the pending commit. Known limits after
-such a late settlement:
+When the lock is held for longer than that (`CONTROL_LOCK_BUSY`, or `CONTROL_LOCK_RECOVERY_REQUIRED`
+when its holder can be proven neither running nor gone, as a command-line process on Windows), the
+Turn becomes unknown, but the refusal says nothing about the proof. The Runtime asks again by
+itself, here and at startup, with pauses that double from half a second to 30 seconds, until the
+Turn is settled (also by Check outcome), another error answers or the Runtime closes. Each of the
+two refusals is logged once per wait. Asking again does not change when the lock is released: on
+proof that its holder is gone, or by the operator. A claim that was settled before the lock was busy
+has its attempt's finalize run again, which goes on with the pending commit; an error of that run
+other than a held lock is logged and leaves the settlement as it is.
+Known limits after such a late settlement:
 
 - when the claim was not settled yet, the Turn is recorded as interrupted, as Check outcome records it,
   and not with what the provider reported (a usage limit and its reset, for example); the step still

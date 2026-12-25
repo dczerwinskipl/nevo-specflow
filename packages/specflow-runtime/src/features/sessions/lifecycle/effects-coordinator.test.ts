@@ -401,6 +401,9 @@ it('closes promptly while a settlement at the end of a Turn still waits, and say
 
 /** The Engine's answer while another operation holds the project control lock (`guarded`). */
 const busy = () => engineError('CONTROL_LOCK_BUSY');
+/** Its answer while the holder of that lock can be proven neither running nor gone. */
+const unjudgedCode = 'CONTROL_LOCK_RECOVERY_REQUIRED';
+const unjudged = () => engineError(unjudgedCode);
 const engineError = (code: string) =>
   new SessionError(
     'SESSION_RECOVERY_REQUIRED',
@@ -440,9 +443,34 @@ describe('a settlement the busy project refused', () => {
     expect(f.start).toHaveBeenCalledTimes(1);
   }, 20000);
 
+  it.each([
+    ['from the start', [unjudged(), unjudged(), unjudged(), unjudged()]],
+    ['during the wait', [busy(), busy(), unjudged(), unjudged()]],
+  ])(
+    'is made by itself, and logged once, when the holder of the lock cannot be judged %s',
+    async (_when, refusals) => {
+      const warn = vi.fn();
+      const f = await fixture(false, undefined, 0, { refusals, log: { warn } });
+      const { turnId } = await write(f.sessionId);
+      await runtime!.turnEnded(turnId);
+      await vi.waitFor(
+        async () =>
+          expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn).toBeUndefined(),
+        { timeout: 10_000 },
+      );
+      expect(refusals).toHaveLength(0);
+      expect(f.settlements()).toBe(1);
+      const retrying = (warn.mock.calls as [{ retrying?: boolean; cause?: { code: string } }][])
+        .map(([details]) => details)
+        .filter((details) => details.retrying && details.cause?.code === unjudgedCode);
+      expect(retrying).toHaveLength(1);
+    },
+    20000,
+  );
+
   it('is not asked for again after any other error', async () => {
     const f = await fixture(false, undefined, 0, {
-      refusals: [busy(), engineError('CONTROL_LOCK_RECOVERY_REQUIRED')],
+      refusals: [busy(), engineError('CONTROL_LOCK_CORRUPT')],
     });
     const { turnId } = await write(f.sessionId);
     await runtime!.turnEnded(turnId);

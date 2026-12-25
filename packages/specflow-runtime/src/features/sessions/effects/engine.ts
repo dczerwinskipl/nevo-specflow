@@ -18,10 +18,12 @@ import {
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import {
+  engineCode,
   isProjectBusy,
   type SessionEffects,
   type SessionEffectIdentity,
 } from '../lifecycle/effects';
+import { failureDetails, type SessionLog } from '../lifecycle/log';
 import type { SessionInfo, StartTurn, StartTurnResult } from '@nevo/specflow-contracts/sessions';
 import { SessionError } from '../errors';
 
@@ -138,6 +140,7 @@ export function createEngineSessionEffects(
     readonly agentTurns?: AgentTurnAdmission;
     /** The project's limit of agents writing at once (`sessions.maxConcurrentAgents`). */
     readonly maxConcurrentAgents?: number;
+    readonly log?: SessionLog;
   } = {},
 ): SessionEffects {
   function intent(identity: SessionEffectIdentity): WorkspaceExecutionIntent {
@@ -419,6 +422,16 @@ export function createEngineSessionEffects(
             if (isProjectBusy(error)) {
               throw error;
             }
+
+            options.log?.warn(
+              {
+                ...failureDetails(error),
+                code: engineCode(error) ?? (error as { code?: unknown }).code,
+                sessionId: identity.sessionId,
+                attemptId: recorded.attempt?.attemptId,
+              },
+              'The finalize of a settled agent attempt could not be run again.',
+            );
           },
         );
       }

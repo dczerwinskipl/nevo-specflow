@@ -7,6 +7,7 @@ import {
   type WorkflowStep,
 } from '../definitions/model';
 import { delegatedWorkOf, type SuspensionWork } from '../definitions/delegated-work';
+import { requiresOwnerConfirmation } from '../definitions/effect-authority';
 import type { FindingDecision } from '../state/finding-decision';
 import { stepFindings, type StepFindings } from '../findings/read';
 import { transitionVerdict, transitionWithoutResult } from '../definitions/finish-result';
@@ -65,6 +66,8 @@ export interface TransitionDescription {
    * Specification instead of moving on; it is taken only when its result is named.
    */
   readonly escalates?: true;
+  /** An agent's finish with it waits for the owner's confirmation (`requiresOwnerConfirmation`). */
+  readonly ownerConfirms?: true;
   /**
    * An escalating transition: the dispositions of the agent's work SpecFlow applies without the
    * owner (`work.delegated`); the others wait for the owner. `discard` only when named explicitly.
@@ -115,6 +118,7 @@ export function describeTransitions(
       ...(transition === implicit ? { withoutResult: true as const } : {}),
       ...(verdict !== undefined ? { verdict } : {}),
       ...(transition.annotations.escalate ? { escalates: true as const } : {}),
+      ...(requiresOwnerConfirmation(transition) ? { ownerConfirms: true as const } : {}),
       ...(transition.annotations.escalate && transition.annotations.work !== undefined
         ? delegationOf(transition.annotations.work.delegated)
         : {}),

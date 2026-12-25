@@ -92,6 +92,26 @@ describe('Antigravity private native profile', () => {
     });
   });
 
+  it('accepts the empty plugins folder the CLI leaves after a Turn, but no plugin and no link', async () => {
+    const test = await fixture();
+    const installation = await test.inspect();
+    const profile = await prepareAntigravityProfile(installation);
+    const plugins = join(profile.home, '.gemini', 'config', 'plugins');
+    await mkdir(plugins);
+    expect((await prepareAntigravityProfile(installation)).home).toBe(profile.home);
+    await mkdir(join(plugins, 'some-plugin'));
+    await expect(prepareAntigravityProfile(installation)).rejects.toMatchObject({
+      code: 'PROVIDER_UNAVAILABLE',
+    });
+    await rm(plugins, { recursive: true });
+    const elsewhere = join(test.root, 'elsewhere');
+    await mkdir(elsewhere);
+    await symlink(elsewhere, plugins, 'junction');
+    await expect(prepareAntigravityProfile(installation)).rejects.toMatchObject({
+      code: 'PROVIDER_UNAVAILABLE',
+    });
+  });
+
   it('retains native history across token rotation and separates another account', async () => {
     const test = await fixture();
     const first = await test.inspect();

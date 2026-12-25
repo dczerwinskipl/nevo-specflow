@@ -1627,16 +1627,16 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   }
 
   /** The tool rules of a Turn: the archetype's allowlist for this provider, else the default (D20). */
-  async function permissionsOf(actor: AgentActor): Promise<AttemptPermissions> {
-    const own = await engine.archetypeAllowlist(
-      actor.details.archetype ?? '',
-      actor.details.provider,
-    );
+  async function permissionsFor({
+    archetype = '',
+    provider,
+  }: Pick<AgentActor['details'], 'archetype' | 'provider'>): Promise<AttemptPermissions> {
+    const own = await engine.archetypeAllowlist(archetype, provider);
 
     // An absent or empty allow means no list of its own.
     return own !== undefined && own.length > 0
       ? { source: 'archetype', allow: own }
-      : { source: 'default', allow: defaultAgentAllowlist(actor.details.provider) };
+      : { source: 'default', allow: defaultAgentAllowlist(provider) };
   }
 
   /**
@@ -2231,7 +2231,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     if (!(await sessions.hasTurn(sessionId, turnId))) {
       const mode = request.mode ?? bound.mode;
       const providerModeId = request.providerModeId ?? bound.providerModeId;
-      const permissions = bound.permissions ?? (await permissionsOf(bound.actor));
+      const permissions = bound.permissions ?? (await permissionsFor(bound.actor.details));
       const brief =
         bound.brief ??
         (await engine.brief(
@@ -2653,7 +2653,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
 
     const fresh = !continuing && request.session?.kind === 'fresh';
     const selection = await refuseUnrunnable(sessions, { launch, actor, subject, fresh });
-    const permissions = await permissionsOf(actor);
+    const permissions = await permissionsFor(actor.details);
     const workspaceId = await engine.workspaceIdOf(subject.specId);
     if (workspaceId === undefined) {
       throw new WorkflowError('WORKFLOW_SUBJECT_NOT_FOUND', 'The Specification is not available.');
@@ -2866,6 +2866,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     decorate,
     check,
     checkSession,
+    permissionsFor,
     admission,
     turnActivity,
     startedBy,

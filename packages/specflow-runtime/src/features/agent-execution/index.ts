@@ -1,7 +1,10 @@
 export { createAgentExecutionFeature, createUnavailableAgentStepExecutionFeature } from './feature';
 // Request-derived ids: a repeated request names the same Session, Turn and invocation.
 export { derivedId, type AgentStepExecution } from './step-execution/operation';
-export { firstStepRefusal as agentStartRefusal } from './step-execution/refusal';
+export {
+  firstStepRefusal as agentStartRefusal,
+  stepExecutionRefusal as agentStartFailure,
+} from './step-execution/refusal';
 // The product CLI's side of the broker protocol (T4 routes write commands through it).
 export {
   AgentBrokerClientError,

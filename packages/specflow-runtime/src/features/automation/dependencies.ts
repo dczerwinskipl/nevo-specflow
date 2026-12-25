@@ -1,5 +1,6 @@
 import type { AgentStepExecution } from '../agent-execution';
 import type { RequestAuthorization } from '../auth';
+import type { DecisionSessions } from '../decision-sessions';
 import type { judgeRefusal } from './start';
 import type { AutomationStore } from './store';
 import type { AutomationViews } from './view';
@@ -17,6 +18,8 @@ export interface AutomationLoopDependencies {
   readonly store: AutomationStore;
   readonly views: AutomationViews;
   readonly agents: AutomationAgents;
+  /** The one way an agent starts for a decision no step carries out. */
+  readonly decisions: Pick<DecisionSessions, 'carryOut' | 'leaveToOwner'>;
   readonly projectId?: () => string | undefined;
   /** The current rights of the person automation starts agents for. */
   readonly authorizePrincipal: (principal: string) => RequestAuthorization | undefined;

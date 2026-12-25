@@ -98,7 +98,7 @@ export function automationOf(
     ...(record.standing ? { standing: shown(record.standing) } : {}),
     needsYou: record.needsYou.map(shown),
     queued: record.queued,
-    starts: record.started.length,
+    starts: record.started.length + (record.decisionStarts ?? 0),
     ...(starting && record.pending ? { starting: true as const } : {}),
     missing: record.missing,
     progress: record.progress,

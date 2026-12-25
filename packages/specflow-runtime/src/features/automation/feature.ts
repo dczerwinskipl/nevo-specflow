@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 
+import type { AutomationState } from '@nevo/specflow-contracts/automation';
 import {
   readCheckoutChangesDigest,
   resolveSpecificationForRead,
@@ -10,6 +11,7 @@ import {
 import type { EventSubscriptions } from '../../events';
 import { agentStartRefusal, type AgentStepExecution } from '../agent-execution';
 import type { RequestAuthorization } from '../auth';
+import type { DecisionSessions } from '../decision-sessions';
 import type { RuntimeFeature } from '../runtime-feature';
 import type { SessionEvents } from '../sessions';
 import type { ProjectIdSource } from '../specs';
@@ -23,6 +25,8 @@ export interface AutomationFeatureOptions {
   readonly engine: SpecFlowEngine;
   readonly openWorkflow: () => Promise<WorkflowDependencies>;
   readonly agentStepExecution: AgentStepExecution;
+  /** Carries out the decisions no step does. */
+  readonly decisions: DecisionSessions;
   /** Where Sessions say what happened to a Turn. */
   readonly events: EventSubscriptions<SessionEvents>;
   /** Settles once the agents' providers answered their first check. */
@@ -48,7 +52,9 @@ export interface AutomationFeatureOptions {
  * something holds it: another process may have changed that. Without `options` (no
  * Engine, the demo) its routes answer 503.
  */
-export function createAutomationFeature(options?: AutomationFeatureOptions): RuntimeFeature {
+export function createAutomationFeature(options?: AutomationFeatureOptions): RuntimeFeature & {
+  readonly stateOf: (specId: string) => Promise<AutomationState>;
+} {
   let loop: AutomationLoop | undefined;
   let onFailure: (error: unknown) => void = () => undefined;
   /** Looks at every Specification with automation; a failure is logged, never thrown. */
@@ -56,7 +62,11 @@ export function createAutomationFeature(options?: AutomationFeatureOptions): Run
     void loop?.lookAtAll().catch((error: unknown) => onFailure(error));
   };
 
+  const directory = () => join(options!.engine.context.project.stateRoot, AUTOMATION_RELATIVE_DIR);
+
   return {
+    stateOf: async (specId) =>
+      options ? ((await createFileAutomationStore(directory).read(specId))?.state ?? 'off') : 'off',
     authorizationResources: [],
     register(app) {
       if (!options) {
@@ -66,10 +76,8 @@ export function createAutomationFeature(options?: AutomationFeatureOptions): Run
       }
 
       const views = options.views ?? engineAutomationViews(options.openWorkflow);
-      const store = createFileAutomationStore(
-        () => join(options.engine.context.project.stateRoot, AUTOMATION_RELATIVE_DIR),
-        (specId) =>
-          app.log.warn({ specId }, 'The automation record cannot be read; automation is off'),
+      const store = createFileAutomationStore(directory, (specId) =>
+        app.log.warn({ specId }, 'The automation record cannot be read; automation is off'),
       );
       onFailure = (error) => app.log.warn({ err: error }, 'Automation could not look again');
       const { check, startAgentStepExecution, turnAdmitted, turnActivity, startedBy } =
@@ -100,6 +108,7 @@ export function createAutomationFeature(options?: AutomationFeatureOptions): Run
           startedBy,
           refusal: agentStartRefusal,
         },
+        decisions: options.decisions,
         ...(options.projectId ? { projectId: options.projectId } : {}),
         authorizePrincipal: options.authorizePrincipal,
         changesDigest: (specId) => readCheckoutChangesDigest(options.engine, specId),

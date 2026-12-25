@@ -4,7 +4,7 @@ import { createEventBus, type EventFailure } from '../../../events';
 import type { RequestAuthorization } from '../../auth';
 import type { SessionEvents } from '../../sessions';
 import { createAutomationLoop } from '../loop';
-import { files, Refusal, untilCleanup, world } from '../world.test-support';
+import { files, noDecisions, Refusal, untilCleanup, world } from '../world.test-support';
 import { handleSessionEvents } from './index';
 
 const FIRST = 'spec-1';
@@ -51,6 +51,7 @@ function setup() {
           ),
         refusal: (error) => all[0]!.agents.refusal(error),
       },
+      decisions: noDecisions,
       changesDigest: () => Promise.resolve('some'),
       authorizePrincipal: () => ({ can: () => true }) as unknown as RequestAuthorization,
       onFailure: (_specId, error) => failures.push({ type: 'look', handler: '', error }),

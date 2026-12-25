@@ -6,7 +6,7 @@ import type { SessionEvents } from '../sessions';
 import { handleSessionEvents } from './handlers';
 import { createAutomationLoop } from './loop';
 import { createStartQueue } from './start-queue';
-import { files, untilCleanup, world } from './world.test-support';
+import { files, noDecisions, untilCleanup, world } from './world.test-support';
 
 const soon = () => new Promise((resolve) => setTimeout(resolve, 20));
 
@@ -66,6 +66,7 @@ function setup(specIds: readonly string[]) {
           ).some(Boolean),
         refusal: () => undefined,
       },
+      decisions: noDecisions,
       changesDigest: () => Promise.resolve('some'),
       authorizePrincipal: () => ({ can: () => true }) as unknown as RequestAuthorization,
       onFailure: (_specId, error) => failures.push(error),

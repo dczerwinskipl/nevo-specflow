@@ -11,6 +11,7 @@ import {
   openWorkflow,
   readProjectDefinitions,
   withCheckoutQuiescence,
+  type OpenWorkflowOptions,
 } from '@nevo/specflow-engine';
 import Fastify, {
   type FastifyInstance,
@@ -74,6 +75,10 @@ import {
   type DocsFeatureDependencies,
 } from '../features/docs';
 import { createAutomationFeature } from '../features/automation';
+import {
+  createDecisionSessionsFeature,
+  createUnavailableDecisionSessionsFeature,
+} from '../features/decision-sessions';
 import { createSettingsFeature, readProjectGit, type SettingsSource } from '../features/settings';
 import { createWorkspaceOccupancy, createWorkspacesFeature } from '../features/workspaces';
 import {
@@ -255,12 +260,18 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
   // the documentation of each Specification's checkout (for `project-document` context
   // references) as they are now.
   const projectDocument = openProjectDocumentLookup(docsFeature.activeDocumentFiles);
+  // Who carries a decision out depends on what only the Runtime knows; bound once that is composed.
+  const decisionsHolder: {
+    automation?: NonNullable<OpenWorkflowOptions['decisionAutomation']>;
+  } = {};
+  const decisionAutomation = async (specId: string) =>
+    decisionsHolder.automation?.(specId) ?? { state: 'off' as const, tries: new Map() };
   // Demo mode: the same operations over the demo's in-memory workflow state.
   const taskEngine =
     demo?.taskEngine ??
     (engine
       ? createProjectTaskEngine(engine, () =>
-          openWorkflow(engine, { projectDocument: projectDocument() }),
+          openWorkflow(engine, { projectDocument: projectDocument(), decisionAutomation }),
         )
       : undefined);
   // Which checkouts agent Session Turns work in: Close never removes one of them (and holds a
@@ -276,6 +287,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
       ? createAgentExecutionFeature({
           engine,
           projectDocument,
+          decisionAutomation,
           coordinator: () => sessionsHolder.runtime?.coordinator,
           sessionOwners: () => sessionOwnersHolder.owner,
           projectId: () => engine.context.project.projectId,
@@ -297,11 +309,28 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
     events.close();
     done();
   });
+  const decisionSessions =
+    engine && taskEngine && agentExecution
+      ? createDecisionSessionsFeature({
+          engine,
+          openWorkflow: taskEngine.openWorkflow,
+          sessions: () => sessionsHolder.runtime?.coordinator,
+          agents: agentExecution.agentStepExecution,
+          automationState: (specId) => automation.stateOf(specId),
+          projectId: () => engine.context.project.projectId,
+          log: app.log,
+        })
+      : undefined;
+  if (decisionSessions) {
+    decisionsHolder.automation = decisionSessions.decisionAutomation;
+  }
+
   // Automation of a Specification starts agents through agent step execution (#381).
   const automation = createAutomationFeature(
-    engine && taskEngine && agentExecution
+    engine && taskEngine && agentExecution && decisionSessions
       ? {
           engine,
+          decisions: decisionSessions.decisions,
           openWorkflow: taskEngine.openWorkflow,
           agentStepExecution: agentExecution.agentStepExecution,
           events,
@@ -619,6 +648,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
     }),
     // Without an Engine the agent step execution routes answer 503, like the workflow routes.
     agentExecution ?? createUnavailableAgentStepExecutionFeature(),
+    decisionSessions ?? createUnavailableDecisionSessionsFeature(),
     createSessionAssociationsFeature({
       associations,
       targets: associationTargets,

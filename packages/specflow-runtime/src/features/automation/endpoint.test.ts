@@ -115,6 +115,11 @@ function setup({
           end: { cause: 'provider-limit' },
         }),
     } as unknown as AgentStepExecution,
+    decisions: {
+      tries: () => Promise.resolve(new Map()),
+      carryOut: () => Promise.reject(new Error('nothing starts here')),
+      leaveToOwner: () => Promise.reject(new Error('nothing starts here')),
+    },
     providersReady: () => {
       calls.ready += 1;
 

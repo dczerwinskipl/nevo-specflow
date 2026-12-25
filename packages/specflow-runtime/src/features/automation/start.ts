@@ -155,6 +155,9 @@ export function judgeRefusal(
     case 'WORKFLOW_POSITION_INVALID':
     case 'WORKFLOW_STATE_CONFLICT':
       return { kind: 'changed' };
+    // The owner decided again, or somebody else carries the decision out.
+    case 'WORKFLOW_NOTE_STATE_INVALID':
+      return { kind: 'changed' };
     case 'WORKFLOW_SPECIFICATION_BUSY':
     case 'WORKFLOW_TASK_BUSY':
       return waiting('checkout-busy');

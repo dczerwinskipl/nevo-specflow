@@ -201,9 +201,9 @@ The exact options and output shapes are defined by the CLI reference.
 
 ### 4. Semantic search is optional and never fails a search
 
-Semantic search is enabled by the project-owned opt-in `docs.search.semantic` and requires a
-configured embedding endpoint (`ai.embeddings`). When vectors cannot be obtained, `search` answers
-lexically and reports why:
+Semantic search is enabled by the opt-in `docs.search.semantic` (a local value wins over the
+project's, section 7) and requires a configured embedding endpoint (`ai.embeddings`). When vectors
+cannot be obtained, `search` answers lexically and reports why:
 
 | Condition                                   | Mode    | Reason                           |
 | ------------------------------------------- | ------- | -------------------------------- |

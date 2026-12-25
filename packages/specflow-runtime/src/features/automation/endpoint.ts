@@ -141,7 +141,7 @@ export const automationEndpoint: FastifyPluginCallback<AutomationRoutesOptions> 
         tags,
         summary: 'Read automation of a Specification',
         description:
-          'As the Runtime last looked at it; nothing is started or decided by this read. `off` with revision 0 before it was ever switched on. Without the right to see provider limits a limit reads `agent-unavailable`. `capabilities.manage` says whether the caller may change it. Requires spec.view.',
+          'As the Runtime last looked at it; nothing is started or decided by this read. `off` with revision 0 before it was ever switched on. `on` without `standing` until the first look after it was switched on or changed. Without the right to see provider limits a limit reads `agent-unavailable`. `capabilities.manage` says whether the caller may change it. Requires spec.view.',
         params: WorkflowSpecParamsSchema,
         response: { 200: contractRef(AutomationSchema), ...errors },
       },

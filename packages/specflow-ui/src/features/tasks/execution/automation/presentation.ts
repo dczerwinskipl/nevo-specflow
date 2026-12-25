@@ -146,7 +146,7 @@ export function automationRowView(
     );
   }
 
-  // The standing of the time before it was switched on is replaced by the first look.
+  // Without a standing it was just switched on, and the first look comes.
   switch (standing?.kind) {
     case 'cannot-go-on': {
       const needing = options ? needingMissing(automation, options) : 0;

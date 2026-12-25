@@ -200,21 +200,25 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
     }
   }
 
-  /** Reports a failed look; one that keeps failing also becomes the standing the owner reads. */
+  /**
+   * Reports a failed look. One that keeps failing also becomes the standing the owner reads, and so does
+   * the first one after a switch-on, which the owner waits for.
+   */
   async function failed(specId: string, seen: Seen, error: unknown): Promise<void> {
     seen.failures += 1;
-    if (seen.failures > FAILED_LOOKS_MAX) {
-      return;
+    if (seen.failures <= FAILED_LOOKS_MAX) {
+      dependencies.onFailure(specId, error);
     }
 
-    dependencies.onFailure(specId, error);
-    if (seen.failures === FAILED_LOOKS_MAX) {
-      await update(specId, (stored) =>
-        stored?.state === 'on'
-          ? stood(stored, { kind: 'stopped', cause: 'look-failed' }, stored.needsYou)
-          : undefined,
-      ).catch((unwritten: unknown) => dependencies.onFailure(specId, unwritten));
-    }
+    await update(specId, (stored) =>
+      stored?.state === 'on' && (seen.failures >= FAILED_LOOKS_MAX || !stored.standing)
+        ? stood(stored, { kind: 'stopped', cause: 'look-failed' }, stored.needsYou)
+        : undefined,
+    ).catch((unwritten: unknown) => {
+      if (seen.failures === FAILED_LOOKS_MAX) {
+        dependencies.onFailure(specId, unwritten);
+      }
+    });
   }
 
   /**
@@ -226,9 +230,7 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
     const holds =
       record?.state === 'on' &&
       (seen.unsent !== undefined ||
-        (record.standing !== undefined &&
-          record.standing.kind !== 'running' &&
-          record.standing.kind !== 'finished'));
+        (record.standing?.kind !== 'running' && record.standing?.kind !== 'finished'));
     if (holds || (seen.failures > 0 && (record === undefined || record.state === 'on'))) {
       held.add(specId);
     } else {
@@ -650,7 +652,7 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
     { kind, cause, source }: Pick<AutomationStanding, 'kind' | 'cause' | 'source'>,
     needsYou: StoredAutomation['needsYou'],
   ): StoredAutomation {
-    const before = stored.standing;
+    const { standing: before, lastNumber, ...rest } = stored;
     const same =
       before?.kind === kind &&
       before.cause === cause &&
@@ -660,10 +662,10 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
     return same
       ? stored
       : {
-          ...stored,
+          ...rest,
           needsYou,
           standing: {
-            number: (before?.number ?? 0) + 1,
+            number: (before?.number ?? lastNumber ?? 0) + 1,
             kind,
             ...(cause !== undefined ? { cause } : {}),
             ...(source !== undefined ? { source } : {}),
@@ -707,7 +709,7 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
           missing: [],
           progress: { completed: 0, total: 0 },
         };
-        const { pausedBy, ...rest } = base as Partial<StoredAutomation> & typeof base;
+        const { pausedBy, standing, ...rest } = base as Partial<StoredAutomation> & typeof base;
 
         return {
           ...rest,
@@ -715,6 +717,8 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
           principal: state === 'on' || !stored ? principal : stored.principal,
           state,
           ...(state === 'paused' ? { pausedBy: pausedBy ?? 'owner' } : {}),
+          // What the last look found says nothing about this choice: `on` waits for its first look.
+          ...(standing && (state === 'on' ? { lastNumber: standing.number } : { standing })),
           scope: { tasks: [...tasks], specificationSteps: [] },
           specificationReturn: view?.specificationReturn ?? stored?.specificationReturn ?? 0,
           queued: [],

@@ -556,7 +556,7 @@ describe('Specification control center', () => {
         automationApi: {
           state: () => Promise.resolve(stopped),
           options: () => new Promise(() => undefined),
-          set: () => Promise.resolve({ ...stopped, revision: 2 }),
+          set: () => Promise.resolve({ ...on, standing: undefined, revision: 2 }),
         },
       });
       const starts = () =>

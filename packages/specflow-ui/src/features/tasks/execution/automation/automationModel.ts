@@ -28,16 +28,12 @@ export function withoutChosenMissing(automation: Automation): Automation {
     return automation;
   }
 
-  const { standing, ...rest } = automation;
-
-  return {
-    ...rest,
-    missing,
-    ...(standing && !(standing.kind === 'cannot-go-on' && missing.length === 0)
-      ? { standing }
-      : {}),
-  };
+  return { ...automation, missing };
 }
+
+/** It was switched on, or its choice changed, and the Runtime has not looked since. */
+export const awaitsLookOf = ({ state, standing }: Automation): boolean =>
+  state === 'on' && standing === undefined;
 
 /** The oldest decision request that is still open, if any: some steps may wait for it. */
 export const openRequestOf = (

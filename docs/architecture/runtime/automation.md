@@ -116,6 +116,9 @@ off and is logged.
 - `revision` rises with every change of the state or the choice. A change names the revision it is based on.
 - `standing.number` rises when the kind, the cause, its source or the Tasks left to the owner change. It is
   what a later notification compares.
+- A change to `on` leaves the standing out until the first look after it, so `on` without a standing means
+  that automation has not looked yet. `lastNumber` keeps the count meanwhile. When that first look fails,
+  the standing says `look-failed` at once; later only after three failed looks in a row.
 - A return of the Specification newer than the known one pauses automation (`specification-returned`).
 - Automation switches itself off when no chosen Task is open, when the run of the Specification ended and
   when the Specification no longer exists. A folder that is only missing in the current checkout, such as

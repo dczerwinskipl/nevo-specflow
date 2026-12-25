@@ -195,9 +195,9 @@ describe('automation on a page', () => {
       }
     };
 
-    async function resume(readsBeforeLook: number) {
+    async function resume(readsBeforeLook: number, findsTheSame = false) {
       vi.useFakeTimers();
-      const api = renderPage('automationOn', LIMIT, { readsBeforeLook });
+      const api = renderPage('automationOn', LIMIT, { readsBeforeLook, findsTheSame });
       const state = vi.spyOn(api, 'state');
       await pass(0);
       expect(title()).toContain('Usage limit');
@@ -226,17 +226,17 @@ describe('automation on a page', () => {
       expect(state).toHaveBeenCalledTimes(2);
     });
 
-    it('stops waiting when the look ended as the last one did', async () => {
-      const state = await resume(100);
-      await pass(3900);
+    it('waits for a slow look, also one that ends as the last one did', async () => {
+      const state = await resume(9, true);
+      await pass(9000);
       expect(title()).toContain('Automation is on');
-      await pass(200);
+      expect(inNext()).toBe('T-03 T-05');
+      await pass(1100);
       expect(title()).toContain('Usage limit');
       expect(inNext()).toBe('');
 
       // Only the ordinary poll is left.
       const reads = state.mock.calls.length;
-      expect(reads).toBeLessThanOrEqual(4);
       await pass(3500);
       expect(state).toHaveBeenCalledTimes(reads);
     });

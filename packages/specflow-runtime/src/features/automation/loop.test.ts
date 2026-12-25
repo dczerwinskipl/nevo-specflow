@@ -278,6 +278,9 @@ class Refusal extends Error {
   }
 }
 
+const refused = (cause: 'provider-limit' | 'agent-unavailable') =>
+  ({ kind: 'unavailable', reason: 'provider-not-ready', cause }) as AgentOption;
+
 const files = () => createFileAutomationStore(() => directory);
 const record = async () => (await files().read(SPEC))!;
 const switchOn = async (loop: AutomationLoop, expectedRevision = 0) => {
@@ -601,11 +604,13 @@ describe('the timer', () => {
   it('tells the owner that looks keep failing, until one succeeds', async () => {
     const w = world();
     const loop = w.loop(files(), 10);
-    await loop.set(SPEC, { state: 'on', tasks: ['a'], expectedRevision: 0 }, 'someone');
+    w.state.option = refused('provider-limit');
+    await switchOn(loop);
     w.state.unreadable = new Error('disk');
     await loop.look(SPEC);
-    expect((await record()).standing).toBeUndefined();
+    expect((await record()).standing).toMatchObject({ cause: 'provider-limit' });
     await standing({ kind: 'stopped', cause: 'look-failed' });
+    w.state.option = available;
 
     w.state.unreadable = undefined;
     await standing({ kind: 'running' });
@@ -733,9 +738,6 @@ describe('stops', () => {
     });
   });
 
-  const refused = (cause: 'provider-limit' | 'agent-unavailable') =>
-    ({ kind: 'unavailable', reason: 'provider-not-ready', cause }) as AgentOption;
-
   it.each(['its check', 'its start'])(
     'starts a Task with another agent while the provider of the first refuses at %s',
     async (at) => {
@@ -841,6 +843,40 @@ describe('stops', () => {
     await switchOn(w.loop());
     expect(w.sent).toHaveLength(0);
     expect(await record()).toMatchObject({ standing: { kind: 'stopped', cause: 'not-allowed' } });
+  });
+
+  it('has no standing from a switch-on until the first look, which counts on', async () => {
+    const w = world();
+    const loop = w.loop();
+    w.state.option = refused('provider-limit');
+    await switchOn(loop);
+    expect((await record()).standing).toMatchObject({ cause: 'provider-limit', number: 1 });
+
+    const again = { state: 'on' as const, tasks: ['a'], expectedRevision: 1 };
+    expect(await loop.set(SPEC, again, 'someone')).not.toHaveProperty('standing');
+    await loop.look(SPEC);
+    expect((await record()).standing).toMatchObject({ cause: 'provider-limit', number: 2 });
+
+    // A pause keeps what was found.
+    expect((await pause(loop)).standing).toMatchObject({ number: 2 });
+  });
+
+  it('says that the first look after each switch-on failed, however often it failed before', async () => {
+    const w = world();
+    const loop = w.loop();
+    await loop.set(SPEC, { state: 'on', tasks: ['a'], expectedRevision: 0 }, 'someone');
+    w.state.unreadable = new Error('git');
+    for (let look = 1; look <= 5; look += 1) {
+      await loop.look(SPEC);
+      expect((await record()).standing).toMatchObject({ cause: 'look-failed', number: 1 });
+    }
+
+    w.state.unreadable = undefined;
+    await loop.set(SPEC, { state: 'on', tasks: ['a'], expectedRevision: 1 }, 'someone');
+    w.state.unreadable = new Error('git');
+    await loop.look(SPEC);
+    expect((await record()).standing).toMatchObject({ cause: 'look-failed', number: 2 });
+    expect(w.failures).toHaveLength(3);
   });
 
   it('counts another request as another standing', async () => {

@@ -419,8 +419,8 @@ what somebody else switched on; the Tasks page reads it when the tab gets the fo
 
 The Runtime answers Continue and Switch automation on before it looks at the Tasks. Until the first
 look the row says only that automation is on, and the chosen Tasks in Next have no start button. The
-state is read after 1, 2 and 4 seconds for it; after the last of these reads the page shows what the
-Runtime says, since a look can also end as the one before it did.
+answer has no standing until then, also for somebody else who opens the page, and the state is read
+every second while it has none. A first look that fails is said as one, so the waiting always ends.
 
 ## Task inventory and row presentation
 

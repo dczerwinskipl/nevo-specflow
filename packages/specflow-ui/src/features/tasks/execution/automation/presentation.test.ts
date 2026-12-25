@@ -180,9 +180,9 @@ describe('the choice', () => {
   it('forgets a missing Task that was just chosen', () => {
     expect(
       withoutChosenMissing(
-        automation({ tasks: ['T-1'], missing: ['T-1'], standing: standing('cannot-go-on') }),
+        automation({ tasks: ['T-1'], missing: ['T-1', 'T-2'], standing: standing('cannot-go-on') }),
       ),
-    ).toEqual({ ...automation({ tasks: ['T-1'] }) });
+    ).toEqual(automation({ tasks: ['T-1'], missing: ['T-2'], standing: standing('cannot-go-on') }));
   });
 
   it('keeps the completed Tasks of a running choice, not of a new one', () => {

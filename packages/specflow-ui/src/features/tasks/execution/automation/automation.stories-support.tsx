@@ -47,20 +47,28 @@ export interface AutomationFixture extends Partial<
 
 /**
  * Automation of a scenario as the Runtime would answer it. A change is answered before the look it
- * causes: without queued Tasks and with the standing of the last look. `readsBeforeLook` reads after
- * it still find that.
+ * causes: without queued Tasks, and without a standing once it is on. `readsBeforeLook` reads after it
+ * still find that.
  */
 export function automationApiOf(
   scenario: Scenario,
-  { state = 'on', tasks = CHOSEN, standing, ...fixture }: AutomationFixture,
+  {
+    state = 'on',
+    tasks = CHOSEN,
+    standing = state === 'on' ? { kind: 'running' } : undefined,
+    ...fixture
+  }: AutomationFixture,
   {
     mayChange = true,
     refuse,
     readsBeforeLook = 0,
+    findsTheSame = false,
   }: {
     readonly mayChange?: boolean;
     readonly refuse?: string | undefined;
     readonly readsBeforeLook?: number;
+    /** The look after a change ends as the last one did. */
+    readonly findsTheSame?: boolean;
   } = {},
 ): AutomationApi & {
   readonly sent: SetAutomationRequest[];
@@ -99,6 +107,8 @@ export function automationApiOf(
   });
   const sent: SetAutomationRequest[] = [];
   let looked: Automation | undefined;
+  /** The last standing; a look that ends as it did has it again with the next number. */
+  let last = current.standing;
   let reads = 0;
   const refusal = (code: string) =>
     Promise.reject(
@@ -136,7 +146,8 @@ export function automationApiOf(
         return refusal('WORKFLOW_STATE_CONFLICT');
       }
 
-      const { standing: last, needsYou, missing } = current;
+      const { needsYou, missing } = current;
+      last = current.standing ?? last;
       const change = {
         state: input.state,
         ...(input.state === 'paused' ? { pausedBy: 'owner' as const } : {}),
@@ -146,7 +157,7 @@ export function automationApiOf(
         needsYou,
         missing,
         queued: [],
-        ...(last ? { standing: last } : {}),
+        ...(last && input.state !== 'on' ? { standing: last } : {}),
       });
       reads = 0;
       looked =
@@ -155,7 +166,7 @@ export function automationApiOf(
               ...change,
               needsYou,
               standing: {
-                kind: 'running',
+                ...(findsTheSame && last ? last : { kind: 'running' }),
                 number: (last?.number ?? 0) + 1,
                 since: '2026-12-15T12:00:00Z',
               },

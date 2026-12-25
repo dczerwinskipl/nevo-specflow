@@ -142,6 +142,8 @@ export type AutomationNeed = Static<typeof AutomationNeedSchema>;
  * Automation of one Specification as it was last looked at.
  *
  * - `tasks`: the chosen Tasks;
+ * - `standing`: what the last look found. Absent while `state` is `on`: the Runtime has not looked since
+ *   it was switched on, continued or its choice was changed. The first look, also one that fails, sets it;
  * - `queued`: those it will start and that could start now;
  * - `missing`: Tasks that were not chosen and that chosen ones need, also indirectly;
  * - `progress`: the completed ones of the chosen Tasks;

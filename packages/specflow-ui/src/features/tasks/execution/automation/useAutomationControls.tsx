@@ -7,7 +7,7 @@ import { openTasksText } from '../presentation';
 import { refusedTasks, workflowRefusalKey, workflowRefusalOf } from '../refusal';
 import { AutomationPanel } from './AutomationPanel';
 import type { AutomationInNow } from './AutomationRow';
-import { agentWorksOn, hasFinished, queuedOf } from './automationModel';
+import { agentWorksOn, awaitsLookOf, hasFinished, queuedOf } from './automationModel';
 import {
   automationRowCommands,
   automationRowView,
@@ -62,7 +62,7 @@ export function useAutomationControls({
   onReviewChanges,
 }: AutomationContext): AutomationControls {
   const { t } = useTranslation();
-  const { automation, awaitsLook, change, seenInConflict } = useAutomation(specId, enabled);
+  const { automation, change, seenInConflict } = useAutomation(specId, enabled);
   // `opened` counts the openings: each starts from the choice as it is then.
   const [panel, setPanel] = useState<{
     readonly open: boolean;
@@ -136,7 +136,7 @@ export function useAutomationControls({
   return {
     automation,
     queued,
-    queuedInNext: awaitsLook ? new Set(automation.tasks) : queued,
+    queuedInNext: awaitsLookOf(automation) ? new Set(automation.tasks) : queued,
     ...(view
       ? {
           look: view.look,

@@ -74,7 +74,10 @@ const StoredAutomationSchema = Type.Object(
     pending: Type.Optional(PendingStartSchema),
     /** The last return of the Specification known when it was switched on; a newer one pauses it. */
     specificationReturn: Type.Integer({ minimum: 0 }),
+    /** Absent from a switch-on until the first look after it. */
     standing,
+    /** The number of the standing a switch-on left out: the next one counts on from it. */
+    lastNumber: Type.Optional(Type.Integer({ minimum: 1 })),
     needsYou,
     queued,
     missing,

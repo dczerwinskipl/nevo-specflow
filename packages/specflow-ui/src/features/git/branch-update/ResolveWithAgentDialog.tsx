@@ -1,15 +1,20 @@
 import { useEffect, useState } from 'react';
 import { focusManager, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, RadioGroup, RadioGroupOption, SegmentedControl, Typography } from '@nevo/ui';
+import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import type { SessionReuseOption, SessionSelection } from '@nevo/specflow-contracts/workflow';
 import { useTranslation } from 'react-i18next';
 import { useAppServices } from '../../../app/useAppServices';
+import { useNow } from '../../../shared/operations/panel/relativeTime';
 import { productIcons } from '../../../shared/product-icons';
 import {
   AgentSession,
   ContinuedSession,
+  holdRefetchInterval,
+  limitResetText,
   restoreProviderDraft,
   startCatalogueFromProviders,
+  useHoldEnd,
   useProviderDrafts,
   type AgentCatalogue,
   type FreshChoice,
@@ -37,15 +42,21 @@ const OFFERED = 2;
  * A Session as Run with agent shows one to continue (the same `ContinuedSession`): the agent it
  * runs, and when it cannot be continued now, why. A Session without an agent is not offered.
  */
-function reuseOption(session: ResolverSessionOption): SessionReuseOption | undefined {
+function reuseOption(
+  session: ResolverSessionOption,
+  providers: readonly ProviderDescriptor[] | undefined,
+): SessionReuseOption | undefined {
   if (!session.providerId) {
     return undefined;
   }
 
+  const held = providers?.find(
+    (provider) => provider.providerId === session.providerId && provider.readiness === 'ready',
+  )?.startHeld;
   const reason =
     session.status === 'active'
       ? ('session-busy' as const)
-      : session.status === 'authenticationRequired'
+      : session.status === 'authenticationRequired' || held
         ? ('provider-not-ready' as const)
         : undefined;
 
@@ -55,6 +66,12 @@ function reuseOption(session: ResolverSessionOption): SessionReuseOption | undef
     origin: { step: '', stepTitle: '', attempt: 1, at: session.lastActivityAt ?? '' },
     available: reason === undefined,
     ...(reason ? { reason } : {}),
+    ...(reason === 'provider-not-ready' && held
+      ? {
+          cause: held.cause ?? ('agent-unavailable' as const),
+          ...(held.until ? { until: held.until } : {}),
+        }
+      : {}),
     launch: {
       archetype: '',
       provider: session.providerId,
@@ -104,7 +121,8 @@ export function ResolveWithAgentDialog({
   readonly onCancel: () => void;
   readonly onStart: (input: ResolveWithAgentInput) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const now = useNow();
   const { managedSessionsApi } = useAppServices();
   // The Session chosen to continue, as it was when chosen; none: a new Session.
   const [picked, setPicked] = useState<OfferedSession>();
@@ -130,6 +148,14 @@ export function ResolveWithAgentDialog({
       }
     });
   }, [open, queryClient, specId]);
+  const providers = useQuery({
+    queryKey: ['workflow', 'agent-providers', specId],
+    queryFn: ({ signal }) => managedSessionsApi.providers({ specId }, signal),
+    enabled: open,
+    retry: false,
+    refetchInterval: ({ state }) => holdRefetchInterval(state.data?.items),
+  });
+  useHoldEnd(providers.data?.items, providers.refetch);
   // The current resolver first (it keeps the conversation of this update), then the newest.
   const known = [...sessions]
     .sort((a, b) =>
@@ -139,7 +165,7 @@ export function ResolveWithAgentDialog({
           ? 1
           : (b.lastActivityAt ?? '').localeCompare(a.lastActivityAt ?? ''),
     )
-    .map((option) => ({ option, reuse: reuseOption(option) }))
+    .map((option) => ({ option, reuse: reuseOption(option, providers.data?.items) }))
     .filter((entry): entry is OfferedSession => entry.reuse !== undefined);
   const newest = known.slice(0, OFFERED);
   const continuable = newest.filter(({ reuse }) => reuse.available);
@@ -157,19 +183,19 @@ export function ResolveWithAgentDialog({
       ? [...newest, continued]
       : newest;
   // The dialog reads the Sessions when it opens and on focus only, so it promises no wait.
-  const unavailableWhy = ({ reason }: SessionReuseOption) =>
+  const unavailableWhy = ({ reason, cause, until }: SessionReuseOption) =>
     reason === 'session-missing'
       ? t('workflowExecution.agent.session.gone')
       : reason === 'session-busy'
         ? t('workflowExecution.agent.session.unavailable.sessionBusy')
-        : t('workflowExecution.agent.session.unavailable.providerNotReady');
+        : cause === 'provider-limit'
+          ? [`${t('create.provider.limitReached')}.`, limitResetText(t, until, i18n.language, now)]
+              .filter(Boolean)
+              .join(' ')
+          : cause === 'agent-unavailable'
+            ? `${t('create.provider.unavailableNow')}.`
+            : t('workflowExecution.agent.session.unavailable.providerNotReady');
   const [choice, setChoice] = useState<FreshChoice>({ providerId: '', modelId: '' });
-  const providers = useQuery({
-    queryKey: ['workflow', 'agent-providers', specId],
-    queryFn: ({ signal }) => managedSessionsApi.providers({ specId }, signal),
-    enabled: open,
-    retry: false,
-  });
   const catalogue: AgentCatalogue = providers.data
     ? {
         status: 'ready',
@@ -304,7 +330,6 @@ export function ResolveWithAgentDialog({
             dense
             heading={t('workflowExecution.agent.session.agent')}
             role={t('git.branchUpdate.agentLegend')}
-            launch={undefined}
             catalogue={catalogue}
             choice={choice}
             agentUnassigned={choice.providerId === ''}

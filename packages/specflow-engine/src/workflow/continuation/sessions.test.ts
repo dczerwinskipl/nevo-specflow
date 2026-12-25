@@ -462,7 +462,7 @@ describe('sessionChoices', () => {
     expect(choices.omitted).toBe(4);
   });
 
-  it('fresh: no Session is offered; a provider the role does not list is refused', () => {
+  it('fresh: no Session is offered; a provider the role does not list refuses nothing', () => {
     const definition = definitionWith({});
     const run = runOf([['impl-be', 'implementer', 's1']]);
     expect(choose(definition, run, 'impl-be', archetype('implementer', 'fresh'))).toEqual({
@@ -470,15 +470,13 @@ describe('sessionChoices', () => {
       reuse: [],
     });
     const codexOnly: AgentArchetype = { ...implementer, providers: [{ provider: 'codex' }] };
-    // The role's only Session: listed with why, never replaced by a new one on its own.
-    expect(choose(definition, run, 'impl-be', codexOnly)).toMatchObject({
-      preferred: reuse('s1'),
-      reuse: [{ sessionId: 's1', refusal: 'provider-not-allowed' }],
-    });
-    expect(choose(definition, run, 'impl-fe', { ...codexOnly, id: 'implementer-ui' })).toEqual({
-      preferred: fresh,
-      reuse: [],
-    });
+    // The list is a preference: the Session the owner started with another agent stays the role's.
+    const own = choose(definition, run, 'impl-be', codexOnly);
+    expect(own).toMatchObject({ preferred: reuse('s1'), reuse: [{ sessionId: 's1' }] });
+    expect(own.reuse[0]).not.toHaveProperty('refusal');
+    expect(
+      choose(definition, run, 'impl-fe', { ...codexOnly, id: 'implementer-ui' }),
+    ).toMatchObject({ preferred: fresh, reuse: [{ sessionId: 's1' }] });
   });
 
   it('reads only the run it is given: another workflow instance starts new', () => {

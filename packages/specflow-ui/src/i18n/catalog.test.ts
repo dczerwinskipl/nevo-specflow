@@ -90,6 +90,8 @@ describe('message catalogues', () => {
       'sessions.context.sessionDetails.contextWindowScopeModelOnly',
       // "{{session}}: {{why}}": both parts are translated where they are made.
       'workflowExecution.agent.session.unavailable.segment',
+      // "Limit 100%": the same word in both languages (owner, Round 12).
+      'create.provider.limitUsedUp',
       // "{{provider}}, model {{model}}": the same template in both languages (accepted copy).
       'sessions.list.agent',
       // "{{provider}}: {{status}}": the start screen's line about one unavailable agent.

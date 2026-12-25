@@ -58,6 +58,7 @@ function startProvider(provider: ProviderDescriptor): StartProvider {
       ? (modes.find((mode) => !mode.available && mode.reason)?.reason ??
         message('sessionStart.provider.noMode'))
       : undefined;
+  const hold = startable ? provider.startHeld : undefined;
   const assessment = startable ? undefined : assessUnavailable(provider, given, noMode);
   const overrides = provider.compatibility?.overrides;
   const overrideItems = [
@@ -69,18 +70,28 @@ function startProvider(provider: ProviderDescriptor): StartProvider {
       ? message('managedSession.compatibilityOverridesNote', { items: overrideItems.join(', ') })
       : undefined;
   // A caveat of an available provider (the mock provider's note or active local overrides).
-  const caveat = startable
-    ? (given ??
-      overrideNote ??
-      (provider.providerId === 'mock' ? message('managedSession.mockNote') : undefined))
-    : undefined;
+  const caveat =
+    startable && !hold
+      ? (given ??
+        overrideNote ??
+        (provider.providerId === 'mock' ? message('managedSession.mockNote') : undefined))
+      : undefined;
 
   return {
     id: provider.providerId,
     title: provider.title,
     icon: provider.providerId,
-    available: startable,
-    status: assessment?.status ?? message('create.provider.available'),
+    available: startable && !hold,
+    status:
+      assessment?.status ??
+      message(
+        hold
+          ? hold.cause === 'provider-limit'
+            ? 'create.provider.limitReached'
+            : 'create.provider.unavailableNow'
+          : 'create.provider.available',
+      ),
+    ...(hold ? { held: hold.until === undefined ? {} : { until: hold.until } } : {}),
     ...(caveat ? { reason: caveat } : {}),
     ...(assessment?.undetermined ? { undetermined: true } : {}),
     ...(assessment?.diagnosis ? { diagnosis: assessment.diagnosis } : {}),

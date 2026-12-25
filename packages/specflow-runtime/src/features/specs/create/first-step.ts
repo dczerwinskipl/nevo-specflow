@@ -45,8 +45,14 @@ export interface FirstStepStarter {
   refusal(
     error: unknown,
   ): { readonly code: string; readonly agent?: AgentOption; readonly detail?: string } | undefined;
-  /** Redacts a stored refusal for `authz` before returning it from a read path (#257). */
-  redact?(result: FirstStepNotStarted, authz?: RequestAuthorization): Promise<FirstStepNotStarted>;
+  /**
+   * Redacts a stored refusal for `authz` before returning it from a read path (#257): what it names of
+   * other work, and of the providers' limits. Without `authz`: both.
+   */
+  redact?(
+    result: FirstStepNotStarted,
+    reader: { readonly authz?: RequestAuthorization; readonly specId?: string },
+  ): Promise<FirstStepNotStarted>;
   /**
    * Settles once the agents' providers answered their first readiness check (the catalogue a start
    * is judged against), so a start right after the Runtime started is not judged against a provider
@@ -79,6 +85,8 @@ export interface CreateFirstStep {
     specId: string,
     authz?: RequestAuthorization,
   ): Promise<CreateFirstStepResult | undefined>;
+  /** The result as anyone may see it, for a place that does not know who reads it. */
+  withoutCaller(result: CreateFirstStepResult, specId: string): Promise<CreateFirstStepResult>;
   /** The stored intent of an operation (inspection, operations list). */
   read(
     operationId: string,
@@ -124,9 +132,23 @@ const TRANSIENT_CODES: ReadonlySet<string> = new Set(['WORKFLOW_UNAVAILABLE']);
  * A provider that is not ready may be one still being checked (a Runtime that just started) or one
  * that is briefly unavailable: the start is tried again in this process (bounded by the retry
  * delays), each time after the providers answered; only a refusal that outlasts them is recorded.
+ * A provider its own limit stopped stays so until the reset: that is the answer at once, also when
+ * the reason is not for the caller to see.
  */
 const isProviderNotReady = (agent: AgentOption | undefined) =>
-  agent?.kind === 'unavailable' && agent.reason === 'provider-not-ready';
+  agent?.kind === 'unavailable' &&
+  agent.reason === 'provider-not-ready' &&
+  agent.cause !== 'provider-limit' &&
+  agent.cause !== 'agent-unavailable';
+
+/** The refused agent as it is stored: why it did not start, not how every provider's limits stood. */
+function storedAgent({
+  stoppedProviders: _stopped,
+  recommendation: _recommendation,
+  ...agent
+}: AgentOption): AgentOption {
+  return agent;
+}
 
 /** Waits between in-process attempts of a start that failed for a reason that may pass. */
 const DEFAULT_RETRY_DELAYS_MS = [1000, 3000];
@@ -208,18 +230,22 @@ export function createFirstStep(options: {
    */
   async function redactNotStarted(
     result: FirstStepNotStarted,
+    specId: string | undefined,
     authz?: RequestAuthorization,
   ): Promise<FirstStepNotStarted> {
+    const reader = { authz, specId };
+
     return options.starter.redact
-      ? options.starter.redact(result, authz)
-      : redactFirstStepNotStarted(result, { authz });
+      ? options.starter.redact(result, reader)
+      : redactFirstStepNotStarted(result, reader);
   }
 
   async function redactResult(
     result: CreateFirstStepResult,
+    specId: string,
     authz?: RequestAuthorization,
   ): Promise<CreateFirstStepResult> {
-    return result.status === 'not-started' ? redactNotStarted(result, authz) : result;
+    return result.status === 'not-started' ? redactNotStarted(result, specId, authz) : result;
   }
 
   async function attempt(
@@ -267,7 +293,7 @@ export function createFirstStep(options: {
         status: 'not-started',
         step,
         code: refusal.code,
-        ...(refusal.agent ? { agent: refusal.agent } : {}),
+        ...(refusal.agent ? { agent: storedAgent(refusal.agent) } : {}),
         // Always a reason: the refusal's own words, else its agent option's, else its code.
         detail: reasonOf(refusal),
         at: now().toISOString(),
@@ -284,7 +310,7 @@ export function createFirstStep(options: {
   ): Promise<CreateFirstStepResult | undefined> {
     const current = (await store.read(intent.operationId)) ?? intent;
     if (current.result) {
-      return redactResult(current.result, authz);
+      return redactResult(current.result, specId, authz);
     }
 
     let outcome = await attempt(current, specId, authz);
@@ -309,13 +335,13 @@ export function createFirstStep(options: {
 
     await store.write({ ...current, specId, result: outcome.result });
 
-    return redactResult(outcome.result, authz);
+    return redactResult(outcome.result, specId, authz);
   }
 
   const settle: CreateFirstStep['settle'] = (intent, specId, authz) => {
     const running = inFlight.get(intent.operationId);
     if (running) {
-      return running.then((result) => (result ? redactResult(result, authz) : undefined));
+      return running.then((result) => (result ? redactResult(result, specId, authz) : undefined));
     }
 
     const started = makeStart(intent, specId, authz).finally(() =>
@@ -385,13 +411,14 @@ export function createFirstStep(options: {
       return intent;
     },
     settle,
+    withoutCaller: (result, specId) => redactResult(result, specId),
     read: async (operationId, authz) => {
       const intent = await store.read(operationId);
       if (intent?.result?.status !== 'not-started') {
         return intent;
       }
 
-      return { ...intent, result: await redactNotStarted(intent.result, authz) };
+      return { ...intent, result: await redactNotStarted(intent.result, intent.specId, authz) };
     },
     async notStartedOf(specId, authz) {
       const refused = (await store.list()).flatMap((intent) =>
@@ -399,7 +426,7 @@ export function createFirstStep(options: {
       );
       const last = refused.at(-1);
 
-      return last ? redactNotStarted(last, authz) : undefined;
+      return last ? redactNotStarted(last, specId, authz) : undefined;
     },
     async forgetFailed(engine, operationId, definite) {
       const journal = await inspectPublicCreateOperation(engine, operationId).catch(

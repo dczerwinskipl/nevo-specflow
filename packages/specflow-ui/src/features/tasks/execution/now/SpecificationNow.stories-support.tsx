@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { HttpClientError } from '@nevo/http-client';
+import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import type {
   ActiveWork,
   RecentResult,
@@ -28,6 +29,7 @@ import {
 import { agentOptions } from '../agent/agentStart.stories-support';
 import { limitStop, resumeRefusedStop } from '../agent/agentAttempt.stories-support';
 import { providerLimitsScenario } from '../../../sessions/limits/providerLimits.stories-support';
+import { managedProviders } from '../../../sessions/start/catalogue/providerDescriptors.stories-support';
 import { SPEC } from '../projections.stories-support';
 
 /*
@@ -584,8 +586,8 @@ export const SCENARIOS = {
       W.token(),
     ],
   },
-  // Switch agent… (owner round 4): two Tasks stopped at Claude's usage limit, still exhausted by
-  // the limits reading, and one the owner stopped (Resume agent leads it).
+  // Switch agent… (owner round 4): two Tasks Claude's usage limit stopped, which the Runtime holds
+  // every start of Claude for, so also the one the owner stopped; Resume agent leads Codex's.
   stoppedSwitch: {
     works: () => [
       { ...W.audit(), stop: limitStop() },
@@ -595,6 +597,16 @@ export const SCENARIOS = {
       },
       {
         ...work('T-07', 'Remember me on trusted devices', STEP.implement, 'stopped', 35),
+        actor: {
+          provider: 'codex',
+          providerTitle: 'Codex',
+          model: 'gpt-6.3-astra',
+          modelTitle: 'GPT-6.3-Astra',
+        },
+        stop: { cause: 'owner-stopped' as const },
+      },
+      {
+        ...work('T-08', 'Audit log for sign-ins', STEP.implement, 'stopped', 50),
         stop: { cause: 'owner-stopped' as const },
       },
     ],
@@ -616,6 +628,12 @@ export const SCENARIOS = {
       { ...W.audit(), stop: limitStop() },
       {
         ...work('T-07', 'Remember me on trusted devices', STEP.implement, 'stopped', 35),
+        actor: {
+          provider: 'codex',
+          providerTitle: 'Codex',
+          model: 'gpt-6.3-astra',
+          modelTitle: 'GPT-6.3-Astra',
+        },
         stop: { cause: 'owner-stopped' as const },
       },
     ],
@@ -1540,6 +1558,20 @@ function noTasksHistory(): WorkflowHistory {
   };
 }
 
+/** The catalogue while the Runtime holds every start of Claude, whose limit stopped a Turn. */
+function claudeStopped(): ProviderDescriptor[] {
+  const until = limitStop().limit?.resetsAt;
+
+  return managedProviders.map((provider) =>
+    provider.providerId === 'claude'
+      ? {
+          ...provider,
+          startHeld: { cause: 'provider-limit' as const, ...(until ? { until } : {}) },
+        }
+      : provider,
+  );
+}
+
 /** The routed Overview of a scenario, its Runtime faked from the scenario's facts. */
 export function SpecificationNowScreen({
   scenario,
@@ -1616,7 +1648,10 @@ export function SpecificationNowScreen({
         agent: agentOptions['model-not-offered'],
       }),
       ...(scenario === 'stoppedSwitch' || scenario === 'stoppedRefused'
-        ? { providerLimits: () => Promise.resolve(providerLimitsScenario('claudeAtLimit')) }
+        ? {
+            providerLimits: () => Promise.resolve(providerLimitsScenario('claudeAtLimit')),
+            providers: claudeStopped(),
+          }
         : {}),
     };
   }, [scenario, projectionPending, projectionDelayMs]);

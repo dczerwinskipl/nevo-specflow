@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { blockerKeyOf } from './agentBlockerKey';
+import { createSpecFlowI18n } from '../../../../i18n';
+import { agentUnavailableWhy, blockerKeyOf } from './agentBlockerKey';
 
 describe('blockerKeyOf', () => {
   it('maps each reason the UI has its own words for to its blocker', () => {
@@ -9,5 +10,29 @@ describe('blockerKeyOf', () => {
       blockerKeyOf({ kind: 'unavailable', reason: 'provider-not-ready', checking: true }),
     ).toBe('providerChecking');
     expect(blockerKeyOf({ kind: 'unavailable', reason: 'dirty-baseline' })).toBe('dirty');
+  });
+});
+
+describe('agentUnavailableWhy', () => {
+  it('says the limit that stopped the agent, or all of them, with its reset', () => {
+    const { t } = createSpecFlowI18n('en');
+    const why = (provider: string) =>
+      agentUnavailableWhy(
+        {
+          kind: 'unavailable',
+          reason: 'provider-not-ready',
+          cause: 'provider-limit',
+          until: new Date(Date.now() + 60_000).toISOString(),
+          launch: { archetype: 'reviewer', provider, model: '' },
+        },
+        t,
+        'Review',
+        'en',
+      );
+
+    expect(why('codex')).toMatch(
+      /^This agent reached its usage limit, so it cannot start until the limit resets\. Limit resets /,
+    );
+    expect(why('')).toMatch(/^No agent can start now\. Limit resets /);
   });
 });

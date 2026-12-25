@@ -21,7 +21,7 @@ import { authorizeSession, authorizedIdentity } from './authorization';
 import { capabilityRefusal, sessionReadDocs, sessionRouteErrors } from './route-docs';
 import type { SessionIdentity } from '../persistence/protocol';
 import { resolveSessionPermissions, sessionScope } from '../scope';
-import { authorizeProviderCatalogue } from './catalogue-authorization';
+import { authorizeProviderCatalogue, canViewProviderLimits } from './catalogue-authorization';
 
 const accessKey = randomBytes(32);
 
@@ -92,12 +92,7 @@ export function registerProviderLimitsRoute(
       request.authz.requireAccess();
       const project = projectId();
       await authorizeProviderCatalogue(request, project, identity);
-      const { specId } = request.query as { specId?: string };
-      const visible = request.authz.can({
-        resource: SessionCapabilities,
-        capability: SessionCapabilities.capabilities.ViewProviderLimits,
-        scope: specId !== undefined ? { projectId: project, specId } : { projectId: project },
-      });
+      const visible = canViewProviderLimits(request, project);
       const items = await read(visible);
       reply.header('Cache-Control', 'no-store');
 

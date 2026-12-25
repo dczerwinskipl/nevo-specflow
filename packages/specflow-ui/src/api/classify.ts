@@ -40,6 +40,13 @@ export function readServerCode(data: unknown): string | undefined {
   return undefined;
 }
 
+/** The `details.reason` of a refusal's body, when it names one. */
+export function readServerReason(data: unknown): string | undefined {
+  const details = isRecord(data) ? data.details : undefined;
+
+  return isRecord(details) && typeof details.reason === 'string' ? details.reason : undefined;
+}
+
 function lookup(table: ErrorCodeTable | undefined, code: string): ErrorCodeRule | undefined {
   return table && Object.hasOwn(table, code) ? table[code] : undefined;
 }
@@ -149,9 +156,12 @@ export function classifyHttpError(
   const code = readServerCode(error.data);
   const rule = code ? (lookup(context.codes, code) ?? lookup(commonErrorCodes, code)) : undefined;
   const kind = rule?.kind ?? kindOfStatus(status, code !== undefined);
-  const outcome: MutationOutcome = isRead
-    ? 'not-applied'
-    : (rule?.outcome ?? (status >= 500 ? 'unknown' : 'not-applied'));
+  const reason = readServerReason(error.data);
+  const refused = reason !== undefined && rule?.refusedReasons?.includes(reason) === true;
+  const outcome: MutationOutcome =
+    isRead || refused
+      ? 'not-applied'
+      : (rule?.outcome ?? (status >= 500 ? 'unknown' : 'not-applied'));
   const retryable =
     rule?.retryable ??
     (kind === 'rate-limited' || (kind === 'unavailable' && [502, 503, 504].includes(status)));

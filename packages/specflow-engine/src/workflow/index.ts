@@ -86,6 +86,16 @@ export {
   type SessionSelection,
 } from './continuation/sessions';
 export {
+  recommendAgent,
+  recommendationFacts,
+  type AgentRecommendation,
+  type ProviderCondition,
+  type ProviderExclusion,
+  type RecommendationFacts,
+  type RecommendationInput,
+  type RecommendedStart,
+} from './continuation/recommend';
+export {
   SPECIFICATION_BUSY_CAUSES,
   WORKFLOW_ERROR_CODES,
   SpecificationBusyError,

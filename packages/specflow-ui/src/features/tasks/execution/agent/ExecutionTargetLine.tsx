@@ -20,6 +20,7 @@ export function ExecutionTargetLine({
   target,
   linkSession = true,
   showWorkMode = false,
+  showAgent = true,
   layout = 'inline',
   className,
 }: {
@@ -28,10 +29,15 @@ export function ExecutionTargetLine({
   /** Render an existing Session's name as a link (false when already inside that Session). */
   readonly linkSession?: boolean;
   readonly showWorkMode?: boolean;
+  /**
+   * Name the agent. The Task list does not: its rows know no readiness and no usage limits, so the
+   * start may propose another agent. A new Session alone says nothing there, so it is left out too.
+   */
+  readonly showAgent?: boolean;
   readonly layout?: 'inline' | 'stacked';
   readonly className?: string;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { specificationApi } = useAppServices();
   const workspace = useSpecificationWorkspace(specId, specificationApi).data;
   const titles = useAgentTitles(specId);
@@ -87,7 +93,7 @@ export function ExecutionTargetLine({
     const reasonDetail =
       target.fallbackDetail ??
       (target.unavailableAgent
-        ? agentUnavailableWhy(target.unavailableAgent, t, target.stepTitle ?? '')
+        ? agentUnavailableWhy(target.unavailableAgent, t, target.stepTitle ?? '', i18n.language)
         : undefined);
 
     return (
@@ -111,7 +117,7 @@ export function ExecutionTargetLine({
   if (target.mode === 'agent' && !target.canExecutePrimary && target.unavailableAgent) {
     const blockedDetail =
       target.fallbackDetail ??
-      agentUnavailableWhy(target.unavailableAgent, t, target.stepTitle ?? '');
+      agentUnavailableWhy(target.unavailableAgent, t, target.stepTitle ?? '', i18n.language);
 
     return (
       <span
@@ -147,12 +153,14 @@ export function ExecutionTargetLine({
       ) : (
         <span>{reuseLabel}</span>
       )
-    ) : (
+    ) : !showAgent && !target.agentNeedsConfiguration ? null : (
       <span>{t('workflowExecution.agent.session.option.fresh')}</span>
     );
 
   const agentLabel = target.launch
-    ? compactAgentLabel(target.launch, titles, target.reuseOption?.sessionId)
+    ? !showAgent
+      ? ''
+      : compactAgentLabel(target.launch, titles, target.reuseOption?.sessionId)
     : target.agentNeedsConfiguration
       ? t('workflowExecution.execution.target.agentToChoose')
       : '';

@@ -7,7 +7,7 @@ import type {
   BranchUpdateOperation,
   BranchUpdateStatusView,
 } from '@nevo/specflow-contracts/specs';
-import type { SessionSnapshot } from '@nevo/specflow-contracts/sessions';
+import type { ProviderDescriptor, SessionSnapshot } from '@nevo/specflow-contracts/sessions';
 import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
@@ -16,6 +16,7 @@ import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import {
   MERGE_BASE,
   SPEC_ID,
+  PROVIDERS,
   branchUpdateScenarios,
   branchUpdateServices,
   fakeBranchUpdateApi,
@@ -707,10 +708,22 @@ describe('ResolveWithAgentDialog: the chosen Session', () => {
   };
 
   /** Opens the dialog, chooses Existing session, then shows it another list of Sessions. */
-  function chooseExisting(sessions: readonly ResolverSessionOption[]) {
+  function chooseExisting(
+    sessions: readonly ResolverSessionOption[],
+    held?: ProviderDescriptor['startHeld'],
+  ) {
     stubLayoutApis();
     const onStart = vi.fn();
     const services = branchUpdateServices(fakeBranchUpdateApi(branchUpdateScenarios.behind()));
+    if (held) {
+      services.managedSessionsApi.providers = () =>
+        Promise.resolve({
+          items: PROVIDERS.map((provider) =>
+            provider.providerId === 'claude' ? { ...provider, startHeld: held } : provider,
+          ),
+        });
+    }
+
     const client = createSpecFlowQueryClient();
     const view = (list: readonly ResolverSessionOption[]) => (
       <QueryClientProvider client={client}>
@@ -761,6 +774,18 @@ describe('ResolveWithAgentDialog: the chosen Session', () => {
     expect(screen.getAllByText(chosen.title).length).toBeGreaterThan(0);
     expect(screen.getByText(why)).toBeTruthy();
     expect(start().disabled).toBe(true);
+    fireEvent.click(start());
+    expect(onStart).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ cause: 'provider-limit' as const, until: '2099-01-01T10:00:00Z' }, /Start blocked by limit/],
+    [{}, /Unavailable now/],
+  ])('starts nothing in a Session of a held provider: %o', async (held, why) => {
+    const { onStart } = chooseExisting([chosen, other], held);
+
+    expect((await screen.findAllByText(why)).length).toBeGreaterThan(0);
+    await waitFor(() => expect(start().disabled).toBe(true));
     fireEvent.click(start());
     expect(onStart).not.toHaveBeenCalled();
   });

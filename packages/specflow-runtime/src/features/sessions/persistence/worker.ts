@@ -39,6 +39,7 @@ import { createFingerprint, createSessionAssociations } from './associations';
 import { createSessionCatalogue } from './catalogue';
 import { RUNTIME_STOPPED } from '@nevo/specflow-contracts/sessions';
 import { answeredQuestion } from './answered-question';
+import { endLimitStopsByTurn, endLimitStopsOfStoredTurns, recordedLimitStops } from './limit-stops';
 import { admitBriefDelivery, readBriefDeliveries, settleBriefDelivery } from './brief-deliveries';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -477,6 +478,10 @@ export async function runSessionWorker(): Promise<void> {
     // A dispatched request the model never answered may still be in the native transcript.
     settleBriefDelivery({ get, run }, s.snapshot.session.sessionId, t, completedAt);
     saveTurn(s.snapshot.session.sessionId, t);
+    if (t.summary.state === 'terminal' && t.summary.outcome === 'completed') {
+      endLimitStopsByTurn({ get, run }, s.snapshot.session.sessionId, t.summary);
+    }
+
     refreshAttention(s, t);
     telemetry.terminal(s, t);
     emit(s, 'turn', { turn: t.summary, projection: projection(s) });
@@ -587,6 +592,7 @@ export async function runSessionWorker(): Promise<void> {
   });
   // Only active records are reconciled; settled conversation/content is not read at boot.
   transaction(() => {
+    endLimitStopsOfStoredTurns({ get, all, run }, now());
     for (const row of all("SELECT session,data FROM turns WHERE state!='terminal'")) {
       const t = decode<StoredTurn>(row),
         s = session(String(row.session));
@@ -671,7 +677,13 @@ export async function runSessionWorker(): Promise<void> {
 
     if (c.op === 'provider-limits-observe') {
       return transaction(() =>
-        telemetry.accountObservations(c.providerId, c.account, c.measurements, c.observedAt),
+        telemetry.accountObservations(
+          c.providerId,
+          c.account,
+          c.measurements,
+          c.observedAt,
+          c.endedLimitStops,
+        ),
       );
     }
 
@@ -915,17 +927,23 @@ export async function runSessionWorker(): Promise<void> {
       const row = get('SELECT data FROM turns WHERE id=? AND session=?', c.turnId, c.sessionId);
       const stored = row ? decode<StoredTurn>(row) : undefined;
       const summary = stored?.summary;
+      const reported = stored?.reportedModel ? { reportedModel: stored.reportedModel } : {};
 
       return summary?.state === 'terminal'
         ? {
             session: true,
+            ...reported,
             ending: {
               outcome: summary.outcome,
               ...(summary.error ? { error: summary.error } : {}),
               ...(stored!.cancelRequested ? { stopRequested: true } : {}),
             },
           }
-        : { session: true };
+        : { session: true, ...reported };
+    }
+
+    if (c.op === 'limit-stops') {
+      return recordedLimitStops({ all }, { now: c.now, accounts: c.accounts });
     }
 
     if (c.op === 'brief-deliveries') {

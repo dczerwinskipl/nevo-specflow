@@ -1,10 +1,13 @@
 import { useId, useMemo, type CSSProperties, type Ref, type ReactNode } from 'react';
 import { Icon, cn } from '@nevo/ui';
+import { useTranslation } from 'react-i18next';
+import { providerLimitState } from '@nevo/specflow-contracts/sessions';
 import { useMessage } from '../../../../i18n/message';
 import { ChoiceTile, ChoiceTileGroup } from '../../../../shared/controls/ChoiceTile';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { SessionProviderIcon } from '../../shared/SessionProviderIcon';
 import { AgentTileLimits } from '../../limits/AgentTileLimits';
+import { limitResetText } from '../../limits/limitStop';
 import {
   selectLimitWindows,
   type LimitsReading,
@@ -35,6 +38,12 @@ export function AgentPicker(
   return <AgentTiles {...picker} />;
 }
 
+/** What is said at an agent: that it is the recommended one, and a short reason. */
+export interface AgentMark {
+  readonly recommended?: true;
+  readonly text?: string;
+}
+
 interface AgentTilesProps {
   catalogue: StartCatalogue;
   providerId: string;
@@ -49,6 +58,8 @@ interface AgentTilesProps {
   onSelect: (providerId: string) => void;
   /** The group's element, where focus returns when what led away from it is gone. */
   groupRef?: Ref<HTMLDivElement>;
+  /** By provider id. */
+  marks?: ReadonlyMap<string, AgentMark> | undefined;
   /** Controls shown only inside the selected card, as siblings of its radio label. */
   selectedConfiguration?: ReactNode;
 }
@@ -63,6 +74,7 @@ function AgentTiles({
   onSelect,
   groupRef,
   selectedConfiguration,
+  marks,
   readings,
   limitsPending = false,
 }: AgentTilesProps & {
@@ -111,6 +123,8 @@ function AgentTiles({
               checked={providerId === provider.id}
               onSelect={() => onSelect(provider.id)}
               selection={selections[index]}
+              usedUp={providerLimitState(readings?.get(provider.id), now).state === 'used-up'}
+              mark={marks?.get(provider.id)}
               layout={layout}
               limitsPending={limitsPending}
               now={now}
@@ -129,6 +143,8 @@ function AgentTile({
   checked,
   onSelect,
   selection,
+  usedUp,
+  mark,
   layout,
   limitsPending,
   now,
@@ -139,14 +155,35 @@ function AgentTile({
   checked: boolean;
   onSelect: () => void;
   selection: LimitWindowSelection | undefined;
+  /** Its reading shows a used-up limit; it can still be chosen. */
+  usedUp: boolean;
+  mark: AgentMark | undefined;
   layout: AgentPickerLayout;
   limitsPending: boolean;
   now: number;
   configuration?: ReactNode;
 }) {
   const text = useMessage();
+  const { t, i18n } = useTranslation();
   const limitsId = useId();
-  // An unavailable agent shows no limits: its status and the note under the picker say enough.
+  const markId = useId();
+  // An unavailable agent shows no limits: its status, and when a hold ends, say enough.
+  const { held, diagnosis } = provider;
+  const why = held ? limitResetText(t, held.until, i18n.language, now) : diagnosis?.detail;
+  const facts = selection ? (
+    <AgentTileLimits selection={selection} now={now} layout={layout} descriptionId={limitsId} />
+  ) : !provider.available && why ? (
+    <span
+      id={limitsId}
+      className={cn(
+        'min-w-0 text-body-sm text-content-secondary wrap-anywhere',
+        // One line with the name and the status beside it.
+        layout.row ? 'flex min-h-7 items-center' : 'block',
+      )}
+    >
+      {why}
+    </span>
+  ) : undefined;
 
   return (
     <ChoiceTile
@@ -161,8 +198,8 @@ function AgentTile({
       title={provider.title}
       description={
         <>
-          <AgentStatusGlyph provider={provider} demo={demo} />
-          {agentStatusText(provider, demo, text)}
+          <AgentStatusGlyph provider={provider} demo={demo} usedUp={usedUp} />
+          {agentStatusText(provider, demo, text, usedUp)}
         </>
       }
       configuration={configuration}
@@ -171,32 +208,33 @@ function AgentTile({
           ? {
               identityWidth: layout.identityWidth,
               statusWidth: layout.statusWidth,
-              configurationBeside: !selection && !limitsPending,
+              configurationBeside: !selection && !limitsPending && !mark,
             }
           : undefined
       }
       limits={
-        selection ? (
-          <AgentTileLimits
-            selection={selection}
-            now={now}
-            layout={layout}
-            descriptionId={limitsId}
-          />
-        ) : !provider.available && provider.diagnosis?.detail ? (
-          <span
-            id={limitsId}
-            className={cn(
-              'min-w-0 text-body-sm text-content-secondary wrap-anywhere',
-              // One line with the name and the status beside it.
-              layout.row ? 'flex min-h-7 items-center' : 'block',
-            )}
-          >
-            {provider.diagnosis.detail}
+        mark || facts ? (
+          <span className={cn('grid min-w-0', layout.dense ? 'gap-1.5' : 'gap-2')}>
+            {mark ? (
+              <span
+                id={markId}
+                className="min-w-0 text-body-sm text-content-secondary wrap-anywhere"
+                data-agent-mark=""
+              >
+                {mark.recommended ? (
+                  <span className="text-content-primary">
+                    {t('workflowExecution.agent.recommendation.recommended')}
+                  </span>
+                ) : null}
+                {mark.recommended && mark.text ? ' · ' : null}
+                {mark.text}
+              </span>
+            ) : null}
+            {facts}
           </span>
         ) : undefined
       }
-      limitsDescriptionId={limitsId}
+      limitsDescriptionId={mark ? `${markId} ${limitsId}` : limitsId}
     />
   );
 }

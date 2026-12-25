@@ -518,6 +518,7 @@ export function createCodexOperation(
 
       nativeThreadId = threadId;
       await emit({ kind: 'correlation', providerSessionId: threadId });
+      await emit({ kind: 'model', model: model.modelId });
       protocol = createCodexProtocol(
         publish,
         threadId,
@@ -699,6 +700,7 @@ export function createCodexOperation(
               channel: 'commentary',
               text: result.error.message,
               notice: 'error',
+              error: result.error,
             });
           }
         } finally {

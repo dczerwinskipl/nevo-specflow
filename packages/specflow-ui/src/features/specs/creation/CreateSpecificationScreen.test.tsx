@@ -579,7 +579,18 @@ it('keeps independent agent and fields before archetype selection and across wor
     defaultArchetypeId: undefined,
     archetypes: catalogue.archetypes.map((item, index) =>
       index === 0
-        ? { ...item, firstStep: { id: 'gather', title: 'Gather requirements', agent: true } }
+        ? {
+            ...item,
+            firstStep: {
+              id: 'gather',
+              title: 'Gather requirements',
+              agent: true,
+              roleAgents: [
+                { provider: 'checkout-only', effort: 'high' },
+                { provider: 'claude', effort: 'high' },
+              ],
+            },
+          }
         : item,
     ),
   };
@@ -636,6 +647,33 @@ it('keeps independent agent and fields before archetype selection and across wor
   // Switch to Current folder so Checkout Only is selectable, then pick it.
   const currentFolder = await screen.findByRole('radio', { name: /Current folder/i });
   fireEvent.click(currentFolder);
+  // The agent the first step's role prefers is preselected with its effort while the owner chose
+  // none; it cannot work in a new workspace, so there the role's next one is.
+  const picked = (agentName: RegExp) =>
+    waitFor(() =>
+      expect(screen.getByRole<HTMLInputElement>('radio', { name: agentName }).checked).toBe(true),
+    );
+  fireEvent.click(await screen.findByRole('radio', { name: /^Feature/ }));
+  await picked(/Checkout Only/);
+  // The preselected agent is held: the role's next one is. It stays when the first is free again.
+  servedProviders = [availableProviders[0]!, { ...availableProviders[1]!, startHeld: {} }];
+  await client.refetchQueries({ queryKey: ['create', 'agent-providers'] });
+  await picked(/Claude Code/);
+  servedProviders = availableProviders;
+  await client.refetchQueries({ queryKey: ['create', 'agent-providers'] });
+  await waitFor(() =>
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: /Checkout Only/ }).disabled).toBe(
+      false,
+    ),
+  );
+  await picked(/Claude Code/);
+  fireEvent.click(screen.getByRole('radio', { name: /New workspace/i }));
+  await picked(/Claude Code/);
+  expect(await screen.findByRole('button', { name: 'Effort: high' })).toBeDefined();
+  fireEvent.click(currentFolder);
+  fireEvent.click(screen.getByRole('radio', { name: /^Minimal/ }));
+  await picked(/Claude Code/);
+  expect(await screen.findByRole('button', { name: 'Effort: Default' })).toBeDefined();
   const checkoutOnly = await screen.findByRole('radio', { name: /Checkout Only/i });
   await waitFor(() => expect(checkoutOnly.getAttribute('aria-disabled')).not.toBe('true'));
   fireEvent.click(checkoutOnly);

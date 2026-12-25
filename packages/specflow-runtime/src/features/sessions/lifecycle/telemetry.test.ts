@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TelemetrySnapshot } from '@nevo/specflow-contracts/sessions';
 import { createSessionTelemetryService, TelemetryRateLimited } from './telemetry';
 import type { SessionStore } from '../persistence/store';
-import type { MeasurementFact, StoreCommand } from '../persistence/protocol';
+import type { MeasurementFact, RecordedLimitStop, StoreCommand } from '../persistence/protocol';
 import { SessionError } from '../errors';
 import { createMockDriver } from '../providers/mock';
 import { ProviderObservationUnavailable } from '../providers/driver';
@@ -47,6 +47,7 @@ function fixture(
   plan?: () => LimitsRefreshPlan,
 ) {
   const commands: StoreCommand[] = [];
+  const limitStops: RecordedLimitStop[] = [];
   const failObserve = { value: false };
   const snapshots: Omit<TelemetrySnapshot, 'accessRevision'>[] = [];
   const deadline = vi.fn((): Promise<number | undefined> => Promise.resolve(undefined));
@@ -78,6 +79,10 @@ function fixture(
 
       if (command.op === 'provider-limits-read') {
         result = command.accounts.map(() => undefined);
+      }
+
+      if (command.op === 'limit-stops') {
+        result = limitStops;
       }
 
       if (command.op === 'provider-limits-observe' && failObserve.value) {
@@ -182,6 +187,7 @@ function fixture(
     service,
     request,
     commands,
+    limitStops,
     binding,
     refresh,
     subscriptions,
@@ -228,6 +234,26 @@ describe('Session telemetry refresh lifecycle', () => {
       expect(idleWrites.every((command) => !!command.failed === nativeFailure)).toBe(true);
     },
   );
+  it('stores a refreshed reading with the stops its provider finds over in it', async () => {
+    const f = fixture();
+    const stop = { providerId: 'mock', at: '2026-12-24T11:00:00.000Z', resetsAt: '2099-01-01' };
+    f.limitStops.push(
+      { ...stop, turnId: 'over', limitId: 'hour' },
+      { ...stop, turnId: 'other-limit', limitId: 'week' },
+      { ...stop, turnId: 'unnamed' },
+      { ...stop, turnId: 'other-provider', limitId: 'hour', providerId: 'another' },
+    );
+    Object.assign(f.driver, {
+      limitHasRoom: (limitId: string, windows: { windowId: string }[]) =>
+        windows.some((window) => window.windowId === limitId),
+    });
+    await f.request();
+    await vi.waitFor(() =>
+      expect(f.commands.find((command) => command.op === 'provider-limits-observe')).toMatchObject({
+        endedLimitStops: ['over'],
+      }),
+    );
+  });
   it('retries running-state admission without repeating the native read', async () => {
     const f = fixture();
     f.refreshState.mockRejectedValueOnce(

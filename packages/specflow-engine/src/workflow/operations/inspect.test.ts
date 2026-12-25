@@ -17,6 +17,7 @@ import {
   task,
   withoutRunDefinitions,
   work,
+  withoutModel,
 } from './operations.test-support';
 
 let catalogue: ExecutionCatalogue;
@@ -27,7 +28,7 @@ beforeAll(async () => {
 
 describe('attention derived from the state', () => {
   it('shows the attention of the position a changed checkout holds', async () => {
-    const dependencies = memoryDependencies(catalogue);
+    const dependencies = memoryDependencies(withoutModel(catalogue, 'reviewer', 'codex'));
     await work(dependencies, specification, {}, agent('antigravity', 'session-g'));
     // The Specification step continues the requirements' Session on its own: nothing to do.
     expect((await inspectExecution(dependencies, SPEC)).attention).toEqual([]);
@@ -57,7 +58,7 @@ describe('attention derived from the state', () => {
         reason: 'model-missing',
         actor: 'owner',
         action: 'configure-archetype',
-        // The shipped reviewer names codex without a model: the owner can still run it and choose
+        // The reviewer names codex without a model: the owner can still run it and choose
         // the model (#317), and the item says so instead of pointing at the definitions alone.
         message:
           '"Review the breakdown" cannot continue on its own: "reviewer" names no model of codex. Run it with an agent and choose the model there, or set one for "reviewer".',
@@ -154,7 +155,7 @@ describe('attention derived from the state', () => {
   });
 
   it('shows nothing for a subject that is being worked on', async () => {
-    const dependencies = memoryDependencies(catalogue);
+    const dependencies = memoryDependencies(withoutModel(catalogue, 'reviewer', 'codex'));
     await specificationWithTasks(dependencies);
     await work(dependencies, task('api'));
     expect((await inspectExecution(dependencies, SPEC)).attention).toMatchObject([

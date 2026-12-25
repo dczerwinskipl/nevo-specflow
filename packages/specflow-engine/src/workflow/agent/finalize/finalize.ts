@@ -33,6 +33,7 @@ import { agentRefusalOf } from './refusal';
 
 export { agentRefusalOf } from './refusal';
 import { runAgentPostActions } from './post-actions';
+import { recordReportedModel } from './reported-model';
 import { delegatedWorkOf } from '../../definitions/delegated-work';
 import { assertWorkSecurable, securePostActions } from '../work-snapshot/decide';
 
@@ -43,6 +44,8 @@ export interface FinalizeAgentAttemptInput {
   readonly intent: WorkspaceExecutionIntent;
   /** The native-result receipt: the Turn's process is proven stopped. */
   readonly receipt: WorkspaceExecutionReceipt;
+  /** The model the provider said the Turn ran on, recorded with the attempt; absent: it said none. */
+  readonly reportedModel?: string;
 }
 
 /**
@@ -216,6 +219,15 @@ async function finalizeInSection(
   let outcome: SectionOutcome = recordedOutcome(journal);
   if (current) {
     await assertNoOpenTurnWrites(dependencies, intent.operationId);
+    if (request.reportedModel !== undefined) {
+      await recordReportedModel(
+        dependencies,
+        finalize.store(owned),
+        journal,
+        request.reportedModel,
+      );
+    }
+
     ({ journal: next, outcome } = await publishStep(dependencies, journal, owned));
     next = await withTurnSettled(dependencies, next, turn);
   }

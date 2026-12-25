@@ -1,7 +1,10 @@
-import type {
-  TelemetryLimitWindow,
-  TelemetryLimitsUsage,
-  TelemetrySnapshot,
+import {
+  limitPercentage,
+  limitShareOf,
+  type LimitShare,
+  type TelemetryLimitWindow,
+  type TelemetryLimitsUsage,
+  type TelemetrySnapshot,
 } from '@nevo/specflow-contracts/sessions';
 
 /** A provider account's limits reading, as a Session's telemetry and the picker's read carry it. */
@@ -13,63 +16,9 @@ export type LimitsReading = TelemetrySnapshot['limits'];
  */
 export type LimitTone = 'default' | 'attention' | 'danger';
 
-/** Exact decimals as fixed-point integers with the contract's 12 fractional digits. */
-const SCALE = 10n ** 12n;
-const HUNDRED_PERCENT = 100n * SCALE;
-
-function parseDecimal(value: string): bigint | undefined {
-  const match = /^(\d+)(?:\.(\d{1,12}))?$/.exec(value);
-  if (!match) {
-    return undefined;
-  }
-
-  return BigInt(match[1]!) * SCALE + BigInt((match[2] ?? '').padEnd(12, '0'));
-}
-
-/** A used share as an exact fraction `used / of` (0 ≤ used ≤ of, of > 0). */
-interface Share {
-  readonly used: bigint;
-  readonly of: bigint;
-}
-
-/**
- * The used share of a window, exact and clamped to 0–100%. A percent window reads `used` (or
- * 100 − `remaining` when only that is reported); any other unit `used / limit`. `undefined` when the
- * window states no used share.
- */
-function usedShare(window: TelemetryLimitWindow): Share | undefined {
-  let used: bigint | undefined;
-  let of: bigint | undefined;
-  if (window.unit === 'percent') {
-    of = HUNDRED_PERCENT;
-    if (window.used !== undefined) {
-      used = parseDecimal(window.used);
-    } else if (window.remaining !== undefined) {
-      const remaining = parseDecimal(window.remaining);
-      used = remaining === undefined ? undefined : HUNDRED_PERCENT - remaining;
-    }
-  } else if (window.used !== undefined && window.limit !== undefined) {
-    used = parseDecimal(window.used);
-    of = parseDecimal(window.limit);
-  }
-
-  if (used === undefined || of === undefined || of <= 0n) {
-    return undefined;
-  }
-
-  return { used: used < 0n ? 0n : used > of ? of : used, of };
-}
-
 /** Whether `a` is used more than `b`, compared exactly (cross-multiplied, never as floats). */
-function usedMore(a: Share, b: Share): boolean {
+function usedMore(a: LimitShare, b: LimitShare): boolean {
   return a.used * b.of > b.used * a.of;
-}
-
-/** The whole percent shown for a share; never 100 before the limit is reached. */
-function displayPercentage(share: Share): number {
-  const rounded = Math.round(Number((share.used * 10_000n) / share.of) / 100);
-
-  return share.used < share.of && rounded === 100 ? 99 : rounded;
 }
 
 /**
@@ -152,7 +101,7 @@ export function selectLimitWindows(
       const resetAt = window.resetsAt === undefined ? undefined : Date.parse(window.resetsAt);
       const resetPassed = resetAt !== undefined && resetAt <= now;
 
-      const percentage = displayPercentage(share);
+      const percentage = limitPercentage(share);
 
       return {
         window,
@@ -183,7 +132,7 @@ function considerWindows(usage: TelemetryLimitsUsage) {
       return [];
     }
 
-    const share = usedShare(window);
+    const share = limitShareOf(window);
 
     return share === undefined ? [] : [{ window: window as MeasuredLimitWindow, share }];
   });

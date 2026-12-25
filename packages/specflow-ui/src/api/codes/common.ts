@@ -4,6 +4,11 @@ import type { ApiErrorKind, ApiErrorReason, MutationOutcome } from '../ApiError'
 export interface ErrorCodeRule {
   readonly kind: ApiErrorKind;
   readonly outcome?: MutationOutcome;
+  /**
+   * The `details.reason`s with which this code is a refusal before anything was written, whatever
+   * its status: the outcome is `not-applied`. Any other answer with the code follows `outcome`.
+   */
+  readonly refusedReasons?: readonly string[];
   readonly retryable?: boolean;
   readonly reason?: ApiErrorReason;
 }

@@ -899,13 +899,6 @@ const CONTINUATION_FILES_SHOWN = 30;
  * untrusted (left out for a role that judges independently, an `own` or `fresh` Session policy),
  * the owner messages it never read as context only, what is uncertain, and how to read more.
  */
-const LIMIT_KIND: Readonly<Record<string, string>> = {
-  usage: 'usage limit',
-  rate: 'rate limit',
-  budget: 'spending limit',
-  unspecified: 'limit',
-};
-
 /**
  * Why the interrupted attempt's last Turn ended, as one fact from its Session's record (#249,
  * `turnEndOf`); unknown when nothing is recorded.
@@ -939,7 +932,8 @@ function turnEndSentence(turn: InterruptedTurnEnding | undefined): string {
       case 'interrupted':
         return 'it stopped before it finished, for a reason SpecFlow cannot attribute';
       case 'provider-limit':
-        return `the provider reported its ${LIMIT_KIND[end.limit?.kind ?? 'unspecified'] ?? 'limit'} was reached${end.limit?.resetsAt !== undefined ? ` (it said the limit resets at ${oneLine(end.limit.resetsAt)})` : ''}`;
+        // Whoever may view the Session reads its brief: a limit is only for who may view limits.
+        return 'the provider stopped it before it finished';
       case 'provider-auth':
         return 'the provider needed the owner to sign in again';
       case 'provider-error':

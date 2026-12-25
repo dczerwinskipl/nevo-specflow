@@ -59,9 +59,10 @@ describe('Specs overview HTTP integration', () => {
         },
         classification: { section: 'in-progress' },
       });
+      // The shipped reviewer names a model for its preferred agent: nothing is left to configure.
       expect(byId.get('security')).toMatchObject({
         workflow: { kind: 'step', state: 'ready', step: { title: 'Review the breakdown' } },
-        classification: { section: 'requires-attention', count: 1 },
+        classification: { section: 'in-progress' },
       });
       expect(overview.sections).toEqual([
         'requires-attention',

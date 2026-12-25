@@ -11,7 +11,7 @@ import { settleViewport } from '../../../../test-support/viewportSettle.stories-
 /*
  * Switch agent… (ADR 0036, owner rounds 2–4) on the routed Full Task page: the stopped attempt's one
  * button follows what can run now (Resume agent, or Switch agent… while the provider limit that
- * stopped it is still exhausted by the picker's limits reading), the row's `⋯` holds the other
+ * stopped it still reads 100%, when Resume agent stays possible), the row's `⋯` holds the other
  * decisions, and Switch agent… opens the agent start dialog in its switch mode. The clock is pinned
  * (`pinStoryClock`), so reset times read the same in every run. Only the Runtime ports are fakes.
  */
@@ -77,14 +77,14 @@ export const LimitReset: Story = {
   },
 };
 
-/** The row's `⋯` while the limit is exhausted: icons, groups, the disabled item's reason. */
+/** The row's `⋯` while the limit is exhausted: icons, groups, why Resume agent is not the lead. */
 export const MenuOpen: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNowBlock(canvasElement);
     await waitFor(() => expect(buttonsOf(now)).toEqual(['Switch agent…']), wait);
     const menu = await openRowMenu(now);
     const resume = within(menu).getByRole('menuitem', { name: /Resume agent/ });
-    await expect(resume).toHaveAttribute('aria-disabled', 'true');
+    await expect(resume).not.toHaveAttribute('aria-disabled', 'true');
     await expect(resume).toHaveTextContent(/Usage limit · \d{1,2}:\d{2}/);
     // The menu fades in: its items are checked once it shows them.
     await waitFor(

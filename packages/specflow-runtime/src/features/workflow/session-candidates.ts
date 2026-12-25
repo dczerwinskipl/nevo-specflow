@@ -1,18 +1,18 @@
 import type { ActionProjection, AgentOption } from '@nevo/specflow-engine';
 
 function optionWithout<T extends AgentOption>(option: T): T {
-  if (!option.session?.candidates) {
+  if (!option.session) {
     return option;
   }
 
-  const { candidates: _candidates, ...session } = option.session;
+  const { candidates: _candidates, facts: _facts, ...session } = option.session;
 
   return { ...option, session };
 }
 
 /**
- * The projection without the Session candidates the Engine gives only the Runtime
- * (`SessionOptions.candidates`): what the actions route serves, whatever the position is and
+ * The projection without what the Engine gives only the Runtime to choose the default from (the
+ * Session candidates and the recommendation facts, `SessionOptions`): what the actions route serves, whatever the position is and
  * whether or not an agent can run (the demo).
  */
 export function withoutSessionCandidates(projection: ActionProjection): ActionProjection {

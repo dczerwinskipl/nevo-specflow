@@ -3,6 +3,7 @@ import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
 import { SessionCapabilities } from '@nevo/specflow-contracts/sessions';
 import type { RequestAuthorization } from '../../auth';
 import {
+  canViewLimits,
   sessionScope,
   type SessionReferenceOwner,
   type SessionScopeIdentity,
@@ -121,6 +122,7 @@ export async function readAuthorizedWorkspace(
         data.recommendedSessionIds?.find((id) => permitted.has(id)),
       ),
       (id) => permitted.has(id),
+      canViewLimits(authz, projectId, specId),
     ),
   };
 }

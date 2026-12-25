@@ -25,6 +25,8 @@ import {
 } from '../persistence/associations';
 import type {
   DriverFact,
+  ProviderLimitStop,
+  RecordedLimitStop,
   SnapshotSource,
   StartAdmission,
   StoreCommand,
@@ -41,6 +43,7 @@ import { executionBinding, type SessionEffects } from './effects';
 import { createManagedInvocation } from './managed-invocation';
 import { redactFact, type InvocationCapabilities } from './invocation-capabilities';
 import { redactAgentCapabilityShapes } from '@nevo/specflow-contracts/runtime';
+import { limitStopsWithRoom } from './limit-stops';
 import { createSessionTelemetryService } from './telemetry';
 import {
   publishWriteAccessNote,
@@ -189,6 +192,46 @@ export function createSessionCoordinator(
     await bounded((signal) => driver.validate(selection, signal));
   }
 
+  /**
+   * The providers whose agents cannot start at `now`, and until when: the one answer every start,
+   * recommendation and screen uses. The store records each stop and its end; of several stops of a
+   * provider the last reset counts.
+   */
+  async function limitStops(now: number): Promise<readonly ProviderLimitStop[]> {
+    const recorded = await call<readonly RecordedLimitStop[]>({
+      op: 'limit-stops',
+      now,
+      accounts: [...registry].flatMap(([providerId, driver]) => {
+        const account = driver.contextScope?.();
+
+        return account ? [{ providerId, account }] : [];
+      }),
+    });
+    const held = new Map<string, ProviderLimitStop>();
+    for (const { providerId, at, resetsAt } of recorded) {
+      const known = held.get(providerId);
+      if (!known || Date.parse(resetsAt) > Date.parse(known.resetsAt)) {
+        held.set(providerId, { providerId, at, resetsAt });
+      }
+    }
+
+    return [...held.values()];
+  }
+
+  /**
+   * The one rule for a provider its own limit stops: no agent starts on it, wherever the start comes
+   * from. Says only that the agent is unavailable: the reason and the time are for a caller who may
+   * see the provider's limits, from the catalogue or the workflow projection.
+   */
+  async function assertStartable(providerId: string): Promise<void> {
+    const stops = await limitStops(Date.now());
+    if (stops.some((stop) => stop.providerId === providerId)) {
+      throw new SessionError('PROVIDER_UNAVAILABLE', 'This agent is unavailable now.', {
+        reason: 'agent-unavailable',
+      });
+    }
+  }
+
   function worktreeProviderUnsupported() {
     return new SessionError(
       'CAPABILITY_UNSUPPORTED',
@@ -317,12 +360,21 @@ export function createSessionCoordinator(
   const active = new Map<string, ActiveInvocation>();
   let closed = false;
   const call = store.call;
-  async function persistFact(command: Extract<StoreCommand, { op: 'fact' }>) {
+  async function persistFact(
+    command: Extract<StoreCommand, { op: 'fact' }>,
+    providerId: string,
+    driver: SessionDriver,
+  ) {
     const deadline = performance.now() + 2000;
     const backoff = [25, 100];
     for (let attempt = 0; ; attempt++) {
       try {
-        return await call<boolean>(command);
+        const endedLimitStops = await limitStopsWithRoom(store, providerId, driver, [command.fact]);
+
+        return await call<boolean>({
+          ...command,
+          ...(endedLimitStops.length ? { endedLimitStops } : {}),
+        });
       } catch (error) {
         // Retry persistence of this exact sequenced fact, never provider input.
         // Worker deduplication handles a commit whose acknowledgement was lost.
@@ -514,6 +566,8 @@ export function createSessionCoordinator(
       available ? registry.get(providerId)?.describe() : undefined,
     available: (providerId: string) =>
       available && registry.get(providerId)?.describe().readiness === 'ready',
+    /** The providers enabled in this Runtime, ready or not. */
+    providerIds: (): readonly string[] => (available ? [...registry.keys()] : []),
     /** Some enabled provider is ready now (its last known readiness; no discovery is run). */
     usable: () =>
       available && [...registry.values()].some((driver) => driver.describe().readiness === 'ready'),
@@ -601,7 +655,7 @@ export function createSessionCoordinator(
       const separate =
         specId !== undefined && drivers.some(checkoutBound) && (await inSeparateWorktree(specId));
 
-      return Promise.all(
+      const catalogue = await Promise.all(
         drivers.map(async (driver) => {
           const withWorkspaceCapability = (descriptor: ProviderDescriptor): ProviderDescriptor => ({
             ...descriptor,
@@ -635,11 +689,23 @@ export function createSessionCoordinator(
           }
         }),
       );
+      // Read after the discovery, which verifies the accounts. An unread stop is not guessed here:
+      // the start asks again.
+      const stops = await limitStops(Date.now()).catch(() => []);
+
+      return catalogue.map((descriptor): ProviderDescriptor => {
+        const stop = stops.find((entry) => entry.providerId === descriptor.providerId);
+
+        return stop
+          ? { ...descriptor, startHeld: { cause: 'provider-limit', until: stop.resetsAt } }
+          : descriptor;
+      });
     },
     /**
      * Refuses a selection the provider cannot run now, with the provider's own reason, before
      * anything else exists (agent step execution checks this before the Engine starts an attempt).
-     * `create` and `start` check the same again.
+     * `create` and `start` check the same again. A selection only: whether an agent may start on
+     * the provider now is `assertStartable`.
      */
     async validate(
       selection: Invocation['selection'],
@@ -655,6 +721,11 @@ export function createSessionCoordinator(
       if (association && checkoutBound(driver) && (await inSeparateWorktree(association.specId))) {
         throw worktreeProviderUnsupported();
       }
+    },
+    /** Refuses a start on a provider its own limit stops, before anything exists for the start. */
+    async assertStartable(providerId: string): Promise<void> {
+      accepting();
+      await assertStartable(providerId);
     },
     /** `association` is written verbatim; only a Turn start reads it (execution workspace). */
     /** `options.sessionId` is in-process only (agent step execution): the Session's chosen id. */
@@ -685,6 +756,7 @@ export function createSessionCoordinator(
 
       const driver = driverFor(input.providerId);
       await validate(driver, input);
+      await assertStartable(input.providerId);
       if (association && checkoutBound(driver) && (await inSeparateWorktree(association.specId))) {
         throw worktreeProviderUnsupported();
       }
@@ -753,6 +825,7 @@ export function createSessionCoordinator(
       };
       const driver = driverFor(selection.providerId);
       await validate(driver, selection);
+      await assertStartable(selection.providerId);
       let effectiveSelection: Invocation['selection'] = selection;
       let writing = isWritingSessionMode(effectiveSelection.mode);
       let readOnlyFallback = false;
@@ -879,14 +952,18 @@ export function createSessionCoordinator(
 
           const operation = tail.then(async () => {
             const next = seq + 1;
-            const accepted = await persistFact({
-              op: 'fact',
-              sessionId,
-              turnId: admitted.turnId,
-              invocationId: admitted.invocationId,
-              driverSeq: next,
-              fact,
-            });
+            const accepted = await persistFact(
+              {
+                op: 'fact',
+                sessionId,
+                turnId: admitted.turnId,
+                invocationId: admitted.invocationId,
+                driverSeq: next,
+                fact,
+              },
+              selection.providerId,
+              driver,
+            );
             // A replayed lost fact may already be committed despite a lost acknowledgement.
             if (fact.kind === 'lost') {
               uncertain = true;
@@ -991,6 +1068,7 @@ export function createSessionCoordinator(
                     source,
                     outcome: result.outcome,
                     ...(result.error ? { error: result.error } : {}),
+                    ...(result.limitId !== undefined ? { limitId: result.limitId } : {}),
                     recovered,
                   });
                 },
@@ -1178,16 +1256,20 @@ export function createSessionCoordinator(
      * One store read for an agent attempt's Turn: whether its Session exists and, once the Turn
      * ended, how the Session recorded it (outcome, error, and `stopRequested` when a stop request
      * asked for it). No `ending` while it has not ended, its outcome is unknown, or it is not there.
+     * `reportedModel`: the model the provider said the Turn runs on, when it said one.
      */
     turnEnding: (sessionId: string, turnId: string) =>
       call<{
         readonly session: boolean;
+        readonly reportedModel?: string;
         readonly ending?: {
           readonly outcome: TurnOutcome;
           readonly error?: TurnError;
           readonly stopRequested?: true;
         };
       }>({ op: 'turn-ending', sessionId, turnId }),
+    /** The providers their own limit still stops at `now` (local store, no provider is asked). */
+    limitStops,
     /** Whether the Session has the Turn `turnId` (a Turn start that may have been admitted). */
     hasTurn: (sessionId: string, turnId: string) =>
       call<boolean>({ op: 'has-turn', sessionId, turnId }),

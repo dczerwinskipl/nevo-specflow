@@ -4,7 +4,7 @@ import type { FirstStepNotStarted } from '@nevo/specflow-contracts/workflow';
 import type { AgentAttemptJournal, CheckoutHold, WorkflowSubject } from '@nevo/specflow-engine';
 
 import type { RequestAuthorization } from '../../auth';
-import { sessionScope, type SessionReferenceOwner } from '../../sessions';
+import { canViewLimits, sessionScope, type SessionReferenceOwner } from '../../sessions';
 import { specScope } from '../../specs';
 import type { AgentRuntimeFacts } from './availability';
 
@@ -92,13 +92,51 @@ export async function redactBusyWriter(
 }
 
 /**
- * Redact a stored `FirstStepNotStarted` refusal when the caller lacks view rights on its
- * `checkout-busy` holder (#257), replacing both `agent.holder`/`agent.detail` and top-level `detail`.
+ * A stored refusal without anything that tells a provider's limit: a stop on one is an agent that was
+ * unavailable, in neutral words.
+ */
+function withoutLimits(result: FirstStepNotStarted): FirstStepNotStarted {
+  if (result.agent?.kind !== 'unavailable') {
+    return result;
+  }
+
+  // The Sessions and the default name providers their limit holds back too.
+  const {
+    stoppedProviders: _stopped,
+    recommendation: _recommendation,
+    session: _session,
+    ...agent
+  } = result.agent;
+  if (agent.cause !== 'provider-limit') {
+    return { ...result, agent };
+  }
+
+  return {
+    ...result,
+    agent: {
+      kind: 'unavailable',
+      reason: 'provider-not-ready',
+      cause: 'agent-unavailable',
+      ...(agent.launch ? { launch: agent.launch } : {}),
+    },
+    detail: 'The agent was unavailable.',
+  };
+}
+
+/**
+ * Redact a stored `FirstStepNotStarted` refusal: the providers' limits when the caller may not see
+ * them, and its `checkout-busy` holder when they lack view rights on it (#257), replacing both
+ * `agent.holder`/`agent.detail` and top-level `detail`. Without `specId` or `authz`: both.
  */
 export async function redactFirstStepNotStarted(
-  result: FirstStepNotStarted,
-  visibility: CheckoutHoldVisibility = {},
+  stored: FirstStepNotStarted,
+  visibility: CheckoutHoldVisibility & { readonly specId?: string } = {},
 ): Promise<FirstStepNotStarted> {
+  const { authz, projectId, specId } = visibility;
+  const result =
+    specId !== undefined && canViewLimits(authz, projectId, specId)
+      ? stored
+      : withoutLimits(stored);
   if (
     result.agent?.kind !== 'unavailable' ||
     result.agent.reason !== 'checkout-busy' ||

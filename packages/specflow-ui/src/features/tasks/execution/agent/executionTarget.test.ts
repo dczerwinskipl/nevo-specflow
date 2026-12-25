@@ -157,7 +157,6 @@ describe('resolveExecutionTarget & primaryExecutionLabel', () => {
     } as AgentOption;
     const target = resolveExecutionTarget(readyProjection(withoutSession));
     expect(target?.primary).toBe('run-with-agent');
-    expect(target?.sessionSelection).toBeUndefined();
     expect(target?.sessionKind).toBeUndefined();
   });
 
@@ -181,6 +180,27 @@ describe('resolveExecutionTarget & primaryExecutionLabel', () => {
     expect(unconfiguredWithManual?.primary).toBe('configure-agent');
     expect(unconfiguredWithManual?.canExecutePrimary).toBe(true);
     expect(unconfiguredWithManual?.canExecuteManually).toBe(true);
+  });
+
+  it('says that the agent is unavailable when nobody can start, and lets the owner choose otherwise', () => {
+    const nobody = {
+      launch: { archetype: 'reviewer', provider: '', model: '' },
+      providerRequired: true,
+      modelRequired: true,
+    } as const;
+    const unavailable = { kind: 'unavailable', reason: 'provider-not-ready', ...nobody } as const;
+
+    const agentOnly = resolveExecutionTarget(readyProjection(unavailable, false));
+    expect(agentOnly?.canExecutePrimary).toBe(false);
+    expect(agentOnly?.unavailableAgent).toEqual(unavailable);
+    const withManual = resolveExecutionTarget(readyProjection(unavailable, true));
+    expect(withManual?.fallbackReason).toBe('agent-unavailable');
+
+    const choosable = resolveExecutionTarget(
+      readyProjection({ kind: 'available', ...nobody }, false),
+    );
+    expect(choosable?.primary).toBe('configure-agent');
+    expect(choosable?.canExecutePrimary).toBe(true);
   });
 
   it('keeps primary disabled on agent-only steps when agent is hard-blocked rather than unconfigured', () => {

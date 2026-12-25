@@ -48,6 +48,11 @@ export interface StartProvider {
    * this says nothing about the provider itself, and checking again is what to do.
    */
   undetermined?: true;
+  /**
+   * Set up and ready, but no agent starts on it now; it passes by itself, nothing here fixes it.
+   * `until` when the Runtime says when.
+   */
+  held?: { readonly until?: string };
   /** Why an unavailable provider cannot start and how to fix it, shown on request. */
   diagnosis?: ProviderDiagnosis;
   /** How the provider is accessed; absent when the catalogue does not state it. */

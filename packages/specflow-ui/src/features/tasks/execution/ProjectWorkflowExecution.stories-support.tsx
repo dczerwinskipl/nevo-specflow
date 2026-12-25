@@ -136,7 +136,7 @@ export type HandStoryScenario = 'hand-fresh' | 'hand-owner-work';
  * Specification whose Activity history lists its agent's attempts, one per way an attempt ends.
  */
 export type HistoryStoryScenario =
-  'history-taken-over' | 'history-specification' | 'history-nevo-2';
+  'history-taken-over' | 'history-specification' | 'history-nevo-2' | 'history-model-used';
 
 /** Another subject's agent holds the project: its outcome is unknown (Overview), or it works (Task). */
 export type HoldStoryScenario = 'hold-outcome-unknown' | 'hold-working';
@@ -177,10 +177,14 @@ const closeScenarios: readonly string[] = [
   'close-git-off',
   'close-closing',
 ];
+/** Those over nevo-2's history. */
+const nevo2Scenarios: readonly string[] = ['history-nevo-2', 'history-model-used'];
+
 const specScenarios: readonly string[] = [
   'attempt-confirmation',
   'history-specification',
   'history-nevo-2',
+  'history-model-used',
   'hold-outcome-unknown',
   'waiting',
   'close-blocked',
@@ -494,7 +498,7 @@ function specificationScenario(scenario: WorkflowStoryScenario): SpecificationWo
   return scenario === 'attempt-confirmation' ||
     scenario === 'hold-outcome-unknown' ||
     scenario === 'history-specification' ||
-    scenario === 'history-nevo-2'
+    nevo2Scenarios.includes(scenario)
     ? 'waiting'
     : closeScenarios.includes(scenario)
       ? 'completed'
@@ -944,24 +948,31 @@ function services(
             ? Promise.resolve(specificationAttemptsHistory() as never)
             : scenario === 'history-nevo-2'
               ? Promise.resolve(nevo2AttemptsHistory() as never)
-              : finished
+              : scenario === 'history-model-used'
                 ? Promise.resolve(
-                    finishedAttemptHistory(
-                      scenario === 'finished-committed'
-                        ? { state: 'committed', sha: STORY_SHA, documents: 2, files: 3 }
-                        : scenario === 'finished-commit-pending'
-                          ? { state: 'pending' }
-                          : { state: 'failed', code: 'COMMIT_BLOCKED' },
-                    ) as never,
+                    nevo2AttemptsHistory({
+                      model: 'opus',
+                      reportedModel: 'claude-opus-5-5',
+                    }) as never,
                   )
-                : // Any other subject: the attempt behind its Last hand-off, so View feedback opens it.
-                  Promise.resolve(
-                    handoffHistory(
-                      subject.taskId
-                        ? taskProjection()
-                        : specificationWorkflowProjection(specificationScenario(scenario)),
+                : finished
+                  ? Promise.resolve(
+                      finishedAttemptHistory(
+                        scenario === 'finished-committed'
+                          ? { state: 'committed', sha: STORY_SHA, documents: 2, files: 3 }
+                          : scenario === 'finished-commit-pending'
+                            ? { state: 'pending' }
+                            : { state: 'failed', code: 'COMMIT_BLOCKED' },
+                      ) as never,
+                    )
+                  : // Any other subject: the attempt behind its Last hand-off, so View feedback opens it.
+                    Promise.resolve(
+                      handoffHistory(
+                        subject.taskId
+                          ? taskProjection()
+                          : specificationWorkflowProjection(specificationScenario(scenario)),
+                      ),
                     ),
-                  ),
     rejectResult: never,
     // The preview names the discarded work Close deletes and the set-aside work that blocks it
     // (ADR 0037), as the Engine lists them.
@@ -1296,7 +1307,7 @@ function historyActivity(
     };
   };
 
-  if (scenario === 'history-nevo-2') {
+  if (nevo2Scenarios.includes(scenario)) {
     return {
       state: 'available',
       data: {
@@ -1363,7 +1374,7 @@ async function specificationWorkspace(
               state: 'available',
               data: {
                 items: [
-                  ...(scenario === 'history-nevo-2'
+                  ...(nevo2Scenarios.includes(scenario)
                     ? NEVO_2_SESSIONS.map((session) => ({
                         id: session.id,
                         title: session.title,

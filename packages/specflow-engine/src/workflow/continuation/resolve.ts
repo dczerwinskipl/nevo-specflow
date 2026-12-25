@@ -49,7 +49,7 @@ export const ATTENTION_REASONS = [
   'model-missing',
   /**
    * The step's role has Sessions in the run but may continue none of them (its `sessionPolicy`
-   * refuses them, or it does not list their provider): the Engine never starts a new Session in
+   * refuses them): the Engine never starts a new Session in
    * their place on its own; the owner chooses.
    */
   'session-unavailable',
@@ -144,12 +144,13 @@ export function resolveAgentLaunch(
 /**
  * The agent that continues an existing Session: the archetype, with the Session's own provider and
  * the model its latest attempt recorded (the Runtime reads the Session's own model and effort).
+ * Without a recorded one the model is not known here: never the archetype's, which is for a new Session.
  */
 export function reuseLaunch(archetype: AgentArchetype, candidate: SessionCandidate): AgentLaunch {
   return {
     archetype: archetype.id,
     provider: candidate.provider,
-    model: candidate.model ?? providerOf(archetype, candidate.provider)?.model ?? '',
+    model: candidate.model ?? '',
   };
 }
 

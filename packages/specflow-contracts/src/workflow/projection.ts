@@ -166,7 +166,9 @@ export const PinPreviewSchema = Type.Object({
  *   are working in other checkouts (`detail`); one can start when another stops;
  * - `profile-missing`: the agent profile the launch's archetype names is not a file the agent can
  *   read in the subject's checkout (`detail`: the Engine's sentence, with what to fix);
- * - `demo`: the demo Runtime runs no agent.
+ * - `demo`: the demo Runtime runs no agent;
+ * - `recommendation-changed`: only the refusal of a start with `asRecommended`: the default the owner
+ *   accepted is another one by now. Nothing was started; the option carries the default of now.
  *
  * And, from the Engine with Git on: `attempt-commit-pending` / `attempt-commit-failed`, an agent
  * attempt of the Specification waits for its own commit (`detail`: the failure's code; the
@@ -193,6 +195,7 @@ export const AGENT_UNAVAILABLE_REASONS = [
   'agent-limit',
   'profile-missing',
   'demo',
+  'recommendation-changed',
   'attempt-commit-pending',
   'attempt-commit-failed',
   'held-suspension',
@@ -228,7 +231,6 @@ export type SessionSelection = Static<typeof SessionSelectionSchema>;
  *
  * - `session-policy`: the agent role's `sessionPolicy` does not allow it (`fresh`, or `own` while
  *   another role's agent worked in that Session in this run);
- * - `provider-not-allowed`: the agent role does not list the Session's provider;
  * - `session-missing`: the Session no longer exists;
  * - `session-archived`: the Session is archived, so it takes no Turn until it is unarchived;
  * - `session-busy`: a Turn runs in the Session now; it can be continued once the Turn ends;
@@ -238,7 +240,6 @@ export type SessionSelection = Static<typeof SessionSelectionSchema>;
  */
 export const SESSION_UNAVAILABLE_REASONS = [
   'session-policy',
-  'provider-not-allowed',
   'session-missing',
   'session-archived',
   'session-busy',
@@ -268,6 +269,14 @@ export const SessionReuseOptionSchema = Type.Object({
   reason: Type.Optional(literals(SESSION_UNAVAILABLE_REASONS)),
   /** What blocks it, in plain words, when the Runtime knows more than the reason. */
   detail: Type.Optional(Type.String()),
+  /**
+   * `provider-not-ready` only: its provider stopped a Turn on its own limit, which resets at `until`,
+   * or cannot start for a reason the caller may not see (`AGENT_UNAVAILABLE_CAUSES`).
+   */
+  cause: Type.Optional(
+    Type.Union([Type.Literal('provider-limit'), Type.Literal('agent-unavailable')]),
+  ),
+  until: Type.Optional(Type.String()),
   /** The agent the continued Session runs: its own provider, model and effort. */
   launch: AgentLaunchSchema,
   /** The provider work mode the continued Session runs in, with its title, when known. */
@@ -288,10 +297,12 @@ export type SessionReuseOption = Static<typeof SessionReuseOptionSchema>;
 /**
  * The Sessions a new agent attempt may work in, resolved for the step (ADR 0030): a new Session
  * (`canStartFresh`), and the run's Sessions the role may continue, newest first (`reuse`; bounded,
- * `omitted` counts the older ones left out). `preferred` is the newest Session of the same role (the
- * step's archetype, or a step of its session group) that is not archived, gone or last interrupted,
- * even when it cannot be continued now: nothing falls back to a new Session on its own; a new Session
- * while the role has none. `canStartFresh`: the
+ * `omitted` counts the older ones left out). `preferred` is the default: the newest Session of the
+ * same role (the step's archetype, or a step of its session group) that is not archived, gone or last
+ * interrupted, also while it is busy or its provider waits for a sign-in. When its provider has used
+ * its limit or is blocked by it, another Session of the role or a new one may be the default, and
+ * after a finding came back a new one is (ADR 0030); `recommendation` on the agent option says what
+ * the default is worth. A new Session while the role has none. `canStartFresh`: the
  * definitions let this start work in a new Session; it does not say whether the preselected agent is
  * ready (the owner may start a new Session with another ready agent the role allows, and the start
  * judges the agent chosen). `canReuseCurrent`: the `current` reuse option is available.
@@ -362,6 +373,10 @@ export type AgentWorkLeftBy = Static<typeof AgentWorkLeftBySchema>;
  *
  * - `sessions-disabled` (`provider-not-ready`): managed agent Sessions are off in this Runtime;
  * - `provider-not-enabled` (`provider-not-ready`): the provider the launch names is not enabled;
+ * - `provider-limit` (`provider-not-ready`): the provider stopped its last decisive Turn on its own
+ *   limit, which resets at `until`; no Turn succeeded and no newer reading shows it free since;
+ * - `agent-unavailable` (`provider-not-ready`): the agent cannot start now, and the caller may not
+ *   see why (`session.view-provider-limits`);
  * - `attempt-working` (`checkout-busy`): Continue while this attempt's agent still works;
  * - `attempt-outcome-unknown` (`checkout-busy`): Continue while SpecFlow cannot tell whether this
  *   attempt's agent still runs (its own Session is where to check);
@@ -371,11 +386,97 @@ export type AgentWorkLeftBy = Static<typeof AgentWorkLeftBySchema>;
 export const AGENT_UNAVAILABLE_CAUSES = [
   'sessions-disabled',
   'provider-not-enabled',
+  'provider-limit',
+  'agent-unavailable',
   'attempt-working',
   'attempt-outcome-unknown',
   'holder-outcome-unknown',
 ] as const;
 export type AgentUnavailableCause = (typeof AGENT_UNAVAILABLE_CAUSES)[number];
+
+/**
+ * What the default of a start (`launch`, `session.preferred`) is worth. It never refuses a start and
+ * disables no agent: the owner may always choose another one.
+ *
+ * - `recommended`: the default can run, and its model and usage limits are known;
+ * - `default`: a default without a recommendation: something about it is not known, or it is a
+ *   Session kept for its context although its provider has used its limit;
+ * - `none`: nothing is preselected, `cause` says why.
+ */
+export const AGENT_RECOMMENDATION_STATES = ['recommended', 'default', 'none'] as const;
+export type AgentRecommendationState = (typeof AGENT_RECOMMENDATION_STATES)[number];
+
+/**
+ * What a person cannot see in the choice itself:
+ *
+ * - `other-than-author`: a new Session with another provider than the ones that did the work this
+ *   step judges;
+ * - `repeated-finding`: a new Session because a finding came back after it was reported fixed.
+ */
+export const AGENT_RECOMMENDATION_REASONS = ['other-than-author', 'repeated-finding'] as const;
+export type AgentRecommendationReason = (typeof AGENT_RECOMMENDATION_REASONS)[number];
+
+/**
+ * - `none-suitable`: only a provider that did the judged work can run now;
+ * - `limits-used-up`: every agent that could run has used its limit;
+ * - `none-available`: no agent of the role can run now.
+ */
+export const AGENT_RECOMMENDATION_CAUSES = [
+  'none-suitable',
+  'limits-used-up',
+  'none-available',
+] as const;
+export type AgentRecommendationCause = (typeof AGENT_RECOMMENDATION_CAUSES)[number];
+
+/**
+ * Why a provider is not the default: it did the judged work, its limit is used up or nearly
+ * (`limit-used-up`, `limit-near`), it stopped a Turn on its limit (`provider-limit`), or it is not
+ * ready.
+ */
+export const AGENT_EXCLUSION_REASONS = [
+  'author',
+  'limit-used-up',
+  'limit-near',
+  'provider-limit',
+  'not-ready',
+] as const;
+export type AgentExclusionReason = (typeof AGENT_EXCLUSION_REASONS)[number];
+
+export const AgentRecommendationSchema = Type.Object({
+  state: literals(AGENT_RECOMMENDATION_STATES),
+  /** Only with `recommended`. */
+  reason: Type.Optional(literals(AGENT_RECOMMENDATION_REASONS)),
+  /** Only with `repeated-finding`: the agent runs with more effort than the work before. */
+  raisedEffort: Type.Optional(Type.Literal(true)),
+  /** Only with `none`. */
+  cause: Type.Optional(literals(AGENT_RECOMMENDATION_CAUSES)),
+  /** The providers passed over, each once. For diagnostics; `until`: when it ends, when known. */
+  excluded: array(
+    Type.Object({
+      provider: Type.String(),
+      reason: literals(AGENT_EXCLUSION_REASONS),
+      until: Type.Optional(Type.String()),
+    }),
+  ),
+  /**
+   * A new Session is the default although the role has this one: its context is not carried over,
+   * which a client says beside the choice.
+   */
+  insteadOfSession: Type.Optional(Type.String()),
+});
+export type AgentRecommendation = Static<typeof AgentRecommendationSchema>;
+
+/**
+ * A provider that stopped its last decisive Turn on its own limit, which resets at `until`; no Turn
+ * succeeded and no newer reading shows it free since. No agent starts on it until then, nor
+ * continues (`cause: provider-limit`). A used-up limit alone, without such a stop, refuses nothing.
+ * Only for a caller with `session.view-provider-limits`.
+ */
+export const StoppedProviderSchema = Type.Object({
+  provider: Type.String(),
+  until: Type.Optional(Type.String()),
+});
+export type StoppedProvider = Static<typeof StoppedProviderSchema>;
 
 /** An agent that cannot do the step now, with the reason and the facts that explain it. */
 export const AgentUnavailableOptionSchema = Type.Object({
@@ -390,6 +491,8 @@ export const AgentUnavailableOptionSchema = Type.Object({
    * to fix; a client reads the option again by itself instead of asking the owner to fix it.
    */
   checking: Type.Optional(Type.Literal(true)),
+  /** `cause: provider-limit`: when the limit resets, as the provider reported it. */
+  until: Type.Optional(Type.String()),
   /**
    * `dirty-baseline`, `baseline-changed`, `owner-work-uncommitted`, `owner-state-uncommitted`: the
    * paths (the first of `count`), checkout-relative.
@@ -404,6 +507,12 @@ export const AgentUnavailableOptionSchema = Type.Object({
   launch: Type.Optional(AgentLaunchSchema),
   /** A new attempt's Session choices, as on the available option, when the launch resolves. */
   session: Type.Optional(SessionOptionsSchema),
+  /** What the default of a new attempt is worth; absent for Continue and a role without agents. */
+  recommendation: Type.Optional(AgentRecommendationSchema),
+  /** The providers their own limit stops now, also outside the role's; absent when there is none. */
+  stoppedProviders: Type.Optional(array(StoppedProviderSchema)),
+  /** As on the available option: what an agent chosen by hand starts from. */
+  roleAgents: Type.Optional(array(AgentLaunchSchema)),
   /**
    * What the launch leaves for the owner to choose, as on the available option: a blocker of the
    * start now (a busy checkout, the agent limit, a pending commit) does not change it.
@@ -416,8 +525,8 @@ export const AgentOptionSchema = Type.Union([
   Type.Object({
     kind: Type.Literal('available'),
     /**
-     * The agent of a new Session, from the agent role's settings; the owner may change provider and
-     * model. For Continue of an active attempt: the attempt's own agent in its own Session.
+     * The agent proposed for a new Session, one of the agent role's (also while `session.preferred`
+     * is an existing Session); the owner may change provider and model. For Continue of an active attempt: the attempt's own agent in its own Session.
      */
     launch: AgentLaunchSchema,
     /**
@@ -425,6 +534,16 @@ export const AgentOptionSchema = Type.Union([
      * Continue of an active attempt, which always works in its own Session.
      */
     session: Type.Optional(SessionOptionsSchema),
+    /** What the default of a new attempt is worth; absent for Continue and a role without agents. */
+    recommendation: Type.Optional(AgentRecommendationSchema),
+    /** The providers their own limit stops now, also outside the role's; absent when there is none. */
+    stoppedProviders: Type.Optional(array(StoppedProviderSchema)),
+    /**
+     * The role's agents in its order, the preferred one first, each with its model as its provider
+     * offers it (empty when it does not): what an agent chosen by hand starts from. Absent for
+     * Continue and a role without agents.
+     */
+    roleAgents: Type.Optional(array(AgentLaunchSchema)),
     /**
      * `unchecked`: the projection does not read the checkout (it runs no Git), so a dirty baseline is
      * not known here; `GET .../workflow/agent-execution/check` answers it, and the start judges it.
@@ -438,9 +557,12 @@ export const AgentOptionSchema = Type.Union([
      */
     modelRequired: Type.Optional(Type.Literal(true)),
     /**
-     * The agent settings name no preferred agent for the role, so none is assigned:
+     * No agent is preselected, because the agent settings name no preferred one for the role or none
+     * of its agents can be proposed now (`recommendation.state` is `none`):
      * `launch.provider` and `launch.model` are empty (with `modelRequired`). The owner chooses an
-     * agent and its model before the start; a start without them is refused.
+     * agent and its model before the start; a start without them is refused. When no
+     * enabled provider can run, also not one the role does not name, the option is `unavailable`
+     * instead (`provider-not-ready`), with this flag kept.
      */
     providerRequired: Type.Optional(Type.Literal(true)),
     /**

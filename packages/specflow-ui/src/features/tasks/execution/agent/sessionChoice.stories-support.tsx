@@ -1,18 +1,21 @@
 import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { SessionChange } from '@nevo/specflow-contracts/sessions';
+import type { ProviderDescriptor, SessionChange } from '@nevo/specflow-contracts/sessions';
 import type {
   AgentOption,
+  AgentStepExecutionRequest,
   SessionOptions,
   SessionReuseOption,
 } from '@nevo/specflow-contracts/workflow';
 import { TestServicesRouterContext } from '../../../../../test-support/app/TestServicesRouterContext';
 import { createSpecFlowAppServices } from '../../../../services';
 import { providerLimitsScenario } from '../../../sessions/limits/providerLimits.stories-support';
+import type { FreshChoice } from '../../../sessions/start/choice/AgentSession';
 import { managedProviders } from '../../../sessions/start/catalogue/providerDescriptors.stories-support';
 import { refusal } from '../ProjectWorkflowExecution.stories-support';
 import { workspaceResponse } from '../../pages/ProjectTaskAuthoring.stories-support';
 import { AgentStartDialog } from './AgentStartDialog';
+import type { SwitchFrom } from './switchAgent';
 import { checkoutHeldBySession } from './agentStart.stories-support';
 
 /*
@@ -36,8 +39,8 @@ function session(
     available: true,
     launch:
       agent === 'opus'
-        ? { archetype: 'reviewer', provider: 'claude', model: 'opus', effort: 'high' }
-        : { archetype: 'reviewer', provider: 'codex', model: 'gpt-6.3-astra', effort: 'xhigh' },
+        ? { archetype: 'reviewer', provider: 'claude', model: 'claude-opus-5-5', effort: 'high' }
+        : { archetype: 'reviewer', provider: 'codex', model: 'gpt-6.3-astra', effort: 'high' },
     ...extra,
   };
 }
@@ -98,7 +101,12 @@ export function unavailableSessions(
 const optionOf = (session: SessionOptions) =>
   ({
     kind: 'available',
-    launch: { archetype: 'reviewer', provider: 'claude', model: 'opus', effort: 'high' },
+    launch: {
+      archetype: 'reviewer',
+      provider: 'claude',
+      model: 'claude-opus-5-5',
+      effort: 'high',
+    },
     session,
   }) satisfies AgentOption;
 
@@ -111,6 +119,15 @@ export interface Held {
   readonly outcome?: 'working' | 'unknown';
 }
 
+/** Everything about the answer a story may set; the rest is the reviewer's usual one. */
+export type OfferedAgent = Partial<
+  | Extract<AgentOption, { kind: 'available' }>
+  | Omit<Extract<AgentOption, { kind: 'unavailable' }>, 'session'>
+>;
+
+const answering = (option: AgentOption, answer: OfferedAgent | undefined): AgentOption =>
+  ({ ...option, ...answer }) as AgentOption;
+
 const offeredWith = (options: SessionOptions, held: Held | undefined): AgentOption =>
   held ? checkoutHeldBySession(optionOf(options), held.index, held.outcome) : optionOf(options);
 
@@ -121,16 +138,48 @@ const offeredWith = (options: SessionOptions, held: Held | undefined): AgentOpti
  */
 export function SessionChoiceFixture({
   options,
+  agent,
+  limits = 'typical',
+  providers = managedProviders,
+  catalogueFails = false,
+  cataloguePending = false,
+  limitsLater,
+  earlierEffort,
+  changedTo,
+  laterAgent,
+  switchFrom,
+  initialChoice,
+  onStart,
   held,
   takenBy,
 }: {
   readonly options: SessionOptions;
+  readonly agent?: OfferedAgent;
+  readonly limits?: Parameters<typeof providerLimitsScenario>[0];
+  readonly providers?: readonly ProviderDescriptor[];
+  /** The proposed agent already worked on this Specification, with this effort. */
+  readonly earlierEffort?: string;
+  /** The agents' catalogue cannot be read. */
+  readonly catalogueFails?: boolean;
+  /** The agents' catalogue is still being read. */
+  readonly cataloguePending?: boolean;
+  /** What every read of the limits after the first one answers. */
+  readonly limitsLater?: Parameters<typeof providerLimitsScenario>[0];
+  /** The default changes just before a start that accepts it, which is refused. */
+  readonly changedTo?: OfferedAgent;
+  /** What every check after the first one answers. */
+  readonly laterAgent?: OfferedAgent;
+  readonly switchFrom?: SwitchFrom;
+  /** The agent the owner chose before the dialog opened (in Create). */
+  readonly initialChoice?: FreshChoice;
+  readonly onStart?: (request: AgentStepExecutionRequest) => void;
   readonly held?: Held;
   readonly takenBy?: Held;
 }) {
   const [{ client, services }] = useState(() => {
     const defaults = createSpecFlowAppServices();
-    let offered = offeredWith(options, held);
+    let offered = answering(offeredWith(options, held), agent);
+    let shownLimits = limits;
 
     return {
       client: new QueryClient(),
@@ -154,15 +203,37 @@ export function SessionChoiceFixture({
                 sessions: {
                   state: 'available' as const,
                   data: {
-                    items: options.reuse.map(({ sessionId, origin, launch }) => ({
-                      id: sessionId,
-                      title: `${origin.stepTitle} · attempt ${String(origin.attempt)}`,
-                      status: 'quiet' as const,
-                      taskIds: [],
-                      providerId: launch.provider,
-                      updatedAt: origin.at,
-                      lastActivityAt: origin.at,
-                    })),
+                    items: [
+                      ...options.reuse.map(({ sessionId, origin, launch }) => ({
+                        id: sessionId,
+                        title: `${origin.stepTitle} · attempt ${String(origin.attempt)}`,
+                        status: 'quiet' as const,
+                        taskIds: [],
+                        providerId: launch.provider,
+                        updatedAt: origin.at,
+                        lastActivityAt: origin.at,
+                      })),
+                      ...(earlierEffort && agent?.launch
+                        ? [
+                            {
+                              id: 's-earlier',
+                              title: 'Review the solution · attempt 1',
+                              status: 'quiet' as const,
+                              taskIds: [],
+                              providerId: agent.launch.provider,
+                              modelId: agent.launch.model,
+                              effort: earlierEffort,
+                              agentStep: {
+                                stepId: 'solution-review',
+                                stepTitle: 'Review the solution',
+                                attempt: 1,
+                              },
+                              updatedAt: minutesAgo(60),
+                              lastActivityAt: minutesAgo(60),
+                            },
+                          ]
+                        : []),
+                    ],
                     attention: [],
                   },
                 },
@@ -172,8 +243,18 @@ export function SessionChoiceFixture({
         },
         managedSessionsApi: {
           ...defaults.managedSessionsApi,
-          providers: () => Promise.resolve({ items: managedProviders }),
-          providerLimits: () => Promise.resolve(providerLimitsScenario('typical')),
+          providers: () =>
+            cataloguePending
+              ? new Promise<never>(() => undefined)
+              : catalogueFails
+                ? Promise.reject(new Error('unavailable'))
+                : Promise.resolve({ items: [...providers] }),
+          providerLimits: () => {
+            const answer = providerLimitsScenario(shownLimits);
+            shownLimits = limitsLater ?? shownLimits;
+
+            return Promise.resolve(answer);
+          },
           async *watch(sessionId, _after, signal) {
             await new Promise<void>((resolve) => {
               window.addEventListener(TURN_ENDED, () => resolve(), { once: true, signal });
@@ -192,9 +273,37 @@ export function SessionChoiceFixture({
         },
         workflowExecutionApi: {
           ...defaults.workflowExecutionApi,
-          checkAgentExecution: () =>
-            Promise.resolve({ position: { step: 'breakdown-review' }, agent: offered }),
-          startAgentExecution: () => {
+          checkAgentExecution: () => {
+            const answer = { position: { step: 'breakdown-review' }, agent: offered };
+            offered = answering(offered, laterAgent);
+
+            return Promise.resolve(answer);
+          },
+          checkAgentInterrupt: () =>
+            Promise.resolve({
+              interrupt: {
+                kind: 'available',
+                work: 'commit',
+                paths: ['src/auth/exchange.ts', 'src/auth/exchange.test.ts'],
+                count: 2,
+                digest: 'd'.repeat(64),
+              },
+              successor: { step: 'breakdown-review', agent: offered },
+            }),
+          startAgentExecution: (_subject, request) => {
+            onStart?.(request);
+            if (changedTo && request.asRecommended) {
+              offered = answering(offered, changedTo);
+
+              return Promise.reject(
+                refusal('WORKFLOW_AGENT_UNAVAILABLE', {
+                  details: {
+                    agent: { ...offered, kind: 'unavailable', reason: 'recommendation-changed' },
+                  },
+                }),
+              );
+            }
+
             if (!takenBy) {
               return new Promise<never>(() => undefined);
             }
@@ -217,6 +326,8 @@ export function SessionChoiceFixture({
           subject={{ specId: 'sso' }}
           step={{ id: 'breakdown-review', title: 'Review the breakdown' }}
           archetype="reviewer"
+          switchFrom={switchFrom}
+          initialChoice={initialChoice}
           open
           onOpenChange={() => undefined}
         />

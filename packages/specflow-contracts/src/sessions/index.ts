@@ -3,6 +3,7 @@ export * from './model';
 export * from './commands';
 export * from './management';
 export * from './telemetry';
+export * from './limit-state';
 export * from './associations';
 export * from './list';
 export { sessionValidators } from './validation';

@@ -124,7 +124,7 @@ describe('Workspace Session authorization projection', () => {
     };
     const permitted = (id: string) => id === '00000000-0000-4000-8000-000000000024';
     const check = (value: SpecificationWorkspaceResponse) => {
-      const filtered = authorizeSessionReferences(value, permitted);
+      const filtered = authorizeSessionReferences(value, permitted, true);
       const serialized = JSON.stringify(filtered);
       expect(serialized).not.toContain('00000000-0000-4000-8000-000000000023');
       expect(serialized).not.toContain('Secret');
@@ -179,7 +179,7 @@ describe('Workspace Session authorization projection', () => {
       throw new Error('Missing demonstration Specification');
     }
 
-    const filtered = authorizeSessionReferences(presentWorkspace(source), () => false);
+    const filtered = authorizeSessionReferences(presentWorkspace(source), () => false, true);
     expect(filtered.sections.sessions).toEqual({ state: 'forbidden' });
     expect(filtered.recommendedSessionId).toBeUndefined();
     expect(JSON.stringify(filtered)).not.toContain('00000000-0000-4000-8000-000000000023');

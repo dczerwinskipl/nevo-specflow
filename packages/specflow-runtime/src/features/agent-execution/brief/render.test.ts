@@ -1813,9 +1813,7 @@ describe('agent brief: continuing interrupted work (ADR 0036)', () => {
           },
         },
       })!.lines.join('\n'),
-    ).toContain(
-      'Its last Turn ended: the provider reported its usage limit was reached (it said the limit resets at 2026-12-15T12:00:00Z).',
-    );
+    ).toContain('Its last Turn ended: the provider stopped it before it finished.');
     expect(
       continuation(undefined, { interruptedTurn: { end: { cause: 'owner-stopped' } } })!.lines.join(
         '\n',

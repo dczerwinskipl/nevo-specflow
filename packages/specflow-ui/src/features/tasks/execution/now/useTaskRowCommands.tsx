@@ -13,9 +13,13 @@ import type { SwitchFrom } from '../agent/switchAgent';
 import { agentNameParts } from '../../../../shared/agents/agentDisplayName';
 import { useAgentTitles } from '../agent/modelTitles';
 import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
-import { useResumeBlockedByLimit } from '../agent/switchAgent';
+import { useResumeBlocked } from '../agent/switchAgent';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
-import type { AgentStepExecutionResult, SessionSelection } from '@nevo/specflow-contracts/workflow';
+import type {
+  AgentStepExecutionResult,
+  AgentOption,
+  SessionSelection,
+} from '@nevo/specflow-contracts/workflow';
 import { continuableAttemptOf } from '../agent/agentAttempt';
 import { workflowRefusalOf } from '../refusal';
 
@@ -40,7 +44,10 @@ interface AgentDialog {
   readonly taskId: string;
   readonly step: { readonly id: string; readonly title: string };
   readonly archetype?: string;
+  /** The Session the owner chose in the row's menu; absent: the default. */
   readonly session?: SessionSelection | undefined;
+  /** The step's agent option when the owner clicked. */
+  readonly shown?: AgentOption;
   readonly intent: StartedSessionIntent<AgentStartOutcome>;
   /** Switch agent…: the stopped attempt the dialog interrupts first. */
   readonly switchFrom?: SwitchFrom;
@@ -74,8 +81,8 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
       { readonly requestId: string; readonly payload: string; outcomeUnknown: boolean }
     >(),
   );
-  // Resume agent of a stopped row is blocked while its provider limit is still exhausted.
-  const resumeBlockedOf = useResumeBlockedByLimit(specId, activeWorks, t, i18n.language, now);
+  // Resume agent of a stopped row waits behind Switch agent… while the Runtime holds its provider.
+  const resumeBlockedOf = useResumeBlocked(specId, activeWorks, t, i18n.language, now);
   // Every command says what happened when it fails (a typed refusal, or that the Task moved on), and
   // the page reads again; sending another clears it (explain before action, spec §5.6).
   const reporting = {
@@ -182,6 +189,7 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
         step: { id: next.step.id, title: next.step.title },
         ...(next.agent.launch?.archetype ? { archetype: next.agent.launch.archetype } : {}),
         ...(session ? { session } : {}),
+        shown: next.agent,
         intent: startIntent(taskId),
       });
     },
@@ -197,7 +205,6 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
   const openSwitch = useMutation({
     mutationFn: async (input: {
       readonly taskId: string;
-      readonly providerBlocked: boolean;
       /**
        * Where to go instead when the interrupt cannot run now (the row cannot know it before it
        * reads the Task): after a refused resume, the Task's Now, where Resume agent leads.
@@ -236,7 +243,6 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
           provider: view.provider,
           ...(cause ? { cause } : {}),
           ...(view.turn.end?.limit ? { limit: view.turn.end.limit.kind } : {}),
-          providerBlocked: input.providerBlocked,
         },
       });
     },
@@ -298,7 +304,8 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
       subject={{ specId, taskId: dialog.taskId }}
       step={dialog.step}
       archetype={dialog.archetype}
-      {...(dialog.session ? { session: dialog.session } : {})}
+      initialSession={dialog.session}
+      shown={dialog.shown}
       open
       intent={dialog.intent}
       switchFrom={dialog.switchFrom}
@@ -313,7 +320,7 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
     startManual,
     openAgent,
     openSwitch,
-    /** Why a stopped row's Resume agent is blocked now ("Usage limit · 14:20"), if it is. */
+    /** Why a stopped row's Resume agent does not lead now ("Usage limit · 14:20"), if it does not. */
     resumeBlockedOf,
     /**
      * Whether the Task's start is in flight, or settled after `readAt` (the workspace read the row

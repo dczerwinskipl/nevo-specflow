@@ -548,7 +548,7 @@ export const ConversationEntrySchema = Type.Object(
      * an earlier entry keeps the value it had while it was the latest. */
     digest: Type.Optional(WorkDigestSchema),
     /** An `outcome` entry of a Turn that ended with an error: the Turn's safe reason (`code` lets a
-     * client say why and what to do). */
+     * client say why and what to do). Also on the `notice` that repeats a provider's error. */
     error: Type.Optional(TurnErrorSchema),
     /**
      * Only on a `commentary` entry SpecFlow wrote itself (a provider error it relays, a process it

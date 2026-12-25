@@ -545,7 +545,10 @@
       "accessSubscription": "Subskrypcja",
       "unavailable": "Niedostępny w tym środowisku",
       "availableDemo": "Dostępny w demo",
-      "available": "Dostępny"
+      "available": "Dostępny",
+      "limitUsedUp": "Limit 100%",
+      "limitReached": "Start zablokowany przez limit",
+      "unavailableNow": "Teraz niedostępny"
     },
     "prerequisite": {
       "workspaceLoading": "Wczytujemy opcje środowiska pracy…",
@@ -2390,6 +2393,8 @@
       "starting": "Rozpoczynanie…",
       "failedTitle": "Nie udało się rozpocząć sesji",
       "failedBody": "Twoje wybory zostały zachowane. Spróbuj ponownie.",
+      "agentUnavailableTitle": "Ten agent jest teraz niedostępny",
+      "agentUnavailableBody": "Twoje wybory zostały zachowane. Wybierz innego agenta albo zacznij ponownie, gdy ten będzie dostępny.",
       "configurationBody": "Twoje wybory pozostają zachowane. Odśwież konfigurację przed rozpoczęciem sesji.",
       "forTask": "Sesja zostanie utworzona dla zadania „{{title}}”: pojawi się w sesjach tego zadania."
     },
@@ -2850,7 +2855,11 @@
           "bodySessionsDisabled": "Sesje agentów są wyłączone w tym projekcie, więc żaden agent nie może wystartować.",
           "hintSessionsDisabled": "Opiekun projektu może je włączyć i ponownie uruchomić Nevo SpecFlow; potem sprawdź ponownie.",
           "settingSessionsDisabled": "Ustawienie: <code>sessions.enabled: true</code> w <code>.nevo/config.yaml</code>",
-          "bodyNotEnabled": "Agent wybrany przez przepływ nie jest włączony w tym Nevo SpecFlow."
+          "bodyNotEnabled": "Agent wybrany przez przepływ nie jest włączony w tym Nevo SpecFlow.",
+          "bodyProviderLimit": "Ten agent wyczerpał limit i do jego odnowienia nie może wystartować.",
+          "hintProviderLimit": "Wybierz innego agenta albo poczekaj na odnowienie.",
+          "bodyUnavailable": "Ten agent nie może teraz wystartować.",
+          "hintUnavailable": "Wybierz innego agenta albo sprawdź ponownie później."
         },
         "providerChecking": {
           "title": "SpecFlow jeszcze sprawdza agenta",
@@ -2922,6 +2931,7 @@
         "gone": "Ta sesja już nie istnieje.",
         "notChosen": "Nie wybrano agenta ani modelu",
         "catalogueFailed": "Nie udało się wyświetlić listy agentów, więc próba wystartuje z agentem {{agent}} z ustawień roli „{{role}}”.",
+        "catalogueFailedChosen": "Nie udało się wyświetlić listy agentów, więc próba wystartuje z agentem {{agent}}.",
         "catalogueFailedUnassigned": "Nie udało się wyświetlić listy agentów i ich modeli, a ustawienia roli „{{role}}” zostawiają wybór Tobie, więc nie można przygotować tego startu. Zamknij okno i spróbuj ponownie.",
         "loadingAgents": "Wczytywanie agentów…",
         "chooseModel": "Wybierz model",
@@ -2935,7 +2945,6 @@
         },
         "unavailable": {
           "sessionPolicy": "Ustawienia roli „{{role}}” nie pozwalają temu krokowi kontynuować tej sesji: pracował w niej agent innej roli.",
-          "providerNotAllowed": "Ustawienia roli „{{role}}” nie obejmują agenta tej sesji.",
           "sessionArchived": "Ta sesja jest zarchiwizowana. Przywróć ją, aby ją kontynuować.",
           "sessionBusy": "Agent pracuje w tej sesji.",
           "waitOrChoose": "Poczekaj lub wybierz inną.",
@@ -2953,6 +2962,32 @@
         "descriptionSpecification": "Kończy Twoją próbę {{attempt}} i przekazuje krok agentowi.",
         "submit": "Przekaż agentowi",
         "submitting": "Przekazywanie…"
+      },
+      "recommendation": {
+        "recommended": "Rekomendacja",
+        "author": "Autor zmian.",
+        "reason": {
+          "other-than-author": "Inny dostawca niż autor zmian.",
+          "repeated-finding": "Nowa sesja, bo ta sama uwaga wróciła."
+        },
+        "raisedEffort": "Nowa sesja z wyższym effortem, bo uwaga wróciła.",
+        "changed": "Rekomendacja się zmieniła.",
+        "changedFrom": "Rekomendacja się zmieniła: wcześniej {{before}}, teraz {{now}}.",
+        "startAgain": "Sprawdź wybór i uruchom ponownie.",
+        "none": "brak",
+        "noneSuitable": "Dostępny jest teraz tylko dostawca autora zmian. Nadal można go wybrać.",
+        "noneSuitableOthers": "Z preferowanych agentów dostępny jest teraz tylko dostawca autora zmian. Można wybrać jego albo innego agenta.",
+        "noneSuitableWithinLimit": "Z preferowanych agentów tylko dostawca autora zmian mieści się w limicie. Można wybrać jego albo innego agenta.",
+        "preferredUsedUp": "Wszyscy preferowani agenci wykorzystali limity. Można wybrać innego agenta.",
+        "nonePreferred": "Żaden z preferowanych agentów nie może teraz rozpocząć pracy. Można wybrać innego.",
+        "limitsUsedUp": "Wszyscy agenci wykorzystali limity. Nadal można wybrać agenta, ale start może spowodować dodatkowy koszt albo się nie udać.",
+        "limitsUsedUpUntil": "Wszyscy agenci wykorzystali limity. Nadal można wybrać agenta, ale start może spowodować dodatkowy koszt albo się nie udać. Najbliższe odnowienie: {{time}}.",
+        "limitsStopped": "Żaden agent nie może teraz rozpocząć pracy.",
+        "limitsStoppedUntil": "Żaden agent nie może teraz rozpocząć pracy. Najbliższe odnowienie: {{time}}.",
+        "noneAvailable": "Żaden agent nie może teraz rozpocząć pracy",
+        "spent": "Ten agent wykorzystał limit. Start może spowodować dodatkowy koszt albo się nie udać.",
+        "spentUntil": "Ten agent wykorzystał limit. Start może spowodować dodatkowy koszt albo się nie udać. Odnowienie: {{time}}.",
+        "contextLost": "Kontekst wcześniejszej sesji nie zostanie przeniesiony."
       }
     },
     "execution": {
@@ -3957,6 +3992,7 @@
       }
     },
     "attemptHistory": {
+      "modelUsed": "Użyty model: {{model}}",
       "truncated": "Starsze próby nie są pokazane.",
       "stopped": "Agent zatrzymał się bez wyniku · {{at}}.",
       "outcome": {

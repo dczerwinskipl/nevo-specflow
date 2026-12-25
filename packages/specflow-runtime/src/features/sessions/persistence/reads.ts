@@ -1,8 +1,9 @@
-import type {
-  ConversationEntry,
-  SessionChange,
-  ToolActionSummary,
-  WorkSummary,
+import {
+  PROVIDER_LIMIT_REASON,
+  type ConversationEntry,
+  type SessionChange,
+  type ToolActionSummary,
+  type WorkSummary,
 } from '@nevo/specflow-contracts/sessions';
 import type { StoreCommand, StoredSession, StoredTurn } from './protocol';
 import type { StoreDatabase } from './database';
@@ -27,6 +28,21 @@ export function createSessionReads({
 }: ReadDependencies) {
   const { cursor, boundary } = cursors;
   const legacy = createLegacyWork({ get, all }, content);
+  /**
+   * A notice of a provider's error recorded before notices kept it: with the error of its Turn when a
+   * limit ended it, so a reader who may not see limits is not told by the notice either.
+   */
+  function withLimitError(entry: ConversationEntry): ConversationEntry {
+    if (entry.notice?.severity !== 'error' || entry.error) {
+      return entry;
+    }
+
+    const row = get('SELECT data FROM turns WHERE id=?', entry.turnId);
+    const error = row ? decode<StoredTurn>(row).summary.error : undefined;
+
+    return error?.reason === PROVIDER_LIMIT_REASON ? { ...entry, error } : entry;
+  }
+
   function history<Envelope extends object>(
     sid: string,
     actor: string,
@@ -43,7 +59,7 @@ export function createSessionReads({
     const hasOlder = rows.length > limit;
     const items = rows
       .slice(0, limit)
-      .map((r) => decode<ConversationEntry>(r))
+      .map((r) => withLimitError(decode<ConversationEntry>(r)))
       .reverse();
 
     return boundedPage(items, hasOlder, (entries, older) => ({
@@ -159,7 +175,16 @@ export function createSessionReads({
       return {
         latest,
         expired: c.after < latest && (!rows.length || Number(rows[0]!.at) < Date.now() - 86400000),
-        events: rows.map((r) => decode<SessionChange>(r)),
+        events: rows.map((r) => {
+          const event = decode<SessionChange>(r);
+
+          return event.kind === 'conversation'
+            ? {
+                ...event,
+                changes: { ...event.changes, entries: event.changes.entries.map(withLimitError) },
+              }
+            : event;
+        }),
       };
     }
 

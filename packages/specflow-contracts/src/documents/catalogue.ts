@@ -68,6 +68,19 @@ export const ArchetypeFirstStepSchema = Type.Object(
     title: Type.String({ minLength: 1 }),
     /** An agent may do the step (its executors include `agent`); false: only the owner can. */
     agent: Type.Boolean(),
+    /** The providers of the step's agent role, with the model and effort its settings name for each. */
+    roleAgents: Type.Optional(
+      Type.Array(
+        Type.Object(
+          {
+            provider: Type.String(),
+            model: Type.Optional(Type.String()),
+            effort: Type.Optional(Type.String()),
+          },
+          { additionalProperties: false },
+        ),
+      ),
+    ),
   },
   { additionalProperties: false },
 );

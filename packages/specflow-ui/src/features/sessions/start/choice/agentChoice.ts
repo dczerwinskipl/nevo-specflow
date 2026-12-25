@@ -83,10 +83,13 @@ export function selectProvider(
 }
 
 /** The first available provider with nothing below it chosen. */
-export function initialAgentChoice(catalogue: StartCatalogue): AgentChoice {
+export function initialAgentChoice(
+  catalogue: StartCatalogue,
+  providerId = catalogue.providers.find((provider) => provider.available)?.id,
+): AgentChoice {
   return selectProvider(
     { providerId: '', modelId: '', effort: providerDefaultEffort, mode: '' },
-    catalogue.providers.find((provider) => provider.available),
+    catalogue.providers.find((provider) => provider.id === providerId),
   );
 }
 

@@ -1076,7 +1076,8 @@
       "related": [
         "adr.0042-automation-of-a-specification",
         "architecture.workflow.workflow-continuation-and-attention",
-        "architecture.runtime.agent-step-execution"
+        "architecture.runtime.agent-step-execution",
+        "architecture.runtime.events"
       ],
       "scope": "specflow",
       "areas": [
@@ -1284,6 +1285,27 @@
         "http",
         "rate-limit",
         "endpoint-policy"
+      ]
+    },
+    {
+      "id": "architecture.runtime.events",
+      "type": "architecture",
+      "title": "Events between Runtime features",
+      "status": "current",
+      "file": "docs/architecture/runtime/events.md",
+      "read_when": [
+        "letting one Runtime feature react to what happened in another",
+        "adding an event, a handler of one, or a notification"
+      ],
+      "summary": "How a Runtime feature says what happened and others react to it inside the process, what an event promises, and how to add an event and a handler.",
+      "related": [
+        "architecture.runtime.ownership-and-lifecycle",
+        "architecture.runtime.automation",
+        "architecture.ai.session-storage-and-lifecycle"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime"
       ]
     },
     {

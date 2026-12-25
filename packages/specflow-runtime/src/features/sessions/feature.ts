@@ -1,7 +1,9 @@
 import { SessionCapabilities } from '@nevo/specflow-contracts/sessions';
 import type { AgentStepOrigins, SessionStepAttempts } from './http/agent-step';
 
+import type { EventPublisher } from '../../events';
 import type { RuntimeFeature } from '../runtime-feature';
+import type { SessionEvents } from './events';
 import { DEFAULT_MAX_CONCURRENT_AGENTS, type SessionsFeatureConfig } from './configuration';
 import { openSessionStore } from './persistence/store';
 import { createSessionCoordinator } from './lifecycle/coordinator';
@@ -66,8 +68,8 @@ export function createSessionsFeature(
     agentStepOrigins?: AgentStepOrigins;
     /** The agent step attempts of a Session with their finishing Turns (agent-execution). */
     stepAttempts?: SessionStepAttempts;
-    /** A Turn started, its agent asks the owner something, or it ended completely. */
-    onTurnChange?: () => void;
+    /** Where Sessions say what happened to a Turn. */
+    events?: EventPublisher<SessionEvents>;
   } = {},
 ): RuntimeFeature & { readonly runtime: SessionsRuntime } {
   let registered: SessionCoordinator | undefined;
@@ -235,7 +237,7 @@ export function createSessionsFeature(
             options.workspaceOccupancy,
             options.invocationCapabilities,
             app.log,
-            options.onTurnChange,
+            options.events,
             options.artifacts,
           )
         : undefined;

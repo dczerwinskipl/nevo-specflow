@@ -10,11 +10,13 @@ import { SpecificationError, type SpecFlowEngine } from '@nevo/specflow-engine';
 import Fastify from 'fastify';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { createEventBus } from '../../events';
 import { RUNTIME_FASTIFY_OPTIONS } from '../../server/app';
 import { registerRuntimeErrorHandler } from '../../server/error-handler';
 import { registerSharedContracts } from '../../server/shared-contracts';
 import type { AgentStepExecution } from '../agent-execution';
 import { createRequestAuthorization } from '../auth/authorization/request-authorization';
+import type { SessionEvents } from '../sessions';
 import { automationOf } from './endpoint';
 import { createAutomationFeature } from './feature';
 import type { StoredAutomation } from './store';
@@ -95,7 +97,9 @@ function setup({
         policy,
       ),
   });
+  const events = createEventBus<SessionEvents>({ onFailure: () => undefined });
   const feature = createAutomationFeature({
+    events,
     engine: { context: { project: { stateRoot: directory } } } as unknown as SpecFlowEngine,
     openWorkflow: () => Promise.reject(new Error('not used')),
     agentStepExecution: {
@@ -135,7 +139,7 @@ function setup({
   return {
     app,
     calls,
-    feature,
+    events,
     as: (next: typeof manager) => {
       user = next;
     },
@@ -252,12 +256,17 @@ it('neither looks nor changes anything in a Runtime without the Session store', 
 });
 
 it('stops looking before the Sessions close', async () => {
-  const { app, calls, feature, put, read } = setup();
+  const { app, calls, events, put, read } = setup();
   let atClose = 0;
   // Hooks run in reverse: this one runs before every onClose hook of the feature.
   app.addHook('onClose', async () => {
     atClose = calls.views;
-    feature.lookAgain();
+    events.emit('session.turn-ended', {
+      sessionId: 's',
+      turnId: 't',
+      specId: SPEC,
+      outcome: 'interrupted',
+    });
     // Sessions take a while to end their Turns.
     await new Promise((resolve) => setTimeout(resolve, 50));
   });

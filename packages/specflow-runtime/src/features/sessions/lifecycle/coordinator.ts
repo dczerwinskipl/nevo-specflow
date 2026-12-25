@@ -15,7 +15,10 @@ import type {
 } from '@nevo/specflow-contracts/sessions';
 import { isWritingSessionMode, SessionLimits, utf8Bytes } from '@nevo/specflow-contracts/sessions';
 import { SessionError } from '../errors';
+import type { EventPublisher } from '../../../events';
+import type { SessionEvents, SessionTurn } from '../events';
 import { failureDetails, type SessionLog } from './log';
+import { createTurnEvents } from './turn-events';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { SessionArtifacts } from '../turn-artifacts/port';
 import type { SessionStore } from '../persistence/store';
@@ -31,6 +34,7 @@ import type {
   SnapshotSource,
   StartAdmission,
   StoreCommand,
+  EffectReconciliation,
   EffectRecoveryCandidate,
   SessionView,
 } from '../persistence/protocol';
@@ -91,6 +95,8 @@ interface ActiveInvocation {
   invocationId: string;
   controller: AbortController;
   operation?: ProviderOperation;
+  /** Settles once the Turn holds its checkout, needs none, or ended without it. */
+  admitted: PromiseWithResolvers<void>;
   done: Promise<void>;
   emit: (fact: DriverFact) => Promise<void>;
   /** What to do once the agent read an owner message given with `deliver`, by its message id. */
@@ -140,12 +146,8 @@ export function createSessionCoordinator(
   invocationCapabilities?: InvocationCapabilities,
   /** Where contained failures are reported (the Runtime's logger). */
   log?: SessionLog,
-  /**
-   * Called when a Turn started, when its agent asks the owner something, and once it ended completely:
-   * its claim is settled and its Session takes the next Turn, or its outcome is unknown. Called again
-   * when an unknown one was settled later without a click. It must not throw.
-   */
-  onTurnChange?: () => void,
+  /** Where Sessions say what happened to a Turn. */
+  events: EventPublisher<SessionEvents> = { emit: () => undefined },
   /** Gives every Turn its artifacts, whatever its work mode. */
   artifacts?: SessionArtifacts,
 ) {
@@ -374,6 +376,23 @@ export function createSessionCoordinator(
   let closed = false;
   const closing = new AbortController();
   const call = store.call;
+  const readTurnEnding = (sessionId: string, turnId: string) =>
+    call<{
+      readonly session: boolean;
+      readonly reportedModel?: string;
+      readonly ending?: {
+        readonly outcome: TurnOutcome;
+        readonly error?: TurnError;
+        readonly stopRequested?: true;
+      };
+    }>({ op: 'turn-ending', sessionId, turnId });
+  const turns = createTurnEvents(events, {
+    outcome: async ({ sessionId, turnId }) =>
+      (await readTurnEnding(sessionId, turnId)).ending?.outcome,
+    specOf: async (sessionId) =>
+      (await call<StoredAssociation | null>({ op: 'association', sessionId }))?.specId,
+  });
+
   async function persistFact(
     command: Extract<StoreCommand, { op: 'fact' }>,
     providerId: string,
@@ -531,7 +550,7 @@ export function createSessionCoordinator(
       );
     }
 
-    return call<ReconcileTurnResult>({
+    const { replayed, ...result } = await call<EffectReconciliation>({
       op: 'reconcile-effect',
       ...identity,
       ...(binding !== undefined ? { binding } : {}),
@@ -549,6 +568,12 @@ export function createSessionCoordinator(
         : { source: receipt!.source, outcome: receipt!.outcome }),
       recovered: true,
     });
+    // Only the call that settled it says so: another try, or the same request, may have been first.
+    if (result.reconciled && !replayed) {
+      void turns.settled(identity, result.outcome);
+    }
+
+    return result;
   }
 
   /**
@@ -627,10 +652,6 @@ export function createSessionCoordinator(
         }
 
         unsettled(error, sessionId, turnId, 'could not be settled once the project was free.');
-      }
-
-      if (!closed) {
-        onTurnChange?.();
       }
 
       return;
@@ -1008,6 +1029,14 @@ export function createSessionCoordinator(
           return { turnId: admitted.turnId };
         }
 
+        const specId = placement.resolved?.specId ?? options.origin?.specId;
+        const turn: SessionTurn = {
+          sessionId,
+          turnId: admitted.turnId,
+          ...(specId !== undefined ? { specId } : {}),
+          ...(options.origin?.task ? { taskId: options.origin.task.id } : {}),
+          ...(options.agentAttempt ? { attemptId: options.agentAttempt.attemptId } : {}),
+        };
         const controller = new AbortController();
         const readers = new Map<string, () => Promise<void>>();
         let seq = 0,
@@ -1053,7 +1082,7 @@ export function createSessionCoordinator(
 
             seq = next;
             if (fact.kind === 'interaction') {
-              onTurnChange?.();
+              turns.asks(turn);
             }
 
             if (fact.kind === 'owner-message') {
@@ -1075,6 +1104,7 @@ export function createSessionCoordinator(
           controller,
           emit,
           readers,
+          admitted: Promise.withResolvers<void>(),
           done: Promise.resolve(),
         };
         active.set(admitted.turnId, live);
@@ -1149,6 +1179,7 @@ export function createSessionCoordinator(
                 ...(options.agentAttempt ? { agentAttempt: options.agentAttempt } : {}),
                 ...(options.branchUpdate ? { branchUpdate: options.branchUpdate } : {}),
                 ...(options.agentPermissions ? { permissions: options.agentPermissions } : {}),
+                onAdmitted: live.admitted.resolve,
                 signal: controller.signal,
                 closing: closing.signal,
                 stop: () => controller.abort('persistence-loss'),
@@ -1178,6 +1209,7 @@ export function createSessionCoordinator(
               return;
             }
 
+            live.admitted.resolve();
             live.operation = driver.start(invocation, emit, controller.signal);
             await live.operation.done;
             // A transport ending is not evidence that a previously lost operation settled.
@@ -1243,8 +1275,10 @@ export function createSessionCoordinator(
                   }),
             });
           } finally {
+            live.admitted.resolve();
             ended.abort();
             turnHold?.end();
+            turns.ending(admitted.turnId);
             if (active.get(admitted.turnId) === live) {
               active.delete(admitted.turnId);
             }
@@ -1256,12 +1290,12 @@ export function createSessionCoordinator(
               await settleDetached(sessionId, admitted.turnId);
             }
 
-            onTurnChange?.();
+            await turns.ended(turn);
           }
         })();
         // Store errors must not become unhandled rejection; lifecycle remains recoverable on disk.
         void live.done.catch(() => undefined);
-        onTurnChange?.();
+        turns.started(turn);
 
         return { turnId: admitted.turnId };
       } finally {
@@ -1318,6 +1352,13 @@ export function createSessionCoordinator(
         () => ({ stopped: live.controller.signal.aborted }),
       );
     },
+    /**
+     * In-process only: resolves once the Turn `turnId` holds the checkout it writes in, or ended without
+     * it. `start` answers before that. At once for a read-only Turn and one not running in this process.
+     */
+    async turnAdmitted(turnId: string): Promise<void> {
+      await active.get(turnId)?.admitted.promise;
+    },
     /** Whether the Session's conversation has the entry `entryId` (an owner message's delivery). */
     hasEntry: (sessionId: string, entryId: string) =>
       call<boolean>({ op: 'has-entry', sessionId, entryId }),
@@ -1360,16 +1401,7 @@ export function createSessionCoordinator(
      * asked for it). No `ending` while it has not ended, its outcome is unknown, or it is not there.
      * `reportedModel`: the model the provider said the Turn runs on, when it said one.
      */
-    turnEnding: (sessionId: string, turnId: string) =>
-      call<{
-        readonly session: boolean;
-        readonly reportedModel?: string;
-        readonly ending?: {
-          readonly outcome: TurnOutcome;
-          readonly error?: TurnError;
-          readonly stopRequested?: true;
-        };
-      }>({ op: 'turn-ending', sessionId, turnId }),
+    turnEnding: readTurnEnding,
     /** The providers their own limit still stops at `now` (local store, no provider is asked). */
     limitStops,
     /** Whether the Session has the Turn `turnId` (a Turn start that may have been admitted). */

@@ -14,6 +14,7 @@ related:
   - adr.0042-automation-of-a-specification
   - architecture.workflow.workflow-continuation-and-attention
   - architecture.runtime.agent-step-execution
+  - architecture.runtime.events
 ---
 
 # Automation of a Specification
@@ -25,6 +26,7 @@ decisions behind it are in [ADR 0042](../decisions/0042-automation-of-a-specific
 | --------------------------------- | -------------------------------------------------- |
 | What is next and what holds it    | Engine, `workflow/automation` (`decideAutomation`) |
 | The loop, its file and its routes | Runtime, `features/automation`                     |
+| What follows an event             | Runtime, `features/automation/handlers`            |
 | States, standings and causes      | `@nevo/specflow-contracts/automation`              |
 | Check of a start and the start    | [Agent step execution](agent-step-execution.md)    |
 
@@ -33,8 +35,8 @@ decisions behind it are in [ADR 0042](../decisions/0042-automation-of-a-specific
 A look reads the Specification once, decides, and makes at most one start. There is one look at a time per
 Specification; what happens during it causes one more. Automation looks:
 
-- when a Turn starts, asks the owner or ends, and when a Turn whose outcome was unknown is settled later
-  because the project was busy
+- when Sessions say that a Turn started, asks the owner or ended ([events](events.md)), also when a Turn whose
+  outcome was unknown is settled later
   ([native-stop evidence](../ai/session-storage-and-lifecycle.md#positive-evidence-and-operator-recovery));
 - after a successful request over HTTP that may change something;
 - once at startup, after the recovery of Sessions and the first check of the providers, also when that
@@ -43,6 +45,14 @@ Specification; what happens during it causes one more. Automation looks:
   in a terminal or of a provider's sign-in announces nothing. Not while an agent works, and not while it is
   paused or off. For uncommitted changes that look runs one `git status` and checks the start again only
   when the commit or the listed paths changed.
+
+The end of a Turn decides what comes next (`handlers/turn-ended.ts`): the look reads the state again and
+starts the next step or says why nothing starts. The Specification of that Turn is looked at first, so its next
+step gets the place its agent left. Every other Specification with automation is looked at after it, because it
+may wait for that place.
+
+The hook after a change over HTTP is the next to become an event. The timer stays: it finds changes made
+outside this process.
 
 A failed look is logged. After three in a row the standing is `stopped` with `look-failed`, until a look
 succeeds. Only the Runtime that has the Session store of the project looks. It stops before its Sessions
@@ -102,6 +112,14 @@ own rules still decide how much of a reading runs: a ready answer is kept for 30
 with its installation and sign-in read every 30 seconds), and one that is not ready is checked each time. The
 reset of a limit needs no reading: the first look after it starts the Task.
 
+Automation makes one start at a time in the whole Runtime (`start-queue.ts`), because Specifications can share
+a checkout and all share the limit of agents. A start has its turn from its check until its Turn holds the
+checkout or ended without it, which is later than the answer of the start. The next one is checked only then,
+so it says `checkout-busy` or `agent-limit` and goes on by itself later, instead of leaving an attempt whose
+Turn is refused. A start that takes longer than a minute lets the next one go. A pause or another choice
+does not wait for a turn. A start made by hand takes none: the Engine still admits one Turn in a checkout, so
+of two made at the same moment the later one can end as `agent-failed` with its attempt recorded.
+
 A start is made at most once:
 
 1. The decision is made again from a new reading. When it names another start, the look begins again. An
@@ -121,7 +139,8 @@ A start is made at most once:
    of automation, and `after` keeps the start from being made a second time. Without an attempt nothing was
    started, and the decision is made again.
 5. A recorded attempt whose Turn was never sent is completed by the same request, which finds the bound
-   Turn. While the checkout is busy or no place is free the entry stays. After any other error the entry is
+   Turn. The attempt is read again once the start has its turn: the owner may have continued it while the
+   start waited behind others, and then nothing is sent. While the checkout is busy or no place is free the entry stays. After any other error the entry is
    removed, the error goes to the log, and the next look says what the attempt is in: `running` when the
    Turn was sent before the error, otherwise `stopped` with the cause `start-refused`, because no agent ran.
 

@@ -7,11 +7,14 @@ import {
   type WorkflowDependencies,
 } from '@nevo/specflow-engine';
 
+import type { EventSubscriptions } from '../../events';
 import { agentStartRefusal, type AgentStepExecution } from '../agent-execution';
 import type { RequestAuthorization } from '../auth';
 import type { RuntimeFeature } from '../runtime-feature';
+import type { SessionEvents } from '../sessions';
 import type { ProjectIdSource } from '../specs';
 import { automationEndpoint } from './endpoint';
+import { handleSessionEvents } from './handlers';
 import { createAutomationLoop, type AutomationLoop } from './loop';
 import { AUTOMATION_RELATIVE_DIR, createFileAutomationStore } from './store';
 import { engineAutomationViews, type AutomationViews } from './view';
@@ -20,6 +23,8 @@ export interface AutomationFeatureOptions {
   readonly engine: SpecFlowEngine;
   readonly openWorkflow: () => Promise<WorkflowDependencies>;
   readonly agentStepExecution: AgentStepExecution;
+  /** Where Sessions say what happened to a Turn. */
+  readonly events: EventSubscriptions<SessionEvents>;
   /** Settles once the agents' providers answered their first check. */
   readonly providersReady?: () => Promise<void>;
   /** Checks the agents' providers again (their own rules say how much of it runs). */
@@ -36,28 +41,23 @@ export interface AutomationFeatureOptions {
   readonly resolve?: (specId: string) => Promise<unknown>;
 }
 
-export interface AutomationFeature extends RuntimeFeature {
-  /** Looks again at every Specification with automation; a failure is logged, never thrown. */
-  readonly lookAgain: () => void;
-}
-
 /**
  * Automation of a Specification: it starts the recommended agent for the next step of the chosen Tasks
- * through agent step execution, one at a time. It looks after a Turn ended or an agent asks
- * (`lookAgain`, from Sessions), after every successful change over HTTP, once at startup, and about once
- * a minute while something holds it: another process may have changed that. Without `options` (no
+ * through agent step execution, one at a time. It looks when Sessions say what happened to a Turn
+ * (`handlers`), after every successful change over HTTP, once at startup, and about once a minute while
+ * something holds it: another process may have changed that. Without `options` (no
  * Engine, the demo) its routes answer 503.
  */
-export function createAutomationFeature(options?: AutomationFeatureOptions): AutomationFeature {
+export function createAutomationFeature(options?: AutomationFeatureOptions): RuntimeFeature {
   let loop: AutomationLoop | undefined;
   let onFailure: (error: unknown) => void = () => undefined;
+  /** Looks at every Specification with automation; a failure is logged, never thrown. */
   const lookAgain = () => {
     void loop?.lookAtAll().catch((error: unknown) => onFailure(error));
   };
 
   return {
     authorizationResources: [],
-    lookAgain,
     register(app) {
       if (!options) {
         app.register(automationEndpoint, {});
@@ -72,7 +72,7 @@ export function createAutomationFeature(options?: AutomationFeatureOptions): Aut
           app.log.warn({ specId }, 'The automation record cannot be read; automation is off'),
       );
       onFailure = (error) => app.log.warn({ err: error }, 'Automation could not look again');
-      const { check, startAgentStepExecution, turnActivity, startedBy } =
+      const { check, startAgentStepExecution, turnAdmitted, turnActivity, startedBy } =
         options.agentStepExecution;
       let rechecking = false;
       const recheckProviders = () => {
@@ -95,6 +95,7 @@ export function createAutomationFeature(options?: AutomationFeatureOptions): Aut
         agents: {
           check,
           startAgentStepExecution,
+          turnAdmitted,
           turnActivity,
           startedBy,
           refusal: agentStartRefusal,
@@ -140,8 +141,10 @@ export function createAutomationFeature(options?: AutomationFeatureOptions): Aut
 
         done();
       });
+      const unsubscribe = handleSessionEvents(options.events, () => loop);
       // Before Sessions close: the end of their Turns must not start another agent.
       app.addHook('preClose', (done) => {
+        unsubscribe();
         active.stop();
         done();
       });

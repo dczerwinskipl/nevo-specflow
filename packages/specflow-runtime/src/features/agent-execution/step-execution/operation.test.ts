@@ -638,6 +638,7 @@ function fakes(
         session: created.has(sessionId),
         ...(options.turnEnding ? { ending: options.turnEnding } : {}),
       }),
+    turnAdmitted: () => Promise.resolve(),
     turnEnded: (turnId) =>
       live.running
         ? new Promise((resolve) => {

@@ -112,6 +112,7 @@ export type AgentStepSessions = Pick<
   | 'acceptsTurnInput'
   | 'deliver'
   | 'turnEnded'
+  | 'turnAdmitted'
   | 'turnEnding'
   | 'hasEntry'
   | 'homeSpecOf'
@@ -2836,6 +2837,9 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     turnActivity,
     startedBy,
     startAgentStepExecution,
+    /** Resolves once the Turn of a start holds its checkout, or never will. */
+    turnAdmitted: async (turnId: string): Promise<void> =>
+      dependencies.sessions()?.turnAdmitted(turnId),
     stopAgentStepExecution,
     returnStep,
     takeOver,

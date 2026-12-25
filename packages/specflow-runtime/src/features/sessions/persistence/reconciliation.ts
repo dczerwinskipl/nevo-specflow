@@ -1,5 +1,10 @@
 import type { StoreDatabase } from './database';
-import type { StoredTurn, StoreCommand, EffectRecoveryCandidate } from './protocol';
+import type {
+  EffectRecoveryCandidate,
+  EffectReconciliation,
+  StoreCommand,
+  StoredTurn,
+} from './protocol';
 import { decode, fail } from './encoding';
 import { validateDriverFact } from '../providers/facts';
 import { parseProcessIdentity } from '../providers/process/process-identity';
@@ -66,12 +71,12 @@ export function createEffectReconciliation(db: Dependencies) {
     });
   }
 
-  function reconcile(c: Reconcile) {
+  function reconcile(c: Reconcile): EffectReconciliation {
     const scope = c.sessionId + ':' + c.turnId,
       input = { requestId: c.requestId };
     const previous = db.request(c.actor, 'reconcile', scope, c.requestId, input);
     if (previous) {
-      return previous;
+      return { ...(previous as EffectReconciliation), replayed: true };
     }
 
     const turn = db.turn(c.turnId, c.sessionId);

@@ -333,7 +333,7 @@ function decisionAttention(
 
   return item(subject, 'decision-unexecuted', {
     notes: decided,
-    message: `${count(decided.length, 'decision is', 'decisions are')} not carried out and no agent will do it by itself: ${titles(decided)}. Carry ${decided.length === 1 ? 'it' : 'them'} out in a session of the specification.`,
+    message: `${count(decided.length, 'decision is', 'decisions are')} not carried out and no agent will do it by itself: ${titles(decided)}. Start an agent for ${decided.length === 1 ? 'it' : 'each'}.`,
   });
 }
 

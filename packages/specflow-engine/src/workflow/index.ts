@@ -449,7 +449,6 @@ export { NotesOpenError, type OpenNote } from './state/completion-notes';
 export { DecisionsOpenError, openDecisionsOf, type OpenDecision } from './state/decision-requests';
 export {
   decisionFactsOf,
-  type DecisionExecutor,
   type DecisionFacts,
   type DecisionReturn,
 } from './operations/decision-facts';

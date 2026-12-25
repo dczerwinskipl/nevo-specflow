@@ -1810,6 +1810,12 @@
                             "enum": [
                               "decision-not-carried-out"
                             ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "decision-agent-asks"
+                            ]
                           }
                         ]
                       }
@@ -25762,7 +25768,6 @@
             "type": "object",
             "required": [
               "returns",
-              "executor",
               "carrier",
               "requests"
             ],
@@ -25790,99 +25795,6 @@
                   }
                 },
                 "maxItems": 1000
-              },
-              "executor": {
-                "anyOf": [
-                  {
-                    "type": "object",
-                    "required": [
-                      "kind",
-                      "step",
-                      "title"
-                    ],
-                    "properties": {
-                      "kind": {
-                        "type": "string",
-                        "enum": [
-                          "step"
-                        ]
-                      },
-                      "step": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 200
-                      },
-                      "title": {
-                        "type": "string"
-                      }
-                    }
-                  },
-                  {
-                    "type": "object",
-                    "required": [
-                      "kind"
-                    ],
-                    "properties": {
-                      "kind": {
-                        "type": "string",
-                        "enum": [
-                          "none"
-                        ]
-                      },
-                      "until": {
-                        "type": "object",
-                        "required": [
-                          "step",
-                          "title"
-                        ],
-                        "properties": {
-                          "step": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 200
-                          },
-                          "title": {
-                            "type": "string"
-                          }
-                        }
-                      },
-                      "held": {
-                        "type": "object",
-                        "required": [
-                          "reason",
-                          "step",
-                          "title"
-                        ],
-                        "properties": {
-                          "reason": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "awaiting-confirmation"
-                                ]
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "person-working"
-                                ]
-                              }
-                            ]
-                          },
-                          "step": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 200
-                          },
-                          "title": {
-                            "type": "string"
-                          }
-                        }
-                      }
-                    }
-                  }
-                ]
               },
               "carrier": {
                 "anyOf": [
@@ -80745,6 +80657,12 @@
                                             "enum": [
                                               "decision-not-carried-out"
                                             ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "decision-agent-asks"
+                                            ]
                                           }
                                         ]
                                       }
@@ -82922,6 +82840,12 @@
                                           "type": "string",
                                           "enum": [
                                             "decision-not-carried-out"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "decision-agent-asks"
                                           ]
                                         }
                                       ]
@@ -85193,6 +85117,12 @@
                                                 "enum": [
                                                   "decision-not-carried-out"
                                                 ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "decision-agent-asks"
+                                                ]
                                               }
                                             ]
                                           }
@@ -86881,6 +86811,12 @@
                                           "type": "string",
                                           "enum": [
                                             "decision-not-carried-out"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "decision-agent-asks"
                                           ]
                                         }
                                       ]

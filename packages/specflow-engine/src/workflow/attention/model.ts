@@ -89,7 +89,7 @@ export const ATTENTION_ACTIONS = [
   'reject-result',
   /** Open the decision request the item names first (`notes`) and decide it there. */
   'open-decision',
-  /** Carry the decision out in a Session of the Specification: no step will. */
+  /** Start an agent that carries the decision out. */
   'carry-out-decision',
   /** Read the findings that repeat (`findingSignals`) and decide how to go on. */
   'review-findings',

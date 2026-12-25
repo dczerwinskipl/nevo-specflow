@@ -23,7 +23,7 @@ import {
  *
  * - `returns`: the checkpoints a decision may return the Specification to, and an agent may
  *   recommend: the workflow's declared returns that the run reached (exactly the rule of a return);
- * - `executor`: who carries out a decision decided in place: the Specification step an agent may do
+ * - the workflow's part of `carrier`: who carries out a decision decided in place: the Specification step an agent may do
  *   that the run is at, or reaches next through a wait step's `tasks-finished` without a step only a
  *   person does on the way; `none` otherwise, also while the step the run is at is held where no
  *   agent works on it (`held`: its result awaits confirmation, or a person works on it);
@@ -45,8 +45,6 @@ export type DecisionExecutor =
   | { readonly kind: 'step'; readonly step: string; readonly title: string }
   | {
       readonly kind: 'none';
-      /** The step only a person does that comes first; absent when the run ends first. */
-      readonly until?: { readonly step: string; readonly title: string };
       /** The step the run is at, where no agent works on it now. */
       readonly held?: {
         readonly reason: 'awaiting-confirmation' | 'person-working';
@@ -61,7 +59,7 @@ export interface WorkflowDecisionFacts {
   readonly executor: DecisionExecutor;
 }
 
-export interface DecisionFacts extends WorkflowDecisionFacts {
+export interface DecisionFacts extends Pick<WorkflowDecisionFacts, 'returns'> {
   /** Who would carry out a decision in place made now. */
   readonly carrier: DecisionCarrier;
   /** The decided requests that are not carried out yet, oldest first. */
@@ -113,7 +111,7 @@ export function decisionReturnsOf(
  * (its agent finished; the step's result is what the owner confirms or rejects), or an active attempt
  * a person works on, whatever executors the step allows. Otherwise, from the step the run is at
  * (ready, or active with an agent's attempt), a work step an agent may do carries it out; a work step
- * only a person does stops the walk (`none`, `until` it); a wait step continues with its
+ * only a person does stops the walk (`none`); a wait step continues with its
  * `tasks-finished` target (the run ending there: `none`). A run that ended has none.
  */
 export function decisionExecutorOf(
@@ -145,7 +143,7 @@ export function decisionExecutorOf(
     if (step.kind === 'work') {
       return step.executors.includes('agent')
         ? { kind: 'step', step: step.id, title: step.title }
-        : { kind: 'none', until: { step: step.id, title: step.title } };
+        : { kind: 'none' };
     }
 
     const finished: WorkflowStep['transitions'][number] | undefined = step.transitions.find(
@@ -280,7 +278,7 @@ export async function presentedDecisionFacts(
 
   return (
     carrier && {
-      ...facts,
+      returns: facts.returns,
       carrier,
       requests: entries.flatMap(({ note, state }) =>
         state.decision?.phase === 'awaiting-execution' &&

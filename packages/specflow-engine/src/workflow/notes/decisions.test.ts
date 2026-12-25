@@ -1149,7 +1149,7 @@ describe('decision requests (#328 S2)', () => {
       };
       const entry = await readAgentNote(reader, SPEC, NOTE);
       expect(entry.state.decision?.carrier).toEqual(carrier);
-      expect(entry.state.attention !== undefined).toBe(carrier.kind === 'owner');
+      expect(entry.state.attention !== undefined).toBe(carrier.kind === 'owner' || made === 'asks');
       expect((await inspectActions(reader, specification)).decisions?.requests).toEqual([
         { noteId: NOTE, title: question.title, decisionId: event.id, carrier },
       ]);
@@ -1176,20 +1176,19 @@ describe('decision requests (#328 S2)', () => {
         { step: 'breakdown', title: 'Break the solution down', label: 'Add or change Tasks' },
       ],
       // The wait leads to Acceptance, which only a person does.
-      executor: { kind: 'none', until: { step: 'acceptance', title: 'Acceptance' } },
       carrier: { kind: 'owner', reason: 'no-step' },
       requests: [],
     });
 
     const { workflow: early } = await workflowAt('breakdown');
-    expect((await inspectActions(early, specification)).decisions?.executor).toEqual({
+    expect((await inspectActions(early, specification)).decisions?.carrier).toEqual({
       kind: 'step',
       step: 'breakdown',
       title: 'Break the solution down',
     });
   });
 
-  it('names no agent as the executor while a person works on the step an agent may do', async () => {
+  it('leaves a decision to the owner while a person works on the step an agent may do', async () => {
     const { workflow } = await workflowAt('requirements');
     // The owner works on Requirements themselves, though the step allows an agent.
     await work(workflow, specification, {}, claude);
@@ -1201,13 +1200,11 @@ describe('decision requests (#328 S2)', () => {
     });
     await change(workflow, id(1), decideInPlace);
 
-    expect((await inspectActions(workflow, specification)).decisions?.executor).toEqual({
-      kind: 'none',
-      held: {
-        reason: 'person-working',
-        step: 'specification',
-        title: 'Write the Specification',
-      },
+    expect((await inspectActions(workflow, specification)).decisions?.carrier).toEqual({
+      kind: 'owner',
+      reason: 'person-working',
+      step: 'specification',
+      title: 'Write the Specification',
     });
     expect((await inspectExecution(workflow, SPEC)).attention).toEqual(
       expect.arrayContaining([

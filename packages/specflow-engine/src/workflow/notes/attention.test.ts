@@ -98,4 +98,31 @@ describe('noteAttention', () => {
       attention({ executor: { kind: 'step', step: 'review', title: 'Review' } }),
     ).toMatchObject({ decision: { carrier: { kind: 'step', step: 'review' } } });
   });
+
+  it('needs the owner while the agent of the decision asks, not while it works', () => {
+    const decided = entry([escalate, decide]);
+    const reasonOf = (state: 'asks' | 'working') =>
+      withAttention(decided, {
+        ...running,
+        executor: { kind: 'none' },
+        automation: {
+          state: 'on',
+          tries: new Map([
+            [
+              decided.state.decision!.current!.eventId,
+              {
+                state,
+                startedBy: 'automation',
+                sessionId: 'session-1',
+                provider: 'codex',
+                startedAt: '2026-12-25T10:00:00.000Z',
+              },
+            ],
+          ]),
+        },
+      }).state.attention;
+
+    expect(reasonOf('asks')).toEqual({ kind: 'decide', reason: 'decision-agent-asks' });
+    expect(reasonOf('working')).toBeUndefined();
+  });
 });

@@ -88,6 +88,8 @@ When no step carries it out, `state.decision.carrier` says who does
 ([ADR 0034](../decisions/0034-decision-requests-are-escalated-agent-notes.md)). `automation` is the next start,
 `session` holds everything while its agent works or asks, and `owner` with `not-carried-out` or `no-agent`
 holds what the request held before the decision (`decision-not-carried-out`).
+The note needs the owner for `owner` and while the agent of `session` asks (`state.attention`), and `counts.attention`
+counts it then.
 
 `findings-repeat` holds a Task right after the return that raised a
 [signal](../workflow/workflow-findings.md#signals-about-findings-that-repeat). When the owner starts one

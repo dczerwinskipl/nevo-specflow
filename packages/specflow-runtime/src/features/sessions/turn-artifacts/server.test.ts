@@ -70,11 +70,14 @@ describe('artifact tools', () => {
     expect(artifactToolOutput('publish_artifact', published.content)).toContain(reference);
 
     const listed = await call('list_artifacts');
-    expect(listed.content[0]!.text).toContain(artifact.artifactId);
+    expect(listed.content[0]!.text!.split('\n').at(-1)).toBe(
+      `${artifact.artifactId}, version 2, markdown, text/markdown, 9 bytes: ${reference}`,
+    );
     expect(artifactToolOutput('list_artifacts', listed.content)).toBe('Artifacts: 1');
 
     const read = await call('read_artifact', { id: artifact.artifactId });
-    expect(read.content[1]!.text).toBe('# Content');
+    expect(read.content[1]!.text).toContain(reference);
+    expect(read.content[2]!.text).toBe('# Content');
     expect(artifactToolOutput('read_artifact', read.content)).toBe(read.content[0]!.text);
     // An adapter may give the whole result as one text, also as one line of JSON.
     const texts = read.content.map((block) => block.text);
@@ -84,15 +87,15 @@ describe('artifact tools', () => {
 
     const long = Buffer.from('x' + 'ł'.repeat(100 * 1024));
     port.read.mockResolvedValueOnce({ artifact, data: long });
-    const cut = (await call('read_artifact')).content.slice(1).map((block) => block.text!);
+    const cut = (await call('read_artifact')).content.slice(2).map((block) => block.text!);
     expect(cut[0]).toContain(`${String(48 * 1024 - 1)} of ${String(long.length)} bytes`);
     expect(cut[1]).toBe('x' + 'ł'.repeat(24 * 1024 - 1));
 
     const image = { ...artifact, type: 'image' as const, mediaType: 'image/png' as const };
     port.read.mockResolvedValueOnce({ artifact: image, data: Buffer.from('png') });
-    expect((await call('read_artifact')).content[1]).toMatchObject({ type: 'image' });
+    expect((await call('read_artifact')).content[2]).toMatchObject({ type: 'image' });
     port.read.mockResolvedValueOnce({ artifact: image, data: Buffer.alloc(256 * 1024 + 1) });
-    expect((await call('read_artifact')).content[1]).toMatchObject({ type: 'text' });
+    expect((await call('read_artifact')).content[2]).toMatchObject({ type: 'text' });
   });
 
   it('gives a refusal to the agent as an error of the tool, and no internal reason', async () => {

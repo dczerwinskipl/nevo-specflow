@@ -137,11 +137,11 @@ Session is deleted.
 One contract for every provider and **one application service** behind it [owner]. Validation, limits,
 versions, references and storage live in that service. A provider adapter only carries the call:
 
-| Operation          | Input                                                                    | Result                                     |
-| ------------------ | ------------------------------------------------------------------------ | ------------------------------------------ |
-| `publish_artifact` | `title`, `type`, `content` or `path`, optional `styles` and `artifactId` | The reference to paste                     |
-| `list_artifacts`   | none                                                                     | Those of the Session and its Specification |
-| `read_artifact`    | `id`, optional `version`                                                 | The content                                |
+| Operation          | Input                                                                    | Result                                                              |
+| ------------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| `publish_artifact` | `title`, `type`, `content` or `path`, optional `styles` and `artifactId` | The reference to paste                                              |
+| `list_artifacts`   | none                                                                     | Those of the Session and its Specification, each with its reference |
+| `read_artifact`    | `id`, optional `version`                                                 | The content and the reference                                       |
 
 - `content` goes directly to the Runtime; nothing is written to the repository first [owner].
 - `path` is for files that already exist in the checkout, mostly screenshots. The existing workspace
@@ -183,6 +183,7 @@ the text said it is allowed. It says:
 - use it when seeing beats reading; it changes no project file and works in every mode;
 - publish the smallest thing that answers the question, without a page header, title or navigation;
 - each alternative is its own artifact, placed next to the sentence about it;
+- an artifact that exists is shown by its reference, and published again only when it changes;
 - it must work at 390 px and in light and dark; how to pass the project's style file;
 - the frame follows the content: reserve no empty space, let an opened menu take part in the layout;
 - without a style file keep a neutral look; use the real names and data of the project;

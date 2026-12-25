@@ -44,6 +44,10 @@ const facts = (artifact: ArtifactVersion) =>
     bytes: artifact.bytes,
   });
 
+/** One line of a list: what `artifactId` and `type` of a publication need, and the reference. */
+const listed = (artifact: ArtifactVersion) =>
+  `${artifact.artifactId}, version ${String(artifact.version)}, ${artifact.type}, ${artifact.mediaType}, ${String(artifact.bytes)} bytes: ${artifactReference(artifact)}`;
+
 function textOf(data: Buffer): Content {
   if (data.length <= RETURNED_TEXT_BYTES) {
     return [text(data.toString('utf8'))];
@@ -89,13 +93,26 @@ async function call(port: TurnArtifacts, name: ArtifactToolName, input: unknown)
     case 'list_artifacts': {
       const artifacts = await port.list();
 
-      return [text([`Artifacts: ${String(artifacts.length)}`, ...artifacts.map(facts)].join('\n'))];
+      return [
+        text(
+          [
+            // Of a list, this line alone goes to the transcript.
+            `Artifacts: ${String(artifacts.length)}`,
+            ...(artifacts.length > 0 ? ['Each line ends with the reference that shows it.'] : []),
+            ...artifacts.map(listed),
+          ].join('\n'),
+        ),
+      ];
     }
 
     case 'read_artifact': {
       const read = await port.read(input);
 
-      return [text(facts(read.artifact)), ...contentOf(read)];
+      return [
+        text(facts(read.artifact)),
+        text(`The reference that shows this version: ${artifactReference(read.artifact)}`),
+        ...contentOf(read),
+      ];
     }
   }
 }

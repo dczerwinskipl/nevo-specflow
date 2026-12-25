@@ -39,7 +39,8 @@ export const artifactTools = [
 Publish the smallest thing that answers the question; your answer carries the words. Publish each alternative as its own artifact with its own title.
 It must be readable on a light and a dark page, and in a column 390 px wide. An SVG paints its own background.
 The result is a reference. The user sees the artifact only where you put that reference: copy it unchanged into your final answer, on a line of its own, next to the sentence about it.
-To correct an artifact, publish it again with its artifactId: that makes its next version, and the earlier one stays.`,
+To correct an artifact, publish it again with its artifactId: that makes its next version, and the earlier one stays.
+To show an artifact that exists, also one of an earlier conversation, never publish it again: copy its reference from list_artifacts or read_artifact into your final answer. Publish again only what changes.`,
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -72,13 +73,13 @@ To correct an artifact, publish it again with its artifactId: that makes its nex
   {
     name: 'list_artifacts',
     description:
-      'List the artifacts of this conversation and of its Specification, by their latest version.',
+      'List the artifacts of this conversation and of its Specification, by their latest version, each with the reference that shows it to the user. To show one unchanged, copy its reference into your final answer, on a line of its own; you need not read or publish it.',
     inputSchema: { type: 'object', additionalProperties: false, properties: {} },
   },
   {
     name: 'read_artifact',
     description:
-      'Read the content of one artifact of this conversation or its Specification, for example before you correct it. A text is returned up to 48 KiB.',
+      'Read the content of one artifact of this conversation or its Specification, for example before you correct it, and the reference that shows it. A text is returned up to 48 KiB.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,

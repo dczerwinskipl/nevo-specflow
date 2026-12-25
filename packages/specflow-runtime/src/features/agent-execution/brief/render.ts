@@ -413,10 +413,15 @@ function renderRouting(context: StepContext, scope: AgentWriteScope): string[] {
             'Before you finish',
           ] as const,
           [
-            'A mistake in the approved scope, design, requirements or Tasks, or another choice only the owner makes, and your result does not depend on the answer',
+            'A mistake or a contradiction that the approved documents already settle (a Task that differs from the approved design), or a small open choice that is easy to change later',
+            'Settle it yourself: follow the approved document, or take the option you would recommend. Name it as an assumption in the finish feedback; `notes add --target-task` when another Task must know',
+            'Continue; the owner is not asked',
+          ] as const,
+          [
+            'A change of the approved scope, requirements, design or public API, or another choice only the owner makes, and your result does not depend on the answer',
             `A decision request: \`notes add --decision\`, or \`notes escalate\` for an open note${
               scope.taskId !== undefined
-                ? '; with `--recommend-return <step>` when it affects other Tasks too'
+                ? '; with `--recommend-return <step>` only when the Tasks that start next would have to be redone, because it stops them all'
                 : ''
             }`,
             'Finish normally; do not decide it yourself',

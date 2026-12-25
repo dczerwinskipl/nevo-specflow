@@ -396,6 +396,8 @@ function AutomationChoice({
             </span>
             <Button
               className="max-lg:w-full"
+              // A disabled action is never the panel's primary.
+              variant={listBehind ? 'secondary' : 'primary'}
               aria-busy={busy || (listBehind && rereading)}
               disabled={busy || listBehind}
               onClick={save}

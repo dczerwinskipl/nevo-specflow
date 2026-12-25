@@ -531,6 +531,9 @@ describe('automation on a page', () => {
 
       const held = async (get: () => Promise<HTMLElement>) =>
         (await get()).hasAttribute('disabled');
+      /** The DS Button's primary look, from its recipe's fill. */
+      const leads = async (get: () => Promise<HTMLElement>) =>
+        (await get()).classList.contains('bg-action-primary');
 
       it('holds Save until the list was read again, then keeps that Task', async () => {
         const { api, panel, saveButton, retry } = await conflict();
@@ -538,6 +541,7 @@ describe('automation on a page', () => {
           'the list could not be read again',
         );
         expect(await held(saveButton)).toBe(true);
+        expect(await leads(saveButton)).toBe(false);
 
         // A pause in the panel ends the conflict, not what the list lacks.
         fireEvent.click(within(panel).getByRole('button', { name: 'Pause automation' }));
@@ -547,6 +551,7 @@ describe('automation on a page', () => {
 
         await retry();
         await waitFor(async () => expect(await held(saveButton)).toBe(false));
+        expect(await leads(saveButton)).toBe(true);
         fireEvent.click(await saveButton());
         await waitFor(() => expect(api.sent).toHaveLength(3));
         expect([...api.sent[2]!.tasks].sort()).toEqual(['T-03', 'T-05', 'T-06']);

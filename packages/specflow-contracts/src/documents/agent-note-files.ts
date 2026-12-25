@@ -849,7 +849,12 @@ export type AgentNotePlan = Static<typeof AgentNotePlanSchema>;
  * handle it unless the owner says so).
  */
 export const AGENT_NOTE_ATTENTION_REASONS = {
-  decide: ['decision-requested', 'decisions-conflict', 'decision-not-carried-out'],
+  decide: [
+    'decision-requested',
+    'decisions-conflict',
+    'decision-not-carried-out',
+    'decision-agent-asks',
+  ],
   review: [
     'new',
     'task-cancelled',
@@ -869,6 +874,7 @@ export const AgentNoteAttentionSchema = Type.Union([
         Type.Literal('decision-requested'),
         Type.Literal('decisions-conflict'),
         Type.Literal('decision-not-carried-out'),
+        Type.Literal('decision-agent-asks'),
       ]),
     },
     { additionalProperties: false },

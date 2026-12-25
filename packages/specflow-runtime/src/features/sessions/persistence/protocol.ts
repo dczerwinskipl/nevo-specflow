@@ -510,13 +510,14 @@ export interface StoredTurn {
    */
   briefDelivery?: BriefDelivery;
 }
-/** A nonterminal Turn whose outcome positive evidence may establish: an Engine claim, or a
- * recorded native process, or both. */
 /** The answer of `reconcile-effect`. */
 export interface EffectReconciliation extends ReconcileTurnResult {
   /** The answer an earlier call with the same request got: this one changed nothing. Never public. */
   replayed?: true;
 }
+
+/** A nonterminal Turn whose outcome positive evidence may establish: an Engine claim, or a
+ * recorded native process, or both. */
 export interface EffectRecoveryCandidate {
   sessionId: string;
   turnId: string;

@@ -604,15 +604,46 @@ describe('no start is made twice', () => {
     await standing({ kind: 'stopped', cause: 'start-refused' });
   });
 
-  it('starts nothing when a request came between the check and the start', async () => {
+  it.each<[string, (w: ReturnType<typeof world>) => void, object]>([
+    [
+      'the agent of another Session asks the owner',
+      // Of another Task in the choice; the start in hand is of `a`.
+      (w) => {
+        w.startByHand({ step: 'other', turn: 'asks' });
+      },
+      { standing: { kind: 'waiting', cause: 'agent-asks', source: 'attempt-1' } },
+    ],
+    [
+      'a decision request holds the Task',
+      (w) => {
+        w.state.needs = { taskId: 'a', cause: 'decision-request', source: 'note-1' };
+      },
+      {
+        standing: { kind: 'waiting', cause: 'tasks-need-you' },
+        needsYou: [{ taskId: 'a', cause: 'decision-request', source: 'note-1' }],
+      },
+    ],
+  ])('starts nothing when, while its check still runs, %s', async (_name, happens, said) => {
     const w = world();
+    const loop = w.loop();
+    const checking = Promise.withResolvers<void>();
+    const answer = Promise.withResolvers<void>();
     w.state.onCheck = () => {
-      w.state.needs = { taskId: 'a', cause: 'decision-request', source: 'note-1' };
+      checking.resolve();
+
+      return answer.promise;
     };
 
-    await switchOn(w.loop());
+    await loop.set(SPEC, { state: 'on', tasks: ['a', 'b'], expectedRevision: 0 }, 'someone');
+    const looking = loop.look(SPEC);
+    await checking.promise;
+    happens(w);
+    answer.resolve();
+    await looking;
+    expect(w.count.checks).toBe(1);
     expect(w.sent).toHaveLength(0);
-    expect(await record()).toMatchObject({ needsYou: [{ cause: 'decision-request' }] });
+    expect(await record()).toMatchObject({ ...said, started: [] });
+    expect((await record()).pending).toBeUndefined();
   });
 
   it('lets a start made by hand at the same moment win', async () => {

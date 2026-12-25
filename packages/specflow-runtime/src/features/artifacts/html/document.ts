@@ -8,11 +8,11 @@ const CONTENT_POLICY =
   "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; form-action 'none'; base-uri 'none'";
 
 /**
- * `data-page` marks a whole screen. The 4 px around inline content leave room for focus rings; the
- * application takes them back with the margin of the frame.
+ * `data-page` marks a whole screen; anything else is centred in a window. The 4 px around inline
+ * content leave room for focus rings; the application takes them back with the margin of the frame.
  */
 const BASE_STYLE =
-  ':root{color-scheme:light}body{margin:0;display:flow-root;position:relative}[data-view=inline]{overflow:hidden}[data-view=inline] body{background:transparent;padding:4px}[data-view=window] [data-page]{min-height:100vh}';
+  ':root{color-scheme:light}body{margin:0;display:flow-root;position:relative}[data-view=inline]{overflow:hidden}[data-view=inline] body{background:transparent;padding:4px}[data-view=window] [data-page]{min-height:100vh}[data-view=window] body:not(:has([data-page])){box-sizing:border-box;width:fit-content;min-width:min(568px,100%);margin:0 auto;padding:32px 24px}';
 
 const HEAD =
   '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">';

@@ -221,7 +221,7 @@ a finger on the inline drawing opens it too; a scroll, a pinch, a mouse click an
 drawing do not. Escape closes it and focus returns to the button. While it is open, `AppShell` keeps the
 layout below in its present mode (`useHoldLayout`): a turned phone crosses the split width, and the other
 layout would unmount the content the full screen belongs to. The layout follows the width again once it is
-closed. Content that rearranges itself at a width keeps its text in one place of the tree for the same
+closed; when that changes the layout, the button is gone and focus goes to the page. Content that rearranges itself at a width keeps its text in one place of the tree for the same
 reason. The pure geometry (fit, clamp, zoom about a point, keys) lives
 in `diagramView.ts`.
 

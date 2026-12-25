@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppShell, useAppWorkspace } from '../../../app/shell/AppShell';
 import { MarkdownDocument } from './MarkdownDocument';
 import { withFreshIds } from './mermaidDiagram';
 
@@ -337,5 +338,59 @@ describe('MarkdownDocument diagrams', () => {
     expect(screen.queryByRole('img')).toBeNull();
     expect(screen.getByText('Diagram could not be rendered')).toBeTruthy();
     vi.useRealTimers();
+  });
+});
+
+describe('a full-screen diagram in the application shell', () => {
+  /** Two layouts with the document in another tree, as `AppWorkspace` renders them at its split. */
+  function Layouts() {
+    const wide = (useAppWorkspace().availableWidth ?? 0) >= 840;
+    const article = <MarkdownDocument diagrams source={fence('flowchart LR\n  a --> b')} />;
+
+    return wide ? <section data-testid="wide">{article}</section> : article;
+  }
+
+  it('stays open when the phone is turned, and the layout follows once it closes', async () => {
+    let width = 390;
+    const observers: (() => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          observers.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+        unobserve() {}
+      },
+    );
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(() => new DOMRect(0, 0, width, 800));
+
+    try {
+      render(
+        <AppShell navigation={<nav aria-label="Product">Navigation</nav>}>
+          <Layouts />
+        </AppShell>,
+      );
+      await screen.findByRole('img', { name: 'Diagram' });
+      fireEvent.click(screen.getByRole('button', { name: 'Open diagram full screen' }));
+      screen.getByRole('dialog');
+
+      width = 844;
+      await act(async () => {
+        observers.forEach((notify) => notify());
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      screen.getByRole('dialog');
+      expect(screen.queryByTestId('wide')).toBeNull();
+
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+      await waitFor(() => screen.getByTestId('wide'));
+      expect(screen.queryByRole('dialog')).toBeNull();
+    } finally {
+      rect.mockRestore();
+    }
   });
 });

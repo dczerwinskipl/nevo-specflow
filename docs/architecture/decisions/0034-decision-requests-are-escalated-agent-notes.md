@@ -31,7 +31,8 @@ Current. Owner decisions of issue 328 (S2), rounds 2 and 3, 2026-12-14. It amend
 [ADR 0031](0031-agent-notes.md) (a note may come from the owner),
 [ADR 0032](0032-agent-note-lifecycle.md) (two event kinds, their permissions and fold) and the
 scope of [ADR 0026](0026-agent-step-execution.md#scope-of-an-attempt) (`notes.escalate`). The amendment
-of 2026-12-23 (requests and Tasks) is recorded under "Amendment: decision requests and Tasks" below.
+of 2026-12-23 (requests and Tasks) is recorded under "Amendment: decision requests and Tasks" below, the
+one of 2026-12-25 under "Amendment: decisions carried out without another click".
 
 ## Context
 
@@ -167,16 +168,33 @@ statement closes a note.
 - **Always holds the completion.** `openNotesAtCompletion: allow` lets a Specification complete with
   open ordinary notes, never with an open decision request.
 
+## Amendment: decisions carried out without another click (2026-12-25)
+
+Owner decision of 2026-12-25. Where it differs from the text above, this holds.
+
+- **An agent says what it would decide.** Its `escalate` has a `recommendation`: a text the owner can accept
+  as it is, and why, or explicitly `none`. A recommended checkpoint is part of a recommendation. The owner's
+  own request has none, and requests stored before this have none either.
+- **Three answers.** The owner accepts the recommendation (its text and route are the decision), leaves the
+  decision to the agent that carries it out, or decides in their own words as before. The first two name the
+  request they answer and are refused when a newer one replaced it. All three are stored as a `decide` with an
+  instruction and a route, so older readers of the history understand them.
+- **One statement of who carries it out.** `carrier` on an open request replaces what clients derived before:
+  the agent of a step, automation next, an agent at work in its Session, or the owner with the reason.
+  `decision-unexecuted` is raised exactly for the owner.
+- **A Session SpecFlow starts carries it out** when no step does. While automation is on it starts one by
+  itself ([ADR 0042](0042-automation-of-a-specification.md), point 15). Otherwise, or when that one did not
+  do it, the owner starts the same Session with one action. Its first message holds the request, the
+  decision and how to end: resolve the note naming the decision, or give it back with a reason.
+- **It may create draft Tasks** ([ADR 0026](0026-agent-step-execution.md), D11b). It changes no existing Task
+  and has no other right a decision could give it.
+
 ## Consequences
 
 - Questions only the owner can answer are visible (Notes, Needs you, the blocked completion) and
   cannot be completed around; the agent that asked keeps its work and finishes normally.
-- "Carry out in a session" starts an ordinary Specification Session whose first message names the
-  request, the decision and its instruction; it has no other rights. The message is a Composer draft
-  the owner sends. A future automatic orchestration should start the executing Session through a
-  Runtime contract that names the decision request and its current decision version (the `decide`
-  event id), not through Composer draft state. That contract is not implemented now;
-  [automation](0042-automation-of-a-specification.md) starts no such Session.
+- The start of a Session that carries out a decision is a Runtime contract naming the request and the
+  `decide` event the caller saw. The message is no draft in the Composer that the owner still has to send.
 - A scheduler that starts Tasks continuously must not starve the owner's Specification
   operations (a decide with a return needs the checkout free of agent Turns). Nothing queues them;
   [automation](0042-automation-of-a-specification.md) starts nothing while a request of the Specification,

@@ -26,7 +26,7 @@ related:
 
 ## Status
 
-Current. Owner decisions of 2026-12-23. It implements the continuation that
+Current. Owner decisions of 2026-12-23, and of 2026-12-25 for points 5, 9, 14 and 15. It implements the continuation that
 [ADR 0019](0019-workflow-kernel-and-automatic-continuation.md) (decision 7) allows and the run of
 selected Tasks its consequences describe, and answers what
 [ADR 0034](0034-decision-requests-are-escalated-agent-notes.md) left to a future scheduler.
@@ -61,10 +61,12 @@ stops where the owner is needed.
      decision request without a Task.
    - A decision request of a Task holds that Task and those that depend on it. It holds everything when it
      recommends a return of the Specification.
-   - A request the owner decided in place holds nothing: a decided question goes on by itself. The step
-     that carries it out may itself wait for the Tasks, and the completion guard
+   - A request the owner decided in place holds nothing while a step carries it out: a decided question goes
+     on by itself. That step may itself wait for the Tasks, and the completion guard
      ([ADR 0034](0034-decision-requests-are-escalated-agent-notes.md)) keeps the Specification open until
-     then. One decided with a return holds until it is settled.
+     then. When no step does it, an agent of its own carries it out first (point 15); when that agent did
+     not, the request holds what it held before the decision. One decided with a return holds until it is
+     settled.
    - What concerns one Task (a transition left to the owner, work sent back too often, a missing agent, an
      unmet gate) holds that Task and those that depend on it. The others go on.
    - An agent that cannot start now, because of its usage limit or its provider, holds only the Task it is
@@ -85,7 +87,8 @@ stops where the owner is needed.
    attempt whose Turn belongs to that request means that the start happened, and it is never made again. An
    attempt somebody else started meanwhile, or whose journal is gone, never counts as automation's. The same
    request is sent again only for its own recorded attempt whose Turn was never sent. The Engine compares the history entry
-   too, so a return the owner made meanwhile refuses the start.
+   too, so a return the owner made meanwhile refuses the start. The start of an agent for a decision is
+   written down in the same way, by the decision it belongs to.
 10. **It resumes nothing.** An interrupted, failed or uncertain attempt, a reached limit and a stopped agent
     are left to the owner. After the owner resumed the agent and its step ended, automation goes on.
 11. **Pause stops the next start, never a working agent.** A return of the Specification to an earlier step
@@ -97,10 +100,15 @@ stops where the owner is needed.
 13. **The standing is one stored value with a number.** It says whether automation runs, waits, stopped,
     finished or cannot go on, why, and about which note, attempt or Task. The number rises only when that
     changes, so a later notification can be sent once for each number and needs no analysis of its own.
-14. **Events first, a slow timer for the rest.** Automation looks when a Turn starts, asks or ends and
-    after a change over HTTP. The CLI, Git in a terminal and a provider signed in again announce nothing,
+14. **Events first, a slow timer for the rest.** Automation reacts to the events of Sessions: a Turn starts,
+    asks or ends. It also looks after a change over HTTP, and once a minute as a backstop. The CLI, Git in a terminal and a provider signed in again announce nothing,
     so while something holds it, or its last look failed, it looks again about once a minute. Not while an
     agent works, and not while it is paused or off.
+15. **It has a decision carried out, once.** A decision in place that no step carries out gets an agent of its
+    own in a new Session of the Specification, before anything else starts: what starts next may build on it.
+    It is the agent that asked, in the mode a new Session of a step gets. Automation tries once per decision.
+    When no agent can be started, or it ended without settling the request, the owner is asked, and starts the
+    same kind of Session. An agent that is only busy or at its limit is waited for; that is no try.
 
 ## Alternatives considered
 
@@ -109,11 +117,13 @@ stops where the owner is needed.
 - **An orchestrator for Tasks and another one for the Specification.** They would compete for one checkout
   and need the same rules twice.
 - **A decision request always holds everything.** One question about one Task would stop work it does not
-  concern. The agent says with a recommended return when it does.
+  concern. The agent recommends a return only when the Tasks that start next would have to be redone.
 - **Automation in Git with the Specification.** Two clones would start the same steps. A choice of one
   person on one computer is not part of the Specification.
 - **Resume after a usage limit is reset.** Left for a later version. It needs a rule for work that was cut
   short, and the first version should stop where a person can see it.
+- **Hand the decision to the next step that starts.** An agent of a Task may not change what the decision is
+  about, and the step of the Specification that may comes after all Tasks.
 - **Only events, no timer.** Automation would stand still after a commit in a terminal or a command of the
   CLI until something else happened.
 
@@ -124,8 +134,9 @@ stops where the owner is needed.
   provider free after the reset. A limit reached during a step waits for the owner.
 - **An open attempt of a person does not hold the other Tasks.** The start refuses their uncommitted work;
   with a clean checkout an agent may start on another Task.
-- **A request says who asked, not what it is about.** An agent of a Task that does not recommend a return
-  holds only its Task, also when its question concerns others.
+- **A request says who asked, not what it is about.** An agent recommends a return only when the Tasks that
+  start next would have to be redone. Without one it holds only its Task, also when its question concerns others.
+- **A decision that changes an existing Task goes back to the owner.** The agent of point 15 creates drafts only.
 - **The owner's operations do not queue.** An operation that needs the checkout free of agents is refused
   while one works. Pause first, then make it after the agent ended.
 - **Mixed rounds have no common limit.** A step's count of returns ends when it passes the work, and the
@@ -139,6 +150,7 @@ stops where the owner is needed.
 
 - The definitions decide how far a Task goes alone. A workflow whose transitions are all `owner-action`
   stops after each step.
-- The brief tells an agent to ask, or to end with the escalating result, instead of finishing on an
-  assumption, because nobody may read the result before the next step starts.
+- Agents settle small formalities themselves and name them. Only for what the owner decides, the brief tells
+  an agent to ask, or to end with the escalating result, instead of finishing on an assumption, because
+  nobody may read the result before the next step starts.
 - How it is built is described in [Automation](../runtime/automation.md).

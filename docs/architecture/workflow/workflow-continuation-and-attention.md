@@ -91,7 +91,7 @@ returns its `ContinuationDecision`.
 | `definition-missing`       | Its task type or that type's workflow is not defined.                                                                                    |
 | `entry-gate-unsatisfied`   | An entry gate of its first step does not hold, and no dependency it waits for can still complete.                                        |
 | `decision-required`        | A decision request of the Specification waits for the owner (ADR 0034); `notes` names them.                                              |
-| `decision-unexecuted`      | A decision is in force, nothing waits for the owner, and no Specification agent step will carry it out (`decisions.executor` is `none`). |
+| `decision-unexecuted`      | A decision is in force, nothing waits for the owner, and carrying it out is left to the owner (`carrier` of the request is `owner`).     |
 | `notes-open`               | The step the Specification is at completes it, and open notes nobody accounted for hold that; `notes` names them.                        |
 | `notes-unreadable`         | Files of the agent notes do not read back, at any step; `noteFiles` names each with why.                                                 |
 | `findings-repeat`          | The findings of a run that has not ended repeat (ADR 0040); `findingSignals` says what.                                                  |
@@ -156,11 +156,11 @@ The surfaces render the item; they never decide from the status whether a hold i
 **Decision items (#328 S2).** A Specification has at most one decision item, besides its own
 workflow item (with `notes-open`, `notes-unreadable` and `findings-repeat` below, the exceptions to one item per subject): `decision-required` while any decision
 request waits for the owner (action `open-decision`; `return-to-step` as its alternative when the run
-has a legal return), else `decision-unexecuted` when a decision is in force and no step will carry it
-out (action `carry-out-decision`: a Specification Session), also while the step the run is at waits
-for its result's confirmation or a person works on it (`decisions.executor.held`). Both carry `notes` (`noteId`, `title`,
+has a legal return), else `decision-unexecuted` when a decision is in force and its `carrier` is the
+owner (action `carry-out-decision`: start an agent for it): automation is off or paused, its agent did not carry
+it out or could not start, or the step the run is at waits for confirmation or for a person. Both carry `notes` (`noteId`, `title`,
 waiting-for-the-owner first, oldest first); the workspace item is `specification-decision`, titled by
-the first request. A decision in force that a step will carry out raises nothing. They are excluded
+the first request. A decision in force that a step, automation or an agent at work carries out raises nothing. They are excluded
 from the subject's own `attention` in the action projection. Placement: a Needs you row that does not
 hide the Next row (`isNonBlockingAttentionCode`); a Specifications list row leads with a blocking item
 before it. Nothing is derived once the run ended. While decision requests are open, a wait that would

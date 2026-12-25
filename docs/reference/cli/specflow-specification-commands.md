@@ -461,18 +461,23 @@ tasks-undecided`, with `undecided task <id>: <cause> (<what decides it>)` for ea
 - **Decision requests (#328 S2,
   [ADR 0034](../../architecture/decisions/0034-decision-requests-are-escalated-agent-notes.md)).**
   - `notes add <spec-id> --kind <issue|idea> --title <text> (--body <text> | --body-file <file>) --decision
-[--recommend-return <step>]` records a decision request about the whole Specification (no `--target-task`).
-    Inside an agent Turn the Turn records it (a recommended checkpoint must be one of `workflow actions`'
-    `decisions.returns`); outside one the owner records it (no `--recommend-return`), and `--request-id <uuid>` makes
+(--recommend <text> --because <text>
+[--recommend-return <step>] | --no-recommendation)` records a decision request about the whole Specification (no `--target-task`).
+    Inside an agent Turn the Turn records it with what the agent would decide and why, or that it recommends
+    nothing (a recommended checkpoint must be one of `workflow actions`' `decisions.returns`); outside one the
+    owner records it (no recommendation), and `--request-id <uuid>` makes
     the same command again the same note. Without `--decision`, outside a Turn, the owner adds an ordinary note.
-  - `notes escalate <spec-id> <note-id> (--reason <text> | --reason-file <file>) [--recommend-return <step>]` turns an
-    open ordinary note into a decision request (an agent, or the owner without `--recommend-return`). An agent of the
+  - `notes escalate <spec-id> <note-id> (--reason <text> | --reason-file <file>) (--recommend <text> --because <text>
+[--recommend-return <step>] | --no-recommendation)` turns an
+    open ordinary note into a decision request (an agent with a recommendation, or the owner without one). An agent of the
     Specification also gives a request the owner decided back with it: the reason says why, the request waits for the
     owner again, and the earlier decision is no longer in force.
-  - `notes decide <spec-id> <note-id> (--instruction <text> | --instruction-file <file>) [--return <step>]
-[--request-id <uuid>]` is the owner's decision on a decision request, or on an open ordinary note, which becomes
+  - `notes decide <spec-id> <note-id> ((--instruction <text> | --instruction-file <file>) [--return <step>]
+| --answer (recommendation | delegated) --request <request-id>) [--request-id <uuid>]` is the owner's decision on a decision request, or on an open ordinary note, which becomes
     one about the whole Specification; with `--return` the Specification returns to that checkpoint in the
-    same change, with the decision as the return's feedback. Refused inside an agent Turn; refused
+    same change, with the decision as the return's feedback. `--answer recommendation` accepts what the agent
+    recommends, text and return as they are; `--answer delegated` leaves the decision to the agent that carries it
+    out. Both name the request answered (`Request:` in `notes read`) and are refused when a newer one replaced it. Refused inside an agent Turn; refused
     `WORKFLOW_POSITION_INVALID` while a result awaits confirmation or the active attempt is an agent's, and
     `WORKFLOW_SPECIFICATION_BUSY` while an agent Turn holds the checkout.
   - `notes resolve ... --decision <decision-id>` names the owner's decision a resolution carries out (required for an
@@ -484,9 +489,11 @@ tasks-undecided`, with `undecided task <id>: <cause> (<what decides it>)` for ea
   - `notes list --decision [awaiting-owner|awaiting-execution|any]` lists the open decision requests (`any`, the
     default, lists both phases); a plain `notes list` adds a `Decision requests: <n> wait for the owner, <n> decided and
 not carried out.` line when there are any; `notes read` prints the
-    phase, what is to be decided, the recommendation, the decision in force with its id and route, and History.
-  - `workflow actions` prints `Decision checkpoints:` (`decisions.returns`) and `Decisions carried out by:` (the step,
-    or none before a human-only step), and a transition to `completed` while requests are open as `unavailable:
+    phase, the request with its id, what is to be decided, the recommendation, the decision in force with its id and
+    route, who carries it out, and History. The CLI does not know automation: where no step carries a decision out
+    it names the owner.
+  - `workflow actions` prints `Decision checkpoints:` (`decisions.returns`) and `A decision made now is
+carried out by:` (the step, or the owner), and a transition to `completed` while requests are open as `unavailable:
 decisions-open` with `open decision request <note-id>: <phase> "<title>"` lines. Such a finish is refused
     `WORKFLOW_DECISIONS_OPEN` with the same lines and a hint; `--json` adds `error.openDecisions [{noteId, title,
 phase}]`.

@@ -299,6 +299,8 @@ describe('an attempt this Project has no record of', () => {
     // Without the record nobody can tell which files the agent changed.
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(within(dialog).queryByText('The agent left no uncommitted files.')).toBeNull();
+    // Its Session is not here, so the sentence names none.
+    expect(dialog.textContent).toContain('The agent’s session no longer exists');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Take over' }));
 
     await waitFor(() =>
@@ -307,6 +309,35 @@ describe('an attempt this Project has no record of', () => {
         { step: 'implement', attempt: 2 },
       ),
     );
+  });
+});
+
+describe('an attempt whose record was removed while its agent worked', () => {
+  it('offers its Session, and no Take over… that would be refused', () => {
+    const given = agentAttemptProjection('unrecorded');
+    const { container } = renderNow(
+      'unrecorded',
+      {},
+      {
+        projection: {
+          ...given,
+          agentAttempt: {
+            ...given.agentAttempt!,
+            continue: {
+              kind: 'unavailable',
+              reason: 'checkout-busy',
+              cause: 'attempt-outcome-unknown',
+            },
+            takeOver: { kind: 'unavailable', reason: 'outcome-unknown' },
+          },
+        },
+      },
+    );
+
+    const said = screen.getByRole('alert').textContent;
+    expect(said).toContain('nothing can be saved in this checkout until that is known');
+    expect(said).toContain('Open its session and use Check outcome there');
+    expect(actions(container)).toEqual(['Open session']);
   });
 });
 

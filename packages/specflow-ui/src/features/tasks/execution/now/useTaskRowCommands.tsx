@@ -34,12 +34,6 @@ export class RowMovedOn extends Error {
   }
 }
 
-/** Check outcome of a row, and the way to its Task when there is no Turn to ask about. */
-interface OutcomeCheck {
-  readonly taskId: string;
-  readonly openTask: () => void;
-}
-
 /** What happened to the last command a row sent, until the row sends another. */
 export interface RowFailure {
   readonly taskId: string;
@@ -124,23 +118,16 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
     onSettled: refresh,
   });
   const checkOutcome = useMutation({
-    mutationFn: async ({ taskId, openTask }: OutcomeCheck) => {
+    mutationFn: async (taskId: string) => {
       const view = (await projectionOf(taskId)).agentAttempt;
-      if (!view?.turn) {
+      // Without a record of the attempt there is no Turn to ask about: its row says so once it is read.
+      if (!view?.turn || view.turn.state === 'unrecorded') {
         throw new RowMovedOn();
-      }
-
-      if (view.turn.state === 'unrecorded') {
-        // There is no Turn to ask about: the Task says why, and offers Take over….
-        openTask();
-
-        return;
       }
 
       await managedSessionsApi.reconcile(view.sessionId, view.turn.turnId, newId());
     },
-    onMutate: ({ taskId }) => reporting.onMutate(taskId),
-    onError: (error: unknown, { taskId }) => reporting.onError(error, taskId),
+    ...reporting,
     onSettled: refresh,
   });
   const resume = useMutation({

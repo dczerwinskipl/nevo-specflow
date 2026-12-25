@@ -468,6 +468,22 @@ describe('SpecificationWorkGroups', () => {
     ).toEqual(['Check outcome', 'More for Task T-1']);
   });
 
+  // Without a record of the attempt there is no Turn to check, and nothing says that it holds the checkout.
+  it('leads to the Task of an attempt without a record, and promises no check', () => {
+    const onOpenTask = vi.fn();
+    renderGroups({
+      activeWorks: [work('T-1', 'outcome-unknown', { unrecorded: true })],
+      onOpenTask,
+    });
+    const row = screen.getByRole('link', { name: /Task T-1/ }).closest('li')!;
+
+    expect(row.textContent).toContain('no record here of how its agent was started');
+    expect(row.textContent).not.toContain('Nothing can be saved');
+    expect(within(row).queryByRole('button', { name: 'Check outcome' })).toBeNull();
+    fireEvent.click(within(row).getByRole('button', { name: 'Open task' }));
+    expect(onOpenTask).toHaveBeenCalledWith('T-1', 'now');
+  });
+
   it('says that Next could not be read instead of showing none', () => {
     renderGroups({ next: 'failed' });
 

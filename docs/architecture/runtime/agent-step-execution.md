@@ -843,8 +843,12 @@ journal with its Turn, the run, the Session, the claim, the process. A journal w
 claim proves that no process was started for it, so the owner's Resume agent, or the same request, goes on
 with the attempt. An attempt without a journal proves nothing: the journal was removed, or the attempt was
 started in another clone. Its Turn state is `unrecorded`, the Specification lists it as `outcome-unknown`,
-nothing starts for it, and the owner takes the step over after a confirmation. The Engine refuses a
-Continue of it, and the Take over while a claim in this clone is unsettled.
+with `unrecorded: true` (there is no Turn to check), nothing starts for it, and the owner takes the step
+over after a confirmation. The Engine refuses a Continue of it. While the claim of its Turn in this clone is
+unsettled, the journal was removed as its agent worked: `takeOver` is `unavailable` (`agent-working`,
+`outcome-unknown`), and the owner checks the outcome in its Session. The proof that its process stopped,
+from that check or from the recovery at Runtime start, settles the claim without the journal: nothing is
+published, and Take over is available.
 
 An attempt journal moves to `settled/` once the attempt ended and nothing of it is left to run.
 

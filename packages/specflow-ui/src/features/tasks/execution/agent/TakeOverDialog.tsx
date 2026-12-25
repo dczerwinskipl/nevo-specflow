@@ -31,6 +31,8 @@ export interface TakeOverDialogProps {
   readonly paths: readonly string[] | undefined;
   /** The agent's Session, as a link (struck through when it no longer exists). */
   readonly session: ReactElement;
+  /** `session` is the Session's title; false: it is not known, and the sentence names none. */
+  readonly sessionNamed: boolean;
   readonly sessionGone: boolean;
   readonly pending: boolean;
   readonly error: unknown;
@@ -48,6 +50,7 @@ export function TakeOverDialog({
   nextAttempt,
   paths,
   session,
+  sessionNamed,
   sessionGone,
   pending,
   error,
@@ -109,11 +112,15 @@ export function TakeOverDialog({
             </section>
             <Typography as="p" variant="body-sm" className="text-content-secondary [&_a]:underline">
               <Trans
-                i18nKey={
+                i18nKey={`workflowExecution.agentAttempt.takeOverDialog.${
                   sessionGone
-                    ? 'workflowExecution.agentAttempt.takeOverDialog.sessionGone'
-                    : 'workflowExecution.agentAttempt.takeOverDialog.session'
-                }
+                    ? sessionNamed
+                      ? 'sessionGone'
+                      : 'unnamedSessionGone'
+                    : sessionNamed
+                      ? 'session'
+                      : 'unnamedSession'
+                }`}
                 components={{ session }}
               />
             </Typography>

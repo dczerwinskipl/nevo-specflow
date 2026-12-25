@@ -3648,7 +3648,8 @@
       },
       "unrecorded": {
         "title": "SpecFlow has no record here of how this agent was started.",
-        "body": "The attempt may have been started in another clone, or its local record was removed. Make sure that no agent works on this step there, then take the step over. The files stay as they are."
+        "body": "The attempt may have been started in another clone, or its local record was removed. Make sure that no agent works on this step there, then take the step over. The files stay as they are.",
+        "bodyHeld": "Its local record was removed while the agent worked, and the agent may still be running, so nothing can be saved in this checkout until that is known. Open its session and use Check outcome there; then you can take the step over."
       },
       "missing": {
         "title": "The agent did not start.",
@@ -3720,7 +3721,10 @@
         "staysBodyUnlisted": "Nothing is undone. The agent’s files stay as it left them, uncommitted until you commit them; finishing the step does not commit them, and Close lists them until they are committed.",
         "noFiles": "The agent left no uncommitted files.",
         "session": "The session <session/> stays open to read; it no longer works on this step.",
-        "sessionGone": "The session <session/> no longer exists, so there is nothing to read."
+        "sessionGone": "The session <session/> no longer exists, so there is nothing to read.",
+        "agentSession": "The agent’s session",
+        "unnamedSession": "<session/> stays open to read; it no longer works on this step.",
+        "unnamedSessionGone": "The agent’s session no longer exists, so there is nothing to read."
       },
       "earlierStep": "an earlier step",
       "waiting": {
@@ -4410,6 +4414,7 @@
       "allSettled": "All tasks settled",
       "movedOn": "This task moved on since this page was read, so that cannot be done from here any more.",
       "unknownDetail": "Nothing can be saved in this checkout until its outcome is known. Check outcome asks the machine running SpecFlow again.",
+      "unrecordedDetail": "SpecFlow has no record here of how its agent was started. Open the task to go on.",
       "viewAll": "View all",
       "viewResult": "View result",
       "viewFeedback": "View feedback",

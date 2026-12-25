@@ -18,11 +18,11 @@ vi.mock('../agent/modelTitles', () => ({ useAgentTitles: () => ({ catalogue: {} 
 vi.mock('../agent/useOpenSession', () => ({ useOpenSession: () => vi.fn() }));
 
 it.each([
-  ['unknown', 1, 0],
-  ['unrecorded', 0, 1],
+  ['unknown', 1, 'success'],
+  ['unrecorded', 0, 'error'],
 ] as const)(
   'checks the outcome of an attempt whose Turn is %s where it can be known',
-  async (state, reconciled, opened) => {
+  async (state, reconciled, status) => {
     vi.clearAllMocks();
     services.taskAuthoringApi.taskActions.mockResolvedValue(agentAttemptProjection(state));
     const client = new QueryClient();
@@ -31,11 +31,9 @@ it.each([
         <QueryClientProvider client={client}>{children}</QueryClientProvider>
       ),
     });
-    const openTask = vi.fn();
-    act(() => result.current.checkOutcome.mutate({ taskId: 't-04', openTask }));
+    act(() => result.current.checkOutcome.mutate('t-04'));
 
-    await waitFor(() => expect(result.current.checkOutcome.isSuccess).toBe(true));
+    await waitFor(() => expect(result.current.checkOutcome.status).toBe(status));
     expect(services.managedSessionsApi.reconcile).toHaveBeenCalledTimes(reconciled);
-    expect(openTask).toHaveBeenCalledTimes(opened);
   },
 );

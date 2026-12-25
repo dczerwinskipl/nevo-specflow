@@ -97,6 +97,11 @@ export interface UnrecordedAgentAttempt extends Pick<
 > {
   readonly actor: AgentActor;
   readonly startedAt: string;
+  /**
+   * Its Turn's execution claim in this clone is unsettled: the journal was removed while its agent
+   * worked, and the process may still run. Nothing is saved in its checkout until that is known.
+   */
+  readonly claimed?: 'working' | 'unknown';
 }
 
 /**
@@ -532,9 +537,17 @@ export function createAgentStepEngine(dependencies: {
     async unrecordedAttempt(subject) {
       const active = await activeAgentAttempt(await dependencies.openWorkflow(), subject);
 
-      return active && !(await (await dependencies.openAttempts()).journal.read(active.attemptId))
-        ? active
-        : undefined;
+      if (!active || (await (await dependencies.openAttempts()).journal.read(active.attemptId))) {
+        return undefined;
+      }
+
+      const claim = (await unsettled()).find(
+        (record) => record.intent.attempt?.attemptId === active.attemptId,
+      );
+
+      return claim
+        ? { ...active, claimed: claim.phase === 'unknown' ? 'unknown' : 'working' }
+        : active;
     },
     claimPhase: async (invocationId) =>
       (await inspectWorkspaceExecution(engine, invocationId))?.phase,

@@ -128,7 +128,7 @@ function fakes(
     /** What the subject's projection is before an agent attempt exists (default: ready). */
     before?: ActionProjection;
     /** The active attempt has no journal in this Project. */
-    unrecorded?: true;
+    unrecorded?: true | 'working' | 'unknown';
     /** The checkout's baseline refusal. */
     baseline?: Awaited<ReturnType<AgentStepEngine['baseline']>>;
     /** The model ids the provider lists. */
@@ -257,6 +257,7 @@ function fakes(
           attempt: 1,
           startedAt: '2026-12-01T10:00:00.000Z',
           actor: { class: 'agent', details: { provider: 'x', sessionId: 'elsewhere' } },
+          ...(options.unrecorded === true ? {} : { claimed: options.unrecorded }),
         },
       ),
     claimPhase: () =>
@@ -1653,6 +1654,27 @@ describe('Hand to agent', () => {
     await expect(execution.check(subject)).rejects.toThrow('has no record here');
     expect(calls.filter((call) => call.startsWith('engine.start'))).toEqual([]);
   });
+
+  it.each([
+    ['working', 'agent-working'],
+    ['unknown', 'outcome-unknown'],
+  ] as const)(
+    'offers no Take over of an attempt without a journal while its claim is %s',
+    async (unrecorded, reason) => {
+      const { execution } = fakes({ before: active, unrecorded, existing: [] });
+
+      expect((await execution.decorate(subject, active)).agentAttempt).toMatchObject({
+        turn: { state: 'unrecorded' },
+        continue: {
+          kind: 'unavailable',
+          reason: 'checkout-busy',
+          cause: 'attempt-outcome-unknown',
+          detail: expect.stringContaining('may still be working') as string,
+        },
+        takeOver: { kind: 'unavailable', reason },
+      });
+    },
+  );
 
   it('says a provider the Runtime is still checking passes by itself, not as a fault', async () => {
     const { execution } = fakes({ providerUnchecked: true });

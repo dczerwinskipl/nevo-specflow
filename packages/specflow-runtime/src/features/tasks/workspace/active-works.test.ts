@@ -166,7 +166,11 @@ describe('activeWorksOf', () => {
       turns: new Map([['a', turn({ turn: 'unrecorded' })]]),
     });
 
-    expect(works[0]).toMatchObject({ state: 'outcome-unknown', needsOwner: true });
+    expect(works[0]).toMatchObject({
+      state: 'outcome-unknown',
+      needsOwner: true,
+      unrecorded: true,
+    });
     expect(attention).toMatchObject([{ code: 'attempt-outcome-unknown' }]);
   });
 

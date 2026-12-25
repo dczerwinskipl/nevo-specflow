@@ -129,7 +129,7 @@ function TakeOverDialogFor({
   ...dialog
 }: Omit<
   React.ComponentProps<typeof TakeOverDialog>,
-  'session' | 'sessionGone' | 'paths' | 'open'
+  'session' | 'sessionNamed' | 'sessionGone' | 'paths' | 'open'
 > & {
   readonly specId: string;
   readonly attemptId: string;
@@ -161,9 +161,8 @@ function TakeOverDialogFor({
   const paths = current
     ? (git.state?.attempts.find((entry) => entry.attemptId === attemptId)?.paths ?? [])
     : undefined;
-  const sessionTitle =
-    workspace?.sessions.find((session) => session.id === sessionId)?.title ??
-    t('workflowExecution.agentAttempt.sessionFallback');
+  const named = workspace?.sessions.find((session) => session.id === sessionId)?.title;
+  const sessionTitle = named ?? t('workflowExecution.agentAttempt.takeOverDialog.agentSession');
 
   return (
     <TakeOverDialog
@@ -171,6 +170,7 @@ function TakeOverDialogFor({
       open={open}
       paths={paths}
       sessionGone={gone}
+      sessionNamed={named !== undefined}
       session={
         gone ? (
           <span className="text-content-muted line-through">{sessionTitle}</span>
@@ -1367,23 +1367,30 @@ function useAgentAttemptNowParts({
       };
     case 'unrecorded':
       return {
-        // Only the owner can know that no agent works on it elsewhere: Take over… asks first.
+        // Only the owner can know that no agent works on it elsewhere: Take over… asks first. While
+        // its Turn still holds the checkout here, its Session is where the outcome is checked.
         executor: row('outcome-unknown', view.turn.boundAt, view, {
-          commands: [
-            {
-              id: 'take-over',
-              label: t('workflowExecution.nowGrammar.takeOver'),
-              icon: productIcons.ownerWorking,
-              onPress: () => setTakingOver(true),
-              act: true,
-            },
-          ],
-          sessionInMenu: true,
+          commands: canTakeOver
+            ? [
+                {
+                  id: 'take-over',
+                  label: t('workflowExecution.nowGrammar.takeOver'),
+                  icon: productIcons.ownerWorking,
+                  onPress: () => setTakingOver(true),
+                  act: true,
+                },
+              ]
+            : [],
+          sessionInMenu: canTakeOver,
         }),
         note: (
           <InlineNote tone="attention" role="alert">
             <span className={STRONG}>{t('workflowExecution.agentAttempt.unrecorded.title')}</span>{' '}
-            {t('workflowExecution.agentAttempt.unrecorded.body')}
+            {t(
+              canTakeOver
+                ? 'workflowExecution.agentAttempt.unrecorded.body'
+                : 'workflowExecution.agentAttempt.unrecorded.bodyHeld',
+            )}
           </InlineNote>
         ),
         actions: false,

@@ -321,15 +321,18 @@ export function taskWorkCommands(
 
     case 'outcome-unknown':
       return [
-        {
-          id: 'check',
-          label: t('workflowExecution.nowGrammar.checkOutcome'),
-          icon: 'refresh',
-          onPress: handlers.checkOutcome,
-          // It records the outcome it finds: a state change, disabled on a stale page.
-          act: true,
-          busy: handlers.checking,
-        },
+        work.unrecorded
+          ? // There is no Turn to check: the Task says how to go on.
+            onTask('open', t('automation.action.openTask'))
+          : {
+              id: 'check',
+              label: t('workflowExecution.nowGrammar.checkOutcome'),
+              icon: 'refresh',
+              onPress: handlers.checkOutcome,
+              // It records the outcome it finds: a state change, disabled on a stale page.
+              act: true,
+              busy: handlers.checking,
+            },
         ...session(t('workflowExecution.nowGrammar.openSession')).map((command) => ({
           ...command,
           inMenu: true,

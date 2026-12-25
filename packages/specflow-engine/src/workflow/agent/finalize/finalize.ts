@@ -181,7 +181,16 @@ async function finalizeInSection(
   const { finalize } = dependencies;
   const journal = await dependencies.journal.read(request.attemptId);
   if (!journal) {
-    mismatch('No agent attempt has this id.');
+    // Its record was removed while the agent worked: the receipt still proves that its process ended,
+    // so its claim must not hold the checkout for ever. Nothing is published; the owner takes over.
+    const held = await finalize.claim(intent.operationId);
+    if (!held || intent.attempt?.attemptId !== request.attemptId) {
+      mismatch('No agent attempt has this id.');
+    }
+
+    await finalize.settleClaim(intent, receipt, { workspaceId: held.workspace.workspaceId });
+
+    return { kind: 'turn-ended' };
   }
 
   const index = journal.turns.findIndex((turn) => turn.invocationId === intent.operationId);

@@ -126,7 +126,8 @@ export function SpecificationWorkGroups({
       ? git.state.files.length
       : undefined;
 
-  const unknown = activeWorks.find((work) => work.state === 'outcome-unknown');
+  // An attempt without a record holds the checkout only while a claim does (`startHeld`).
+  const unknown = activeWorks.find((work) => work.state === 'outcome-unknown' && !work.unrecorded);
   // Why Next's agent starts wait, said once above its rows (owner, 2026-12-11).
   const heldReason = unknown
     ? t('workflowExecution.nowGrammar.waitsForOutcome', { subject: unknown.taskTitle })
@@ -157,12 +158,8 @@ export function SpecificationWorkGroups({
       ...(work.sessionId && openSession ? { openSession: () => openSession(work.sessionId!) } : {}),
       stop: () => rows.stop.mutate(work.taskId),
       stopping: rows.stop.isPending && rows.stop.variables === work.taskId,
-      checkOutcome: () =>
-        rows.checkOutcome.mutate({
-          taskId: work.taskId,
-          openTask: () => onOpenTask(work.taskId, 'now'),
-        }),
-      checking: rows.checkOutcome.isPending && rows.checkOutcome.variables?.taskId === work.taskId,
+      checkOutcome: () => rows.checkOutcome.mutate(work.taskId),
+      checking: rows.checkOutcome.isPending && rows.checkOutcome.variables === work.taskId,
       switchAgent: () =>
         rows.openSwitch.mutate({
           taskId: work.taskId,
@@ -336,7 +333,11 @@ export function SpecificationWorkGroups({
       // What an unknown outcome holds and what Check outcome does (explain before action).
       detail={
         work.state === 'outcome-unknown'
-          ? t('workflowExecution.nowGrammar.unknownDetail')
+          ? t(
+              work.unrecorded
+                ? 'workflowExecution.nowGrammar.unrecordedDetail'
+                : 'workflowExecution.nowGrammar.unknownDetail',
+            )
           : undefined
       }
       notice={failureNote(work.taskId)}

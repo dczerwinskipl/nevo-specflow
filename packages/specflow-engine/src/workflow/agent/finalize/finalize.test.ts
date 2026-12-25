@@ -21,6 +21,7 @@ import { memoryAgentDependencies } from '../memory.test-support';
 import { proposeAgentFinish, type AgentTurnIdentity } from '../proposal/propose';
 import { readAgentAttemptWork } from '../history/attempt';
 import { readWorkflowHistory } from '../history/workflow';
+import { takeOverAgentAttempt } from '../owner/take-over';
 import { startAgentAttempt } from '../start';
 import { addAgentNote } from '../../notes/add';
 import { finalizeAgentAttempt, type FinalizeBoundary } from './finalize';
@@ -884,6 +885,34 @@ describe('finalizeAgentAttempt', () => {
     expect(journal.settled.get(ATTEMPT_ID)?.postActions?.[0]?.declared).toEqual([
       { path: 'src/a.ts', sha256: 'b'.repeat(64) },
     ]);
+  });
+
+  it('settles the claim of an attempt whose journal was removed, so the owner can take over', async () => {
+    const { dependencies, claims, journal, workflow } = await agentTurn();
+    journal.journals.clear();
+    const ended = (attemptId: string) => {
+      const input = finalizeInput();
+
+      return finalizeAgentAttempt(dependencies, {
+        ...input,
+        intent: { ...input.intent, attempt: { attemptId } },
+      });
+    };
+
+    // The claim of another attempt is never settled for this one.
+    await expect(ended(INVOCATION_2)).rejects.toMatchObject({ code: 'WORKFLOW_ATTEMPT_MISMATCH' });
+    expect(claims.get(INVOCATION_1)?.phase).toBe('dispatched');
+
+    expect((await ended(ATTEMPT_ID)).kind).toBe('turn-ended');
+    expect(claims.get(INVOCATION_1)?.phase).toBe('settled');
+    expect(await positionOf(workflow, specification)).toEqual(ACTIVE);
+    await takeOverAgentAttempt(dependencies, {
+      subject: specification,
+      step: 'requirements',
+      attempt: 1,
+      actor: owner,
+    });
+    expect(await positionOf(workflow, specification)).toEqual({ ...ACTIVE, attempt: 2 });
   });
 
   it('refuses another Turn, a Turn never dispatched, or another receipt before anything changes', async () => {

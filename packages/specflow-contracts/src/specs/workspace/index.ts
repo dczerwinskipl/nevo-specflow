@@ -352,6 +352,12 @@ export const ActiveWorkSchema = Type.Object(
      * agent leads, Resume agent stays possible.
      */
     stop: Type.Optional(AgentTurnEndSchema),
+    /**
+     * `outcome-unknown` because this Project has no record of the attempt
+     * (`AgentAttemptView.turn.state: unrecorded`): there is no Turn to check, and the Task's Now says
+     * how to go on.
+     */
+    unrecorded: Type.Optional(Type.Literal(true)),
   },
   { additionalProperties: false },
 );

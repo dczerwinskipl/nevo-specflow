@@ -191,6 +191,8 @@ export interface AgentStepExecutionRequest {
 const RUNTIME_ACTOR = 'runtime-agent-execution';
 const NO_RECORD =
   'SpecFlow has no record here of how the agent of this step was started. Make sure that no agent works on it in another clone, then take the step over.';
+const NO_RECORD_HELD =
+  'SpecFlow has no record here of how the agent of this step was started, and its agent may still be working. Open its session and check the outcome there, then take the step over.';
 
 /** An agent option an agent can start with. */
 type AvailableOption = Extract<AgentOption, { kind: 'available' }>;
@@ -1188,7 +1190,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
 
   /**
    * The view of an attempt this Project has no record of. Only the owner can know whether its agent
-   * runs somewhere else, so nothing is started for it; Take over is the way on.
+   * runs somewhere else, so nothing is started for it; Take over is the way on, once no claim of its
+   * Turn in this clone is unsettled (`claimed`).
    */
   async function unrecordedView(active: UnrecordedAgentAttempt): Promise<AgentAttemptView> {
     const { provider, model, sessionId = '' } = active.actor.details;
@@ -1205,12 +1208,17 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       turns: 1,
       continue: {
         kind: 'unavailable',
-        detail: NO_RECORD,
-        ...(session
+        detail: active.claimed ? NO_RECORD_HELD : NO_RECORD,
+        ...(session || active.claimed
           ? { reason: 'checkout-busy', cause: 'attempt-outcome-unknown' }
           : { reason: 'session-unavailable' }),
       },
-      takeOver: { kind: 'available' },
+      takeOver: active.claimed
+        ? {
+            kind: 'unavailable',
+            reason: active.claimed === 'unknown' ? 'outcome-unknown' : 'agent-working',
+          }
+        : { kind: 'available' },
       work: { documents: [], mixed: [], tasks: [], declared: [], commit: { state: 'none' } },
       interrupt: { kind: 'unavailable', reason: 'outcome-unknown' },
     };

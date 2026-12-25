@@ -135026,6 +135026,12 @@
                                               }
                                             },
                                             "additionalProperties": false
+                                          },
+                                          "unrecorded": {
+                                            "type": "boolean",
+                                            "enum": [
+                                              true
+                                            ]
                                           }
                                         },
                                         "additionalProperties": false

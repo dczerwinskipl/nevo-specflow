@@ -152,7 +152,7 @@ export interface AgentFinalizeDependencies {
   /** The execution claim of `invocationId`, `undefined` when none (lock-free read). */
   claim(
     invocationId: string,
-  ): Promise<Pick<WorkspaceExecutionJournal, 'phase' | 'settlement'> | undefined>;
+  ): Promise<Pick<WorkspaceExecutionJournal, 'phase' | 'settlement' | 'workspace'> | undefined>;
   /**
    * The document changes of the Turn `invocationId` that are still writing (operation ids); the
    * finalize refuses while there is one.

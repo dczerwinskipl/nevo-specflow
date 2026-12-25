@@ -3648,7 +3648,8 @@
       },
       "unrecorded": {
         "title": "SpecFlow nie ma tu zapisu o tym, jak uruchomiono tego agenta.",
-        "body": "Próba mogła zostać uruchomiona w innym klonie albo usunięto jej lokalny zapis. Upewnij się, że żaden agent nie pracuje tam nad tym krokiem, a potem przejmij krok. Pliki zostaną bez zmian."
+        "body": "Próba mogła zostać uruchomiona w innym klonie albo usunięto jej lokalny zapis. Upewnij się, że żaden agent nie pracuje tam nad tym krokiem, a potem przejmij krok. Pliki zostaną bez zmian.",
+        "bodyHeld": "Jego lokalny zapis usunięto w czasie pracy agenta, a agent może nadal działać, więc dopóki to nie jest znane, w tym checkoucie nic nie może zostać zapisane. Otwórz jego sesję i użyj tam „Sprawdź wynik”; potem można przejąć krok."
       },
       "missing": {
         "title": "Agent się nie uruchomił.",
@@ -3720,7 +3721,10 @@
         "staysBodyUnlisted": "Nic nie jest cofane. Pliki agenta zostają tak, jak je zostawił, niezatwierdzone, dopóki ich nie zatwierdzisz; zakończenie kroku ich nie zatwierdza, a Zamknięcie wymienia je, dopóki nie zostaną zatwierdzone.",
         "noFiles": "Agent nie zostawił niezatwierdzonych plików.",
         "session": "Sesja <session/> zostaje otwarta do czytania; nie pracuje już nad tym krokiem.",
-        "sessionGone": "Sesja <session/> już nie istnieje, więc nie ma czego czytać."
+        "sessionGone": "Sesja <session/> już nie istnieje, więc nie ma czego czytać.",
+        "agentSession": "Sesja agenta",
+        "unnamedSession": "<session/> zostaje otwarta do czytania; nie pracuje już nad tym krokiem.",
+        "unnamedSessionGone": "Sesja agenta już nie istnieje, więc nie ma czego czytać."
       },
       "earlierStep": "wcześniejszy krok",
       "waiting": {
@@ -4410,6 +4414,7 @@
       "allSettled": "Wszystkie zadania zakończone",
       "movedOn": "To zadanie zmieniło się od odczytu tej strony, więc nie da się już tego zrobić stąd.",
       "unknownDetail": "Dopóki wynik nie jest znany, w tym checkoucie nic nie może zostać zapisane. „Sprawdź wynik” ponownie pyta komputer, na którym działa SpecFlow.",
+      "unrecordedDetail": "SpecFlow nie ma tu zapisu o tym, jak uruchomiono jego agenta. Otwórz zadanie, aby przejść dalej.",
       "viewAll": "Zobacz wszystkie",
       "viewResult": "Zobacz wynik",
       "viewFeedback": "Zobacz informację zwrotną",

@@ -19,7 +19,7 @@ const meta = {
   component: WorkflowExecutionFixture,
   excludeStories: ['WorkflowExecutionFixture'],
   parameters: { layout: 'fullscreen' },
-  args: { scenario: 'attempt-working' },
+  args: { scenario: 'attempt-working', locale: 'en' },
 } satisfies Meta<typeof WorkflowExecutionFixture>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -226,7 +226,7 @@ export const TakeOver: Story = {
 
 /** Outcome unknown: a danger note, and Check outcome as the main action. */
 export const OutcomeUnknown: Story = {
-  args: { scenario: 'attempt-unknown' },
+  args: { scenario: 'attempt-unknown', git: stoppedAttemptGit },
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     const alert = await within(now).findByRole('alert', {}, wait);

@@ -183,7 +183,8 @@ export function automationRowView(
           ? 'on'
           : title === 'unreadable' || title === 'waits'
             ? 'pending'
-            : standing.kind === 'stopped'
+            : // What names the owner looks the same whether the Runtime waits or has stopped.
+              standing.kind === 'stopped' && title !== 'you'
               ? 'stopped'
               : 'waits',
         title,

@@ -6259,7 +6259,7 @@
       "agent-interrupted": "agent zakończył działanie przed ukończeniem kroku",
       "agent-no-result": "agent zakończył pracę bez wyniku",
       "agent-failed": "praca agenta zakończyła się błędem",
-      "agent-outcome-unknown": "nie wiadomo, czy agent nadal pracuje: sprawdź jego wynik",
+      "agent-outcome-unknown": "nic się nie zacznie, dopóki stan agenta jest nieznany",
       "attempt-commit-failed": "commit ukończonego kroku się nie udał",
       "notes-unreadable": "nie udało się odczytać notatek specyfikacji",
       "uncommitted-changes": "w checkoucie są zmiany bez commitu",

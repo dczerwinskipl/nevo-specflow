@@ -119,9 +119,14 @@ describe('the row of automation', () => {
   });
 
   it('does not show an unknown outcome as an ordinary wait', () => {
-    expect(text(situation({ standing: standing('waiting', 'agent-outcome-unknown') }))).toMatch(
-      /^Automation waits for you · .*check its outcome/,
-    );
+    // Overview and the Tasks page's button say the same, and no action is named: a Task may lack it.
+    for (const kind of ['waiting', 'stopped']) {
+      const unknown = situation({ standing: standing(kind, 'agent-outcome-unknown', 'T-1') });
+      expect(automationRowView(t, unknown)?.look).toBe('waits');
+      expect(text(unknown)).toBe(
+        "Automation waits for you · 2 of 6 chosen tasks done · nothing starts until the agent's status is known",
+      );
+    }
   });
 
   it('adds one missing Task by its button and leads to the panel for several', () => {

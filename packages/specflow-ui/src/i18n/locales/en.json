@@ -6259,7 +6259,7 @@
       "agent-interrupted": "the agent ended before it finished the step",
       "agent-no-result": "the agent ended without a result",
       "agent-failed": "the agent failed",
-      "agent-outcome-unknown": "it is not known whether the agent still works: check its outcome",
+      "agent-outcome-unknown": "nothing starts until the agent's status is known",
       "attempt-commit-failed": "the commit of a finished step failed",
       "notes-unreadable": "the notes of the specification could not be read",
       "uncommitted-changes": "the checkout has uncommitted changes",

@@ -10,6 +10,13 @@ export const artifactServerName = 'specflow-artifacts';
 export const artifactToolNames = ['publish_artifact', 'list_artifacts', 'read_artifact'] as const;
 export type ArtifactToolName = (typeof artifactToolNames)[number];
 
+/** The artifact tool a call of `tool` on the MCP server `server` means. */
+export function artifactTool(server: unknown, tool: unknown): ArtifactToolName | undefined {
+  return server === artifactServerName
+    ? artifactToolNames.find((name) => name === tool)
+    : undefined;
+}
+
 /** What the agent reads about each tool: the one place with the technical instructions. */
 export const artifactTools = [
   {

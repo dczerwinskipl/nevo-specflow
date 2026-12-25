@@ -70,11 +70,13 @@ export async function createMcpQuestionTransport(options: {
   signal: AbortSignal;
   /** Adapter-owned paths share the invocation credential, ledger and cleanup. */
   extension?: {
-    paths: readonly string[];
+    /** Each path with the largest body it takes. */
+    paths: Readonly<Record<string, number>>;
     handle(
       path: string,
       envelope: Record<string, unknown>,
       response: ServerResponse,
+      request: IncomingMessage,
     ): Promise<void>;
   };
   onQuestion?: () => void;
@@ -88,7 +90,7 @@ export async function createMcpQuestionTransport(options: {
     invocationId: options.invocation.invocationId,
   });
   const extension = options.extension;
-  const extensionPaths = new Set(extension?.paths);
+  const extensionPaths = new Map(Object.entries(extension?.paths ?? {}));
   if (
     Object.values(binding).some(
       (id) => typeof id !== 'string' || !id || Buffer.byteLength(id) > 256,
@@ -336,6 +338,7 @@ export async function createMcpQuestionTransport(options: {
 
     response.once('close', release);
     response.once('finish', release);
+    const maxBytes = extensionPaths.get(path) ?? McpQuestionTransportLimits.requestBytes;
     const body = await new Promise<Buffer | undefined>((resolve) => {
       let bytes = 0;
       const chunks: Buffer[] = [];
@@ -362,7 +365,7 @@ export async function createMcpQuestionTransport(options: {
         }
 
         bytes += chunk.length;
-        if (bytes > McpQuestionTransportLimits.requestBytes) {
+        if (bytes > maxBytes) {
           finish(undefined, 413);
         } else {
           chunks.push(chunk);
@@ -391,7 +394,7 @@ export async function createMcpQuestionTransport(options: {
     }
 
     if (!isMcp && extension) {
-      await extension.handle(path, envelope, response);
+      await extension.handle(path, envelope, response, request);
 
       return;
     }

@@ -57,6 +57,33 @@ describe('Antigravity native stream protocol', () => {
     ).toEqual([]);
   });
 
+  it('names an artifact tool by itself and keeps no content of the artifact', async () => {
+    const { facts, protocol, step } = fixture();
+    const parameters = {
+      ServerName: 'specflow-artifacts',
+      ToolName: 'publish_artifact',
+      Arguments: { type: 'mermaid', title: 'Flow', content: 'flowchart LR' },
+    };
+    await protocol.frame(
+      step(4, {
+        step_type: 'tool',
+        tool_name: 'call_mcp_tool',
+        tool_info: { parameters, output: 'Published version 1.' },
+      }),
+    );
+    expect(facts.find((fact) => fact.kind === 'action-open')).toMatchObject({
+      title: 'publish_artifact',
+      subject: 'Flow',
+    });
+    expect(facts).toContainEqual(
+      expect.objectContaining({
+        channel: 'tool-input',
+        text: '{"type":"mermaid","title":"Flow","contentBytes":12}',
+      }),
+    );
+    expect(JSON.stringify(facts)).not.toContain('flowchart');
+  });
+
   it('keeps late tool parameters and rejects conflicting replacements', async () => {
     const { facts, protocol, step } = fixture();
     await protocol.frame(step(4, { step_type: 'tool', state: 'ACTIVE', tool_name: 'view_file' }));

@@ -2,6 +2,13 @@ import { createHash } from 'node:crypto';
 import type { DriverFact } from '../../persistence/protocol';
 import type { EmitFact } from '../driver';
 import { nativeToolOperation, type NativeToolOperations } from '../tool-operations';
+import {
+  artifactTool,
+  artifactToolInput,
+  artifactToolOutput,
+  artifactToolSubject,
+  type ArtifactToolName,
+} from '../../turn-artifacts/tools';
 
 /** Antigravity's own native tool names. `call_mcp_tool` and undeclared names stay `other`. */
 export const antigravityToolOperations: NativeToolOperations = {
@@ -107,6 +114,19 @@ export function parseAntigravityInit(frame: Record<string, unknown>): Antigravit
   };
 }
 
+/** The artifact tool a native MCP call means, and its input. */
+function artifactCall(name: string, parameters: unknown) {
+  if (name !== 'call_mcp_tool' || !parameters || typeof parameters !== 'object') {
+    return undefined;
+  }
+
+  const { ServerName, ToolName, Arguments } = parameters as Record<string, unknown>;
+  const tool = artifactTool(ServerName, ToolName);
+  const input = Arguments && typeof Arguments === 'object' && !Array.isArray(Arguments);
+
+  return tool && { tool, input: (input ? Arguments : {}) as Record<string, unknown> };
+}
+
 /** Native step identity controls deduplication. Incremental ACTIVE text is not
  * deduplicated by content: equal consecutive deltas may be legitimate tokens. */
 export function createAntigravityProtocol(
@@ -124,6 +144,7 @@ export function createAntigravityProtocol(
       opened: boolean;
       toolName?: string;
       parametersHash?: string;
+      artifactTool?: ArtifactToolName;
     }
   >();
   const reasoning = new Set<number>();
@@ -407,16 +428,21 @@ export function createAntigravityProtocol(
         }
 
         tracked.toolName = name;
+        const artifact = artifactCall(name, info.parameters);
+        tracked.artifactTool ??= artifact?.tool;
 
         if (!tracked.opened) {
-          await emit({ kind: 'work-open', key: 'step:' + index, workKind: 'tool', title: name });
+          const title = artifact?.tool ?? name;
+          const subject = artifact && artifactToolSubject(artifact.input);
+          await emit({ kind: 'work-open', key: 'step:' + index, workKind: 'tool', title });
           tracked.opened = true;
           await emit({
             kind: 'action-open',
             key: 'tool:' + index,
             parentKey: 'step:' + index,
-            title: name,
+            title,
             operation: nativeToolOperation(antigravityToolOperations, name),
+            ...(subject ? { subject } : {}),
           });
         }
 
@@ -428,14 +454,23 @@ export function createAntigravityProtocol(
           }
 
           if (tracked.parametersHash === undefined) {
-            await content('tool:' + index, 'tool-input', parameters);
+            await content(
+              'tool:' + index,
+              'tool-input',
+              artifact ? artifactToolInput(artifact.input) : parameters,
+            );
             tracked.parametersHash = hash;
           }
         }
 
         if (terminalState) {
           if (info.output !== undefined) {
-            await content('tool:' + index, 'tool-output', text(info.output));
+            const output = text(info.output);
+            await content(
+              'tool:' + index,
+              'tool-output',
+              tracked.artifactTool ? artifactToolOutput(tracked.artifactTool, output) : output,
+            );
           }
 
           const failed = step.state === 'ERROR' || info.error != null;

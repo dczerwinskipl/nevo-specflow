@@ -4,7 +4,10 @@ import { judgeAgentCliCommand, type AgentShellFlavour } from '@nevo/specflow-con
 import type { EmitFact, Invocation } from '../driver';
 import { SessionError } from '../../errors';
 import { createMcpQuestionTransport } from '../../interactions/mcp/question-transport';
+import { McpQuestionTransportLimits } from '../../interactions/mcp/limits';
 import { McpQuestionEndpoint } from '../../interactions/mcp/questions';
+import { handleArtifactRequest } from '../../turn-artifacts/http';
+import { artifactServerName, artifactToolNames } from '../../turn-artifacts/tools';
 import { stable } from '../../persistence/encoding';
 import type { ProductCliTrust } from '../claude/cli-path';
 import { commandPathsInsideWorkspace } from '../claude/command-paths';
@@ -38,7 +41,7 @@ function deferred<T>() {
 /** Native CLI registration and hook policy over the shared invocation transport. */
 export async function createAntigravityQuestionBridge(
   options: {
-    invocation: Pick<Invocation, 'sessionId' | 'turnId' | 'invocationId'>;
+    invocation: Pick<Invocation, 'sessionId' | 'turnId' | 'invocationId' | 'artifacts'>;
     emit: EmitFact;
     signal: AbortSignal;
     onRejected?: (reason: string) => void;
@@ -80,6 +83,8 @@ export async function createAntigravityQuestionBridge(
     }
   }
 
+  const { requestBytes, contentRequestBytes } = McpQuestionTransportLimits;
+  const { artifacts } = options.invocation;
   let discovery: ReturnType<typeof createAntigravityDiscovery> | undefined;
   const transport = await createMcpQuestionTransport({
     invocation: options.invocation,
@@ -92,16 +97,24 @@ export async function createAntigravityQuestionBridge(
       idle.reject(expired());
     },
     extension: {
-      paths: [
-        '/hooks/pre-tool-use',
-        '/hooks/post-tool-use',
-        '/hooks/stop',
-        ...(options.discovery ? ['/discovery'] : []),
-      ],
-      handle: (path, envelope, response) =>
-        path === '/discovery' && discovery
+      paths: {
+        '/hooks/pre-tool-use': contentRequestBytes,
+        '/hooks/post-tool-use': contentRequestBytes,
+        '/hooks/stop': requestBytes,
+        ...(options.discovery ? { '/discovery': requestBytes } : {}),
+        ...(artifacts ? { '/artifacts': contentRequestBytes } : {}),
+      },
+      handle(path, envelope, response, request) {
+        if (path === '/artifacts' && artifacts) {
+          const admitted = () => transport.active && !transport.closed;
+
+          return handleArtifactRequest(artifacts, admitted, envelope, request, response);
+        }
+
+        return path === '/discovery' && discovery
           ? discovery.handle(envelope, response)
-          : handleHook(path, envelope, response),
+          : handleHook(path, envelope, response);
+      },
     },
   });
   if (options.discovery) {
@@ -143,6 +156,7 @@ export async function createAntigravityQuestionBridge(
         current.workspace !== context.workspace ||
         current.writable !== context.writable ||
         current.discoveryEnabled !== context.discoveryEnabled ||
+        current.artifactsEnabled !== context.artifactsEnabled ||
         current.commandsAllowed !== context.commandsAllowed ||
         current.unrestricted !== context.unrestricted
       ) {
@@ -419,6 +433,16 @@ export async function createAntigravityQuestionBridge(
               },
             }
           : {}),
+        ...(artifacts
+          ? {
+              [artifactServerName]: {
+                serverUrl: transport.endpoint.baseUrl + '/artifacts',
+                headers: { Authorization: transport.endpoint.authorization },
+                enabledTools: [...artifactToolNames],
+                timeoutSeconds: 30,
+              },
+            }
+          : {}),
         [serverName]: {
           serverUrl: transport.endpoint.baseUrl + '/mcp',
           headers: { Authorization: transport.endpoint.authorization },
@@ -432,6 +456,9 @@ export async function createAntigravityQuestionBridge(
       ? DiscoveryEndpoint.tools.map(
           (name) => 'mcp(' + DiscoveryEndpoint.serverName + '/' + name + ')',
         )
+      : [],
+    artifactPermissionRules: artifacts
+      ? artifactToolNames.map((name) => 'mcp(' + artifactServerName + '/' + name + ')')
       : [],
     nativeHookClientConfiguration: {
       baseUrl: transport.endpoint.baseUrl,

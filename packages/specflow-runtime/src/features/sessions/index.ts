@@ -6,7 +6,7 @@ export {
   runtimeCheckoutQuiescence,
   sessionStoreCheckoutQuiescence,
 } from './workspace/checkout-quiescence';
-export { runAntigravityHook } from './providers/antigravity/hook-client';
+export { antigravityHookInputBytes, runAntigravityHook } from './providers/antigravity/hook-client';
 export { runAntigravityDiscovery } from './providers/antigravity/discovery/run';
 export {
   DEFAULT_MAX_CONCURRENT_AGENTS,

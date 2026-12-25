@@ -4,6 +4,11 @@ export const McpQuestionTransportLimits = {
   pendingQuestions: 4,
   concurrentRequests: 8,
   requestBytes: 64 * 1024,
+  /**
+   * A request with the content of an artifact (256 KiB, more once escaped), and the hook of a tool
+   * call, which carries all its arguments.
+   */
+  contentRequestBytes: 1024 * 1024,
   receiveMs: 5000,
   deliveryMs: 5000,
   cleanupMs: 5000,

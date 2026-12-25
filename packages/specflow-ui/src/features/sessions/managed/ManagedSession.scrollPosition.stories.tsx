@@ -254,6 +254,55 @@ export const ScrollPositionComposerGrowsWhileScrollingAwaySplit: Story = {
   ...composerGrowsWhileScrollingAway(SPLIT),
 };
 
+const SENT_MESSAGE = Array.from({ length: 6 }, (_, line) => `- Punkt ${line + 1}`).join('\n');
+
+/**
+ * Editing the Composer shortens the scroll range (it is measured while typing, and empties with a
+ * Send), so the browser moves the view up. The reader did not: the conversation keeps following,
+ * also when the sent message arrives before the browser reports that move.
+ */
+export const ScrollPositionFollowsThroughWritingAndSending: Story = {
+  tags: ['contract'],
+  ...(() => {
+    const snapshot = longConversationSnapshot();
+    const live = liveFixtureApi(snapshot);
+
+    return {
+      args: { api: live.api, owner: 'composer-send-scroll-story' },
+      play: async ({ canvasElement }) => {
+        await settleViewport(SPLIT.width, SPLIT.height);
+        const scroller = await followingLongConversation(
+          canvasElement,
+          longConversationLastMessage,
+        );
+        await live.watched();
+        const textarea = within(canvasElement).getByLabelText<HTMLTextAreaElement>('Wiadomość');
+        const expectFollowing = async (when: string) => {
+          await nextFrames();
+          await expect(distanceFromBottom(scroller), `following ${when}`).toBeLessThanOrEqual(2);
+        };
+
+        setDraft(textarea, SENT_MESSAGE);
+        await expectFollowing('after the Composer grew');
+        setDraft(textarea, `${SENT_MESSAGE}.`);
+        await expectFollowing('after one more character');
+
+        // The message lands right after the emptied Composer, with no frame between them.
+        const emptied = new MutationObserver(() => {
+          if (!textarea.value) {
+            emptied.disconnect();
+            live.push({ ...nextAnswer(snapshot, 1, SENT_MESSAGE), kind: 'request' });
+          }
+        });
+        emptied.observe(textarea, { attributes: true });
+        await userEvent.click(within(canvasElement).getByRole('button', { name: 'Wyślij' }));
+        await waitFor(() => entryOffset(scroller, 'live-answer-1'));
+        await expectFollowing('after the message was sent');
+      },
+    } satisfies Scenario;
+  })(),
+};
+
 // --- 4. Older history loads while a new event arrives --------------------------------------------
 
 function olderHistoryWithNewEvent(viewport: { width: number; height: number }): Scenario {

@@ -28,8 +28,16 @@ import type { NativeProcessIdentity } from '../providers/process/process-identit
 import type { WorkAggregate } from '../lifecycle/work-aggregate';
 import type { AssociationWrite } from './associations';
 import type { SessionListPosition } from './catalogue';
+import type { ArtifactPublication, ArtifactReader, PublishedContent } from './artifacts';
 
 export type { AssociationWrite, StoredAssociation } from './associations';
+export type {
+  ArtifactPublication,
+  ArtifactReader,
+  ListedArtifact,
+  PublishedContent,
+  StoredArtifactVersion,
+} from './artifacts';
 export type {
   SessionIdentity,
   SessionListRow,
@@ -94,6 +102,8 @@ export type DriverFact =
       kind: 'action-update';
       key: string;
       state: WorkSummary['state'];
+      /** What it acted on, when only the result says it; the subject it was opened with stays. */
+      subject?: string;
       /** A failed action: the provider's own short reason, and a stable one when known. */
       error?: { code: string; message: string; reason?: string };
     }
@@ -362,6 +372,29 @@ export type StoreCommand =
       taskIds: string[];
       origin: 'workflow';
     }
+  /** `ArtifactVersion`: publishes content whose file is already written, for a Turn that runs. */
+  | {
+      op: 'publish-artifact';
+      sessionId: string;
+      turnId: string;
+      invocationId: string;
+      /** The model the Turn was started with; what the provider said it runs on counts first. */
+      modelId?: string;
+      publication: ArtifactPublication;
+      content: PublishedContent;
+    }
+  /** `ListedArtifact[]`: the artifacts the reader may read through this Session, newest first. */
+  | { op: 'artifacts'; sessionId: string; reader: ArtifactReader }
+  /** `StoredArtifactVersion`: one version, the latest without `version`. */
+  | {
+      op: 'artifact';
+      sessionId: string;
+      reader: ArtifactReader;
+      artifactId: string;
+      version?: number;
+    }
+  /** `string[]`: the digests some version names; any other content file is unused. */
+  | { op: 'artifact-digests' }
   /**
    * `SessionListScan`: at most `scanBudget` (<= 500) index rows in `order` (default `created`)
    * after the row `after` names or after the row a signed `cursor` of the same filter and order

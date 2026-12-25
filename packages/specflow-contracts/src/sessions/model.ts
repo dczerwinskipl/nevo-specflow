@@ -318,12 +318,14 @@ export const ToolOperationSchema = Type.Union([
   Type.Literal('command'),
   Type.Literal('test'),
   Type.Literal('web'),
+  /** Publishing an artifact; its subject is the artifact's title. */
+  Type.Literal('publish'),
   Type.Literal('other'),
 ]);
 /**
  * What a tool operation acts on, language-neutral and short: a path relative to the Session's
- * workspace for a file tool, the first line of a command, a search pattern, a URL. The client
- * names the operation in its own words before it.
+ * workspace for a file tool, the first line of a command, a search pattern, a URL, the title of a
+ * published artifact. The client names the operation in its own words before it.
  */
 export const ToolSubjectSchema = text(1024);
 export const CurrentActivitySchema = Type.Object(
@@ -358,6 +360,7 @@ const operationCounts = Type.Object(
     command: Type.Optional(SessionSequenceSchema),
     test: Type.Optional(SessionSequenceSchema),
     web: Type.Optional(SessionSequenceSchema),
+    publish: Type.Optional(SessionSequenceSchema),
     other: Type.Optional(SessionSequenceSchema),
   },
   closed,
@@ -790,6 +793,15 @@ export const SessionChangeSchema = Type.Union([
       ...event,
       kind: Type.Literal('telemetry'),
       changes: Type.Object({ telemetryRevision: SessionSequenceSchema }, closed),
+    },
+    closed,
+  ),
+  Type.Object(
+    {
+      ...event,
+      /** The Session published a version or began to show an artifact: read its list again. */
+      kind: Type.Literal('artifacts'),
+      changes: Type.Object({ artifactId: SessionUuidSchema }, closed),
     },
     closed,
   ),

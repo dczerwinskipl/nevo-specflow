@@ -11,6 +11,7 @@ read_when:
   - implementing Session tail reads and restart recovery
   - recovering a Session blocked by an unknown Turn
   - changing the Session SQLite schema
+  - changing how published artifacts are stored or removed
 summary: >
   Independent Sessions, worker-owned SQLite, one local Runtime owner, transactional
   admission, store admission bounds, bounded reads, schema migration, and positive-evidence
@@ -21,6 +22,7 @@ related:
   - architecture.runtime.ownership-and-lifecycle
   - reference.api.sessions
   - architecture.ai.session-association-and-list
+  - adr.0043-session-artifacts
   - engineering.shared.session-recovery
   - reference.protocols.session-provider-driver
 ---
@@ -349,10 +351,35 @@ brief delivery registry,
 Turns, conversation entries, Work, actions, content with its chunks and revisions, text keys,
 interactions, idempotency records scoped to the Session (the project-scoped create record is kept
 on purpose), fact/usage/telemetry deduplication rows of its invocations, Session usage, telemetry
-state, the association and its Task rows, and the event outbox. A single delete map classifies every table as Session-owned or global;
-a test fails when the schema gains a table the map does not classify. Engine records keep the Session
+state, the association and its Task rows, its artifact references, and the event outbox. The same
+transaction then removes every artifact no Session refers to any more, with its versions; one that
+another Session refers to stays ([Artifacts](#artifacts)). A single delete map classifies every table
+as Session-owned or global; a test fails when the schema gains a table the map does not classify.
+Engine records keep the Session
 ID as audit data; provider-native transcripts are left in place. Subscribers are woken by the commit
 and close because the Session no longer resolves. There is no tombstone.
+
+## Artifacts
+
+What agents publish in a Session ([ADR 0043](../decisions/0043-session-artifacts.md)) is in three tables
+of the same database (`persistence/artifacts.ts`; created with the other tables, no version bump):
+
+| Table                 | Holds                                                                                                                                                                   |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `artifacts`           | id, type, title and the Specification of the publishing Session, if it had one                                                                                          |
+| `artifact_versions`   | the numbered versions, never changed: digest, size and media type of the content, and the Session, Turn, provider and model that published it, kept as facts afterwards |
+| `artifact_references` | which Session published or shows which artifact                                                                                                                         |
+
+Only the references are Session-owned. They alone keep an artifact, so it outlives the Session that
+published it while another Session shows it. The reference of an answer is written in the transaction
+of the text that contains the address, for a version that exists and that the agent may read.
+
+The content is not in the database. A version names a file by its SHA-256 digest in `artifacts/`,
+beside the database; equal content is one file. The file is written first and the row after it, so a
+crash can leave an unused file but never a version without content. One sweep removes the files no
+version names: when the Runtime starts, after a Session was deleted, and after a publication was
+refused. It runs in one queue with publishing, so it never takes the file of a publication under way.
+A sweep that fails is only logged or left to the next one; the deletion of the Session stays done.
 
 ## History, content and replay
 

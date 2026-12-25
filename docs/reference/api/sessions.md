@@ -82,6 +82,32 @@ result by the workflow definition (`handoff.from.title`, `handoff.label`). For c
 ToolAction semantics, see
 [Session history, Work and content](../../architecture/ai/session-history-and-events.md).
 
+## Artifacts
+
+An artifact is a diagram, an image or a document an agent published in a Turn. It has numbered
+versions that never change. A Session shows what its agent published and what an answer of it refers to
+(`![Title](artifact:<artifactId>@<version>)` on a line of its own).
+
+| Route                                                                             | Answer                                                                          |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `GET /api/sessions/{sessionId}/artifacts`                                         | The artifacts of the Session by their latest version, newest first, at most 200 |
+| `GET /api/sessions/{sessionId}/artifacts/{artifactId}/versions/{version}`         | One version, the times of all versions, and `text` for Mermaid and Markdown     |
+| `GET /api/sessions/{sessionId}/artifacts/{artifactId}/versions/{version}/content` | The bytes of the version; an image has no `text` and is read here               |
+
+- Every route needs `session.view` of the Session in the path. That is enough for every artifact the
+  Session shows, and for no other: one it does not show gets the same `404 SESSION_RESOURCE_NOT_FOUND`
+  as one that does not exist.
+- `sourceSession` (the Session that published the artifact first) and `otherSessions.title` are of
+  Sessions the caller may view too. `otherSessions.count` counts all other Sessions that show it.
+- Content has a media type of a fixed list, `X-Content-Type-Options: nosniff`, a
+  `Content-Security-Policy` with `sandbox` and no script, and `Cross-Origin-Resource-Policy:
+same-origin`. Its `ETag` is the digest of the bytes, with `Cache-Control: private, no-cache`, so
+  each read is authorized again and may answer `304`.
+- The event `artifacts` (`{artifactId}`) says to read the list again: the Session published a version
+  or an answer began to show an artifact. A new version published in another Session sends no event
+  here.
+- The demo lists no artifacts.
+
 ## Event stream
 
 `GET /api/sessions/{sessionId}/events` streams committed Session updates and

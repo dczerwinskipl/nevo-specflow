@@ -82,9 +82,14 @@ Discovery never submits inference or edits user files.
 ## Launch profile
 
 - Private native home outside the project (physical-path and Windows short-name containment
-  checked), projected environment, strict config, disabled hooks, plugins, MCP, network,
+  checked), projected environment, strict config, disabled hooks, plugins, network,
   extensions, bundled skills and JavaScript code mode, and the unelevated Windows sandbox. The
   native tool-host backend stays enabled because built-in patch tools require it.
+- Only the process of a Turn has an MCP server: SpecFlow's three artifact tools, on a private loopback
+  port with a random bearer credential in its environment. The app-server calls them outside the
+  command sandbox, so they work in Plan and without network. Codex is configured not to ask before
+  these calls; if it asks all the same, the Runtime allows exactly them. A Turn does not start when
+  Codex reports another server or tool. Discovery and limit reads run with no server.
 - User config, hooks and installed skills are not copied; the native materialized `.system` skill
   cache is permitted only as a physical cache.
 - Initialization must report the expected private home. Effective thread and Turn settings must

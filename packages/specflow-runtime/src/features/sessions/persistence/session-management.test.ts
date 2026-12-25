@@ -142,6 +142,8 @@ describe('Session management store', () => {
         .map(([table]) => table)
         .sort(),
     ).toEqual([
+      'artifact_versions',
+      'artifacts',
       'meta',
       'owner',
       'provider_limit_expiries',

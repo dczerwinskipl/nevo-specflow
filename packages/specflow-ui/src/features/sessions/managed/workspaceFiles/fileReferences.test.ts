@@ -95,6 +95,12 @@ describe('linkifyWorkspaceFileReferences and classifyMarkdownHref', () => {
     expect(output).toContain('const path = "src/Services/OrderService.cs:42";');
   });
 
+  it('leaves a reference to an artifact version alone, also when its title names a file', () => {
+    const address = 'artifact:0b8f6c1e-3d52-4a7e-9c41-5f2a7d9e1c30@2';
+    const source = `![Reschedule](${address})\n![src/app.ts](${address})\nSee ${address}.`;
+    expect(linkifyWorkspaceFileReferences(source)).toBe(source);
+  });
+
   it('treats extensionless local paths like /etc/hosts as file references, never external navigation', () => {
     expect(parseFileReferenceToken('/etc/hosts')).toEqual({ path: '/etc/hosts' });
     expect(classifyMarkdownHref('/etc/hosts')).toEqual({

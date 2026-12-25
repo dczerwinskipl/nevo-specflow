@@ -35,6 +35,7 @@ import type {
   WorkspaceFileContent,
   WorkspaceFileErrorCode,
 } from '@nevo/specflow-contracts/workspaces';
+import { createSessionArtifactsApi, type SessionArtifactsApi } from './artifacts/api';
 import {
   createApiTransport,
   isApiError,
@@ -101,6 +102,8 @@ export interface ManagedSessionsApi {
   telemetry(sessionId: string, etag?: string, signal?: AbortSignal): Promise<TelemetryRead>;
   /** `POST .../telemetry/refresh`: asks for a new native reading of `input.groups`. */
   refreshTelemetry(sessionId: string, input: RefreshTelemetry): Promise<RefreshTelemetryReceipt>;
+  /** Absent where nothing serves artifacts: no section, and a reference in an answer names it. */
+  artifacts?: SessionArtifactsApi;
   start(sessionId: string, input: StartTurn): Promise<StartTurnResult>;
   cancel(sessionId: string, turnId: string, requestId: string): Promise<CancelTurnResult>;
   /**
@@ -255,6 +258,7 @@ export function createManagedSessionsApi(http: HttpRequestClient): ManagedSessio
       read.post(path(id) + '/telemetry/refresh', input, {
         isValid: sessionValidators.refreshTelemetryReceipt,
       }),
+    artifacts: createSessionArtifactsApi(read),
     start: (id, input) =>
       read.post(path(id) + '/turns', input, { isValid: sessionValidators.startResult }),
     cancel: (id, turn, requestId) =>

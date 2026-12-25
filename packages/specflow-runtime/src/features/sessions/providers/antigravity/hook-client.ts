@@ -1,6 +1,13 @@
 import { lstat, readFile } from 'node:fs/promises';
 import { McpQuestionTransportLimits } from '../../interactions/mcp/limits';
 
+/** The largest input of a hook: a tool hook carries every argument of its call. */
+export function antigravityHookInputBytes(hook: string): number {
+  return hook === 'pre-tool-use' || hook === 'post-tool-use'
+    ? McpQuestionTransportLimits.contentRequestBytes
+    : McpQuestionTransportLimits.requestBytes;
+}
+
 /** Fixed helper transport only. No arguments from tool input enter a shell command. */
 export async function runAntigravityHook(options: {
   hook: 'pre-tool-use' | 'post-tool-use' | 'stop';
@@ -15,7 +22,7 @@ export async function runAntigravityHook(options: {
     options.signal.throwIfAborted();
     if (
       !['pre-tool-use', 'post-tool-use', 'stop'].includes(options.hook) ||
-      options.input.byteLength > McpQuestionTransportLimits.requestBytes
+      options.input.byteLength > antigravityHookInputBytes(options.hook)
     ) {
       throw new Error('Invalid hook request.');
     }

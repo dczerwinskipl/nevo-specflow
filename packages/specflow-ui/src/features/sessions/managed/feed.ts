@@ -269,6 +269,13 @@ export function createSessionFeed(
     }
   };
 
+  const artifactListeners = new Set<() => void>();
+  const signalArtifacts = () => {
+    for (const listener of artifactListeners) {
+      listener();
+    }
+  };
+
   let controller: AbortController | undefined,
     generation = 0;
   const signalWork = (turnId: string) => {
@@ -400,6 +407,10 @@ export function createSessionFeed(
     if (event.kind === 'telemetry') {
       signalTelemetry({ kind: 'revision', revision: event.changes.telemetryRevision });
     }
+
+    if (event.kind === 'artifacts') {
+      signalArtifacts();
+    }
   }
 
   /**
@@ -492,6 +503,7 @@ export function createSessionFeed(
           ),
         });
         signalTelemetry({ kind: 'resync' });
+        signalArtifacts();
         for (const turnId of changedTurns) {
           signalWork(turnId);
         }
@@ -861,6 +873,14 @@ export function createSessionFeed(
 
       return () => {
         telemetryListeners.delete(listener);
+      };
+    },
+    /** The Session's artifacts changed, or may have while the stream was away. */
+    subscribeArtifacts: (listener: () => void) => {
+      artifactListeners.add(listener);
+
+      return () => {
+        artifactListeners.delete(listener);
       };
     },
     subscribeWork(listener: (turnId: string) => void) {

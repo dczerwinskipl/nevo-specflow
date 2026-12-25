@@ -8,6 +8,7 @@ import { openSessionStore } from '../persistence/store';
 import { createMockDriver, type MockScenario } from '../providers/mock';
 import type { StoreCommand } from '../persistence/protocol';
 import type { SessionDriver } from '../providers/driver';
+import type { ArtifactTurn, SessionArtifacts, TurnArtifacts } from '../turn-artifacts/port';
 
 let runtime: SessionCoordinator | undefined,
   directory = '';
@@ -20,7 +21,11 @@ afterEach(async () => {
     await rm(directory, { recursive: true, force: true });
   }
 });
-async function setup(scenario: MockScenario, driver: SessionDriver = createMockDriver(scenario)) {
+async function setup(
+  scenario: MockScenario,
+  driver: SessionDriver = createMockDriver(scenario),
+  artifacts?: SessionArtifacts,
+) {
   directory = await mkdtemp(join(tmpdir(), 'nevo-session-management-'));
   const store = await openSessionStore({ directory, projectId: 'project' });
   runtime = createSessionCoordinator(
@@ -34,6 +39,15 @@ async function setup(scenario: MockScenario, driver: SessionDriver = createMockD
     },
     driver,
     'project',
+    true,
+    { kind: 'no-effects' },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    artifacts,
   );
 
   return (
@@ -51,6 +65,34 @@ const settled = async (sessionId: string) =>
   );
 
 describe('Session coordinator management', () => {
+  it('gives a Turn its own artifacts until it ends, and sweeps after a delete', async () => {
+    const turns: ArtifactTurn[] = [];
+    const port = {} as TurnArtifacts;
+    const artifacts = {
+      forTurn: (turn: ArtifactTurn) => {
+        turns.push(turn);
+
+        return port;
+      },
+      sweep: vi.fn(() => Promise.reject(new Error('locked'))),
+    };
+    const execution = vi.fn<MockScenario>(async (invocation, emit) => {
+      expect(invocation.artifacts).toBe(port);
+      expect(turns[0]!.ended.aborted).toBe(false);
+      await emit({ kind: 'outcome', outcome: 'completed' });
+    });
+    const sessionId = await setup(execution, undefined, artifacts);
+    const { turnId } = await runtime!.start('actor', sessionId, {
+      requestId: randomUUID(),
+      message: 'Hello',
+    });
+    await vi.waitFor(() => expect(turns[0]!.ended.aborted).toBe(true));
+    expect(turns).toMatchObject([{ sessionId, turnId }]);
+    expect(execution).toHaveBeenCalledOnce();
+
+    await vi.waitFor(() => runtime!.remove(sessionId));
+    expect(artifacts.sweep).toHaveBeenCalledOnce();
+  });
   it('persists a selected provider mode and inherits it for the next Turn', async () => {
     const execution = vi.fn<MockScenario>(async (_invocation, emit) => {
       await emit({ kind: 'outcome', outcome: 'completed' });

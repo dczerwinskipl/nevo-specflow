@@ -114,6 +114,8 @@ describe('demo managed Session reads (read-only, no coordinator)', () => {
     expect(association.statusCode).toBe(200);
     expect(Value.Check(SessionAssociationReadSchema, association.json())).toBe(true);
 
+    expect((await server.inject(base + '/artifacts')).json()).toEqual({ items: [] });
+
     expect((await server.inject(base + '/history')).json()).toMatchObject({
       code: 'SESSION_CURSOR_INVALID',
     });

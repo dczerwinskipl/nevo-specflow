@@ -1,6 +1,10 @@
 import { fileURLToPath } from 'node:url';
 import { realpathSync } from 'node:fs';
-import { runAntigravityHook, runAntigravityDiscovery } from './features/sessions';
+import {
+  antigravityHookInputBytes,
+  runAntigravityHook,
+  runAntigravityDiscovery,
+} from './features/sessions';
 
 function invokedAsMain() {
   if (!process.argv[1]) {
@@ -31,6 +35,7 @@ if (invokedAsMain()) {
     }
 
     const chunks: Buffer[] = [];
+    const maxBytes = antigravityHookInputBytes(hook);
     let bytes = 0;
     const signal = AbortSignal.timeout(1810000);
     signal.addEventListener('abort', () => process.stdin.destroy(), { once: true });
@@ -38,7 +43,7 @@ if (invokedAsMain()) {
     inputDeadline.unref();
     try {
       for await (const chunk of process.stdin) {
-        if (!Buffer.isBuffer(chunk) || (bytes += chunk.length) > 65536) {
+        if (!Buffer.isBuffer(chunk) || (bytes += chunk.length) > maxBytes) {
           throw new Error('Hook input exceeds bounds.');
         }
 

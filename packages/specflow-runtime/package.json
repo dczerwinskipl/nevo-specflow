@@ -58,6 +58,7 @@
   "devDependencies": {
     "@nevo/ai-semantic-search": "workspace:*",
     "@seriousme/openapi-schema-validator": "2.12.0",
+    "esbuild": "0.28.2",
     "vitest": "5.1.2"
   },
   "engines": {

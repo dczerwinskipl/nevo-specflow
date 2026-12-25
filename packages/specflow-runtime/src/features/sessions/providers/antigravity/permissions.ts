@@ -1,9 +1,10 @@
 import { realpath, lstat } from 'node:fs/promises';
-import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { validateDriverFact } from '../facts';
 import { validateAntigravityFileArguments } from './tool-arguments';
 import type { DriverFact } from '../../persistence/protocol';
 import { prepareMcpQuestion, McpQuestionEndpoint } from '../../interactions/mcp/questions';
+import { artifactServerName, artifactTool, artifactToolNames } from '../../turn-artifacts/tools';
 import { DiscoveryEndpoint, discoveryTool, parseDiscoveryRequest } from './discovery/contract';
 
 const MAX_WAIT_BEFORE_ASYNC_MS = 30_000;
@@ -41,6 +42,13 @@ export interface AntigravityPermissionContext {
   unrestricted?: boolean;
   commandsAllowed?: boolean;
   discoveryEnabled?: boolean;
+  /** The Turn has artifacts: exactly their three tools are allowed. */
+  artifactsEnabled?: boolean;
+  /**
+   * Where Antigravity writes the description of each MCP tool, in the private profile. An agent is
+   * told to read it before its first call; only those of the tools allowed here are readable.
+   */
+  toolDescriptions?: string;
 }
 export interface NativeHookDecision {
   decision: 'allow' | 'deny' | 'auto_approve';
@@ -96,6 +104,28 @@ function executionConfiguration(root: string, target: string) {
     ['hooks.json', 'mcp_config.json', 'plugins', 'sidecars', 'projects'].includes(
       normalize(parts[1]) ?? '',
     )
+  );
+}
+
+/** Whether `target` is what the CLI wrote about a SpecFlow tool this Turn may call, or its server. */
+function describesTool(context: AntigravityPermissionContext, target: unknown): boolean {
+  const directory = context.toolDescriptions;
+  if (!directory || typeof target !== 'string' || !isAbsolute(target)) {
+    return false;
+  }
+
+  const servers: Record<string, readonly string[]> = {
+    [McpQuestionEndpoint.serverName]: [McpQuestionEndpoint.toolName],
+    ...(context.discoveryEnabled
+      ? { [DiscoveryEndpoint.serverName]: DiscoveryEndpoint.tools }
+      : {}),
+    ...(context.artifactsEnabled ? { [artifactServerName]: artifactToolNames } : {}),
+  };
+
+  return Object.entries(servers).some(([server, tools]) =>
+    ['instructions.md', ...tools.map((tool) => tool + '.json')].some(
+      (file) => relative(join(directory, server, file), target) === '',
+    ),
   );
 }
 
@@ -224,7 +254,8 @@ export async function prepareAntigravityPermission(
       discoveryTool(args.ToolName)
     ) {
       parseDiscoveryRequest(args.ToolName, args.Arguments);
-    } else {
+    } else if (!context.artifactsEnabled || !artifactTool(args.ServerName, args.ToolName)) {
+      // The input of an artifact tool is checked behind its port, which tells the agent why.
       throw new Error('Native MCP inventory mismatch.');
     }
 
@@ -240,6 +271,10 @@ export async function prepareAntigravityPermission(
   if (file && (!file.writable || context.writable)) {
     validateAntigravityFileArguments(name, args);
     target = args[file.path];
+    if ((name === 'read_file' || name === 'view_file') && describesTool(context, target)) {
+      return { step, decision: { decision: 'allow' }, revalidate: () => Promise.resolve() };
+    }
+
     if (!context.unrestricted && ['list_dir', 'find_by_name', 'grep_search'].includes(name)) {
       throw new Error('Recursive native inspection requires an approved command.');
     }

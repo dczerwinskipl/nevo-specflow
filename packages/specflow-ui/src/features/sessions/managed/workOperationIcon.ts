@@ -25,6 +25,7 @@ const operationIcons: Record<ToolOperation, LucideIcon> = {
   search: Search,
   list: FolderOpen,
   web: Globe,
+  publish: productIcons.artifacts,
   other: productIcons.toolAction,
 };
 

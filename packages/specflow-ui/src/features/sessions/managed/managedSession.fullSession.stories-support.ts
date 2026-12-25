@@ -333,6 +333,7 @@ const stepSeconds: Record<ToolOperation, number> = {
   command: 2.1,
   test: 8.4,
   web: 1.5,
+  publish: 0.3,
   other: 0.5,
 };
 

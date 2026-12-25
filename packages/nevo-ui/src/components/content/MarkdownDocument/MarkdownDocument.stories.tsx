@@ -117,6 +117,22 @@ export const BlockedImages: Story = {
   },
 };
 
+/** The product owns `chart:` addresses: a block on a line of its own, the name inside a text. */
+export const Embeds: Story = {
+  args: {
+    source:
+      'Orders grew in March:\n![Orders by month](chart:orders)\nThe text goes on, and names ![Orders by month](chart:orders) again.',
+    embeds: {
+      owns: (src) => src.startsWith('chart:'),
+      render: ({ alt }) => (
+        <figure className="rounded-composite border border-border-default bg-surface-subtle p-4 text-body-md text-content-primary">
+          {alt}
+        </figure>
+      ),
+    },
+  },
+};
+
 export const EmbeddedUnderViewTitle: Story = {
   args: { source: '# Section below a view title\n\n## Subsection', headingOffset: 1 },
 };

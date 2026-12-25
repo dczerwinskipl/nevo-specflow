@@ -16,6 +16,7 @@ import { WorkflowError as CoreWorkflowError } from '@nevo/workflow';
 import { WorkflowError } from './errors';
 import type { ExecutionHolds, WorkflowDependencies } from './operations/loaded-execution';
 import type { WorkflowSubject } from './state/model';
+import type { DecisionReader } from './operations/decision-facts';
 import { exitStateOf, readSpecificationExitState } from './operations/specification-exit';
 import {
   closeBlockers,
@@ -149,6 +150,8 @@ export interface OpenWorkflowOptions {
    * claim on the Specification's checkout refuses a write.
    */
   readonly ownedExecution?: OwnedExecution;
+  /** What automation does with the owner's decisions, which only the Runtime knows. */
+  readonly decisionAutomation?: DecisionReader['decisionAutomation'];
 }
 
 /**
@@ -361,6 +364,7 @@ export async function openWorkflow(
       runVerifiedMutation(() => withProjectControlLock(engine.context, operation)),
     operation: runVerifiedMutation,
     postActions: enginePostActions(engine),
+    ...(options.decisionAutomation ? { decisionAutomation: options.decisionAutomation } : {}),
   };
 
   return { ...dependencies, specificationExit: specificationExitPort(dependencies) };

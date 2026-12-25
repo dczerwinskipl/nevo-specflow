@@ -1,5 +1,6 @@
 export {
   decideAutomation,
+  type AutomationCarryOut,
   type AutomationCause,
   type AutomationDecision,
   type AutomationInput,

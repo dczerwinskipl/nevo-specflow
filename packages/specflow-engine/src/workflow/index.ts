@@ -23,6 +23,7 @@ export {
   openAgentAttemptsOf,
   readAutomation,
   specificationReturnOf,
+  type AutomationCarryOut,
   type AutomationCause,
   type AutomationDecision,
   type AutomationInput,

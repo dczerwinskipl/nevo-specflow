@@ -1653,14 +1653,6 @@
         "documents": "Documents",
         "archived": "Archived"
       },
-      "placeholders": {
-        "sectionTitle": "Planned areas",
-        "notYetImplemented": "This area is a preview — its content will come later.",
-        "handovers": "Handovers",
-        "artifacts": "Artifacts",
-        "instructions": "Instructions",
-        "environment": "Environment"
-      },
       "sessionDetails": {
         "usageTitle": "Session usage",
         "limitsTitle": "Provider limits",

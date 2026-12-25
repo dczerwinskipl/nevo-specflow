@@ -1653,14 +1653,6 @@
         "documents": "Dokumenty",
         "archived": "W archiwum"
       },
-      "placeholders": {
-        "sectionTitle": "Planowane obszary",
-        "notYetImplemented": "Ten obszar jest zapowiedzią — jego zawartość dodamy później.",
-        "handovers": "Przekazania",
-        "artifacts": "Artefakty",
-        "instructions": "Instrukcje",
-        "environment": "Środowisko"
-      },
       "sessionDetails": {
         "usageTitle": "Zużycie sesji",
         "limitsTitle": "Limity dostawcy",

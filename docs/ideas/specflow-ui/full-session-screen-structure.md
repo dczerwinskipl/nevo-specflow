@@ -103,8 +103,7 @@ Context. A file tab may show read-only Markdown/code, a revision-aware preview o
 capability exists; Open in IDE is an optional escalation. Long file lists belong in their own tab with
 search and progressive loading. The managed Session API has no semantic file-reference, revision or
 diff contract, so no surface may pretend a file was read, changed or is previewable: a mention, a
-read, an edit and an open tab are different facts. The Context **Planned areas** rows are the
-placeholders for these surfaces.
+read, an edit and an open tab are different facts.
 
 ## 5. Floating Session
 

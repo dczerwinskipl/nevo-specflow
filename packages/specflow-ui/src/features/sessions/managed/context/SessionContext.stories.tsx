@@ -44,15 +44,13 @@ import type { SessionContextViewModel } from './sessionContextTypes';
  *   classes;
  * - `SessionTelemetrySection`'s new hierarchy — compact stat cells for cost/tokens, the
  *   collapsed token-breakdown disclosure, and "Zużycie sesji"/"Limity dostawcy" as two visually
- *   separate sections, the rate-limit windows as full-width stacked rows;
- * - the Planned areas section (`ContextPlannedAreasSection`): one real, clickable, navigable
- *   `ContextNavigationRow` per remaining root-tab subject.
+ *   separate sections, the rate-limit windows as full-width stacked rows.
  *
  * Mounted through the real `AppWorkspace`/`AppWorkspaceProvider` runtime `SessionContext` itself
  * depends on (`useSecondaryNavigation`) — deliberately not through `ManagedSession` itself, which
  * is under separate, parallel edit. `fit="available" split="dynamic"` (mirroring
- * `WorkInspector.stories.tsx`'s own harness) is required for an `openTab()`-opened tab (Tasks, or
- * any of the five planned areas) to actually render at a usable width instead of the fixed
+ * `WorkInspector.stories.tsx`'s own harness) is required for an `openTab()`-opened tab (Tasks) to
+ * actually render at a usable width instead of the fixed
  * `split="primary"` 75/25 preset's cramped Secondary share — this is the one thing this harness
  * changes beyond `SessionContext.test.tsx`'s minimal mount, so clicking a navigation row is
  * genuinely visually verifiable here, not just functionally wired.
@@ -312,8 +310,8 @@ export const InSecondaryBatch: Story = {
   render: (args) => <SecondaryContextHost {...args} />,
 };
 
-/** A Session with no Specification association: executor, Work and Planned areas only, and no
- * scope note (nothing is promised, so nothing is explained). */
+/** A Session with no Specification association: executor and Work only, and no scope
+ * note (nothing is promised, so nothing is explained). */
 export const Standalone: Story = {
   tags: ['contract'],
   args: { value: standaloneContext() },

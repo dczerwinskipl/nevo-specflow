@@ -93,9 +93,6 @@ export const ManagedInSpecification: Story = {
     await expect(canvas.getAllByText('Dostępny')).toHaveLength(3);
     await expect(canvas.queryByRole('button', { name: 'Jak naprawić' })).toBeNull();
     await expect(canvas.getByRole('button', { name: /Logowanie SSO/ })).toBeVisible();
-    // Before Start Context lists only Instructions and Environment of the planned areas.
-    await expect(canvas.getByRole('button', { name: /Środowisko/ })).toBeVisible();
-    await expect(canvas.queryByRole('button', { name: /Przekazania/ })).toBeNull();
     await expect(canvas.getByText('nie wybrano modelu')).toBeVisible();
     await expect(canvas.getByRole('button', { name: /^Wybrany model:/ })).toBeEnabled();
     await expect(canvas.getByRole('button', { name: /^Effort:/ })).toBeDisabled();

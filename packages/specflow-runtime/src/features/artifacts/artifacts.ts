@@ -1,0 +1,150 @@
+import { createHash } from 'node:crypto';
+import type { ArtifactVersion } from '@nevo/specflow-contracts/sessions';
+
+import {
+  SessionError,
+  type ArtifactTurn,
+  type ListedArtifact,
+  type SessionArtifacts,
+  type SessionStore,
+  type StoredArtifactVersion,
+  type TurnArtifacts,
+} from '../sessions';
+import { createContentFiles } from './content-files';
+import { parsePublication, parseRead, publicationContent } from './publication';
+
+export interface ArtifactWithContent extends StoredArtifactVersion {
+  content(): Promise<Buffer>;
+}
+
+/** The one application service of artifacts: agents use it through a Turn, people through a Session. */
+export interface Artifacts extends SessionArtifacts {
+  /** What this Session published or shows, newest first. The caller authorized the Session. */
+  list(sessionId: string): Promise<readonly ListedArtifact[]>;
+  /** One of these artifacts; anything else is not found, whether or not it exists. */
+  read(sessionId: string, artifactId: string, version?: number): Promise<ArtifactWithContent>;
+}
+
+export function createArtifacts(options: {
+  /** Holds the metadata; `undefined` until the Sessions feature opened it, or without Sessions. */
+  sessionStore: () => Pick<SessionStore, 'call'> | undefined;
+  /** Holds the content files and nothing else, beside the Session database. */
+  directory: string;
+}): Artifacts {
+  const files = createContentFiles(options.directory);
+  let queue: Promise<unknown> = Promise.resolve();
+  /**
+   * Publishing and sweeping run one after another, so the file of a publication is never taken for
+   * an unused one between its write and its row.
+   */
+  function queued<T>(run: () => Promise<T>): Promise<T> {
+    const result = queue.then(run);
+    queue = result.catch(() => undefined);
+
+    return result;
+  }
+
+  function store() {
+    const opened = options.sessionStore();
+    if (!opened) {
+      throw new SessionError('SESSION_DISABLED', 'Managed Sessions are disabled.');
+    }
+
+    return opened;
+  }
+
+  async function removeUnused(): Promise<void> {
+    await files.keepOnly(new Set(await store().call<string[]>({ op: 'artifact-digests' })));
+  }
+
+  async function content(digest: string): Promise<Buffer> {
+    const data = await files.read(digest);
+    if (!data) {
+      // Its last Session was deleted while it was being read.
+      throw new SessionError(
+        'SESSION_RESOURCE_NOT_FOUND',
+        'There is no such artifact in this Session.',
+      );
+    }
+
+    return data;
+  }
+
+  function forTurn(turn: ArtifactTurn): TurnArtifacts {
+    const { sessionId, turnId, invocationId, modelId } = turn;
+    function running(): void {
+      if (turn.ended.aborted) {
+        throw new SessionError('TURN_CONFLICT', 'The Turn of these artifacts has ended.');
+      }
+    }
+
+    return {
+      async publish(input) {
+        running();
+        const { type, title, artifactId, ...source } = parsePublication(input);
+        const { data, mediaType } = await publicationContent({ type, ...source }, turn.workspace);
+        const digest = createHash('sha256').update(data).digest('hex');
+
+        return queued(async () => {
+          running();
+          await files.write(digest, data);
+          try {
+            return await store().call<ArtifactVersion>({
+              op: 'publish-artifact',
+              sessionId,
+              turnId,
+              invocationId,
+              ...(modelId !== undefined ? { modelId } : {}),
+              publication: {
+                type,
+                ...(title !== undefined ? { title } : {}),
+                ...(artifactId !== undefined ? { artifactId } : {}),
+              },
+              content: { digest, bytes: data.length, mediaType },
+            });
+          } catch (error) {
+            await removeUnused().catch(() => undefined);
+
+            throw error;
+          }
+        });
+      },
+      async list() {
+        running();
+
+        return store().call<ListedArtifact[]>({ op: 'artifacts', sessionId, reader: 'agent' });
+      },
+      async read(input) {
+        running();
+        const { id, version } = parseRead(input);
+        const { artifact, digest } = await store().call<StoredArtifactVersion>({
+          op: 'artifact',
+          sessionId,
+          reader: 'agent',
+          artifactId: id,
+          ...(version !== undefined ? { version } : {}),
+        });
+
+        return { artifact, data: await content(digest) };
+      },
+    };
+  }
+
+  return {
+    forTurn,
+    sweep: () => queued(removeUnused),
+    list: async (sessionId) =>
+      store().call<ListedArtifact[]>({ op: 'artifacts', sessionId, reader: 'person' }),
+    async read(sessionId, artifactId, version) {
+      const stored = await store().call<StoredArtifactVersion>({
+        op: 'artifact',
+        sessionId,
+        reader: 'person',
+        artifactId,
+        ...(version !== undefined ? { version } : {}),
+      });
+
+      return { ...stored, content: () => content(stored.digest) };
+    },
+  };
+}

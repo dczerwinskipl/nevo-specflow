@@ -36,6 +36,7 @@ import { parseProcessIdentity } from '../providers/process/process-identity';
 import { createSessionTelemetry } from './telemetry';
 import { createSessionManagement } from './session-management';
 import { createFingerprint, createSessionAssociations } from './associations';
+import { createSessionArtifacts } from './artifacts';
 import { createSessionCatalogue } from './catalogue';
 import { RUNTIME_STOPPED } from '@nevo/specflow-contracts/sessions';
 import { answeredQuestion } from './answered-question';
@@ -256,7 +257,7 @@ export async function runSessionWorker(): Promise<void> {
   }
 
   const content = createContentStorage({ get, all, run });
-  const { body, preview } = content;
+  const { body, tail, preview } = content;
   function entry(
     s: StoredSession,
     tid: string,
@@ -551,6 +552,7 @@ export async function runSessionWorker(): Promise<void> {
     publicationTimer.unref();
   }
 
+  const artifacts = createSessionArtifacts({ get, all, run });
   const { applyFact } = createProviderFacts({
     get,
     all,
@@ -564,7 +566,9 @@ export async function runSessionWorker(): Promise<void> {
     emit,
     projection,
     body,
+    tail,
     preview,
+    referTo: artifacts.referTo,
     entry,
     reviseWorkDigest,
     telemetry,
@@ -905,6 +909,50 @@ export async function runSessionWorker(): Promise<void> {
       session(c.sessionId);
 
       return associations.read(c.sessionId);
+    }
+
+    if (c.op === 'publish-artifact') {
+      return transaction(() => {
+        const s = session(c.sessionId),
+          t = turn(c.turnId, c.sessionId);
+        if (
+          t.invocationId !== c.invocationId ||
+          t.summary.state === 'terminal' ||
+          t.summary.state === 'unknown'
+        ) {
+          fail('TURN_CONFLICT', 'The Turn that publishes this artifact has ended.');
+        }
+
+        const model = t.reportedModel ?? c.modelId;
+
+        return artifacts.publish(
+          {
+            sessionId: c.sessionId,
+            turnId: c.turnId,
+            provider: s.snapshot.session.providerId,
+            ...(model !== undefined ? { model } : {}),
+          },
+          c.publication,
+          c.content,
+          Date.now(),
+        );
+      });
+    }
+
+    if (c.op === 'artifacts') {
+      session(c.sessionId);
+
+      return artifacts.list(c.sessionId, c.reader);
+    }
+
+    if (c.op === 'artifact') {
+      session(c.sessionId);
+
+      return artifacts.read(c.sessionId, c.reader, c.artifactId, c.version);
+    }
+
+    if (c.op === 'artifact-digests') {
+      return artifacts.digests();
     }
 
     if (c.op === 'has-session') {

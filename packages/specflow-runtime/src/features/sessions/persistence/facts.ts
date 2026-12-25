@@ -12,6 +12,7 @@ import type {
   WorkDigest,
   TurnError,
 } from '@nevo/specflow-contracts/sessions';
+import { ARTIFACT_ADDRESS_MAX_LENGTH } from '@nevo/specflow-contracts/sessions';
 import type { StoredSession, StoredTurn, StoreCommand, DriverFact } from './protocol';
 import type { StoreDatabase } from './database';
 import { transitionWork } from '../lifecycle/reducer';
@@ -44,7 +45,10 @@ interface FactDependencies extends Pick<StoreDatabase, 'get' | 'all' | 'run'> {
   emit(this: void, session: StoredSession, kind: SessionChange['kind'], changes: unknown): void;
   projection(this: void, session: StoredSession): LiveProjection;
   body(this: void, sessionId: string, text: string, existing?: string): ContentRef;
+  tail(this: void, contentId: string, length: number): string;
   preview(this: void, ref: ContentRef): TextPreview;
+  /** Records the artifacts an answer shows (`artifacts.ts`). */
+  referTo(this: void, sessionId: string, text: string): void;
   entry(
     this: void,
     session: StoredSession,
@@ -75,7 +79,9 @@ export function createProviderFacts({
   emit,
   projection,
   body,
+  tail,
   preview,
+  referTo,
   entry,
   reviseWorkDigest,
   telemetry,
@@ -473,6 +479,12 @@ export function createProviderFacts({
         f.key,
         f.channel,
       );
+      if (f.channel === 'answer') {
+        // An address may be split between two pieces: the end of what is stored is read again.
+        const before = existing ? tail(String(existing.content), ARTIFACT_ADDRESS_MAX_LENGTH) : '';
+        referTo(c.sessionId, before + f.text);
+      }
+
       const ref = body(c.sessionId, f.text, existing ? String(existing.content) : undefined);
       let entryId = existing?.entry ? String(existing.entry) : undefined;
       const wrow = get('SELECT data FROM work WHERE turn=? AND native=?', c.turnId, f.key);

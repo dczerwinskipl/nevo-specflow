@@ -1,4 +1,5 @@
 export { createSessionsFeature, type SessionsRuntime } from './feature';
+export type { SessionStore } from './persistence/store';
 export {
   checkoutSessions,
   projectSessionStoreDirectory,
@@ -24,6 +25,12 @@ export type {
   SessionReferenceOwner,
 } from './reference-owner';
 export type { SessionCoordinator, TurnStartOptions } from './lifecycle/coordinator';
+export type {
+  ArtifactContent,
+  ArtifactTurn,
+  SessionArtifacts,
+  TurnArtifacts,
+} from './turn-artifacts/port';
 export type { AgentAttemptSettlement, AgentTurnAdmission } from './effects/engine';
 export type {
   InvocationCapabilities,
@@ -38,6 +45,8 @@ export type {
   SessionListSummary,
   StoredListSummary,
   StoredAssociation,
+  ListedArtifact,
+  StoredArtifactVersion,
 } from './persistence/protocol';
 export { registerSessionErrorHandling } from './http/error-handling';
 export { SESSION_ROUTE_REFUSALS, sessionBodyErrors, sessionErrors } from './http/route-docs';

@@ -9,7 +9,7 @@ import type { AutomationRecord } from './record';
 import { attemptOf, judgeOption, judgeRefusal, type StartJudgement } from './start';
 import { createStartQueue, type HoldTurn } from './start-queue';
 import type { PendingStart, StoredAutomation } from './store';
-import type { Turns } from './turns';
+import { turnsOf, type Turns } from './turns';
 import type { AutomationView } from './view';
 
 export type Starter = ReturnType<typeof createStarter>;
@@ -49,10 +49,11 @@ export function createStarter({
     seen: { failedStart?: string },
   ): Promise<StoredAutomation | 'started' | 'changed' | Held> {
     const found = await attemptOf(pending, view, agents.startedBy);
-    const cutShort = turns.unsent.has(found?.attemptId ?? '');
-    const again = cutShort
-      ? ((await inTurn((hold) => complete(record, pending, hold))) ?? 'changed')
-      : 'not-sent';
+    const cutShort = found?.attemptId;
+    const again =
+      cutShort !== undefined && turns.unsent.has(cutShort)
+        ? ((await inTurn((hold) => complete(record, pending, cutShort, hold))) ?? 'changed')
+        : 'not-sent';
     if (again === 'changed' || typeof again === 'object') {
       return again;
     }
@@ -81,9 +82,12 @@ export function createStarter({
   async function complete(
     record: StoredAutomation,
     pending: PendingStart,
+    attemptId: string,
     hold: HoldTurn,
   ): Promise<'sent' | 'not-sent' | 'changed' | 'failed' | Held> {
-    if (!(await mayGoOn(record))) {
+    // The owner may have continued the attempt while this waited for the starts before it.
+    const { unsent } = await turnsOf(agents, (await views(record.specId)).open);
+    if (!unsent.has(attemptId) || !(await mayGoOn(record))) {
       return 'changed';
     }
 

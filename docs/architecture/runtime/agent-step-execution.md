@@ -460,14 +460,23 @@ A finding about the work the step judges is an entry of `--findings-file`; the f
 and does not repeat it. When a finding is blocking, the row says to finish with the failing result. The
 failing results are those that require feedback, in a step that also has a result that does not; an
 escalating result is never one of them. Where every one of several results requires feedback, the row
-says "the result that sends the work back" without naming one. A mistake in the approved scope, design, requirements or
-Tasks is a decision request, and the step finishes normally only when its result does not depend on the
+says "the result that sends the work back" without naming one. A mistake or a contradiction in how the
+work is described that the approved design already settles, and a small choice that is easy to change later, are not
+questions: the agent follows the approved design or takes the option it would recommend, names it as an assumption,
+and leaves an ordinary note for another Task that must know. A step that can send work back accepts such work
+of another step and corrects nothing there itself; in its own work it settles the point the same way, because
+the results do not tell a reviewer from an author step. The design settles only how something is done; work to add or leave out stays the owner's. A change of the approved scope, requirements, design or public API
+is a decision request, and the step finishes normally only when its result does not depend on the
 answer. When it cannot finish, or could only by assuming the answer, the row names the
 step's escalating result, or asks in the Session where there is none. In a Task the row adds
-`--recommend-return` for a request that affects other Tasks too: without it, automation holds only this
+`--recommend-return` only when the Tasks that start next would have to be redone, because automation then
+holds everything: without it, automation holds only this
 Task and those that depend on it
 ([ADR 0042](../decisions/0042-automation-of-a-specification.md)). The feedback row asks for every
-assumption the agent made. The note row says to continue,
+assumption the agent made. Where the owner confirms a result (`ownerConfirms`, from
+[owner confirmation](../workflow/workflow-agent-attempts.md#owner-confirmation)), a row says that this is the
+owner's approval of the work: the feedback says what they approve, and no decision request asks for the same
+approval. The note row says to continue,
 and that a `notes` gate counts the note where the step declares one. The owner's note handling text
 (`notes-handling`) stands beside the table unchanged.
 

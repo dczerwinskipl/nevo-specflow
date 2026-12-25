@@ -106,6 +106,8 @@ export const WorkflowTransitionSchema = Type.Object({
    * instead of moving on. It is taken only when its result is named.
    */
   escalates: Type.Optional(Type.Literal(true)),
+  /** An agent's finish with this result waits for the owner's confirmation. */
+  ownerConfirms: Type.Optional(Type.Literal(true)),
   /**
    * An escalating result only: the dispositions of the agent's work SpecFlow applies without the
    * owner (`work.delegated`); the others wait for the owner. `discard` only when named explicitly.

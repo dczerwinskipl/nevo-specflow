@@ -241,6 +241,25 @@ describe('no start is made twice', () => {
     },
   );
 
+  it('sends nothing again when the owner continued the attempt while the start waited', async () => {
+    const w = world();
+    await crashed(w, 'onRecorded');
+    w.attempts[0]!.turn = 'unsent';
+    let reads = 0;
+    w.state.onActivity = () => {
+      // The look reads it first; the owner's Turn has run and ended by the second reading.
+      if (++reads === 2) {
+        w.attempts[0]!.turn = { end: { cause: 'failed' } };
+      }
+    };
+
+    await w.loop().look(SPEC);
+    expect(w.sent).toHaveLength(0);
+    expect(w.attempts).toHaveLength(1);
+    expect((await record()).pending).toBeUndefined();
+    expect((await record()).standing).toMatchObject({ kind: 'stopped', source: 'attempt-1' });
+  });
+
   it('neither repeats nor counts a start whose attempt has no journal any more', async () => {
     const w = world();
     await crashed(w, 'onRecorded');

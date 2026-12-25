@@ -927,7 +927,7 @@ of the provider after a restart.
   stays as it is."
 - **Outcome unknown** (the agent's process may still run): the row reads "Agent status
   unknown" (red, "started … ago") with **Check outcome** and Open session, a danger note (alert): SpecFlow
-  cannot confirm whether the agent is still running; until then no agent can start and nothing can be
+  cannot confirm whether the agent is still running; until this is known no agent can start and nothing can be
   saved or committed in this checkout (this specification's steps, documents and tasks, those of other
   specifications in the same checkout, and changes to the project's workflow definitions;
   specifications in their own worktrees go on). **Check outcome** asks the machine running SpecFlow

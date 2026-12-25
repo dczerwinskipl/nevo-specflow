@@ -193,6 +193,7 @@ export function AutomationScreen({
   automation,
   mayChange = true,
   changedMeanwhile,
+  listBehind = false,
   page = 'overview',
   locale = 'en',
   extend,
@@ -202,6 +203,8 @@ export function AutomationScreen({
   readonly mayChange?: boolean;
   /** Somebody else saved this choice after the page was read. */
   readonly changedMeanwhile?: readonly string[];
+  /** The list lacks what that choice added, and cannot be read again after it. */
+  readonly listBehind?: boolean;
   readonly page?: ControlCenterPage;
   readonly locale?: AppLocale;
   readonly extend?: Partial<ControlCenterSource>;
@@ -221,10 +224,24 @@ export function AutomationScreen({
 
           return api.set(specId, input);
         },
+        options: async (specId: string) => {
+          if (listBehind && changed) {
+            throw new Error('The tasks cannot be read');
+          }
+
+          const { tasks, ...rest } = await api.options(specId);
+          const added = listBehind
+            ? (changedMeanwhile ?? []).filter(
+                (taskId) => !(automation.tasks ?? CHOSEN).includes(taskId),
+              )
+            : [];
+
+          return { ...rest, tasks: tasks.filter(({ taskId }) => !added.includes(taskId)) };
+        },
       },
       ...extend,
     };
-  }, [scenario, automation, mayChange, changedMeanwhile, extend]);
+  }, [scenario, automation, mayChange, changedMeanwhile, listBehind, extend]);
 
   return <SpecificationNowScreen scenario={scenario} page={page} locale={locale} extend={source} />;
 }

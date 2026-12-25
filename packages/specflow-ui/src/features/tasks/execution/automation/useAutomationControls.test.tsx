@@ -560,6 +560,23 @@ describe('automation on a page', () => {
         await waitFor(() => expect(api.sent).toHaveLength(2));
         expect([...api.sent[1]!.tasks].sort()).toEqual(['T-03', 'T-05']);
       });
+
+      it('does not hold Save for a completed Task of the choice, which the list names', async () => {
+        const { api, panel, save } = await openPanel();
+        const { tasks } = await api.options('spec-1');
+        const done = tasks.find(({ unavailable }) => unavailable === 'closed')!.taskId;
+        api.changeMeanwhile([done, 'T-03', 'T-05']);
+        const options = vi.spyOn(api, 'options').mockRejectedValue(new Error('503'));
+        save();
+        await within(panel).findByText(/The list combines that change with yours/);
+        await waitFor(() => expect(options).toHaveBeenCalled());
+        await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+        expect(within(panel).queryByRole('button', { name: 'Retry' })).toBeNull();
+        save();
+        await waitFor(() => expect(api.sent).toHaveLength(2));
+        expect([...api.sent[1]!.tasks].sort()).toEqual([done, 'T-03', 'T-05'].sort());
+      });
     });
 
     it('is still refused after a pause in the panel', async () => {

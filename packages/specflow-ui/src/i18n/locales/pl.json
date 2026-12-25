@@ -3644,7 +3644,7 @@
       "stoppingNote": "Poproszono agenta o zatrzymanie. Krok {{step}} pozostaje zablokowany, dopóki SpecFlow nie zobaczy, że proces agenta się zakończył; wtedy można kontynuować lub wrócić.",
       "unknown": {
         "title": "SpecFlow nie może potwierdzić, czy agent nadal działa.",
-        "body": "Do tego czasu w tym checkoucie nie można uruchamiać agentów, zapisywać ani robić commitów.",
+        "body": "Dopóki nie będzie to wiadome, w tym checkoucie nie można uruchamiać agentów, zapisywać ani robić commitów.",
         "check": "Jeśli „Sprawdź wynik” nie pomoże, zakończ proces agenta na komputerze ze SpecFlow i sprawdź ponownie.",
         "noSession": "Brakuje sesji agenta, więc nie da się tu sprawdzić jego wyniku."
       },
@@ -6245,8 +6245,8 @@
       "othersGoOn_many": "{{count}} wybranych zadań czeka na ciebie, reszta idzie dalej",
       "othersGoOn_other": "{{count}} wybranego zadania czeka na ciebie, reszta idzie dalej",
       "unknownCause": "przyczyna nieznana; SpecFlow może sprawdzić ponownie",
-      "unrecorded": "nic się nie zacznie, dopóki nie przejmiesz kroku",
-      "yourStart": "ruszy dalej po zakończeniu tego kroku",
+      "unrecorded": "automatyzacja nic nie rozpocznie, dopóki nie przejmiesz kroku",
+      "yourStart": "czeka, aż wykonasz jeden krok",
       "mayWaitForDecision": "po zakończeniu pracy agenta kolejne kroki mogą czekać na twoją decyzję"
     },
     "cause": {

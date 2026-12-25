@@ -787,7 +787,7 @@ describe('Specification control center', () => {
         expect(rowsOf('needs-you')[0]!.textContent).toContain(
           'Automation leaves this start to you',
         );
-        expect(screen.getByText('continues once this step is done')).toBeTruthy();
+        expect(screen.getByText('waits for you to do one step')).toBeTruthy();
       });
     });
 

@@ -401,9 +401,10 @@ panel. Where the Runtime has no automation (the demo) nothing about it is shown,
   itself, so the row says that it waits and Check now is in the `⋯`.
 - **One start left to the owner** (`owner-action`): the Task's row reads "Automation leaves this start
   to you" in place of "Ready to continue". When it is all that automation waits for, its row says that
-  it continues once this step is done; started by hand, it waits until the person finishes the step.
-- **An agent without a record here**: the row says that nothing starts until the owner takes the step
-  over, because no check can tell more. The same cause with a record waits for the agent's status.
+  it waits for the owner to do one step. It does not promise to continue after it: the workflow may
+  leave the next start to the owner too, or another chosen Task may need one that is not chosen.
+- **An agent without a record here**: the row says that automation starts nothing until the owner takes
+  the step over, because no check can tell more. The same cause with a record waits for the agent's status.
 - **With an open decision request** the row does not say that the other Tasks go on: after the
   working agent finishes, the next steps may wait for the decision.
 - **Paused by the owner.** While a start is under way that can still end in a working agent (`starting`)

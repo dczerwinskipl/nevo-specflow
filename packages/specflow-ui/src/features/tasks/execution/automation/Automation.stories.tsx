@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { userEvent, waitFor, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { pinStoryClock } from '../agent/agentAttempt.stories-support';
 import { findingList, findingsHistory, runFindings } from '../findings/findings.stories-support';
 import { openFindings, wait } from '../findings/openFindings.stories-support';
@@ -99,6 +99,16 @@ export const ChangeRefused: Story = {
     await tick(panel, /^Sign-in button/);
     await press(panel, /^(Save|Zapisz)$/);
     await within(panel).findByRole('alert', {}, wait);
+  },
+};
+/** The Task somebody else added is not in the list, which cannot be read again: Save waits. */
+export const ChangeListUnread: Story = {
+  args: { ...ChangeRefused.args, listBehind: true },
+  play: async ({ canvasElement }) => {
+    const panel = await openPanel(canvasElement);
+    await press(panel, /^(Save|Zapisz)$/);
+    await within(panel).findByRole('button', { name: /^(Retry|Spróbuj ponownie)$/ }, wait);
+    await expect(within(panel).getByRole('button', { name: /^(Save|Zapisz)$/ })).toBeDisabled();
   },
 };
 export const Question: Story = {

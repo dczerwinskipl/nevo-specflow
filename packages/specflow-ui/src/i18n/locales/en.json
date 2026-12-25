@@ -3644,7 +3644,7 @@
       "stoppingNote": "Asked the agent to stop. {{step}} stays locked until SpecFlow sees its process has ended; then you can continue or return.",
       "unknown": {
         "title": "SpecFlow cannot confirm whether the agent is still running.",
-        "body": "Until then, no agent can start and nothing can be saved or committed in this checkout.",
+        "body": "Until this is known, no agent can start and nothing can be saved or committed in this checkout.",
         "check": "If Check outcome does not help, end the agent’s process on the machine running SpecFlow, then check again.",
         "noSession": "The agent’s session is missing, so its outcome cannot be checked here."
       },
@@ -6245,8 +6245,8 @@
       "othersGoOn_many": "{{count}} chosen tasks need you, the others go on",
       "othersGoOn_other": "{{count}} chosen tasks need you, the others go on",
       "unknownCause": "the cause is not known; SpecFlow can check again",
-      "unrecorded": "nothing starts until you take the step over",
-      "yourStart": "continues once this step is done",
+      "unrecorded": "automation starts nothing until you take the step over",
+      "yourStart": "waits for you to do one step",
       "mayWaitForDecision": "after the agent finishes, next steps may wait for your decision"
     },
     "cause": {

@@ -96,17 +96,19 @@ describe('the row of automation', () => {
     const waiting = { standing: standing('waiting', 'tasks-need-you') };
     const needsYou = [{ taskId: 'T-1', cause: 'owner-action' as const }];
     const one = situation({ ...waiting, needsYou }, { ownStart: true });
-    expect(text(one)).toMatch(/ done · continues once this step is done$/);
-    expect(text(one, polish)).toMatch(/ · ruszy dalej po zakończeniu tego kroku$/);
+    expect(text(one)).toMatch(/ done · waits for you to do one step$/);
+    expect(text(one, polish)).toMatch(/ · czeka, aż wykonasz jeden krok$/);
     expect(text(situation({ ...waiting, needsYou }))).toMatch(/ done · 1 task needs you$/);
   });
 
   it('names taking over as what an attempt without a record waits for', () => {
     const unknown = { standing: standing('stopped', 'agent-outcome-unknown', 'T-1') };
     const unrecorded = situation(unknown, { unrecorded: true });
-    expect(text(unrecorded)).toMatch(/ done · nothing starts until you take the step over$/);
+    expect(text(unrecorded)).toMatch(
+      / done · automation starts nothing until you take the step over$/,
+    );
     expect(text(unrecorded, polish)).toMatch(
-      / · nic się nie zacznie, dopóki nie przejmiesz kroku$/,
+      / · automatyzacja nic nie rozpocznie, dopóki nie przejmiesz kroku$/,
     );
   });
 

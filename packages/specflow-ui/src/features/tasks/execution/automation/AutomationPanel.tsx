@@ -221,8 +221,7 @@ function AutomationChoice({
 
   // A chosen Task that an older list does not name is not dropped: the list has to be read first. One
   // that a list as new as the choice does not name was closed or removed.
-  const listBehind =
-    listedAt < (edit.seen ?? 0) && edit.base.some((taskId) => !canChoose.has(taskId));
+  const listBehind = listedAt < (edit.seen ?? 0) && edit.base.some((taskId) => !titles.has(taskId));
   // A Task that closed under the open panel is not in the list any more.
   const chosen = new Set([...chosenIn(edit)].filter((taskId) => canChoose.has(taskId)));
   const [noneChosen, setNoneChosen] = useState(false);

@@ -502,6 +502,26 @@ describe('agent brief', () => {
       `);
     });
 
+    it('sends an approval the owner gives with the result to the feedback, not to a decision request', () => {
+      const { routing, brief } = step(undefined, {
+        transitions: [{ ...go, ownerConfirms: true }, back],
+      });
+
+      expect(routing).toContain(
+        "| The owner's approval of the work you finish | The finish feedback: what the owner approves with this result and what to check. No decision request for the same approval, also when a document still lists it as open | Finish; the owner confirms `--result good` before it takes effect |",
+      );
+      expect(brief).toContain(
+        '(transition go): goes to x; feedback optional; the owner confirms it before it takes effect.',
+      );
+      // Any other choice of the owner is still a decision request.
+      expect(routing).toContain('A decision request: `notes add --decision`');
+
+      const single = { ...go, result: undefined, ownerConfirms: true };
+      expect(step(undefined, { transitions: [single] }).routing).toContain(
+        'the owner confirms the result before it takes effect',
+      );
+    });
+
     it('keeps the finding when every result needs feedback, naming no result', () => {
       const { routing } = step(undefined, {
         transitions: [{ ...go, feedback: 'required' }, back],

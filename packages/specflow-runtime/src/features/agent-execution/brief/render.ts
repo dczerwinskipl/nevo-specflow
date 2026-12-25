@@ -318,7 +318,7 @@ function renderFinish(context: StepContext, finish: string): string[] {
 
     return `- ${value}${label} (transition ${oneLine(transition.id)}): ${target}${verdictText(transition.verdict)}; feedback ${transition.feedback}${
       implicit ? '; also taken when you finish without `--result`' : ''
-    }.`;
+    }${transition.ownerConfirms ? '; the owner confirms it before it takes effect' : ''}.`;
   });
   const single = transitions.length === 1 && transitions[0]?.result === undefined;
   const ordinary = transitions.find((transition) => transition.withoutResult);
@@ -391,6 +391,9 @@ function renderRouting(context: StepContext, scope: AgentWriteScope): string[] {
   const escalating = transitions.filter(
     (transition) => transition.escalates && transition.result !== undefined,
   );
+  const confirmed = transitions.filter(
+    (transition) => transition.ownerConfirms && !transition.escalates,
+  );
   const notes = scope.operations.includes('notes.add');
   const gated = (context.finish.notesGates ?? []).length > 0;
   const rows: (readonly [have: string, how: string, then: string])[] = [
@@ -400,6 +403,19 @@ function renderRouting(context: StepContext, scope: AgentWriteScope): string[] {
       'The finish feedback: `--feedback`, or `--feedback-file` when it is long',
       'Finish',
     ],
+    ...(confirmed.length > 0
+      ? [
+          [
+            "The owner's approval of the work you finish",
+            'The finish feedback: what the owner approves with this result and what to check. No decision request for the same approval, also when a document still lists it as open',
+            `Finish; the owner confirms ${
+              confirmed.every((transition) => transition.result !== undefined)
+                ? named(confirmed)
+                : 'the result'
+            } before it takes effect`,
+          ] as const,
+        ]
+      : []),
     ...(notes
       ? [
           [

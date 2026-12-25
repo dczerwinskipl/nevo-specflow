@@ -169,6 +169,7 @@ function TakeOverDialogFor({
       {...dialog}
       open={open}
       paths={paths}
+      mayRunElsewhere={!recorded}
       sessionGone={gone}
       sessionNamed={named !== undefined}
       session={
@@ -1330,7 +1331,8 @@ function useAgentAttemptNowParts({
       return {
         // Check outcome and Open session, as the Specification's row; no primary while unknown.
         executor: row('outcome-unknown', view.turn.boundAt, view, {
-          actions: (
+          // Without its Session there is no Turn to ask about.
+          actions: view.turn.turnId ? (
             <Button
               size="sm"
               variant="secondary"
@@ -1349,13 +1351,18 @@ function useAgentAttemptNowParts({
                 ? t('workflowExecution.agent.checkingAgain')
                 : t('workflowExecution.agentAttempt.checkOutcome')}
             </Button>
-          ),
+          ) : undefined,
         }),
         note: (
           <div className="grid gap-2">
             <InlineNote tone="danger" role="alert">
               <span className={STRONG}>{t('workflowExecution.agentAttempt.unknown.title')}</span>{' '}
-              {t('workflowExecution.agentAttempt.unknown.body')}
+              {t('workflowExecution.agentAttempt.unknown.body')}{' '}
+              {t(
+                view.turn.turnId
+                  ? 'workflowExecution.agentAttempt.unknown.check'
+                  : 'workflowExecution.agentAttempt.unknown.noSession',
+              )}
             </InlineNote>
             {failed ? <WorkflowRefusalAlert error={failed} specId={subject.specId} /> : null}
           </div>
@@ -1367,8 +1374,7 @@ function useAgentAttemptNowParts({
       };
     case 'unrecorded':
       return {
-        // Only the owner can know that no agent works on it elsewhere: Take over… asks first. While
-        // its Turn still holds the checkout here, its Session is where the outcome is checked.
+        // Only the owner can know that no agent works on it elsewhere: Take over… asks first.
         executor: row('outcome-unknown', view.turn.boundAt, view, {
           commands: canTakeOver
             ? [
@@ -1386,11 +1392,7 @@ function useAgentAttemptNowParts({
         note: (
           <InlineNote tone="attention" role="alert">
             <span className={STRONG}>{t('workflowExecution.agentAttempt.unrecorded.title')}</span>{' '}
-            {t(
-              canTakeOver
-                ? 'workflowExecution.agentAttempt.unrecorded.body'
-                : 'workflowExecution.agentAttempt.unrecorded.bodyHeld',
-            )}
+            {t('workflowExecution.agentAttempt.unrecorded.body')}
           </InlineNote>
         ),
         actions: false,

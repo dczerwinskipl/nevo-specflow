@@ -100,7 +100,7 @@ export function useAutomationControls({
   const failure = !refusal
     ? undefined
     : refusal.code === 'WORKFLOW_STATE_CONFLICT'
-      ? t(panel.open ? 'automation.conflict' : 'automation.conflictInRow')
+      ? t(panel.open && seenInConflict ? 'automation.conflict' : 'automation.conflictInRow')
       : t(workflowRefusalKey(refusal), { tasks: openTasksText(t, refusedTasks(refusal)) });
   const { tasks } = automation;
   const commands = mayChange
@@ -158,7 +158,11 @@ export function useAutomationControls({
                 : undefined
             }
             request={request}
-            busy={change.isPending}
+            busy={
+              change.isPending ||
+              // The other choice may name a Task that the list does not have yet.
+              (seenInConflict !== undefined && !options.current && options.isFetching)
+            }
             failure={failure}
             seenInConflict={seenInConflict}
             onChange={send}

@@ -99,7 +99,7 @@ In reading order:
    information has the same representation on every screen): the state's mark (the spinner while
    it works), the state as the Specification's `activeWorks` names it, in its tone ("Agent
    working", "Waiting for your answer", "Ready for your confirmation", "Stopped, needs your
-   decision", "Stopping the agent", "The agent's outcome is unknown"), one line `tool · time`
+   decision", "Stopping the agent", "Agent status unknown"), one line `tool · time`
    ("Claude Code · 6 min", "Claude Code · asked 5 minutes ago"; never the model), and the commands
    on the right, the attempt's whole action set (no second action row): working — **Open session**
    (the primary), **Stop agent** in the row's ⋯ ("More for ‹task›"); waiting — **Answer the
@@ -925,9 +925,9 @@ of the provider after a restart.
   note says the return applies when you next act on this step (choose Return… in Workflow).
   A refused return shows "The return to <target> was not applied: <reason> (<code>). The attempt
   stays as it is."
-- **Outcome unknown** (the agent's process may still run): the row reads "The agent's outcome
-  is unknown" (red, "started … ago") with **Check outcome** and Open session, a danger note (alert): SpecFlow cannot tell whether the agent is still
-  working; nothing can be saved in the checkout it works in until that is known (this
+- **Outcome unknown** (the agent's process may still run): the row reads "Agent status
+  unknown" (red, "started … ago") with **Check outcome** and Open session, a danger note (alert): SpecFlow
+  cannot confirm whether the agent is still running; nothing can be saved in the checkout it works in until that is known (this
   specification's steps, documents and tasks, those of other specifications in the same checkout,
   and changes to the project's workflow definitions; specifications in their own worktrees go on);
   **Check outcome** (main) asks the machine running SpecFlow again; if it still cannot tell, end the
@@ -936,7 +936,11 @@ of the provider after a restart.
   until the outcome is known. An agent SpecFlow stopped itself
   (it refused the agent's output) is shown here only when its process tree cannot be proven ended;
   once it is proven ended the attempt is **Stopped without a result**, with the reason in its
-  Session.
+  Session. Without the agent's Session there is no Check outcome, and the note says why.
+- **No record of the attempt** (`unrecorded`: started in another clone, or its record was removed, and
+  nothing here says that its agent works): the note says so and **Take over…** is its command. Its dialog
+  adds that an agent still running in another clone is not stopped and that its changes may
+  conflict. Such an attempt holds nothing in this checkout.
 
 ### Other subjects while an agent holds the checkout
 

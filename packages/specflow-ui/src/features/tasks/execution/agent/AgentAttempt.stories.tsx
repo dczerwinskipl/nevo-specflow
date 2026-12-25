@@ -231,9 +231,22 @@ export const OutcomeUnknown: Story = {
     const now = await findNow(canvasElement);
     const alert = await within(now).findByRole('alert', {}, wait);
     await expect(
-      within(alert).getByText(/cannot tell whether the agent is still working/),
+      within(alert).getByText(/cannot confirm whether the agent is still running/),
     ).toBeVisible();
     await expect(actionsOf(now)).toEqual(['Check outcome', 'Open session']);
+  },
+};
+
+/** An attempt of another clone: Take over says what it does not do. */
+export const Unrecorded: Story = { args: { scenario: 'attempt-unrecorded' } };
+export const UnrecordedTakeOver: Story = {
+  ...Unrecorded,
+  play: async ({ canvasElement }) => {
+    const now = await findNow(canvasElement);
+    await userEvent.click(
+      await within(now).findByRole('button', { name: /^(Take over|Przejmij)…/ }, wait),
+    );
+    await within(document.body).findByRole('dialog', {}, wait);
   },
 };
 

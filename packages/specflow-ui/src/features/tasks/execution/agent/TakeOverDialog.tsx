@@ -9,6 +9,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  InlineNote,
   Typography,
 } from '@nevo/ui';
 import { focusInitial } from '../focusInitial';
@@ -29,6 +30,8 @@ export interface TakeOverDialogProps {
    * dialog names no files and does not claim there are none.
    */
   readonly paths: readonly string[] | undefined;
+  /** Nothing here knows how the agent was started: it may still run in another clone. */
+  readonly mayRunElsewhere?: boolean;
   /** The agent's Session, as a link (struck through when it no longer exists). */
   readonly session: ReactElement;
   /** `session` is the Session's title; false: it is not known, and the sentence names none. */
@@ -49,6 +52,7 @@ export function TakeOverDialog({
   stepTitle,
   nextAttempt,
   paths,
+  mayRunElsewhere = false,
   session,
   sessionNamed,
   sessionGone,
@@ -76,6 +80,11 @@ export function TakeOverDialog({
         <DialogBody>
           <div className="grid gap-6">
             {error ? <WorkflowRefusalAlert error={error} /> : null}
+            {mayRunElsewhere ? (
+              <InlineNote tone="attention">
+                {t('workflowExecution.agentAttempt.takeOverDialog.elsewhere')}
+              </InlineNote>
+            ) : null}
             <section className="grid min-w-0 gap-2">
               <div className="grid gap-0.5">
                 <Typography as="h3" variant="label-sm">

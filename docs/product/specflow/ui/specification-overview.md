@@ -152,9 +152,9 @@ dashboard configuration). The Overview renders what the reads deliver.
   answer (the Session mark), ready for your confirmation (the review mark) and stopped, needs
   your decision (the pause mark) are in the attention tone with "asked / stopped … ago" (a result waiting for your confirmation
   says no time, so its row stays one line on a phone, owner 2026-12-11);
-  an unknown outcome is the danger tone with the alert mark ("The agent's outcome is unknown ·
-  started … ago"), never "stopped", with one sentence under it: nothing can be saved in the checkout
-  until the outcome is known, and Check outcome asks the machine running SpecFlow again. An
+  an unknown outcome is the danger tone with the alert mark ("Agent status unknown ·
+  started … ago"), never "stopped", with what it holds under it: SpecFlow cannot confirm whether the
+  agent is still running, nothing can start, be saved or be committed in the checkout, and Check outcome asks the machine running SpecFlow again. An
   interrupted row whose attempt records why its agent stopped (`activeWorks[].stop`, issue #249) says
   it in one short sentence under its line, in the row's existing detail, naming the provider when
   it is known ("Claude reached its usage limit. Limit resets at 6:00 PM.", "Stopped by you.",
@@ -193,7 +193,7 @@ dashboard configuration). The Overview renders what the reads deliver.
   start until the next read shows the attempt the row says "Creating session…" with a disabled
   "Starting…"; closing the dialog keeps it, and there is no second launch. While any agent's outcome
   is unknown every Run with agent is disabled, the Specification step's own too, and says "Waits
-  until ‹Task›'s outcome is known"; the step's manual start stays, never the primary. When agents wait for a clean checkout (`git.waits.runWithAgent`) one note with the file
+  until ‹Task›'s outcome is known"; no start by hand is available then either. When agents wait for a clean checkout (`git.waits.runWithAgent`) one note with the file
   count leads the groups, with **Commit changes…** (the Commit panel). While an agent attempt's own commit
   runs neither this note nor the Repository block asks for a commit: that passes by itself. The note is also
   left out while any agent works in the checkout: the files may be its work, and no other agent can start then.
@@ -387,17 +387,25 @@ panel. Where the Runtime has no automation (the demo) nothing about it is shown,
 - **The way in.** While it is off and the Specification waits for its Tasks, **Automate tasks…** ends
   the line of the Task progress (narrow: the counts go under it).
 - **Its row** leads the groups of Now: the state, "2 of 6 chosen tasks done" and, when something holds
-  it, what. Pause automation is its button; Change tasks… and Switch automation off are in its `⋯`.
+  it, what. Pause automation is a button in every state in which automation is on, also while it
+  waits or has stopped; it follows the command that leads, if one does. Change tasks… and Switch
+  automation off are in its `⋯`.
   What stopped it keeps its own row (a question, a decision request, a usage limit with its reset
-  time), so the automation row neither repeats it nor holds a second button for it. A cause without
+  time), so the automation row neither repeats it nor holds a button that repairs it. A cause without
   such a row has Continue automation, which looks again. A cause the client does not know reads
   "Automation has stopped", that the cause is not known and what Continue does, or "Automation is
   waiting". When the Specification could not be read the Runtime tries again by itself, so the row
   says that it waits and Continue is in the `⋯`.
 - **With an open decision request** the row does not say that the other Tasks go on: after the
   working agent finishes, the next steps may wait for the decision.
-- **The owner is next.** "Automation has finished" (Review changes with Git, Choose more tasks… while
-  Tasks are left) and "Automation cannot go on" are the last row of Needs you. When one Task that was
+- **Paused by the owner.** While a start is under way that can still end in a working agent (`starting`)
+  the row reads "Pausing automation"; it is read every 4 s until that start ended. Then it says
+  that the current agent finishes its step, or only that no further steps start: an agent started by hand
+  may work, so it never says that none does. Continue automation is there all the time.
+- **Finished.** "Automation has finished" (Review changes with Git, Choose more tasks… while Tasks are
+  left) asks nothing of the owner: the row stays in its place over the groups, is not counted in Needs
+  you and never holds the primary.
+- **The owner is next.** "Automation cannot go on" is the last row of Needs you. When one Task that was
   not chosen is missing, Add and start this task adds it; for several, Choose tasks… opens the panel with
   them ticked and marked. The choice never grows without the owner's command.
 - **Queued for automation** is the state of a chosen Task that could start, in Next and on the Tasks
@@ -420,9 +428,10 @@ panel. Where the Runtime has no automation (the demo) nothing about it is shown,
   when the Tasks differ). A Task whose dependency is not chosen says that it will not start and
   offers to choose it too. A chosen Task that cannot start until something about it is repaired says
   so and links to it; Tasks that cannot be chosen yet are listed with the reason. Nothing is sent
-  before Save or Switch automation on. When somebody changed it meanwhile the choice stays and the
-  panel says that saving again replaces that change. A later change is refused again,
-  and no other failure lets the next save replace anything.
+  before Save or Switch automation on. When somebody changed it meanwhile nothing is saved: the Tasks the owner added or
+  took out are ticked or unticked on the other person's choice, and the panel asks to check it and save
+  again. A later change is refused again in the same way. When the other person paused it, Save keeps it
+  paused; when they switched it off, the button reads Switch automation on.
 
 While it is on, its state is read every 4 s in a visible tab, and a change in it reads the workspace,
 the Tasks and the state of the checkout again. Each end and start of a step is such a change (`queued`,
@@ -485,7 +494,8 @@ Runtime stops), and its documents, Sessions and history are the demo data
   notes) is a preview of the [Notes page](specification-notes.md): "N of M need attention" (only M when none does), **All
   notes** and at most three rows in the Notes page's order, what needs the owner first.
   Rows are the Notes page's simplified rows, the title held to two lines. No actions, no disclosure.
-- **Repository** reads the checkout's Git state (`GET /api/specs/:specId/git`); its header's
+- **Repository** reads the checkout's Git state (`GET /api/specs/:specId/git`). While it is not known
+  whether an agent still works in the checkout, Commit is disabled here and on the Task page, and says so. Its header's
   **Open repository** opens the [Repository page](specification-repository.md). The Changes page
   needs a repository projection, which project mode does not have, and is hidden there. Under "N uncommitted files" one
   quieter line says whose they are, only the kinds there are: "15 by the agent · 2 saved by

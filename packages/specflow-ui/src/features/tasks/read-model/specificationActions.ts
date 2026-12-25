@@ -1,6 +1,17 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { useAppServices } from '../../../app/useAppServices';
 import { liveReadNetwork } from '../../../shared/http/liveReads';
+
+/**
+ * An agent whose outcome is unknown, the subject's own or another one's, holds the checkout: nothing
+ * can start or be committed in it.
+ */
+export const unknownOutcomeHolds = (
+  projection: Pick<WorkflowActionProjection, 'agentAttempt' | 'checkoutHold'> | undefined,
+): boolean =>
+  projection?.agentAttempt?.turn.state === 'unknown' ||
+  projection?.checkoutHold?.kind === 'agent-outcome-unknown';
 
 /** The Specification's workflow action projection, under the Specification scope. */
 export const specificationActionsKey = (specId: string) =>

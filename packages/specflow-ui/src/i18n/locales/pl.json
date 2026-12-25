@@ -3136,7 +3136,7 @@
           "awaiting-confirmation": "Gotowe do Twojego potwierdzenia",
           "stopped": "Agent zatrzymany",
           "stopping": "Zatrzymywanie agenta",
-          "outcome-unknown": "Wynik pracy agenta jest nieznany",
+          "outcome-unknown": "Stan agenta nieznany",
           "owner-working": "Pracujesz nad tym"
         },
         "personWorking": "{{actor}} pracuje nad tym",
@@ -3643,13 +3643,14 @@
       },
       "stoppingNote": "Poproszono agenta o zatrzymanie. Krok {{step}} pozostaje zablokowany, dopóki SpecFlow nie zobaczy, że proces agenta się zakończył; wtedy można kontynuować lub wrócić.",
       "unknown": {
-        "title": "SpecFlow nie wie, czy agent nadal pracuje.",
-        "body": "Jego proces może nadal działać, więc dopóki to nie jest znane, nic nie może być zapisane w checkoucie, w którym pracuje: kroki, dokumenty i zadania tej specyfikacji oraz innych specyfikacji w tym samym checkoucie czekają, podobnie jak zmiany definicji workflow projektu. Specyfikacje we własnych worktree działają dalej. „Sprawdź wynik” ponownie pyta komputer, na którym działa SpecFlow. Jeśli nadal nie da się tego ustalić, zakończ tam proces agenta i sprawdź jeszcze raz."
+        "title": "SpecFlow nie może potwierdzić, czy agent nadal działa.",
+        "body": "Jego proces może nadal działać, więc dopóki to nie jest znane, nic nie może być zapisane w checkoucie, w którym pracuje: kroki, dokumenty i zadania tej specyfikacji oraz innych specyfikacji w tym samym checkoucie czekają, podobnie jak zmiany definicji workflow projektu. Specyfikacje we własnych worktree działają dalej.",
+        "check": "„Sprawdź wynik” ponownie pyta komputer, na którym działa SpecFlow. Jeśli nadal nie da się tego ustalić, zakończ tam proces agenta i sprawdź jeszcze raz.",
+        "noSession": "Brakuje sesji agenta, więc nie da się tu sprawdzić jego wyniku."
       },
       "unrecorded": {
         "title": "SpecFlow nie ma tu zapisu o tym, jak uruchomiono tego agenta.",
-        "body": "Próba mogła zostać uruchomiona w innym klonie albo usunięto jej lokalny zapis. Upewnij się, że żaden agent nie pracuje tam nad tym krokiem, a potem przejmij krok. Pliki zostaną bez zmian.",
-        "bodyHeld": "Jego lokalny zapis usunięto w czasie pracy agenta, a agent może nadal działać, więc dopóki to nie jest znane, w tym checkoucie nic nie może zostać zapisane. Otwórz jego sesję i użyj tam „Sprawdź wynik”; potem można przejąć krok."
+        "body": "Próba mogła zostać uruchomiona w innym klonie albo usunięto jej lokalny zapis. Upewnij się, że żaden agent nie pracuje tam nad tym krokiem, a potem przejmij krok. Pliki zostaną bez zmian."
       },
       "missing": {
         "title": "Agent się nie uruchomił.",
@@ -3722,6 +3723,7 @@
         "noFiles": "Agent nie zostawił niezatwierdzonych plików.",
         "session": "Sesja <session/> zostaje otwarta do czytania; nie pracuje już nad tym krokiem.",
         "sessionGone": "Sesja <session/> już nie istnieje, więc nie ma czego czytać.",
+        "elsewhere": "Jeśli agent nadal działa w innym klonie, przejęcie go nie zatrzyma, a jego zmiany mogą kolidować z twoimi.",
         "agentSession": "Sesja agenta",
         "unnamedSession": "<session/> zostaje otwarta do czytania; nie pracuje już nad tym krokiem.",
         "unnamedSessionGone": "Sesja agenta już nie istnieje, więc nie ma czego czytać."
@@ -4413,7 +4415,7 @@
       "nextUnreadable": "Nie udało się odczytać gotowych zadań.",
       "allSettled": "Wszystkie zadania zakończone",
       "movedOn": "To zadanie zmieniło się od odczytu tej strony, więc nie da się już tego zrobić stąd.",
-      "unknownDetail": "Dopóki wynik nie jest znany, w tym checkoucie nic nie może zostać zapisane. „Sprawdź wynik” ponownie pyta komputer, na którym działa SpecFlow.",
+      "unknownDetail": "SpecFlow nie może potwierdzić, czy agent nadal działa, więc w tym checkoucie nic nie może się zacząć, zostać zapisane ani trafić do commita. „Sprawdź wynik” ponownie pyta komputer, na którym działa SpecFlow.",
       "unrecordedDetail": "SpecFlow nie ma tu zapisu o tym, jak uruchomiono jego agenta. Otwórz zadanie, aby przejść dalej.",
       "viewAll": "Zobacz wszystkie",
       "viewResult": "Zobacz wynik",
@@ -5012,6 +5014,7 @@
       "outside_few": "{{count}} zmienione poza SpecFlow",
       "outside_many": "{{count}} zmienionych poza SpecFlow",
       "outside_other": "{{count}} zmienionego poza SpecFlow",
+      "agentUnknown": "SpecFlow nie może potwierdzić, czy agent nadal tu działa. Commit czeka, aż będzie to wiadomo.",
       "attemptPending": "Trwa commit pracy próby {{attempt}}. Commit czeka na niego."
     },
     "commit": {
@@ -6199,7 +6202,7 @@
     "othersLeft_many": "zostało {{count}} innych zadań",
     "othersLeft_other": "zostało {{count}} innego zadania",
     "queued": "W kolejce automatyzacji",
-    "conflict": "Ktoś w międzyczasie zmienił automatyzację. Ponowny zapis zastąpi tę zmianę twoim wyborem.",
+    "conflict": "Ktoś w międzyczasie zmienił automatyzację. Twoje zmiany dodano do aktualnego wyboru; sprawdź go i zapisz ponownie.",
     "title": {
       "on": "Automatyzacja działa",
       "answer": "Automatyzacja czeka na twoją odpowiedź",

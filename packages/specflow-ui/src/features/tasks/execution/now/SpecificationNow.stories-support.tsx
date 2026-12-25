@@ -588,6 +588,8 @@ interface ScenarioFacts {
    * start in it: Next's Run with agent waits.
    */
   readonly startHeld?: boolean;
+  /** The agent of T-03 may still work: it holds the checkout. */
+  readonly unknownHeld?: boolean;
   /** Attention items of the scenario's own. */
   readonly attention?: readonly WorkspaceAttention[];
 }
@@ -799,6 +801,17 @@ const AUTOMATION_SCENARIOS = {
   },
   automationLimit: {
     works: () => [{ ...T03('stopped', 12), stop: limitStop() }],
+    tasks: AUTOMATION_RUNNING,
+    results: 'automation',
+  },
+  automationAgentUnknown: {
+    works: () => [T03('outcome-unknown', 12)],
+    tasks: AUTOMATION_RUNNING,
+    results: 'automation',
+    unknownHeld: true,
+  },
+  automationUnrecorded: {
+    works: () => [{ ...T03('outcome-unknown', 12), unrecorded: true }],
     tasks: AUTOMATION_RUNNING,
     results: 'automation',
   },
@@ -1932,6 +1945,19 @@ export function SpecificationNowScreen({
           ? noTasksProjection()
           : {
               ...waitingProjection(list),
+              ...(counts.unknownHeld
+                ? {
+                    checkoutHold: {
+                      kind: 'agent-outcome-unknown' as const,
+                      subject: {
+                        specId: SPEC,
+                        taskId: 'T-03',
+                        title: 'Sign-in button and provider redirect',
+                      },
+                      sessionId: sessionIdOf(1),
+                    },
+                  }
+                : {}),
               ...(counts.startHeld
                 ? {
                     checkoutHold: {

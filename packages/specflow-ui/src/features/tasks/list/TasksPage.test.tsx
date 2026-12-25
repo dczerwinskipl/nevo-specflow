@@ -459,7 +459,7 @@ describe('Tasks page', () => {
   it.each([
     ['working', 'Agent working'],
     ['stopped', 'Agent stopped'],
-    ['outcome-unknown', 'The agent’s outcome is unknown'],
+    ['outcome-unknown', 'Agent status unknown'],
   ] as const)('renders activeWorks state %s in TaskRow', (workState, expectedLabel) => {
     const view = taskListViewOf(controlCenterTaskList('waiting'));
     const workStateOf = (taskId: string) => (taskId === 'T-02' ? workState : undefined);

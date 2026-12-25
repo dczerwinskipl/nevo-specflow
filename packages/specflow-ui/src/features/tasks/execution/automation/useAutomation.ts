@@ -63,8 +63,8 @@ export function useAutomation(specId: string, enabled = true) {
   }, [digest, queryClient, specId]);
 
   const stateKey = automationKeys.state(specId);
-  // The revision that was read when a conflict was shown: what the owner knows of the other change.
-  const [seenInConflict, setSeenInConflict] = useState<number>();
+  // The state that was read when a conflict was shown: the other change, as the owner sees it.
+  const [seenInConflict, setSeenInConflict] = useState<Automation>();
   const change = useMutation({
     mutationFn: ({ basedOn, ...input }: AutomationChange) =>
       automationApi.set(specId, {
@@ -75,15 +75,18 @@ export function useAutomation(specId: string, enabled = true) {
     onMutate: () => queryClient.cancelQueries({ queryKey: stateKey, exact: true }),
     onSuccess: async (changed) => {
       await queryClient.cancelQueries({ queryKey: stateKey, exact: true });
-      queryClient.setQueryData(stateKey, changed);
+      // A later change may have been read while this answer was on its way.
+      queryClient.setQueryData<Automation>(stateKey, (read) =>
+        read && read.revision > changed.revision ? read : changed,
+      );
+      // What the Runtime found meanwhile has the same revision, and a pause is not read again by itself.
+      void queryClient.invalidateQueries({ queryKey: stateKey, exact: true });
     },
     // It may be another one by now; the refusal is shown once that is read.
     onError: async (error) => {
       const { data, isSuccess } = await query.refetch();
       setSeenInConflict(
-        isSuccess && workflowRefusalOf(error).code === 'WORKFLOW_STATE_CONFLICT'
-          ? data.revision
-          : undefined,
+        isSuccess && workflowRefusalOf(error).code === 'WORKFLOW_STATE_CONFLICT' ? data : undefined,
       );
     },
   });

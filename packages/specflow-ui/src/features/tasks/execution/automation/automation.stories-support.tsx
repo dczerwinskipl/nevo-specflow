@@ -72,8 +72,8 @@ export function automationApiOf(
   } = {},
 ): AutomationApi & {
   readonly sent: SetAutomationRequest[];
-  /** Somebody else changes the choice. */
-  readonly changeMeanwhile: (tasks: readonly string[]) => void;
+  /** Somebody else changes the choice, or also pauses it or switches it off. */
+  readonly changeMeanwhile: (tasks: readonly string[], state?: 'paused' | 'off') => void;
 } {
   const all = scenarioTasksOf(scenario);
   const completed = new Set(all.filter(({ group }) => group === 'done').map(({ id }) => id));
@@ -125,8 +125,14 @@ export function automationApiOf(
 
   return {
     sent,
-    changeMeanwhile: (choice) => {
-      current = { ...current, revision: current.revision + 1, tasks: [...choice] };
+    changeMeanwhile: (choice, changedTo) => {
+      current = {
+        ...current,
+        revision: current.revision + 1,
+        tasks: [...choice],
+        ...(changedTo ? { state: changedTo } : {}),
+        ...(changedTo === 'paused' ? { pausedBy: 'owner' as const } : {}),
+      };
     },
     state: () => {
       if (looked && reads++ >= readsBeforeLook) {
@@ -186,7 +192,7 @@ export function AutomationScreen({
   scenario,
   automation,
   mayChange = true,
-  refuse,
+  changedMeanwhile,
   page = 'overview',
   locale = 'en',
   extend,
@@ -194,19 +200,31 @@ export function AutomationScreen({
   readonly scenario: Scenario;
   readonly automation: AutomationFixture;
   readonly mayChange?: boolean;
-  /** The Runtime refuses every change with this code. */
-  readonly refuse?: string;
+  /** Somebody else saved this choice after the page was read. */
+  readonly changedMeanwhile?: readonly string[];
   readonly page?: ControlCenterPage;
   readonly locale?: AppLocale;
   readonly extend?: Partial<ControlCenterSource>;
 }) {
-  const source = useMemo(
-    () => ({
-      automation: automationApiOf(scenario, automation, { mayChange, refuse }),
+  const source = useMemo(() => {
+    const api = automationApiOf(scenario, automation, { mayChange });
+    let changed = false;
+
+    return {
+      automation: {
+        ...api,
+        set: (specId: string, input: SetAutomationRequest) => {
+          if (changedMeanwhile && !changed) {
+            changed = true;
+            api.changeMeanwhile(changedMeanwhile);
+          }
+
+          return api.set(specId, input);
+        },
+      },
       ...extend,
-    }),
-    [scenario, automation, mayChange, refuse, extend],
-  );
+    };
+  }, [scenario, automation, mayChange, changedMeanwhile, extend]);
 
   return <SpecificationNowScreen scenario={scenario} page={page} locale={locale} extend={source} />;
 }

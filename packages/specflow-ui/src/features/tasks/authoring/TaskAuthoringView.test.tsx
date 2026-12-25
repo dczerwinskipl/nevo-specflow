@@ -3,7 +3,10 @@ import { cleanup, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { builtInUiModuleRegistry } from '../../../app/ui-modules/builtInUiModules';
 import { UiModulesProvider } from '../../../app/ui-modules/UiModulesProvider';
+import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { taskResourceFixture } from '../../../../test-support/tasks/resource';
+import { agentAttemptProjection } from '../execution/agent/agentAttempt.stories-support';
+import type { TaskAuthoringApi } from './api';
 import { contextView as contextViewOf } from './context/contextModel';
 import { TaskAuthoringView } from './TaskAuthoringView';
 import { fakeTaskAuthoringApi, renderWithAuthoring, SPEC, TASK } from './authoring.test-support';
@@ -17,11 +20,87 @@ vi.mock('@nevo/ui', async (importOriginal) => ({
   }),
 }));
 
+const commitHeld = vi.hoisted(() => vi.fn());
+vi.mock('../../git/repository/CheckoutRepository', () => ({
+  CheckoutRepository: (props: { readonly commitHeld?: string }) => {
+    commitHeld(props.commitHeld);
+
+    return null;
+  },
+}));
+
+/** The page of a Task that can start, with the given projection. */
+function renderTask(
+  api: TaskAuthoringApi,
+  projection?: WorkflowActionProjection,
+  resource = taskResourceFixture(),
+) {
+  return renderWithAuthoring(
+    <UiModulesProvider modules={builtInUiModuleRegistry}>
+      <TaskAuthoringView
+        specId={SPEC}
+        task={{
+          id: TASK,
+          title: 'Return users to where they were',
+          status: 'Ready',
+          statusCode: 'pending',
+          purpose: 'Restore project context after callback',
+          acceptanceCriteria: [],
+          resource,
+          snapshot: {
+            specification: { id: SPEC, title: 'Single sign-on' },
+            revision: '1',
+            group: null,
+            taskType: { id: 'ui', label: 'UI' },
+            summary: 'Restore the project, document and scroll position after sign-in.',
+            sections: {
+              document: { state: 'unavailable', reason: 'not_implemented' },
+              dependencies: { state: 'unavailable', reason: 'not_implemented' },
+              work: { state: 'unavailable', reason: 'not_implemented' },
+              history: { state: 'unavailable', reason: 'not_implemented' },
+            },
+          },
+        }}
+        resource={resource}
+        typeTitle="UI"
+        projection={projection}
+        projectionFailed={false}
+        onRetryProjection={vi.fn()}
+        workspace={undefined}
+        contextView={contextViewOf(resource, undefined)}
+        contextNames={{
+          taskDocuments: new Map(),
+          specificationDocuments: new Map(),
+        }}
+        lifecycleError={undefined}
+        onOpenDocument={vi.fn()}
+        onReload={vi.fn()}
+      />
+    </UiModulesProvider>,
+    api,
+  );
+}
+
 describe('TaskAuthoringView layout', () => {
   afterEach(cleanup);
 
+  it('holds the commit while the outcome of an agent in the checkout is unknown', () => {
+    const { agentAttempt: _, ...ready } = agentAttemptProjection('unrecorded');
+    const held = (projection: WorkflowActionProjection) => {
+      renderTask(fakeTaskAuthoringApi(), projection);
+      cleanup();
+
+      return commitHeld.mock.lastCall?.[0] as string | undefined;
+    };
+
+    expect(held(agentAttemptProjection('unknown'))).toContain('Commit waits until that is known');
+    expect(
+      held({ ...ready, checkoutHold: { kind: 'agent-outcome-unknown', redacted: true } }),
+    ).toContain('Commit waits until that is known');
+    expect(held(agentAttemptProjection('unrecorded'))).toBeUndefined();
+  });
+
   it('keeps only identity in the full-width header and places summary and task.md in Main', async () => {
-    const resource = taskResourceFixture();
     const api = fakeTaskAuthoringApi({
       documentTree: vi.fn().mockResolvedValue({
         documents: [
@@ -37,50 +116,7 @@ describe('TaskAuthoringView layout', () => {
       }),
     });
 
-    const { container } = renderWithAuthoring(
-      <UiModulesProvider modules={builtInUiModuleRegistry}>
-        <TaskAuthoringView
-          specId={SPEC}
-          task={{
-            id: TASK,
-            title: 'Return users to where they were',
-            status: 'Ready',
-            statusCode: 'pending',
-            purpose: 'Restore project context after callback',
-            acceptanceCriteria: [],
-            resource,
-            snapshot: {
-              specification: { id: SPEC, title: 'Single sign-on' },
-              revision: '1',
-              group: null,
-              taskType: { id: 'ui', label: 'UI' },
-              summary: 'Restore the project, document and scroll position after sign-in.',
-              sections: {
-                document: { state: 'unavailable', reason: 'not_implemented' },
-                dependencies: { state: 'unavailable', reason: 'not_implemented' },
-                work: { state: 'unavailable', reason: 'not_implemented' },
-                history: { state: 'unavailable', reason: 'not_implemented' },
-              },
-            },
-          }}
-          resource={resource}
-          typeTitle="UI"
-          projection={undefined}
-          projectionFailed={false}
-          onRetryProjection={vi.fn()}
-          workspace={undefined}
-          contextView={contextViewOf(resource, undefined)}
-          contextNames={{
-            taskDocuments: new Map(),
-            specificationDocuments: new Map(),
-          }}
-          lifecycleError={undefined}
-          onOpenDocument={vi.fn()}
-          onReload={vi.fn()}
-        />
-      </UiModulesProvider>,
-      api,
-    );
+    const { container } = renderTask(api);
 
     expect(await screen.findByText('Task scope')).not.toBeNull();
 

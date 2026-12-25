@@ -18,7 +18,15 @@ import { LoadingPresentation } from '../../../../app/loading/LoadingPresentation
 import { TextAction } from '../../../../shared/actions';
 import { productIcons } from '../../../../shared/product-icons';
 import { nowToneText } from '../now/NowRows';
-import { choicesOf, pausedByOwner, choiceToSave, sharedReturnLimit } from './automationModel';
+import {
+  choicesOf,
+  choiceToSave,
+  chosenIn,
+  pausedByOwner,
+  sharedReturnLimit,
+  withTicks,
+  type ChoiceEdit,
+} from './automationModel';
 import type { AutomationChange } from './useAutomation';
 import type { AutomationTaskFacts } from './useAutomationTaskFacts';
 
@@ -37,8 +45,8 @@ export interface AutomationPanelProps {
   readonly request?: { readonly title: string; readonly onOpen: () => void } | undefined;
   readonly busy: boolean;
   readonly failure?: string | undefined;
-  /** While a conflict is shown: the revision that was read with it. */
-  readonly seenInConflict?: number | undefined;
+  /** While a conflict is shown: the state that was read with it. */
+  readonly seenInConflict?: Automation | undefined;
   readonly onChange: (change: AutomationChange, onDone?: (changed: Automation) => void) => void;
   readonly onOpenTask: (taskId: string) => void;
   readonly onClose: () => void;
@@ -67,7 +75,7 @@ function PanelSection({
  * right, full screen when narrow). Nothing is sent before the owner saves.
  */
 export function AutomationPanel(props: AutomationPanelProps) {
-  const { automation, options, onRetry, state, busy, onChange, onClose } = props;
+  const { automation, options, onRetry, state, busy, seenInConflict, onChange, onClose } = props;
   const { t } = useTranslation();
   const titleRef = useRef<HTMLHeadingElement>(null);
   // The state the owner chose from, so a change made meanwhile is refused and not overwritten.
@@ -132,7 +140,11 @@ export function AutomationPanel(props: AutomationPanelProps) {
                     },
                     // A change of somebody else in between stays one the owner has not seen.
                     ({ revision }) =>
-                      setBasedOn((before) => (before === automation.revision ? revision : before)),
+                      setBasedOn((before) => {
+                        const seen = seenInConflict?.revision ?? before;
+
+                        return seen === automation.revision ? revision : seen;
+                      }),
                   )
                 }
               >
@@ -191,30 +203,26 @@ function AutomationChoice({
   const titles = new Map(options.map(({ taskId, title }) => [taskId, title ?? taskId]));
   const titleOf = (taskId: string) => titles.get(taskId) ?? taskId;
   const canChoose = new Set(open.map(({ taskId }) => taskId));
-  const [ticked, setTicked] = useState<ReadonlySet<string>>(
-    () => new Set([...automation.tasks, ...missing].filter((taskId) => canChoose.has(taskId))),
+  const [edit, setEdit] = useState<ChoiceEdit & { readonly seen?: number }>(() =>
+    withTicks({ base: automation.tasks, added: [], removed: [] }, missing, true),
   );
+  if (seenInConflict && seenInConflict.revision !== edit.seen) {
+    // The owner's changes go on top of the other person's, for the owner to check and save.
+    setEdit({ ...edit, base: seenInConflict.tasks, seen: seenInConflict.revision });
+  }
+
   // A Task that closed under the open panel is not in the list any more.
-  const chosen = new Set([...ticked].filter((taskId) => canChoose.has(taskId)));
+  const chosen = new Set([...chosenIn(edit)].filter((taskId) => canChoose.has(taskId)));
   const [noneChosen, setNoneChosen] = useState(false);
   const changesOn = automation.state === 'on' || pausedByOwner(automation);
   const all = open.length > 0 && chosen.size === open.length;
 
-  const choose = (next: ReadonlySet<string>) => {
+  const tick = (taskIds: readonly string[], on: boolean) => {
     setNoneChosen(false);
-    setTicked(next);
+    setEdit((before) => ({ ...before, ...withTicks(before, taskIds, on) }));
   };
 
-  const toggle = (taskId: string, on: boolean) => {
-    const next = new Set(chosen);
-    if (on) {
-      next.add(taskId);
-    } else {
-      next.delete(taskId);
-    }
-
-    choose(next);
-  };
+  const toggle = (taskId: string, on: boolean) => tick([taskId], on);
 
   const save = () => {
     if (chosen.size === 0) {
@@ -223,8 +231,8 @@ function AutomationChoice({
       return;
     }
 
-    // After a conflict the owner knows the change that was read with it, and replaces only that one.
-    const basis = seenInConflict ?? basedOn;
+    // After a conflict the choice stands on the change that was read with it, and on no later one.
+    const basis = seenInConflict?.revision ?? basedOn;
     onBasedOn(basis);
     onChange(
       {
@@ -301,7 +309,7 @@ function AutomationChoice({
                 <Checkbox
                   checked={all}
                   indeterminate={!all && chosen.size > 0}
-                  onCheckedChange={() => choose(new Set(all ? [] : canChoose))}
+                  onCheckedChange={() => tick([...canChoose], !all)}
                 />
                 {t('automation.panel.selectAll')}
               </label>

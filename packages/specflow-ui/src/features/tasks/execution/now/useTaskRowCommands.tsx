@@ -34,6 +34,14 @@ export class RowMovedOn extends Error {
   }
 }
 
+/** The agent's Session is not here any more, so there is nothing to ask about its outcome. */
+export class SessionMissing extends Error {
+  constructor() {
+    super('The session of the agent is missing.');
+    this.name = 'SessionMissing';
+  }
+}
+
 /** What happened to the last command a row sent, until the row sends another. */
 export interface RowFailure {
   readonly taskId: string;
@@ -123,6 +131,10 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
       // Without a record of the attempt there is no Turn to ask about: its row says so once it is read.
       if (!view?.turn || view.turn.state === 'unrecorded') {
         throw new RowMovedOn();
+      }
+
+      if (!view.turn.turnId) {
+        throw new SessionMissing();
       }
 
       await managedSessionsApi.reconcile(view.sessionId, view.turn.turnId, newId());

@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { SpecificationWorkSectionContext } from '../../../specs';
+import { unknownOutcomeHolds, useSpecificationActions } from '../../../tasks/read-model';
 import { useCheckoutGitState } from '../../read-model';
 import { CheckoutRepository } from '../../repository/CheckoutRepository';
 
@@ -8,7 +9,8 @@ import { CheckoutRepository } from '../../repository/CheckoutRepository';
  * Commit panel. The pull request and View changes appear when the workspace read knows one. While
  * uncommitted files keep a run with an agent waiting, NOW leads with Commit changes… (the checkout
  * blocker), so Commit here is secondary (F7). While an agent attempt's own commit runs (an
- * interrupted attempt's work in progress included, ADR 0036 O5), Commit waits for it and says why.
+ * interrupted attempt's work in progress included, ADR 0036 O5), or while it is not known whether an
+ * agent still works in the checkout, Commit waits and says why.
  * Its header links to the Repository screen (branch status, update, history).
  */
 export function RepositorySection({ specId, data, actions }: SpecificationWorkSectionContext) {
@@ -16,6 +18,7 @@ export function RepositorySection({ specId, data, actions }: SpecificationWorkSe
   const { t } = useTranslation();
   const git = useCheckoutGitState(specId).state;
   const nowLeads = git?.waits.runWithAgent === true;
+  const unknown = unknownOutcomeHolds(useSpecificationActions(specId).data);
   const pending = git?.attempts.find((attempt) => attempt.state === 'commit-pending');
 
   return (
@@ -24,9 +27,11 @@ export function RepositorySection({ specId, data, actions }: SpecificationWorkSe
       title={data.title}
       commitEmphasis={nowLeads ? 'secondary' : 'primary'}
       onOpenRepository={actions.openRepository}
-      {...(pending
-        ? { commitHeld: t('git.repository.attemptPending', { attempt: pending.attempt }) }
-        : {})}
+      commitHeld={
+        unknown
+          ? t('git.repository.agentUnknown')
+          : pending && t('git.repository.attemptPending', { attempt: pending.attempt })
+      }
       {...(linked
         ? { pullRequest: { number: linked.number, onViewChanges: () => actions.openChanges('mr') } }
         : {})}

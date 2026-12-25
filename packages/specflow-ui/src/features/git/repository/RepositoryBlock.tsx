@@ -94,9 +94,10 @@ export function RepositoryBlock({
    */
   readonly commitEmphasis?: 'primary' | 'secondary';
   /**
-   * Why Commit waits (O5, ADR 0036): the commit of an interrupted attempt's work in progress is
-   * pending or failed, and a commit here would take its files from it. Commit stays in view,
-   * disabled, with this reason above it (explain before action).
+   * Why Commit waits: the commit of an interrupted attempt's work in progress is pending or failed,
+   * and a commit here would take its files from it (O5, ADR 0036), or an agent may still work in the
+   * checkout. Commit stays in view, disabled, with this reason above it (explain before action), and
+   * nothing else asks for a commit.
    */
   readonly commitHeld?: string | undefined;
 }) {
@@ -107,7 +108,7 @@ export function RepositoryBlock({
   }
 
   const count = state?.files.length ?? 0;
-  const blocker = state ? blockerLine(t, state) : undefined;
+  const blocker = state && !commitHeld ? blockerLine(t, state) : undefined;
 
   return (
     <WorkspaceSection aria-labelledby={`repository-${specId}`} data-git-repository="">

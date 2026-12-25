@@ -201,6 +201,36 @@ export function sharedReturnLimit(tasks: readonly AutomationTaskOption[]): numbe
 }
 
 /**
+ * The choice being edited in the panel. The owner's own changes are kept apart from the saved choice
+ * they were made on, so they can be made again on one that somebody else saved meanwhile.
+ */
+export interface ChoiceEdit {
+  readonly base: readonly string[];
+  readonly added: readonly string[];
+  readonly removed: readonly string[];
+}
+
+export const chosenIn = ({ base, added, removed }: ChoiceEdit): ReadonlySet<string> =>
+  new Set([...base, ...added].filter((taskId) => !removed.includes(taskId)));
+
+/** Ticks or unticks Tasks. Undoing an own change leaves none. */
+export function withTicks(
+  { base, added, removed }: ChoiceEdit,
+  taskIds: readonly string[],
+  on: boolean,
+): ChoiceEdit {
+  const inBase = new Set(base);
+  const others = (list: readonly string[]) => list.filter((taskId) => !taskIds.includes(taskId));
+  const own = taskIds.filter((taskId) => inBase.has(taskId) !== on);
+
+  return {
+    base,
+    added: [...others(added), ...(on ? own : [])],
+    removed: [...others(removed), ...(on ? [] : own)],
+  };
+}
+
+/**
  * The whole choice a save sends, in the order of the list. A change of a running choice keeps its
  * completed Tasks, so its progress goes on; a new start leaves them out.
  */

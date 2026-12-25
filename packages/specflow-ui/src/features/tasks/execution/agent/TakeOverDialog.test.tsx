@@ -32,4 +32,6 @@ it.each([
   );
 
   expect(screen.getByRole('dialog').textContent).toContain(text);
+  // Said only of an attempt nothing here knows the start of.
+  expect(screen.getByRole('dialog').textContent).not.toMatch(/another clone|innym klonie/);
 });

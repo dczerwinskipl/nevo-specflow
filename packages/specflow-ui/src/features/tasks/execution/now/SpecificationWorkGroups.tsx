@@ -47,7 +47,7 @@ import {
   taskWorkCommands,
   type RowCommand,
 } from './TaskWorkRow';
-import { RowMovedOn, useTaskRowCommands } from './useTaskRowCommands';
+import { RowMovedOn, SessionMissing, useTaskRowCommands } from './useTaskRowCommands';
 
 /** The one line that says why Next's agent starts wait (their `aria-describedby`). */
 const NEXT_HELD_ID = 'now-next-held';
@@ -121,13 +121,13 @@ export function SpecificationWorkGroups({
   const openSession = useOpenSession();
   const attentionCommands = useAttentionCommands();
   const git = useCheckoutGitState(specId);
+  const unknown = holdingUnknownWork(activeWorks);
   // An attempt's own commit passes by itself: nothing is asked of the owner while it runs either.
   const blockerFiles =
-    git.state?.waits.runWithAgent && !checkoutInUse && !isCommitRunning(git.state)
+    git.state?.waits.runWithAgent && !checkoutInUse && !unknown && !isCommitRunning(git.state)
       ? git.state.files.length
       : undefined;
 
-  const unknown = holdingUnknownWork(activeWorks);
   // Why Next's agent starts wait, said once above its rows (owner, 2026-12-11).
   const heldReason = unknown
     ? t('workflowExecution.nowGrammar.waitsForOutcome', { subject: unknown.taskTitle })
@@ -630,11 +630,13 @@ function RowFailureNote({ error }: { readonly error: unknown }) {
   const { t } = useTranslation();
   const refusal = workflowRefusalOf(error);
   const baseText =
-    error instanceof RowMovedOn
-      ? t('workflowExecution.nowGrammar.movedOn')
-      : t(workflowRefusalKey(refusal), { tasks: openTasksText(t, refusedTasks(refusal)) });
+    error instanceof SessionMissing
+      ? t('workflowExecution.agentAttempt.unknown.noSession')
+      : error instanceof RowMovedOn
+        ? t('workflowExecution.nowGrammar.movedOn')
+        : t(workflowRefusalKey(refusal), { tasks: openTasksText(t, refusedTasks(refusal)) });
   const text =
-    !(error instanceof RowMovedOn) &&
+    !(error instanceof RowMovedOn || error instanceof SessionMissing) &&
     !refusal.outcomeUnknown &&
     refusal.draftConflicts.length === 0 &&
     refusal.code === 'WORKFLOW_INPUT_INVALID' &&

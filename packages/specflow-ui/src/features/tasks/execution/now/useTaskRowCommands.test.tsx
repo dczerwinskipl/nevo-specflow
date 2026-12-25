@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest';
 
 import '../../../../i18n';
 import { agentAttemptProjection } from '../agent/agentAttempt.stories-support';
-import { useTaskRowCommands } from './useTaskRowCommands';
+import { SessionMissing, useTaskRowCommands } from './useTaskRowCommands';
 
 const services = vi.hoisted(() => ({
   taskAuthoringApi: { taskActions: vi.fn() },
@@ -16,6 +16,26 @@ const services = vi.hoisted(() => ({
 vi.mock('../../../../app/useAppServices', () => ({ useAppServices: () => services }));
 vi.mock('../agent/modelTitles', () => ({ useAgentTitles: () => ({ catalogue: {} }) }));
 vi.mock('../agent/useOpenSession', () => ({ useOpenSession: () => vi.fn() }));
+
+it('asks nothing about an agent whose Session is missing, and says so', async () => {
+  vi.clearAllMocks();
+  const given = agentAttemptProjection('unknown');
+  const attempt = given.agentAttempt!;
+  services.taskAuthoringApi.taskActions.mockResolvedValue({
+    ...given,
+    agentAttempt: { ...attempt, turn: { ...attempt.turn, turnId: '' } },
+  });
+  const client = new QueryClient();
+  const { result } = renderHook(() => useTaskRowCommands('spec'), {
+    wrapper: ({ children }: PropsWithChildren) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
+  act(() => result.current.checkOutcome.mutate('t-04'));
+
+  await waitFor(() => expect(result.current.failureOf('t-04')).toBeInstanceOf(SessionMissing));
+  expect(services.managedSessionsApi.reconcile).not.toHaveBeenCalled();
+});
 
 it.each([
   ['unknown', 1, 'success'],

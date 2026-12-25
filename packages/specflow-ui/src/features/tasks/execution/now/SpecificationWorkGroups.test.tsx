@@ -27,6 +27,7 @@ const commands = vi.hoisted(() => ({
 }));
 vi.mock('./useTaskRowCommands', () => ({
   RowMovedOn: class RowMovedOn extends Error {},
+  SessionMissing: class SessionMissing extends Error {},
   useTaskRowCommands: () => ({
     stop: { mutate: commands.stop, isPending: false },
     checkOutcome: { mutate: commands.checkOutcome, isPending: false },
@@ -331,6 +332,17 @@ describe('SpecificationWorkGroups', () => {
     ).toEqual(asked);
   });
 
+  it('asks for no commit while it is not known whether an agent still works', () => {
+    git.state = { waits: { runWithAgent: true }, files: [{}, {}], attempts: [] };
+    renderGroups({ activeWorks: [work('T-4', 'outcome-unknown')] });
+    expect(screen.queryByRole('button', { name: 'Commit changes…' })).toBeNull();
+    cleanup();
+
+    // An attempt without a record holds nothing here.
+    renderGroups({ activeWorks: [work('T-4', 'outcome-unknown', { unrecorded: true })] });
+    expect(screen.getByRole('button', { name: 'Commit changes…' })).toBeTruthy();
+  });
+
   it('asks for no commit while an agent works in the checkout: the files may be its work', () => {
     git.state = { waits: { runWithAgent: true }, files: [{}, {}], attempts: [] };
     renderGroups({ activeWorks: [work('T-4', 'working')], checkoutInUse: true });
@@ -459,7 +471,8 @@ describe('SpecificationWorkGroups', () => {
     renderGroups({ activeWorks: [work('T-1', 'outcome-unknown')] });
     const row = screen.getByRole('link', { name: /Task T-1/ }).closest('li')!;
 
-    expect(row.textContent).toContain('Nothing can be saved in this checkout');
+    expect(row.textContent).toContain('Agent status unknown');
+    expect(row.textContent).toContain('nothing can start, be saved or be committed');
     expect(row.textContent).toContain('Check outcome asks');
     expect(
       within(row)
@@ -478,7 +491,7 @@ describe('SpecificationWorkGroups', () => {
     const row = screen.getByRole('link', { name: /Task T-1/ }).closest('li')!;
 
     expect(row.textContent).toContain('no record here of how its agent was started');
-    expect(row.textContent).not.toContain('Nothing can be saved');
+    expect(row.textContent).not.toContain('nothing can start');
     expect(within(row).queryByRole('button', { name: 'Check outcome' })).toBeNull();
     fireEvent.click(within(row).getByRole('button', { name: 'Open task' }));
     expect(onOpenTask).toHaveBeenCalledWith('T-1', 'now');

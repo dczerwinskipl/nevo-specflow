@@ -732,11 +732,17 @@ describe('Specification control center', () => {
           since: '2026-12-15T12:00:00Z',
         },
       };
+      let current = stopped;
       await renderAt(`/specs/${SPEC}`, 'waiting', undefined, undefined, {
         automationApi: {
-          state: () => Promise.resolve(stopped),
+          state: () => Promise.resolve(current),
           options: () => new Promise(() => undefined),
-          set: () => Promise.resolve({ ...on, standing: undefined, revision: 2 }),
+          set: () => {
+            const { standing: _, ...unlooked } = on;
+            current = { ...unlooked, revision: 2 };
+
+            return Promise.resolve(current);
+          },
         },
       });
       const starts = () =>

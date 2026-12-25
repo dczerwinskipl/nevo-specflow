@@ -6,7 +6,7 @@ import { openFindings, wait } from '../findings/openFindings.stories-support';
 import { taskWorkflowProjection } from '../projections.stories-support';
 import { controlCenterProjection } from '../../overview/controlCenter.stories-support';
 import type { ControlCenterSource } from '../../overview/ControlCenterApp.stories-support';
-import { AutomationScreen, type AutomationFixture } from './automation.stories-support';
+import { AutomationScreen, CHOSEN, type AutomationFixture } from './automation.stories-support';
 import { bareReviewHistory, sentBackFindings, sentBackSignals } from './sentBack.stories-support';
 
 /** Automation of a Specification on the Overview, the Tasks page and in its panel. */
@@ -41,19 +41,20 @@ const openPanel = async (canvasElement: HTMLElement) => {
 const tick = async (panel: HTMLElement, name: RegExp) =>
   userEvent.click(await within(panel).findByRole('checkbox', { name }, wait));
 
-const cleanCheckout: ControlCenterSource['git'] = {
+const checkout = (files: readonly string[]): ControlCenterSource['git'] => ({
   state: () =>
     Promise.resolve({
       git: 'on',
       branch: 'feature/nevo-3-single-sign-on',
-      revision: 'revision-clean',
-      files: [],
+      revision: 'revision',
+      files: files.map((path) => ({ path, status: 'M' as const, kind: 'outside' as const })),
       incomplete: false,
       attempts: [],
-      waits: { runWithAgent: false, close: false, confirm: false },
+      waits: { runWithAgent: files.length > 0, close: files.length > 0, confirm: false },
     }),
   commit: () => new Promise(() => undefined),
-};
+});
+const CHANGED = ['src/auth/sign-in.tsx', 'src/auth/redirect.ts'];
 
 export const OffOverview: Story = { args: { scenario: 'automationOff', automation: OFF } };
 export const OffTasks: Story = { args: { ...OffOverview.args, page: 'tasks' } };
@@ -90,11 +91,14 @@ export const ChangeWhileOn: Story = {
     await tick(await openPanel(canvasElement), /^Sign-in button/);
   },
 };
-/** Somebody else changed it meanwhile. */
+/** Somebody else added T-06 while the owner took T-03 out: both changes are ticked, nothing is saved. */
 export const ChangeRefused: Story = {
-  args: { page: 'tasks', refuse: 'WORKFLOW_STATE_CONFLICT' },
+  args: { page: 'tasks', changedMeanwhile: [...CHOSEN, 'T-06'] },
   play: async ({ canvasElement }) => {
-    await press(await openPanel(canvasElement), /^(Save|Zapisz)$/);
+    const panel = await openPanel(canvasElement);
+    await tick(panel, /^Sign-in button/);
+    await press(panel, /^(Save|Zapisz)$/);
+    await within(panel).findByRole('alert', {}, wait);
   },
 };
 export const Question: Story = {
@@ -164,6 +168,22 @@ export const Limit: Story = {
   args: {
     scenario: 'automationLimit',
     automation: { standing: { kind: 'stopped', cause: 'provider-limit', source: 'T-03' } },
+  },
+};
+/** Nothing can start or be committed in the checkout until the outcome is known. */
+export const AgentUnknown: Story = {
+  args: {
+    scenario: 'automationAgentUnknown',
+    automation: { standing: { kind: 'stopped', cause: 'agent-outcome-unknown', source: 'T-03' } },
+    extend: { git: checkout(CHANGED) },
+  },
+};
+export const AgentUnknownTasks: Story = { args: { ...AgentUnknown.args, page: 'tasks' } };
+/** An attempt of another clone, or whose record was removed: the owner takes it over on its page. */
+export const AgentUnrecorded: Story = {
+  args: {
+    scenario: 'automationUnrecorded',
+    automation: { standing: { kind: 'stopped', cause: 'agent-outcome-unknown', source: 'T-03' } },
   },
 };
 /** The owner returned it by hand: its start is theirs. */
@@ -254,7 +274,7 @@ export const Finished: Story = {
   args: {
     scenario: 'automationDone',
     automation: { state: 'off', standing: { kind: 'finished' } },
-    extend: { git: cleanCheckout },
+    extend: { git: checkout([]) },
   },
 };
 export const OneMissing: Story = {

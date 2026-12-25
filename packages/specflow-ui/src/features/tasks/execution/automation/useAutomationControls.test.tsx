@@ -95,6 +95,11 @@ const refocus = () =>
     await Promise.resolve();
   });
 
+const namesOf = async (api: ReturnType<typeof automationApiOf>, title: RegExp) =>
+  (await api.options('spec-1')).tasks.flatMap((task) =>
+    title.test(task.title ?? '') ? [task.taskId] : [],
+  );
+
 const button = (name: string) => screen.findByRole('button', { name });
 const box = (panel: HTMLElement, name: RegExp) =>
   within(panel).getByRole('checkbox', { name }).getAttribute('aria-checked');
@@ -165,7 +170,7 @@ describe('automation on a page', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Save' }));
 
     expect((await within(panel).findByRole('alert')).textContent).toBe(
-      'Automation was changed meanwhile. Saving again replaces that change with your choice.',
+      'Automation was changed meanwhile. Your changes were added to the current choice; check it and save again.',
     );
     expect(box(panel, /^Remember the last/)).toBe('false');
   });
@@ -222,24 +227,24 @@ describe('automation on a page', () => {
     }
 
     it('shows neither the last standing nor starts until the Runtime looked', async () => {
-      const state = await resume(1);
+      const state = await resume(2);
       expect(title()).toContain('Automation is on');
       expect(title()).not.toContain('Usage limit');
       expect(inNext()).toBe('T-03 T-05');
 
-      // The first read is too early, the second finds the look.
+      // The read after the answer and the next one are too early, the third finds the look.
       await pass(1000);
-      expect(state).toHaveBeenCalledTimes(1);
+      expect(state).toHaveBeenCalledTimes(2);
       expect(inNext()).toBe('T-03 T-05');
       await pass(1000);
-      expect(state).toHaveBeenCalledTimes(2);
+      expect(state).toHaveBeenCalledTimes(3);
       expect(title()).toContain('Automation is on');
       await pass(1900);
-      expect(state).toHaveBeenCalledTimes(2);
+      expect(state).toHaveBeenCalledTimes(3);
     });
 
     it('waits for a slow look, also one that ends as the last one did', async () => {
-      const state = await resume(9, true);
+      const state = await resume(10, true);
       await pass(9000);
       expect(title()).toContain('Automation is on');
       expect(inNext()).toBe('T-03 T-05');
@@ -344,7 +349,136 @@ describe('automation on a page', () => {
     expect(screen.queryByRole('button', { name: 'Continue automation' })).not.toBeNull();
   });
 
+  it('keeps a later change that was read before the answer to an own one', async () => {
+    const api = renderPage('automationOn', {});
+    await button('Pause automation');
+    const read = await api.state('spec-1');
+    const later = { ...read, revision: 6, state: 'off' as const, tasks: [] };
+    let answer: () => void = () => undefined;
+    vi.spyOn(api, 'set').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve({ ...read, revision: 5, state: 'paused', pausedBy: 'owner' });
+        }),
+    );
+    const state = vi.spyOn(api, 'state').mockResolvedValueOnce(later);
+    fireEvent.click(await button('Pause automation'));
+    await refocus();
+    await waitFor(() => expect(screen.queryByRole('listitem')).toBeNull());
+
+    // The read after the answer takes its time: until then the cache decides.
+    state.mockImplementation(() => new Promise(() => undefined));
+    await act(async () => {
+      answer();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(screen.queryByRole('listitem')).toBeNull();
+  });
+
+  it('reads the state once more after the answer: what the Runtime found keeps the revision', async () => {
+    const api = renderPage('automationOn', { starting: true });
+    await button('Pause automation');
+    const state = vi.spyOn(api, 'state');
+    const { starting: _, ...read } = await api.state('spec-1');
+    state.mockResolvedValue({ ...read, revision: 5, state: 'paused', pausedBy: 'owner' });
+    fireEvent.click(await button('Pause automation'));
+
+    // At once, before the next poll.
+    expect(await screen.findByText('Automation is paused')).not.toBeNull();
+    expect(state).toHaveBeenCalledTimes(2);
+  });
+
   describe('a change of somebody else under the open panel', () => {
+    // T-03 and T-05 were chosen when it opened.
+    async function edited(own: readonly RegExp[]) {
+      const api = renderPage('automationOn', { tasks: ['T-03', 'T-05'] });
+      fireEvent.click(await button('open'));
+      const panel = await screen.findByRole('dialog');
+      await within(panel).findByRole('button', { name: 'Save' });
+      own.forEach((name) => fireEvent.click(within(panel).getByRole('checkbox', { name })));
+      const save = async (name = 'Save') => {
+        const sent = api.sent.length;
+        fireEvent.click(await within(panel).findByRole('button', { name }));
+        await waitFor(() => expect(api.sent).toHaveLength(sent + 1));
+      };
+
+      const refused = async () => {
+        await within(panel).findByText(/Your changes were added to the current choice/);
+        await waitFor(() =>
+          expect(
+            within(panel)
+              .getByRole('button', { name: /^(Save|Switch automation on)$/ })
+              .getAttribute('aria-busy'),
+          ).toBe('false'),
+        );
+      };
+
+      return { api, panel, save, refused, sent: () => [...api.sent.at(-1)!.tasks].sort() };
+    }
+
+    const SIGN_IN = /^Sign-in button/;
+    const LAST_TENANT = /^Remember the last/;
+    const LOGOUT = /^Single logout/;
+
+    it('keeps the Tasks both added', async () => {
+      const { api, save, refused, sent } = await edited([LOGOUT]);
+      expect(await namesOf(api, LOGOUT)).toEqual(['T-06']);
+      api.changeMeanwhile(['T-03', 'T-05', 'T-07']);
+      await save();
+      await refused();
+      expect(api.sent).toHaveLength(1);
+      await save();
+      expect(sent()).toEqual(['T-03', 'T-05', 'T-06', 'T-07']);
+      expect(api.sent[1]).toMatchObject({ expectedRevision: 5, state: 'on' });
+    });
+
+    it('keeps out what either of them took out', async () => {
+      const { api, save, refused, sent } = await edited([SIGN_IN, LAST_TENANT]);
+      const [removed] = await namesOf(api, SIGN_IN);
+      const [added] = await namesOf(api, LAST_TENANT);
+      // The other one took T-05 out and added T-07.
+      api.changeMeanwhile(['T-03', 'T-07']);
+      await save();
+      await refused();
+      await save();
+      expect(removed).toBe('T-03');
+      expect(added).toBe('T-08');
+      expect(sent()).toEqual(['T-07', 'T-08']);
+    });
+
+    it('puts the own changes on a second change too', async () => {
+      const { api, save, refused, sent } = await edited([SIGN_IN]);
+      api.changeMeanwhile(['T-03', 'T-05', 'T-07']);
+      await save();
+      await refused();
+      // What the other one added first is no change of the owner's.
+      api.changeMeanwhile(['T-03', 'T-05', 'T-08']);
+      await save();
+      await refused();
+      await save();
+      expect(sent()).toEqual(['T-05', 'T-08']);
+      expect(api.sent[2]).toMatchObject({ expectedRevision: 6 });
+    });
+
+    it('stays paused when the other one paused it', async () => {
+      const { api, save, refused } = await edited([SIGN_IN]);
+      api.changeMeanwhile(['T-03', 'T-05'], 'paused');
+      await save();
+      await refused();
+      await save();
+      expect(api.sent[1]).toMatchObject({ state: 'paused', tasks: ['T-05'] });
+    });
+
+    it('says that saving switches it on when the other one switched it off', async () => {
+      const { api, panel, save, refused } = await edited([SIGN_IN]);
+      api.changeMeanwhile(['T-03', 'T-05'], 'off');
+      await save();
+      await refused();
+      expect(within(panel).queryByRole('button', { name: 'Save' })).toBeNull();
+      await save('Switch automation on');
+      expect(api.sent[1]).toMatchObject({ state: 'on', tasks: ['T-05'] });
+    });
+
     async function openPanel() {
       const api = renderPage('automationOn', {});
       fireEvent.click(await button('open'));
@@ -367,7 +501,7 @@ describe('automation on a page', () => {
 
       expect((await within(panel).findByRole('alert')).textContent).toContain('changed meanwhile');
       expect(api.sent.map(({ expectedRevision }) => expectedRevision)).toEqual([5, 4]);
-      // Seen now: the next save replaces it.
+      // Seen now: the next save goes on top of it.
       save();
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       expect(api.sent[2]).toMatchObject({ expectedRevision: 6 });

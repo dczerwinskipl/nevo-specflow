@@ -1,0 +1,95 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import type { ArtifactVersion } from '@nevo/specflow-contracts/sessions';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SessionError } from '../errors';
+import type { TurnArtifacts } from './port';
+import { createArtifactToolServer } from './server';
+import { artifactToolInput, artifactToolOutput, artifactToolSubject } from './tools';
+
+const artifact: ArtifactVersion = {
+  artifactId: '00000000-0000-4000-8000-000000000001',
+  type: 'markdown',
+  title: 'Plan [draft]',
+  version: 2,
+  mediaType: 'text/markdown',
+  bytes: 9,
+  createdAt: '2026-01-01T00:00:00.000Z',
+};
+const port = {
+  publish: vi.fn<TurnArtifacts['publish']>(() => Promise.resolve(artifact)),
+  list: vi.fn<TurnArtifacts['list']>(() => Promise.resolve([artifact])),
+  read: vi.fn<TurnArtifacts['read']>(() =>
+    Promise.resolve({ artifact, data: Buffer.from('# Content') }),
+  ),
+};
+let client: Client;
+async function connect() {
+  const [near, far] = InMemoryTransport.createLinkedPair();
+  await createArtifactToolServer(port).connect(far);
+  client = new Client({ name: 'test', version: '1' });
+  await client.connect(near);
+}
+
+afterEach(async () => {
+  await client.close();
+  vi.clearAllMocks();
+});
+
+const call = async (name: string, input: Record<string, unknown> = {}) =>
+  (await client.callTool({ name, arguments: input })) as {
+    isError?: boolean;
+    content: { type: string; text?: string; data?: string }[];
+  };
+
+describe('artifact tools', () => {
+  it('offers exactly three tools and says how a reference is shown', async () => {
+    await connect();
+    const { tools } = await client.listTools();
+    expect(tools.map((tool) => tool.name)).toEqual([
+      'publish_artifact',
+      'list_artifacts',
+      'read_artifact',
+    ]);
+    expect(tools[0]!.description).toMatch(/no project file.*Plan/s);
+    expect(tools[0]!.description).toMatch(/final answer, on a line of its own/);
+    await expect(client.callTool({ name: 'delete_artifact' })).rejects.toThrow('Unknown');
+  });
+
+  it('answers with a reference, a list and the content; a transcript keeps no content', async () => {
+    await connect();
+    const input = { type: 'markdown', title: 'Plan', content: '# Content' };
+    const reference = String.raw`![Plan \[draft\]](artifact:${artifact.artifactId}@2)`;
+    const published = await call('publish_artifact', input);
+    expect(published.content[0]!.text!.split('\n').at(-1)).toBe(reference);
+    expect(port.publish).toHaveBeenCalledWith(input);
+    expect(artifactToolInput(input)).toBe('{"type":"markdown","title":"Plan","contentBytes":9}');
+    expect(artifactToolSubject({ title: ` ${'a'.repeat(5000)}\nb` })).toBe('a'.repeat(120));
+    expect(artifactToolOutput('publish_artifact', published.content)).toContain(reference);
+
+    expect((await call('list_artifacts')).content[0]!.text).toContain(artifact.artifactId);
+
+    const read = await call('read_artifact', { id: artifact.artifactId });
+    expect(read.content[1]!.text).toBe('# Content');
+    expect(artifactToolOutput('read_artifact', read.content)).toBe(read.content[0]!.text);
+
+    const image = { ...artifact, type: 'image' as const, mediaType: 'image/png' as const };
+    port.read.mockResolvedValueOnce({ artifact: image, data: Buffer.from('png') });
+    expect((await call('read_artifact')).content[1]).toMatchObject({ type: 'image' });
+    port.read.mockResolvedValueOnce({ artifact: image, data: Buffer.alloc(256 * 1024 + 1) });
+    expect((await call('read_artifact')).content[1]).toMatchObject({ type: 'text' });
+  });
+
+  it('gives a refusal to the agent as an error of the tool, and no internal reason', async () => {
+    await connect();
+    port.publish.mockRejectedValueOnce(new SessionError('SESSION_INPUT_INVALID', 'Give a title.'));
+    expect(await call('publish_artifact')).toMatchObject({
+      isError: true,
+      content: [{ text: 'Give a title.' }],
+    });
+    port.publish.mockRejectedValueOnce(new Error('ENOSPC internal'));
+    const failed = await call('publish_artifact');
+    expect(failed.isError).toBe(true);
+    expect(failed.content[0]!.text).not.toContain('ENOSPC');
+  });
+});

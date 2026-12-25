@@ -6,7 +6,12 @@ import {
 } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../../persistence/protocol';
 import type { EmitFact } from '../driver';
-import { claudeReadTools } from './modes';
+import {
+  artifactToolInput,
+  artifactToolOutput,
+  artifactToolSubject,
+} from '../../turn-artifacts/tools';
+import { claudeArtifactTool, claudeReadTools } from './modes';
 import { nativeDecimal } from '../decimal';
 import { nativeToolOperation, type NativeToolOperations } from '../tool-operations';
 import { claudeToolError, claudeToolFailureReason, claudeToolSubject, firstLine } from './subjects';
@@ -22,6 +27,8 @@ export const claudeToolOperations: NativeToolOperations = {
 };
 
 type ObjectValue = Record<string, unknown>;
+/** A tool call is named by its tool, without the native prefix of an artifact tool. */
+const toolTitle = (name: string) => claudeArtifactTool(name) ?? name;
 /** A native value safe to name in a reason: a short identifier, never free native prose. */
 export const shown = (value: unknown) =>
   typeof value === 'string' && /^[A-Za-z0-9_.:@/-]{1,64}$/.test(value) ? value : 'an unknown value';
@@ -619,7 +626,7 @@ export function createClaudeProtocol(
           kind: 'work-open',
           key: parent,
           workKind: 'tool',
-          title: identifier(toolBlocks[0]!.name),
+          title: toolTitle(identifier(toolBlocks[0]!.name)),
         });
         for (const block of toolBlocks) {
           const toolId = identifier(block.id);
@@ -645,16 +652,23 @@ export function createClaudeProtocol(
           }
 
           tools.set(toolId, { parent, key, name, refused });
-          const subject = claudeToolSubject(name, input, workspace);
+          const artifactTool = claudeArtifactTool(name);
+          const subject = artifactTool
+            ? artifactToolSubject(input)
+            : claudeToolSubject(name, input, workspace);
           await emit({
             kind: 'action-open',
             key,
             parentKey: parent,
-            title: name,
+            title: toolTitle(name),
             operation: nativeToolOperation(claudeToolOperations, name),
             ...(subject ? { subject } : {}),
           });
-          await text(key, 'tool-input', JSON.stringify(input));
+          await text(
+            key,
+            'tool-input',
+            artifactTool ? artifactToolInput(input) : JSON.stringify(input),
+          );
         }
       }
 
@@ -689,7 +703,12 @@ export function createClaudeProtocol(
           );
         }
 
-        await text(tool.key, 'tool-output', output);
+        const artifactTool = claudeArtifactTool(tool.name);
+        await text(
+          tool.key,
+          'tool-output',
+          artifactTool ? artifactToolOutput(artifactTool, block.content) : output,
+        );
         await emit({
           kind: 'action-update',
           key: tool.key,

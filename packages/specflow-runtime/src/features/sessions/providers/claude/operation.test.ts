@@ -11,6 +11,7 @@ import { ClaudeProtocolError } from './protocol';
 import { ProviderProcessError } from '../process';
 import { SessionError } from '../../errors';
 import type { ProductCliTrust } from './cli-path';
+import type { TurnArtifacts } from '../../turn-artifacts/port';
 
 function fixture(
   disposition: 'stopped' | 'unknown' = 'stopped',
@@ -206,6 +207,126 @@ function fixture(
     beforeDispatch,
   };
 }
+
+describe('artifacts of a Claude Turn', () => {
+  const artifact = {
+    artifactId: '00000000-0000-4000-8000-000000000001',
+    type: 'mermaid',
+    title: 'Flow',
+    version: 1,
+    mediaType: 'text/vnd.mermaid',
+    bytes: 12,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  } as const;
+  const port = () => ({
+    publish: vi.fn<TurnArtifacts['publish']>(() => Promise.resolve(artifact)),
+    list: vi.fn<TurnArtifacts['list']>(),
+    read: vi.fn<TurnArtifacts['read']>(),
+  });
+  let ordinal = 0;
+  const message = (method: string, params?: object, server = 'specflow-artifacts') => {
+    const id = ++ordinal;
+
+    return {
+      type: 'control_request',
+      request_id: `mcp_${String(id)}`,
+      request: {
+        subtype: 'mcp_message',
+        server_name: server,
+        message: {
+          jsonrpc: '2.0',
+          method,
+          ...(method.startsWith('notifications/') ? {} : { id }),
+          ...(params ? { params } : {}),
+        },
+      },
+    };
+  };
+
+  const input = { type: 'mermaid', title: 'Flow', content: 'graph LR; a' };
+  const publication = () => message('tools/call', { name: 'publish_artifact', arguments: input });
+  const answers = (f: ReturnType<typeof fixture>) =>
+    f.sent.flatMap((frame) => {
+      const { request_id: id, response } = (frame.response ?? {}) as {
+        request_id?: string;
+        response?: { mcp_response?: { result?: Record<string, unknown> } };
+      };
+
+      return response?.mcp_response ? [{ id, result: response.mcp_response.result }] : [];
+    });
+
+  it('connects before the handshake is answered, publishes, and keeps no content', async () => {
+    const artifacts = port();
+    const f = fixture('stopped', { invocation: { artifacts } });
+    // Claude connects the server while it starts, and echoes the answers it got.
+    const start = message('initialize', {
+      protocolVersion: '2025-11-25',
+      capabilities: {},
+      clientInfo: { name: 'claude-code', version: '1' },
+    });
+    f.push(start);
+    await vi.waitFor(() => expect(answers(f)).toHaveLength(1));
+    f.push({ type: 'control_response', response: { request_id: start.request_id } });
+    f.push(message('notifications/initialized'));
+    f.push(message('tools/list'));
+    await f.ready();
+    expect(f.sent[0]).toMatchObject({ request: { sdkMcpServers: ['specflow-artifacts'] } });
+
+    const name = 'mcp__specflow-artifacts__publish_artifact';
+    const session_id = f.invocation.providerContext!.nativeSessionId;
+    f.push({
+      type: 'assistant',
+      uuid: randomUUID(),
+      session_id,
+      parent_tool_use_id: null,
+      message: { id: 'message', content: [{ type: 'tool_use', id: 'call', name, input }] },
+    });
+    const call = publication();
+    f.push(call);
+    f.push(call);
+    await vi.waitFor(() => expect(answers(f)).toHaveLength(4));
+    expect(artifacts.publish).toHaveBeenCalledExactlyOnceWith(input);
+    const { content } = answers(f)[3]!.result!;
+    f.push({
+      type: 'user',
+      uuid: randomUUID(),
+      session_id,
+      parent_tool_use_id: null,
+      message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'call', content }] },
+    });
+    f.result();
+    await f.operation.done;
+
+    expect(f.facts).toContainEqual(
+      expect.objectContaining({ kind: 'action-open', title: 'publish_artifact', subject: 'Flow' }),
+    );
+    expect(f.facts.at(-1)).toMatchObject({ kind: 'outcome', outcome: 'completed' });
+    expect(JSON.stringify(f.facts)).toContain(`artifact:${artifact.artifactId}@1`);
+    expect(JSON.stringify(f.facts)).not.toContain(input.content);
+  });
+
+  it.each([
+    ['another server', () => message('tools/list', undefined, 'other'), true],
+    ['a Turn without artifacts', () => message('tools/list'), false],
+    ['a call before the start is verified', publication, true],
+  ])('refuses the messages of %s', async (_name, frame, offered) => {
+    const artifacts = port();
+    const f = fixture('stopped', {
+      ...(offered ? { invocation: { artifacts } } : {}),
+      verifyFrame: (received) => {
+        if (received.type !== 'system') {
+          throw new ClaudeProtocolError();
+        }
+      },
+    });
+    await f.ready();
+    f.push(frame());
+    await f.operation.done;
+    expect(f.facts.at(-1)).toMatchObject({ kind: 'outcome', outcome: 'interrupted' });
+    expect(artifacts.publish).not.toHaveBeenCalled();
+    expect(answers(f)).toEqual([]);
+  });
+});
 
 describe('Claude bidirectional operation', () => {
   const unsupported =

@@ -34,6 +34,8 @@ export function createManagedInvocation(options: {
   /** The archetype allowlist of an agent step execution Turn (D20); reported when the driver cannot apply it. */
   permissions?: { readonly allow: readonly string[] };
   signal: AbortSignal;
+  /** Aborted when the Runtime closes. */
+  closing: AbortSignal;
   stop(): void;
   persist: EmitFact;
   /** Where a failure that ends the Turn without a known outcome is reported. */
@@ -345,7 +347,7 @@ export function createManagedInvocation(options: {
         return;
       }
 
-      await claim.settle({ process: 'stopped', outcome: result.outcome });
+      await claim.settle({ process: 'stopped', outcome: result.outcome }, options.closing);
       await options.finalize(result, 'native-result', outputUncertain);
     } catch (error) {
       if (
@@ -392,7 +394,7 @@ export function createManagedInvocation(options: {
           try {
             await claim.abandon();
           } catch {
-            await claim.settle({ process: 'stopped', outcome: result.outcome });
+            await claim.settle({ process: 'stopped', outcome: result.outcome }, options.closing);
           }
 
           await options.finalize(result, 'not-dispatched');

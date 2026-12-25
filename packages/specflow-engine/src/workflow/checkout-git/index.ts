@@ -4,6 +4,7 @@
  * failed agent attempt whose work it completes; and the changes of an agent attempt commit.
  */
 export {
+  readCheckoutChangesDigest,
   readCheckoutGitState,
   type CheckoutAttempt,
   type CheckoutFile,

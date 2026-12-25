@@ -91,9 +91,17 @@ export function pendingChangeOf(findings: RunFindings, id: string): PendingChang
   );
 }
 
+/** A pattern in the findings themselves; how often the work was sent back is about the run. */
+export type RepeatingSignal = FindingSignal & {
+  readonly kind: Exclude<FindingSignal['kind'], 'returned-repeatedly'>;
+};
+
+const repeats = (signal: FindingSignal): signal is RepeatingSignal =>
+  signal.kind !== 'returned-repeatedly';
+
 /** The patterns the Engine reports that name this finding: each says why it needs the owner's look. */
-export const signalsOf = (findings: RunFindings, id: string): readonly FindingSignal[] =>
-  (findings.signals ?? []).filter((signal) => signal.findings.includes(id));
+export const signalsOf = (findings: RunFindings, id: string): readonly RepeatingSignal[] =>
+  (findings.signals ?? []).filter(repeats).filter((signal) => signal.findings.includes(id));
 
 /** The findings of each signal the screen is opened for; the first signal is the one its sentence tells. */
 export type NamedFindings = readonly (readonly string[])[];
@@ -295,7 +303,7 @@ export function repeatsOf(
   | undefined {
   const { open = [], signals = [] } = projection.findings ?? {};
   const count = open.filter(({ id }) =>
-    signals.some(({ findings }) => findings.includes(id)),
+    signals.filter(repeats).some(({ findings }) => findings.includes(id)),
   ).length;
   const hold = decisionHoldOf(projection);
   if (count === 0 || hold === 'ended') {
@@ -310,6 +318,19 @@ export function repeatsOf(
     count,
   };
 }
+
+/**
+ * The work was sent back as often as the workflow allows and nobody is at it: that is the whole
+ * introduction, as the Overview says it. Someone's turn comes first otherwise.
+ */
+export const returnedTooOften = (
+  projection: WorkflowActionProjection,
+  turn: FindingsTurn | undefined,
+): FindingSignal | undefined =>
+  (turn === undefined || turn.key === 'ready' || turn.key === 'blocked') &&
+  decisionHoldOf(projection) !== 'ended'
+    ? projection.findings?.signals?.find(({ kind }) => kind === 'returned-repeatedly')
+    : undefined;
 
 /** Where the introduction leads: only while something is expected of the owner. */
 export function introWayOf(

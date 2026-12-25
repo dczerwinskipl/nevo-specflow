@@ -7,6 +7,7 @@ import type { WorkflowSubjectRef } from '../api';
 import { commitResultKey } from '../commitResult';
 import { workflowRefusalOf } from '../refusal';
 import { newId } from '../../../../shared/ids/newId';
+import { checkTurnOutcome } from './checkTurnOutcome';
 import type { StartedSessionIntent } from './startedSessionIntent';
 
 /**
@@ -128,7 +129,7 @@ export function useAgentAttemptCommands(
   });
   const checkOutcome = useMutation({
     mutationFn: (turn: { readonly sessionId: string; readonly turnId: string }) =>
-      managedSessionsApi.reconcile(turn.sessionId, turn.turnId, outcomeKey.next(turn)),
+      checkTurnOutcome(managedSessionsApi, turn, outcomeKey.next(turn)),
     onSettled: (_result, error) => {
       outcomeKey.settled(error ?? undefined);
 

@@ -159,6 +159,21 @@ describe('activeWorksOf', () => {
     expect(Value.Check(ActiveWorkSchema, work)).toBe(true);
   });
 
+  it('reads an attempt without a record as outcome unknown, never as working', () => {
+    const { works, attention } = activeWorksOf({
+      attempts: [attempt('a')],
+      attention: [],
+      turns: new Map([['a', turn({ turn: 'unrecorded' })]]),
+    });
+
+    expect(works[0]).toMatchObject({
+      state: 'outcome-unknown',
+      needsOwner: true,
+      unrecorded: true,
+    });
+    expect(attention).toMatchObject([{ code: 'attempt-outcome-unknown' }]);
+  });
+
   it('reads a Turn whose process may still run as outcome unknown, never as stopped', () => {
     const { works, attention } = activeWorksOf({
       attempts: [attempt('a')],

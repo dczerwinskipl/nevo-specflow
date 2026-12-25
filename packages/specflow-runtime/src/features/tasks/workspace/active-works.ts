@@ -48,7 +48,7 @@ export interface OpenOwnerAttempt {
 export interface AgentTurnActivity {
   readonly step: string;
   readonly attempt: number;
-  readonly turn: 'working' | 'stopping' | 'unknown' | 'ended' | 'session-missing';
+  readonly turn: 'working' | 'stopping' | 'unknown' | 'ended' | 'session-missing' | 'unrecorded';
   readonly applying?: boolean;
   /** When the current Turn was bound (it started). */
   readonly startedAt: string;
@@ -213,7 +213,8 @@ export interface SpecificationAttempt {
  * Where an active agent attempt stands, from its Turn: `working` while the Turn runs or its
  * proposed result is applied (and when the Runtime cannot read the Turn: nothing says it stopped),
  * `stopping` once the owner stopped it, `outcome-unknown` when SpecFlow cannot tell whether its
- * process still runs (the owner checks the outcome; it is never said to have stopped), else
+ * process still runs, or has no record of the attempt (the owner checks the outcome; it is never
+ * said to have stopped), else
  * `stopped`: the Turn ended without a result that moved the run, or it never got its Session
  * (the owner continues, takes over or returns). With the time that state began.
  */
@@ -225,6 +226,8 @@ export function activeStateOf(
   readonly at: string;
   /** `stopped` after its Turn ended: why it stopped, when its Session recorded that. */
   readonly stop?: AgentTurnEnd;
+  /** `outcome-unknown` without a record of the attempt: there is no Turn to check. */
+  readonly unrecorded?: true;
 } {
   const current =
     turn?.step === attempt.step.id && turn.attempt === attempt.attempt ? turn : undefined;
@@ -248,6 +251,8 @@ export function activeStateOf(
     // Its process may still run: never said to have stopped.
     case 'unknown':
       return { state: 'outcome-unknown', at: current.startedAt };
+    case 'unrecorded':
+      return { state: 'outcome-unknown', at: current.startedAt, unrecorded: true };
     case 'session-missing':
       return { state: 'stopped', at: current.startedAt };
   }
@@ -363,6 +368,7 @@ export function activeWorksOf(input: {
     let state: ActiveWork['state'];
     let at: string;
     let stop: AgentTurnEnd | undefined;
+    let unrecorded: true | undefined;
     if (attempt.position === 'awaiting-confirmation') {
       if (!confirming.has(attempt.taskId)) {
         continue;
@@ -376,7 +382,7 @@ export function activeWorksOf(input: {
       state = 'awaiting-confirmation';
       at = turn?.endedAt ?? turn?.startedAt ?? attempt.startedAt;
     } else {
-      ({ state, at, stop } = activeStateOf(attempt, input.turns.get(attempt.taskId)));
+      ({ state, at, stop, unrecorded } = activeStateOf(attempt, input.turns.get(attempt.taskId)));
       // At most one item per Task: one the Engine already has (a hold) stands for it.
       if ((state === 'stopped' || state === 'outcome-unknown') && !named.has(attempt.taskId)) {
         attention.push(
@@ -401,6 +407,7 @@ export function activeWorksOf(input: {
       activityAt: at,
       ...(attempt.sessionId ? { sessionId: attempt.sessionId } : {}),
       ...(stop ? { stop } : {}),
+      ...(unrecorded ? { unrecorded } : {}),
     });
   }
 

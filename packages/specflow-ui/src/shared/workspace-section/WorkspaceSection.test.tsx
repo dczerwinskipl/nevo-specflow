@@ -39,6 +39,19 @@ describe('WorkspaceSectionHeader', () => {
     expect(onAdd).toHaveBeenCalledTimes(1);
   });
 
+  it('lets controls that do not fit beside each other wrap inside the header', () => {
+    render(
+      <WorkspaceSectionHeader
+        title="Repository"
+        actions={<span>Everything is committed</span>}
+        viewAll={{ label: 'Open repository', onPress: () => undefined }}
+      />,
+    );
+
+    const controls = screen.getByRole('button', { name: 'Open repository' }).parentElement!;
+    expect([...controls.classList]).toEqual(expect.arrayContaining(['flex-wrap', 'max-w-full']));
+  });
+
   it('shows the All link quietly and the add control as the named `+` icon', () => {
     render(
       <WorkspaceSectionHeader

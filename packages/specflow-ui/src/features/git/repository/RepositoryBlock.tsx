@@ -1,11 +1,20 @@
 import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
-import { Button, Icon, InlineNote, Typography } from '@nevo/ui';
+import {
+  Button,
+  Icon,
+  IconButton,
+  InlineNote,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  Typography,
+} from '@nevo/ui';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../shared/actions';
 import { productIcons } from '../../../shared/product-icons';
 import { WorkspaceSection } from '../../../shared/workspace-section';
-import { useCheckoutGitState } from '../read-model';
+import { isCommitRunning, useCheckoutGitState } from '../read-model';
 
 type On = Extract<CheckoutGitState, { git: 'on' }>;
 
@@ -20,7 +29,8 @@ export interface RepositoryPullRequest {
  * waits is derived from the kinds of files (SpecFlow's saves never hold Run with agent).
  */
 export function blockerLine(t: TFunction, state: On): string | undefined {
-  if (state.files.length === 0 && !state.waits.confirm) {
+  // SpecFlow commits an attempt's work itself: no commit is asked of the owner meanwhile.
+  if ((state.files.length === 0 && !state.waits.confirm) || isCommitRunning(state)) {
     return undefined;
   }
 
@@ -79,6 +89,7 @@ export function RepositoryBlock({
   headingTag = 'h3',
   commitEmphasis = 'primary',
   commitHeld,
+  commitHeldHint,
   onOpenRepository,
 }: {
   readonly specId: string;
@@ -93,11 +104,14 @@ export function RepositoryBlock({
    */
   readonly commitEmphasis?: 'primary' | 'secondary';
   /**
-   * Why Commit waits (O5, ADR 0036): the commit of an interrupted attempt's work in progress is
-   * pending or failed, and a commit here would take its files from it. Commit stays in view,
-   * disabled, with this reason above it (explain before action).
+   * Why Commit waits: the commit of an interrupted attempt's work in progress is pending or failed,
+   * and a commit here would take its files from it (O5, ADR 0036), or an agent may still work in the
+   * checkout. Commit stays in view, disabled, with this reason above it (explain before action), and
+   * nothing else asks for a commit.
    */
   readonly commitHeld?: string | undefined;
+  /** More about it, behind an (i). */
+  readonly commitHeldHint?: string | undefined;
 }) {
   const { t } = useTranslation();
   const { hidden, state, refetch } = useCheckoutGitState(specId);
@@ -106,7 +120,7 @@ export function RepositoryBlock({
   }
 
   const count = state?.files.length ?? 0;
-  const blocker = state ? blockerLine(t, state) : undefined;
+  const blocker = state && !commitHeld ? blockerLine(t, state) : undefined;
 
   return (
     <WorkspaceSection aria-labelledby={`repository-${specId}`} data-git-repository="">
@@ -162,7 +176,37 @@ export function RepositoryBlock({
                     ))}
                   </Typography>
                 ) : null}
-                {commitHeld && count > 0 ? (
+                {commitHeld && commitHeldHint && count > 0 ? (
+                  <Typography
+                    as="p"
+                    variant="body-sm"
+                    className="flex items-center text-content-secondary"
+                    data-repository-commit-held=""
+                  >
+                    <span>{commitHeld}</span>
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <IconButton
+                          icon="info"
+                          size="xs"
+                          variant="ghost"
+                          aria-label={t('git.repository.aboutCommitHeld')}
+                          className="-my-1 ml-0.5"
+                        />
+                      </PopoverTrigger>
+                      <PopoverContent
+                        align="start"
+                        collisionPadding={16}
+                        aria-label={t('git.repository.aboutCommitHeld')}
+                        className="w-72 p-3"
+                      >
+                        <Typography as="p" variant="body-sm" className="text-content-secondary">
+                          {commitHeldHint}
+                        </Typography>
+                      </PopoverContent>
+                    </Popover>
+                  </Typography>
+                ) : commitHeld && count > 0 ? (
                   <InlineNote tone="info" data-repository-commit-held="">
                     {commitHeld}
                   </InlineNote>
@@ -177,7 +221,8 @@ export function RepositoryBlock({
               {!state.incomplete && count > 0 ? (
                 <Button
                   size="sm"
-                  variant={commitEmphasis}
+                  // A disabled action is never the page's primary.
+                  variant={commitHeld === undefined ? commitEmphasis : 'secondary'}
                   leadingIcon={productIcons.commit}
                   onClick={onCommit}
                   disabled={commitHeld !== undefined}

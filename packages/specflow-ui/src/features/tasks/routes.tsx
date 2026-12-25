@@ -71,6 +71,7 @@ function SpecificationTasksRouteScreen() {
     >
       {(data) => (
         <TasksScreen
+          key={specId}
           specId={specId}
           collection={collection}
           data={data}
@@ -87,6 +88,13 @@ function SpecificationTasksRouteScreen() {
                 specflowTaskReturnTo: 'tasks',
                 specflowTaskReturnIndex: router.state.location.state.__TSR_index,
               },
+            })
+          }
+          onOpenNote={(noteId) =>
+            void navigate({
+              to: '/specs/$specId/notes/$noteId',
+              params: { specId, noteId },
+              search: { collection },
             })
           }
           // Clearing the filter replaces the entry Review tasks or "N more" pushed.

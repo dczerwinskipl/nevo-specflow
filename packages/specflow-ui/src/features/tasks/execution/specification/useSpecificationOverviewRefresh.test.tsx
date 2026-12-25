@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { agentNotesKey } from '../../../notes/read-model';
+import { automationKeys } from '../automation/useAutomation';
 import {
   OVERVIEW_REFRESH_MS,
   useSpecificationOverviewRefresh,
@@ -14,11 +15,14 @@ afterEach(() => {
 });
 
 describe('useSpecificationOverviewRefresh', () => {
-  it("reads the Specification's agent notes again with the Overview", async () => {
+  it.each([
+    ["the Specification's agent notes", agentNotesKey('spec-1')],
+    ['the state of automation', automationKeys.state('spec-1')],
+  ])('reads %s again with the Overview', async (_name, queryKey) => {
     vi.useFakeTimers();
-    const notes = vi.fn(() => Promise.resolve({ notes: [] }));
+    const read = vi.fn(() => Promise.resolve({}));
     function Overview() {
-      useQuery({ queryKey: agentNotesKey('spec-1'), queryFn: notes });
+      useQuery({ queryKey, queryFn: read });
       useSpecificationOverviewRefresh('spec-1');
 
       return null;
@@ -32,11 +36,11 @@ describe('useSpecificationOverviewRefresh', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(notes).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(OVERVIEW_REFRESH_MS);
     });
-    expect(notes).toHaveBeenCalledTimes(2);
+    expect(read).toHaveBeenCalledTimes(2);
   });
 });

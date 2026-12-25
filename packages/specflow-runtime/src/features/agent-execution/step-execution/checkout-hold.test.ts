@@ -39,6 +39,39 @@ describe('the project hold', () => {
     expect(await checkoutHoldOf(claims.slice(3), sources)).toBeUndefined();
   });
 
+  it('names an agent whose journal is gone by the run of its attempt, else by its Session', async () => {
+    const claim: HoldingClaim = {
+      phase: 'dispatched',
+      intent: { ownerId: 's-a', attempt: { attemptId: 'gone' } },
+    };
+    const sources = {
+      journal: () => Promise.resolve(undefined),
+      title: () => Promise.resolve('Title'),
+      turnSubject: { kind: 'specification', specId: 'spec-1' } as const,
+    };
+
+    expect(
+      await checkoutHoldOf([claim], {
+        ...sources,
+        recorded: (attemptId) =>
+          Promise.resolve(
+            attemptId === 'gone' ? { kind: 'task', specId: 'spec-1', taskId: 'api' } : undefined,
+          ),
+      }),
+    ).toEqual({
+      kind: 'agent-working',
+      subject: { specId: 'spec-1', taskId: 'api', title: 'Title' },
+      sessionId: 's-a',
+    });
+    // The agent of another Specification in this checkout.
+    expect(await checkoutHoldOf([claim], sources)).toEqual({
+      kind: 'agent-working',
+      subject: { specId: 'spec-1', title: 'Title' },
+      sessionId: 's-a',
+      sessionTurn: true,
+    });
+  });
+
   it("names a Session's own Turn (no attempt) as the Specification held by that Session", async () => {
     const turn: HoldingClaim = { phase: 'dispatched', intent: { ownerId: 'session-adhoc' } };
     const sources = {

@@ -5,7 +5,8 @@ import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import { controlCenterTaskList } from '../overview/controlCenter.stories-support';
 import { validateTasksSearch } from '../routes';
 import { TasksPage, type TasksPageProps } from './TasksPage';
-import { taskListViewOf } from './taskListModel';
+import { taskListViewOf, taskRowViewOf } from './taskListModel';
+import { taskRowLines } from './taskRowLine';
 
 afterEach(cleanup);
 // jsdom has no layout: arriving at a group scrolls its heading into view.
@@ -106,6 +107,27 @@ describe('Tasks page', () => {
     // A Task that has not started keeps its kind.
     expect(row(running.container, 'T-05')!.querySelector('[data-task-identity]')?.textContent).toBe(
       'T-05 · Backend',
+    );
+  });
+
+  it('words findings that repeat as the Overview does, in the reader’s language', () => {
+    const [task] = controlCenterTaskList('waiting').groups.flatMap((group) => group.tasks);
+    const row = taskRowViewOf({
+      ...task!,
+      attention: {
+        subject: { kind: 'task', specId: 'spec', taskId: task!.id },
+        reason: 'findings-repeat',
+        actor: 'owner',
+        action: 'review-findings',
+        message: '"review" sent the work back 3 times.',
+        findingSignals: [
+          { kind: 'returned-repeatedly', step: 'review', findings: ['F1', 'F2'], rounds: 3 },
+        ],
+      },
+    });
+
+    expect(taskRowLines(row, createSpecFlowI18n('pl').t).overlay?.text).toBe(
+      'Wymaga uwagi · Zadanie zwrócono 3 razy. 2 uwagi pozostają nierozwiązane mimo zgłoszonych poprawek.',
     );
   });
 
@@ -437,7 +459,7 @@ describe('Tasks page', () => {
   it.each([
     ['working', 'Agent working'],
     ['stopped', 'Agent stopped'],
-    ['outcome-unknown', 'The agent’s outcome is unknown'],
+    ['outcome-unknown', 'Agent status unknown'],
   ] as const)('renders activeWorks state %s in TaskRow', (workState, expectedLabel) => {
     const view = taskListViewOf(controlCenterTaskList('waiting'));
     const workStateOf = (taskId: string) => (taskId === 'T-02' ? workState : undefined);
@@ -449,5 +471,18 @@ describe('Tasks page', () => {
     const t02 = row(container, 'T-02');
     expect(t02?.textContent).toContain(expectedLabel);
     expect(t02?.querySelector('[data-task-work-state]')).not.toBeNull();
+  });
+
+  it('names the state of automation on its button and the Tasks it starts', () => {
+    const onOpen = vi.fn();
+    const { container } = renderPage({
+      automation: { label: 'Automation is on…', onOpen },
+      queued: new Set(['T-02']),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Automation is on…' }));
+
+    expect(onOpen).toHaveBeenCalledOnce();
+    expect(row(container, 'T-02')?.textContent).toContain('Queued for automation');
+    expect(row(container, 'T-03')?.textContent).not.toContain('Queued for automation');
   });
 });

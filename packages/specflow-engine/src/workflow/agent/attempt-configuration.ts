@@ -213,9 +213,17 @@ export async function recordTurnConfiguration(
   await dependencies.attributedStore(turn.invocationId).apply(subject.specId, {
     ...changeFor(snapshot, loaded, run, loaded.revision),
     ...profilesOf(subject, change.profile && profile ? { profile } : undefined),
-    summary: `record what the agent works with in step ${active.step}${ofSubject(subject)} (attempt ${String(active.attempt)})`,
+    summary: configurationSummary(active.step, subject, active.attempt),
   });
 }
+
+/** The words of the change {@link recordTurnConfiguration} makes; see `startSummary`. */
+export const configurationSummary = (
+  step: string,
+  subject: WorkflowSubject,
+  attempt: number,
+): string =>
+  `record what the agent works with in step ${step}${ofSubject(subject)} (attempt ${String(attempt)})`;
 
 /**
  * The work step of the agent attempt `attemptId`; refused (`WORKFLOW_ATTEMPT_MISMATCH`) unless it is

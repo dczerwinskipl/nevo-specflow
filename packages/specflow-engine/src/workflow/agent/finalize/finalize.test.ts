@@ -21,6 +21,7 @@ import { memoryAgentDependencies } from '../memory.test-support';
 import { proposeAgentFinish, type AgentTurnIdentity } from '../proposal/propose';
 import { readAgentAttemptWork } from '../history/attempt';
 import { readWorkflowHistory } from '../history/workflow';
+import { takeOverAgentAttempt } from '../owner/take-over';
 import { startAgentAttempt } from '../start';
 import { addAgentNote } from '../../notes/add';
 import { finalizeAgentAttempt, type FinalizeBoundary } from './finalize';
@@ -609,10 +610,20 @@ describe('finalizeAgentAttempt', () => {
     const fixture = await agentTurn();
     const { dependencies, journal } = fixture;
     requestReturn(fixture, 'requirements');
+    fixture.state.ownerChanges.length = 0;
 
     expect(await finalizeAgentAttempt(dependencies, finalizeInput())).toMatchObject({
       kind: 'returned',
+      postActions: [{ action: 'commit-execution-state', status: 'completed' }],
     });
+    // The owner's commit takes the return's own change, once, after the section.
+    expect(fixture.state.ownerChanges).toMatchObject([
+      {
+        subject: specification,
+        phrase: expect.stringContaining('return to step requirements') as unknown,
+      },
+    ]);
+    expect(fixture.events).not.toContain('owner-commit-in-lock');
     const run = (await fixture.workflow.store.read(SPEC)).specification?.value.run;
     expect(run?.attempts[0]?.outcome).toMatchObject({ kind: 'returned', to: 'requirements' });
     expect(fixture.claims.get(INVOCATION_1)?.phase).toBe('settled');
@@ -626,6 +637,7 @@ describe('finalizeAgentAttempt', () => {
       kind: 'returned',
     });
     expect(fixture.workflow.store.applied).toHaveLength(applied);
+    expect(fixture.state.ownerChanges).toHaveLength(1);
     expect(finishes(fixture)).toBe(0);
   });
 
@@ -873,6 +885,42 @@ describe('finalizeAgentAttempt', () => {
     expect(journal.settled.get(ATTEMPT_ID)?.postActions?.[0]?.declared).toEqual([
       { path: 'src/a.ts', sha256: 'b'.repeat(64) },
     ]);
+  });
+
+  it('settles the claim of an attempt whose journal was removed, so the owner can take over', async () => {
+    const { dependencies, claims, journal, workflow, state } = await agentTurn();
+    journal.journals.clear();
+    const ended = (attemptId: string) => {
+      const input = finalizeInput();
+
+      return finalizeAgentAttempt(dependencies, {
+        ...input,
+        intent: { ...input.intent, attempt: { attemptId } },
+      });
+    };
+
+    // The claim of another attempt is never settled for this one.
+    await expect(ended(INVOCATION_2)).rejects.toMatchObject({ code: 'WORKFLOW_ATTEMPT_MISMATCH' });
+    expect(claims.get(INVOCATION_1)?.phase).toBe('dispatched');
+
+    // Nor while a document of the Turn is still being written.
+    state.openWrites = ['6f7a1ba7-1f98-4baa-8c8d-6acfd27ed007'];
+    await expect(ended(ATTEMPT_ID)).rejects.toMatchObject({
+      busy: { cause: 'write-in-progress' },
+    });
+    expect(claims.get(INVOCATION_1)?.phase).toBe('dispatched');
+    state.openWrites = [];
+
+    expect((await ended(ATTEMPT_ID)).kind).toBe('turn-ended');
+    expect(claims.get(INVOCATION_1)?.phase).toBe('settled');
+    expect(await positionOf(workflow, specification)).toEqual(ACTIVE);
+    await takeOverAgentAttempt(dependencies, {
+      subject: specification,
+      step: 'requirements',
+      attempt: 1,
+      actor: owner,
+    });
+    expect(await positionOf(workflow, specification)).toEqual({ ...ACTIVE, attempt: 2 });
   });
 
   it('refuses another Turn, a Turn never dispatched, or another receipt before anything changes', async () => {

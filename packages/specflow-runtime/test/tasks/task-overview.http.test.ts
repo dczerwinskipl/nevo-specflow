@@ -247,6 +247,8 @@ describe('the Overview Tasks section and the Tasks page against the real Engine'
         {
           ...noAuthConfig(),
           authorization: { assignments: [{ userId: 'demo-user', role: 'developer', scope: {} }] },
+          // Only the Runtime with the Session store changes automation.
+          sessions: { enabled: true, providers: { mock: { enabled: true } } },
         },
         { specs: { engine } },
       );
@@ -313,6 +315,29 @@ describe('the Overview Tasks section and the Tasks page against the real Engine'
         expect(
           overview.sections.tasks.state === 'available' && overview.sections.tasks.data.overview,
         ).not.toHaveProperty('stuck');
+
+        // What automation could do, and the owner's choice, over the same Engine.
+        const automation = `/api/specs/${specId}/automation`;
+        expect((await app.inject(`${automation}/options`)).json()).toMatchObject({
+          tasks: expect.arrayContaining([
+            { taskId: 'api', title: 'API', waitsFor: [], returnsToOwner: 3 },
+            expect.objectContaining({ taskId: 'screen', unavailable: 'broken' }),
+          ]) as unknown,
+        });
+        const choose = (tasks: string[]) =>
+          app.inject({
+            method: 'PUT',
+            url: automation,
+            payload: { state: 'on', tasks, expectedRevision: 0 },
+          });
+        expect((await choose(['screen'])).statusCode).toBe(422);
+        expect((await choose(['api'])).statusCode).toBe(200);
+        expect((await app.inject(automation)).json()).toMatchObject({
+          state: 'on',
+          tasks: ['api'],
+          revision: 1,
+          progress: { completed: 0, total: 1 },
+        });
       } finally {
         await app.close();
       }

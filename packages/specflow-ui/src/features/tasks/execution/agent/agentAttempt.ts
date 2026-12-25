@@ -12,6 +12,7 @@ import { workflowRefusalOf } from '../refusal';
  *
  * - `working`, `stopping`, `unknown`, `session-missing`: the agent's Turn is running, was asked to
  *   stop, may still run, or never got its Session (Continue then reads "Retry start");
+ * - `unrecorded`: this Project has no record of the attempt; the owner takes it over;
  * - `stopped`: the Turn ended; the owner decides (Continue). `proposal` is what the agent proposed:
  *   `refused` when the Engine did not accept it, `pending` while it is being applied.
  */
@@ -20,6 +21,7 @@ export type AgentAttemptStage =
   | { readonly stage: 'stopping' }
   | { readonly stage: 'unknown' }
   | { readonly stage: 'session-missing' }
+  | { readonly stage: 'unrecorded' }
   | {
       readonly stage: 'stopped';
       readonly proposal?: NonNullable<AgentAttemptView['proposal']>;
@@ -35,6 +37,8 @@ export function agentStageOf(view: AgentAttemptView): AgentAttemptStage {
       return { stage: 'unknown' };
     case 'session-missing':
       return { stage: 'session-missing' };
+    case 'unrecorded':
+      return { stage: 'unrecorded' };
     case 'ended':
       return view.proposal ? { stage: 'stopped', proposal: view.proposal } : { stage: 'stopped' };
   }

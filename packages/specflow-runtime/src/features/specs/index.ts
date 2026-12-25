@@ -13,6 +13,7 @@ export {
 export { ProjectGitCapabilities, SpecCapabilities } from '@nevo/specflow-contracts/specs';
 export { specScope, type ProjectIdSource } from './scope';
 export type { FirstStepStarter } from './create/first-step';
+export { readRecordFile, writeRecordFile } from './create/record-file';
 export { composeWorkspaceActivity } from './workspace/activity';
 export { OVERVIEW_SUMMARY_PREFIX_BYTES, summarizeOverview } from './workspace/overview-summary';
 export { releaseAfterQuiescence } from './close/release-workspace';

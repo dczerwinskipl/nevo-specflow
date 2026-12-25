@@ -80,7 +80,7 @@ describe('Task status presentation', () => {
     [
       'outcome-unknown',
       'workflowExecution.now.activeWorks.state.outcome-unknown',
-      taskToneText.danger,
+      taskToneText.attention,
     ],
     ['owner-working', 'workflowExecution.now.activeWorks.state.owner-working', undefined],
   ] as readonly (readonly [ActiveWorkState, string, string | undefined])[])(

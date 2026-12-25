@@ -29,6 +29,8 @@ export interface TaskRowProps {
   readonly inGroup?: boolean;
   /** The state of the Task's open attempt (the workspace's `activeWorks`), when it has one. */
   readonly workStateOf?: (taskId: string) => ActiveWorkState | undefined;
+  /** Automation starts its steps; the row says so while one can start. */
+  readonly queued?: boolean;
 }
 
 /**
@@ -48,9 +50,12 @@ export function TaskRow({
   stepTitleOf,
   inGroup = false,
   workStateOf,
+  queued = false,
 }: TaskRowProps) {
   const { t } = useTranslation();
-  const lines = taskRowLines(row, t, specificationTitle, titleOf);
+  const canStart =
+    (row.statusId === 'ready' || row.runState === 'ready') && workStateOf?.(row.id) === undefined;
+  const lines = taskRowLines(row, t, specificationTitle, titleOf, queued && canStart);
   // Two supporting lines (an overlay and the hold reason) share the two-line budget.
   const both = lines.overlay !== undefined && lines.text !== undefined;
   const step = row.stepId ? (stepTitleOf?.(row.typeId, row.stepId) ?? undefined) : undefined;

@@ -185,7 +185,13 @@ export function AgentBlocker({
     }
   } else if (option.reason === 'agent-limit') {
     key = 'agentLimit';
-    setting = 'setting';
+    if (option.cause === 'holder-outcome-unknown') {
+      // A place is not taken by work that ends by itself: the owner settles that agent's outcome.
+      body = 'bodyHolderUnknown';
+      hint = 'hintHolderUnknown';
+    } else {
+      setting = 'setting';
+    }
   } else if (option.reason === 'profile-missing') {
     // The Engine's sentence names the archetype, the file and what to fix.
     key = 'profileMissing';

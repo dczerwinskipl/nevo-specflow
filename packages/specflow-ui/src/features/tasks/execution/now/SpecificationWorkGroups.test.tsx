@@ -5,6 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
 import type { AttentionItem } from '../../../specs/read-model';
+import type { AutomationInNow } from '../automation/AutomationRow';
+import { forbiddenAnswer, lostAnswer } from '../agent/checkTurnOutcome.test-support';
+import { OutcomeStillUnknown } from '../refusal';
 import type { AttentionEntry } from './AttentionWorkRow';
 import { needsYouAttention } from './AttentionWorkRow';
 import type { NextWork } from './nowModel';
@@ -22,13 +25,16 @@ const commands = vi.hoisted(() => ({
   startManual: vi.fn(),
   resumeBlocked: new Map<string, { hint: string; held: boolean }>(),
   starting: new Set<string>(),
+  checking: new Set<string>(),
   failures: new Map<string, unknown>(),
 }));
 vi.mock('./useTaskRowCommands', () => ({
   RowMovedOn: class RowMovedOn extends Error {},
+  SessionMissing: class SessionMissing extends Error {},
   useTaskRowCommands: () => ({
     stop: { mutate: commands.stop, isPending: false },
     checkOutcome: { mutate: commands.checkOutcome, isPending: false },
+    checkingOutcome: (taskId: string) => commands.checking.has(taskId),
     openAgent: { mutate: commands.openAgent, isPending: false },
     openSwitch: { mutate: commands.openSwitch, isPending: false },
     resume: { mutate: commands.resume, isPending: false, variables: undefined },
@@ -41,7 +47,10 @@ vi.mock('./useTaskRowCommands', () => ({
 }));
 vi.mock('../agent/useOpenSession', () => ({ useOpenSession: () => vi.fn() }));
 const git = vi.hoisted((): { state: unknown } => ({ state: undefined }));
-vi.mock('../../../git/read-model', () => ({ useCheckoutGitState: () => ({ state: git.state }) }));
+vi.mock('../../../git/read-model', async (original) => ({
+  ...(await original<object>()),
+  useCheckoutGitState: () => ({ state: git.state }),
+}));
 vi.mock('../../../git', () => ({ CommitPanel: () => null }));
 vi.mock('../../../../app/useAppServices', () => ({
   useAppServices: () => ({ specificationApi: {} }),
@@ -60,6 +69,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   commands.starting.clear();
+  commands.checking.clear();
   commands.failures.clear();
   git.state = undefined;
 });
@@ -109,6 +119,13 @@ function renderGroups(
     readonly next?: NextWork | 'failed';
     readonly ownRow?: ReactNode;
     readonly onOpenTask?: (taskId: string, section?: 'now') => void;
+    readonly automation?: AutomationInNow;
+    readonly queued?: ReadonlySet<string>;
+    readonly startHeld?: boolean;
+    readonly holdUnknown?: boolean;
+    readonly automationStarting?: boolean;
+    readonly ownStarts?: ReadonlySet<string>;
+    readonly checkoutInUse?: boolean;
   },
   stale = false,
 ) {
@@ -125,6 +142,13 @@ function renderGroups(
           fullTaskHref={(taskId) => `/specs/spec-1/tasks/${taskId}`}
           onOpenTask={props.onOpenTask ?? vi.fn()}
           onOpenReadyTasks={vi.fn()}
+          startHeld={props.startHeld ?? false}
+          checkoutInUse={props.checkoutInUse ?? false}
+          automation={props.automation}
+          {...(props.holdUnknown ? { holdUnknown: true } : {})}
+          {...(props.automationStarting ? { automationStarting: true } : {})}
+          {...(props.ownStarts ? { ownStarts: props.ownStarts } : {})}
+          {...(props.queued ? { queued: props.queued } : {})}
         />
       </NowStaleProvider>
     </LocalizationProvider>,
@@ -219,16 +243,54 @@ describe('SpecificationWorkGroups', () => {
     expect(filled().map((button) => button.textContent)).toEqual(['Open session']);
   });
 
-  it('has no primary and holds every agent start while an outcome is unknown', () => {
+  it('leads with Check outcome and holds every agent start while an outcome is unknown', () => {
     renderGroups({
-      activeWorks: [work('T-1', 'outcome-unknown')],
+      // The stopped one stands first, but its agent cannot start before the outcome is known.
+      activeWorks: [
+        work('T-0', 'stopped'),
+        work('T-1', 'outcome-unknown'),
+        work('T-2', 'outcome-unknown'),
+      ],
       next: { rows: [fresh('T-3')], count: 1 },
     });
     const next = group('Next')!;
 
-    expect(filled()).toEqual([]);
+    expect(filled()).toEqual([
+      within(screen.getByRole('link', { name: /Task T-1/ }).closest('li')!).getByRole('button', {
+        name: 'Check outcome',
+      }),
+    ]);
     expect(disabled(within(next).getByRole('button', { name: 'Run with agent…' }))).toBe(true);
     expect(next.textContent).toContain('Waits until Task T-1’s outcome is known');
+  });
+
+  it.each([
+    ['the page is stale', {}, undefined, true],
+    ['the Session cannot be read', { sessionId: undefined }, undefined, false],
+    ['the Session is missing', {}, 'missing', false],
+    ['the person may not check it', {}, 'forbidden', false],
+  ] as const)('never fills Check outcome when %s', async (_, fields, failed, stale) => {
+    const { SessionMissing } = await import('./useTaskRowCommands');
+    if (failed) {
+      commands.failures.set('T-1', failed === 'missing' ? new SessionMissing() : forbiddenAnswer());
+    }
+
+    renderGroups({ activeWorks: [{ ...work('T-1', 'outcome-unknown'), ...fields }] }, stale);
+
+    expect(filled()).toEqual([]);
+    expect(disabled(screen.getByRole('button', { name: 'Check outcome' }))).toBe(stale);
+  });
+
+  it('keeps a check under way as the one primary, which cannot be pressed again', () => {
+    commands.checking.add('T-1');
+    renderGroups({ activeWorks: [work('T-1', 'outcome-unknown')] });
+    const check = screen.getByRole<HTMLButtonElement>('button', { name: 'Checking…' });
+
+    expect(filled()).toEqual([check]);
+    expect(check.disabled).toBe(true);
+    expect(check.getAttribute('aria-busy')).toBe('true');
+    fireEvent.click(check);
+    expect(commands.checkOutcome).not.toHaveBeenCalled();
   });
 
   it('shows a start in flight as Creating session… with a disabled Starting…', () => {
@@ -277,6 +339,19 @@ describe('SpecificationWorkGroups', () => {
     ).toHaveLength(1);
   });
 
+  it('waits for the status of an unknown agent elsewhere, not for the end of an execution', () => {
+    renderGroups({
+      next: { rows: [fresh('T-3')], count: 1 },
+      startHeld: true,
+      holdUnknown: true,
+    });
+
+    expect(group('Next')!.textContent).toContain(
+      'Start available once the agent’s status is known.',
+    );
+    expect(group('Next')!.textContent).not.toContain('execution finishes');
+  });
+
   it('disables state-changing commands on a stale page, keeps navigation and fills none', () => {
     renderGroups(
       {
@@ -292,11 +367,50 @@ describe('SpecificationWorkGroups', () => {
   });
 
   it('leads with the checkout blocker, whose Commit changes… is the primary before In progress', () => {
-    git.state = { waits: { runWithAgent: true }, files: [{}, {}] };
+    git.state = { waits: { runWithAgent: true }, files: [{}, {}], attempts: [] };
     renderGroups({ activeWorks: [work('T-4', 'working')] });
 
     expect(screen.getByText(/2 uncommitted files/)).toBeTruthy();
     expect(filled().map((button) => button.textContent)).toEqual(['Commit changes…']);
+  });
+
+  it.each([
+    ['asks for no commit while SpecFlow commits the work of an attempt', ['commit-pending'], []],
+    [
+      'asks for one once such a commit failed',
+      ['commit-pending', 'commit-failed'],
+      ['Commit changes…'],
+    ],
+  ])('%s', (_name, states, asked) => {
+    git.state = {
+      waits: { runWithAgent: true },
+      files: [{}, {}],
+      attempts: states.map((state) => ({ state })),
+    };
+    renderGroups({ activeWorks: [work('T-4', 'working')] });
+
+    expect(
+      screen.queryAllByRole('button', { name: 'Commit changes…' }).map((it) => it.textContent),
+    ).toEqual(asked);
+  });
+
+  it('asks for no commit while it is not known whether an agent still works', () => {
+    git.state = { waits: { runWithAgent: true }, files: [{}, {}], attempts: [] };
+    renderGroups({ activeWorks: [work('T-4', 'outcome-unknown')] });
+    expect(screen.queryByRole('button', { name: 'Commit changes…' })).toBeNull();
+    cleanup();
+
+    // An attempt without a record holds nothing here.
+    renderGroups({ activeWorks: [work('T-4', 'outcome-unknown', { unrecorded: true })] });
+    expect(screen.getByRole('button', { name: 'Commit changes…' })).toBeTruthy();
+  });
+
+  it('asks for no commit while an agent works in the checkout: the files may be its work', () => {
+    git.state = { waits: { runWithAgent: true }, files: [{}, {}], attempts: [] };
+    renderGroups({ activeWorks: [work('T-4', 'working')], checkoutInUse: true });
+
+    expect(screen.queryByText(/2 uncommitted files/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Commit changes…' })).toBeNull();
   });
 
   // T3 review M2: a command that did not happen says why on its row without duplicating the Task link.
@@ -414,18 +528,68 @@ describe('SpecificationWorkGroups', () => {
     expect(onOpenTask).toHaveBeenCalledWith('T-3', 'now');
   });
 
-  // T3 review M8: what an unknown outcome holds and what Check outcome does, on its row.
-  it('explains an unknown outcome on its row', () => {
+  // Owner, 2026-12-25: one line says what to do; what SpecFlow waits for is behind the (i).
+  it('says in one line what to do about an unknown status, the rest behind its (i)', async () => {
     renderGroups({ activeWorks: [work('T-1', 'outcome-unknown')] });
     const row = screen.getByRole('link', { name: /Task T-1/ }).closest('li')!;
 
-    expect(row.textContent).toContain('Nothing can be saved in this checkout');
-    expect(row.textContent).toContain('Check outcome asks');
+    expect(row.textContent).toContain('Agent status unknown');
+    expect(within(row).getByRole('status').textContent).toBe(
+      'Check whether the agent has finished.',
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(
       within(row)
         .getAllByRole('button')
         .map((button) => button.textContent || button.getAttribute('aria-label')),
-    ).toEqual(['Check outcome', 'More for Task T-1']);
+    ).toEqual(['About the agent’s status', 'Check outcome', 'More for Task T-1']);
+
+    const about = within(row).getByRole('button', { name: 'About the agent’s status' });
+    expect(about.closest('a')).toBeNull();
+    expect(screen.queryByText(/end the agent’s process/)).toBeNull();
+    fireEvent.click(about);
+    expect(await screen.findByText(/end the agent’s process/)).toBeTruthy();
+  });
+
+  it('says only why a check did not happen when it was refused or lost', () => {
+    commands.failures.set('T-1', lostAnswer());
+    renderGroups({ activeWorks: [work('T-1', 'outcome-unknown')] });
+
+    expect(screen.getByRole('alert').textContent).toContain('The answer was lost');
+    expect(screen.queryByText('Check whether the agent has finished.')).toBeNull();
+  });
+
+  it('says that a check proved nothing, only while the outcome is unknown', () => {
+    commands.failures.set('T-1', new OutcomeStillUnknown(undefined));
+    renderGroups({ activeWorks: [work('T-1', 'outcome-unknown')] });
+    // In place of the line before, in the same live region: no second message.
+    expect(screen.getByRole('status').textContent).toBe(
+      'The agent may still be working. Check again in a moment.',
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText('Check whether the agent has finished.')).toBeNull();
+
+    cleanup();
+    renderGroups({ activeWorks: [work('T-1', 'stopped')] });
+    expect(screen.queryByText(/may still be working/)).toBeNull();
+  });
+
+  // Without a record of the attempt there is no Turn to check, and nothing says that it holds the checkout.
+  it('leads to the Task of an attempt without a record, and promises no check', () => {
+    const onOpenTask = vi.fn();
+    renderGroups({
+      activeWorks: [work('T-1', 'outcome-unknown', { unrecorded: true })],
+      onOpenTask,
+    });
+    const row = screen.getByRole('link', { name: /Task T-1/ }).closest('li')!;
+
+    expect(row.textContent).toContain(
+      'Take the step over if no agent works on it in another clone.',
+    );
+    expect(row.textContent).not.toContain('Check whether');
+    expect(within(row).queryByRole('button', { name: 'Check outcome' })).toBeNull();
+    fireEvent.click(within(row).getByRole('button', { name: 'Open task' }));
+    expect(onOpenTask).toHaveBeenCalledWith('T-1', 'now');
   });
 
   it('says that Next could not be read instead of showing none', () => {
@@ -576,5 +740,112 @@ describe('RowCommands', () => {
       pointerType: 'mouse',
     });
     expect(screen.getByRole('menuitem', { name: 'Take over…' })).toBeTruthy();
+  });
+});
+
+describe('automation in the groups', () => {
+  const row = (look: AutomationInNow['view']['look'], leads: boolean): AutomationInNow => ({
+    view: { look, title: 'Automation', facts: ['2 of 6 chosen tasks done'] },
+    commands: {
+      leads,
+      commands: [{ id: 'go', label: 'Continue automation', onPress: vi.fn(), act: true }],
+    },
+  });
+  const next: NextWork = { rows: [fresh('a'), fresh('b')], count: 2 };
+
+  it('offers no start for a queued Task, nor why starts wait when every row is queued', () => {
+    renderGroups({
+      next,
+      queued: new Set(['a', 'b']),
+      automation: row('on', false),
+      startHeld: true,
+    });
+
+    expect(within(group('Next')!).queryAllByRole('button')).toEqual([]);
+    expect(within(group('Next')!).getAllByText('Queued for automation')).toHaveLength(2);
+    expect(document.querySelector('[data-now-next-held]')).toBeNull();
+    expect(filled()).toEqual([]);
+  });
+
+  it('takes the primary before Next when the owner continues it', () => {
+    renderGroups({ next, automation: row('paused', true) });
+
+    expect(filled().map((button) => button.textContent)).toEqual(['Continue automation']);
+  });
+
+  it('holds the starts while a start of automation is under way, and lets none lead', () => {
+    // It may be the start of the Task in Next. The recommended start does not turn into a manual one.
+    const recommended: NextWork['rows'][number] = {
+      ...fresh('b'),
+      nextExecution: {
+        step: { id: 'implement', title: 'Implementation', kind: 'work', purpose: '' },
+        human: true,
+        agent: {
+          kind: 'available',
+          launch: { archetype: 'implementer', provider: 'claude', model: 'opus-5-5' },
+        },
+      },
+    };
+    renderGroups({
+      next: { rows: [fresh('a'), recommended], count: 2 },
+      automation: row('pausing', false),
+      automationStarting: true,
+    });
+    const groupNext = within(group('Next')!);
+
+    expect(filled()).toEqual([]);
+    expect(groupNext.getAllByRole('button', { name: 'Run with agent…' }).map(disabled)).toEqual([
+      true,
+      true,
+    ]);
+    expect(
+      groupNext.getAllByText('Start available after the current execution finishes.'),
+    ).toHaveLength(1);
+  });
+
+  it('says that a start is left to the owner only where automation left it', () => {
+    const started = (taskId: string) => ({
+      ...fresh(taskId),
+      label: { kind: 'next-step' as const },
+    });
+    renderGroups({
+      next: { rows: [started('b')], count: 1, needsOwner: [started('a')] },
+      ownStarts: new Set(['a']),
+    });
+
+    expect(group('Needs you')!.textContent).toContain('Automation leaves this start to you');
+    expect(group('Needs you')!.textContent).not.toContain('Ready to continue');
+    expect(group('Next')!.textContent).toContain('Ready to continue');
+  });
+
+  it('stands outside Needs you once it finished, and is not counted there', () => {
+    renderGroups({ next, automation: row('finished', false) });
+    expect(group('Needs you')).toBeNull();
+    cleanup();
+
+    renderGroups({
+      attention: ['T-1', 'T-2'].map((targetId) =>
+        entry({ id: targetId, code: 'task-broken', targetId }),
+      ),
+      automation: row('finished', false),
+    });
+    expect(within(group('Needs you')!).getByText('2')).not.toBeNull();
+    const finished = document.querySelector('[data-now-row="automation:finished"]')!;
+    expect(finished.closest('[data-now-group]')).toBeNull();
+    expect(filled().map((button) => button.textContent)).toEqual(['Act']);
+  });
+
+  it('stands last in Needs you once the owner is next', () => {
+    renderGroups({
+      attention: [entry({ id: 'x', code: 'task-broken', targetId: 'T-1' })],
+      automation: row('cannot-go-on', true),
+    });
+    const rows = within(group('Needs you')!).getAllByRole('listitem');
+
+    expect(rows.map((item) => item.dataset.nowRow)).toEqual([
+      'attention:task-broken',
+      'automation:cannot-go-on',
+    ]);
+    expect(filled().map((button) => button.textContent)).toEqual(['Act']);
   });
 });

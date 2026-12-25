@@ -1,7 +1,12 @@
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { afterEach, expect, it, vi } from 'vitest';
-import { CLAUDE_PROBE_REFRESH_MS, CLAUDE_REVALIDATE_MS, createClaudeDriver } from './driver';
+import {
+  CLAUDE_MODE_RETRY_MS,
+  CLAUDE_PROBE_REFRESH_MS,
+  CLAUDE_REVALIDATE_MS,
+  createClaudeDriver,
+} from './driver';
 import type { probeClaude } from './probe';
 import { ProviderUnavailableError } from '../unavailable';
 import { bundledClaudeBuild } from '../compatibility/catalogue';
@@ -33,8 +38,10 @@ function fixture(managedWrites = false, now?: () => number, readLimits?: typeof 
   };
   const inspect = vi.fn(() => Promise.resolve(installation));
   const probe = vi.fn<typeof probeClaude>().mockResolvedValue({ models, version: '2.1.296' });
+  const logModeFailure = vi.fn();
   const driver = createClaudeDriver(
     {
+      logModeFailure,
       workspace: resolve('workspace'),
       temporaryRoot: resolve('temporary'),
       environment: { values: {}, sources: {} },
@@ -47,6 +54,7 @@ function fixture(managedWrites = false, now?: () => number, readLimits?: typeof 
     driver,
     inspect,
     probe,
+    logModeFailure,
     change: (next: Partial<Installation>) => {
       installation = { ...installation, ...next };
     },
@@ -313,6 +321,84 @@ it('answers a catalogue read at once after the first probe and probes again only
   f.probe.mockResolvedValueOnce({ models: [], version: '2.1.296' });
   f.change({ fingerprint: 'rechecked' });
   expect((await f.driver.refresh!(signal, { recheck: true })).models).toEqual([]);
+});
+
+it('checks a native mode that failed again on its own, later each time it fails', async () => {
+  const clock = { now: 1_000_000 };
+  const f = fixture(true, () => clock.now);
+  const auto = { providerId: 'claude', mode: 'workspace-write', providerModeId: 'auto' } as const;
+  let failure: Error | undefined = new ProviderUnavailableError('PROBE_FAILED', 'No answer.');
+  f.probe.mockImplementation(({ selection }) =>
+    failure && selection?.providerModeId === 'auto'
+      ? Promise.reject(failure)
+      : Promise.resolve({ models, version: '2.1.296' }),
+  );
+  await expect(f.driver.validate(auto)).rejects.toThrow('unavailable');
+  expect(f.logModeFailure.mock.calls).toEqual([['auto', 'PROBE_FAILED: No answer.']]);
+  const first = f.probe.mock.calls.length;
+
+  // Not before its time; then that mode alone. An unclassified error is logged by its kind only.
+  clock.now += CLAUDE_MODE_RETRY_MS - 1;
+  await expect(f.driver.validate(auto)).rejects.toThrow('unavailable');
+  expect(f.probe).toHaveBeenCalledTimes(first);
+  failure = Object.assign(new Error('spawn C:/Users/private'), { code: 'EBUSY' });
+  clock.now += 1;
+  await expect(f.driver.validate(auto)).rejects.toThrow('unavailable');
+  expect(f.probe).toHaveBeenCalledTimes(first + 1);
+  expect(f.logModeFailure).toHaveBeenLastCalledWith('auto', 'Error EBUSY');
+
+  // The second failure waits twice as long.
+  failure = undefined;
+  clock.now += CLAUDE_MODE_RETRY_MS;
+  await expect(f.driver.validate(auto)).rejects.toThrow('unavailable');
+  clock.now += CLAUDE_MODE_RETRY_MS;
+  await f.driver.validate(auto);
+  expect(f.probe).toHaveBeenCalledTimes(first + 2);
+  expect(f.driver.describe()).toMatchObject({ readiness: 'ready', models });
+  const mode = f.driver.describe().providerModes?.find(({ modeId }) => modeId === 'auto');
+  expect(mode).toMatchObject({ readiness: 'ready' });
+  expect(mode).not.toHaveProperty('reason');
+
+  // Every mode is ready: nothing is repeated any more.
+  clock.now += CLAUDE_MODE_RETRY_MS;
+  await f.driver.validate(auto);
+  expect(f.probe).toHaveBeenCalledTimes(first + 2);
+});
+
+it('keeps the modes that work ready, and their Turns unhindered, while the retry of another hangs', async () => {
+  const clock = { now: 1_000_000 };
+  const f = fixture(true, () => clock.now);
+  const auto = { providerId: 'claude', mode: 'workspace-write', providerModeId: 'auto' } as const;
+  const plan = { providerId: 'claude', mode: 'read-only' } as const;
+  let hangs = false;
+  f.probe.mockImplementation(({ selection, signal }) =>
+    selection?.providerModeId !== 'auto'
+      ? Promise.resolve({ models, version: '2.1.296' })
+      : hangs
+        ? new Promise((_done, reject) => {
+            signal.addEventListener('abort', () => reject(new Error('aborted')));
+          })
+        : Promise.reject(new ProviderUnavailableError('PROBE_FAILED', 'No answer.')),
+  );
+  await f.driver.validate(plan);
+  const before = f.driver.describe();
+  const probes = f.probe.mock.calls.length;
+
+  hangs = true;
+  clock.now += CLAUDE_MODE_RETRY_MS;
+  await f.driver.validate(plan);
+  await f.driver.validate(plan);
+  expect(f.probe).toHaveBeenCalledTimes(probes + 1);
+  // Only a Turn in that mode waits for it.
+  const waiting = vi.fn();
+  const turn = Promise.resolve(f.driver.validate(auto)).catch(waiting);
+  await new Promise((done) => setTimeout(done, 20));
+  expect(waiting).not.toHaveBeenCalled();
+
+  await f.driver.close!();
+  await turn;
+  expect(waiting).toHaveBeenCalledOnce();
+  expect(f.driver.describe()).toEqual(before);
 });
 
 it('aborts an in-flight probe at close and resolves only once it settled', async () => {

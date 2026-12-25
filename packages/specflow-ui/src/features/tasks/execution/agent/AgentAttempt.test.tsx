@@ -41,6 +41,7 @@ import {
   type AttemptCase,
 } from './agentAttempt.stories-support';
 import { SESSION_ID, agentOptions } from './agentStart.stories-support';
+import { forbiddenAnswer, lostAnswer, stillUnknownAnswer } from './checkTurnOutcome.test-support';
 
 afterEach(cleanup);
 
@@ -270,13 +271,125 @@ describe('an agent working on a step', () => {
 
   it('asks the Session again for an outcome that is unknown', async () => {
     const reconcile = vi.fn(never);
-    renderNow('unknown', {}, { reconcile });
+    const { container } = renderNow('unknown', {}, { reconcile });
+    const filled = () =>
+      Array.from(container.querySelectorAll('button.bg-action-primary'), (it) => it.textContent);
 
-    expect(screen.getByRole('alert').textContent).toContain('cannot tell whether the agent');
+    expect(screen.getByRole('status').textContent).toBe('Check whether the agent has finished.');
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'About the agent’s status' }));
+    expect(await screen.findByText(/end the agent’s process/)).toBeTruthy();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByText(/end the agent’s process/)).toBeNull());
+    expect(filled()).toEqual(['Check outcome']);
     fireEvent.click(screen.getByRole('button', { name: 'Check outcome' }));
+
+    // Under way: still the one primary, and it cannot be pressed again.
+    const checking = await screen.findByRole<HTMLButtonElement>('button', { name: 'Checking…' });
+    expect(filled()).toEqual(['Checking…']);
+    expect(checking.disabled).toBe(true);
+    expect(checking.getAttribute('aria-busy')).toBe('true');
+    fireEvent.click(checking);
 
     await waitFor(() =>
       expect(reconcile).toHaveBeenCalledWith(SESSION_ID, 'turn-1', expect.any(String) as string),
+    );
+    expect(reconcile).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not lead with a check that the person may not make', async () => {
+    const reconcile = vi.fn(() => Promise.reject(forbiddenAnswer()));
+    const { container } = renderNow('unknown', {}, { reconcile });
+    fireEvent.click(screen.getByRole('button', { name: 'Check outcome' }));
+
+    await waitFor(() => expect(container.querySelector('button.bg-action-primary')).toBeNull());
+    expect(await screen.findByRole('button', { name: 'Check outcome' })).toBeTruthy();
+  });
+
+  it('says that the outcome is still unknown, until the attempt shows another state', async () => {
+    const reconcile = vi.fn(() => Promise.reject(stillUnknownAnswer()));
+    const { showAfterRead } = renderNow('unknown', {}, { reconcile });
+    fireEvent.click(screen.getByRole('button', { name: 'Check outcome' }));
+
+    // The one line changes in place, in a live region: no box, no second message.
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe(
+        'The agent may still be working. Check again in a moment.',
+      ),
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(/The answer was lost/)).toBeNull();
+
+    showAfterRead(agentAttemptProjection('stopped'));
+    expect(screen.queryByText(/may still be working/)).toBeNull();
+  });
+
+  it('says that the answer of a check was lost when none arrived', async () => {
+    renderNow('unknown', {}, { reconcile: vi.fn(() => Promise.reject(lostAnswer())) });
+    fireEvent.click(screen.getByRole('button', { name: 'Check outcome' }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain('The answer was lost');
+    expect(screen.queryByText('Check whether the agent has finished.')).toBeNull();
+    expect(screen.queryByText(/may still be working/)).toBeNull();
+  });
+});
+
+it('offers no check of an unknown outcome without the Session, and says why', () => {
+  const given = agentAttemptProjection('unknown');
+  const { container } = renderNow(
+    'unknown',
+    {},
+    {
+      projection: {
+        ...given,
+        agentAttempt: {
+          ...given.agentAttempt!,
+          turn: { ...given.agentAttempt!.turn, turnId: '' },
+        },
+      },
+    },
+  );
+
+  expect(actions(container)).not.toContain('Check outcome');
+  expect(
+    screen.getByText(/session is missing, so its outcome cannot be checked here/),
+  ).toBeTruthy();
+  expect(screen.queryByText('Check whether the agent has finished.')).toBeNull();
+});
+
+describe('an attempt this Project has no record of', () => {
+  it('never says that the agent works, and offers Take over… after a confirmation', async () => {
+    const takeOver = vi.fn(never);
+    const { container } = renderNow(
+      'unrecorded',
+      { takeOverAgentExecution: takeOver },
+      { git: gitState([]) },
+    );
+
+    expect(rowState(container)).toBe('outcome-unknown');
+    // The safety condition of Take over stays in view.
+    expect(screen.getByRole('status').textContent).toBe(
+      'Take the step over if no agent works on it in another clone.',
+    );
+    expect(actions(container)).toEqual(['Take over…']);
+    fireEvent.click(screen.getByRole('button', { name: 'Take over…' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(takeOver).not.toHaveBeenCalled();
+    // Without the record nobody can tell which files the agent changed.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(within(dialog).queryByText('The agent left no uncommitted files.')).toBeNull();
+    expect(dialog.textContent).toContain(
+      'still running in another clone, taking over does not stop',
+    );
+    // Its Session is not here, so the sentence names none.
+    expect(dialog.textContent).toContain('The agent’s session no longer exists');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Take over' }));
+
+    await waitFor(() =>
+      expect(takeOver).toHaveBeenCalledWith(
+        { specId: SPEC, taskId: TASK },
+        { step: 'implement', attempt: 2 },
+      ),
     );
   });
 });
@@ -1415,7 +1528,9 @@ describe('taking over an agent that stopped', () => {
     await openTakeOver();
     const dialog = await screen.findByRole('dialog');
     // The body names no list it does not show.
-    expect(within(dialog).getByText(/The agent’s files stay as it left them/)).toBeTruthy();
+    expect(
+      within(dialog).getByText(/The agent’s files stay uncommitted until you commit them/),
+    ).toBeTruthy();
     expect(within(dialog).queryByText(/These files stay/)).toBeNull();
     expect(within(dialog).queryByText('src/auth/refresh.ts')).toBeNull();
     expect(within(dialog).queryByText('The agent left no uncommitted files.')).toBeNull();
@@ -1426,7 +1541,9 @@ describe('taking over an agent that stopped', () => {
 
     await openTakeOver();
     const dialog = await screen.findByRole('dialog');
-    expect(await within(dialog).findByText(/The agent’s files stay as it left them/)).toBeTruthy();
+    expect(
+      await within(dialog).findByText(/The agent’s files stay uncommitted until you commit them/),
+    ).toBeTruthy();
     expect(within(dialog).queryByText('The agent left no uncommitted files.')).toBeNull();
   });
 
@@ -1460,7 +1577,7 @@ describe('taking over an agent that stopped', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Take over Implementation')).toBeTruthy();
     expect(within(dialog).getByText(/your own attempt 3 starts/)).toBeTruthy();
-    expect(within(dialog).getByText(/finishing the step does not commit them/)).toBeTruthy();
+    expect(within(dialog).getByText(/Finishing the step does not commit them/)).toBeTruthy();
     expect(await within(dialog).findByText('src/auth/refresh.ts')).toBeTruthy();
     expect(within(dialog).getByText('The agent’s work stays: 2 files')).toBeTruthy();
     expect(within(dialog).queryByText('src/auth/refresh.test.ts')).toBeNull();

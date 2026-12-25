@@ -89,7 +89,7 @@ export interface RepeatedWork {
 /**
  * Whether a new attempt of `step` repeats work a finding came back on: the run's latest result in
  * effect sent the work back, the findings of the step that gave it repeat (`signals`), and `step`
- * does the work instead of judging it. Not after the owner returned the run since: then the owner
+ * does the work instead of judging it. That the work was only sent back often is no reason. Not after the owner returned the run since: then the owner
  * decided what happens next.
  */
 export function repeatedWork(
@@ -108,7 +108,9 @@ export function repeatedWork(
   if (
     !judged ||
     verdictOf(definition, judged) !== 'returns' ||
-    !signals.some((signal) => signal.step === judged.step) ||
+    !signals.some(
+      (signal) => signal.kind !== 'returned-repeatedly' && signal.step === judged.step,
+    ) ||
     run.returns.some((entry) => entry.sequence > judged.sequence)
   ) {
     return undefined;

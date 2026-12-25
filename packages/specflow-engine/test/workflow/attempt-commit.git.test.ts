@@ -149,7 +149,10 @@ beforeAll(async () => {
   // The attempt's last Turn is settled (its finalize ran); its post action waits.
   dependencies = {
     ...opened,
-    finalize: { ...opened.finalize, claim: () => Promise.resolve({ phase: 'settled' as const }) },
+    finalize: {
+      ...opened.finalize,
+      claim: () => Promise.resolve({ phase: 'settled' as const, workspace: engine.workspace }),
+    },
   };
 }, 600_000);
 

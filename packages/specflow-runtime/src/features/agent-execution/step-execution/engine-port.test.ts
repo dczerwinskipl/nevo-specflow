@@ -6,14 +6,20 @@ import {
   type StepContext,
 } from '@nevo/specflow-engine';
 
+import { SessionError } from '../../sessions';
 import { composeAgentBrief, renderBriefSections } from '../brief/render';
-import { interruptedTurnEnding, renderCurrentAgentBrief } from './engine-port';
+import {
+  createAgentStepEngine,
+  interruptedTurnEnding,
+  renderCurrentAgentBrief,
+} from './engine-port';
 
 /** The Engine reads `workflow brief` composes, stubbed: the brief's own rendering is what is tested. */
 const engine = vi.hoisted(() => ({
   active: undefined as { attemptId: string } | undefined,
   contextChanged: false,
   previousAttempt: undefined as object | undefined,
+  claims: [] as object[],
 }));
 const scope = deriveAgentScope({
   kind: 'attempt',
@@ -36,6 +42,24 @@ const context = {
 vi.mock('@nevo/specflow-engine', async (original) => ({
   ...(await original<typeof import('@nevo/specflow-engine')>()),
   activeAgentAttempt: () => Promise.resolve(engine.active),
+  listUnsettledWorkspaceExecutions: () => Promise.resolve({ items: engine.claims }),
+  holdsCheckout: () => true,
+  resolveSpecificationForRead: () =>
+    Promise.resolve({ status: 'available', specification: { title: 'Spec' } }),
+  readExecutionSnapshotForRead: () =>
+    Promise.resolve({
+      manifests: [],
+      runs: [
+        {
+          value: {
+            taskId: 'api',
+            run: {
+              attempts: [{ hostData: { kind: 'agent-attempt', attemptId: 'attempt-1' } }],
+            },
+          },
+        },
+      ],
+    }),
   agentAttemptScope: () => Promise.resolve({ scope }),
   readCurrentAgentTurnContext: () =>
     Promise.resolve({
@@ -114,6 +138,109 @@ describe('workflow brief (renderCurrentAgentBrief)', () => {
       code: 'WORKFLOW_POSITION_INVALID',
     });
   });
+});
+
+describe('whether the outcome of an agent is known', () => {
+  const task = { kind: 'task', specId: 'spec-1', taskId: 'api' } as const;
+  /** What the pages of the attempt, of the others and a start say of one claim. */
+  async function told(given: {
+    phase?: 'admitted' | 'dispatched' | 'unknown';
+    /** `none`: a Session's own Turn, without an attempt. */
+    journal: boolean | 'none';
+    session: 'gone' | 'running' | 'unknown';
+    /** The read of the Session store that fails. */
+    failing?: 'turnEnding' | 'snapshot';
+  }) {
+    engine.active = { attemptId: 'attempt-1' };
+    engine.claims = [
+      {
+        phase: given.phase ?? 'dispatched',
+        intent: {
+          ownerId: 'session-a',
+          ...(given.journal === 'none' ? {} : { attempt: { attemptId: 'attempt-1' } }),
+        },
+      },
+    ];
+    const port = createAgentStepEngine({
+      engine: {} as never,
+      openWorkflow: () => Promise.resolve({} as never),
+      openAttempts: () =>
+        Promise.resolve({
+          workflow: {},
+          journal: {
+            read: () =>
+              Promise.resolve(
+                given.journal === true
+                  ? { subject: task, actor: { details: { sessionId: 'session-a' } } }
+                  : undefined,
+              ),
+          },
+        } as unknown as AgentAttemptDependencies),
+      sessions: () => ({
+        turnEnding: () =>
+          given.failing === 'turnEnding'
+            ? Promise.reject(new SessionError('SESSION_STORE_UNAVAILABLE', 'closed'))
+            : Promise.resolve({ session: given.session !== 'gone' }),
+        snapshot: () =>
+          given.failing === 'snapshot'
+            ? Promise.reject(new SessionError('SESSION_STORE_BUSY', 'busy'))
+            : given.session === 'gone'
+              ? Promise.reject(new Error('no such Session'))
+              : Promise.resolve({ activeTurn: { state: given.session } }),
+      }),
+    });
+
+    return {
+      attempt: (await port.unrecordedAttempt(task))?.claim?.phase,
+      hold: (await port.checkoutHold('workspace', 'spec-1'))?.kind,
+      start: (await port.busyWriter('workspace'))?.detail.startsWith('SpecFlow cannot tell'),
+    };
+  }
+
+  const unknown = { hold: 'agent-outcome-unknown', start: true };
+  const working = { hold: 'agent-working', start: false };
+
+  it.each([
+    ['admitted', 'gone', { attempt: 'unknown', ...unknown }],
+    ['dispatched', 'gone', { attempt: 'unknown', ...unknown }],
+    ['dispatched', 'unknown', { attempt: 'unknown', ...unknown }],
+    ['unknown', 'running', { attempt: 'unknown', ...unknown }],
+    ['dispatched', 'running', { attempt: 'working', ...working }],
+  ] as const)(
+    'is told alike everywhere without a journal: claim %s, Session %s',
+    async (phase, session, expected) => {
+      expect(await told({ phase, session, journal: false })).toEqual(expected);
+    },
+  );
+
+  it.each([
+    ['running', working],
+    // Before its Session exists.
+    ['gone', working],
+    // Left behind by a Runtime that stopped.
+    ['unknown', unknown],
+  ] as const)('is told by the Session with a journal: %s', async (session, expected) => {
+    expect(await told({ session, journal: true })).toEqual({ attempt: undefined, ...expected });
+  });
+
+  it.each([
+    ['running', working],
+    ['unknown', unknown],
+  ] as const)('is told by the Session for its own Turn: %s', async (session, expected) => {
+    expect(await told({ session, journal: 'none' })).toMatchObject(expected);
+  });
+
+  it.each([
+    ['turnEnding', 'dispatched', { attempt: 'working', ...working }],
+    ['snapshot', 'dispatched', { attempt: 'working', ...working }],
+    ['turnEnding', 'unknown', { attempt: 'unknown', ...unknown }],
+    ['snapshot', 'unknown', { attempt: 'unknown', ...unknown }],
+  ] as const)(
+    'is left to the claim when %s of the Session fails: claim %s',
+    async (failing, phase, expected) => {
+      expect(await told({ failing, phase, session: 'unknown', journal: false })).toEqual(expected);
+    },
+  );
 });
 
 describe('the end of the interrupted attempt’s last Turn (continuation brief)', () => {

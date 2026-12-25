@@ -11,6 +11,7 @@ import {
   attentionReason,
   attentionCountTitle,
 } from '../../overview/attentionWording';
+import { returnsWork } from '../../execution/presentation';
 import { goToHeading } from '../../execution/goToHeading';
 import { SPECIFICATION_NOW_HEADING } from '../../execution/specification/SpecificationWorkflow';
 import {
@@ -35,7 +36,7 @@ type Context = Pick<SpecificationWorkSectionContext, 'specId' | 'actions'>;
 function actionOf(
   code: ActionCode,
   item: AttentionItem,
-  { specId, actions }: Context,
+  { specId, actions, data }: Context & { readonly data: SpecificationWorkspaceData },
 ): SpecificationAttentionAction | undefined {
   if (!attentionActionHasFlow(code)) {
     // A Session's item belongs to the Sessions owner; settings have no UI yet.
@@ -116,6 +117,27 @@ function actionOf(
             },
           }
         : undefined;
+    }
+
+    // The result that sent the work back, with its feedback; else where the step is shown.
+    case 'view-result': {
+      const returned = data.recentResults?.items.find(
+        (result) =>
+          result.hasFeedback &&
+          returnsWork(result.transition.verdict) &&
+          (result.subject.kind === 'task' ? result.subject.taskId : undefined) === taskId,
+      );
+      if (returned) {
+        return {
+          label,
+          onClick: () =>
+            actions.openFeedback({ step: returned.step.id, attempt: returned.attempt }, taskId),
+        };
+      }
+
+      return taskId
+        ? { label, onClick: () => openTask(taskId) }
+        : { label, onClick: () => goToHeading(SPECIFICATION_NOW_HEADING) };
     }
 
     // The findings of the Task's run, or of the Specification's own, beside the Overview, opened at

@@ -12,7 +12,7 @@ import type { ContinuationDecision } from '../continuation/resolve';
 import type { ExecutionCatalogue } from '../definitions/catalogue';
 import type { WorkflowDefinition } from '../definitions/model';
 import { findingDecisionsOf } from '../findings/fold';
-import { runFindings } from '../findings/read';
+import { runFindingSignals, runFindings } from '../findings/read';
 import { describeFindingSignal } from '../findings/signals';
 import {
   isTaskClosed,
@@ -364,8 +364,9 @@ const unreadableNotesItem = (specId: string, files: readonly UnreadableNoteFile[
   });
 
 /**
- * The run's one item about findings that repeat (ADR 0040): it says what repeats and offers a return
- * when the run may return. It holds nothing back. None for an ended run or a changed definition.
+ * The run's one item about findings that repeat or work sent back too often (ADR 0040): it says what
+ * repeats and offers a return when the run may return. It holds nothing back. None for an ended run
+ * or a changed definition.
  */
 function findingsAttention(
   snapshot: ExecutionSnapshot,
@@ -373,26 +374,31 @@ function findingsAttention(
   definition: WorkflowDefinition | undefined,
   run: WorkflowRun,
 ): AttentionItem | undefined {
-  const signals =
-    definition !== undefined
-      ? runFindings(definition, run, findingDecisionsOf(snapshot, subject))?.signals
-      : undefined;
-  if (definition === undefined || signals === undefined) {
+  if (definition === undefined) {
     return undefined;
   }
 
-  const { step } = signals[0]!;
+  const decisions = findingDecisionsOf(snapshot, subject);
+  const signals = runFindingSignals(definition, run, decisions);
+  const [first] = signals;
+  if (first === undefined) {
+    return undefined;
+  }
+
+  // Work sent back too often is about the step it waits at, not the one that judged it.
+  const returned = first.kind === 'returned-repeatedly';
+  const step = returned && run.position.state === 'ready' ? run.position.step : first.step;
   const title = findStep(definition, step)?.title;
 
   return item(subject, 'findings-repeat', {
     step,
     ...(title !== undefined ? { stepTitle: title } : {}),
     findingSignals: signals,
-    action: 'review-findings',
+    action: runFindings(definition, run, decisions) ? 'review-findings' : 'view-result',
     ...(decisionReturnsOf(definition, run).length > 0
       ? { secondaryAction: 'return-to-step' as const }
       : {}),
-    message: `${signals.map(describeFindingSignal).join(' ')} Decide how to go on: reject a finding, accept its risk, return to an earlier step, or let the work continue.`,
+    message: `${signals.map(describeFindingSignal).join(' ')}${returned ? '' : ' Decide how to go on: reject a finding, accept its risk, return to an earlier step, or let the work continue.'}`,
   });
 }
 

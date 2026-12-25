@@ -99,7 +99,7 @@ In reading order:
    information has the same representation on every screen): the state's mark (the spinner while
    it works), the state as the Specification's `activeWorks` names it, in its tone ("Agent
    working", "Waiting for your answer", "Ready for your confirmation", "Stopped, needs your
-   decision", "Stopping the agent", "The agent's outcome is unknown"), one line `tool · time`
+   decision", "Stopping the agent", "Agent status unknown"), one line `tool · time`
    ("Claude Code · 6 min", "Claude Code · asked 5 minutes ago"; never the model), and the commands
    on the right, the attempt's whole action set (no second action row): working — **Open session**
    (the primary), **Stop agent** in the row's ⋯ ("More for ‹task›"); waiting — **Answer the
@@ -225,9 +225,11 @@ as the title because the step is the heading. At a ready step **Run with agent**
 main action when an agent may do the step, and **Start myself** (the manual start) stays beside it as
 the secondary: a missing default provider or model is chosen in the agent start dialog and never
 blocks the manual start. A held Task's **Resume task** is its Needs you row's command on the
-Overview and the main action of its own Now. **One primary** per page: none while the page is stale
-or an agent's outcome is unknown (Check outcome is then a secondary button); a disabled control is
-never filled.
+Overview and the main action of its own Now. **One primary** per page: none while the page is stale;
+while an agent's outcome is unknown it is **Check outcome**, the only way on (a secondary button when
+the person may not check it). While it checks it reads "Checking…" and cannot be pressed again; an
+outcome that stays unknown changes the row's one line ("The agent may still be working. Check again
+in a moment."). No other disabled control is ever filled.
 
 **Stale**: when the subject's projection read fails twice in a row (counted from the last good
 read, never by the data's age), or the owner's own Refresh failed, while the last projection is
@@ -925,26 +927,39 @@ of the provider after a restart.
   note says the return applies when you next act on this step (choose Return… in Workflow).
   A refused return shows "The return to <target> was not applied: <reason> (<code>). The attempt
   stays as it is."
-- **Outcome unknown** (the agent's process may still run): the row reads "The agent's outcome
-  is unknown" (red, "started … ago") with **Check outcome** and Open session, a danger note (alert): SpecFlow cannot tell whether the agent is still
-  working; nothing can be saved in the checkout it works in until that is known (this
-  specification's steps, documents and tasks, those of other specifications in the same checkout,
-  and changes to the project's workflow definitions; specifications in their own worktrees go on);
-  **Check outcome** (main) asks the machine running SpecFlow again; if it still cannot tell, end the
-  agent's process there, then check again. Distinct from Stopping: nobody asked it to stop, and it
+- **Outcome unknown** (the agent's process may still run): the row reads "Agent status
+  unknown" with an (i) (attention tone, "started … ago"), **Check outcome** and Open session, and one
+  line: "Check whether the agent has finished." No box and no second message (owner, 2026-12-25). The
+  (i), a popover opened by mouse, keyboard or tap, says what SpecFlow waits for and what to do if
+  checking does not help: end the agent's process on the computer running SpecFlow, then check again.
+  Until the outcome is known no agent can start and nothing can be
+  saved or committed in this checkout (this specification's steps, documents and tasks, those of other
+  specifications in the same checkout, and changes to the project's workflow definitions;
+  specifications in their own worktrees go on). **Check outcome** asks the machine running SpecFlow
+  again. While nothing proves the outcome, the line on the page and on the Specification's row becomes
+  "The agent may still be working. Check again in a moment." and is announced; a refused check or an
+  answer that did not arrive says so in place of the line. Repository then says "Commit waits for the
+  agent" with an (i). Distinct from Stopping: nobody asked it to stop, and it
   blocks its whole checkout, not one step. The ⋯ menu is gone and the inspector's Return waits
   until the outcome is known. An agent SpecFlow stopped itself
   (it refused the agent's output) is shown here only when its process tree cannot be proven ended;
   once it is proven ended the attempt is **Stopped without a result**, with the reason in its
-  Session.
+  Session. Without the agent's Session there is no Check outcome, and the line says why.
+- **No record of the attempt** (`unrecorded`: started in another clone, or its record was removed, and
+  nothing here says that its agent works): the same row with the line "Take the step over if no agent
+  works on it in another clone.", an (i) with the rest, and **Take over…** as its command. Its dialog
+  adds that an agent still running in another clone is not stopped and that its changes may
+  conflict. Such an attempt holds nothing in this checkout.
 
 ### Other subjects while an agent holds the checkout
 
 Every other subject in the same checkout shows one note above its own content in its Now block:
 
-- **Outcome unknown**: an attention alert "Nothing can be saved in this checkout right now. SpecFlow
-  cannot tell whether an agent is still running. Check its outcome in <subject>. Session: <title>",
-  the subject as a link to its page. The block offers none of its own actions.
+- **Outcome unknown**: one line, "First check whether the agent has finished: <subject>", the
+  subject as a link to its page (a Session's own Turn: a link to the Session), with the same (i).
+  The block offers none of its own actions. The Overview leaves the
+  alert out while a Needs you row shows that Task: the row says it and offers Check outcome and the
+  Session.
 - **The agent works** (running normally): an info note, shown only where the block has an action
   the hold would refuse ("Another agent is working in this checkout. Until it stops, starting,
   finishing or returning a step here is refused; this page updates by itself when it stops. Agents
@@ -1555,7 +1570,9 @@ It opens from Now's **View findings ›** and from the Needs you row about findi
   owner has nothing to do (`repeatsOf`). After whose turn it is it adds "Some findings keep coming
   back" and what is possible now: accept the risk or reject them from their menu, or let the work
   continue; or, while an agent works, that they can decide once it stops. That is a state of the
-  whole screen, so no finding repeats it.
+  whole screen, so no finding repeats it. When the work was sent back as often as its workflow allows
+  and nobody works on it, the introduction is that sentence alone (`returnedTooOften`), as on the
+  Overview: "This task was sent back 3 times. 2 findings are still unresolved despite reported fixes."
 - **The way there.** The sentence says only what is going on. While something is expected of the
   owner, a text action under it leads there (`introWayOf`, `useFindingsWay`): "Go to the step" and
   "See why" (Now of the Task or Specification), "Go to the commit" (its Retry; a Stash or Discard is led to by "Go to the step"), or "Open the agent's
@@ -1726,14 +1743,13 @@ Specification's NOW and the Session's workflow notice (no navigation through the
 - **Take over** is offered once the agent's process is proven ended. Its dialog "Take over <step>":
   "The agent's attempt ends as taken over, and your own attempt N starts. You then finish the step
   yourself." **The agent's work stays: N files** lists its paths (the first five, then "and N
-  more"): nothing is undone; the files stay as the agent left them, uncommitted until you commit
-  them; finishing the step does not commit them, and Close lists them until they are committed
+  more"): nothing is undone; the agent's files stay uncommitted until you commit them, and finishing
+  the step does not commit them
   ("The agent left no uncommitted files." when there are none). The list is the attempt's work as
   the checkout's Git state names it now (ADR 0029), the files the Repository block counts as "by the
   agent", never SpecFlow's own records. Opening the dialog reads that state again; until a read
-  made since it opened answers (or when it cannot be read, or Git is off) the dialog names no files,
-  does not say there are none, and says "The agent's files stay as it left them…" instead of
-  "These files…". The Session stays open to read but no longer works on the step (or, when it is gone, "no
+  made since it opened answers (or when it cannot be read, or Git is off) the dialog names no files
+  and does not say there are none. The Session stays open to read but no longer works on the step (or, when it is gone, "no
   longer exists").
 - Then Now is a person's attempt: "Attempt 3 · in progress since <time> · started by you · taken
   over from the agent", with Finish step.

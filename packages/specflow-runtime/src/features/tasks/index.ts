@@ -27,3 +27,5 @@ export {
   type OverviewExecutionSource,
   type WorkspaceTasksContribution,
 } from './workspace/engine-contribution';
+export { isReadable, taskBoardOf } from './presentation/board';
+export { workflowOf } from './engine/projection';

@@ -13,6 +13,10 @@ import {
 } from '../features/specs/creation/api/api.project';
 import { createSpecErrorCodes } from '../features/specs/creation/errors/createSpecErrors';
 import { createApiTransport } from '../api';
+import {
+  createRuntimeAutomationApi,
+  type AutomationApi,
+} from '../features/tasks/execution/automation/api';
 import type { SessionsApi } from '../features/sessions/api';
 import {
   createSessionAssociationsApi,
@@ -125,6 +129,8 @@ export interface SpecFlowAppServices {
   readonly commitChangesApi: CommitChangesApi;
   /** The agent notes of a Specification (read only, ADR 0031). */
   readonly agentNotesApi: AgentNotesApi;
+  /** Automation of a Specification: its state, what it could do and its changes. */
+  readonly automationApi: AutomationApi;
   /** How this SpecFlow is set up (read only) and whether the user may see it. */
   readonly settingsApi: SettingsApi;
 }
@@ -155,6 +161,7 @@ export interface SpecFlowServicesOptions {
   readonly branchUpdateApi?: BranchUpdateApi;
   readonly commitChangesApi?: CommitChangesApi;
   readonly agentNotesApi?: AgentNotesApi;
+  readonly automationApi?: AutomationApi;
   readonly settingsApi?: SettingsApi;
 }
 
@@ -242,6 +249,11 @@ export function createSpecFlowAppServices(
       options.commitChangesApi ??
       createRuntimeCommitChangesApi(
         createApiTransport(runtimeHttp, { operation: commitChangesReadOperation }),
+      ),
+    automationApi:
+      options.automationApi ??
+      createRuntimeAutomationApi(
+        createApiTransport(runtimeHttp, { operation: 'automation', codes: workflowErrorCodes }),
       ),
     agentNotesApi:
       options.agentNotesApi ??

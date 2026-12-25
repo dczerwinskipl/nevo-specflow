@@ -35,6 +35,7 @@ semantics live under [workflow architecture](../workflow/).
   - [Commit policy and workflow-state writes](document-commit-policy.md)
 - [Workspace execution claims](workspace-execution-claims.md)
 - [Agent step execution](agent-step-execution.md): broker, invocation capability, agent attempt lifecycle
+- [Automation of a Specification](automation.md): when it looks, what holds it, one start at a time
 
 ## Runtime reads and policy
 

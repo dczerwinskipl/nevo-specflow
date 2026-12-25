@@ -7,6 +7,7 @@ export {
   listFindingsForRead,
   loadExecutionCatalogue,
   openWorkflow,
+  readAutomationForRead,
   readExecutionForRead,
   readExecutionSnapshotForRead,
   readAgentNoteForRead,
@@ -16,6 +17,23 @@ export {
   type ProjectDocumentHit,
   type SpecificationCheckout,
 } from './composition';
+export {
+  automationRunOf,
+  decideAutomation,
+  openAgentAttemptsOf,
+  readAutomation,
+  specificationReturnOf,
+  type AutomationCause,
+  type AutomationDecision,
+  type AutomationInput,
+  type AutomationReading,
+  type AutomationNeed,
+  type AutomationScope,
+  type AutomationStanding,
+  type AutomationStart,
+  type AutomationTurn,
+  type OpenAgentAttempt,
+} from './automation';
 export { startable as startableNextStep } from './operations/actions';
 export { readArchetypeCatalogue, readArchetypeFirstStep } from './archetype-catalogue';
 export {

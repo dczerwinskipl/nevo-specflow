@@ -13,6 +13,14 @@ import { apiErrorCode } from '../../../shared/http/apiErrorCode';
 
 type Details = NonNullable<WorkflowError['details']>;
 
+/** Check outcome was answered: nothing proves yet whether the agent still works. */
+export class OutcomeStillUnknown extends Error {
+  constructor(cause: unknown) {
+    super('The outcome of the agent is still unknown.', { cause });
+    this.name = 'OutcomeStillUnknown';
+  }
+}
+
 /**
  * A refused workflow command as the UI renders it: the stable `code`, the gates or exit blockers the
  * refusal names, and whether the request may have been applied. The server `message` is never shown.
@@ -52,6 +60,8 @@ export interface WorkflowRefusal {
   readonly attribution?: NonNullable<Details['attribution']>;
   /** The answer was lost: the request may have been applied. */
   readonly outcomeUnknown: boolean;
+  /** Check outcome found no proof (`OutcomeStillUnknown`): nothing was lost, and it can be asked again. */
+  readonly stillUnknown?: boolean;
   /** The server's actionable explanation when the refusal's code alone is generic (`WORKFLOW_INPUT_INVALID`). */
   readonly detail?: string;
 }
@@ -123,6 +133,7 @@ export function workflowRefusalOf(error: unknown): WorkflowRefusal {
     openTasks: details?.openTasks ?? [],
     undecidedTasks: details?.undecidedTasks ?? [],
     outcomeUnknown: isApiError(error) && error.outcome === 'unknown',
+    ...(error instanceof OutcomeStillUnknown ? { stillUnknown: true } : {}),
     ...(detail !== undefined ? { detail } : {}),
   };
 }
@@ -136,6 +147,10 @@ export function refusedTasks(refusal: WorkflowRefusal) {
  * The i18n key of the one sentence that explains a refused workflow command (`workflowExecution.refusal.*`).
  */
 export function workflowRefusalKey(refusal: WorkflowRefusal) {
+  if (refusal.stillUnknown) {
+    return 'workflowExecution.refusal.outcomeStillUnknown';
+  }
+
   if (refusal.outcomeUnknown) {
     return 'workflowExecution.refusal.outcomeUnknown';
   }

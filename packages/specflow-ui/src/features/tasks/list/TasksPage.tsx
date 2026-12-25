@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Button, EmptyState, TextInput, Typography } from '@nevo/ui';
+import { Zap } from 'lucide-react';
+import { Alert, Button, EmptyState, TextInput, Typography, cn } from '@nevo/ui';
 import { LoadingPresentation } from '../../../app/loading/LoadingPresentation';
 import { FilterChip } from '../../../shared/operational-list';
 import { WorkspaceSection } from '../../../shared/workspace-section';
@@ -45,6 +46,10 @@ export interface TasksPageProps {
   readonly choiceScope?: string;
   /** Whether to show the monospace Task key on each row (default true). */
   readonly showTaskKey?: boolean;
+  /** The Tasks automation starts itself. */
+  readonly queued?: ReadonlySet<string>;
+  /** The way to automation's panel, named after its state; absent where it is not offered. */
+  readonly automation?: { readonly label: string; readonly onOpen: () => void };
   /** Specification-wide In progress count (keeps progress bar consistent while filtering). */
   readonly inProgress?: number;
   /** Specification-wide Ready to start count (keeps progress bar consistent while filtering). */
@@ -66,17 +71,29 @@ export function TasksPage({
   workStateOf,
   choiceScope,
   showTaskKey = true,
+  queued,
+  automation,
   inProgress,
   ready,
 }: TasksPageProps) {
   const { t } = useTranslation();
   const [query, setQuery] = useState('');
 
-  const newTask = onNewTask ? (
-    <Button size="sm" variant="secondary" leadingIcon="plus" onClick={onNewTask}>
-      {t('taskAuthoring.tasks.newTask')}
-    </Button>
-  ) : null;
+  const actions =
+    onNewTask || automation ? (
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        {automation ? (
+          <Button size="sm" variant="secondary" leadingIcon={Zap} onClick={automation.onOpen}>
+            {automation.label}
+          </Button>
+        ) : null}
+        {onNewTask ? (
+          <Button size="sm" variant="secondary" leadingIcon="plus" onClick={onNewTask}>
+            {t('taskAuthoring.tasks.newTask')}
+          </Button>
+        ) : null}
+      </div>
+    ) : null;
 
   if (state.status === 'loading') {
     return <LoadingPresentation shape="list" label={t('taskOverview.page.loading')} fetching />;
@@ -194,10 +211,10 @@ export function TasksPage({
       ) : null}
       {notice}
       <WorkspaceSection aria-label={t('specification.tasksHeading')}>
-        {showProgress || newTask ? (
+        {showProgress || actions ? (
           <div className="flex min-w-0 flex-wrap items-end justify-between gap-4">
             {showProgress && view.progress ? (
-              <div className="min-w-0 flex-1">
+              <div className={cn('min-w-0 flex-1', automation && 'basis-60')}>
                 <TaskProgress
                   progress={view.progress}
                   {...(inProgressCount !== undefined ? { inProgress: inProgressCount } : {})}
@@ -207,7 +224,7 @@ export function TasksPage({
             ) : (
               <span />
             )}
-            {newTask ? <div className="shrink-0">{newTask}</div> : null}
+            {actions}
           </div>
         ) : null}
         {listed === 0 && !filterChip ? (
@@ -238,6 +255,7 @@ export function TasksPage({
             titleOf={titleOf}
             {...(stepTitleOf ? { stepTitleOf } : {})}
             {...(workStateOf ? { workStateOf } : {})}
+            {...(queued ? { queued } : {})}
             {...(choiceScope ? { choiceScope } : {})}
             searching={Boolean(needle)}
             {...(focusGroup ? { focusGroup } : {})}

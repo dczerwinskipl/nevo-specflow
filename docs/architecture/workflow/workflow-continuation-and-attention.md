@@ -187,7 +187,8 @@ subject's own `attention` and placed like a decision item.
 **Findings that repeat (ADR 0040).** A run that has not ended has at most one `findings-repeat` item
 beside its workflow item, whatever the run is doing, since the next round may start on its own. It
 carries `findingSignals`, all [signals](workflow-findings.md#signals-about-findings-that-repeat) of the
-run. Its action `review-findings` opens the run's findings in the UI; `return-to-step` is the alternative when the run
+run. Its step is the one whose findings repeat or, when one step sent the work back too often
+(`returned-repeatedly`, then the first signal), the one the run waits at. Its action `review-findings` opens the run's findings in the UI, `view-result` stands in for it when the run has none; `return-to-step` is the alternative when the run
 has a legal return. The workspace item is `task-findings.<id>` or `specification-findings`. It is
 excluded from the subject's own `attention` and placed like a decision item. It goes away when the
 findings no longer repeat, not with a start.
@@ -249,15 +250,15 @@ project control lock. `openWorkflow` returns a snapshot of the
 definition catalogue: after a definition edit, including `rememberArchetypeModel`, call `openWorkflow`
 again to see it.
 
-The Engine only decides. Starting or continuing a Session from a `continue` decision is the Runtime's
-job (plan 06, F01).
+The Engine only decides. Starting a Session from a `continue` decision is the Runtime's job, and it does so
+only for the chosen Tasks of a Specification whose [automation](../runtime/automation.md) is on. Otherwise a
+`continue` decision is the default of the start dialog.
 
 ### Tasks are started by the owner
 
 A Task has no previous step, so no transition decides how it continues. A Task never starts and never
 gets attention just because it is ready: a continuation is derived for a Task only once one of its
 own steps finished or returned, and before its first start only a start blocker a person has to fix
-is attention (above). The owner starts Tasks. The intended model (plan 06,
-"Run selected Tasks") is that the owner selects Tasks and presses "run", and the Runtime orchestrator
-runs that selection with agents in dependency order, recording attention only when the run cannot
-proceed.
+is attention (above). The owner starts Tasks, one by one or by choosing them for
+[automation](../runtime/automation.md), which starts them with agents in dependency order and leaves to the
+owner only what it may not start.

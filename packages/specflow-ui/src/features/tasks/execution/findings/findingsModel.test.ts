@@ -32,6 +32,7 @@ import {
   findingsTurnOf,
   outcomeEntries,
   repeatsOf,
+  returnedTooOften,
   shortPlaceOf,
 } from './findingsModel';
 
@@ -301,4 +302,25 @@ it('sends one entry per finding, trimmed, with a record for one marked fixed', (
     { id: 'F2', rejected: 'not a problem' },
     { id: 'F3', 'risk-accepted': 'preview only' },
   ]);
+});
+
+it('says how often the work was sent back only while nobody is at it', () => {
+  const signal = {
+    kind: 'returned-repeatedly' as const,
+    step: 'review',
+    findings: ['F2'],
+    rounds: 3,
+  };
+  const told = (projection: WorkflowActionProjection) => {
+    const withSignal = {
+      ...projection,
+      findings: runFindings(undefined, { signals: [signal] }),
+    };
+
+    return returnedTooOften(withSignal, findingsTurnOf(withSignal, isViewer));
+  };
+
+  expect(told(taskWorkflowProjection('ready-agent'))).toEqual(signal);
+  expect(told(agent('working'))).toBeUndefined();
+  expect(told(endedWithFindings())).toBeUndefined();
 });

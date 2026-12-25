@@ -21,6 +21,7 @@ import type {
   SessionSelection,
 } from '@nevo/specflow-contracts/workflow';
 import { continuableAttemptOf } from '../agent/agentAttempt';
+import { checkTurnOutcome } from '../agent/checkTurnOutcome';
 import { workflowRefusalOf } from '../refusal';
 
 /**
@@ -31,6 +32,14 @@ export class RowMovedOn extends Error {
   constructor() {
     super('The task moved on since the row was read.');
     this.name = 'RowMovedOn';
+  }
+}
+
+/** The agent's Session is not here any more, so there is nothing to ask about its outcome. */
+export class SessionMissing extends Error {
+  constructor() {
+    super('The session of the agent is missing.');
+    this.name = 'SessionMissing';
   }
 }
 
@@ -72,6 +81,8 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
   const [starting, setStarting] = useState<ReadonlyMap<string, number>>(new Map());
   const [settledAt, setSettledAt] = useState<ReadonlyMap<string, number>>(new Map());
   const [failure, setFailure] = useState<RowFailure>();
+  /** The Tasks whose outcome is being checked: a check of another Task does not free them. */
+  const [checking, setChecking] = useState<ReadonlySet<string>>(new Set());
   const { t, i18n } = useTranslation();
   const titles = useAgentTitles(specId);
   const now = useNow();
@@ -120,14 +131,30 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
   const checkOutcome = useMutation({
     mutationFn: async (taskId: string) => {
       const view = (await projectionOf(taskId)).agentAttempt;
-      if (!view?.turn) {
+      // Without a record of the attempt there is no Turn to ask about: its row says so once it is read.
+      if (!view?.turn || view.turn.state === 'unrecorded') {
         throw new RowMovedOn();
       }
 
-      await managedSessionsApi.reconcile(view.sessionId, view.turn.turnId, newId());
+      if (!view.turn.turnId) {
+        throw new SessionMissing();
+      }
+
+      await checkTurnOutcome(
+        managedSessionsApi,
+        { sessionId: view.sessionId, turnId: view.turn.turnId },
+        newId(),
+      );
     },
     ...reporting,
-    onSettled: refresh,
+    onMutate: (taskId) => {
+      reporting.onMutate(taskId);
+      setChecking((current) => new Set(current).add(taskId));
+    },
+    onSettled: async (_result, _error, taskId) => {
+      await refresh();
+      setChecking((current) => new Set([...current].filter((id) => id !== taskId)));
+    },
   });
   const resume = useMutation({
     mutationFn: async (taskId: string): Promise<AgentStepExecutionResult> => {
@@ -316,6 +343,7 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
   return {
     stop,
     checkOutcome,
+    checkingOutcome: (taskId: string) => checking.has(taskId),
     resume,
     startManual,
     openAgent,

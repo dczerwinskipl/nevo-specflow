@@ -434,9 +434,10 @@ A wait that would complete stays in place meanwhile, and its `wait-ready-to-sett
 The notes have their own item, `notes-open`
 ([attention](workflow-continuation-and-attention.md#continuation-and-attention)).
 
-**Scheduler requirement (future).** A decision with a return needs the Specification's checkout free
+**Room for the owner's operations.** A decision with a return needs the Specification's checkout free
 of agent Turns: while a Turn runs, the owner's write is refused BUSY with the Session that holds it,
-and nothing is queued. A scheduler that starts Tasks continuously in the same checkout must leave room
-for the owner's Specification operations (decide with a return, Return, Confirm): it must not start
-the next Task Turn while an owner operation on the Specification waits, so that owner operations are
-never starved. There is no queue or scheduler now; this is a requirement on the one that comes.
+and nothing is queued. [Automation](../runtime/automation.md) starts nothing while a result of the
+Specification awaits confirmation, or while a request of the Specification or one that recommends its
+return waits for the owner, or for the return they decided. For any other operation that needs the checkout free (a Return, a decision with a return
+the request did not recommend) the owner pauses automation first: the working agent finishes and no other
+one starts.

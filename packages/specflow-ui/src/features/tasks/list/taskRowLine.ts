@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next';
+import { translateMessage } from '../../../i18n/message';
 import type { SemanticSupporting } from '../../../shared/operational-list';
 import {
   taskAttentionOverlay,
@@ -6,6 +7,7 @@ import {
   type TaskAttentionOverlay,
   type TaskAttentionSource,
 } from '../read-model';
+import { findingsRepeatReason } from '../overview/attentionWording';
 import type { TaskListRowView } from './taskListModel';
 
 /** Statuses whose row names the dependencies (`after T-02, T-03`): the Task has not run yet. */
@@ -20,7 +22,8 @@ export interface TaskRowLines {
   /**
    * The supporting text: the hold reason verbatim, else the dependencies ("after T-02"). With an
    * overlay only a hold reason stays (the reason the Task is held is never hidden by the attention
-   * it causes), and not for an escalation, whose overlay already quotes it.
+   * it causes), and not for an escalation, whose overlay already quotes it. Without any of them, that
+   * automation starts the Task.
    */
   readonly text?: string;
   /** The status line says more than the status's name (the Tasks it waits for). */
@@ -52,10 +55,20 @@ export function taskRowLines(
   t: TFunction,
   specificationTitle?: string,
   titleOf?: (taskId: string) => string | undefined,
+  queued = false,
 ): TaskRowLines {
+  const source = taskRowAttention(row, specificationTitle);
+  // The Overview's words for findings that repeat; the Engine's message is English.
+  const repeats =
+    row.attention?.reason === 'findings-repeat'
+      ? findingsRepeatReason({ kind: 'task', ...row.attention })
+      : undefined;
   const overlay = taskAttentionOverlay(
     {
-      ...taskRowAttention(row, specificationTitle),
+      ...source,
+      ...(source.item && repeats
+        ? { item: { ...source.item, message: translateMessage(t, repeats) } }
+        : {}),
       ...(titleOf ? { titleOf } : {}),
     },
     t,
@@ -85,7 +98,7 @@ export function taskRowLines(
     ? row.attention?.reason === 'task-escalated'
       ? undefined
       : holdReason
-    : (holdReason ?? after);
+    : (holdReason ?? after ?? (queued ? t('automation.queued') : undefined));
 
   return {
     status: taskStatusSupporting(row.statusId, label),

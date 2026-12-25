@@ -161,6 +161,7 @@ export function createAgentExecutionFeature(
         : {}),
       turnEnding: (sessionId, turnId) =>
         options.coordinator?.()?.turnEnding(sessionId, turnId) ?? Promise.resolve(undefined),
+      sessions: () => options.coordinator?.(),
     }),
     sessions: () => options.coordinator?.(),
     ...(options.projectId ? { projectId: options.projectId } : {}),

@@ -294,3 +294,11 @@ export function brokenTask(taskId: string): never {
     `The Task "${taskId}" is broken: its resource or its run record is missing, or its run does not follow from its history or its status; restore it from Git.`,
   );
 }
+
+/** The sequence of the newest history entry of a run; 0 before its first start. */
+export const newestSequence = (run: WorkflowRun | undefined): number =>
+  Math.max(
+    0,
+    ...(run?.attempts ?? []).map((entry) => entry.sequence),
+    ...(run?.returns ?? []).map((entry) => entry.sequence),
+  );

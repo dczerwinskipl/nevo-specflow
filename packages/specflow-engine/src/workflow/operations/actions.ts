@@ -464,7 +464,7 @@ export interface AgentAttemptView {
   readonly model?: string;
   readonly turn: {
     readonly turnId: string;
-    readonly state: 'working' | 'stopping' | 'unknown' | 'ended' | 'session-missing';
+    readonly state: 'working' | 'stopping' | 'unknown' | 'ended' | 'session-missing' | 'unrecorded';
     readonly boundAt: string;
     readonly endedAt?: string;
     /**
@@ -1287,7 +1287,7 @@ export function inspectActionsWithCandidates(
 }
 
 /** The dependencies of ONE read whose attention and `notes` gates judge the same read of the notes. */
-function withNotesReadOnce(dependencies: ActionDependencies): ActionDependencies {
+export function withNotesReadOnce(dependencies: ActionDependencies): ActionDependencies {
   const { store } = dependencies;
   let files: ReturnType<typeof store.readNotes> | undefined;
 

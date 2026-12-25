@@ -1,0 +1,192 @@
+---
+id: architecture.runtime.automation
+type: architecture
+title: Automation of a Specification
+status: current
+scope: specflow
+areas: [workflow, runtime]
+read_when:
+  - changing when or for whom automation starts an agent
+  - adding a cause automation stops for, or a notification about it
+summary: >-
+  When automation looks, what it decides, how a start is made at most once, and what is stored and shown.
+related:
+  - adr.0042-automation-of-a-specification
+  - architecture.workflow.workflow-continuation-and-attention
+  - architecture.runtime.agent-step-execution
+---
+
+# Automation of a Specification
+
+Automation starts the recommended agent for the next steps of the chosen Tasks, one at a time. The
+decisions behind it are in [ADR 0042](../decisions/0042-automation-of-a-specification.md).
+
+| Part                              | Where                                              |
+| --------------------------------- | -------------------------------------------------- |
+| What is next and what holds it    | Engine, `workflow/automation` (`decideAutomation`) |
+| The loop, its file and its routes | Runtime, `features/automation`                     |
+| States, standings and causes      | `@nevo/specflow-contracts/automation`              |
+| Check of a start and the start    | [Agent step execution](agent-step-execution.md)    |
+
+## A look
+
+A look reads the Specification once, decides, and makes at most one start. There is one look at a time per
+Specification; what happens during it causes one more. Automation looks:
+
+- when a Turn starts, asks the owner or ends, and when a Turn whose outcome was unknown is settled later
+  because the project was busy
+  ([native-stop evidence](../ai/session-storage-and-lifecycle.md#positive-evidence-and-operator-recovery));
+- after a successful request over HTTP that may change something;
+- once at startup, after the recovery of Sessions and the first check of the providers, also when that
+  check failed (each start asks its provider itself);
+- about once a minute while something holds it or its last look failed, because a change by the CLI, by Git
+  in a terminal or of a provider's sign-in announces nothing. Not while an agent works, and not while it is
+  paused or off. For uncommitted changes that look runs one `git status` and checks the start again only
+  when the commit or the listed paths changed.
+
+A failed look is logged. After three in a row the standing is `stopped` with `look-failed`, until a look
+succeeds. Only the Runtime that has the Session store of the project looks. It stops before its Sessions
+close.
+
+## The decision
+
+`decideAutomation` is a pure function of one reading of the workflow, the choice, the starts made so far
+and the state of each open agent Turn. In this order:
+
+1. **Finished** when every chosen Task is closed, whatever else is open in the Specification.
+2. **Everything holds** while an agent works, the commit of an attempt waits or failed, a held suspension
+   waits, an open agent attempt asks, ended or cannot be read, a decision request concerns more than one
+   Task, notes do not read back, or a result of the Specification awaits confirmation.
+3. **One Task and its dependants hold** for the causes of that Task. It is listed in `needsYou`.
+4. **The next automatic step** of a started Task is the next start, then the first start of a chosen Task
+   whose dependencies are completed and whose gates hold, in the order of the Tasks page.
+5. **Nothing to start:** `waiting` while Tasks are left to the owner, `cannot-go-on` when the rest needs
+   Tasks that were not chosen (`missing`), otherwise `waiting` for a document another Task writes.
+
+A decision request belongs to the subject of the attempt that wrote its newest `escalate` event. It
+concerns one Task when that is a Task and the request recommends no return of the Specification.
+
+A request the owner decided in place (`route: in-place`) holds nothing any more, although its note stays open
+until an agent carries the decision out: the step that does it may be one of the Specification that waits
+for the Tasks. The Specification still cannot complete before that. A request decided with a return holds
+until it is settled, and one that an agent gave back waits for the owner and holds again.
+
+`findings-repeat` holds a Task right after the return that raised a
+[signal](../workflow/workflow-findings.md#signals-about-findings-that-repeat). When the owner starts one
+more round themselves, its review follows. `started-repeatedly` holds a Task whose step automation started
+as often as the workflow allows returns, counted since the last judged return or the last action of
+somebody else.
+
+## A start
+
+The start check of agent step execution gives the recommended agent and Session. What it says becomes the
+standing: `waiting` when it passes by itself (another agent in the checkout, no free place, a provider still
+being checked), `stopped` when something has to be repaired (uncommitted changes, a provider that refuses,
+an agent whose outcome nobody knows) or every recommended agent has used its limit (`provider-limit`; it goes
+on after the reset), or the Task is left to the owner when no agent or Session can be
+chosen without them. It is also `provider-limit`, and no choice for the owner, when only the author of the
+work to judge could run and another agent of the role has merely used its limit (`suitableAfterLimit` of the
+recommendation, which no client reads). Who switched automation on without the right to see limits has none to
+go by: that Task is left to the owner.
+
+A Task whose own agent cannot start (`provider-limit`, `agent-unavailable`) is passed over in that look, with
+the Tasks that depend on it, whether its check or its start said so. The next possible start is tried
+instead. Only when there is none does the standing say `stopped` with the cause of the first Task passed
+over; that Task stays in `queued`, since automation starts it itself later.
+
+A sign-in or a repaired provider announces nothing, and nobody may have a page open. A look that meets a Task
+waiting for a provider (`provider-limit`, `agent-unavailable`, `provider-checking`, or no agent to choose)
+therefore has the providers read again in the background, also while another Task goes on. That happens at
+most every five minutes for all Specifications together, and the next look uses the answer. The providers'
+own rules still decide how much of a reading runs: a ready answer is kept for 30 seconds (Claude: 15 minutes,
+with its installation and sign-in read every 30 seconds), and one that is not ready is checked each time. The
+reset of a limit needs no reading: the first look after it starts the Task.
+
+A start is made at most once:
+
+1. The decision is made again from a new reading. When it names another start, the look begins again. An
+   attempt opened meanwhile holds everything in it, whatever its agent does.
+2. The entry `pending` is written: request id, subject, step, the newest history entry of the run (`after`)
+   and the accepted agent and Session. It is not written when the owner paused or changed the choice
+   meanwhile. Then the right of the person is asked once more; without it the entry is taken back.
+3. The ordinary start is called with `expected: { step, after }` and `asRecommended`. The Engine refuses it
+   when the history of the run went on. The start takes seconds, so the state, the choice and the right are
+   asked again inside it, right before the attempt is recorded (`stillWanted`). When one of them changed, no
+   attempt is written, the entry is removed, and it does not count as a failed start. From the record of the
+   attempt on the start goes on: a pause lets an agent finish its step.
+4. The next look settles the entry from the run. The start happened when the first attempt of that step
+   newer than `after` is its own: the journal of the attempt names the Turn of this request (`startedBy`).
+   Only then it counts as a start automation made. An attempt a person started at the same moment, by hand
+   or for an agent, is theirs, and so is one without a journal here: it is not counted and gets no request
+   of automation, and `after` keeps the start from being made a second time. Without an attempt nothing was
+   started, and the decision is made again.
+5. A recorded attempt whose Turn was never sent is completed by the same request, which finds the bound
+   Turn. While the checkout is busy or no place is free the entry stays. After any other error the entry is
+   removed, the error goes to the log, and the next look says what the attempt is in: `running` when the
+   Turn was sent before the error, otherwise `stopped` with the cause `start-refused`, because no agent ran.
+
+The agents of the open attempts are read after the run. An answer about another attempt means that the run
+went on in between, so the look begins again instead of deciding from it.
+
+An open attempt without a Turn may also be a start somebody makes by hand at that moment. While this Runtime
+makes it, it counts as working, and the timer goes on because it may still fail. Any other becomes a stop
+only when a later look by the timer still sees it.
+
+## State
+
+One file per Specification, `runtime/automation/<specId>.json` in the local state of the Project Home. It
+holds the state (`on`, `paused`, `off`), who switched it on last, the choice, the starts made, the pending
+entry, the last known return of the Specification and what the last look found. An unreadable file counts as
+off and is logged.
+
+- `revision` rises with every change of the state or the choice. A change names the revision it is based on.
+- `standing.number` rises when the kind, the cause, its source or the Tasks left to the owner change. It is
+  what a later notification compares.
+- A change to `on` leaves the standing out until the first look after it, so `on` without a standing means
+  that automation has not looked yet. `lastNumber` keeps the count meanwhile. When that first look fails,
+  the standing says `look-failed` at once; later only after three failed looks in a row.
+- `queued`, `missing` and `progress` are written also before the check of a next start, so a reader sees the
+  end of a step while that check runs. The answer of the routes has `starts`, the number of the starts made.
+  Two steps can differ in nothing else: a client reads the workflow again when any of these changed.
+- `starting` is there while this Runtime makes a start, from the entry `pending` until the agent works or
+  the start failed or was taken back. It is not stored. A pause does not end it, because an agent may still
+  begin to work, and it needs no Continue to end. An entry a stopped Runtime left behind is no start being
+  made: while automation is paused it is neither sent again nor shown, and Continue settles it. A start is
+  made only from a clean checkout, so `starting` also tells a client that the work of the step before is
+  committed, seconds before the agent has its Session.
+- `progress` is counted again whenever the choice changes. A pause or `off` with the same choice does not
+  read the workflow.
+- A return of the Specification newer than the known one pauses automation (`specification-returned`).
+- Automation switches itself off when no chosen Task is open, when the run of the Specification ended and
+  when the Specification no longer exists. A folder that is only missing in the current checkout, such as
+  after a switch to another branch, counts as that too; the owner switches automation on again.
+
+## Routes
+
+| Route                                       | Needs         |                                                     |
+| ------------------------------------------- | ------------- | --------------------------------------------------- |
+| `GET /api/specs/:specId/automation`         | `spec.view`   | State, standing and progress                        |
+| `GET /api/specs/:specId/automation/options` | `spec.view`   | The Tasks that can be chosen, and why others cannot |
+| `PUT /api/specs/:specId/automation`         | `spec.manage` | Switches on or off, pauses, changes the choice      |
+
+The caller of `on` becomes the person agents are started for. Their `spec.manage` is checked at each look
+that could start something and again just before the start (`not-allowed`). The work of somebody whose right
+was taken away is not started, and `on` by another person continues it.
+
+`capabilities.manage` in the answer of `GET` and `PUT` says whether the caller has `spec.manage` for this
+Specification, judged in the same scope as the guard of `PUT`, which checks it again. A client needs no
+project id to know whether to offer the switches.
+
+A reader who may not see usage limits gets `agent-unavailable` instead of `provider-limit`. The time of the
+reset is never part of the state.
+
+`PUT` answers 409 for an old revision, 422 for a Task that cannot be chosen, 404 for an unknown
+Specification and 503 in a Runtime without the Session store. Both `GET` routes answer 404 for an unknown
+Specification. The state looks for the Specification only when it has no file, so a Specification that was
+removed while automation was on still has its last state, which the next look switches off.
+
+## Limits
+
+Besides the [limitations of the decision](../decisions/0042-automation-of-a-specification.md#known-limitations):
+when the owner wrote to a working agent and it ends without a result, automation shows `stopped` for the
+moment before the Turn that answers the message starts, and the number of the standing rises.

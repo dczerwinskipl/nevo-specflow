@@ -16,6 +16,7 @@ import type { SpecificationWorkspaceData } from '../../specs/read-model';
 import { TaskSessionsSection } from '../../sessions';
 import { useUiModules } from '../../../app/ui-modules/UiModulesProvider';
 import { taskWorkSections } from '../extensions/taskWorkSections';
+import { unknownOutcomeHolds } from '../read-model';
 import type { FullTaskData } from '../read-model/model';
 import { TaskContextSection } from './context/TaskContextSection';
 import type { ContextNames } from './context/contextPresentation';
@@ -112,8 +113,10 @@ export function TaskAuthoringView({
   // Repository's Commit waits too, and says why. A failed one leaves it open: the owner's commit is
   // the recovery (Commit as owner…, ADR 0029).
   const interruptedCommit = projection?.interrupted;
-  const interruptedCommitHeld =
-    interruptedCommit?.commit.state === 'pending'
+  const outcomeUnknown = unknownOutcomeHolds(projection);
+  const commitHeld = outcomeUnknown
+    ? t('git.repository.agentUnknown')
+    : interruptedCommit?.commit.state === 'pending'
       ? t('switchAgent.repository.pending', { attempt: interruptedCommit.attempt })
       : undefined;
   const otherTasks: DependencyTask[] = (workspace?.taskGroups ?? []).flatMap((group) =>
@@ -355,7 +358,8 @@ export function TaskAuthoringView({
         <CheckoutRepository
           specId={specId}
           title={workspace?.title ?? specId}
-          commitHeld={interruptedCommitHeld}
+          commitHeld={commitHeld}
+          commitHeldHint={outcomeUnknown ? t('git.repository.agentUnknownHint') : undefined}
         />
       </div>
     </div>

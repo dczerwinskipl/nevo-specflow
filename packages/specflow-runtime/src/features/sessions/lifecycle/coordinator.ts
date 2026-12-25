@@ -39,7 +39,7 @@ import type { BriefDeliveries } from '../persistence/brief-deliveries';
 import { validateDriverFact } from '../providers/facts';
 import { nativeStopEvidence } from '../providers/process';
 import { stoppedOutcome } from '../providers/stop';
-import { executionBinding, type SessionEffects } from './effects';
+import { engineCode, executionBinding, isProjectBusy, type SessionEffects } from './effects';
 import { createManagedInvocation } from './managed-invocation';
 import { redactFact, type InvocationCapabilities } from './invocation-capabilities';
 import { redactAgentCapabilityShapes } from '@nevo/specflow-contracts/runtime';
@@ -50,6 +50,10 @@ import {
   withWriteAccessNote,
   type WriteAccessNote,
 } from './read-only-fallback';
+
+/** The pauses between the tries of a settlement the busy project refused: doubled up to the longest. */
+const BUSY_PAUSE_MS = 500;
+const BUSY_PAUSE_MAX_MS = 30_000;
 
 /** In-process options of a Turn start (agent step execution); never taken from a request. */
 export interface TurnStartOptions {
@@ -135,6 +139,12 @@ export function createSessionCoordinator(
   invocationCapabilities?: InvocationCapabilities,
   /** Where contained failures are reported (the Runtime's logger). */
   log?: SessionLog,
+  /**
+   * Called when a Turn started, when its agent asks the owner something, and once it ended completely:
+   * its claim is settled and its Session takes the next Turn, or its outcome is unknown. Called again
+   * when an unknown one was settled later without a click. It must not throw.
+   */
+  onTurnChange?: () => void,
 ) {
   const driverList: readonly SessionDriver[] = Array.isArray(drivers)
     ? drivers
@@ -359,6 +369,7 @@ export function createSessionCoordinator(
 
   const active = new Map<string, ActiveInvocation>();
   let closed = false;
+  const closing = new AbortController();
   const call = store.call;
   async function persistFact(
     command: Extract<StoreCommand, { op: 'fact' }>,
@@ -459,8 +470,14 @@ export function createSessionCoordinator(
    * Settles a detached Turn on positive evidence only: the Engine claim's own settlement, else
    * native-stop evidence (no process of the identity recorded before dispatch remains), which
    * first settles the claim through its lifecycle. "Cannot tell" and a live process stay unknown.
+   * `patience` (aborted at close): nobody waits for the answer, so a busy project is waited for longer.
    */
-  async function recover(candidate: EffectRecoveryCandidate, actor: string, requestId: string) {
+  async function recover(
+    candidate: EffectRecoveryCandidate,
+    actor: string,
+    requestId: string,
+    patience?: AbortSignal,
+  ) {
     const { nativeProcess, binding, ...identity } = candidate;
     if (active.has(candidate.turnId) || (binding !== undefined && !effects)) {
       throw new SessionError(
@@ -480,7 +497,7 @@ export function createSessionCoordinator(
               identity.nativeDispatched || (evidence !== undefined && evidence !== 'stopped'),
           }
         : undefined;
-    const receipt = claim ? await effects!.reconcile(claim) : undefined;
+    const receipt = claim ? await effects!.reconcile(claim, patience) : undefined;
     // An interrupted native-result receipt of a recorded process is this path's own claim
     // settlement, committed before a crash interrupted the Turn's settlement: finish it alike.
     let stopped =
@@ -498,7 +515,7 @@ export function createSessionCoordinator(
       }
 
       if (claim) {
-        await effects!.settleStopped(claim);
+        await effects!.settleStopped(claim, patience);
       }
 
       stopped = true;
@@ -534,26 +551,86 @@ export function createSessionCoordinator(
   /**
    * {@link recover} of one Turn that just detached unknown in this Runtime; no proof keeps it
    * unknown. Skipped once the Runtime is closing (startup recovery asks then): shutdown neither
-   * waits for it nor reports what closing interrupted.
+   * waits for it nor reports what closing interrupted. Only a busy project is waited for, in the
+   * background ({@link settleOnceFree}).
    */
   async function settleDetached(sessionId: string, turnId: string) {
     try {
-      const [candidate] = await call<EffectRecoveryCandidate[]>({
-        op: 'effect-candidates',
-        sessionId,
-        turnId,
-      });
-      if (candidate && !closed) {
-        await recover(candidate, 'runtime-recovery', candidate.invocationId);
-      }
+      await recoverTurn(sessionId, turnId);
     } catch (error) {
-      // Missing proof remains unknown: Check outcome or startup recovery asks again.
-      if (!closed) {
-        log?.warn(
-          { ...failureDetails(error), sessionId, turnId },
-          'A Turn with an unknown outcome could not be settled when it ended.',
-        );
+      unsettled(error, sessionId, turnId, 'could not be settled when it ended.');
+    }
+  }
+
+  /** {@link recover} of the Turn as it is now; nothing when it is settled or the Runtime closes. */
+  async function recoverTurn(sessionId: string, turnId: string) {
+    const [candidate] = await call<EffectRecoveryCandidate[]>({
+      op: 'effect-candidates',
+      sessionId,
+      turnId,
+    });
+    if (candidate && !closed) {
+      await recover(candidate, 'runtime-recovery', candidate.invocationId, closing.signal);
+    }
+  }
+
+  /**
+   * An automatic settlement failed. Missing proof remains unknown: Check outcome or startup recovery
+   * asks again. A busy project says nothing about the proof, so it is asked again here.
+   */
+  function unsettled(error: unknown, sessionId: string, turnId: string, what: string) {
+    if (closed) {
+      return;
+    }
+
+    const busy = isProjectBusy(error);
+    log?.warn(
+      { ...failureDetails(error), sessionId, turnId, ...(busy ? { retrying: true } : {}) },
+      'A Turn with an unknown outcome ' + what,
+    );
+    if (busy) {
+      void settleOnceFree(sessionId, turnId, engineCode(error));
+    }
+  }
+
+  /**
+   * Asks for the settlement of a detached Turn again while the project is busy, with growing pauses,
+   * until it is settled (also by Check outcome), another error answers or the Runtime closes. Its
+   * claim holds the checkout meanwhile, so nothing starts there. It never rejects. `refusal` is the
+   * code already logged: another one is logged once, and no refusal at every try.
+   */
+  async function settleOnceFree(sessionId: string, turnId: string, refusal: unknown) {
+    const logged = new Set([refusal]);
+    for (let pause = BUSY_PAUSE_MS; ; pause = Math.min(pause * 2, BUSY_PAUSE_MAX_MS)) {
+      await delay(pause, undefined, { signal: closing.signal, ref: false }).catch(() => undefined);
+      if (closed) {
+        return;
       }
+
+      try {
+        await recoverTurn(sessionId, turnId);
+      } catch (error) {
+        if (isProjectBusy(error)) {
+          const code = engineCode(error);
+          if (!closed && !logged.has(code)) {
+            logged.add(code);
+            log?.warn(
+              { ...failureDetails(error), sessionId, turnId, retrying: true },
+              'A Turn with an unknown outcome still waits for the project to be free.',
+            );
+          }
+
+          continue;
+        }
+
+        unsettled(error, sessionId, turnId, 'could not be settled once the project was free.');
+      }
+
+      if (!closed) {
+        onTurnChange?.();
+      }
+
+      return;
     }
   }
 
@@ -600,14 +677,12 @@ export function createSessionCoordinator(
           try {
             await recover(candidate, 'runtime-recovery', candidate.invocationId);
           } catch (error) {
-            // Missing proof remains unknown; continue past it without redispatch.
-            log?.warn(
-              {
-                ...failureDetails(error),
-                sessionId: candidate.sessionId,
-                turnId: candidate.turnId,
-              },
-              'A Turn with an unknown outcome could not be settled at startup.',
+            // Continue past it without redispatch.
+            unsettled(
+              error,
+              candidate.sessionId,
+              candidate.turnId,
+              'could not be settled at startup.',
             );
           }
         }
@@ -974,6 +1049,10 @@ export function createSessionCoordinator(
             }
 
             seq = next;
+            if (fact.kind === 'interaction') {
+              onTurnChange?.();
+            }
+
             if (fact.kind === 'owner-message') {
               // Delivered: the conversation's entry (its id is the message's) is the durable proof,
               // committed first; the sender's record follows, and a restart in between is reconciled
@@ -1053,6 +1132,7 @@ export function createSessionCoordinator(
                 ...(options.branchUpdate ? { branchUpdate: options.branchUpdate } : {}),
                 ...(options.agentPermissions ? { permissions: options.agentPermissions } : {}),
                 signal: controller.signal,
+                closing: closing.signal,
                 stop: () => controller.abort('persistence-loss'),
                 persist: emit,
                 ...(log ? { log } : {}),
@@ -1156,10 +1236,13 @@ export function createSessionCoordinator(
             if (writing && uncertain && !closed) {
               await settleDetached(sessionId, admitted.turnId);
             }
+
+            onTurnChange?.();
           }
         })();
         // Store errors must not become unhandled rejection; lifecycle remains recoverable on disk.
         void live.done.catch(() => undefined);
+        onTurnChange?.();
 
         return { turnId: admitted.turnId };
       } finally {
@@ -1401,6 +1484,7 @@ export function createSessionCoordinator(
       }
 
       closed = true;
+      closing.abort();
       // A provider's background discovery (its probe runs in the workspace) ends with the Runtime.
       const driversClosing = Promise.all(
         driverList.map((driver) =>

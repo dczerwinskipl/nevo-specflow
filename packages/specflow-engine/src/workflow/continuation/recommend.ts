@@ -72,6 +72,11 @@ export interface AgentRecommendation {
   readonly reason?: 'other-than-author' | 'repeated-finding';
   readonly raisedEffort?: true;
   readonly cause?: 'none-suitable' | 'limits-used-up' | 'none-available';
+  /**
+   * Only with `none-suitable`: a provider that did not do the judged work has only used its limit, so
+   * there will be a suitable agent after the reset. For the Runtime's own use; no client reads it.
+   */
+  readonly suitableAfterLimit?: true;
   readonly excluded: readonly ProviderExclusion[];
   /** The role's Session a new one is the default instead of: its context is not carried over. */
   readonly insteadOfSession?: string;
@@ -235,6 +240,7 @@ type FreshChoice =
   | {
       readonly state: 'none';
       readonly cause: NonNullable<AgentRecommendation['cause']>;
+      readonly suitableAfterLimit?: true;
       readonly excluded: readonly ProviderExclusion[];
     };
 
@@ -276,6 +282,9 @@ function chooseFresh(
     return {
       state: 'none',
       cause: 'none-suitable',
+      ...(judged.some((entry) => !entry.author && !entry.down && entry.spent)
+        ? { suitableAfterLimit: true as const }
+        : {}),
       excluded: [
         ...excluded,
         ...able.map(({ launch: { provider } }) => ({ provider, reason: 'author' as const })),
@@ -426,7 +435,17 @@ export function recommendAgent<C extends RecommendationCandidate>(
 
   const { state, excluded } = fresh;
   if (state === 'none') {
-    return { ...start, recommendation: { state, cause: fresh.cause, excluded } };
+    const { cause, suitableAfterLimit } = fresh;
+
+    return {
+      ...start,
+      recommendation: {
+        state,
+        cause,
+        ...(suitableAfterLimit ? { suitableAfterLimit } : {}),
+        excluded,
+      },
+    };
   }
 
   const reason = facts.repeated

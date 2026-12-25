@@ -189,6 +189,7 @@ export function WorkView({ specId, data, stale = false }: WorkViewProps) {
         onOpenWorkflow={runtime.openWorkflow}
         onOpenFeedback={runtime.openFeedback}
         onOpenFindings={(named) => runtime.openFindings(undefined, named)}
+        onOpenRepository={runtime.openRepository}
         onViewChanges={runtime.openCommitChanges}
         {...(runtime.openNotes ? { onOpenNotes: runtime.openNotes } : {})}
         {...(runtime.noteHref ? { noteHref: runtime.noteHref } : {})}

@@ -1,6 +1,7 @@
 import type { FastifyInstance, RawServerBase } from 'fastify';
 import { Type, type Static, type TSchema, type TUnsafe } from 'typebox';
 
+import { AutomationSchema } from '@nevo/specflow-contracts/automation';
 import { AuthSessionResponseSchema } from '@nevo/specflow-contracts/authentication';
 import {
   AuthenticationRequiredErrorResponseSchema,
@@ -63,6 +64,7 @@ import {
  */
 const SHARED_CONTRACTS: readonly TSchema[] = [
   AuthSessionResponseSchema,
+  AutomationSchema,
   ChangeAgentNoteResultSchema,
   AuthenticationRequiredErrorResponseSchema,
   AuthorizationForbiddenErrorResponseSchema,

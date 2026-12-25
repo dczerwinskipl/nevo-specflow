@@ -31,7 +31,12 @@ Group collapse toggles keep their visual size and reach the 44 px touch target b
 item (a Full Task under it keeps Tasks active). It renders the Runtime's grouping as delivered, in
 configured order, with the groups the configuration collapses (by default Done and Cancelled) collapsed; the
 section count is the progress text and the header offers **New task** when the Specification
-projection allows it. No checkboxes and no bulk actions (plan 06 F12 is deferred).
+projection allows it. Beside it, whoever may change it has the button of
+[automation](specification-overview.md#automation), named after its state ("Automate tasks…",
+"Automation is on…"); it opens the panel. A chosen Task that could start says
+"Queued for automation". The page follows each start and end of a step like the Overview; while
+automation is on, the visible page also reads the Tasks again every 10 s. No
+checkboxes and no bulk actions (plan 06 F12 is deferred).
 
 Each group sits under the shared group header of every grouped list, the same as on the
 Specifications list (owner, 2026-12-11): a band with the disclosure chevron, the group's tone, the

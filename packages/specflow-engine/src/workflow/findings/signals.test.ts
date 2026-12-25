@@ -24,7 +24,12 @@ import type { AttemptRecord, WorkflowActor, WorkflowRun } from '../state/model';
 import { foldFindings } from './fold';
 import type { FindingChange } from './model';
 import { runFindings } from './read';
-import { describeFindingSignal, findingSignals, placeWithoutLine } from './signals';
+import {
+  describeFindingSignal,
+  findingSignals,
+  placeWithoutLine,
+  repeatedReturns,
+} from './signals';
 
 const AT = '2026-11-05T10:00:00.000Z';
 
@@ -382,10 +387,12 @@ describe('the signals of a Task run', () => {
     expect(items).toMatchObject([
       {
         subject: { kind: 'task', taskId: 'api' },
-        step: 'review',
+        // It names the step the Task waits at.
+        step: 'implement',
         actor: 'owner',
         action: 'review-findings',
         findingSignals: [
+          { kind: 'returned-repeatedly', step: 'review', findings: [], rounds: 4 },
           { kind: 'same-place', findings: ['F1', 'F2', 'F3', 'F4'], rounds: 3 },
           { kind: 'no-progress', findings: ['F1', 'F2', 'F3'], rounds: 3 },
         ],
@@ -397,7 +404,7 @@ describe('the signals of a Task run', () => {
 
     // The projection carries them with the findings; its own `attention` stays the workflow item's.
     const projection = await inspectActions(dependencies, API);
-    expect(projection.findings?.signals).toHaveLength(2);
+    expect(projection.findings?.signals).toHaveLength(3);
     expect(projection.attention?.reason).not.toBe('findings-repeat');
     expect(projection.position).toMatchObject({
       kind: 'ready',
@@ -418,6 +425,37 @@ describe('the signals of a Task run', () => {
     expect(await itemsOf()).toEqual([]);
     await work(dependencies, API, { result: 'done' }, claude);
   });
+
+  it('are there without any finding, once the work was sent back too often, and let one more round go on', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    await specificationWithTasks(dependencies);
+    const itemsOf = async () =>
+      deriveAttention(catalogue, await dependencies.store.read(SPEC)).filter(
+        (item) => item.reason === 'findings-repeat',
+      );
+    const round = async () => {
+      await work(dependencies, API, { result: 'done' }, claude);
+      await work(dependencies, API, { result: 'fail', feedback: 'See it.', findings: [] }, codex);
+    };
+
+    await round();
+    await round();
+    expect(await itemsOf()).toEqual([]);
+    await round();
+    expect(await itemsOf()).toMatchObject([
+      {
+        step: 'implement',
+        action: 'view-result',
+        message: '"review" sent the work back 3 times.',
+      },
+    ]);
+    expect((await inspectActions(dependencies, API)).findings).toBeUndefined();
+
+    await work(dependencies, API, { result: 'done' }, claude);
+    expect(await itemsOf()).toEqual([]);
+    await work(dependencies, API, { result: 'fail', feedback: 'No.', findings: [] }, codex);
+    expect(await itemsOf()).toMatchObject([{ findingSignals: [{ rounds: 4 }] }]);
+  });
 });
 
 describe('findings of a result that waits for the owner', () => {
@@ -436,5 +474,174 @@ describe('findings of a result that waits for the owner', () => {
       reason: 'Not needed.',
     });
     expect(runFindings(definition(), abandoned, [])).toBeUndefined();
+  });
+});
+
+describe('work sent back repeatedly', () => {
+  /** No step or result name says what it does: `verdict` and `escalate` do. */
+  const workflow = (limit?: number) =>
+    ({
+      steps: [
+        {
+          id: 'amber',
+          kind: 'work',
+          transitions: [{ id: 'on', feedback: 'optional', annotations: {} }],
+        },
+        {
+          id: 'birch',
+          kind: 'work',
+          transitions: [
+            { id: 'blue', feedback: 'optional', annotations: { verdict: 'passes' } },
+            { id: 'red', feedback: 'required', annotations: { verdict: 'returns' } },
+            { id: 'grey', feedback: 'required', annotations: { escalate: true } },
+          ],
+        },
+      ],
+      annotations: limit === undefined ? {} : { findingSignals: { returnsToOwner: limit } },
+    }) as unknown as WorkflowDefinition;
+  type Step = 'on' | 'red' | 'blue' | 'grey' | 'rejected' | 'interrupted' | 'owner-return';
+  const runOf = (steps: readonly Step[], state = 'ready') => {
+    const records: AttemptRecord[] = [];
+    const returns: { sequence: number }[] = [];
+    for (const [index, name] of steps.entries()) {
+      const sequence = index + 1;
+      if (name === 'owner-return') {
+        returns.push({ sequence });
+        continue;
+      }
+
+      const transition = name === 'rejected' ? 'red' : name;
+      records.push({
+        step: name === 'on' || name === 'interrupted' ? 'amber' : 'birch',
+        attempt: sequence,
+        sequence,
+        startedAt: AT,
+        endedAt: AT,
+        outcome:
+          name === 'interrupted'
+            ? { kind: 'interrupted' }
+            : { kind: 'transition', transition, artifacts: [] },
+        ...(name === 'rejected'
+          ? { confirmation: { state: 'rejected', at: AT, actor: owner, feedback: 'No.' } }
+          : {}),
+      });
+    }
+
+    return {
+      attempts: records,
+      returns,
+      position: { state, step: 'amber' },
+    } as unknown as WorkflowRun;
+  };
+
+  const roundsOf = (
+    steps: readonly Step[],
+    options: { limit?: number; decisions?: readonly FindingDecision[]; state?: string } = {},
+  ) =>
+    repeatedReturns(
+      workflow(options.limit),
+      runOf(steps, options.state),
+      [],
+      options.decisions ?? [],
+    )?.rounds;
+  const thrice: readonly Step[] = ['on', 'red', 'on', 'red', 'on', 'red'];
+  const decided = (after: number): FindingDecision => ({
+    finding: 'F1',
+    state: 'risk-accepted',
+    reason: 'Later.',
+    actor: owner,
+    at: AT,
+    after,
+  });
+
+  it.each<[string, readonly Step[], Parameters<typeof roundsOf>[1], number | undefined]>([
+    ['twice', thrice.slice(0, 4), {}, undefined],
+    ['three times', thrice, {}, 3],
+    ['as often as the workflow says', thrice.slice(0, 2), { limit: 1 }, 1],
+    ['less often than it says', thrice, { limit: 5 }, undefined],
+    ['before and after a pass', [...thrice.slice(0, 4), 'blue', 'on', 'red'], {}, undefined],
+    ['and by the owner since', [...thrice.slice(0, 4), 'owner-return', 'on', 'red'], {}, undefined],
+    ['and the owner decided a finding', thrice, { decisions: [decided(6)] }, undefined],
+    ['also since a decision', [...thrice, 'on', 'red'], { decisions: [decided(2)] }, 3],
+    ['an escalation is none', [...thrice.slice(0, 4), 'on', 'grey'], {}, undefined],
+    ['a rejected result is none', [...thrice.slice(0, 4), 'on', 'rejected'], {}, undefined],
+    ['until the next result', [...thrice, 'on'], {}, undefined],
+    ['not until the next interruption', [...thrice, 'interrupted'], {}, 3],
+    ['and again after one more round', [...thrice, 'on', 'red'], {}, 4],
+    ['while the next attempt runs', thrice, { state: 'active' }, undefined],
+  ])('%s', (_name, steps, options, rounds) => {
+    expect(roundsOf(steps, options)).toBe(rounds);
+  });
+
+  describe('by one of two judging steps', () => {
+    const cedar = { ...workflow().steps[1]!, id: 'cedar' };
+    const both = { ...workflow(), steps: [...workflow().steps, cedar] } as WorkflowDefinition;
+    /** `birch:red cedar:blue`: the judging steps and their results, each round after the work. */
+    const signalOf = (results: string, returns: readonly number[] = []) => {
+      const records = results.split(' ').map((entry, index) => {
+        const [step, transition] = entry.split(':');
+
+        return {
+          step,
+          attempt: index + 1,
+          sequence: index + 1,
+          startedAt: AT,
+          endedAt: AT,
+          outcome: { kind: 'transition', transition, artifacts: [] },
+        };
+      });
+      const run = {
+        attempts: records,
+        returns: returns.map((sequence) => ({ sequence })),
+        position: { state: 'ready', step: 'amber' },
+      } as unknown as WorkflowRun;
+      const signal = repeatedReturns(both, run, [], []);
+
+      return signal && `${signal.step} ${String(signal.rounds)}`;
+    };
+
+    const round = 'amber:on birch:blue cedar:red';
+
+    it.each<[string, string, string | undefined]>([
+      ['the first passes every round', [round, round, round].join(' '), 'cedar 3'],
+      ['not before the limit', [round, round].join(' '), undefined],
+      ['a pass of the step itself', `${round} ${round} cedar:blue ${round}`, undefined],
+      ['two counts are not added', `birch:red ${round} birch:red ${round}`, undefined],
+      [
+        'another step returns after one more round',
+        `${round} ${round} ${round} birch:red`,
+        'cedar 3',
+      ],
+      [
+        'of two, the one that returned last',
+        `${'birch:red '.repeat(3)}${'cedar:red '.repeat(3)}birch:red`,
+        'birch 4',
+      ],
+    ])('%s', (_name, results, expected) => {
+      expect(signalOf(results)).toBe(expected);
+    });
+
+    it('a return by the owner ends every count', () => {
+      expect(signalOf([round, round, round].join(' '), [6])).toBeUndefined();
+    });
+  });
+
+  it('names the open findings a fix was reported for', () => {
+    const answered = [
+      { id: 'F1', state: 'open', answers: [{ kind: 'addressed', sequence: 5 }] },
+      { id: 'F2', state: 'open', answers: [{ kind: 'disputed', sequence: 5 }] },
+      { id: 'F3', state: 'verified', answers: [{ kind: 'addressed', sequence: 5 }] },
+    ] as unknown as Parameters<typeof repeatedReturns>[2];
+    const signal = repeatedReturns(workflow(), runOf(thrice), answered, []);
+
+    expect(signal).toEqual({
+      kind: 'returned-repeatedly',
+      step: 'birch',
+      findings: ['F1'],
+      rounds: 3,
+    });
+    expect(describeFindingSignal(signal!)).toBe(
+      '"birch" sent the work back 3 times. 1 finding is still unresolved despite reported fixes.',
+    );
   });
 });

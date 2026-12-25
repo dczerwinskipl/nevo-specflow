@@ -61,12 +61,15 @@ import {
   openGroupsOf,
   pendingChangeOf,
   repeatsOf,
+  returnedTooOften,
   signalsOf,
   stepTitleIn,
   wayOutOf,
   type FindingGroupKey,
   type NamedFindings,
 } from './findingsModel';
+import { translateMessage } from '../../../../i18n/message';
+import { returnedReason } from '../../overview/attentionWording';
 import { useFindingsWay } from './useFindingsWay';
 import { useOpenDetails } from './useOpenDetails';
 
@@ -625,9 +628,12 @@ export function FindingsView({
           actor: turn.actorId === undefined ? undefined : person(turn.actorId),
         })
       : (holdReason ?? t(`workflowExecution.findings.intro.${scope}`));
-  const intro = repeats
-    ? `${whoseTurn} ${t(`workflowExecution.findings.intro.repeats.${repeats.key}`, { count: repeats.count })}`
-    : whoseTurn;
+  const returned = returnedTooOften(projection, turn);
+  const intro = returned
+    ? translateMessage(t, returnedReason({ kind: scope }, returned))
+    : repeats
+      ? `${whoseTurn} ${t(`workflowExecution.findings.intro.repeats.${repeats.key}`, { count: repeats.count })}`
+      : whoseTurn;
 
   return (
     <div

@@ -69,7 +69,7 @@ sequenceDiagram
   O->>RT: POST .../workflow/agent-execution {requestId, expected, provider?, model?}
   RT->>RT: availability (demo, provider ready, other writer, baseline)
   RT->>EN: startAgentAttempt(AgentActor, expected, workspace, Turn ids)
-  EN-->>RT: attempt (hostData binding) + journal with the Turn binding
+  EN-->>RT: journal with the Turn binding, then attempt (hostData binding)
   RT->>RT: create the fresh Session (id from the actor) or join the Task
   RT->>EN: admit the Turn's claim (intent.attempt), Turn admissible?
   RT->>RT: mint capability (scope from the Engine), baseline admitted again
@@ -105,8 +105,9 @@ sequenceDiagram
 2. **Engine start.** `startAgentAttempt` runs the ordinary start in one `serialize` section with
    the trusted `AgentActor {archetype, provider, model, sessionId}`, an expected position (a stale
    one refuses), the baseline admission and the attempt binding as `hostData`
-   (`{kind: agent-attempt, attemptId, workspaceId, contextDigest?, launch, configuration?, configurationChanges?}`), then records the Turn
-   binding `{invocationId, turnId, contextDigest?}` in the attempt's journal. The start's own store
+   (`{kind: agent-attempt, attemptId, workspaceId, contextDigest?, launch, configuration?, configurationChanges?}`). Just before that
+   write it records the Turn binding `{invocationId, turnId, contextDigest?}` in the attempt's journal,
+   so an attempt of a run always has a journal in the clone that started it. The start's own store
    change is attributed to the first Turn, so the attempt commit takes it. The agent context is read
    once, in the same section, in the start's admission hook: after the start's own checks
    (position, readiness, executors, entry gates), so a refusal never hashes it, and before anything
@@ -460,8 +461,13 @@ and does not repeat it. When a finding is blocking, the row says to finish with 
 failing results are those that require feedback, in a step that also has a result that does not; an
 escalating result is never one of them. Where every one of several results requires feedback, the row
 says "the result that sends the work back" without naming one. A mistake in the approved scope, design, requirements or
-Tasks is a decision request; when the step cannot finish without the decision, the row names the
-step's escalating result, or asks in the Session where there is none. The note row says to continue,
+Tasks is a decision request, and the step finishes normally only when its result does not depend on the
+answer. When it cannot finish, or could only by assuming the answer, the row names the
+step's escalating result, or asks in the Session where there is none. In a Task the row adds
+`--recommend-return` for a request that affects other Tasks too: without it, automation holds only this
+Task and those that depend on it
+([ADR 0042](../decisions/0042-automation-of-a-specification.md)). The feedback row asks for every
+assumption the agent made. The note row says to continue,
 and that a `notes` gate counts the note where the step declares one. The owner's note handling text
 (`notes-handling`) stands beside the table unchanged.
 
@@ -703,7 +709,10 @@ In short:
 `refused` (the proposal or the owner's return; the attempt stays active), `returned`, `turn-ended`.
 Errors that are no verdict (corrupt state, busy, source unavailable, a document write of the Turn
 still in flight) leave the claim held and the proposal pending for the next run of the same
-finalize.
+finalize. At the end of a Turn it waits about a minute for a busy control lock; when that is not
+enough, the Runtime makes that run itself
+([native-stop evidence](../ai/session-storage-and-lifecycle.md#positive-evidence-and-operator-recovery)); after any
+other error it is Check outcome or the next startup.
 
 **Attempt commit** (`finalize/attempt-commit/`): see
 [ADR 0026, D15](../decisions/0026-agent-step-execution.md#d15--one-attempt-commit-at-finish). Its post
@@ -728,10 +737,14 @@ call them (the CLI refuses them inside a Turn, and the broker has no such operat
 | Confirm, Reject          | `POST .../workflow/confirmation/confirm\|reject`, `workflow confirm\|reject` | Decide a result that waits (`awaiting-confirmation`); with Git on, both only once the attempt commit ran; see [owner confirmation](../workflow/workflow-agent-attempts.md#owner-confirmation).                |
 | Retry commit             | `POST .../workflow/attempt-commit/retry`, `workflow retry-commit`            | Runs a failed or pending attempt commit (not while it runs); for a confirmed attempt whose commit ran, the confirmation's owner commit.                                                                       |
 
-The projection's `agentAttempt` (Session, Turn state `working|stopping|unknown|ended|session-missing`,
+The projection's `agentAttempt` (Session, Turn state `working|stopping|unknown|ended|session-missing|unrecorded`,
 proposal, `continue`, `returnRequest`, `takeOver`, `interrupt`, `work`) and `GET .../workflow/history` (each agent
 attempt's step events and the work it left, partial work never rolled back) are what the UI shows.
-`session-missing` is an attempt whose fresh Session was never created; Continue creates it. An `ended`
+`session-missing` is an attempt whose fresh Session was never created; Continue creates it. The Turn is
+bound before its Session exists and before it is claimed; while its start still runs in this Runtime the
+views say `working`, held in memory only: after a crash or a failed start they say what is recorded, and
+the start, the messages and the recovery always go by the record. Stop waits for that start and then
+cancels the Turn. An `ended`
 Turn carries `turn.end`, why it ended, read from the Session store's record of that Turn (outcome,
 error code and reason; never the Engine journal or error text); the Specification's `activeWorks`
 repeats it as `stop`. Once the
@@ -754,7 +767,18 @@ Specification, or another Specification bound to the same checkout. An agent in 
 (another Specification's worktree) never holds it
 ([ADR 0028](../decisions/0028-agent-executions-scoped-to-their-checkout.md)). The Runtime derives it
 in `decorate` from the unsettled execution claims of the subject's checkout that carry an attempt
-and the attempt's journal, without Git. A Session's own Turn has no attempt: when no attempt holds
+and the attempt's journal, without Git. Whether the outcome is unknown is decided in one place
+(`withKnownOutcome`) for the hold, the check of a start and an attempt without a journal: the claim says
+so, the Session says so of its Turn (a Runtime that stopped leaves the claim as it was), or the attempt
+has neither a journal nor a Session. An attempt with a journal and no Session yet is being started and
+stays `agent-working`. When the Session cannot be read now, the claim alone decides.
+
+Known limit: a claim whose attempt journal and Session were both removed by hand cannot be settled in the
+product, also not by a restart. Its checkout stays held, with an unknown outcome, until those files are
+back: a Session with an unsettled Turn cannot be deleted in the product, so this needs a change of the
+local state by hand.
+
+A Session's own Turn has no attempt: when no attempt holds
 the checkout, the Specification's projection names that Turn instead (`sessionTurn: true`, the
 claim's Session), even on the Specification's own projection, so owner writes that the Turn would
 block show BUSY before they are submitted. The claim names only the Session, not the Specification
@@ -814,17 +838,39 @@ The capability is a secret of the Turn:
 
 ## Recovery
 
-| Crash or failure                                          | State left                                      | Resolution                                                                                                                                                                                                                              |
-| --------------------------------------------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| After the Engine start, before the Session or Turn exists | Active attempt with a bound Turn and no process | The same request again completes it; Continue creates a missing fresh Session (`session-missing`).                                                                                                                                      |
-| Turn bound, claim never dispatched                        | Claim `admitted`                                | Abandoned as `not-dispatched`; an owner Return or Take over recorded meanwhile is applied (`settleAbandonedAgentTurn`).                                                                                                                 |
-| Runtime restart during a Turn                             | Claim `dispatched`, capability lost             | Native-stop evidence settles it through `finalizeAgentAttempt`; without evidence the Turn is `unknown` and blocks writers.                                                                                                              |
-| Broker call still running when the Turn ended             | Turn `unknown`                                  | Check outcome or recovery; the finalize refuses while a document write of the Turn is still open (`write-in-progress`).                                                                                                                 |
-| Between step publication, journal record and settlement   | Step published, claim held                      | The same finalize again: the finish replays by digest with the declared hashes journaled before the publication (a later edit is refused by the attempt commit, never taken), the journal is not written twice, the settlement repeats. |
-| After the section, before the post action                 | Post action `pending`                           | `recoverAgentAttempts` at Runtime start, the next finalize, or the owner's Retry commit runs it with the same operation id.                                                                                                             |
-| Attempt commit failed                                     | Step published, paths uncommitted               | Retry commit; Close lists the paths under `attempts` until committed; a waiting result cannot be confirmed or rejected meanwhile (`WORKFLOW_ATTEMPT_COMMIT_REQUIRED`). Recovery never retries a failed action by itself.                |
-| Interrupt cut short after its `interrupting` record       | Paths held, attempt locked out                  | The same request again, or `recoverAgentAttempts` at Runtime start, completes it once the last Turn is re-checked; another request is `WORKFLOW_ATTEMPT_MISMATCH`.                                                                      |
-| Crash between Confirm's store change and its journal      | Run decided, journal not                        | Repaired by the next Confirm or Reject of the attempt (the same request id replays it).                                                                                                                                                 |
+| Crash or failure                                                      | State left                                       | Resolution                                                                                                                                                                                                                              |
+| --------------------------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| After the attempt's journal, before the run record                    | Journal no run names, nothing started            | The start is made again; the same request takes that journal over. Another request leaves it: it holds nothing.                                                                                                                         |
+| Between the files of the run record and SpecFlow's own record of them | Active attempt, its start's store change pending | `recoverAgentAttempts` at Runtime start finishes that change, attributed to the attempt's Turn. Until then its files count as changed outside SpecFlow (`dirty-baseline`).                                                              |
+| After the Engine start, before the Session or Turn exists             | Active attempt with a bound Turn and no process  | The same request again completes it; Continue creates a missing fresh Session (`session-missing`).                                                                                                                                      |
+| Turn bound, claim never dispatched                                    | Claim `admitted`                                 | Abandoned as `not-dispatched`; an owner Return or Take over recorded meanwhile is applied (`settleAbandonedAgentTurn`).                                                                                                                 |
+| Runtime restart during a Turn                                         | Claim `dispatched`, capability lost              | Native-stop evidence settles it through `finalizeAgentAttempt`; without evidence the Turn is `unknown` and blocks writers.                                                                                                              |
+| Broker call still running when the Turn ended                         | Turn `unknown`                                   | Check outcome or recovery; the finalize refuses while a document write of the Turn is still open (`write-in-progress`).                                                                                                                 |
+| Between step publication, journal record and settlement               | Step published, claim held                       | The same finalize again: the finish replays by digest with the declared hashes journaled before the publication (a later edit is refused by the attempt commit, never taken), the journal is not written twice, the settlement repeats. |
+| After the section, before the post action                             | Post action `pending`                            | `recoverAgentAttempts` at Runtime start, the next finalize, or the owner's Retry commit runs it with the same operation id.                                                                                                             |
+| Attempt commit failed                                                 | Step published, paths uncommitted                | Retry commit; Close lists the paths under `attempts` until committed; a waiting result cannot be confirmed or rejected meanwhile (`WORKFLOW_ATTEMPT_COMMIT_REQUIRED`). Recovery never retries a failed action by itself.                |
+| Interrupt cut short after its `interrupting` record                   | Paths held, attempt locked out                   | The same request again, or `recoverAgentAttempts` at Runtime start, completes it once the last Turn is re-checked; another request is `WORKFLOW_ATTEMPT_MISMATCH`.                                                                      |
+| Crash between Confirm's store change and its journal                  | Run decided, journal not                         | Repaired by the next Confirm or Reject of the attempt (the same request id replays it).                                                                                                                                                 |
+
+Whether an agent may have run is judged from what is recorded, in the order it is written: the attempt's
+journal with its Turn, the run, the Session, the claim, the process. A journal whose last Turn has no
+claim proves that no process was started for it, so the owner's Resume agent, or the same request, goes on
+with the attempt.
+
+An attempt without a journal was started in another clone, or its journal was removed. The claim of its Turn
+in this clone tells what to say of it:
+
+| Claim           | Turn state                                              | Specification                             | Checkout |
+| --------------- | ------------------------------------------------------- | ----------------------------------------- | -------- |
+| Works           | `working` or `stopping`, with the Turn its Session runs | `working`: Stop agent and Open session    | Held     |
+| Unknown         | `unknown`; `turnId` is empty when its Session is gone   | `outcome-unknown`: Check outcome          | Held     |
+| None or settled | `unrecorded`, with an empty `turnId`                    | `outcome-unknown` with `unrecorded: true` | Free     |
+
+A held checkout refuses every agent start, start by hand and commit there by the claim alone, and
+`checkoutHold` names the agent for the other subjects by the run that has its attempt. The proof that the
+process stopped, from its end, a check or the recovery at Runtime start, settles the claim without the
+journal and publishes nothing. Then the attempt is `unrecorded`: nothing here says whether an agent runs for
+it in another clone, so the owner takes the step over after a confirmation. The Engine refuses a Continue.
 
 An attempt journal moves to `settled/` once the attempt ended and nothing of it is left to run.
 
@@ -879,9 +925,12 @@ cooperative, same OS user, no containment. One agent execution per checkout at a
 Specifications in different worktrees run concurrently, up to the project's
 `sessions.maxConcurrentAgents` (default 3,
 [ADR 0028](../decisions/0028-agent-executions-scoped-to-their-checkout.md)). The demo
-Runtime runs no agent (`demo`; its routes answer 503 `WORKFLOW_UNAVAILABLE`). Unattended
-continuation (F01), an MCP transport over the broker, and Activity history step events are not
-implemented.
+Runtime runs no agent (`demo`; its routes answer 503 `WORKFLOW_UNAVAILABLE`). An MCP transport over the
+broker and Activity history step events are not implemented.
+
+A start without a person at the screen is made by
+[automation of a Specification](automation.md). It uses this same operation, with the default of the
+start dialog accepted as recommended.
 
 ### Explicit document authoring declarations (#232)
 

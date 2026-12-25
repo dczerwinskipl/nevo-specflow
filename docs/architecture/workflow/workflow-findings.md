@@ -181,7 +181,8 @@ may raise new findings and send the work back when every earlier one is closed.
 
 ## Signals about findings that repeat
 
-`findingSignals` (`findings/signals.ts`) computes three patterns per step that raised findings. A round
+`findingSignals` (`findings/signals.ts`) computes three patterns per step that raised findings, and
+`repeatedReturns` a fourth one from the results alone. A round
 is an attempt of that step whose result is in effect and does not escalate. An interrupted, failed or
 rejected attempt is not a round.
 
@@ -190,6 +191,7 @@ rejected attempt is not a round.
 | `still-open-after-fixes` | A finding is open after this many rounds that each followed an `addressed` answer.                                                       | `addressedRounds: 2`       |
 | `same-place`             | Blocking findings were raised at one place (without its line) in this many rounds, and one of them is open. Rejected ones are left out.  | `samePlaceRounds: 3`       |
 | `no-progress`            | In this many latest rounds no blocking finding that was open before the round was closed or answered `addressed`, and one is still open. | `roundsWithoutProgress: 1` |
+| `returned-repeatedly`    | One step sent the work back this many times, see [below](#work-sent-back-too-often). It needs no finding.                                | `returnsToOwner: 3`        |
 
 A workflow may set the thresholds:
 
@@ -209,7 +211,30 @@ latest one, and neither its result nor an answer saved in it says anything about
 without progress ends there. It does not end there when a blocking finding of the step was disputed in
 the same interval.
 
-The projection carries the signals in `findings.signals`. The run gets one attention item for all of
+### Work sent back too often
+
+`returned-repeatedly` counts the results in effect with the verdict `returns`
+([results that judge work](workflow-definitions-and-gates.md#results-that-judge-work)) of each step by
+itself, since the last of these: a result of the same step that passed the work, a return by the owner,
+an owner decision about a finding. A pass of one step does not end the count of another. In a workflow
+with two reviews, where the first passes the work in every round and the second returns it, the count of
+the second goes on. The counts are not added up: two returns by each of two steps are below a limit of
+three. An escalation and a rejected result do not count.
+
+The signal appears when one step reached the limit and names that step; of several, the one that returned
+last. It is there only while the run waits for its next
+start right after a return. The owner can therefore start one more round by hand; the signal is over
+with the result of that start and comes back when the work is sent back again.
+
+`returnsToOwner` (1 to 100) sets the number. The default is applied when the signal is computed and is
+not written anywhere, so a definition without the field keeps its revision, and a run that carries such a
+definition reads as 3. A changed value applies to runs started afterwards. A SpecFlow version from before
+the field rejects a workflow that declares it.
+
+The signal names the open findings a fix was reported for before the last return. It does not raise the
+effort of the next start.
+
+The projection carries the signals in `findings.signals`, for a run that has findings. The attention item reads them for every run (`runFindingSignals`). The run gets one attention item for all of
 them, `findings-repeat`
 ([attention](workflow-continuation-and-attention.md#continuation-and-attention)). They inform the
 owner and hold nothing back. The next start of the step that corrects the work proposes a new

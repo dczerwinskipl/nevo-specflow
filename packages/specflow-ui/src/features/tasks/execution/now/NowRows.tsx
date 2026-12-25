@@ -78,11 +78,14 @@ export function NowFacts({
   parts,
 }: {
   readonly parts: readonly (
-    string | undefined | false | { readonly text: string; readonly tone: StatusTone }
+    | string
+    | undefined
+    | false
+    | { readonly text: string; readonly tone: StatusTone; readonly hint?: ReactNode }
   )[];
 }) {
   const shown = parts.filter(
-    (part): part is string | { readonly text: string; readonly tone: StatusTone } =>
+    (part): part is Exclude<typeof part, undefined | false> =>
       part !== undefined && part !== false && part !== '',
   );
 
@@ -94,9 +97,12 @@ export function NowFacts({
           {typeof part === 'string' ? (
             <span className="text-content-secondary">{part}</span>
           ) : (
-            <span className={nowToneText[part.tone]} data-now-row-state={part.tone}>
-              {part.text}
-            </span>
+            <>
+              <span className={nowToneText[part.tone]} data-now-row-state={part.tone}>
+                {part.text}
+              </span>
+              {part.hint}
+            </>
           )}
         </span>
       ))}
@@ -117,6 +123,7 @@ export function NowRow({
   commands,
   notice,
   open,
+  titleLink = false,
   data,
 }: {
   readonly mark: NowMark;
@@ -130,9 +137,24 @@ export function NowRow({
   /** Under the row, full width: what happened to a command just used (a refusal, a moved-on state). */
   readonly notice?: ReactNode;
   readonly open?: { readonly href: string; readonly onOpen: () => void };
+  /**
+   * The facts hold a control of their own (a state's (i)): only the title is the link then, stretched
+   * over the whole block, as a control may not be nested in a link.
+   */
+  readonly titleLink?: boolean;
   /** `data-now-row` value (the row's state or kind, for tests and stories). */
   readonly data?: string;
 }) {
+  const link = open
+    ? {
+        href: open.href,
+        onClick: (event: MouseEvent) => {
+          event.preventDefault();
+          open.onOpen();
+        },
+        'data-now-row-target': '',
+      }
+    : undefined;
   const body = (
     <>
       <span className="flex h-6 shrink-0 items-center">
@@ -147,7 +169,16 @@ export function NowRow({
           )}
           {...(titleTone ? { 'data-now-row-state': titleTone } : {})}
         >
-          {title}
+          {link && titleLink ? (
+            <a
+              {...link}
+              className="underline-offset-2 outline-none after:absolute after:inset-0 after:rounded-control focus-visible:after:outline-2 focus-visible:after:outline-focus-ring"
+            >
+              {title}
+            </a>
+          ) : (
+            title
+          )}
         </span>
         {facts ? <span className="text-body-sm [overflow-wrap:anywhere]">{facts}</span> : null}
         {detail ? (
@@ -168,24 +199,26 @@ export function NowRow({
       )}
       data-now-row={data ?? ''}
     >
-      {open ? (
+      {link && !titleLink ? (
         <a
-          href={open.href}
-          onClick={(event: MouseEvent) => {
-            event.preventDefault();
-            open.onOpen();
-          }}
+          {...link}
           className={cn(
             'group/row -mx-1 flex min-w-0 flex-1 items-start gap-3 rounded-control px-1 py-1 underline-offset-2 focus-visible:outline-2 focus-visible:outline-focus-ring',
             CONTENT_BASIS,
             hitAreaBlockClassName,
           )}
-          data-now-row-target=""
         >
           {body}
         </a>
       ) : (
-        <div className={cn('flex min-w-0 flex-1 items-start gap-3 py-1', CONTENT_BASIS)}>
+        <div
+          className={cn(
+            'flex min-w-0 flex-1 items-start gap-3 py-1',
+            link && 'group/row relative -mx-1 px-1',
+            // Its sentence says what to do: on a phone the commands go under it, not beside it.
+            titleLink ? 'basis-64' : CONTENT_BASIS,
+          )}
+        >
           {body}
         </div>
       )}

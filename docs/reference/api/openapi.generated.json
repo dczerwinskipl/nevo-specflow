@@ -236,6 +236,675 @@
           }
         ]
       },
+      "SpecificationAutomation": {
+        "type": "object",
+        "required": [
+          "specId",
+          "revision",
+          "state",
+          "tasks",
+          "needsYou",
+          "queued",
+          "starts",
+          "missing",
+          "progress",
+          "capabilities"
+        ],
+        "properties": {
+          "specId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "on"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "paused"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "off"
+                ]
+              }
+            ]
+          },
+          "pausedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "owner"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "specification-returned"
+                ]
+              }
+            ]
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$)[a-z0-9][a-z0-9-]{0,63}$"
+            }
+          },
+          "standing": {
+            "type": "object",
+            "required": [
+              "number",
+              "kind",
+              "since"
+            ],
+            "properties": {
+              "number": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "kind": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "running"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "waiting"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "stopped"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "finished"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "cannot-go-on"
+                    ]
+                  }
+                ]
+              },
+              "cause": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "agent-asks"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "agent-stopped"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "agent-interrupted"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "agent-no-result"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "agent-failed"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "agent-unavailable"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "provider-limit"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "agent-outcome-unknown"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "attempt-commit-pending"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "attempt-commit-failed"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "held-suspension"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "decision-request"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "specification-returned"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "notes-unreadable"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "awaiting-confirmation"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "uncommitted-changes"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "checkout-busy"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "agent-limit"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "provider-checking"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "not-allowed"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "start-refused"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "look-failed"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "tasks-need-you"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "context-awaited"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "findings-repeat"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "started-repeatedly"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "owner-action"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "human-step"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "person-working"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "agent-not-chosen"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "session-unavailable"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "gates-unsatisfied"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "context-unresolved"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "dependency-unsatisfiable"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "definition"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "task-draft"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "task-on-hold"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "task-broken"
+                    ]
+                  }
+                ]
+              },
+              "source": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "since": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          "needsYou": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "taskId",
+                "cause"
+              ],
+              "properties": {
+                "taskId": {
+                  "type": "string",
+                  "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$)[a-z0-9][a-z0-9-]{0,63}$"
+                },
+                "cause": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "agent-asks"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "agent-stopped"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "agent-interrupted"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "agent-no-result"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "agent-failed"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "agent-unavailable"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "provider-limit"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "agent-outcome-unknown"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "attempt-commit-pending"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "attempt-commit-failed"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "held-suspension"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "decision-request"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "specification-returned"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "notes-unreadable"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "awaiting-confirmation"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "uncommitted-changes"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "checkout-busy"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "agent-limit"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "provider-checking"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "not-allowed"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "start-refused"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "look-failed"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "tasks-need-you"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "context-awaited"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "findings-repeat"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "started-repeatedly"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "owner-action"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "human-step"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "person-working"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "agent-not-chosen"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "session-unavailable"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "gates-unsatisfied"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "context-unresolved"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "dependency-unsatisfiable"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "definition"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "task-draft"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "task-on-hold"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "task-broken"
+                      ]
+                    }
+                  ]
+                },
+                "source": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "queued": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$)[a-z0-9][a-z0-9-]{0,63}$"
+            }
+          },
+          "starts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "starting": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$)[a-z0-9][a-z0-9-]{0,63}$"
+            }
+          },
+          "progress": {
+            "type": "object",
+            "required": [
+              "completed",
+              "total"
+            ],
+            "properties": {
+              "completed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          },
+          "capabilities": {
+            "type": "object",
+            "required": [
+              "manage"
+            ],
+            "properties": {
+              "manage": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
       "ChangeAgentNoteResult": {
         "type": "object",
         "required": [
@@ -18831,6 +19500,12 @@
                           "enum": [
                             "no-progress"
                           ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "returned-repeatedly"
+                          ]
                         }
                       ]
                     },
@@ -23780,6 +24455,12 @@
                   {
                     "type": "string",
                     "enum": [
+                      "view-result"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
                       "review-notes"
                     ]
                   }
@@ -23893,6 +24574,12 @@
                     "type": "string",
                     "enum": [
                       "review-findings"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "view-result"
                     ]
                   },
                   {
@@ -24114,6 +24801,12 @@
                           "type": "string",
                           "enum": [
                             "no-progress"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "returned-repeatedly"
                           ]
                         }
                       ]
@@ -25151,6 +25844,12 @@
                         "type": "string",
                         "enum": [
                           "session-missing"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "unrecorded"
                         ]
                       }
                     ]
@@ -60884,6 +61583,12 @@
                                           {
                                             "type": "string",
                                             "enum": [
+                                              "view-result"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
                                               "review-notes"
                                             ]
                                           },
@@ -61003,6 +61708,12 @@
                                             "type": "string",
                                             "enum": [
                                               "review-findings"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "view-result"
                                             ]
                                           },
                                           {
@@ -61223,6 +61934,12 @@
                                                   "type": "string",
                                                   "enum": [
                                                     "no-progress"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "returned-repeatedly"
                                                   ]
                                                 }
                                               ]
@@ -61746,6 +62463,550 @@
                       "$ref": "#/components/schemas/SpecificationReadError"
                     }
                   ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/specs/{specId}/automation": {
+      "get": {
+        "operationId": "getSpecsBySpecIdAutomation",
+        "summary": "Read automation of a Specification",
+        "tags": [
+          "Workflow"
+        ],
+        "description": "As the Runtime last looked at it; nothing is started or decided by this read. `off` with revision 0 before it was ever switched on. `on` without `standing` until the first look after it was switched on or changed. Without the right to see provider limits a limit reads `agent-unavailable`. `capabilities.manage` says whether the caller may change it. Requires spec.view.",
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpecificationAutomation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "putSpecsBySpecIdAutomation",
+        "summary": "Switch automation of a Specification on or off, pause it or change its Tasks",
+        "tags": [
+          "Workflow"
+        ],
+        "description": "`tasks` is the whole choice. A newly chosen Task must be approved and open (422 WORKFLOW_INPUT_INVALID); Tasks it depends on may be left out and are then reported in `missing`. `on` also continues after a pause, and its caller is the person agents are started for, with their rights at each start. `paused` and `off` stop further starts, never a working agent. 409 WORKFLOW_STATE_CONFLICT when `expectedRevision` is not the current one. 503 WORKFLOW_UNAVAILABLE in a Runtime that does not run the agent Sessions of the project. Requires spec.manage.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "state",
+                  "tasks",
+                  "expectedRevision"
+                ],
+                "properties": {
+                  "state": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "on"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "paused"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "off"
+                        ]
+                      }
+                    ]
+                  },
+                  "tasks": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$)[a-z0-9][a-z0-9-]{0,63}$"
+                    },
+                    "maxItems": 200,
+                    "uniqueItems": true
+                  },
+                  "expectedRevision": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpecificationAutomation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`, or `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY` for a malformed or empty JSON body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/specs/{specId}/automation/options": {
+      "get": {
+        "operationId": "getSpecsBySpecIdAutomationOptions",
+        "summary": "Read which Tasks automation of a Specification could do",
+        "tags": [
+          "Workflow"
+        ],
+        "description": "Every Task in the order of the Tasks page, with why it cannot be chosen, the Tasks it waits for and how many times its work may be sent back before it is left to the owner. Requires spec.view.",
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "specId",
+                    "tasks"
+                  ],
+                  "properties": {
+                    "specId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "tasks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "taskId",
+                          "waitsFor"
+                        ],
+                        "properties": {
+                          "taskId": {
+                            "type": "string",
+                            "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$)[a-z0-9][a-z0-9-]{0,63}$"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "unavailable": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "draft"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "closed"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "broken"
+                                ]
+                              }
+                            ]
+                          },
+                          "waitsFor": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$)[a-z0-9][a-z0-9-]{0,63}$"
+                            }
+                          },
+                          "returnsToOwner": {
+                            "type": "integer",
+                            "minimum": 1
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
                 }
               }
             }
@@ -87346,6 +88607,12 @@
                                                 {
                                                   "type": "string",
                                                   "enum": [
+                                                    "view-result"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
                                                     "review-notes"
                                                   ]
                                                 }
@@ -87459,6 +88726,12 @@
                                                   "type": "string",
                                                   "enum": [
                                                     "review-findings"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "view-result"
                                                   ]
                                                 },
                                                 {
@@ -87680,6 +88953,12 @@
                                                         "type": "string",
                                                         "enum": [
                                                           "no-progress"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "returned-repeatedly"
                                                         ]
                                                       }
                                                     ]
@@ -90015,6 +91294,12 @@
                                             {
                                               "type": "string",
                                               "enum": [
+                                                "view-result"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
                                                 "review-notes"
                                               ]
                                             }
@@ -90128,6 +91413,12 @@
                                               "type": "string",
                                               "enum": [
                                                 "review-findings"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "view-result"
                                               ]
                                             },
                                             {
@@ -90349,6 +91640,12 @@
                                                     "type": "string",
                                                     "enum": [
                                                       "no-progress"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "returned-repeatedly"
                                                     ]
                                                   }
                                                 ]
@@ -90995,6 +92292,12 @@
                                             {
                                               "type": "string",
                                               "enum": [
+                                                "view-result"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
                                                 "review-notes"
                                               ]
                                             }
@@ -91108,6 +92411,12 @@
                                               "type": "string",
                                               "enum": [
                                                 "review-findings"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "view-result"
                                               ]
                                             },
                                             {
@@ -91329,6 +92638,12 @@
                                                     "type": "string",
                                                     "enum": [
                                                       "no-progress"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "returned-repeatedly"
                                                     ]
                                                   }
                                                 ]
@@ -91874,6 +93189,12 @@
                               {
                                 "type": "string",
                                 "enum": [
+                                  "view-result"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
                                   "review-notes"
                                 ]
                               }
@@ -91987,6 +93308,12 @@
                                 "type": "string",
                                 "enum": [
                                   "review-findings"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "view-result"
                                 ]
                               },
                               {
@@ -92208,6 +93535,12 @@
                                       "type": "string",
                                       "enum": [
                                         "no-progress"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "returned-repeatedly"
                                       ]
                                     }
                                   ]
@@ -94803,6 +96136,12 @@
                                     {
                                       "type": "string",
                                       "enum": [
+                                        "view-result"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
                                         "review-notes"
                                       ]
                                     }
@@ -94916,6 +96255,12 @@
                                       "type": "string",
                                       "enum": [
                                         "review-findings"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "view-result"
                                       ]
                                     },
                                     {
@@ -95137,6 +96482,12 @@
                                             "type": "string",
                                             "enum": [
                                               "no-progress"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "returned-repeatedly"
                                             ]
                                           }
                                         ]
@@ -131963,6 +133314,12 @@
                                   {
                                     "type": "string",
                                     "enum": [
+                                      "view-result"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
                                       "review-notes"
                                     ]
                                   },
@@ -132082,6 +133439,12 @@
                                     "type": "string",
                                     "enum": [
                                       "review-findings"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "view-result"
                                     ]
                                   },
                                   {
@@ -132302,6 +133665,12 @@
                                           "type": "string",
                                           "enum": [
                                             "no-progress"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "returned-repeatedly"
                                           ]
                                         }
                                       ]
@@ -132742,6 +134111,12 @@
                                               {
                                                 "type": "string",
                                                 "enum": [
+                                                  "view-result"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
                                                   "review-notes"
                                                 ]
                                               },
@@ -132861,6 +134236,12 @@
                                                 "type": "string",
                                                 "enum": [
                                                   "review-findings"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "view-result"
                                                 ]
                                               },
                                               {
@@ -133081,6 +134462,12 @@
                                                       "type": "string",
                                                       "enum": [
                                                         "no-progress"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "returned-repeatedly"
                                                       ]
                                                     }
                                                   ]
@@ -134583,6 +135970,12 @@
                                                                     {
                                                                       "type": "string",
                                                                       "enum": [
+                                                                        "view-result"
+                                                                      ]
+                                                                    },
+                                                                    {
+                                                                      "type": "string",
+                                                                      "enum": [
                                                                         "review-notes"
                                                                       ]
                                                                     }
@@ -134696,6 +136089,12 @@
                                                                       "type": "string",
                                                                       "enum": [
                                                                         "review-findings"
+                                                                      ]
+                                                                    },
+                                                                    {
+                                                                      "type": "string",
+                                                                      "enum": [
+                                                                        "view-result"
                                                                       ]
                                                                     },
                                                                     {
@@ -134917,6 +136316,12 @@
                                                                             "type": "string",
                                                                             "enum": [
                                                                               "no-progress"
+                                                                            ]
+                                                                          },
+                                                                          {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                              "returned-repeatedly"
                                                                             ]
                                                                           }
                                                                         ]
@@ -137252,6 +138657,12 @@
                                                                 {
                                                                   "type": "string",
                                                                   "enum": [
+                                                                    "view-result"
+                                                                  ]
+                                                                },
+                                                                {
+                                                                  "type": "string",
+                                                                  "enum": [
                                                                     "review-notes"
                                                                   ]
                                                                 }
@@ -137365,6 +138776,12 @@
                                                                   "type": "string",
                                                                   "enum": [
                                                                     "review-findings"
+                                                                  ]
+                                                                },
+                                                                {
+                                                                  "type": "string",
+                                                                  "enum": [
+                                                                    "view-result"
                                                                   ]
                                                                 },
                                                                 {
@@ -137586,6 +139003,12 @@
                                                                         "type": "string",
                                                                         "enum": [
                                                                           "no-progress"
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                          "returned-repeatedly"
                                                                         ]
                                                                       }
                                                                     ]
@@ -138232,6 +139655,12 @@
                                                                 {
                                                                   "type": "string",
                                                                   "enum": [
+                                                                    "view-result"
+                                                                  ]
+                                                                },
+                                                                {
+                                                                  "type": "string",
+                                                                  "enum": [
                                                                     "review-notes"
                                                                   ]
                                                                 }
@@ -138345,6 +139774,12 @@
                                                                   "type": "string",
                                                                   "enum": [
                                                                     "review-findings"
+                                                                  ]
+                                                                },
+                                                                {
+                                                                  "type": "string",
+                                                                  "enum": [
+                                                                    "view-result"
                                                                   ]
                                                                 },
                                                                 {
@@ -138566,6 +140001,12 @@
                                                                         "type": "string",
                                                                         "enum": [
                                                                           "no-progress"
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                          "returned-repeatedly"
                                                                         ]
                                                                       }
                                                                     ]
@@ -139054,6 +140495,12 @@
                                               }
                                             },
                                             "additionalProperties": false
+                                          },
+                                          "unrecorded": {
+                                            "type": "boolean",
+                                            "enum": [
+                                              true
+                                            ]
                                           }
                                         },
                                         "additionalProperties": false
@@ -140010,6 +141457,12 @@
                                               {
                                                 "type": "string",
                                                 "enum": [
+                                                  "view-result"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
                                                   "review-notes"
                                                 ]
                                               },
@@ -140129,6 +141582,12 @@
                                                 "type": "string",
                                                 "enum": [
                                                   "review-findings"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "view-result"
                                                 ]
                                               },
                                               {
@@ -140349,6 +141808,12 @@
                                                       "type": "string",
                                                       "enum": [
                                                         "no-progress"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "returned-repeatedly"
                                                       ]
                                                     }
                                                   ]
@@ -141031,6 +142496,12 @@
                                               {
                                                 "type": "string",
                                                 "enum": [
+                                                  "view-result"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
                                                   "review-notes"
                                                 ]
                                               },
@@ -141150,6 +142621,12 @@
                                                 "type": "string",
                                                 "enum": [
                                                   "review-findings"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "view-result"
                                                 ]
                                               },
                                               {
@@ -141370,6 +142847,12 @@
                                                       "type": "string",
                                                       "enum": [
                                                         "no-progress"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "returned-repeatedly"
                                                       ]
                                                     }
                                                   ]

@@ -286,6 +286,7 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
         return Promise.resolve(
           claim && {
             phase: claim.phase,
+            workspace: { workspaceId: '1f0c6a52-6a43-4c55-9d3e-1b7a5d2f8c01', root: '/work' },
             ...(claim.receipt
               ? { settlement: { kind: 'native-result', receipt: claim.receipt } }
               : {}),

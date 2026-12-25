@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { channel } from 'node:diagnostics_channel';
 import { link, lstat, mkdir, open, realpath, rename, writeFile } from 'node:fs/promises';
@@ -108,6 +109,43 @@ export interface ProjectControlLockOptions {
    */
   readonly waitMs?: number;
   readonly retryMs?: number;
+}
+
+/** How long a section waits by default: a person or an agent waits for its answer. */
+const LOCK_WAIT_MS = 5000;
+
+/** How long a section waits in {@link withPatientProjectControlLock}. */
+const PATIENT_LOCK_WAIT_MS = 60_000;
+
+/** A patient wait past the usual one asks Git for the Project Home again no more often than this. */
+const PATIENT_PROOF_RETRY_MS = 1000;
+
+interface PatientScope {
+  readonly until: AbortSignal;
+  ended: boolean;
+}
+
+const patientScope = new AsyncLocalStorage<PatientScope>();
+
+/**
+ * Every control-lock section of `work` waits about a minute for a busy lock instead of its usual time:
+ * for work nobody waits for, whose refusal would lose something (the end of an agent's Turn). Once
+ * `until` aborts, a section waits no longer than usual, counted from its start. What `work` leaves
+ * running after it ended waits as usual.
+ */
+export function withPatientProjectControlLock<T>(
+  until: AbortSignal,
+  work: () => Promise<T>,
+): Promise<T> {
+  const patience: PatientScope = { until, ended: false };
+
+  return patientScope.run(patience, async () => {
+    try {
+      return await work();
+    } finally {
+      patience.ended = true;
+    }
+  });
 }
 
 /** While waiting, how often the holder of a busy lock is checked for positive evidence that it is gone. */
@@ -435,7 +473,7 @@ export async function withProjectControlLock<T>(
   action: () => Promise<T>,
   options: ProjectControlLockOptions = {},
 ): Promise<T> {
-  const waitMs = options.waitMs ?? 5000;
+  const waitMs = options.waitMs ?? LOCK_WAIT_MS;
   const retryMs = options.retryMs ?? 25;
   if (
     !Number.isSafeInteger(waitMs) ||
@@ -446,7 +484,14 @@ export async function withProjectControlLock<T>(
     throw new ProjectControlLockError('CONTROL_LOCK_INVALID_HOME', 'Invalid lock wait settings.');
   }
 
-  const deadline = Date.now() + waitMs;
+  const startedAt = Date.now();
+  const patience = patientScope.getStore();
+  // Asked again at every try: the patience may end while this call waits.
+  const deadline = () =>
+    startedAt +
+    (patience && !patience.ended && !patience.until.aborted
+      ? Math.max(waitMs, PATIENT_LOCK_WAIT_MS)
+      : waitMs);
   for (;;) {
     try {
       return await attemptProjectControlLock(context, action, deadline, retryMs);
@@ -454,9 +499,13 @@ export async function withProjectControlLock<T>(
       if (
         !(error instanceof ProjectControlLockError) ||
         error.code !== 'CONTROL_LOCK_INVALID_HOME' ||
-        Date.now() >= deadline
+        Date.now() >= deadline()
       ) {
         throw error;
+      }
+
+      if (Date.now() >= startedAt + waitMs) {
+        await sleep(PATIENT_PROOF_RETRY_MS);
       }
       // The proof went stale between attempts; loop back to recapture it fresh.
     }
@@ -466,7 +515,7 @@ export async function withProjectControlLock<T>(
 async function attemptProjectControlLock<T>(
   context: ResolvedProjectHome,
   action: () => Promise<T>,
-  deadline: number,
+  deadline: () => number,
   retryMs: number,
 ): Promise<T> {
   // The expensive Git-based authority check is outside the lock.
@@ -528,7 +577,7 @@ async function attemptProjectControlLock<T>(
         lastVerdict = released;
       }
 
-      if (Date.now() >= deadline) {
+      if (Date.now() >= deadline()) {
         const inspected = await inspectProjectControlLock(context);
         if (inspected.status === 'corrupt') {
           throw new ProjectControlLockError(
@@ -550,7 +599,7 @@ async function attemptProjectControlLock<T>(
         );
       }
 
-      await sleep(Math.min(retryMs, Math.max(1, deadline - Date.now())));
+      await sleep(Math.min(retryMs, Math.max(1, deadline() - Date.now())));
     }
   }
 

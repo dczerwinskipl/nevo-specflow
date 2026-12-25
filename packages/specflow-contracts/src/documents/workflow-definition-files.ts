@@ -326,6 +326,9 @@ export const FindingSignalsFileSchema = Type.Object(
     roundsWithoutProgress: signalRounds(
       'Signal this many latest rounds that closed no open blocking finding while no fix of one was reported (default 1).',
     ),
+    returnsToOwner: signalRounds(
+      'Leave the work to the owner after results sent it back this many times (default 3).',
+    ),
   },
   { additionalProperties: false },
 );
@@ -342,7 +345,7 @@ export const WorkflowDefinitionFileSchema = Type.Object(
     entryStep: localId(),
     steps: Type.Array(WorkflowStepFileSchema, { minItems: 1, maxItems: 32 }),
     returns: Type.Optional(Type.Array(WorkflowReturnFileSchema, { maxItems: 32 })),
-    /** When repeated findings of a step are signalled to the owner; each has a default (2, 3, 1). */
+    /** When repeated findings of a step are signalled to the owner; each has a default (2, 3, 1, 3). */
     findingSignals: Type.Optional(FindingSignalsFileSchema),
     /**
      * `allow`: the Specification may complete while agent notes are open and unaccounted for; they

@@ -490,11 +490,11 @@ describe('agent brief', () => {
         | You have | Do this | Then |
         | --- | --- | --- |
         | A finding about the work this step judges | A new entry in \`--findings-file\`: place, severity, text with the expected fix | When it is blocking, finish with \`--result rework\`; a minor one alone does not require it |
-        | What you did, each check with its command and outcome, open risks | The finish feedback: \`--feedback\`, or \`--feedback-file\` when it is long | Finish |
+        | What you did, each check with its command and outcome, every assumption you made, open risks | The finish feedback: \`--feedback\`, or \`--feedback-file\` when it is long | Finish |
         | A defect or an idea outside this step's work | \`notes add --kind issue\` or \`idea\`, with \`--target-task\` when a Task should handle it | Continue |
         | An open note you handled | \`notes resolve\` or \`notes reject\`, with the evidence | Before you finish |
-        | A mistake in the approved scope, design, requirements or Tasks, or another choice only the owner makes, and you can still finish | A decision request: \`notes add --decision\`, or \`notes escalate\` for an open note | Finish normally; do not decide it yourself |
-        | The same, and you cannot finish without the decision | Ask in the Session | Wait for the answer |
+        | A mistake in the approved scope, design, requirements or Tasks, or another choice only the owner makes, and your result does not depend on the answer | A decision request: \`notes add --decision\`, or \`notes escalate\` for an open note | Finish normally; do not decide it yourself |
+        | The same, and you cannot finish, or only by assuming the answer | Ask in the Session | Wait for the answer |
         | A short question, a missing prerequisite, or a tool or environment that fails | Ask in the Session, with the command and its error | Wait for the answer, then continue |
         | A Task to resume, put on hold or cancel | \`--task-decisions-file\` in your finish | The owner confirms it |
         | A text the project should keep | \`specs documents add\` or \`specs documents save\` | Name the document in the feedback |"
@@ -528,7 +528,11 @@ describe('agent brief', () => {
       // No result sends the work back: nothing here is judged.
       expect(routing).not.toContain('A finding about');
       expect(routing).toContain(
-        '| The same, and you cannot finish without the decision | The decision request, and why you stop in the finish feedback | Finish with `--result blocked`, which suspends this Task |',
+        '| The same, and you cannot finish, or only by assuming the answer | The decision request, and why you stop in the finish feedback | Finish with `--result blocked`, which suspends this Task |',
+      );
+      // Such a request holds every Task and not only this one.
+      expect(routing).toContain(
+        'for an open note; with `--recommend-return <step>` when it affects other Tasks too | Finish normally',
       );
       expect(brief).not.toContain('--task-decisions-file');
       expect(brief).not.toContain('--tasks-file <file>]');

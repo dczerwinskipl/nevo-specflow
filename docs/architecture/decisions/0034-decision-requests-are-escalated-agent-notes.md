@@ -175,10 +175,12 @@ statement closes a note.
   request, the decision and its instruction; it has no other rights. The message is a Composer draft
   the owner sends. A future automatic orchestration should start the executing Session through a
   Runtime contract that names the decision request and its current decision version (the `decide`
-  event id), not through Composer draft state. That contract is not implemented now.
-- A future scheduler that starts Tasks continuously must not starve the owner's Specification
-  operations (a decide with a return needs the checkout free of agent Turns). Nothing queues them
-  now; see [workflow-tasks](../workflow/workflow-tasks.md#decision-requests-and-the-completion-guard).
+  event id), not through Composer draft state. That contract is not implemented now;
+  [automation](0042-automation-of-a-specification.md) starts no such Session.
+- A scheduler that starts Tasks continuously must not starve the owner's Specification
+  operations (a decide with a return needs the checkout free of agent Turns). Nothing queues them;
+  [automation](0042-automation-of-a-specification.md) starts nothing while a request of the Specification,
+  or one that recommends a return, waits for the owner or for the return they decided, and the owner pauses it for the rest. See [workflow-tasks](../workflow/workflow-tasks.md#decision-requests-and-the-completion-guard).
 - An older binary cannot read a Specification's notes once it holds a decision request.
 - The completion guard and attention read every note of the Specification (amended 2026-12-24; before, only
   the ones a completion may wait for), because a file that cannot be read must show whatever the note says.

@@ -21,9 +21,11 @@ import { controlCenterTaskList, controlCenterWorkspace } from './controlCenter.s
 
 vi.mock('../execution/now/useTaskRowCommands', () => ({
   RowMovedOn: class RowMovedOn extends Error {},
+  SessionMissing: class SessionMissing extends Error {},
   useTaskRowCommands: () => ({
     stop: { mutate: vi.fn(), isPending: false },
     checkOutcome: { mutate: vi.fn(), isPending: false },
+    checkingOutcome: () => false,
     resume: { mutate: vi.fn(), isPending: false },
     openAgent: { mutate: vi.fn(), isPending: false },
     openSwitch: { mutate: vi.fn(), isPending: false },

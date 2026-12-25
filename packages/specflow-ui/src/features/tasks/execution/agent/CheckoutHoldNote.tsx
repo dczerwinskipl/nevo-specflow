@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { InlineNote } from '@nevo/ui';
 import type { CheckoutHold } from '@nevo/specflow-contracts/workflow';
 import { SessionLink } from '../../../sessions';
+import { StateHint } from '../now/StateHint';
 import { useSessionFacts } from './useSessionFacts';
 
 const STRONG = 'font-medium text-content-primary';
@@ -94,8 +95,8 @@ export function HoldSessionLine({
 
 /**
  * Another subject's agent holds this subject's checkout (`checkoutHold`, workflow-execution.md "Every
- * other subject"). While its outcome is unknown nothing can be saved in the checkout: an attention alert that
- * names the subject (a link, where Check outcome is) and its Session. While it merely works, a
+ * other subject"). While its outcome is unknown one line leads to the subject (or the Session) where
+ * Check outcome is, the rest is in its (i). While it merely works, a
  * lighter note, shown only where this block has an action that would wait for it.
  */
 export function CheckoutHoldNote({
@@ -115,19 +116,16 @@ export function CheckoutHoldNote({
   const turn = identified?.sessionTurn === true;
   if (hold.kind === 'agent-outcome-unknown') {
     return (
-      <InlineNote tone="attention" role="alert" data-checkout-hold={hold.kind}>
-        <span className={STRONG}>{t('workflowExecution.checkoutHold.unknown.title')}</span>{' '}
-        {!identified ? (
-          t('workflowExecution.checkoutHold.unknown.redacted')
-        ) : turn ? (
-          t('workflowExecution.checkoutHold.unknown.sessionTurn')
-        ) : (
+      <InlineNote tone="attention" role="status" data-checkout-hold={hold.kind}>
+        {identified ? (
           <>
-            {t('workflowExecution.checkoutHold.unknown.body')}{' '}
-            <SubjectLink subject={identified.subject} />.
+            {t('workflowExecution.checkoutHold.unknown.check')}{' '}
+            {turn ? session : <SubjectLink subject={identified.subject} />}
           </>
+        ) : (
+          t('workflowExecution.checkoutHold.unknown.redacted')
         )}
-        {session}
+        <StateHint text={t('workflowExecution.nowGrammar.unknownHint')} />
       </InlineNote>
     );
   }

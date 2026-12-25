@@ -6,7 +6,7 @@ import type {
   RecommendationFacts,
   WorkflowSubject,
 } from '@nevo/specflow-engine';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { renderBriefSections, type BriefSection } from '../brief/render';
 import type { RequestAuthorization } from '../../auth';
@@ -106,6 +106,9 @@ function fakes(
     failFirstTurnStart?: boolean;
     refuseStart?: boolean;
     failFirstCreate?: boolean;
+    /** The Session is made, or the Turn sent, only once this settles; no Turn is claimed before. */
+    slowCreate?: Promise<void>;
+    slowTurn?: Promise<void>;
     hold?: CheckoutHold;
     busyWriter?: AgentRuntimeFacts['busy'];
     projectId?: string;
@@ -124,6 +127,8 @@ function fakes(
     allowlist?: readonly string[];
     /** What the subject's projection is before an agent attempt exists (default: ready). */
     before?: ActionProjection;
+    /** The active attempt has no journal in this Project. */
+    unrecorded?: true | 'working' | 'unknown';
     /** The checkout's baseline refusal. */
     baseline?: Awaited<ReturnType<AgentStepEngine['baseline']>>;
     /** The model ids the provider lists. */
@@ -199,6 +204,7 @@ function fakes(
   let ended: AgentAttemptJournal | undefined;
   const created = new Set<string>(options.existing);
   let failCreate = options.failFirstCreate === true;
+  const unclaimed = (options.slowCreate ?? options.slowTurn) !== undefined;
   const calls: string[] = [];
   /** The Sessions whose snapshot was read. */
   const reads: string[] = [];
@@ -243,9 +249,28 @@ function fakes(
       : {}),
     actions: () => Promise.resolve(attempt ? active : (options.before ?? ready)),
     activeAttempt: () => Promise.resolve(attempt),
+    unrecordedAttempt: () =>
+      Promise.resolve(
+        options.unrecorded && {
+          attemptId: 'attempt-elsewhere',
+          step: 'breakdown',
+          attempt: 1,
+          startedAt: '2026-12-01T10:00:00.000Z',
+          actor: { class: 'agent', details: { provider: 'x', sessionId: 'elsewhere' } },
+          ...(options.unrecorded === true
+            ? {}
+            : { claim: { phase: options.unrecorded, sessionId: 'elsewhere' } }),
+        },
+      ),
     claimPhase: () =>
       Promise.resolve(
-        live.unknown === 'claim' ? 'unknown' : live.running ? 'dispatched' : 'settled',
+        live.unknown === 'claim'
+          ? 'unknown'
+          : live.running
+            ? 'dispatched'
+            : unclaimed
+              ? undefined
+              : 'settled',
       ),
     busyWriter: () => Promise.resolve(options.busyWriter),
     runningAgents: () => Promise.resolve(options.slots?.claims ?? []),
@@ -258,7 +283,8 @@ function fakes(
 
       return Promise.resolve(baselineNow.value);
     },
-    start(input) {
+    async start(input) {
+      await input.stillWanted?.();
       calls.push(
         `engine.start ${input.expected.handOver ? 'hand-over' : input.expected.attempt === undefined ? 'new' : 'continue'}`,
       );
@@ -291,7 +317,10 @@ function fakes(
             : {}),
         journal: {
           ...journal,
-          turns: [...journal.turns, live.running ? turn : { ...turn, finalizedAt: 'tf' }],
+          turns: [
+            ...journal.turns,
+            live.running || unclaimed ? turn : { ...turn, finalizedAt: 'tf' },
+          ],
           ...(journal.ownerMessages
             ? {
                 ownerMessages: journal.ownerMessages.map((entry) =>
@@ -494,21 +523,22 @@ function fakes(
           )
         : Promise.resolve();
     },
-    create(_actor, input, _association, chosen) {
+    async create(_actor, input, _association, chosen) {
       calls.push(`session.create ${input.requestId}`);
       createdModes.push(input.providerModeId);
       createdTitles.push(input.title);
+      await options.slowCreate;
       if (failCreate) {
         failCreate = false;
 
-        return Promise.reject(new Error('create failed'));
+        throw new Error('create failed');
       }
 
       created.add(chosen!.sessionId!);
 
-      return Promise.resolve({ sessionId: chosen!.sessionId! });
+      return { sessionId: chosen!.sessionId! };
     },
-    start(_actor, sessionId, input, turnOptions) {
+    async start(_actor, sessionId, input, turnOptions) {
       calls.push(`session.start ${sessionId}`);
       messages.push(input.message);
       startedModes.push({
@@ -517,10 +547,11 @@ function fakes(
       });
       origins.push(turnOptions?.origin);
       startedRules.push(turnOptions?.agentPermissions?.allow);
+      await options.slowTurn;
       if (failTurnStart) {
         failTurnStart = false;
 
-        return Promise.reject(new Error('lost'));
+        throw new Error('lost');
       }
 
       if (delivery.confirm) {
@@ -537,7 +568,7 @@ function fakes(
 
       turns.add(turnOptions!.ids!.turnId);
 
-      return Promise.resolve({ turnId: turnOptions!.ids!.turnId });
+      return { turnId: turnOptions!.ids!.turnId };
     },
     cancel(_actor, sessionId, turnId) {
       calls.push(`session.cancel ${sessionId} ${turnId}`);
@@ -846,6 +877,19 @@ describe('agent step execution', () => {
     expect(calls.filter((call) => /^session.(create|start)/.test(call))).toEqual([]);
   });
 
+  it('starts nothing when the caller takes the start back before the attempt is recorded', async () => {
+    const { calls, execution } = fakes();
+    const backed = new Error('taken back');
+
+    await expect(
+      execution.startAgentStepExecution({
+        ...request('00000000-0000-4000-8000-000000000002'),
+        stillWanted: () => Promise.reject(backed),
+      }),
+    ).rejects.toBe(backed);
+    expect(calls.filter((call) => /^(engine.start|session.(create|start))/.test(call))).toEqual([]);
+  });
+
   it('completes a retried start without a second attempt, Session or Turn', async () => {
     const { calls, messages, execution } = fakes({ failFirstTurnStart: true });
     const id = '00000000-0000-4000-8000-000000000003';
@@ -860,6 +904,13 @@ describe('agent step execution', () => {
     expect(calls.filter((call) => call.startsWith('session.start'))).toHaveLength(2);
     // The start briefs with the context it recorded; the retry asks the Engine for the bound Turn's.
     expect(messages).toEqual(['started\n', `retried ${derivedId(id, 'invocation')}\n`]);
+
+    expect(await execution.startedBy(retried.attemptId, id)).toBe(true);
+    expect(await execution.startedBy(retried.attemptId, 'by-hand')).toBe(false);
+  });
+
+  it('proves for no request that it started an attempt without a journal', async () => {
+    expect(await fakes().execution.startedBy('attempt-elsewhere', 'any')).toBe(false);
   });
 
   it('refuses the same request id with another payload instead of finishing the earlier choice', async () => {
@@ -1377,6 +1428,85 @@ describe('agent step execution', () => {
     expect(attempt()?.journal.turns).toHaveLength(2);
   });
 
+  it.each([
+    ['makes the Session', 'slowCreate', 'session.create', 'session-missing'],
+    ['sends the Turn', 'slowTurn', 'session.start', 'ended'],
+  ] as const)(
+    'shows an agent at work while its start %s, and what is recorded once that failed',
+    async (_name, slow, reached, recorded) => {
+      let go: () => void = () => undefined;
+      const f = fakes({
+        failFirstCreate: slow === 'slowCreate',
+        failFirstTurnStart: slow === 'slowTurn',
+        [slow]: new Promise<void>((resolve) => {
+          go = resolve;
+        }),
+      });
+      const start = f.execution.startAgentStepExecution(
+        request('00000000-0000-4000-8000-000000000009'),
+      );
+      const failed = expect(start).rejects.toThrow();
+      await vi.waitFor(() => expect(f.calls.some((call) => call.startsWith(reached))).toBe(true));
+
+      expect((await f.execution.decorate(subject, active)).agentAttempt).toMatchObject({
+        turn: { state: 'working' },
+        continue: { kind: 'unavailable', cause: 'attempt-working' },
+        takeOver: { kind: 'unavailable', reason: 'agent-working' },
+        interrupt: { kind: 'unavailable', reason: 'agent-working' },
+      });
+      expect(await f.execution.turnActivity(subject, { waiting: true })).toMatchObject({
+        turn: 'working',
+        starting: true,
+      });
+
+      go();
+      await failed;
+
+      // No start runs any more, as after a crash: the owner can go on.
+      expect((await f.execution.decorate(subject, active)).agentAttempt).toMatchObject({
+        turn: { state: recorded },
+        continue: { kind: 'available' },
+      });
+      expect(await f.execution.turnActivity(subject)).not.toHaveProperty('starting');
+    },
+  );
+
+  it.each([
+    ['makes the Session', 'slowCreate', 'session.create'],
+    ['sends the Turn', 'slowTurn', 'session.start'],
+  ] as const)(
+    'stops an agent whose start still %s: only once that start is through',
+    async (_name, slow, reached) => {
+      let go: () => void = () => undefined;
+      const f = fakes({
+        [slow]: new Promise<void>((resolve) => {
+          go = resolve;
+        }),
+      });
+      const id = '00000000-0000-4000-8000-000000000009';
+      const start = f.execution.startAgentStepExecution(request(id));
+      await vi.waitFor(() => expect(f.calls.some((call) => call.startsWith(reached))).toBe(true));
+
+      const stop = f.execution.stopAgentStepExecution({
+        subject,
+        principal: 'p1',
+        requestId: '00000000-0000-4000-8000-00000000000a',
+        attemptId: f.attempt()!.attemptId,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(f.calls.filter((call) => call.startsWith('session.cancel'))).toEqual([]);
+
+      go();
+      const { turnId } = await start;
+      await stop;
+
+      const started = f.calls.findIndex((call) => call.startsWith('session.start'));
+      const cancelled = f.calls.indexOf(`session.cancel ${derivedId(id, 'session')} ${turnId}`);
+      expect(started).toBeGreaterThan(-1);
+      expect(cancelled).toBeGreaterThan(started);
+    },
+  );
+
   it('after a Reject of a held suspension, a lost Session is said and Continue recreates it; the attempt and its work stay', async () => {
     const { execution, attempt, editJournal, loseSession } = fakes();
     const id = '00000000-0000-4000-8000-00000000000c';
@@ -1512,6 +1642,67 @@ describe('Hand to agent', () => {
       option: { reason: 'owner-work-uncommitted' },
     });
     expect(calls).not.toContain('engine.start hand-over');
+  });
+
+  it('leaves an attempt without a journal to the owner, and never says that its agent works', async () => {
+    const { calls, execution } = fakes({ before: active, unrecorded: true, existing: [] });
+
+    expect((await execution.decorate(subject, active)).agentAttempt).toMatchObject({
+      attemptId: 'attempt-elsewhere',
+      turn: { turnId: '', state: 'unrecorded', boundAt: '2026-12-01T10:00:00.000Z' },
+      continue: { kind: 'unavailable', reason: 'session-unavailable' },
+      takeOver: { kind: 'available' },
+      interrupt: { kind: 'unavailable', reason: 'outcome-unknown' },
+    });
+    expect(await execution.turnActivity(subject)).toEqual({
+      step: 'breakdown',
+      attempt: 1,
+      turn: 'unrecorded',
+      startedAt: '2026-12-01T10:00:00.000Z',
+    });
+    await expect(execution.check(subject)).rejects.toThrow('has no record here');
+    expect(calls.filter((call) => call.startsWith('engine.start'))).toEqual([]);
+  });
+
+  it.each([
+    ['working', 'agent-working', 'attempt-working'],
+    ['unknown', 'outcome-unknown', 'attempt-outcome-unknown'],
+  ] as const)(
+    'reads an attempt without a journal whose claim is %s as any such agent',
+    async (unrecorded, reason, cause) => {
+      const { calls, execution } = fakes({
+        before: active,
+        unrecorded,
+        existing: ['elsewhere'],
+        busy: new Set(['elsewhere']),
+      });
+
+      // The Turn is the one its Session runs: Stop agent and Check outcome name it.
+      expect((await execution.decorate(subject, active)).agentAttempt).toMatchObject({
+        sessionId: 'elsewhere',
+        turn: { state: unrecorded, turnId: 'chat' },
+        continue: { kind: 'unavailable', reason: 'checkout-busy', cause },
+        takeOver: { kind: 'unavailable', reason },
+        interrupt: { kind: 'unavailable', reason },
+      });
+      expect(await execution.turnActivity(subject)).toMatchObject({ turn: unrecorded });
+      await execution.stopAgentStepExecution({
+        subject,
+        principal: 'owner',
+        requestId: 'r',
+        attemptId: 'attempt-elsewhere',
+      });
+      expect(calls.at(-1)).toBe('session.cancel elsewhere chat');
+    },
+  );
+
+  it('reads an attempt whose journal and Session are both gone without a Turn to name', async () => {
+    const { execution } = fakes({ before: active, unrecorded: 'unknown', existing: [] });
+
+    expect((await execution.decorate(subject, active)).agentAttempt).toMatchObject({
+      turn: { state: 'unknown', turnId: '' },
+      takeOver: { kind: 'unavailable', reason: 'outcome-unknown' },
+    });
   });
 
   it('says a provider the Runtime is still checking passes by itself, not as a fault', async () => {

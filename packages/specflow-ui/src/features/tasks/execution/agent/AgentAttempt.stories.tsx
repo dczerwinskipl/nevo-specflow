@@ -5,6 +5,8 @@ import {
   findNowBlock,
 } from '../ProjectWorkflowExecution.stories-support';
 import { pinStoryClock, stoppedAttemptGit } from './agentAttempt.stories-support';
+import { stillUnknownAnswer } from './checkTurnOutcome.test-support';
+import type { SpecFlowServicesOptions } from '../../../../services';
 import { settleViewport } from '../../../../test-support/viewportSettle.stories-support';
 
 /*
@@ -19,7 +21,7 @@ const meta = {
   component: WorkflowExecutionFixture,
   excludeStories: ['WorkflowExecutionFixture'],
   parameters: { layout: 'fullscreen' },
-  args: { scenario: 'attempt-working' },
+  args: { scenario: 'attempt-working', locale: 'en' },
 } satisfies Meta<typeof WorkflowExecutionFixture>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -224,16 +226,70 @@ export const TakeOver: Story = {
   },
 };
 
-/** Outcome unknown: a danger note, and Check outcome as the main action. */
+/** Outcome unknown: one line says what to do, and Check outcome is the main action. */
 export const OutcomeUnknown: Story = {
-  args: { scenario: 'attempt-unknown' },
+  args: { scenario: 'attempt-unknown', git: stoppedAttemptGit },
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
-    const alert = await within(now).findByRole('alert', {}, wait);
     await expect(
-      within(alert).getByText(/cannot tell whether the agent is still working/),
+      await within(now).findByText('Check whether the agent has finished.', {}, wait),
     ).toBeVisible();
+    await expect(within(now).queryByRole('alert')).toBeNull();
     await expect(actionsOf(now)).toEqual(['Check outcome', 'Open session']);
+  },
+};
+
+/** A check of the outcome under way, then one that proved nothing. */
+const checkedOn = (
+  reconcile: NonNullable<SpecFlowServicesOptions['managedSessionsApi']>['reconcile'],
+): Story => ({
+  args: {
+    ...OutcomeUnknown.args,
+    overrideServices: (options) => ({
+      ...options,
+      managedSessionsApi: { ...options.managedSessionsApi!, reconcile },
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const now = await findNow(canvasElement);
+    await userEvent.click(
+      await within(now).findByRole('button', { name: /^(Check outcome|Sprawdź wynik)$/ }, wait),
+    );
+  },
+});
+/** The (i) beside the state, opened from the keyboard. */
+export const OutcomeHint: Story = {
+  args: OutcomeUnknown.args!,
+  play: async ({ canvasElement }) => {
+    const now = await findNow(canvasElement);
+    (
+      await within(now).findByRole(
+        'button',
+        { name: /^(About the agent’s status|O stanie agenta)$/ },
+        wait,
+      )
+    ).focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() =>
+      expect(
+        within(document.body).getByText(/end the agent’s process|zakończ proces agenta/),
+      ).toBeVisible(),
+    );
+  },
+};
+export const OutcomeChecking: Story = checkedOn(() => new Promise(() => undefined));
+export const OutcomeStillUnknown: Story = checkedOn(() => Promise.reject(stillUnknownAnswer()));
+
+/** An attempt of another clone: Take over says what it does not do. */
+export const Unrecorded: Story = { args: { scenario: 'attempt-unrecorded' } };
+export const UnrecordedTakeOver: Story = {
+  ...Unrecorded,
+  play: async ({ canvasElement }) => {
+    const now = await findNow(canvasElement);
+    await userEvent.click(
+      await within(now).findByRole('button', { name: /^(Take over|Przejmij)…/ }, wait),
+    );
+    await within(document.body).findByRole('dialog', {}, wait);
   },
 };
 
@@ -508,22 +564,18 @@ export const FinishedCommitted: Story = {
 };
 
 /*
- * Another subject's agent holds this checkout (ADR 0028). Its outcome unknown: the Overview says nothing can be
- * saved, links the holding Task and its Session, and offers no action of its own.
+ * Another subject's agent holds this checkout (ADR 0028). Its outcome unknown: the Overview says in one
+ * line where to check it, and offers no action of its own.
  */
 export const HoldOutcomeUnknownOnOtherSubject: Story = {
   args: { scenario: 'hold-outcome-unknown' },
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
-    const alert = await within(now).findByRole('alert', {}, wait);
+    const note = (
+      await within(now).findByText(/First check whether the agent has finished/, {}, wait)
+    ).closest<HTMLElement>('[data-checkout-hold]')!;
     await expect(
-      within(alert).getByText('Nothing can be saved in this checkout right now.'),
-    ).toBeVisible();
-    await expect(
-      within(alert).getByRole('link', { name: 'Rate-limit session refresh' }),
-    ).toBeVisible();
-    await expect(
-      within(alert).getByRole('link', { name: 'Implement session refresh limits' }),
+      within(note).getByRole('link', { name: 'Rate-limit session refresh' }),
     ).toBeVisible();
     await expect(actionsOf(now)).toEqual([]);
   },

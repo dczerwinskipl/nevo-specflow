@@ -11,6 +11,7 @@ import { assertGatesSatisfied } from '../gates/read';
 import { resolveTaskType, taskReadiness, unsatisfiableDependencies } from '../tasks/tasks';
 import {
   newWorkflowRun,
+  newestSequence,
   type AgentAttemptBinding,
   type ExecutionTask,
   type SpecificationExecutionRecord,
@@ -66,11 +67,16 @@ export interface StartOptions {
    * gates) and before anything is written: agent step execution's baseline admission and context
    * read. A throw refuses the start. `attemptData` is recorded with the attempt the start activates;
    * a resume keeps the active attempt's own. `step` is the work step the start activates or resumes;
-   * `before` the run as it is before the start, with its pinned definition.
+   * `before` the run as it is before the start, with its pinned definition, and the number of the
+   * attempt the start activates or resumes.
    */
   readonly admit?: (
     step: WorkStep,
-    before: { readonly run: WorkflowRun; readonly definition: WorkflowDefinition },
+    before: {
+      readonly run: WorkflowRun;
+      readonly definition: WorkflowDefinition;
+      readonly attempt: number;
+    },
   ) => Promise<AdmittedStart | void>;
 }
 
@@ -78,12 +84,15 @@ export interface StartOptions {
  * The step a start works on and, for a resume, its active attempt. Without `attempt` the start must
  * activate a new attempt of `step`; with it, `step#attempt` must be the active attempt. With
  * `handOver` (Hand to agent), `step#attempt` must be the owner's active attempt: it ends handed to
- * the agent (`taken-over`) and the start activates the step's next attempt for the agent.
+ * the agent (`taken-over`) and the start activates the step's next attempt for the agent. `after`: the
+ * newest history entry of the run as the caller read it, so that a return to the same step in between
+ * refuses the start too.
  */
 export interface ExpectedPosition {
   readonly step: string;
   readonly attempt?: number;
   readonly handOver?: true;
+  readonly after?: number;
 }
 
 function assertExpectedPosition(loaded: LoadedSubject, expected: ExpectedPosition): void {
@@ -106,6 +115,13 @@ function assertExpectedPosition(loaded: LoadedSubject, expected: ExpectedPositio
         : position.state === 'active' && expected.attempt === undefined
           ? `The step "${current.step}" has an active attempt already; continue it instead of starting ${shown}.`
           : `The run moved since it was shown: it is at ${current.step}${current.attempt !== undefined ? `#${String(current.attempt)}` : ''}, not ${shown}.`,
+    );
+  }
+
+  if (expected.after !== undefined && newestSequence(loaded.run) !== expected.after) {
+    throw new WorkflowError(
+      'WORKFLOW_ATTEMPT_MISMATCH',
+      `The history of the run went on since ${expected.step} was to start; read it again.`,
     );
   }
 }
@@ -196,6 +212,7 @@ async function startSubject(
   const admitted = await options.admit?.(step, {
     run: loaded.run,
     definition: loaded.definition,
+    attempt: intent.attempt,
   });
   const attemptData = admitted?.attemptData;
   // The host data is known only once the start was admitted; the same decision records it.
@@ -212,7 +229,7 @@ async function startSubject(
     await dependencies.store.apply(subject.specId, {
       ...changeFor(snapshot, loaded, run, created ? null : loaded.revision),
       ...(intent.resumed ? {} : profilesOf(subject, admitted)),
-      summary: `${intent.resumed ? 'resume' : 'start'} step ${step.id}${ofSubject(subject)} (attempt ${intent.attempt})`,
+      summary: startSummary(intent.resumed ? 'resume' : 'start', step.id, subject, intent.attempt),
     });
   }
 
@@ -279,17 +296,21 @@ async function handOverSubject(
     );
   }
 
-  const admitted = await options.admit?.(step, { run: current, definition: loaded.definition });
+  const attempt = decision.intent.attempt;
+  const admitted = await options.admit?.(step, {
+    run: current,
+    definition: loaded.definition,
+    attempt,
+  });
   const attemptData = admitted?.attemptData;
   const run =
     attemptData !== undefined
       ? decide(loaded.definition, current, { ...command, hostData: attemptData }).nextRun
       : decision.nextRun;
-  const attempt = decision.intent.attempt;
   await dependencies.store.apply(subject.specId, {
     ...changeFor(snapshot, loaded, run, loaded.revision),
     ...profilesOf(subject, admitted),
-    summary: `hand step ${step.id}${ofSubject(subject)} to an agent (attempt ${String(position.attempt)} → ${String(attempt)})`,
+    summary: startSummary('hand', step.id, subject, attempt),
   });
 
   return {
@@ -308,6 +329,21 @@ async function handOverSubject(
       ...executionTasks(dependencies.catalogue, snapshot),
     }),
   };
+}
+
+/**
+ * The words of the change that starts, resumes or hands over the attempt `step#attempt`. They also tell
+ * whose change a stop left unfinished (`finishStartedChange`), so they name the attempt.
+ */
+export function startSummary(
+  kind: 'start' | 'resume' | 'hand',
+  step: string,
+  subject: WorkflowSubject,
+  attempt: number,
+): string {
+  return kind === 'hand'
+    ? `hand step ${step}${ofSubject(subject)} to an agent (attempt ${String(attempt - 1)} → ${String(attempt)})`
+    : `${kind} step ${step}${ofSubject(subject)} (attempt ${String(attempt)})`;
 }
 
 export function profilesOf(

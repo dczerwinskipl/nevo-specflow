@@ -63,6 +63,8 @@ export function createSessionsFeature(
     agentStepOrigins?: AgentStepOrigins;
     /** The agent step attempts of a Session with their finishing Turns (agent-execution). */
     stepAttempts?: SessionStepAttempts;
+    /** A Turn started, its agent asks the owner something, or it ended completely. */
+    onTurnChange?: () => void;
   } = {},
 ): RuntimeFeature & { readonly runtime: SessionsRuntime } {
   let registered: SessionCoordinator | undefined;
@@ -112,6 +114,7 @@ export function createSessionsFeature(
               ...(options.agentTurns ? { agentTurns: options.agentTurns } : {}),
               maxConcurrentAgents:
                 options.config?.maxConcurrentAgents ?? DEFAULT_MAX_CONCURRENT_AGENTS,
+              log: app.log,
             })
           : undefined;
       if (options.config?.providers.mock.enabled) {
@@ -132,6 +135,11 @@ export function createSessionsFeature(
               app.log.warn(
                 { provider: 'claude', frame: kind },
                 'Claude sent a frame SpecFlow does not know; it was ignored.',
+              ),
+            logModeFailure: (mode, reason) =>
+              app.log.warn(
+                { provider: 'claude', mode, reason },
+                'The check of a native Claude mode failed; it is repeated.',
               ),
             logBuiltinPlugins: (plugins, version) =>
               app.log.debug(
@@ -224,6 +232,7 @@ export function createSessionsFeature(
             options.workspaceOccupancy,
             options.invocationCapabilities,
             app.log,
+            options.onTurnChange,
           )
         : undefined;
       if (coordinator) {

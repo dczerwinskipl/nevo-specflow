@@ -40,6 +40,8 @@ export interface RowCommand {
   readonly act: boolean;
   readonly disabled?: boolean;
   readonly busy?: boolean;
+  /** Its shorter label under way ("Checking…") must not move it to another line of the row. */
+  readonly keepsWidth?: boolean;
   /** A less important operation (Stop agent): in the row's `⋯`, never a button of its own. */
   readonly inMenu?: boolean;
   /** Why a disabled command waits, when one shared line above the rows says it (its id). */
@@ -134,6 +136,7 @@ export function RowCommands({
           <Button
             key={command.id}
             size="sm"
+            className={command.keepsWidth ? 'min-w-[8.5rem]' : undefined}
             variant={command === filled ? 'primary' : 'secondary'}
             {...(command.icon ? { leadingIcon: command.icon } : {})}
             disabled={!available(command) || command.busy === true}
@@ -321,15 +324,21 @@ export function taskWorkCommands(
 
     case 'outcome-unknown':
       return [
-        {
-          id: 'check',
-          label: t('workflowExecution.nowGrammar.checkOutcome'),
-          icon: 'refresh',
-          onPress: handlers.checkOutcome,
-          // It records the outcome it finds: a state change, disabled on a stale page.
-          act: true,
-          busy: handlers.checking,
-        },
+        work.unrecorded
+          ? // There is no Turn to check: the Task says how to go on.
+            onTask('open', t('automation.action.openTask'))
+          : {
+              id: 'check',
+              label: handlers.checking
+                ? t('workflowExecution.agent.checkingAgain')
+                : t('workflowExecution.nowGrammar.checkOutcome'),
+              icon: 'refresh',
+              onPress: handlers.checkOutcome,
+              // It records the outcome it finds: a state change, disabled on a stale page.
+              act: true,
+              busy: handlers.checking,
+              keepsWidth: true,
+            },
         ...session(t('workflowExecution.nowGrammar.openSession')).map((command) => ({
           ...command,
           inMenu: true,
@@ -379,6 +388,7 @@ export function TaskWorkRow({
   onOpenTask,
   commands,
   detail,
+  hint,
   notice,
 }: {
   readonly work: WorkRowSource;
@@ -388,8 +398,10 @@ export function TaskWorkRow({
   readonly ownTitle?: string | undefined;
   readonly onOpenTask?: () => void;
   readonly commands: ReactNode;
-  /** One sentence under the facts (what an unknown outcome holds). */
+  /** One sentence under the facts (what to do about an unknown outcome). */
   readonly detail?: ReactNode;
+  /** The state's (i), right after its words. */
+  readonly hint?: ReactNode;
   readonly notice?: ReactNode;
 }) {
   const { t, i18n } = useTranslation();
@@ -428,9 +440,20 @@ export function TaskWorkRow({
     <NowRow
       data={work.state}
       mark={look.mark}
-      title={own ? (ownTitle ?? state) : work.taskTitle}
+      title={
+        own ? (
+          <>
+            {ownTitle ?? state}
+            {hint}
+          </>
+        ) : (
+          work.taskTitle
+        )
+      }
       {...(own ? { titleTone: look.tone } : {})}
-      {...(!own && href && onOpenTask ? { open: { href, onOpen: onOpenTask } } : {})}
+      {...(!own && href && onOpenTask
+        ? { open: { href, onOpen: onOpenTask }, titleLink: hint !== undefined }
+        : {})}
       facts={
         <NowFacts
           parts={
@@ -440,7 +463,7 @@ export function TaskWorkRow({
                   work.step.title,
                   // One line (owner, 2026-12-11): a running attempt names its tool (never the
                   // model, the Session's detail), any other state names itself.
-                  running ? tool : { text: state, tone: look.tone },
+                  running ? tool : { text: state, tone: look.tone, hint },
                   time,
                 ]
           }

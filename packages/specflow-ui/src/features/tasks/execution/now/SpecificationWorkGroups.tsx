@@ -5,7 +5,12 @@ import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
 import { DisclosureToggle, TextAction } from '../../../../shared/actions';
 import { productIcons } from '../../../../shared/product-icons';
 import { CommitPanel } from '../../../git';
-import { useCheckoutGitState } from '../../../git/read-model';
+import { isCommitRunning, useCheckoutGitState } from '../../../git/read-model';
+import {
+  AutomationRow,
+  automationNeedsYou,
+  type AutomationInNow,
+} from '../automation/AutomationRow';
 import { useOpenSession } from '../agent/useOpenSession';
 import { offersAgent } from '../agent/agentOption';
 import { ExecutionSplitButton } from '../agent/ExecutionSplitButton';
@@ -25,6 +30,7 @@ import {
   type AttentionEntry,
 } from './AttentionWorkRow';
 import {
+  holdingUnknownWork,
   IN_PROGRESS_VISIBLE,
   primaryKeyOf,
   type NextRow,
@@ -34,6 +40,8 @@ import {
 import { changesRequestedMark, readyToContinueMark } from '../../read-model';
 import { NowFacts, NowGroup, NowRow, runningMark } from './NowRows';
 import { useNowStale } from './nowStale';
+import { StateHint } from './StateHint';
+import { UnknownStatusLine } from './UnknownStatusLine';
 import {
   RowCommands,
   TaskWorkRow,
@@ -41,7 +49,8 @@ import {
   taskWorkCommands,
   type RowCommand,
 } from './TaskWorkRow';
-import { RowMovedOn, useTaskRowCommands } from './useTaskRowCommands';
+import { mayNotCheckOutcome } from '../agent/checkTurnOutcome';
+import { RowMovedOn, SessionMissing, useTaskRowCommands } from './useTaskRowCommands';
 
 /** The one line that says why Next's agent starts wait (their `aria-describedby`). */
 const NEXT_HELD_ID = 'now-next-held';
@@ -57,7 +66,10 @@ export interface SpecificationWorkGroupsProps {
   readonly readAt: number;
   /** The Specification step's own Needs you row (Re-evaluate wait): first, and the primary. */
   readonly ownRow?: ReactNode;
-  /** The Specification step's own block (an ordinary step) holds the page's primary. */
+  /**
+   * The Specification step's own block (an ordinary step) holds the page's primary, also while the
+   * outcome of a Task's agent is unknown.
+   */
   readonly ownPrimary?: boolean;
   readonly fullTaskHref: (taskId: string) => string;
   /** Opens the Task; `now` lands on its NOW, where the step's own commands and dialogs are. */
@@ -70,13 +82,34 @@ export interface SpecificationWorkGroupsProps {
    * once above its rows.
    */
   readonly startHeld?: boolean;
+  /** That agent's status is unknown: there may be no execution to wait for. */
+  readonly holdUnknown?: boolean;
+  /**
+   * An agent works in the checkout, the Specification step's own included: the uncommitted files may
+   * be its work and no other agent could start, so no commit is asked for.
+   */
+  readonly checkoutInUse?: boolean;
+  /** Automation, while it has something to say. */
+  readonly automation?: AutomationInNow | undefined;
+  /**
+   * A start of automation is under way, also right after a pause: the other starts wait until it
+   * ended. It may be the start of a Task in Next.
+   */
+  readonly automationStarting?: boolean;
+  /** The Tasks it starts itself: their Next rows offer no start. */
+  readonly queued?: ReadonlySet<string>;
+  /** The Tasks whose start it leaves to the owner. */
+  readonly ownStarts?: ReadonlySet<string>;
 }
+
+const NONE: ReadonlySet<string> = new Set();
 
 /**
  * The Specification's work at its wait step (spec §5.3, §5.4): Needs you (its own row, then the
  * Tasks' open attempts that need the owner, then the attention items that are their own rows),
  * In progress (the other open attempts, 4 then "Show N more"), Next (at most 3 Tasks that can
- * start, continuations first). An empty group never renders; one command on the page is the
+ * start, continuations first). The row of automation leads the groups; once the owner is next in it
+ * it stands last in Needs you. An empty group never renders; one command on the page is the
  * primary (`primaryKeyOf`). The checkout blocker leads when agents wait for a clean checkout.
  */
 export function SpecificationWorkGroups({
@@ -91,6 +124,12 @@ export function SpecificationWorkGroups({
   onOpenTask,
   onOpenReadyTasks,
   startHeld = false,
+  holdUnknown = false,
+  checkoutInUse = false,
+  automation,
+  automationStarting = false,
+  queued = NONE,
+  ownStarts = NONE,
 }: SpecificationWorkGroupsProps) {
   const { t } = useTranslation();
   const stale = useNowStale();
@@ -100,15 +139,22 @@ export function SpecificationWorkGroups({
   const openSession = useOpenSession();
   const attentionCommands = useAttentionCommands();
   const git = useCheckoutGitState(specId);
-  const blockerFiles = git.state?.waits.runWithAgent ? git.state.files.length : undefined;
+  const unknown = holdingUnknownWork(activeWorks);
+  // An attempt's own commit passes by itself: nothing is asked of the owner while it runs either.
+  const blockerFiles =
+    git.state?.waits.runWithAgent && !checkoutInUse && !unknown && !isCommitRunning(git.state)
+      ? git.state.files.length
+      : undefined;
 
-  const unknown = activeWorks.find((work) => work.state === 'outcome-unknown');
   // Why Next's agent starts wait, said once above its rows (owner, 2026-12-11).
   const heldReason = unknown
     ? t('workflowExecution.nowGrammar.waitsForOutcome', { subject: unknown.taskTitle })
-    : startHeld
-      ? t('workflowExecution.nowGrammar.startHeld')
-      : undefined;
+    : startHeld && holdUnknown
+      ? t('workflowExecution.nowGrammar.startHeldUnknown')
+      : startHeld || automationStarting
+        ? t('workflowExecution.nowGrammar.startHeld')
+        : undefined;
+  const startsHeld = heldReason !== undefined;
   const needsYouWorks = activeWorks.filter((work) => work.needsOwner);
   const inProgressWorks = activeWorks.filter((work) => !work.needsOwner);
   const attentionRows = needsYouAttention(attention, activeWorks);
@@ -134,7 +180,7 @@ export function SpecificationWorkGroups({
       stop: () => rows.stop.mutate(work.taskId),
       stopping: rows.stop.isPending && rows.stop.variables === work.taskId,
       checkOutcome: () => rows.checkOutcome.mutate(work.taskId),
-      checking: rows.checkOutcome.isPending && rows.checkOutcome.variables === work.taskId,
+      checking: rows.checkingOutcome(work.taskId),
       switchAgent: () =>
         rows.openSwitch.mutate({
           taskId: work.taskId,
@@ -178,7 +224,7 @@ export function SpecificationWorkGroups({
         act: true,
         // An unknown outcome holds every agent start (SD5), a working agent holds the checkout; a
         // start in flight is not sent twice.
-        disabled: unknown !== undefined || startHeld || starting,
+        disabled: startsHeld || starting,
         busy: opening,
         ...(heldReason ? { describedBy: NEXT_HELD_ID } : {}),
       },
@@ -211,7 +257,7 @@ export function SpecificationWorkGroups({
             subject: { kind: 'task', specId, taskId: row.taskId },
             position: { kind: 'ready', next: row.nextExecution },
             actions:
-              row.nextExecution.human && unknown === undefined && !startHeld
+              row.nextExecution.human && !startsHeld
                 ? {
                     start: {
                       step: row.nextExecution.step.id,
@@ -221,25 +267,64 @@ export function SpecificationWorkGroups({
                 : {},
           },
           {
-            agentHeld: unknown !== undefined || startHeld,
+            agentHeld: startsHeld,
             ...(heldReason ? { agentHeldReason: heldReason } : {}),
           },
         )
       : undefined;
 
-  const nexts = nextRows.map((row) => ({
-    key: `next:${row.taskId}`,
-    row,
-    target: nextTargetOf(row),
-    commands: nextCommands(row),
-  }));
+  const nextEntryOf = (row: NextRow) => {
+    const isQueued = queued.has(row.taskId);
+
+    return {
+      key: `next:${row.taskId}`,
+      row,
+      queued: isQueued,
+      target: isQueued ? undefined : nextTargetOf(row),
+      commands: isQueued ? [] : nextCommands(row),
+    };
+  };
+
+  const nexts = nextRows.map(nextEntryOf);
+  // Automation leaves them to the owner, so they are not merely what could be done next.
+  const leftToOwner =
+    next === 'failed' || next === undefined ? [] : (next.needsOwner ?? []).map(nextEntryOf);
+  const automationNeedsOwner = automation !== undefined && automationNeedsYou(automation);
+  // Without its Session, or the right to manage it, no check can tell the outcome.
+  const canCheckOutcome = (work: ActiveWork) => {
+    const error = rows.failureOf(work.taskId);
+
+    return (
+      holdingUnknownWork([work]) !== undefined &&
+      work.sessionId !== undefined &&
+      !(error instanceof SessionMissing || mayNotCheckOutcome(error))
+    );
+  };
+
   const candidates: PrimaryCandidate[] = [
-    ...(ownRow || ownPrimary ? [{ key: 'own', group: 'needs-you' as const, available: true }] : []),
-    ...[...needsYou, ...attentionItems].map(({ key, commands }) => ({
+    ...(ownRow || ownPrimary
+      ? [{ key: 'own', group: 'needs-you' as const, available: true, whileUnknown: true }]
+      : []),
+    ...needsYou.map(({ key, work, commands }) => ({
+      key,
+      group: 'needs-you' as const,
+      available: hasAvailableCommand(commands, stale),
+      whileUnknown: canCheckOutcome(work),
+    })),
+    ...attentionItems.map(({ key, commands }) => ({
       key,
       group: 'needs-you' as const,
       available: hasAvailableCommand(commands, stale),
     })),
+    ...(automation?.commands.leads
+      ? [
+          {
+            key: 'automation',
+            group: automationNeedsOwner ? ('needs-you' as const) : ('automation' as const),
+            available: hasAvailableCommand(automation.commands.commands, stale),
+          },
+        ]
+      : []),
     ...(blockerFiles !== undefined
       ? [{ key: 'blocker', group: 'blocker' as const, available: !stale }]
       : []),
@@ -248,9 +333,9 @@ export function SpecificationWorkGroups({
       group: 'in-progress' as const,
       available: hasAvailableCommand(commands, stale),
     })),
-    ...nexts.map(({ key, row, target, commands }) => ({
+    ...[...leftToOwner, ...nexts].map(({ key, row, target, commands }, index) => ({
       key,
-      group: 'next' as const,
+      group: index < leftToOwner.length ? ('needs-you' as const) : ('next' as const),
       available: target
         ? target.canExecutePrimary && !rows.starting(row.taskId, readAt) && !stale
         : hasAvailableCommand(commands, stale),
@@ -272,10 +357,31 @@ export function SpecificationWorkGroups({
         {...(subject ? { subject } : {})}
       />
     ) : undefined;
-  const failureNote = (taskId: string) => {
+  const failureNote = (taskId: string, state?: ActiveWork['state']) => {
     const error = rows.failureOf(taskId);
+    // "Still unknown" is not true any more once the row shows another state.
+    const outdated = state !== 'outcome-unknown' && workflowRefusalOf(error).stillUnknown;
 
-    return error === undefined ? undefined : <RowFailureNote error={error} />;
+    return error === undefined || outdated ? undefined : <RowFailureNote error={error} />;
+  };
+
+  // One line that says what to do next; the rest is in the state's (i).
+  const unknownStatusOf = (work: ActiveWork) => {
+    const notice = failureNote(work.taskId, work.state);
+    if (work.state !== 'outcome-unknown') {
+      return { notice };
+    }
+
+    const kind = work.unrecorded ? 'unrecorded' : 'unknown';
+    const stillUnknown = workflowRefusalOf(rows.failureOf(work.taskId)).stillUnknown === true;
+
+    return {
+      hint: <StateHint text={t(`workflowExecution.nowGrammar.${kind}Hint`)} />,
+      // A refused or lost check says so instead of the line.
+      ...(notice && !stillUnknown
+        ? { notice }
+        : { detail: <UnknownStatusLine unrecorded={work.unrecorded} checked={stillUnknown} /> }),
+    };
   };
 
   const workRow = ({ key, work, commands }: (typeof inProgress)[number]) => (
@@ -285,20 +391,99 @@ export function SpecificationWorkGroups({
       href={fullTaskHref(work.taskId)}
       onOpenTask={() => onOpenTask(work.taskId)}
       commands={commandsOf(key, commands, work.taskTitle, work.state === 'stopped')}
-      // What an unknown outcome holds and what Check outcome does (explain before action).
-      detail={
-        work.state === 'outcome-unknown'
-          ? t('workflowExecution.nowGrammar.unknownDetail')
-          : undefined
-      }
-      notice={failureNote(work.taskId)}
+      {...unknownStatusOf(work)}
     />
   );
 
   const shownInProgress = expanded ? inProgress : inProgress.slice(0, IN_PROGRESS_VISIBLE);
   const hiddenInProgress = inProgress.slice(IN_PROGRESS_VISIBLE);
   const hiddenNeedYou = hiddenInProgress.filter(({ work }) => work.needsOwner).length;
-  const needsYouCount = (ownRow ? 1 : 0) + needsYou.length + attentionItems.length;
+  const needsYouCount =
+    (ownRow ? 1 : 0) +
+    needsYou.length +
+    attentionItems.length +
+    leftToOwner.length +
+    (automationNeedsOwner ? 1 : 0);
+  const automationRow = automation ? (
+    <AutomationRow automation={automation} primary={primary === 'automation'} stale={stale} />
+  ) : null;
+  // Why the starts wait is said only where a row offers one.
+  const startsWait =
+    heldReason !== undefined && (leftToOwner.length > 0 || nexts.some((row) => !row.queued));
+  const startsWaitLine = (
+    <Typography
+      as="p"
+      variant="body-sm"
+      id={NEXT_HELD_ID}
+      className="flex items-start gap-1.5 py-1 text-content-secondary"
+      data-now-next-held=""
+    >
+      <span className="flex h-[1lh] shrink-0 items-center">
+        <Icon name="info" size="sm" aria-hidden="true" />
+      </span>
+      {heldReason}
+    </Typography>
+  );
+  const startRow = ({
+    key,
+    row,
+    target,
+    commands,
+    queued: isQueued,
+  }: ReturnType<typeof nextEntryOf>) => {
+    const starting = rows.starting(row.taskId, readAt);
+    const opening =
+      rows.openAgent.isPending &&
+      (typeof rows.openAgent.variables === 'string'
+        ? rows.openAgent.variables === row.taskId
+        : rows.openAgent.variables?.taskId === row.taskId);
+
+    return (
+      <NextWorkRow
+        key={key}
+        specId={specId}
+        row={row}
+        target={target}
+        starting={starting}
+        queued={isQueued}
+        leftToOwner={ownStarts.has(row.taskId)}
+        href={fullTaskHref(row.taskId)}
+        onOpenTask={() => onOpenTask(row.taskId)}
+        commands={
+          target && row.nextExecution ? (
+            <ExecutionSplitButton
+              specId={specId}
+              target={target}
+              hasAgentOption={offersAgent(row.nextExecution.agent)}
+              primaryVariant={primary === key ? 'primary' : 'secondary'}
+              primaryDescribedBy={heldReason ? NEXT_HELD_ID : undefined}
+              agentDisabled={startsHeld || starting || opening || stale}
+              manualDisabled={stale || startsHeld || rows.startManual.isPending}
+              manualBusy={
+                starting ||
+                (rows.startManual.isPending && rows.startManual.variables === row.taskId)
+              }
+              onSelectAgent={(selection) =>
+                rows.openAgent.mutate({
+                  taskId: row.taskId,
+                  ...(selection ? { session: selection } : {}),
+                })
+              }
+              onExecuteManual={() =>
+                row.label.kind === 'fresh'
+                  ? onOpenTask(row.taskId, 'now')
+                  : rows.startManual.mutate(row.taskId)
+              }
+            />
+          ) : (
+            commandsOf(key, commands)
+          )
+        }
+        notice={failureNote(row.taskId)}
+      />
+    );
+  };
+
   const nextCount = next !== undefined && next !== 'failed' ? next.count : 0;
 
   return (
@@ -326,17 +511,23 @@ export function SpecificationWorkGroups({
           </span>
         </InlineNote>
       ) : null}
+      {automationRow && !automationNeedsOwner ? (
+        <ul className="grid min-w-0">{automationRow}</ul>
+      ) : null}
       {needsYouCount > 0 ? (
         <NowGroup
           group="needs-you"
           label={t('workflowExecution.nowGrammar.groups.needs-you')}
           count={needsYouCount}
+          {...(startsWait && leftToOwner.length > 0 ? { lead: startsWaitLine } : {})}
         >
           {ownRow}
           {needsYou.map(workRow)}
           {attentionItems.map(({ key, entry, commands }) => (
             <AttentionWorkRow key={key} entry={entry} commands={commandsOf(key, commands)} />
           ))}
+          {leftToOwner.map(startRow)}
+          {automationNeedsOwner ? automationRow : null}
         </NowGroup>
       ) : null}
       {inProgress.length > 0 ? (
@@ -379,7 +570,7 @@ export function SpecificationWorkGroups({
             nextCount > nexts.length && onOpenReadyTasks ? (
               <TextAction
                 chevron="navigate"
-                className="text-body-sm"
+                className="min-h-6 text-body-sm"
                 onClick={() =>
                   onOpenReadyTasks(typeof next === 'object' && (next.continuations ?? 0) > 0)
                 }
@@ -388,80 +579,9 @@ export function SpecificationWorkGroups({
               </TextAction>
             ) : undefined
           }
-          {...(heldReason
-            ? {
-                lead: (
-                  <Typography
-                    as="p"
-                    variant="body-sm"
-                    id={NEXT_HELD_ID}
-                    className="flex items-start gap-1.5 py-1 text-content-secondary"
-                    data-now-next-held=""
-                  >
-                    <span className="flex h-[1lh] shrink-0 items-center">
-                      <Icon name="info" size="sm" aria-hidden="true" />
-                    </span>
-                    {heldReason}
-                  </Typography>
-                ),
-              }
-            : {})}
+          {...(startsWait && leftToOwner.length === 0 ? { lead: startsWaitLine } : {})}
         >
-          {nexts.map(({ key, row, target, commands }) => {
-            const starting = rows.starting(row.taskId, readAt);
-            const opening =
-              rows.openAgent.isPending &&
-              (typeof rows.openAgent.variables === 'string'
-                ? rows.openAgent.variables === row.taskId
-                : rows.openAgent.variables?.taskId === row.taskId);
-
-            return (
-              <NextWorkRow
-                key={key}
-                specId={specId}
-                row={row}
-                target={target}
-                starting={starting}
-                href={fullTaskHref(row.taskId)}
-                onOpenTask={() => onOpenTask(row.taskId)}
-                commands={
-                  target && row.nextExecution ? (
-                    <ExecutionSplitButton
-                      specId={specId}
-                      target={target}
-                      hasAgentOption={offersAgent(row.nextExecution.agent)}
-                      primaryVariant={primary === key ? 'primary' : 'secondary'}
-                      primaryDescribedBy={heldReason ? NEXT_HELD_ID : undefined}
-                      agentDisabled={
-                        unknown !== undefined || startHeld || starting || opening || stale
-                      }
-                      manualDisabled={
-                        stale || unknown !== undefined || startHeld || rows.startManual.isPending
-                      }
-                      manualBusy={
-                        starting ||
-                        (rows.startManual.isPending && rows.startManual.variables === row.taskId)
-                      }
-                      onSelectAgent={(selection) =>
-                        rows.openAgent.mutate({
-                          taskId: row.taskId,
-                          ...(selection ? { session: selection } : {}),
-                        })
-                      }
-                      onExecuteManual={() =>
-                        row.label.kind === 'fresh'
-                          ? onOpenTask(row.taskId, 'now')
-                          : rows.startManual.mutate(row.taskId)
-                      }
-                    />
-                  ) : (
-                    commandsOf(key, commands)
-                  )
-                }
-                notice={failureNote(row.taskId)}
-              />
-            );
-          })}
+          {nexts.map(startRow)}
         </NowGroup>
       ) : null}
       {rows.dialogs}
@@ -486,6 +606,8 @@ function NextWorkRow({
   row,
   target,
   starting,
+  queued,
+  leftToOwner,
   href,
   onOpenTask,
   commands,
@@ -495,6 +617,10 @@ function NextWorkRow({
   readonly row: NextRow;
   readonly target?: ExecutionTargetSummary | undefined;
   readonly starting: boolean;
+  /** Automation starts it: that says when, so the row does not say that it can start. */
+  readonly queued: boolean;
+  /** Automation goes on by itself elsewhere, so the row says that this start is the owner's. */
+  readonly leftToOwner: boolean;
   readonly href: string;
   readonly onOpenTask: () => void;
   readonly commands: ReactNode;
@@ -506,9 +632,9 @@ function NextWorkRow({
     ? { text: t('workflowExecution.nowGrammar.creatingSession'), tone: 'info' as const }
     : label.kind === 'changes-requested'
       ? { text: t('workflowExecution.nowGrammar.changesRequested'), tone: 'attention' as const }
-      : label.kind === 'fresh'
+      : label.kind === 'fresh' || queued
         ? undefined
-        : t('taskOverview.row.readyToContinue');
+        : t(leftToOwner ? 'automation.leftToYou' : 'taskOverview.row.readyToContinue');
 
   return (
     <NowRow
@@ -525,7 +651,13 @@ function NextWorkRow({
       facts={
         <div className="grid min-w-0 gap-0.5">
           <span className="min-w-0">
-            <NowFacts parts={[row.stepTitle ?? row.typeTitle, state]} />
+            <NowFacts
+              parts={[
+                row.stepTitle ?? row.typeTitle,
+                state,
+                queued && !starting ? t('automation.queued') : undefined,
+              ]}
+            />
           </span>
           {target && !starting ? (
             <ExecutionTargetLine
@@ -551,11 +683,13 @@ function RowFailureNote({ error }: { readonly error: unknown }) {
   const { t } = useTranslation();
   const refusal = workflowRefusalOf(error);
   const baseText =
-    error instanceof RowMovedOn
-      ? t('workflowExecution.nowGrammar.movedOn')
-      : t(workflowRefusalKey(refusal), { tasks: openTasksText(t, refusedTasks(refusal)) });
+    error instanceof SessionMissing
+      ? t('workflowExecution.agentAttempt.unknown.noSession')
+      : error instanceof RowMovedOn
+        ? t('workflowExecution.nowGrammar.movedOn')
+        : t(workflowRefusalKey(refusal), { tasks: openTasksText(t, refusedTasks(refusal)) });
   const text =
-    !(error instanceof RowMovedOn) &&
+    !(error instanceof RowMovedOn || error instanceof SessionMissing) &&
     !refusal.outcomeUnknown &&
     refusal.draftConflicts.length === 0 &&
     refusal.code === 'WORKFLOW_INPUT_INVALID' &&

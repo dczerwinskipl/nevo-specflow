@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { DriverFact } from '../persistence/protocol';
 import type { EmitFact, Invocation, SessionDriver } from './driver';
 import { createMockDriver } from './mock';
 import type { NativeProcessIdentity } from './process';
@@ -27,7 +28,12 @@ export const undecidableProcess = (): NativeProcessIdentity =>
  */
 export function createWritableTestDriver(
   turn: (invocation: Invocation, emit: EmitFact, signal: AbortSignal) => Promise<void>,
-  options: { providerId?: string; process?: NativeProcessIdentity } = {},
+  options: {
+    providerId?: string;
+    process?: NativeProcessIdentity;
+    /** How the provider says a Turn ended (completed by default). */
+    result?: Extract<DriverFact, { kind: 'outcome' }>;
+  } = {},
 ): SessionDriver {
   const providerId = options.providerId ?? 'controlled';
   const mock = createMockDriver();
@@ -44,7 +50,7 @@ export function createWritableTestDriver(
     validate: () => undefined,
     contextScope: () => 'account',
     start(invocation, emit, signal) {
-      const result = { kind: 'outcome' as const, outcome: 'completed' as const };
+      const result = options.result ?? { kind: 'outcome' as const, outcome: 'completed' as const };
       const done = (async () => {
         await invocation.recordProcess?.(options.process ?? { platform: 'posix', groupId: 4242 });
         await invocation.beforeDispatch?.();

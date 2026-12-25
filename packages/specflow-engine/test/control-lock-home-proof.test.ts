@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   bootstrapProjectHome,
@@ -14,6 +14,7 @@ import {
   resolveProjectHome,
   withProjectControlLock,
 } from '../src/testing';
+import { withPatientProjectControlLock } from '../src/project/control-lock';
 import {
   assertProjectHomeLockProof,
   captureProjectHomeLockProof,
@@ -26,6 +27,7 @@ const execFileAsync = promisify(execFile);
 
 const roots: string[] = [];
 afterEach(async () => {
+  vi.restoreAllMocks();
   for (const root of roots.splice(0).reverse()) {
     await rm(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 250 });
   }
@@ -41,6 +43,84 @@ async function fixture() {
 
   return { root, context: engine.context };
 }
+
+describe('a busy control lock in patient work', () => {
+  /** Another section holds the lock; `later` lets the time of its waiters go on. */
+  async function held() {
+    const { context } = await fixture();
+    const gate = Promise.withResolvers<void>();
+    const entered = Promise.withResolvers<void>();
+    const holder = withProjectControlLock(context, () => {
+      entered.resolve();
+
+      return gate.promise;
+    });
+    await entered.promise;
+    const now = Date.now.bind(Date);
+    let ahead = 0;
+    vi.spyOn(Date, 'now').mockImplementation(() => now() + ahead);
+
+    return {
+      lock: () => withProjectControlLock(context, () => Promise.resolve('admitted')),
+      /** Its waiters are at the lock file by now, and look at the clock again. */
+      async later(ms: number) {
+        await sleep(500);
+        ahead += ms;
+        await sleep(200);
+      },
+      async release() {
+        gate.resolve();
+        await holder;
+      },
+    };
+  }
+
+  const busy = { code: 'CONTROL_LOCK_BUSY' };
+
+  it('is waited for longer than usual, in every section', async () => {
+    const w = await held();
+    const usual = expect(w.lock()).rejects.toMatchObject(busy);
+    const { signal } = new AbortController();
+    const patient = withPatientProjectControlLock(signal, async () => [
+      await w.lock(),
+      await w.lock(),
+    ]);
+    await w.later(10_000);
+    await usual;
+    await w.release();
+    await expect(patient).resolves.toEqual(['admitted', 'admitted']);
+  });
+
+  it('is not waited for without end', async () => {
+    const w = await held();
+    const { signal } = new AbortController();
+    const patient = expect(withPatientProjectControlLock(signal, w.lock)).rejects.toMatchObject(
+      busy,
+    );
+    await w.later(61_000);
+    await patient;
+    await w.release();
+  });
+
+  it('is waited for as usual once the signal aborts, and by what the work left running', async () => {
+    const w = await held();
+    const closing = new AbortController();
+    const patient = expect(
+      withPatientProjectControlLock(closing.signal, w.lock),
+    ).rejects.toMatchObject(busy);
+    let left: Promise<unknown> | undefined;
+    await withPatientProjectControlLock(new AbortController().signal, () => {
+      left = expect(sleep(0).then(w.lock)).rejects.toMatchObject(busy);
+
+      return Promise.resolve();
+    });
+    await w.later(10_000);
+    await left;
+    closing.abort();
+    await patient;
+    await w.release();
+  });
+});
 
 describe('P2 Project Home lock filesystem-only post-acquisition proof', () => {
   it('admits an unchanged physical Project Home and retains the control-lock CAS boundary', async () => {

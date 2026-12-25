@@ -16,7 +16,7 @@ import { actorLabel, agentOfActor, formatWhen, humanizeId, transitionLabel } fro
 import { useAgentTitles } from './modelTitles';
 import type { NowLinks } from '../StartBlockerLines';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
-import { workflowRefusalOf } from '../refusal';
+import { workflowRefusalKey, workflowRefusalOf } from '../refusal';
 import { TextAction } from '../../../../shared/actions';
 import { KeptDocuments } from './KeptDocuments';
 import { SessionLink } from '../../../sessions';
@@ -33,6 +33,7 @@ import {
 import { usePolling } from './usePolling';
 import { useSessionFacts } from './useSessionFacts';
 import { AttemptCommitNote } from './AttemptCommitNote';
+import { mayNotCheckOutcome } from './checkTurnOutcome';
 import { TakeOverDialog } from './TakeOverDialog';
 import { ContinueDialog } from './ContinueDialog';
 import { ContinueRefused } from './ContinueRefused';
@@ -57,6 +58,8 @@ import { stopCauseText } from './stopCause';
 import { agentNameParts } from '../../../../shared/agents/agentDisplayName';
 import { productIcons } from '../../../../shared/product-icons';
 import { RowCommands, type RowCommand } from '../now/TaskWorkRow';
+import { StateHint } from '../now/StateHint';
+import { UnknownStatusLine } from '../now/UnknownStatusLine';
 import {
   interruptUnavailableHint,
   limitHint,
@@ -122,16 +125,19 @@ export interface AgentNow {
 function TakeOverDialogFor({
   specId,
   attemptId,
+  recorded,
   openedAt,
   sessionId,
   gone,
   ...dialog
 }: Omit<
   React.ComponentProps<typeof TakeOverDialog>,
-  'session' | 'sessionGone' | 'paths' | 'open'
+  'session' | 'sessionNamed' | 'sessionGone' | 'paths' | 'open'
 > & {
   readonly specId: string;
   readonly attemptId: string;
+  /** This Project has the record of the attempt, which its files are told apart by. */
+  readonly recorded: boolean;
   /** When the owner opened the dialog (`Date.now()`); `undefined` while it is closed. */
   readonly openedAt: number | undefined;
   readonly sessionId: string;
@@ -150,20 +156,25 @@ function TakeOverDialogFor({
   }, [open, refetch]);
   // An incomplete state cannot tell the attempt's files apart: as unknown as an unread one.
   const current =
-    git.state !== undefined && !git.state.incomplete && open && git.dataUpdatedAt >= openedAt;
+    recorded &&
+    git.state !== undefined &&
+    !git.state.incomplete &&
+    open &&
+    git.dataUpdatedAt >= openedAt;
   const paths = current
     ? (git.state?.attempts.find((entry) => entry.attemptId === attemptId)?.paths ?? [])
     : undefined;
-  const sessionTitle =
-    workspace?.sessions.find((session) => session.id === sessionId)?.title ??
-    t('workflowExecution.agentAttempt.sessionFallback');
+  const named = workspace?.sessions.find((session) => session.id === sessionId)?.title;
+  const sessionTitle = named ?? t('workflowExecution.agentAttempt.takeOverDialog.agentSession');
 
   return (
     <TakeOverDialog
       {...dialog}
       open={open}
       paths={paths}
+      mayRunElsewhere={!recorded}
       sessionGone={gone}
+      sessionNamed={named !== undefined}
       session={
         gone ? (
           <span className="text-content-muted line-through">{sessionTitle}</span>
@@ -754,10 +765,31 @@ function useAgentAttemptNowParts({
     ? commands.stop.error
     : commands.continueAttempt.isError
       ? commands.continueAttempt.error
-      : commands.checkOutcome.isError
+      : commands.checkOutcome.isError &&
+          // "Still unknown" is not true any more once the attempt shows another state.
+          (stage.stage === 'unknown' ||
+            !workflowRefusalOf(commands.checkOutcome.error).stillUnknown)
         ? commands.checkOutcome.error
         : undefined;
+  const failedStillUnknown = workflowRefusalOf(failed).stillUnknown === true;
   const refusal = continueRefusal(view);
+  const canTakeOver = view.takeOver.kind === 'available';
+  const takeOverDialog = canTakeOver ? (
+    <TakeOverDialogFor
+      specId={subject.specId}
+      attemptId={view.attemptId}
+      recorded={view.turn.state !== 'unrecorded'}
+      sessionId={view.sessionId}
+      gone={ownRefusal(view.continue) === 'session-gone'}
+      openedAt={takeOverOpenedAt}
+      onOpenChange={setTakingOver}
+      stepTitle={stepTitle}
+      nextAttempt={attempt + 1}
+      pending={commands.takeOver.isPending}
+      error={commands.takeOver.error}
+      onConfirm={() => commands.takeOver.mutate(sent, { onSuccess: () => setTakingOver(false) })}
+    />
+  ) : null;
   const returnRequest = view.returnRequest;
   // The target's title, never its id; the Return menu is gone while the request waits.
   const returnTarget =
@@ -1031,7 +1063,6 @@ function useAgentAttemptNowParts({
           ) : null}
         </Typography>
       ) : null;
-    const canTakeOver = view.takeOver.kind === 'available';
     // The one button follows what can run now (owner, 2026-12-15 round 4): Resume agent unless it
     // is blocked (the Runtime refuses to start the agent); then Switch agent….
     // A provider the Runtime is still checking passes by itself: Resume agent keeps leading.
@@ -1235,23 +1266,7 @@ function useAgentAttemptNowParts({
               )
             }
           />
-          {canTakeOver ? (
-            <TakeOverDialogFor
-              specId={subject.specId}
-              attemptId={view.attemptId}
-              sessionId={view.sessionId}
-              gone={ownRefusal(view.continue) === 'session-gone'}
-              openedAt={takeOverOpenedAt}
-              onOpenChange={setTakingOver}
-              stepTitle={stepTitle}
-              nextAttempt={attempt + 1}
-              pending={commands.takeOver.isPending}
-              error={commands.takeOver.error}
-              onConfirm={() =>
-                commands.takeOver.mutate(sent, { onSuccess: () => setTakingOver(false) })
-              }
-            />
-          ) : null}
+          {takeOverDialog}
         </>
       ),
       keepsMenu: true,
@@ -1321,12 +1336,27 @@ function useAgentAttemptNowParts({
       };
     case 'unknown':
       return {
-        // Check outcome and Open session, as the Specification's row; no primary while unknown.
+        // Check outcome leads (owner, 2026-12-25), then Open session, as on the Specification's row.
         executor: row('outcome-unknown', view.turn.boundAt, view, {
-          actions: (
+          hint: <StateHint text={t('workflowExecution.nowGrammar.unknownHint')} />,
+          // One line: what to do next, or why the last check did not happen.
+          detail:
+            failed && !failedStillUnknown ? (
+              <span role="alert" className="text-status-danger">
+                {t(workflowRefusalKey(workflowRefusalOf(failed)))}
+              </span>
+            ) : view.turn.turnId ? (
+              <UnknownStatusLine checked={failedStillUnknown} />
+            ) : (
+              t('workflowExecution.agentAttempt.unknown.noSession')
+            ),
+          // Without its Session there is no Turn to ask about.
+          actions: view.turn.turnId ? (
             <Button
               size="sm"
-              variant="secondary"
+              variant={
+                stale || mayNotCheckOutcome(commands.checkOutcome.error) ? 'secondary' : 'primary'
+              }
               leadingIcon="refresh"
               onClick={() =>
                 commands.checkOutcome.mutate({
@@ -1342,20 +1372,37 @@ function useAgentAttemptNowParts({
                 ? t('workflowExecution.agent.checkingAgain')
                 : t('workflowExecution.agentAttempt.checkOutcome')}
             </Button>
-          ),
+          ) : undefined,
         }),
-        note: (
-          <div className="grid gap-2">
-            <InlineNote tone="danger" role="alert">
-              <span className={STRONG}>{t('workflowExecution.agentAttempt.unknown.title')}</span>{' '}
-              {t('workflowExecution.agentAttempt.unknown.body')}
-            </InlineNote>
-            {failed ? <WorkflowRefusalAlert error={failed} specId={subject.specId} /> : null}
-          </div>
-        ),
+        note: null,
         actions: false,
         dialogs: null,
         keepsMenu: false,
+        showHandoff: true,
+      };
+    case 'unrecorded':
+      return {
+        // Only the owner can know that no agent works on it elsewhere: Take over… asks first.
+        executor: row('outcome-unknown', view.turn.boundAt, view, {
+          hint: <StateHint text={t('workflowExecution.nowGrammar.unrecordedHint')} />,
+          detail: <UnknownStatusLine unrecorded />,
+          commands: canTakeOver
+            ? [
+                {
+                  id: 'take-over',
+                  label: t('workflowExecution.nowGrammar.takeOver'),
+                  icon: productIcons.ownerWorking,
+                  onPress: () => setTakingOver(true),
+                  act: true,
+                },
+              ]
+            : [],
+          sessionInMenu: canTakeOver,
+        }),
+        note: null,
+        actions: false,
+        dialogs: takeOverDialog,
+        keepsMenu: true,
         showHandoff: true,
       };
     case 'session-missing':

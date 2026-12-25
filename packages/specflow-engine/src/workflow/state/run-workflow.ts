@@ -140,6 +140,7 @@ const DefinitionSchema = closed({
         addressedRounds: optional(Type.Number()),
         samePlaceRounds: optional(Type.Number()),
         roundsWithoutProgress: optional(Type.Number()),
+        returnsToOwner: optional(Type.Number()),
       }),
     ),
     openNotesAtCompletion: optional(Type.Literal('allow')),

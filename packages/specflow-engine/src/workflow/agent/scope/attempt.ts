@@ -10,6 +10,7 @@ import {
 } from '../../operations/loaded-execution';
 import {
   agentAttemptBindingOf,
+  type AgentActor,
   type AgentAttemptBinding,
   type WorkflowSubject,
 } from '../../state/model';
@@ -102,6 +103,8 @@ export function activeAgentAttempt(
       readonly step: string;
       readonly attempt: number;
       readonly launch?: AgentAttemptBinding['launch'];
+      readonly actor: AgentActor;
+      readonly startedAt: string;
     }
   | undefined
 > {
@@ -119,13 +122,15 @@ export function activeAgentAttempt(
     const active = activeAttempt(run);
     const binding = agentAttemptBindingOf(active);
 
-    return active && binding && run.position.state === 'active'
+    return active?.actor?.class === 'agent' && binding && run.position.state === 'active'
       ? {
           attemptId: binding.attemptId,
           workspaceId: binding.workspaceId,
           step: active.step,
           attempt: active.attempt,
           ...(binding.launch !== undefined ? { launch: binding.launch } : {}),
+          actor: active.actor,
+          startedAt: active.startedAt,
         }
       : undefined;
   });

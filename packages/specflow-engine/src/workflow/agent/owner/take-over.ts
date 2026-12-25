@@ -12,7 +12,7 @@ import type { AgentAttemptDependencies } from '../dependencies';
 import { isAttemptJournalSettled, type AgentAttemptJournal } from '../journal/model';
 import { withHeldSuspensionTakenOver } from '../suspension/held';
 import { currentTurnClaim, isUnsettled } from './claim';
-import { settleOwnerOutcome } from './settle';
+import { serializeSettling, settleOwnerOutcome } from './settle';
 import { assertNotInterrupted } from '../interruption/lock-out';
 
 export interface TakeOverAgentAttemptInput {
@@ -54,98 +54,104 @@ export function takeOverAgentAttempt(
   input: TakeOverAgentAttemptInput,
 ): Promise<TakeOverAgentAttemptResult> {
   const { workflow } = dependencies;
+  const operation = workflow.operation ?? ((work) => work());
 
-  return workflow.serialize(async () => {
-    assertOwner(input.actor, 'takes over an agent attempt');
-    const { subject } = input;
-    let snapshot = await workflow.store.read(subject.specId);
-    let loaded = loadSubject(workflow.catalogue, snapshot, subject);
-    const record = loaded.run.attempts.find(
-      (attempt) => attempt.step === input.step && attempt.attempt === input.attempt,
-    );
-    const recorded = agentAttemptBindingOf(record);
-    const earlier = recorded ? await dependencies.journal.read(recorded.attemptId) : undefined;
-    if (earlier && (await settleOwnerOutcome(dependencies, earlier, snapshot)) !== earlier) {
-      // A Take over the journal missed is recorded, or a waiting return applied: judged again.
-      snapshot = await workflow.store.read(subject.specId);
-      loaded = loadSubject(workflow.catalogue, snapshot, subject);
-    }
-
-    const active = activeAttempt(loaded.run);
-    if (active?.step !== input.step || active.attempt !== input.attempt) {
-      mismatch(
-        `${input.step}#${String(input.attempt)} is not the active attempt${ofSubject(subject)} any more.`,
+  return operation(() =>
+    serializeSettling(dependencies, async (onReturned) => {
+      assertOwner(input.actor, 'takes over an agent attempt');
+      const { subject } = input;
+      let snapshot = await workflow.store.read(subject.specId);
+      let loaded = loadSubject(workflow.catalogue, snapshot, subject);
+      const record = loaded.run.attempts.find(
+        (attempt) => attempt.step === input.step && attempt.attempt === input.attempt,
       );
-    }
+      const recorded = agentAttemptBindingOf(record);
+      const earlier = recorded ? await dependencies.journal.read(recorded.attemptId) : undefined;
+      if (
+        earlier &&
+        (await settleOwnerOutcome(dependencies, earlier, snapshot, onReturned)) !== earlier
+      ) {
+        // A Take over the journal missed is recorded, or a waiting return applied: judged again.
+        snapshot = await workflow.store.read(subject.specId);
+        loaded = loadSubject(workflow.catalogue, snapshot, subject);
+      }
 
-    const binding = agentAttemptBindingOf(active);
-    if (!binding) {
-      mismatch(
-        `${input.step}#${String(input.attempt)} is not an agent attempt; it has no agent to take over from.`,
-      );
-    }
-
-    const journal = await dependencies.journal.read(binding.attemptId);
-    if (journal) {
-      assertNotInterrupted(journal);
-      await assertTurnEnded(dependencies, journal);
-      if (journal.suspension?.state === 'confirming') {
-        throw new WorkflowError(
-          'WORKFLOW_SUSPENSION_HELD',
-          "Your Confirm of the agent's suspension is still being applied; repeat it to complete it, then take over if the step is still active.",
+      const active = activeAttempt(loaded.run);
+      if (active?.step !== input.step || active.attempt !== input.attempt) {
+        mismatch(
+          `${input.step}#${String(input.attempt)} is not the active attempt${ofSubject(subject)} any more.`,
         );
       }
-    }
 
-    const at = isoNow(workflow);
-    const decision = decide(loaded.definition, loaded.run, {
-      kind: 'take-over',
-      at,
-      step: input.step,
-      attempt: input.attempt,
-      actor: input.actor,
-    });
-    const set = new ExecutionWorkingSet(snapshot, workflow.catalogue);
-    set.setRun(subject, decision.nextRun);
-    const intent = decision.intent;
-    const step = findStep(loaded.definition, input.step);
-    if (intent.kind !== 'execute' || step?.kind !== 'work') {
-      throw new WorkflowError('WORKFLOW_STATE_CORRUPT', 'A take-over activated no work step.');
-    }
-
-    await workflow.store.apply(subject.specId, {
-      ...set.change(),
-      summary: `take over step ${input.step}${ofSubject(subject)} (attempt ${String(input.attempt)} → ${String(intent.attempt)})`,
-    });
-    if (journal) {
-      // A suspension held for the owner ends refused: taking over is no disposition of its work.
-      const ended: AgentAttemptJournal = {
-        ...withHeldSuspensionTakenOver(journal),
-        takeOver: { actor: input.actor, at, attempt: intent.attempt },
-      };
-      await dependencies.journal.publish(ended);
-      if (isAttemptJournalSettled(ended)) {
-        await dependencies.journal.settle(ended.operationId);
+      const binding = agentAttemptBindingOf(active);
+      if (!binding) {
+        mismatch(
+          `${input.step}#${String(input.attempt)} is not an agent attempt; it has no agent to take over from.`,
+        );
       }
-    }
 
-    return {
-      subject,
-      takenOver: { attemptId: binding.attemptId, step: input.step, attempt: input.attempt },
-      context: compileStepContext({
+      const journal = await dependencies.journal.read(binding.attemptId);
+      if (journal) {
+        assertNotInterrupted(journal);
+        await assertTurnEnded(dependencies, journal);
+        if (journal.suspension?.state === 'confirming') {
+          throw new WorkflowError(
+            'WORKFLOW_SUSPENSION_HELD',
+            "Your Confirm of the agent's suspension is still being applied; repeat it to complete it, then take over if the step is still active.",
+          );
+        }
+      }
+
+      const at = isoNow(workflow);
+      const decision = decide(loaded.definition, loaded.run, {
+        kind: 'take-over',
+        at,
+        step: input.step,
+        attempt: input.attempt,
+        actor: input.actor,
+      });
+      const set = new ExecutionWorkingSet(snapshot, workflow.catalogue);
+      set.setRun(subject, decision.nextRun);
+      const intent = decision.intent;
+      const step = findStep(loaded.definition, input.step);
+      if (intent.kind !== 'execute' || step?.kind !== 'work') {
+        throw new WorkflowError('WORKFLOW_STATE_CORRUPT', 'A take-over activated no work step.');
+      }
+
+      await workflow.store.apply(subject.specId, {
+        ...set.change(),
+        summary: `take over step ${input.step}${ofSubject(subject)} (attempt ${String(input.attempt)} → ${String(intent.attempt)})`,
+      });
+      if (journal) {
+        // A suspension held for the owner ends refused: taking over is no disposition of its work.
+        const ended: AgentAttemptJournal = {
+          ...withHeldSuspensionTakenOver(journal),
+          takeOver: { actor: input.actor, at, attempt: intent.attempt },
+        };
+        await dependencies.journal.publish(ended);
+        if (isAttemptJournalSettled(ended)) {
+          await dependencies.journal.settle(ended.operationId);
+        }
+      }
+
+      return {
         subject,
-        run: decision.nextRun,
-        definition: loaded.definition,
-        step,
-        attempt: intent.attempt,
-        findingDecisions: findingDecisionsOf(snapshot, subject),
-        catalogue: workflow.catalogue,
-        ...(loaded.task ? { task: loaded.task } : {}),
-        allowedTaskTypes: snapshot.specification?.value.taskTypes ?? [ANY_TASK_TYPE],
-        ...executionTasks(workflow.catalogue, snapshot),
-      }),
-    };
-  });
+        takenOver: { attemptId: binding.attemptId, step: input.step, attempt: input.attempt },
+        context: compileStepContext({
+          subject,
+          run: decision.nextRun,
+          definition: loaded.definition,
+          step,
+          attempt: intent.attempt,
+          findingDecisions: findingDecisionsOf(snapshot, subject),
+          catalogue: workflow.catalogue,
+          ...(loaded.task ? { task: loaded.task } : {}),
+          allowedTaskTypes: snapshot.specification?.value.taskTypes ?? [ANY_TASK_TYPE],
+          ...executionTasks(workflow.catalogue, snapshot),
+        }),
+      };
+    }),
+  );
 }
 
 /** The agent's last Turn is proven ended, and no return of the attempt is waiting to apply. */

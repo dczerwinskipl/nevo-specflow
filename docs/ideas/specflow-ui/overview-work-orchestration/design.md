@@ -126,6 +126,10 @@ All screenshots were taken again after these fixes.
 | U7  | **Decide what needs me**           | Needs you first; its first row holds the primary (except unknown outcome: no primary)                                                                  | `spec-confirm` … `spec-on-hold`, `task-confirm` … `task-on-hold`                             |
 | U8  | **What happened last**             | Last completed: the latest completed execution across the Specification, manual completions included                                                   | `spec-last-completed-manual-other-task`, `spec-last-completed-spec-level`                    |
 
+**Changed by the owner on 2026-12-25 (automation, #505)**: with an unknown outcome Check outcome is
+the page's primary, as nothing else can go on. This replaces "no primary" in U7 and in the
+"unknown outcome" row of the state table below.
+
 Navigation destinations that are no-ops in the mock:
 
 - Open session / Answer the question → the Session screen.

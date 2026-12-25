@@ -46,3 +46,20 @@ export async function hasPendingExecutionChange(
 
   return text !== undefined;
 }
+
+/**
+ * The words of the pending change ({@link hasPendingExecutionChange}), which tell whose it is;
+ * `undefined` when there is none or it names none.
+ */
+export async function pendingExecutionChangeSummary(
+  stateRoot: string,
+  specId: string,
+): Promise<string | undefined> {
+  const text = await readRecordFile(
+    { root: stateRoot, segments: [...JOURNAL_FOLDER_SEGMENTS] },
+    `${specId}.json`,
+    JOURNAL_GUARD_BYTES,
+  );
+
+  return text === undefined ? undefined : parseJournal(text, specId).commit?.summary;
+}

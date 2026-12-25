@@ -22,9 +22,9 @@ describe('attentionReason', () => {
         return translateMessage(t, attentionReason(item(kind), undefined)!, locale);
       };
 
-      expect(say('task')).toMatch(locale === 'en' ? /on the task\.$/ : /w zadaniu\.$/);
+      expect(say('task')).toMatch(locale === 'en' ? /^Check on the task / : /^Sprawdź w zadaniu/);
       expect(say('specification')).toMatch(
-        locale === 'en' ? /in its session\.$/ : /w jego sesji\.$/,
+        locale === 'en' ? /^Check in its session / : /^Sprawdź w sesji agenta/,
       );
     }
   });
@@ -80,5 +80,66 @@ describe('attentionReason', () => {
       'Blokuje zakończenie specyfikacji',
     ]);
     expect(say('pl', 3)[0]).toBe('Nie można odczytać 3 notatek');
+  });
+});
+
+describe('work sent back too often', () => {
+  const said = (locale: 'en' | 'pl', rounds: number, findings: number, extra = {}) => {
+    const returned = {
+      ...item('task'),
+      code: 'findings-repeat',
+      action: 'review-findings',
+      findingSignals: [
+        {
+          kind: 'returned-repeatedly',
+          step: 'review',
+          rounds,
+          findings: Array.from({ length: findings }, (_, index) => `F${String(index + 1)}`),
+        },
+        { kind: 'no-progress', step: 'review', rounds: 1, findings: ['F1'] },
+      ],
+      ...extra,
+    } as AttentionItem;
+
+    return translateMessage(
+      createSpecFlowI18n(locale).t,
+      attentionReason(returned, undefined)!,
+      locale,
+    );
+  };
+
+  it.each([
+    [
+      3,
+      2,
+      'This task was sent back 3 times. 2 findings are still unresolved despite reported fixes.',
+      'Zadanie zwrócono 3 razy. 2 uwagi pozostają nierozwiązane mimo zgłoszonych poprawek.',
+    ],
+    [
+      1,
+      1,
+      'This task was sent back 1 time. 1 finding is still unresolved despite reported fixes.',
+      'Zadanie zwrócono 1 raz. 1 uwaga pozostaje nierozwiązana mimo zgłoszonych poprawek.',
+    ],
+    [
+      5,
+      5,
+      'This task was sent back 5 times. 5 findings are still unresolved despite reported fixes.',
+      'Zadanie zwrócono 5 razy. 5 uwag pozostaje nierozwiązanych mimo zgłoszonych poprawek.',
+    ],
+    [3, 0, 'This task was sent back 3 times.', 'Zadanie zwrócono 3 razy.'],
+  ])('is said with the facts only: %d returns, %d findings', (rounds, findings, en, pl) => {
+    expect(said('en', rounds, findings)).toBe(en);
+    expect(said('pl', rounds, findings)).toBe(pl);
+  });
+
+  it('says that the reviews recorded nothing, and speaks of the work for the Specification', () => {
+    const none = { action: 'view-result' };
+    expect(said('en', 3, 0, none)).toBe(
+      'This task was sent back 3 times. The reviews recorded no findings.',
+    );
+    expect(said('pl', 3, 0, { ...none, kind: 'specification' })).toBe(
+      'Pracę zwrócono 3 razy. Review nie zapisało żadnych uwag.',
+    );
   });
 });

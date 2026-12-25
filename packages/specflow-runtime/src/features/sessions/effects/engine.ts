@@ -9,6 +9,7 @@ import {
   recordBranchUpdateResolverAgentInLock,
   BranchUpdateError,
   ProjectControlLockError,
+  withPatientProjectControlLock,
   WorkspaceExecutionError,
   type SpecFlowEngine,
   type WorkspaceExecutionIntent,
@@ -16,9 +17,18 @@ import {
 } from '@nevo/specflow-engine';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
-import type { SessionEffects, SessionEffectIdentity } from '../lifecycle/effects';
+import {
+  engineCode,
+  isProjectBusy,
+  type SessionEffects,
+  type SessionEffectIdentity,
+} from '../lifecycle/effects';
+import { failureDetails, type SessionLog } from '../lifecycle/log';
 import type { SessionInfo, StartTurn, StartTurnResult } from '@nevo/specflow-contracts/sessions';
 import { SessionError } from '../errors';
+
+/** The `code` of whatever was thrown or rejected, which may be `null` or `undefined`. */
+const codeOf = (error: unknown) => (error as { code?: unknown } | null | undefined)?.code;
 
 export function workspaceExecutionIdentity(engine: SpecFlowEngine) {
   return recordedIdentity(engine, engine.workspace);
@@ -133,6 +143,7 @@ export function createEngineSessionEffects(
     readonly agentTurns?: AgentTurnAdmission;
     /** The project's limit of agents writing at once (`sessions.maxConcurrentAgents`). */
     readonly maxConcurrentAgents?: number;
+    readonly log?: SessionLog;
   } = {},
 ): SessionEffects {
   function intent(identity: SessionEffectIdentity): WorkspaceExecutionIntent {
@@ -218,14 +229,14 @@ export function createEngineSessionEffects(
         throw error;
       }
 
-      if ((error as { code?: unknown }).code === 'RESOURCE_CONFLICT') {
+      if (codeOf(error) === 'RESOURCE_CONFLICT') {
         throw new SessionError(
           'TURN_CONFLICT',
           'An unfinished writer of this checkout prevents agent execution.',
         );
       }
 
-      if ((error as { code?: unknown }).code === 'EXECUTION_LIMIT') {
+      if (codeOf(error) === 'EXECUTION_LIMIT') {
         throw new SessionError('TURN_CONFLICT', (error as Error).message, {
           reason: 'agent-limit',
         });
@@ -240,6 +251,10 @@ export function createEngineSessionEffects(
       );
     }
   }
+
+  /** `guarded`, waiting long for a busy project when nobody waits for the answer (`closing`). */
+  const patiently = <T>(closing: AbortSignal | undefined, run: () => Promise<T>): Promise<T> =>
+    guarded(() => (closing ? withPatientProjectControlLock(closing, run) : run()));
 
   return {
     async hasActiveWriter(workspace, query) {
@@ -346,13 +361,13 @@ export function createEngineSessionEffects(
           guarded(async () => {
             await markWorkspaceExecutionUnknown(engine, request, target);
           }),
-        settle: (evidence) =>
-          guarded(async () => {
-            await settleWith(request, { ...evidence, invocationId: identity.invocationId }, target);
-          }),
+        settle: (evidence, closing) =>
+          patiently(closing, () =>
+            settleWith(request, { ...evidence, invocationId: identity.invocationId }, target),
+          ),
       };
     },
-    async reconcile(identity) {
+    async reconcile(identity, closing) {
       let record = await guarded(() => inspectWorkspaceExecution(engine, identity.invocationId));
       const target = await claimTarget(identity);
       if (!record && !identity.nativeDispatched && target) {
@@ -400,9 +415,33 @@ export function createEngineSessionEffects(
         return undefined;
       }
 
-      return { ...record.settlement.receipt, source: 'native-result' };
+      const { receipt } = record.settlement;
+      const recorded = record.intent;
+      if (recorded.attempt !== undefined && target) {
+        // The finalize again: a replay, which goes on with the post actions a busy project refused.
+        await patiently(closing, () => settleWith(recorded, receipt, target)).catch(
+          (error: unknown) => {
+            // The settlement stands whatever else the replay found; the attempt itself shows it.
+            if (isProjectBusy(error)) {
+              throw error;
+            }
+
+            options.log?.warn(
+              {
+                ...failureDetails(error),
+                code: engineCode(error) ?? codeOf(error),
+                sessionId: identity.sessionId,
+                attemptId: recorded.attempt?.attemptId,
+              },
+              'The finalize of a settled agent attempt could not be run again.',
+            );
+          },
+        );
+      }
+
+      return { ...receipt, source: 'native-result' };
     },
-    async settleStopped(identity) {
+    async settleStopped(identity, closing) {
       const target = await claimTarget(identity);
       if (!target) {
         throw new SessionError(
@@ -411,7 +450,7 @@ export function createEngineSessionEffects(
         );
       }
 
-      await guarded(async () =>
+      await patiently(closing, async () =>
         settleWith(
           await recordedIntent(identity),
           { invocationId: identity.invocationId, process: 'stopped', outcome: 'interrupted' },

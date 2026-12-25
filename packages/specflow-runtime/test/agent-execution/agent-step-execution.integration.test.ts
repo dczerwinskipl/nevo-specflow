@@ -13,13 +13,18 @@ import { join } from 'node:path';
 import type { AgentBrokerResponse } from '@nevo/specflow-contracts/runtime';
 import {
   checkAgentInterrupt,
+  createTask,
+  finalizeAgentAttempt,
   finishStep,
   inspectActionsForRead,
   interruptAgentAttempt,
   openWorkflow,
   readAgentAttempt,
+  readCheckoutChangesDigest,
   readWorkflowHistory,
+  returnToStep,
   openAgentAttempts,
+  ProjectControlLockError,
   restoreSecuredWork,
   startSpecificationExecution,
   type OwnerActor,
@@ -32,19 +37,25 @@ import {
 } from '@nevo/specflow-engine/testing';
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { createAgentExecutionFeature } from '../../src/features/agent-execution';
+import { agentStartRefusal, createAgentExecutionFeature } from '../../src/features/agent-execution';
 import {
   agentBrokerEnvironment,
   sendAgentBrokerRequest,
 } from '../../src/features/agent-execution/broker/client';
+import type { RequestAuthorization } from '../../src/features/auth';
+import { createAutomationLoop, type AutomationLoop } from '../../src/features/automation/loop';
+import { createFileAutomationStore } from '../../src/features/automation/store';
+import { engineAutomationViews } from '../../src/features/automation/view';
 import {
   createEngineSessionEffects,
   workspaceExecutionIdentity,
+  type AgentAttemptSettlement,
 } from '../../src/features/sessions/effects/engine';
 import {
   createSessionCoordinator,
   type SessionCoordinator,
 } from '../../src/features/sessions/lifecycle/coordinator';
+import type { DriverFact } from '../../src/features/sessions/persistence/protocol';
 import { openSessionStore } from '../../src/features/sessions/persistence/store';
 import {
   createWritableTestDriver,
@@ -56,6 +67,7 @@ let root = '';
 let coordinator: SessionCoordinator | undefined;
 let closeBroker: (() => Promise<void>) | undefined;
 afterEach(async () => {
+  vi.restoreAllMocks();
   await coordinator?.close();
   coordinator = undefined;
   await closeBroker?.();
@@ -155,6 +167,9 @@ async function runtime(
   engine: Awaited<ReturnType<typeof project>>['engine'],
   checkout: string,
   driver: ReturnType<typeof createWritableTestDriver>,
+  onTurnChange?: () => void,
+  /** The settlement of an attempt's Turn instead of the feature's own. */
+  settleAgentAttempt?: AgentAttemptSettlement,
 ) {
   const store = await openSessionStore({
     directory: join(root, 'store'),
@@ -177,11 +192,13 @@ async function runtime(
       workspaceIdentity: workspaceExecutionIdentity(engine),
     },
     createEngineSessionEffects(engine, {
-      settleAgentAttempt: agentExecution.settleAgentAttempt,
+      settleAgentAttempt: settleAgentAttempt ?? agentExecution.settleAgentAttempt,
     }),
     createSpecificationWorkspaceResolver(engine),
     undefined,
     agentExecution.capabilities,
+    undefined,
+    onTurnChange,
   );
 
   return agentExecution;
@@ -341,6 +358,157 @@ it('runs an agent attempt: a document, a Task draft and a finish proposal, final
   });
 }, 180_000);
 
+/** An agent that writes a document, finishes the breakdown and then ends as its provider says. */
+async function breakdown(
+  p: Awaited<ReturnType<typeof project>>,
+  options: {
+    readonly atEnd?: () => Promise<void>;
+    readonly result?: Extract<DriverFact, { kind: 'outcome' }>;
+    readonly settle?: AgentAttemptSettlement;
+  },
+) {
+  const { checkout, specId, engine } = p;
+  const startReturned = Promise.withResolvers<void>();
+  const driver = createWritableTestDriver(
+    async (invocation) => {
+      const broker = agentBrokerEnvironment(invocation.runtimeEnvironment?.values ?? {})!;
+      await sendAgentBrokerRequest({
+        ...broker,
+        requestId: 'draft-task-1',
+        operation: {
+          name: 'tasks.create',
+          specId,
+          taskId: 'api',
+          title: 'API',
+          type: 'implementation',
+          document: '# API\n\n## Scope\n\nThe routes of the API.\n',
+        },
+      });
+      const finish = await sendAgentBrokerRequest({
+        ...broker,
+        requestId: 'finish-breakdown',
+        operation: {
+          name: 'workflow.finish',
+          specId,
+          step: 'breakdown',
+          stepAttempt: 1,
+          tasks: [{ id: 'api', title: 'API', type: 'implementation' }],
+        },
+      });
+      expect(finish).toMatchObject({ ok: true });
+      await startReturned.promise;
+      await options.atEnd?.();
+    },
+    options.result ? { result: options.result } : {},
+  );
+  const agentExecution = await runtime(engine, checkout, driver, undefined, options.settle);
+  const started = await agentExecution.agentStepExecution.startAgentStepExecution({
+    subject: { kind: 'specification', specId },
+    principal: 'owner',
+    requestId: randomUUID(),
+    expected: { step: 'breakdown' },
+    session: { kind: 'fresh' },
+    provider: 'controlled',
+    model: 'mock-model',
+  });
+  startReturned.resolve();
+
+  return {
+    ...started,
+    /** The commits of the attempt. */
+    commits: () =>
+      execFileSync(
+        'git',
+        [
+          'log',
+          '--format=%H',
+          `--grep=Nevo-Attempt: ${started.attemptId}`,
+          '--grep=Nevo-Action: attempt-commit',
+          '--all-match',
+        ],
+        { cwd: checkout, windowsHide: true, encoding: 'utf8' },
+      )
+        .split('\n')
+        .filter(Boolean),
+    session: () => coordinator!.snapshot(started.sessionId, 'owner'),
+  };
+}
+
+it('keeps what the provider reported and commits the attempt when the project is busy for longer than usual at the end', async () => {
+  const p = await project();
+  const gate = Promise.withResolvers<void>();
+  const workflow = await openWorkflow(p.engine);
+  const now = Date.now.bind(Date);
+  let ahead = 0;
+  vi.spyOn(Date, 'now').mockImplementation(() => now() + ahead);
+  let holder: Promise<void> | undefined;
+  const attempt = await breakdown(p, {
+    result: {
+      kind: 'outcome',
+      outcome: 'failed',
+      error: { code: 'PROVIDER_FAILED', message: 'The usage limit was reached.' },
+    },
+    async atEnd() {
+      const entered = Promise.withResolvers<void>();
+      holder = workflow.serialize(() => {
+        entered.resolve();
+
+        return gate.promise;
+      });
+      await entered.promise;
+    },
+  });
+  await vi.waitFor(() => expect(holder).toBeDefined(), { timeout: 60_000 });
+  // The finalize is at the busy lock by now; ten seconds pass for it.
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  ahead = 10_000;
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect((await attempt.session()).activeTurn?.state).not.toBe('unknown');
+  gate.resolve();
+  await holder;
+
+  await vi.waitFor(async () => expect((await attempt.session()).activeTurn).toBeUndefined(), {
+    timeout: 60_000,
+  });
+  expect((await attempt.session()).entries.at(-1)).toMatchObject({
+    kind: 'outcome',
+    text: { text: 'failed' },
+    error: { message: 'The usage limit was reached.' },
+  });
+  expect(attempt.commits()).toHaveLength(1);
+}, 180_000);
+
+it('commits the attempt without a restart when the project stays busy after its claim settled', async () => {
+  const p = await project();
+  let cut = 0;
+  const attempt = await breakdown(p, {
+    async settle(intent, receipt) {
+      const attempts = await openAgentAttempts(p.engine);
+      await finalizeAgentAttempt(
+        {
+          ...attempts,
+          finalize: {
+            ...attempts.finalize,
+            // Longer than even the end of a Turn waits.
+            faults: (boundary) => {
+              if (boundary === 'post-actions-pending' && cut++ === 0) {
+                throw new ProjectControlLockError('CONTROL_LOCK_BUSY', 'Busy.');
+              }
+            },
+          },
+        },
+        { attemptId: intent.attempt.attemptId, intent, receipt },
+      );
+    },
+  });
+  await vi.waitFor(async () => expect((await attempt.session()).activeTurn).toBeUndefined(), {
+    timeout: 60_000,
+  });
+  expect((await attempt.session()).entries.at(-1)).toMatchObject({ text: { text: 'completed' } });
+  expect(cut).toBe(2);
+  expect(attempt.commits()).toHaveLength(1);
+}, 180_000);
+
 it('returns during an agent attempt: the Turn is cancelled, a late proposal refused, the return applied once it stopped', async () => {
   const { checkout, specId, engine } = await project();
   const seen: Record<string, AgentBrokerResponse> = {};
@@ -469,6 +637,13 @@ it('a Turn in one of the Sessions of the run holds the checkout: both are said, 
       { timeout: 60_000 },
     );
   await stepIs('solution');
+  // The Turn applies the return, and ends once the owner's commit of it was made. A step started
+  // before that is refused, to be repeated.
+  await vi.waitFor(
+    async () =>
+      expect((await coordinator!.snapshot(sessionId, 'owner')).activeTurn).toBeUndefined(),
+    { timeout: 60_000 },
+  );
   const redone = await startSpecificationExecution(workflow, {
     specId,
     archetype: 'minimal',
@@ -623,4 +798,150 @@ it('judges a start as the Engine does when it restores secured work: its files, 
   await start();
   expect(briefs[1]).toContain(`Your agent profile is the file \`${profile}\``);
   expect(await readFile(join(checkout, profile), 'utf8')).toBe('# Restored planner\n');
+}, 180_000);
+
+it('automation takes a Task through a return from review, a return by the owner and the review that passes', async () => {
+  const { checkout, specId, engine } = await project();
+  for (const role of ['implementer', 'reviewer']) {
+    const file = join(checkout, `.nevo/definitions/agent-archetype/${role}.yaml`);
+    await writeFile(
+      file,
+      (await readFile(file, 'utf8'))
+        .replace(/^preferredProvider: .*$/mu, 'preferredProvider: controlled')
+        .replace(/^providers:$/mu, '$&\n  - provider: controlled\n    model: mock'),
+    );
+  }
+
+  execFileSync('git', ['commit', '-qam', 'roles'], { cwd: checkout, windowsHide: true });
+  const workflow = await openWorkflow(engine);
+  await createTask(workflow, {
+    specId,
+    taskId: 'api',
+    title: 'API',
+    type: 'implementation',
+    actor: owner,
+  });
+  const inputs = { breakdown: { tasks: [] }, 'breakdown-review': { result: 'pass' } };
+  for (const [step, input] of Object.entries(inputs)) {
+    const started = await startSpecificationExecution(workflow, {
+      specId,
+      archetype: 'minimal',
+      actor: owner,
+    });
+    await finishStep(workflow, {
+      subject: { kind: 'specification', specId },
+      step,
+      attempt: started.kind === 'terminal' ? 0 : started.context.attempt,
+      input,
+      actor: owner,
+    });
+  }
+
+  // The Task's own files, which no step of the owner committed.
+  execFileSync('git', ['add', '-A'], { cwd: checkout, windowsHide: true });
+  execFileSync('git', ['commit', '-qm', 'task'], { cwd: checkout, windowsHide: true });
+
+  // Each agent proposes the next of these results.
+  const results = [
+    { step: 'implement', stepAttempt: 1 },
+    { step: 'review', stepAttempt: 1, result: 'fail', feedback: 'The route has no test.' },
+    { step: 'implement', stepAttempt: 2 },
+    { step: 'review', stepAttempt: 2, result: 'pass' },
+  ];
+  const answers: AgentBrokerResponse[] = [];
+  const driver = createWritableTestDriver(async (invocation) => {
+    const broker = agentBrokerEnvironment(invocation.runtimeEnvironment?.values ?? {})!;
+    const result = results[answers.length]!;
+    answers.push(
+      await sendAgentBrokerRequest({
+        ...broker,
+        requestId: `finish-${String(answers.length)}`,
+        operation: { name: 'workflow.finish', specId, taskId: 'api', ...result },
+      }),
+    );
+  });
+  const automation: { loop?: AutomationLoop } = {};
+  const { agentStepExecution } = await runtime(engine, checkout, driver, () => {
+    void automation.loop?.lookAtAll();
+  });
+  const subject = { kind: 'task', specId, taskId: 'api' } as const;
+  const overtaken: unknown[] = [];
+  const store = createFileAutomationStore(() => join(root, 'automation'));
+  const failures: unknown[] = [];
+  const loop = createAutomationLoop({
+    store,
+    views: engineAutomationViews(() => openWorkflow(engine)),
+    agents: {
+      ...agentStepExecution,
+      async startAgentStepExecution(request) {
+        // The owner returns the Task to the step that was just decided to start.
+        if (request.expected.after === 2) {
+          await returnToStep(await openWorkflow(engine), {
+            subject,
+            step: request.expected.step,
+            feedback: 'Test the route first.',
+            actor: owner,
+          });
+
+          return agentStepExecution.startAgentStepExecution(request).catch((error: unknown) => {
+            overtaken.push(error);
+
+            throw error;
+          });
+        }
+
+        return agentStepExecution.startAgentStepExecution(request);
+      },
+      refusal: agentStartRefusal,
+    },
+    changesDigest: (id) => readCheckoutChangesDigest(engine, id),
+    authorizePrincipal: () => ({ can: () => true }) as unknown as RequestAuthorization,
+    onFailure: (_specId, error) => failures.push(error),
+  });
+  automation.loop = loop;
+  await loop.set(specId, { state: 'on', tasks: ['api'], expectedRevision: 0 }, 'owner');
+  await loop.look(specId);
+  // After a return the owner starts the step.
+  await vi.waitFor(
+    async () => {
+      expect((await store.read(specId))?.needsYou).toMatchObject([
+        { taskId: 'api', cause: 'owner-action' },
+      ]);
+    },
+    { timeout: 120_000 },
+  );
+  expect(overtaken).toMatchObject([{ code: 'WORKFLOW_ATTEMPT_MISMATCH' }]);
+  const unchanged = await readCheckoutChangesDigest(engine, specId);
+  expect(await readCheckoutChangesDigest(engine, specId)).toBe(unchanged);
+  await writeFile(join(checkout, 'scratch.txt'), '');
+  expect(await readCheckoutChangesDigest(engine, specId)).not.toBe(unchanged);
+  await rm(join(checkout, 'scratch.txt'));
+  await agentStepExecution.startAgentStepExecution({
+    subject,
+    principal: 'owner',
+    requestId: randomUUID(),
+    expected: { step: 'implement' },
+    session: { kind: 'fresh' },
+  });
+  await vi.waitFor(
+    async () => {
+      expect(failures).toEqual([]);
+      expect(await store.read(specId)).toMatchObject({
+        state: 'off',
+        standing: { kind: 'finished' },
+        progress: { completed: 1, total: 1 },
+      });
+    },
+    { timeout: 120_000 },
+  );
+  loop.stop();
+
+  expect(answers.every((answer) => answer.ok)).toBe(true);
+  // One attempt per result, none twice.
+  const history = await readWorkflowHistory(await openWorkflow(engine), subject);
+  const attempts = history.items.filter((entry) => entry.kind === 'attempt');
+  expect(history.items).toHaveLength(results.length + 1);
+  expect(attempts).toMatchObject(
+    results.map(({ step, stepAttempt }) => ({ step, attempt: stepAttempt })).reverse(),
+  );
 }, 180_000);

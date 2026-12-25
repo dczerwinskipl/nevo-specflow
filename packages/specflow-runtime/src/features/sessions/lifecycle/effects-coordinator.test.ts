@@ -36,10 +36,18 @@ async function fixture(
   failTerminal = false,
   lostProcess?: NativeProcessIdentity,
   failedAdmissions = 0,
-  recovery: { gate?: Promise<void>; fails?: boolean; log?: SessionLog } = {},
+  recovery: {
+    gate?: Promise<void>;
+    fails?: boolean;
+    log?: SessionLog;
+    /** The Engine's answers to the next settlements: the native result, then each recovery. */
+    refusals?: Error[];
+    onTurnChange?: () => void;
+  } = {},
 ) {
   const entered = Promise.withResolvers<void>();
   let reconciles = 0;
+  let settlements = 0;
   root = await mkdtemp(join(tmpdir(), 'managed-effects-'));
   let phase = 'admitted',
     receipt: TurnOutcome = 'completed',
@@ -82,6 +90,11 @@ async function fixture(
           return Promise.resolve();
         },
         settle: () => {
+          const refusal = recovery.refusals?.shift();
+          if (refusal) {
+            return Promise.reject(refusal);
+          }
+
           phase = 'settled';
 
           return Promise.resolve();
@@ -122,6 +135,12 @@ async function fixture(
         return Promise.reject(new SessionError('SESSION_RECOVERY_REQUIRED', 'Refused.'));
       }
 
+      const refusal = recovery.refusals?.shift();
+      if (refusal) {
+        return Promise.reject(refusal);
+      }
+
+      settlements++;
       phase = 'settled';
       receipt = 'interrupted';
 
@@ -149,7 +168,9 @@ async function fixture(
 
     const done = (async () => {
       expect(invocation.executionContext.kind).toBe('workspace-write');
-      await invocation.recordProcess!({ platform: 'posix', groupId: 4242 });
+      await invocation.recordProcess!(
+        recovery.refusals ? await endedProcess() : { platform: 'posix', groupId: 4242 },
+      );
       await invocation.beforeDispatch!();
       await emit({
         kind: 'correlation',
@@ -210,6 +231,7 @@ async function fixture(
     undefined,
     undefined,
     recovery.log,
+    recovery.onTurnChange,
   );
   const { sessionId } = await runtime.create('actor', {
     requestId: randomUUID(),
@@ -223,6 +245,7 @@ async function fixture(
     start,
     entered: entered.promise,
     reconciles: () => reconciles,
+    settlements: () => settlements,
     phase: () => phase,
     scope: (value: string) => {
       scope = value;
@@ -375,6 +398,147 @@ it('closes promptly while a settlement at the end of a Turn still waits, and say
     expect.stringContaining('could not be settled') as string,
   );
 }, 20000);
+
+/** The Engine's answer while another operation holds the project control lock (`guarded`). */
+const busy = () => engineError('CONTROL_LOCK_BUSY');
+/** Its answer while the holder of that lock can be proven neither running nor gone. */
+const unjudgedCode = 'CONTROL_LOCK_RECOVERY_REQUIRED';
+const unjudged = () => engineError(unjudgedCode);
+const engineError = (code: string) =>
+  new SessionError(
+    'SESSION_RECOVERY_REQUIRED',
+    'Engine execution evidence could not be confirmed.',
+    undefined,
+    { cause: Object.assign(new Error(code), { code }) },
+  );
+
+describe('a settlement the busy project refused', () => {
+  const write = (sessionId: string) =>
+    runtime!.start('actor', sessionId, { requestId: randomUUID(), message: 'Write' });
+  const outcomes = async (sessionId: string) =>
+    (await runtime!.snapshot(sessionId, 'actor')).entries.filter(
+      (entry) => entry.kind === 'outcome',
+    );
+  const paused = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  it('is made by itself once the project is free, and then reported as a change', async () => {
+    const onTurnChange = vi.fn();
+    // The native result, the try at the end of the Turn and the first one after it.
+    const refusals = [busy(), busy(), busy()];
+    const f = await fixture(false, undefined, 0, { refusals, onTurnChange });
+    const { turnId } = await write(f.sessionId);
+    await runtime!.turnEnded(turnId);
+    // Unknown and holding the checkout meanwhile; what reads the Turn is told so at once.
+    expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn?.state).toBe('unknown');
+    expect(f.phase()).toBe('unknown');
+    await vi.waitFor(() => expect(onTurnChange).toHaveBeenCalled());
+    onTurnChange.mockClear();
+
+    await vi.waitFor(() => expect(onTurnChange).toHaveBeenCalledTimes(1), { timeout: 10_000 });
+    expect(refusals).toHaveLength(0);
+    expect(f.phase()).toBe('settled');
+    expect(f.settlements()).toBe(1);
+    expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn).toBeUndefined();
+    expect(await outcomes(f.sessionId)).toHaveLength(1);
+    expect(f.start).toHaveBeenCalledTimes(1);
+  }, 20000);
+
+  it.each([
+    ['from the start', [unjudged(), unjudged(), unjudged(), unjudged()]],
+    ['during the wait', [busy(), busy(), unjudged(), unjudged()]],
+  ])(
+    'is made by itself, and logged once, when the holder of the lock cannot be judged %s',
+    async (_when, refusals) => {
+      const warn = vi.fn();
+      const f = await fixture(false, undefined, 0, { refusals, log: { warn } });
+      const { turnId } = await write(f.sessionId);
+      await runtime!.turnEnded(turnId);
+      await vi.waitFor(
+        async () =>
+          expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn).toBeUndefined(),
+        { timeout: 10_000 },
+      );
+      expect(refusals).toHaveLength(0);
+      expect(f.settlements()).toBe(1);
+      const retrying = (warn.mock.calls as [{ retrying?: boolean; cause?: { code: string } }][])
+        .map(([details]) => details)
+        .filter((details) => details.retrying && details.cause?.code === unjudgedCode);
+      expect(retrying).toHaveLength(1);
+    },
+    20000,
+  );
+
+  it('is not asked for again after any other error', async () => {
+    const f = await fixture(false, undefined, 0, {
+      refusals: [busy(), engineError('CONTROL_LOCK_CORRUPT')],
+    });
+    const { turnId } = await write(f.sessionId);
+    await runtime!.turnEnded(turnId);
+    const asked = f.reconciles();
+    await paused(1200);
+    expect(f.reconciles()).toBe(asked);
+    expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn?.state).toBe('unknown');
+  }, 20000);
+
+  it('stops being waited for when the Runtime closes', async () => {
+    const warn = vi.fn();
+    const f = await fixture(false, undefined, 0, { refusals: [busy(), busy()], log: { warn } });
+    const { turnId } = await write(f.sessionId);
+    await runtime!.turnEnded(turnId);
+    const asked = f.reconciles();
+    warn.mockClear();
+    const closing = Date.now();
+    await runtime!.close();
+    expect(Date.now() - closing).toBeLessThan(4000);
+    runtime = undefined;
+    await paused(1200);
+    expect(f.reconciles()).toBe(asked);
+    expect(f.phase()).toBe('unknown');
+    expect(warn).not.toHaveBeenCalled();
+  }, 20000);
+
+  it('is made once when Check outcome settles the Turn during the wait', async () => {
+    const warn = vi.fn();
+    const f = await fixture(false, undefined, 0, { refusals: [busy(), busy()], log: { warn } });
+    const { turnId } = await write(f.sessionId);
+    await runtime!.turnEnded(turnId);
+    warn.mockClear();
+    await expect(
+      runtime!.reconcile('actor', f.sessionId, turnId, randomUUID()),
+    ).resolves.toMatchObject({ outcome: 'interrupted' });
+    const asked = f.reconciles();
+    await paused(1200);
+    expect(f.reconciles()).toBe(asked);
+    expect(f.settlements()).toBe(1);
+    expect(await outcomes(f.sessionId)).toHaveLength(1);
+    expect(warn).not.toHaveBeenCalled();
+  }, 20000);
+
+  it('is waited for at startup too', async () => {
+    const refusals = [busy(), engineError('OTHER')];
+    const f = await fixture(false, undefined, 0, { refusals });
+    const { turnId } = await write(f.sessionId);
+    await runtime!.turnEnded(turnId);
+    await f.reopen();
+    refusals.push(busy());
+    await runtime!.recoverEffects();
+    expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn?.state).toBe('unknown');
+    await vi.waitFor(
+      async () =>
+        expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn).toBeUndefined(),
+      { timeout: 10_000 },
+    );
+    expect(f.settlements()).toBe(1);
+  }, 20000);
+});
+
+/** The identity of a process that has ended, as an agent's is once its Turn ended. */
+async function endedProcess() {
+  const agent = await agentProcess();
+  await agent.stop();
+
+  return agent.identity;
+}
 
 /** A real process standing in for the agent, with the identity a launch records for it. */
 async function agentProcess() {

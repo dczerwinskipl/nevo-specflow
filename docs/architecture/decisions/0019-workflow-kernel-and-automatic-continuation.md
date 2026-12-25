@@ -17,6 +17,7 @@ related:
   - adr.0024-tasks-are-resources
   - adr.0023-neutral-workflow-coordinator-and-manual-execution
   - adr.0041-a-run-carries-its-workflow-definition
+  - adr.0042-automation-of-a-specification
   - architecture.workflow.workflow-kernel
   - architecture.workflow.deterministic-workflow
   - adr.0017-definitions-as-project-data
@@ -47,6 +48,10 @@ and the execution state is committed); decision 9 below is written in its amende
 **Amended by [ADR 0041](0041-a-run-carries-its-workflow-definition.md) (2026-12-24).** A run carries the
 definition it started with and is finished on it. It amends the last point of decision 9 and the
 consequence about editing a workflow, which are written in their amended form.
+
+**Implemented by [ADR 0042](0042-automation-of-a-specification.md) (2026-12-24).** Decision 7 and the run of
+selected Tasks take place only while the owner has automation switched on for the Specification. A usage
+limit, an interruption and an uncertain outcome are left to the owner.
 
 ## Context
 
@@ -122,10 +127,11 @@ consequence about editing a workflow, which are written in their amended form.
 ## Consequences
 
 - **Plan 05 and the migration note are corrected** to point here. The Runtime gains a continuation
-  orchestrator (plan 06, F01).
+  orchestrator ([ADR 0042](0042-automation-of-a-specification.md)).
 - **Tasks are started by the owner.** A Task never starts, and gets no attention item, just because
   it is ready. The owner selects Tasks and the Runtime orchestrator runs them with agents in
-  dependency order, recording attention only when the run cannot proceed (plan 06, F12).
+  dependency order, recording attention only when the run cannot proceed
+  ([ADR 0042](0042-automation-of-a-specification.md)).
 - **Specification archetypes now refer to workflows and task types.** Installing an archetype also
   installs its workflow and that workflow's agent archetypes. The shipped catalogue revision changed.
 - **Editing a workflow affects only new runs.** A started run is finished on the definition it carries

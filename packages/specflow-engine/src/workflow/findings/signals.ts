@@ -1,4 +1,6 @@
 import type { FindingSignalThresholds, WorkflowDefinition } from '../definitions/model';
+import { transitionVerdict } from '../definitions/finish-result';
+import type { FindingDecision } from '../state/finding-decision';
 import type { AttemptRecord, WorkflowRun } from '../state/model';
 import { isResultInEffect, type Finding } from './fold';
 import { findingMarksOf, recordedFindingsOf } from './model';
@@ -8,7 +10,12 @@ export const FINDING_SIGNAL_DEFAULTS: Required<FindingSignalThresholds> = {
   addressedRounds: 2,
   samePlaceRounds: 3,
   roundsWithoutProgress: 1,
+  returnsToOwner: 3,
 };
+
+/** How many times one step may send the work back before it is left to the owner. */
+export const returnsToOwner = (definition: WorkflowDefinition): number =>
+  definition.annotations.findingSignals?.returnsToOwner ?? FINDING_SIGNAL_DEFAULTS.returnsToOwner;
 
 /**
  * A pattern in the findings of a run that says another round of the same kind may not help. Computed,
@@ -20,13 +27,18 @@ export const FINDING_SIGNAL_DEFAULTS: Required<FindingSignalThresholds> = {
  * - `same-place`: the step raised blocking findings at one place in this many rounds, and one of
  *   them is open;
  * - `no-progress`: the latest rounds of the step closed none of its blocking findings that were open
- *   before, and nobody reported a fix of one.
+ *   before, and nobody reported a fix of one;
+ * - `returned-repeatedly`: one step sent the work back this many times ({@link repeatedReturns}). It
+ *   needs no finding.
  */
 export interface FindingSignal {
-  readonly kind: 'still-open-after-fixes' | 'same-place' | 'no-progress';
-  /** The step whose findings repeat. */
+  readonly kind: 'still-open-after-fixes' | 'same-place' | 'no-progress' | 'returned-repeatedly';
+  /** The step whose findings repeat, or the one that sent the work back too often. */
   readonly step: string;
-  /** The findings the pattern is about, in the order they were raised. */
+  /**
+   * The findings the pattern is about, in the order they were raised. `returned-repeatedly`: the open
+   * ones a fix was reported for before the last return; may be empty.
+   */
   readonly findings: readonly string[];
   /** How many rounds show it. */
   readonly rounds: number;
@@ -65,7 +77,7 @@ function roundsOf(
   );
 }
 
-/** The signals of a run, by the step that raised the findings and then by kind. Pure. */
+/** The patterns in the findings, by the step that raised them and then by kind. Pure. */
 export function findingSignals(
   definition: WorkflowDefinition,
   run: Pick<WorkflowRun, 'attempts'>,
@@ -85,6 +97,90 @@ export function findingSignals(
     ];
   });
 }
+
+/**
+ * The step whose results sent the work back too often, counted for each step by itself since the last
+ * of: a result of that step that passed the work, a return by the owner, a decision of the owner about
+ * a finding. A pass of another step ends no count: otherwise work that one step always passes and a
+ * later one always returns would go round without end. Of several such steps, the one that returned
+ * last. Only while the run waits for the next start right after any return, so it is over as soon as
+ * the next step has a result, and one more round is possible by a start of the owner. The definition's
+ * verdicts say what a result does, never its name.
+ */
+export function repeatedReturns(
+  definition: WorkflowDefinition,
+  run: Pick<WorkflowRun, 'attempts' | 'returns' | 'position'>,
+  findings: readonly Finding[],
+  decisions: readonly FindingDecision[],
+): FindingSignal | undefined {
+  if (run.position.state !== 'ready') {
+    return undefined;
+  }
+
+  const settled = Math.max(
+    0,
+    ...run.returns.map((entry) => entry.sequence),
+    ...decisions.map((decision) => decision.after),
+  );
+  const last = lastReturn(definition, run);
+  if (!last || last !== run.attempts.findLast(isResultInEffect)) {
+    return undefined;
+  }
+
+  const returnsOf = new Map<string, number>();
+  for (const record of run.attempts) {
+    if (record.sequence <= settled || !isResultInEffect(record)) {
+      continue;
+    }
+
+    const verdict = verdictOf(definition, record);
+    if (verdict !== undefined) {
+      const count = returnsOf.get(record.step) ?? 0;
+      // Set anew, so that the steps stay in the order of their last verdict.
+      returnsOf.delete(record.step);
+      returnsOf.set(record.step, verdict === 'returns' ? count + 1 : 0);
+    }
+  }
+
+  const reached = [...returnsOf].findLast(([, count]) => count >= returnsToOwner(definition));
+  if (reached === undefined) {
+    return undefined;
+  }
+
+  const [step, rounds] = reached;
+
+  return {
+    kind: 'returned-repeatedly',
+    step,
+    findings: findings
+      .filter(
+        (finding) =>
+          isOpen(finding) &&
+          finding.answers.some(
+            (answer) => answer.kind === 'addressed' && answer.sequence < last.sequence,
+          ),
+      )
+      .map(({ id }) => id),
+    rounds,
+  };
+}
+
+function verdictOf(definition: WorkflowDefinition, record: AttemptRecord) {
+  const step = definition.steps.find((candidate) => candidate.id === record.step);
+
+  return step && record.outcome?.kind === 'transition'
+    ? transitionVerdict(step, { id: record.outcome.transition })
+    : undefined;
+}
+
+/** The attempt whose result in effect sent the work back last. */
+export const lastReturn = (
+  definition: WorkflowDefinition,
+  run: Pick<WorkflowRun, 'attempts'>,
+): AttemptRecord | undefined =>
+  run.attempts.findLast(
+    (record) => isResultInEffect(record) && verdictOf(definition, record) === 'returns',
+  );
 
 const isOpen = (finding: Finding): boolean => finding.state === 'open';
 
@@ -228,5 +324,11 @@ export function describeFindingSignal(signal: FindingSignal): string {
       return `"${step}" raised blocking findings at ${signal.place ?? ''} in ${String(rounds)} rounds: ${listed(findings)}.`;
     case 'no-progress':
       return `The latest ${rounds === 1 ? 'round' : `${String(rounds)} rounds`} of "${step}" closed none of its open blocking findings, and nobody reported a fix of one: ${listed(findings)}.`;
+    case 'returned-repeatedly':
+      return `"${step}" sent the work back ${rounds === 1 ? 'once' : `${String(rounds)} times`}.${
+        findings.length > 0
+          ? ` ${findings.length === 1 ? '1 finding is' : `${String(findings.length)} findings are`} still unresolved despite reported fixes.`
+          : ''
+      }`;
   }
 }

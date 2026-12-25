@@ -10,6 +10,7 @@ import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { executeGit, PATH_LIST_MAX_OUTPUT_BYTES } from '../../git/process';
 import { runReadRequest } from '../../project/request-verification-memo';
 import { readWorkspaceRegistry } from '../../project/workspace/registry/registry';
 import {
@@ -462,4 +463,34 @@ export async function readCheckoutGitState(
   const facts = await runReadRequest(() => readCheckoutGitFacts(engine, dependencies, specId));
 
   return 'git' in facts ? facts : facts.state;
+}
+
+/**
+ * A digest of the commit and the uncommitted paths of the Specification's checkout, to tell without a
+ * full reading whether they changed. One Git process; `undefined` when it cannot be read.
+ */
+export async function readCheckoutChangesDigest(
+  engine: SpecFlowEngine,
+  specId: string,
+): Promise<string | undefined> {
+  const found = await resolveSpecificationForRead(engine, specId);
+  if (found.status !== 'available') {
+    return undefined;
+  }
+
+  const status = await executeGit(
+    found.workspaceRoot,
+    [
+      '-c',
+      'core.optionalLocks=false',
+      'status',
+      '--porcelain=v2',
+      '--branch',
+      '-z',
+      '--untracked-files=all',
+    ],
+    { maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES },
+  );
+
+  return status.exitCode === 0 ? sha256Hex(status.stdout) : undefined;
 }

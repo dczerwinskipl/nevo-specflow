@@ -10,7 +10,7 @@ import {
   type Finding,
 } from './fold';
 import type { FindingChange } from './model';
-import { findingSignals, type FindingSignal } from './signals';
+import { findingSignals, repeatedReturns, type FindingSignal } from './signals';
 
 /** The findings of a run as its projection shows them. */
 export interface RunFindings {
@@ -26,7 +26,29 @@ export interface RunFindings {
   readonly signals?: readonly FindingSignal[];
 }
 
-/** `undefined` for a run that has no finding, so nothing is shown for it. */
+/**
+ * Every signal of a run that has not ended, also of one without findings: that the work was sent back
+ * too often comes first.
+ */
+export function runFindingSignals(
+  definition: WorkflowDefinition,
+  run: WorkflowRun,
+  decisions: readonly FindingDecision[],
+  findings: readonly Finding[] = foldFindings(run, decisions),
+): readonly FindingSignal[] {
+  if (run.position.state === 'terminal') {
+    return [];
+  }
+
+  const returned = repeatedReturns(definition, run, findings, decisions);
+
+  return [...(returned ? [returned] : []), ...findingSignals(definition, run, findings)];
+}
+
+/**
+ * `undefined` for a run that has no finding, so nothing is shown for it; its signals are still in
+ * {@link runFindingSignals}.
+ */
 export function runFindings(
   definition: WorkflowDefinition,
   run: WorkflowRun,
@@ -34,8 +56,7 @@ export function runFindings(
 ): RunFindings | undefined {
   const findings = foldFindings(run, decisions);
   const pending = pendingFindingChanges(run);
-  const signals =
-    run.position.state === 'terminal' ? [] : findingSignals(definition, run, findings);
+  const signals = runFindingSignals(definition, run, decisions, findings);
 
   return findings.length === 0 && pending.length === 0
     ? undefined

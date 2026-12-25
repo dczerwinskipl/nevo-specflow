@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import { RUNNING_WORK_STATES, type ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
 import { useTranslation } from 'react-i18next';
@@ -90,6 +91,10 @@ export function taskWorkParts(
   ];
 }
 
+/** The counts of a line that ends with an action: beside it, and under both where it is narrow. */
+const besideAction =
+  'order-last basis-full @min-[40rem]/app-content:order-none @min-[40rem]/app-content:ml-auto @min-[40rem]/app-content:basis-auto';
+
 /**
  * NOW's Task progress at the wait step (owner, 2026-12-11): "5 of 12 tasks done" and, at its right,
  * "1 running · 4 ready"; the bar over the full width of NOW, the same width as the phase bar above
@@ -107,6 +112,7 @@ export function NowTaskProgress({
   ready,
   variant = 'block',
   label,
+  action,
 }: {
   readonly progress: TaskProgressData;
   readonly running: number;
@@ -114,6 +120,8 @@ export function NowTaskProgress({
   readonly started: number;
   readonly ready: number;
   readonly variant?: 'block' | 'compact';
+  /** Block only: what can be done with the Tasks as a whole, at the end of the line. */
+  readonly action?: ReactNode;
   /** Compact only: names the Specification in the bar's accessible summary. */
   readonly label?: string;
 }) {
@@ -158,10 +166,15 @@ export function NowTaskProgress({
           {count}
         </Typography>
         {side ? (
-          <Typography as="p" variant="body-sm" className="min-w-0 text-content-secondary">
+          <Typography
+            as="p"
+            variant="body-sm"
+            className={cn('min-w-0 text-content-secondary', action && besideAction)}
+          >
             {side}
           </Typography>
         ) : null}
+        {action}
       </div>
       <ProgressDistribution parts={parts} aria-label={summary} />
     </div>
@@ -190,6 +203,7 @@ export function TaskProgress({
   inProgress,
   variant = 'block',
   label,
+  action,
 }: {
   readonly progress: TaskProgressData;
   /** Tasks that can start now (the Runtime's "Ready to start" group), when known. */
@@ -198,6 +212,8 @@ export function TaskProgress({
   readonly inProgress?: number;
   /** `lead`: the block with the done count as a large number ("**6** of 16 tasks done"). */
   readonly variant?: 'block' | 'lead' | 'compact';
+  /** Not compact: what can be done with the Tasks as a whole, at the end of the line. */
+  readonly action?: ReactNode;
   /** Compact only: names the Specification in the bar's accessible summary. */
   readonly label?: string;
 }) {
@@ -252,10 +268,15 @@ export function TaskProgress({
           </Typography>
         )}
         {side ? (
-          <Typography as="p" variant="body-sm" className="min-w-0 text-content-secondary">
+          <Typography
+            as="p"
+            variant="body-sm"
+            className={cn('min-w-0 text-content-secondary', action && besideAction)}
+          >
             {side}
           </Typography>
         ) : null}
+        {action}
       </div>
       <ProgressDistribution parts={parts} aria-label={summary} />
     </div>

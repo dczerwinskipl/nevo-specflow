@@ -236,6 +236,11 @@ describe('work repeated because a finding came back', () => {
     expect(repeatedOf('dune', sentBack, 'birch')).toEqual({});
   });
 
+  it('is not only because the work was sent back often', () => {
+    const returned: FindingSignal = { ...signal('birch'), kind: 'returned-repeatedly', rounds: 3 };
+    expect(factsOf('amber', runOf(...sentBack), { signals: [returned] }).repeated).toBeUndefined();
+  });
+
   it('reads the attempt before the work was sent back, not one interrupted since', () => {
     const interrupted: Entry = ['amber', 'p1', 'interrupted', { effort: 'high' }];
     expect(repeatedOf('amber', [...sentBack, interrupted], 'birch')?.previous?.effort).toBe(
@@ -365,6 +370,27 @@ describe('the agent of a new Session', () => {
     expect(start.launch).toEqual({ archetype: 'maker', provider: '', model: '' });
     expect(start.recommendation).toMatchObject({ state: 'none', cause });
     expect(start.session.preferred).toEqual(fresh);
+  });
+
+  it.each<[string, Partial<RecommendationFacts>, Conditions, true | undefined]>([
+    ['another agent has only used its limit', { authors: ['p1'] }, { p2: down, p3: usedUp }, true],
+    ['its provider stopped it', { authors: ['p1'] }, { p2: { blocked: {} }, p3: down }, true],
+    [
+      'only another author has used its limit',
+      { authors: ['p1', 'p3'] },
+      { p2: down, p3: usedUp },
+      undefined,
+    ],
+    [
+      'the others cannot run for another reason',
+      { authors: ['p1'] },
+      { p2: down, p3: down },
+      undefined,
+    ],
+  ])('says whether a reset brings a suitable agent: %s', (_name, facts, conditions, after) => {
+    const { recommendation } = recommend(facts, conditions);
+    expect(recommendation?.cause).toBe('none-suitable');
+    expect(recommendation?.suitableAfterLimit).toBe(after);
   });
 
   it('names the author among those passed over when only the author could run', () => {

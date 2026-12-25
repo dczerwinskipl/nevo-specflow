@@ -21,6 +21,7 @@ function Fixture({ onConfirm }: { readonly onConfirm: () => void }) {
         nextAttempt={2}
         paths={paths}
         session={<a href="#session">Implementation · attempt 1</a>}
+        sessionNamed
         sessionGone={false}
         pending={false}
         error={null}

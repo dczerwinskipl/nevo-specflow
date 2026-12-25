@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { RecentResult, TaskListResponse } from '@nevo/specflow-contracts/specs/workspace';
 import {
   activeWorkGroup,
+  holdingUnknownWork,
   nextWorkOf,
   primaryKeyOf,
   taskListDigestOf,
@@ -84,6 +85,25 @@ describe('nextWorkOf', () => {
 
     expect(next.rows.map((entry) => entry.taskId)).toEqual(['b', 'd', 'a']);
     expect(next.count).toBe(5);
+  });
+
+  it('keeps Tasks left to the owner apart, also beyond the three, and leaves out those shown elsewhere', () => {
+    const next = nextWorkOf(
+      list([
+        row('a', fresh),
+        row('b', fresh),
+        row('c', fresh),
+        row('d', ready('x')),
+        row('e', fresh),
+      ]),
+      [],
+      undefined,
+      { shownElsewhere: new Set(['a']), needsOwner: new Set(['d', 'e']) },
+    );
+
+    expect(next.rows.map((entry) => entry.taskId)).toEqual(['b', 'c']);
+    expect(next.needsOwner?.map((entry) => entry.taskId)).toEqual(['d', 'e']);
+    expect(next).toMatchObject({ count: 2, continuations: 0 });
   });
 
   it('leaves out Tasks that cannot start, changed definitions and started work', () => {
@@ -211,9 +231,24 @@ describe('primaryKeyOf', () => {
     expect(primaryKeyOf(rest.slice(0, 1), page)).toBe('next:a');
   });
 
-  it('has none while the page is stale or an outcome is unknown', () => {
+  it('has none while the page is stale', () => {
     expect(primaryKeyOf(candidates, { ...page, stale: true })).toBeUndefined();
-    expect(primaryKeyOf(candidates, { ...page, outcomeUnknown: true })).toBeUndefined();
+  });
+
+  it('takes only the first available check while an outcome is unknown', () => {
+    const unknown = { ...page, outcomeUnknown: true };
+    const check = (key: string, available = true): PrimaryCandidate => ({
+      key,
+      group: 'needs-you',
+      available,
+      whileUnknown: true,
+    });
+
+    expect(primaryKeyOf(candidates, unknown)).toBeUndefined();
+    expect(primaryKeyOf([...candidates, check('a', false), check('b'), check('c')], unknown)).toBe(
+      'b',
+    );
+    expect(primaryKeyOf([check('b')], { ...unknown, stale: true })).toBeUndefined();
   });
 });
 
@@ -240,4 +275,12 @@ describe('taskListDigestOf', () => {
       base,
     );
   });
+});
+
+it('takes no attempt without a record for one that holds the agent starts', () => {
+  const unrecorded = { state: 'outcome-unknown', unrecorded: true } as const;
+  const unknown = { state: 'outcome-unknown' } as const;
+
+  expect(holdingUnknownWork([{ state: 'working' }, unrecorded])).toBeUndefined();
+  expect(holdingUnknownWork([unrecorded, unknown])).toBe(unknown);
 });

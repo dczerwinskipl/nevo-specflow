@@ -12,7 +12,7 @@ read_when:
   - changing how the navigation keeps the open Specification in Settings and Documentation
 summary: >
   Settings shows how a project is set up, read only and for administrators: its pages and menu,
-  how it tells a set value from a default and from nothing, whom a setting applies to, the steps of
+  how it tells a set value from a default and from nothing, where a value comes from, the steps of
   a workflow with their agent roles, and how the open Specification stays in the navigation.
 related:
   - product.specflow.ui.interaction-model
@@ -24,9 +24,8 @@ related:
 # Settings
 
 Settings answers "how is this project set up?" for an administrator without opening a YAML file. It
-is read only: it has no edit controls, not even disabled ones, and does not repeat that it cannot be
-edited. The General page says once that settings are changed in files. Values, names and errors come
-from one read, `GET /api/settings` ([reference](../../../reference/api/settings.md)); the state of
+is read only: it has no edit controls, not even disabled ones, and does not say so either. A page
+has no text that only describes the page. Values, names and errors come from one read, `GET /api/settings` ([reference](../../../reference/api/settings.md)); the state of
 the agent programs comes from the provider catalogue and the account limits that starting a Session
 already uses.
 
@@ -39,31 +38,28 @@ only to a caller with `settings.view`.
 | ----------- | ---------------------------------------------------------- |
 | Project     | General, Git, Documentation                                |
 | Definitions | Workflows, Specification types, Task types, Document types |
-| Agents      | Available agents, Agent roles, Execution rules             |
+| Agents      | Available agents, Agent roles, Shared settings             |
 | Access      | Sign-in, Users, Roles and permissions                      |
 | Host        | Server                                                     |
 
 Workflows, the three kinds of types, agents and agent roles are a list with details, built on the
 list pane Documents and Notes use: side by side on a desktop, the list and then the entry on a
-phone. The other pages are one column of bounded width. Every page has an address
-(`/settings/:page`, `/settings/:page/:item`).
+phone. The other pages are one column. A page uses the whole width beside the menu, and only the lines
+of text keep a reading width. Every page has an address (`/settings/:page`, `/settings/:page/:item`).
 
 "Specification type" is the interface's word for a Specification archetype. The YAML keys and the
 contracts keep `archetype`.
 
 ## Values
 
-- **A value is shown in words**, with a short explanation only where the value needs one. Keys, file
+- **A value is shown in words**, with a short explanation only where it tells the reader something the
+  name and the value do not. Keys, file
   names and YAML are in **Technical details**, closed by default, with the full name of every setting.
-- **Set, default and nothing are different.** A value from a file is shown as it is. What is in use
-  because no file sets anything is marked **Default**: a default of the product, or behaviour such as
-  a program found automatically and the program's own work mode. A setting with neither says
-  **Not set**, without the mark, and says what happens then when something does. A role's model
-  without an effort shows **Default** in the effort's place: the agent program's own. The model of a
-  role that names none is chosen when a step starts.
-- **A value of the host that wins over the project's** is shown as the value in use, with the
-  project's own value under it. For a value made of two settings (an address, the request limit)
-  that is only the part the project sets, never a part of the host's.
+- **Set, default and nothing are different.** Every value says
+  [where it comes from](#where-a-value-comes-from). A setting with neither a value nor a default says
+  **Not set** and what happens then, when something does. A role's model without an effort shows
+  **Default** in the effort's place: the agent program's own. The model of a role that names none is
+  chosen when a step starts.
 - **Every setting the product supports has a place**, also when this project does not use it. A
   setting nobody set that only matters to a feature that is off may be left out until the feature is
   on; with Git off, that includes the whole commits section.
@@ -72,53 +68,81 @@ contracts keep `archetype`.
   hid because it may hold a secret (an address with credentials) says **Hidden**, why, and that it is
   in the file; what is left of it is never shown as an address.
 - When the files changed after the Runtime started, the pages whose values wait for a restart say so.
-  Technical details name for each file whether a change applies at once or after a restart.
+  Technical details name both files, say which values only one of them can set, and whether a change
+  applies at once or after a restart.
 - **The files are edited elsewhere**, so Settings reads them again whenever the reader comes back to
   the application. Nothing polls. Someone who was refused is not asked again on return.
 - **A value that was refused** says so in its place and what to correct, for example a worktrees
   folder inside the repository. It is never shown as if it were not set.
 
-## Whom a setting applies to
+## Where a value comes from
 
-A page or a section names its scope once; a row names it only where it differs.
+A setting has three levels. The strongest one that has a value is in use:
 
-| Scope             | Meaning                                                                                                                           |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| **Project**       | The whole team. Kept in the repository.                                                                                           |
-| **SpecFlow host** | The computer SpecFlow runs on, not the one the browser is open on. Kept outside the repository; it wins over the project's value. |
-| **Server**        | Everyone who opens this SpecFlow.                                                                                                 |
+| Level        | Icon       | Meaning                                                                                                                                 |
+| ------------ | ---------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| **Local**    | Laptop     | The computer SpecFlow runs on, not the one the browser is open on. `.nevo/local/config.yaml`, outside the repository.                   |
+| **Project**  | FolderGit2 | The whole team. `.nevo/config.yaml` in the repository, or the file that holds the value (`docs.yaml`, the file of a role).              |
+| **SpecFlow** | Nevo mark  | A built-in default. A default the agent program decides, such as its work mode, has the program's icon and name in place of SpecFlow's. |
 
-General explains the three and names the host computer, because over a remote connection "this
-computer" would be read as the reader's own.
+The row names only the level in use, in one column at the right edge: icon, name and a small arrow, on
+a narrow row the icon and the arrow beside the value. Levels never differ by colour. A row where
+nothing is set and nothing applies has no level.
+
+Every level opens the same popover with all three, in this order, each with its value in the words of
+the row and its state: **In use** with a check mark, **Overridden**, or **No value**. It also says what
+the level is and which file holds the value. A value the Runtime hid says so there too. For a value
+made of two settings (an address, the request limit) a half that a level does not set comes from the
+next level below.
+
+Only settings have a level. The project's folder, the state of an agent, account limits, the models and
+the content of definitions have none, and neither have headings.
 
 ## Workflows
 
-A workflow shows its steps in the order of its file. A step names the agent role that does it, as a
-link to the role, and says that it can also be done by hand; a step only a person does says so, and so
-does a step that waits for Tasks. A role that cannot be used is an error the step shows. The role page
-links back to its workflows. On a phone the number and the name of a step are one line, with the role
-and the description under them in full width. Transitions, gates, a graph and an editor are not part of
-this page.
+A workflow shows its steps in the order of its file. The name of a step is the only thing in the row
+that looks like a heading; what the step is for stands under it, then who does it in a smaller line: an
+agent role as a link, with "or manually" after it when a person can do the step too, a person alone, or
+the wait for Tasks. With room the line is a column at the right, so it can be read down the steps. A
+role that cannot be used is an error the line shows. Transitions, gates, a graph and an editor are not
+part of this page.
+
+A type of Specification shows its workflow before its documents.
 
 ## Agents and roles
 
-A role says who does the work and how: its preferred agent and, for each of its agents, the model and
-the effort, in the order of its file. The preference is where the recommendation of a start begins,
-not a rule: the page says that another agent of the role may be recommended and that the person who
-starts can choose ([ADR 0030](../../../architecture/decisions/0030-session-policy-and-session-groups.md)).
+A role says who does the work and how: its preferred agent and, for each of its agents, the model, the
+effort and the work mode, in the order of its file. The preference is where the recommendation of a
+start begins, not a rule: the page says that another agent of the role may be recommended and that the
+person who starts can choose
+([ADR 0030](../../../architecture/decisions/0030-session-policy-and-session-groups.md)). The work mode
+is not the role's own: it is the one the agent starts in with that model, left out while the catalogue
+has not answered. The agents are a table where it fits; below that each is two lines beside its icon,
+the name with the state, then what it runs with. **Where it is used** lists the workflows of the role
+with the names of its steps.
 
 An agent program offers what it can do. So models of a role are on the role's page only; an agent's
 page has its state (installation, sign-in, limits, models) apart from its settings (use, work mode,
-program path) and links to the roles that prefer it. Its models are the list the program reports, and
-the page says that SpecFlow does not check whether the account may use each of them. A setting that
+program path) and links to each role that prefers it. Its models are the list the program reports, and
+the page says that the account may not have access to all of them. A setting that
 has no effect for a program is not on its page.
 
-An agent whose account limit holds a start is not called ready. Its page, the list and the roles say
-that the start is held by the limit, in the words of the start dialog, and when the limit resets when
-that is known.
+An agent whose account limit is used up, or holds a start, is not called ready. Its page, the list and
+the roles say so in the attention tone and in the words of the start dialog, with the reset when that is
+known. A used-up limit does not block a start, so the text never says that it does. A reader who may not
+see the limits sees the state without them.
 
 Roles are listed in the order of the work: by the first step that names them in the workflows, and
 the unused ones by name.
+
+What applies to every agent (whether Sessions are on, how many agents work at once, the shared
+instructions) is on **Shared settings**.
+
+## Links
+
+A link inside a page looks like a file link in a Session: the link colour, an underline and the product
+icon of what it opens. An agent's own icon stands beside its name in place of that. Only the name is the
+link, never the whole row, and a row has no arrow to another page.
 
 ## The open Specification
 

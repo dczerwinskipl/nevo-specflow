@@ -135,7 +135,7 @@ describe('Settings', () => {
     cleanup();
 
     await renderAt('/settings/git', { view: false, read: () => Promise.reject(forbidden()) });
-    await screen.findByText('Settings are for administrators');
+    await screen.findByText('No access to settings');
     expect(settingsEntry()).toBeNull();
   });
 
@@ -157,7 +157,7 @@ describe('Settings', () => {
     installWorkspaceWidth(390);
     const { router } = await renderAt('/settings/workflows/task-standard');
     await title('Standard Task');
-    fireEvent.click(screen.getByRole('link', { name: 'Implementer or manually' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Implementer' }));
 
     await title('Implementer');
     expect(router.state.location.pathname).toBe('/settings/agent-roles/implementer');
@@ -169,7 +169,7 @@ describe('Settings', () => {
 
   it('has a title at an address that names no entry, and nothing under a page without a list', async () => {
     const { router } = await renderAt('/settings/workflows/nope');
-    await title('There is no “nope” here');
+    await title('“nope” not found');
 
     await act(() =>
       router.navigate({ to: '/settings/$page/$item', params: { page: 'general', item: 'foo' } }),
@@ -191,7 +191,7 @@ describe('Settings', () => {
   it('does not ask again on return when the user was refused', async () => {
     const read = vi.fn<SettingsApi['read']>().mockRejectedValue(forbidden());
     await renderAt('/settings/git', { view: false, read });
-    await screen.findByText('Settings are for administrators');
+    await screen.findByText('No access to settings');
     returnToApplication();
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
@@ -203,7 +203,9 @@ describe('Settings', () => {
     await title('Codex');
     await screen.findByText('The state of the agents could not be checked.');
     expect(row('Work mode').getByText('The default mode of Codex')).toBeTruthy();
-    expect(row('Program path').getByText('Default')).toBeTruthy();
+    expect(
+      row('Program path').getByRole('button', { name: 'Program path, source: SpecFlow' }),
+    ).toBeTruthy();
   });
 
   it('asks every minute whether a held agent may start again, until it may', async () => {
@@ -234,7 +236,7 @@ describe('Settings', () => {
     });
     const alertOf = async (source: 'default' | 'project') => {
       await renderAt('/settings/documentation', { read: () => Promise.resolve(read(source)) });
-      const text = await screen.findByText('The documentation folder “docs” does not exist');
+      const text = await screen.findByText('No documentation folder “docs”');
       const { className } = text.closest<HTMLElement>('.rounded-composite')!;
       cleanup();
 
@@ -253,23 +255,55 @@ describe('Settings', () => {
 
     await act(() => client.refetchQueries());
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('You see the values of the last successful read.');
+    expect(alert.textContent).toContain('The values below are from the last successful read.');
     expect(screen.getByText('Merge target')).toBeTruthy();
   });
 
-  it('tells a value of the host from the one of the project and from a default', async () => {
+  it('names the source of every value, and opens the values of all three levels', async () => {
     const settings: Settings = {
       ...repositorySettings,
       execution: {
         ...repositorySettings.execution,
-        sessionsEnabled: { value: false, source: 'local', projectValue: true },
+        sessionsEnabled: { value: false, source: 'local', projectValue: true, defaultValue: false },
       },
     };
     await renderAt('/settings/execution-rules', { read: () => Promise.resolve(settings) });
-    await title('Execution rules');
-    expect(row('Agent sessions').getByText('SpecFlow host')).toBeTruthy();
-    expect(row('Agent sessions').getByText(/In the project:/).textContent).toContain('On');
-    expect(row('Working at once').getByText('Default')).toBeTruthy();
+    await title('Shared settings');
+    const open = async (setting: string, source: string) => {
+      const trigger = screen.getByRole('button', { name: `${setting}, source: ${source}` });
+      fireEvent.click(trigger);
+      const levels = await screen.findByRole('dialog', { name: setting });
+      const texts = within(levels)
+        .getAllByRole('listitem')
+        .map((level) => level.textContent);
+      fireEvent.keyDown(levels, { key: 'Escape' });
+      await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
+      expect(screen.queryByRole('dialog')).toBeNull();
+
+      return texts;
+    };
+
+    const [local, project, builtIn] = await open('Agent sessions', 'Local');
+    expect(local).toMatch(/^LocalIn useOff.*\.nevo\/local\/config\.yaml$/);
+    expect(project).toMatch(/^ProjectOverriddenOn.*\.nevo\/config\.yaml$/);
+    expect(builtIn).toMatch(/^SpecFlowOverriddenOff/);
+
+    // A value SpecFlow supplies opens too, and says that the files have none.
+    const levels = await open('Working at once', 'SpecFlow');
+    expect(levels[0]).toMatch(/^LocalNo value/);
+    expect(levels[1]).toMatch(/^ProjectNo value/);
+    expect(levels[2]).toMatch(/^SpecFlowIn useUp to 3 agents/);
+  });
+
+  it('names the program as the source of its own default, and no source of what is not set', async () => {
+    const { router } = await renderAt('/settings/agents/codex');
+    await title('Codex');
+    expect(row('Work mode').getByRole('button', { name: 'Work mode, source: Codex' })).toBeTruthy();
+
+    await act(() => router.navigate({ to: '/settings/$page', params: { page: 'documentation' } }));
+    await title('Documentation');
+    expect(row('Server address').getByText('Not set')).toBeTruthy();
+    expect(row('Server address').queryByRole('button')).toBeNull();
   });
 
   it('says that an address is hidden instead of showing what is left of it', async () => {
@@ -279,7 +313,9 @@ describe('Settings', () => {
     await title('Server');
 
     expect(row('Public address').getByText('Hidden')).toBeTruthy();
-    expect(row('Address').getByText(/hidden, because it may hold secret data/)).toBeTruthy();
+    fireEvent.click(row('Address').getByRole('button'));
+    const [, project] = within(await screen.findByRole('dialog')).getAllByRole('listitem');
+    expect(project?.textContent).toContain('Hidden');
     expect(screen.queryByText(/<hidden>/, { ignore: 'pre' })).toBeNull();
   });
 
@@ -312,6 +348,27 @@ describe('Settings', () => {
     expect(cells(/^Claude Code/)[2]).toContain('Default');
     expect(cells(/^Codex/)[2]).toContain('high');
     expect(cells(/^Antigravity/)[2]).toBe('–');
+  });
+
+  it('leads from a role to the workflows that use it, and names its steps there', async () => {
+    const { router } = await renderAt('/settings/agent-roles/spec-writer');
+    await title('Spec writer');
+    expect(row('Workflows').getByText('Gather requirements, Write the Specification')).toBeTruthy();
+
+    fireEvent.click(row('Workflows').getByRole('link', { name: 'Standard Specification' }));
+    await title('Standard Specification');
+    expect(router.state.location.pathname).toBe('/settings/workflows/specification-standard');
+  });
+
+  it('links an agent to each role that prefers it, not to their list', async () => {
+    await renderAt('/settings/agents/claude');
+    await title('Claude Code');
+    const links = row('Preferred in roles').getAllByRole('link');
+
+    expect(links.map((link) => link.getAttribute('href'))).toContain(
+      '/settings/agent-roles/implementer',
+    );
+    expect(links).toHaveLength(6);
   });
 
   it('marks the entries to correct, and lists the files that are no entry', async () => {
@@ -381,7 +438,7 @@ describe('Settings', () => {
     const { router } = await renderAt('/settings/general', {
       read: () => Promise.resolve({ ...repositorySettings, restartRequired: true }),
     });
-    const notice = 'The configuration files changed after SpecFlow started';
+    const notice = 'The configuration files have changed';
     const waits: Record<string, boolean> = {};
     for (const page of settingsMenu.flatMap((group) => group.pages)) {
       await act(() => router.navigate({ to: '/settings/$page', params: { page } }));

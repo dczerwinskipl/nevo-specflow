@@ -9,7 +9,7 @@ import {
   type GitSettings,
   type Settings,
 } from '@nevo/specflow-contracts/settings';
-import type { ProjectDefinitions, ProjectGitSettings } from '@nevo/specflow-engine';
+import type { ProjectDefinitions } from '@nevo/specflow-engine';
 import type { TSchema } from 'typebox';
 import { Value } from 'typebox/value';
 
@@ -19,10 +19,10 @@ import { signInSettings, usersSettings } from './pages/access';
 import { agentSettings, executionSettings } from './pages/agents';
 import { definitionSettings } from './pages/definitions';
 import { documentationSettings, type Environment } from './pages/documentation';
-import { gitSettings } from './pages/git';
+import { gitSettings, type ProjectGit } from './pages/git';
 import { projectSettings } from './pages/project';
 import { serverSettings } from './pages/server';
-import { withoutInvalidProjectValues } from './preview/contract';
+import { withoutInvalidReplacedValues } from './preview/contract';
 import { withoutUrlCredentials } from './preview/redact';
 
 export interface SettingsSource {
@@ -32,7 +32,7 @@ export interface SettingsSource {
   readonly readDocuments: () => Promise<Pick<LoadedRuntimeConfig, 'documents' | 'sources'>>;
   readonly projectRoot: string;
   /** Absent: this Runtime serves no Git (a demo). */
-  readonly git?: () => Promise<ProjectGitSettings>;
+  readonly git?: () => Promise<ProjectGit>;
   /** Absent: this Runtime has no definitions. */
   readonly definitions?: () => Promise<ProjectDefinitions | undefined>;
   readonly roles: Readonly<Record<string, readonly string[]>>;
@@ -88,7 +88,7 @@ export async function readSettings(source: SettingsSource): Promise<Settings> {
     server: serverSettings(loaded),
   });
 
-  return withinContract(source, withoutInvalidProjectValues(SettingsSchema, answer));
+  return withinContract(source, withoutInvalidReplacedValues(SettingsSchema, answer));
 }
 
 /**

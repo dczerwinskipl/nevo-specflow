@@ -13,12 +13,14 @@ import {
   FilePenLine,
   Files,
   FileDiff,
+  FolderGit2,
   GitBranch,
   GitCommitHorizontal,
   GitCompare,
   Glasses,
   History,
   Home,
+  Laptop,
   Library,
   ListChecks,
   ListOrdered,
@@ -145,7 +147,15 @@ export const productIcons = {
   ownerRejected: UserX,
   /** A person works on an attempt themself ("You're working on it"). */
   ownerWorking: UserRound,
-} as const satisfies Record<string, LucideIcon | ProductItemIcons>;
+  /**
+   * Which file sets a value of Settings (owner review 2026-12-25): the local one on the computer
+   * SpecFlow runs on, or the project's in the repository. SpecFlow's own default has the Nevo mark.
+   */
+  settingLevel: { local: Laptop, project: FolderGit2 },
+} as const satisfies Record<
+  string,
+  LucideIcon | ProductItemIcons | { readonly local: LucideIcon; readonly project: LucideIcon }
+>;
 
 /**
  * The glyphs document types may declare (`packages/specflow-engine/definitions/document-type/*.yaml`

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, waitFor } from 'storybook/test';
+import { expect, waitFor, within } from 'storybook/test';
 import { settingsSetups } from './settings.stories-support';
 import { SettingsApplication } from './SettingsApplication.stories-support';
 
@@ -24,7 +24,7 @@ const meta = {
     },
     agents: {
       control: 'inline-radio',
-      options: ['ready', 'unavailable', 'held', 'checking', 'failed'],
+      options: ['ready', 'unavailable', 'held', 'used-up', 'checking', 'failed'],
     },
     fromSpecification: { control: 'boolean' },
     locale: { control: 'inline-radio', options: ['pl', 'en'] },
@@ -46,11 +46,61 @@ const visual = {
 /** The steps of a workflow in order, each with the role that does it. */
 export const Workflow: Story = { ...visual, args: { path: '/settings/workflows' } };
 
+/** Ten steps with purposes of a few sentences: the names and the actors can still be scanned. */
+export const LongWorkflow: Story = {
+  ...visual,
+  args: { path: '/settings/workflows/task-regulated-change', setup: 'full', locale: 'en' },
+};
+
+/** What a type starts with: its workflow, then its documents. */
+export const SpecificationType: Story = {
+  ...visual,
+  args: { path: '/settings/specification-types/feature' },
+};
+
 /** Values from the project, from the host over the project's, and long ones. */
 export const GitOnSharedServer: Story = {
   ...visual,
   args: { path: '/settings/git', setup: 'full' },
 };
+
+/** Values of all three sources on one page; nothing set has no source. */
+export const MixedSources: Story = {
+  ...visual,
+  args: { path: '/settings/documentation', setup: 'mixed-sources' },
+};
+
+export const MixedSourcesOnPhone: Story = {
+  ...visual,
+  args: { path: '/settings/documentation', setup: 'mixed-sources' },
+  globals: { viewport: { value: 'phone390', isRotated: false } },
+};
+
+export const MixedSourcesLight: Story = {
+  ...visual,
+  args: { path: '/settings/documentation', setup: 'mixed-sources' },
+  globals: { theme: 'light' },
+};
+
+const levelsOf = (setting: string): Story => ({
+  ...visual,
+  args: { path: '/settings/documentation', setup: 'mixed-sources', locale: 'en' },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: new RegExp(`^${setting}, source:`) }),
+    );
+    const levels = await within(document.body).findByRole('dialog', { name: setting });
+    await expect(within(levels).getAllByRole('listitem')).toHaveLength(3);
+    await expect(within(levels).getAllByText('In use')).toHaveLength(1);
+  },
+});
+
+/** The local value in use over the project's; SpecFlow has none. */
+export const LevelsOfLocalValue: Story = levelsOf('Similarity threshold');
+
+export const LevelsOfProjectValue: Story = levelsOf('Time to answer');
+
+export const LevelsOfBuiltInValue: Story = levelsOf('In one request');
 
 /** Search by meaning with every optional setting, and a second model without its key. */
 export const DocumentationWithSearchByMeaning: Story = {
@@ -77,6 +127,16 @@ export const AgentHeldByItsLimit: Story = {
     // In the list and at the title, both with the time; the other two agents are ready.
     await waitFor(() => expect(canvas.getAllByText('Start blocked by limit')).toHaveLength(2));
     await expect(canvas.getAllByText(/^Limit resets /)).toHaveLength(2);
+    await expect(canvas.getAllByText('Ready to work')).toHaveLength(2);
+  },
+};
+
+/** A used-up limit holds no start, but the agent is not called ready, here and in its roles. */
+export const AgentWithUsedUpLimit: Story = {
+  tags: ['contract'],
+  args: { path: '/settings/agents/codex', agents: 'used-up', locale: 'en' },
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(canvas.getAllByText('Limit 100%')).toHaveLength(2));
     await expect(canvas.getAllByText('Ready to work')).toHaveLength(2);
   },
 };

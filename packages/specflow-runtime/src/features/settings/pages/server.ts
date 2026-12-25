@@ -24,6 +24,13 @@ export function serverSettings({ config, documents }: LoadedRuntimeConfig): Serv
   const { host, port, publicOrigin, tls, rateLimit = DEFAULT_ENDPOINT_RATE_LIMIT } = config.server;
   const setting = <T>(key: string, value: T | undefined, address = false) =>
     settingOf({ documents, path: `runtime.server.${key}`, value, address });
+  const limit = (key: keyof typeof DEFAULT_ENDPOINT_RATE_LIMIT) =>
+    settingOf({
+      documents,
+      path: `runtime.server.rateLimit.${key}`,
+      value: rateLimit[key],
+      defaultValue: DEFAULT_ENDPOINT_RATE_LIMIT[key],
+    });
 
   return {
     host: setting('host', host, true),
@@ -34,8 +41,8 @@ export function serverSettings({ config, documents }: LoadedRuntimeConfig): Serv
     tlsEnabled: setting('tls.enabled', tls.enabled),
     certFile: setting('tls.certFile', tls.certFile),
     keyFile: setting('tls.keyFile', tls.keyFile),
-    rateLimitMax: setting('rateLimit.max', rateLimit.max),
-    rateLimitWindowMs: setting('rateLimit.timeWindowMs', rateLimit.timeWindowMs),
+    rateLimitMax: limit('max'),
+    rateLimitWindowMs: limit('timeWindowMs'),
     yaml: yamlPreview(documents, SHAPE),
   };
 }

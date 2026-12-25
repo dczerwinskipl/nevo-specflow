@@ -9,7 +9,6 @@ import {
 } from '../definitions/definitions';
 import { settingsPageIcons, type SettingsListPageId } from '../pages/settingsPages';
 import { PageIntro } from '../parts/PageIntro';
-import { ScopeLabel } from '../parts/ScopeLabel';
 import { EntryRows } from './EntryList';
 import type { SettingsEntry } from './settingsEntries';
 
@@ -57,8 +56,6 @@ export function ListPage({
     <>
       <PageIntro
         title={t(`settings.menu.pages.${page}`)}
-        intro={t(`settings.menu.listIntros.${page}`)}
-        aside={<ScopeLabel scope={page === 'agents' ? 'host' : 'project'} />}
         notices={
           definitionPage ? <DefinitionNotice page={definitionPage} settings={settings} /> : null
         }

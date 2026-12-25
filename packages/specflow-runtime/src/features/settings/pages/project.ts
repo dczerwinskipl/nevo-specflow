@@ -12,6 +12,7 @@ const SHAPE = { specs: { overview: { current: { sections: 'text' } } } } as cons
 
 export function projectSettings(loaded: LoadedRuntimeConfig, projectRoot: string): ProjectSettings {
   const { config, documents } = loaded;
+  const defaults = defaultSpecsFeatureConfig();
 
   return {
     name: basename(projectRoot) || projectRoot,
@@ -20,7 +21,8 @@ export function projectSettings(loaded: LoadedRuntimeConfig, projectRoot: string
     overviewSections: settingOf({
       documents,
       path: 'specs.overview.current.sections',
-      value: [...(config.specs ?? defaultSpecsFeatureConfig()).overview.current.sections],
+      value: [...(config.specs ?? defaults).overview.current.sections],
+      defaultValue: [...defaults.overview.current.sections],
     }),
     yaml: yamlPreview(documents, SHAPE),
   };

@@ -29,7 +29,7 @@ function Disclosure({ children }: { children: ReactNode }) {
       <Collapsible className="-ml-2">
         <Collapsible.Trigger>{t('settings.technical.title')}</Collapsible.Trigger>
         <Collapsible.Content>
-          <div className="grid gap-4 pb-2">{children}</div>
+          <div className="grid gap-4 py-2">{children}</div>
         </Collapsible.Content>
       </Collapsible>
     </div>
@@ -61,7 +61,7 @@ export function ConfigurationFiles({
   files,
   yaml,
   keys,
-  host,
+  limits,
   restart,
   children,
 }: {
@@ -69,8 +69,8 @@ export function ConfigurationFiles({
   yaml: SettingsYaml;
   /** The settings of the page by their full name in the files. */
   keys: readonly string[];
-  /** Which of them the host may set for itself. */
-  host: string;
+  /** Which of them only one of the files can set. */
+  limits?: string;
   /** When a change applies, unless all of it waits for a restart; `null`: at once. */
   restart?: string | null;
   /** Another file the page shows. */
@@ -82,11 +82,18 @@ export function ConfigurationFiles({
   return (
     <Disclosure>
       <div className="grid max-w-[44rem] gap-2 text-body-sm text-content-secondary [overflow-wrap:anywhere]">
-        <p className="m-0">
-          {t('settings.technical.keptIn')} <Code>{files.project}</Code>. {host}{' '}
-          {t('settings.technical.hostFile')} <Code>{local}</Code>.
-          {restart === null ? null : ` ${restart ?? t('settings.technical.restart')}`}
-        </p>
+        <div className="grid gap-0.5">
+          <p className="m-0">
+            {t('settings.technical.projectFile')} <Code>{files.project}</Code>
+          </p>
+          <p className="m-0">
+            {t('settings.technical.localFile')} <Code>{local}</Code>
+          </p>
+        </div>
+        {limits ? <p className="m-0">{limits}</p> : null}
+        {restart === null ? null : (
+          <p className="m-0">{restart ?? t('settings.technical.restart')}</p>
+        )}
         <div className="grid gap-0.5">
           {t('settings.technical.keys')}
           <Code>

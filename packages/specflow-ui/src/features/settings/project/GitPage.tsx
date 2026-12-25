@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { Alert } from '@nevo/ui';
 import { Lines } from '../parts/Chips';
 import { PageIntro } from '../parts/PageIntro';
-import { ScopeLabel } from '../parts/ScopeLabel';
 import { Section } from '../parts/Section';
 import { ConfigurationFiles } from '../parts/TechnicalDetails';
 import { ValueRow } from '../parts/ValueRow';
@@ -35,7 +34,6 @@ function Work({ git }: { git: AvailableGit }) {
         setting={enabled}
         show={(value) => t(value ? 'settings.git.ownWorktree' : 'settings.git.projectFolder')}
         help={t(on ? 'settings.git.ownWorktreeHelp' : 'settings.git.projectFolderHelp')}
-        unset={t('settings.git.projectFolder')}
       />
       {shown(branchPattern) ? (
         <ValueRow
@@ -72,10 +70,9 @@ function Work({ git }: { git: AvailableGit }) {
           setting={worktreesRoot}
           // With Git on, no worktree is created until the folder is corrected.
           problem={worktreesRoot.value === undefined ? (on ? 'error' : 'warning') : undefined}
-          refused={t('settings.git.worktreesNotUsed')}
+          notSet={t('settings.git.worktreesNotUsed')}
           unsetHelp={t('settings.git.worktreesRefused')}
           code
-          scope="host"
         />
       ) : null}
     </Section>
@@ -105,7 +102,6 @@ function Commits({ git }: { git: AvailableGit }) {
           label={t('settings.git.protected')}
           setting={protectedBranches}
           show={names}
-          unset={t('settings.value.none')}
           help={
             protectedBranches.value?.length
               ? t('settings.git.protectedHelp')
@@ -120,7 +116,7 @@ function Commits({ git }: { git: AvailableGit }) {
           show={(branches) =>
             branches.length > 0 ? names(branches) : t('settings.git.allowedAny')
           }
-          unset={t('settings.git.allowedAny')}
+          byDefault={t('settings.git.allowedAny')}
           help={allowedBranches.value?.length ? t('settings.git.allowedHelp') : undefined}
         />
       ) : null}
@@ -168,8 +164,6 @@ export function GitPage({ settings }: { settings: Settings }) {
     <>
       <PageIntro
         title={t('settings.menu.pages.git')}
-        intro={t('settings.git.intro')}
-        aside={<ScopeLabel scope="project" />}
         notices={
           git.status === 'unavailable' ? <NoGitSettings reason={git.reason} files={files} /> : null
         }
@@ -191,7 +185,7 @@ export function GitPage({ settings }: { settings: Settings }) {
               'git.commits.allowedBranches',
               'git.commits.auto.documents',
             ]}
-            host={t('settings.git.hostRule')}
+            limits={t('settings.git.limits')}
             restart={null}
           />
         </>

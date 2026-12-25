@@ -479,6 +479,86 @@ export const repositoryDefinitions: Definitions = {
   problemsTruncated: false,
 };
 
+const implementer = { id: 'implementer', title: 'Implementer' };
+
+/** A workflow of a careful team: ten steps, each with a purpose of a few sentences. */
+export const longWorkflow = workflow({
+  id: 'task-regulated-change',
+  title: 'Task under change control',
+  description:
+    'For changes that an auditor may ask about: the plan and the risk are agreed before the code, and the owner releases the result.',
+  subject: 'task',
+  steps: [
+    agentStep(
+      'context',
+      'Collect the context',
+      { id: 'task-planner', title: 'Task planner' },
+      'The modules, contracts and earlier decisions the change touches are listed with links. Anything the Task takes for granted but the repository does not confirm is written down as an open question, not as a fact.',
+    ),
+    agentStep(
+      'plan',
+      'Plan the change',
+      { id: 'solution-designer', title: 'Solution designer' },
+      'The order of the work, the files that will change and the tests that will prove it. The plan names what is left alone on purpose and what would make it wrong, so a reviewer can disagree with it before any code exists.',
+    ),
+    {
+      id: 'risk',
+      title: 'Approve the plan and the risk',
+      purpose:
+        'The owner confirms that the plan answers the Task and accepts its risk. A plan that needs a migration also needs a way back that somebody has tried.',
+      kind: 'work',
+      executors: ['human'],
+    },
+    agentStep(
+      'tests',
+      'Write the failing tests',
+      implementer,
+      'Tests that fail for the reason the Task describes and for no other. They use the public behaviour of the module, so a different implementation of the same behaviour would pass them too.',
+    ),
+    agentStep(
+      'implement',
+      'Implement the change and keep the documentation of every changed contract current',
+      implementer,
+      'The change works and stays within the scope of the Task. Documentation of a changed contract is part of the change. Problems found on the way are reported, not fixed on the side.',
+    ),
+    {
+      id: 'security',
+      title: 'Security check',
+      purpose:
+        'New input is validated at the boundary, no secret reaches a log, and permissions are checked on the server. Findings say how the problem can be used, not only where it is.',
+      kind: 'work',
+      executors: ['agent'],
+    },
+    agentStep(
+      'review',
+      'Independent review',
+      reviewer,
+      'Somebody who did not write the change confirms that it is correct, in scope and within the rules of the repository. Every finding has evidence, and one that blocks says what would settle it.',
+    ),
+    agentStep(
+      'fixes',
+      'Answer the findings',
+      implementer,
+      'Each finding is fixed or disputed with a reason. A fix that grows beyond the finding goes back to the plan.',
+    ),
+    {
+      id: 'follow-up',
+      title: 'Waiting for follow-up Tasks',
+      purpose: 'Tasks split off during the review are finished or moved to a later release.',
+      kind: 'wait-for-tasks',
+      executors: [],
+    },
+    {
+      id: 'release',
+      title: 'Release',
+      purpose:
+        'The owner compares the result with the approved plan, records the decision and releases the change. The evidence of the earlier steps stays with the Task.',
+      kind: 'work',
+      executors: ['human'],
+    },
+  ],
+});
+
 /** One type of Specification and its document; no workflow, so no roles and no types of Tasks. */
 export const minimalDefinitions: Definitions = {
   status: 'available',

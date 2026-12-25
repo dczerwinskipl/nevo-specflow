@@ -7,8 +7,7 @@ import type { ParseKeys } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Section } from '../parts/Section';
 import { SettingRow } from '../parts/SettingRow';
-import { ScopeLabel } from '../parts/ScopeLabel';
-import { DefaultLabel, ValueRow } from '../parts/ValueRow';
+import { ValueRow } from '../parts/ValueRow';
 
 /** Which variable holds a server's key and whether the host has it; the key itself is never read. */
 function ApiKeyRow({ apiKey, searchOn }: { apiKey: ApiKeySetting; searchOn: boolean }) {
@@ -86,11 +85,11 @@ export function SearchByMeaning({ documentation }: { documentation: Documentatio
 
   return (
     <>
-      <Section title={t('settings.docs.meaning')} text={t('settings.docs.meaningText')}>
+      <Section title={t('settings.docs.semantic')} text={t('settings.docs.meaningText')}>
         <ValueRow
-          label={t('settings.docs.semantic')}
+          label={t('settings.docs.use')}
           setting={semantic.enabled}
-          show={(on) => t(on ? 'settings.value.on' : 'settings.value.off')}
+          show={(on) => t(on ? 'settings.value.yes' : 'settings.value.no')}
           help={state ? undefined : t('settings.docs.offHelp')}
         />
         {state ? (
@@ -99,7 +98,6 @@ export function SearchByMeaning({ documentation }: { documentation: Documentatio
             value={t(state.value)}
             help={t(state.help)}
             problem={state.works ? undefined : 'error'}
-            origin={<ScopeLabel scope="host" />}
           />
         ) : null}
         {state || hasServer ? (
@@ -166,11 +164,11 @@ export function SearchByMeaning({ documentation }: { documentation: Documentatio
           </>
         ) : null}
         {hasReranking ? null : (
-          <SettingRow
+          <ValueRow
             label={t('settings.docs.checking')}
-            value={t('settings.value.offFeminine')}
+            setting={{ source: 'unset' }}
+            byDefault={t('settings.value.offFeminine')}
             help={t('settings.docs.checkingHelp')}
-            origin={<DefaultLabel />}
           />
         )}
       </Section>

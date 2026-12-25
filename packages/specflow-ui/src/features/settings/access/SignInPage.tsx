@@ -1,16 +1,20 @@
-import type { Settings, SignInSettings } from '@nevo/specflow-contracts/settings';
+import type { Setting, Settings, SignInSettings } from '@nevo/specflow-contracts/settings';
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../i18n/message';
 import { PageIntro } from '../parts/PageIntro';
-import { ScopeLabel } from '../parts/ScopeLabel';
 import { Section } from '../parts/Section';
-import { SettingRow } from '../parts/SettingRow';
-import { isHidden } from '../parts/hidden';
 import { ConfigurationFiles } from '../parts/TechnicalDetails';
 import type { ProblemLevel } from '../parts/ProblemMark';
-import { DefaultLabel, ValueRow } from '../parts/ValueRow';
+import { ValueRow } from '../parts/ValueRow';
 import { companyProviders } from './companyProviders';
 import { assignmentText } from './userRoles';
+
+// The answer gives these without a source, because only one file can set them: the company accounts
+// the project's, the user of this computer and the client secrets the local one.
+const inProject = <T,>(value: T | undefined): Setting<T> =>
+  value === undefined ? { source: 'unset' } : { value, source: 'project' };
+const onHost = <T,>(value: T | undefined): Setting<T> =>
+  value === undefined ? { source: 'unset' } : { value, source: 'local' };
 
 /** With sign-in off: whom everyone who opens SpecFlow works as. */
 function WorksAs({ settings }: { settings: Settings }) {
@@ -19,24 +23,21 @@ function WorksAs({ settings }: { settings: Settings }) {
   const { localUserId } = settings.signIn;
   const user = settings.users.items.find((item) => item.id === localUserId);
 
-  return localUserId === undefined ? (
-    <SettingRow
+  return (
+    <ValueRow
       label={t('settings.access.worksAs')}
-      value={t('settings.access.nobodyNamed')}
-      problem="warning"
-      help={t('settings.access.nobodyNamedHelp')}
-      origin={<ScopeLabel scope="host" />}
-    />
-  ) : (
-    <SettingRow
-      label={t('settings.access.worksAs')}
-      value={[
-        user?.name ?? localUserId,
-        ...(user?.assignments ?? []).map((assignment) =>
-          text(assignmentText(assignment, 'inSentence')),
-        ),
-      ].join(', ')}
-      origin={<ScopeLabel scope="host" />}
+      setting={onHost(localUserId)}
+      show={(id) =>
+        [
+          user?.name ?? id,
+          ...(user?.assignments ?? []).map((assignment) =>
+            text(assignmentText(assignment, 'inSentence')),
+          ),
+        ].join(', ')
+      }
+      problem={localUserId === undefined ? 'warning' : undefined}
+      notSet={t('settings.access.nobodyNamed')}
+      unsetHelp={t('settings.access.nobodyNamedHelp')}
     />
   );
 }
@@ -55,40 +56,35 @@ function CompanyAccount({
   // What is missing matters only to a sign-in that is on.
   const needed = (label: string, value: string | undefined) =>
     value === undefined && !enabled ? null : (
-      <SettingRow
+      <ValueRow
         label={label}
-        value={isHidden(value) ? t('settings.value.hidden') : (value ?? t('settings.value.notSet'))}
-        help={isHidden(value) ? t('settings.value.hiddenHelp') : undefined}
-        code={value !== undefined && !isHidden(value)}
-        muted={value === undefined || isHidden(value)}
+        setting={inProject(value)}
+        code
         problem={value === undefined ? gap : undefined}
       />
     );
 
   return (
     <Section title={provider.name} text={t('settings.access.companyText')}>
-      <SettingRow
+      <ValueRow
         label={t('settings.access.use')}
-        value={t(enabled ? 'settings.value.yes' : 'settings.value.no')}
+        setting={inProject(enabled)}
+        show={(on) => t(on ? 'settings.value.yes' : 'settings.value.no')}
       />
       {needed(t('settings.access.issuer'), provider.issuer)}
       {needed(t('settings.access.clientId'), provider.clientId)}
       {clientSecretPresent || enabled ? (
-        <SettingRow
+        <ValueRow
           label={t('settings.access.clientSecret')}
-          value={
-            clientSecretPresent
-              ? t('settings.access.secretPresent')
-              : t('settings.access.secretMissing')
-          }
-          muted={!clientSecretPresent}
+          setting={onHost(clientSecretPresent || undefined)}
+          show={() => t('settings.access.secretPresent')}
+          notSet={t('settings.access.secretMissing')}
           problem={clientSecretPresent ? undefined : gap}
           help={t(
             clientSecretPresent
               ? 'settings.access.secretPresentHelp'
               : 'settings.access.secretMissingHelp',
           )}
-          origin={<ScopeLabel scope="host" />}
         />
       ) : null}
     </Section>
@@ -110,12 +106,8 @@ export function SignInPage({ settings }: { settings: Settings }) {
 
   return (
     <>
-      <PageIntro
-        title={t('settings.menu.pages.sign-in')}
-        intro={t('settings.access.signInIntro')}
-        aside={<ScopeLabel scope="server" />}
-      />
-      <Section title={t('settings.access.now')}>
+      <PageIntro title={t('settings.menu.pages.sign-in')} />
+      <Section>
         <ValueRow
           label={t('settings.access.signIn')}
           setting={mode}
@@ -146,20 +138,21 @@ export function SignInPage({ settings }: { settings: Settings }) {
               : undefined
           }
         />
-        <SettingRow
+        <ValueRow
           label={t('settings.access.company')}
-          value={
-            company.length > 0
-              ? company
+          setting={inProject(oidc.length > 0 ? company : undefined)}
+          show={(providers) =>
+            providers.length > 0
+              ? providers
                   .map(({ name, complete }) =>
                     complete ? name : t('settings.access.companyIncomplete', { name }),
                   )
                   .join(', ')
               : t('settings.access.off')
           }
+          byDefault={t('settings.access.off')}
           problem={company.some(({ complete }) => !complete) ? gap : undefined}
           help={company.length > 0 ? undefined : t('settings.access.companyHelp')}
-          origin={oidc.length === 0 ? <DefaultLabel /> : undefined}
         />
       </Section>
       {oidc.map((provider) => (
@@ -175,7 +168,7 @@ export function SignInPage({ settings }: { settings: Settings }) {
           'runtime.authentication.providers.password.accounts',
           'runtime.authentication.providers.oidc.instances',
         ]}
-        host={t('settings.access.signInHostRule')}
+        limits={t('settings.access.signInLimits')}
       />
     </>
   );

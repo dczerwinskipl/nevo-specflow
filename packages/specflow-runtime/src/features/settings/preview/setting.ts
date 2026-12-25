@@ -10,6 +10,8 @@ export interface SettingInput<T> {
   readonly path: string;
   /** The value in use, as the owner of the setting resolved it (its default included). */
   readonly value: T | undefined;
+  /** What its owner uses when no file sets it, from the owner's own code; absent when there is none. */
+  readonly defaultValue?: T | undefined;
   /** An older spelling the project file may still use. */
   readonly projectAlias?: string;
   /** A host or a URL. */
@@ -20,7 +22,7 @@ export interface SettingInput<T> {
  * A value in use with the file it comes from. The value is never worked out here: its owner merged
  * the layers, and this only looks which file sets the key. So a value the owner dropped (an API key
  * variable of a replaced endpoint) is `unset`, although the project file has one. `projectValue` is
- * what the file holds, unchecked: `withoutInvalidProjectValues` drops one the contract refuses.
+ * what the file holds, unchecked: `withoutInvalidReplacedValues` drops one the contract refuses.
  */
 export function settingOf<T>(input: SettingInput<T>): Setting<T> {
   const { documents, path, value } = input;
@@ -33,13 +35,19 @@ export function settingOf<T>(input: SettingInput<T>): Setting<T> {
     (input.projectAlias === undefined
       ? undefined
       : declaredAt(documents.project, input.projectAlias));
-  if (declaredAt(documents.local, path) !== undefined) {
-    const projectValue = replacedValue(project, input.address === true) as T | undefined;
-
-    return { value, source: 'local', ...(projectValue === undefined ? {} : { projectValue }) };
+  const local = declaredAt(documents.local, path) !== undefined;
+  if (!local && project === undefined) {
+    return { value, source: 'default' };
   }
 
-  return { value, source: project === undefined ? 'default' : 'project' };
+  const shown = (replaced: unknown) => replacedValue(replaced, input.address === true) as T;
+
+  return {
+    value,
+    source: local ? 'local' : 'project',
+    ...(local && project !== undefined ? { projectValue: shown(project) } : {}),
+    ...(input.defaultValue === undefined ? {} : { defaultValue: shown(input.defaultValue) }),
+  };
 }
 
 /** The value a file sets at a dotted path; `undefined` when it sets none. */
@@ -56,7 +64,7 @@ function declaredAt(document: unknown, path: string): unknown {
   return current;
 }
 
-/** The project's value under a local one; of any shape until the contract drops an invalid one. */
-function replacedValue(project: unknown, address: boolean): unknown {
-  return address && typeof project === 'string' ? safeAddress(project) : project;
+/** A value another one replaces; of any shape until the contract drops an invalid one. */
+function replacedValue(replaced: unknown, address: boolean): unknown {
+  return address && typeof replaced === 'string' ? safeAddress(replaced) : replaced;
 }

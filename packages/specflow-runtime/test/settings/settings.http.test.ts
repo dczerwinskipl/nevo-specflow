@@ -2,8 +2,8 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import type { Settings } from '@nevo/specflow-contracts/settings';
-import { readProjectDefinitions, readProjectGitSettings } from '@nevo/specflow-engine';
+import type { Setting, Settings } from '@nevo/specflow-contracts/settings';
+import { readProjectDefinitions } from '@nevo/specflow-engine';
 import cookie from '@fastify/cookie';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -16,7 +16,11 @@ import {
 import { createAuthFeature } from '../../src/features/auth';
 import { authCookieNames } from '../../src/features/auth/authentication/http/cookies';
 import { InMemoryAuthenticationStore } from '../../src/features/auth/authentication/store/in-memory-store';
-import { createSettingsFeature, SettingsCapabilities } from '../../src/features/settings';
+import {
+  createSettingsFeature,
+  readProjectGit,
+  SettingsCapabilities,
+} from '../../src/features/settings';
 import { createRuntimeApp } from '../../src/server/app';
 import { registerRuntimeErrorHandler } from '../../src/server/error-handler';
 import { specFlowRoleCapabilities } from '../../src/server/roles';
@@ -185,7 +189,7 @@ async function projectApp(loaded: LoadedRuntimeConfig, store: InMemoryAuthentica
       projectRoot: root,
       environment: { PROJECT_KEY: 'environment-secret', BLANK_KEY: ' ' },
       roles: specFlowRoleCapabilities(),
-      git: () => readProjectGitSettings(home.context),
+      git: () => readProjectGit(home.context),
       definitions: () => readProjectDefinitions(home),
     },
   });
@@ -253,6 +257,109 @@ async function settingsOf(running: Running): Promise<Settings> {
   return response.json<Settings>();
 }
 
+const authentication = `
+  authentication:
+    mode: required
+    users: { ada: { name: Ada } }
+    providers: { password: { enabled: true }, oidc: {} }
+  authorization:
+    assignments: [{ userId: ada, role: admin }]
+`;
+
+const NO_SETTING = `
+runtime:
+  server: { host: 127.0.0.1, port: 4318, tls: { enabled: false } }${authentication}`;
+
+const NO_LOCAL_SETTING = `
+runtime:
+  authentication:
+    providers:
+      password: { accounts: { ada-login: { userId: ada, passwordHash: '${PASSWORD_HASH}' } } }
+`;
+
+const EVERY_PROJECT_SETTING = `
+runtime:
+  server:
+    host: 127.0.0.1
+    port: 4318
+    publicOrigin: http://localhost:4318
+    tls: { enabled: false }
+    rateLimit: { max: 10, timeWindowMs: 1000 }${authentication}
+specs: { overview: { current: { sections: [in-progress] } } }
+sessions:
+  enabled: true
+  maxConcurrentAgents: 5
+  agentInstructions: docs/agents.md
+  providers:
+    claude: { enabled: true, defaultModeId: plan }
+    codex: { enabled: true, defaultModeId: plan }
+    antigravity: { enabled: true, defaultModeId: plan }
+git:
+  enabled: true
+  integrationTargetBranch: main
+  worktrees: { branchPattern: 'work/{key}', baseRef: main }
+  commits: { protectedBranches: [main], allowedBranches: [work/*], auto: { documents: true } }
+docs: { root: guides, search: { semantic: true } }
+ai:
+  embeddings:
+    protocol: openai-compatible
+    baseUrl: http://127.0.0.1:8080/v1
+    model: small
+    apiKeyEnv: PROJECT_KEY
+    minSimilarity: 0.4
+    dimensions: 64
+    spaceId: small-1
+    queryInstruction: Find
+    batchSize: 2
+    timeoutMs: 1000
+  reranking:
+    baseUrl: http://127.0.0.1:8081
+    minScore: 0.5
+    minQueryLength: 4
+    apiKeyEnv: PROJECT_KEY
+    timeoutMs: 1000
+`;
+
+const everyLocalSetting = () => `
+runtime:
+  server: { tls: { certFile: /tls/cert.pem, keyFile: /tls/key.pem } }
+  authentication:
+    providers:
+      password: { accounts: { ada-login: { userId: ada, passwordHash: '${PASSWORD_HASH}' } } }
+sessions:
+  providers:
+    claude: { executable: '${root}/claude', compatibility: { ignoreUnknownFrames: [extra] } }
+    codex: { executable: '${root}/codex', logErrorOutput: true }
+    antigravity: { executable: '${root}/agy', compatibility: { ignoreUnknownFrames: [extra] } }
+git: { worktreesRoot: ../elsewhere }
+`;
+
+/** Every setting of an answer by its path. */
+async function readAll(): Promise<Map<string, Setting<unknown>>> {
+  const found = new Map<string, Setting<unknown>>();
+  const visit = (value: unknown, path: readonly string[]): void => {
+    if (typeof value !== 'object' || value === null) {
+      return;
+    }
+
+    if ('source' in value && path.at(-1) !== 'problems') {
+      found.set(path.join('.'), value as Setting<unknown>);
+
+      return;
+    }
+
+    for (const [key, entry] of Object.entries(value)) {
+      visit(entry, [...path, key]);
+    }
+  };
+
+  await withApp(projectApp, async (running) => {
+    visit(await settingsOf(running), []);
+  });
+
+  return found;
+}
+
 describe('GET /api/settings', () => {
   it('answers only an administrator of the whole server', async () => {
     await withApp(projectApp, async ({ read }) => {
@@ -308,11 +415,15 @@ describe('GET /api/settings', () => {
       expect(documentation.content).toMatchObject({ present: true, proposals: ['docs/ideas'] });
 
       // Sessions are off, but what the files set for the agents is still shown.
-      expect(execution.sessionsEnabled).toEqual({ value: false, source: 'project' });
+      expect(execution.sessionsEnabled).toEqual({
+        value: false,
+        source: 'project',
+        defaultValue: false,
+      });
       expect(execution.agentInstructions).toEqual({ value: 'AGENTS.md', source: 'default' });
       expect(agents.map(({ providerId, enabled }) => [providerId, enabled])).toEqual([
-        ['claude', { value: true, source: 'project' }],
-        ['codex', { value: false, source: 'local', projectValue: true }],
+        ['claude', { value: true, source: 'project', defaultValue: false }],
+        ['codex', { value: false, source: 'local', projectValue: true, defaultValue: false }],
         ['antigravity', { value: false, source: 'default' }],
       ]);
 
@@ -324,6 +435,31 @@ describe('GET /api/settings', () => {
         allowedBranches: { source: 'unset' },
       });
     });
+  });
+
+  it('gives the default a file replaces: the value in use when no file sets one', async () => {
+    await write('.nevo/config.yaml', EVERY_PROJECT_SETTING);
+    await write('.nevo/local/config.yaml', everyLocalSetting());
+    const set = await readAll();
+    await write('.nevo/config.yaml', NO_SETTING);
+    await write('.nevo/local/config.yaml', NO_LOCAL_SETTING);
+    const unset = await readAll();
+
+    const replaced = [...set].filter(([, { defaultValue }]) => defaultValue !== undefined);
+    expect(
+      Object.fromEntries(replaced.map(([path, { defaultValue }]) => [path, defaultValue])),
+    ).toEqual(
+      Object.fromEntries(
+        [...unset]
+          .filter(([, { source }]) => source === 'default')
+          .map(([path, { value }]) => [path, value]),
+      ),
+    );
+    expect(replaced).toHaveLength(23);
+    // Every setting is set in the first read, so none of them hides a missing default.
+    expect([...set].filter(([, { source }]) => source === 'default' || source === 'unset')).toEqual(
+      [],
+    );
   });
 
   it('shows the users and the steps of a workflow with their roles', async () => {
@@ -374,7 +510,11 @@ describe('GET /api/settings', () => {
       const { restartRequired, documentation } = await settingsOf(running);
 
       expect(restartRequired).toBe(false);
-      expect(documentation.root).toEqual({ value: 'guides', source: 'project' });
+      expect(documentation.root).toEqual({
+        value: 'guides',
+        source: 'project',
+        defaultValue: 'docs',
+      });
       expect(documentation.semantic).toEqual({
         enabled: { value: false, source: 'default' },
         state: 'off',
@@ -436,7 +576,7 @@ describe('GET /api/settings', () => {
       );
       const { documentation } = await settingsOf(running);
 
-      expect(documentation.root).toEqual({ value: 'missing', source: 'project' });
+      expect(documentation.root).toMatchObject({ value: 'missing', source: 'project' });
       expect(documentation.content).toEqual({ status: 'unavailable', reason: 'folder' });
     });
   });

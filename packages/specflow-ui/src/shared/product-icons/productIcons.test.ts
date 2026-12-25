@@ -8,7 +8,11 @@ type Glyph = (typeof documentTypeIcons)[keyof typeof documentTypeIcons];
 
 const dictionary: Glyph[] = [
   ...Object.values(productIcons).flatMap((entry) =>
-    'item' in entry ? [entry.item, entry.collection] : [entry],
+    'item' in entry
+      ? [entry.item, entry.collection]
+      : 'local' in entry
+        ? [entry.local, entry.project]
+        : [entry],
   ),
   ...Object.values(documentTypeIcons),
 ];

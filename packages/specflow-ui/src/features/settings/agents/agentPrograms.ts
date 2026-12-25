@@ -1,7 +1,12 @@
-import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
+import {
+  providerLimitState,
+  workModeFor,
+  type ProviderDescriptor,
+  type ProviderLimitState,
+} from '@nevo/specflow-contracts/sessions';
 import type { AgentSettings, Settings } from '@nevo/specflow-contracts/settings';
 import { message, type Message } from '../../../i18n/message';
-import { startCatalogueFromProviders } from '../../sessions';
+import { startCatalogueFromProviders, type ProviderLimitsState } from '../../sessions';
 import type { ProblemLevel } from '../parts/ProblemMark';
 
 /** The names of the agents the settings know, for when the catalogue cannot be read. */
@@ -30,11 +35,12 @@ export type AgentReadStatus = 'pending' | 'failed' | 'sessions-off' | 'ready';
 export interface AgentState {
   readonly text: Message;
   /**
-   * `held`: set up, but no agent starts on it for now; it passes by itself. A program nobody turned
-   * on, only the default did, is a warning when it cannot work: the project may not need it.
+   * `attention`: set up, but its account limit is used up or holds a start; it passes by itself. A
+   * program nobody turned on, only the default did, is a warning when it cannot work: the project
+   * may not need it.
    */
-  readonly tone: 'success' | 'held' | 'neutral' | ProblemLevel;
-  /** When a hold ends, if that is known. */
+  readonly tone: 'success' | 'attention' | 'neutral' | ProblemLevel;
+  /** When the limit resets, if that is known. */
   readonly until?: string;
 }
 
@@ -42,12 +48,14 @@ const quiet = (text: Message): AgentState => ({ text, tone: 'neutral' });
 
 /**
  * The state of one agent: what the catalogue says of it (the words of the start screen), or why
- * that is not known. An agent the settings turn off is off whatever the catalogue answers.
+ * that is not known. An agent the settings turn off is off whatever the catalogue answers. One with
+ * a used-up limit can still be started, as on the start screen, but is not called ready.
  */
 export function agentState(
   settings: AgentSettings | undefined,
   provider: ProviderDescriptor | undefined,
   read: AgentReadStatus,
+  limit?: ProviderLimitState,
 ): AgentState {
   if (settings?.enabled.value === false) {
     return quiet(message('sessionStart.provider.status.turnedOff'));
@@ -66,13 +74,21 @@ export function agentState(
     return quiet(message('sessionStart.provider.status.unknown'));
   }
 
+  if (start.available && limit?.state === 'used-up') {
+    return {
+      text: message('create.provider.limitUsedUp'),
+      tone: 'attention',
+      ...(limit.until === undefined ? {} : { until: limit.until }),
+    };
+  }
+
   if (start.available) {
     return { text: message('settings.agents.state.ready'), tone: 'success' };
   }
 
   const text = start.status ?? message('sessionStart.provider.status.unknown');
   if (start.held) {
-    return { text, tone: 'held', ...start.held };
+    return { text, tone: 'attention', ...start.held };
   }
 
   return {
@@ -96,6 +112,26 @@ export function startMode(
   const id = settings.defaultModeId.value ?? provider?.defaultModeId;
 
   return id === undefined ? modes[0] : modes.find((mode) => mode.modeId === id);
+}
+
+/**
+ * The mode a step of a role starts in. The role has none of its own: it is the agent's, or the one
+ * SpecFlow takes when the role's model does not run in it. Unknown until the catalogue answers.
+ */
+export function roleMode(
+  model: string | undefined,
+  settings: AgentSettings | undefined,
+  provider: ProviderDescriptor | undefined,
+): Pick<NativeMode, 'title' | 'mode'> | undefined {
+  if (settings?.enabled.value !== true || !provider) {
+    return undefined;
+  }
+
+  const mode = startMode(settings, provider);
+
+  return mode && model !== undefined
+    ? workModeFor({ ...provider, defaultModeId: mode.modeId }, model)
+    : mode;
 }
 
 export interface AgentModel {
@@ -148,25 +184,30 @@ export interface AgentPrograms {
   readonly providers: readonly ProviderDescriptor[] | undefined;
   readonly name: (providerId: string) => string;
   readonly state: (providerId: string) => AgentState;
+  /** The use of the agents' accounts; nothing of it without the permission to view it. */
+  readonly limits: ProviderLimitsState;
   readonly retry: () => void;
 }
 
-export function agentPrograms(
-  agents: Settings['agents'],
-  providers: readonly ProviderDescriptor[] | undefined,
-  status: AgentReadStatus,
-  retry: () => void,
-): AgentPrograms {
+export function agentPrograms({
+  agents,
+  now,
+  ...read
+}: Pick<AgentPrograms, 'status' | 'providers' | 'limits' | 'retry'> & {
+  agents: Settings['agents'];
+  now: number;
+}): AgentPrograms {
+  const { providers, status, limits } = read;
+
   return {
-    status,
-    providers,
-    retry,
+    ...read,
     name: (providerId) => agentName(providerId, providers),
     state: (providerId) =>
       agentState(
         agents.find((agent) => agent.providerId === providerId),
         providers?.find((provider) => provider.providerId === providerId),
         status,
+        providerLimitState(limits.readings?.get(providerId), now),
       ),
   };
 }

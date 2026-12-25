@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { useLayoutInducedScroll } from '../useLayoutInducedScroll';
 import {
   anchoredScrollTop,
@@ -32,6 +33,12 @@ export interface ConversationScroll {
   composerEdited: () => void;
   /** The reader asked for the latest messages: follow them again from now on. */
   followLatest: () => void;
+  /**
+   * Makes a `change` of height the reader asked for with a press, at once: `still` keeps its place
+   * under the pointer and the rest moves. Who opens something reads it, so the conversation stops
+   * following its end, unless it still ends there.
+   */
+  resizeAround: (change: () => void, still: HTMLElement) => void;
 }
 
 /** One block, or a run of text and inline elements beside each other (the text of a tight item). */
@@ -454,6 +461,29 @@ export function useConversationScroll(
     apply();
   }, [apply, position]);
 
+  const resizeAround = useCallback(
+    (change: () => void, still: HTMLElement) => {
+      const before = still.getBoundingClientRect().top;
+      flushSync(change);
+      const node = scroller;
+      if (!node) {
+        return;
+      }
+
+      const moved = still.getBoundingClientRect().top - before;
+      if (Math.abs(moved) >= 0.5) {
+        node.scrollTop += moved;
+      }
+
+      position.following = maxScrollTop(node) - node.scrollTop < 1;
+      delete position.bottomGap;
+      known.current = { node, top: node.scrollTop };
+      record(position, node);
+      awaySettled.current(!position.following);
+    },
+    [position, scroller],
+  );
+
   const composerEdited = useCallback(() => {
     markLayout();
     apply();
@@ -461,5 +491,5 @@ export function useConversationScroll(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apply]);
 
-  return { layoutChanged: apply, composerEdited, followLatest };
+  return { layoutChanged: apply, composerEdited, followLatest, resizeAround };
 }

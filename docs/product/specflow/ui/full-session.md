@@ -770,18 +770,19 @@ has passed is marked on its own and shows no reset time.
 
 ## Artifacts
 
-An artifact is an image, a diagram or a Markdown text an agent publishes; a correction is its next
-version. The answer refers to one version on a line of its own (`![Title](artifact:<id>@<version>)`).
+An artifact is an image, a diagram, a Markdown text or an interactive HTML proposal an agent publishes;
+a correction is its next version. The answer refers to one version on a line of its own (`![Title](artifact:<id>@<version>)`).
 
 **In an answer.** The version is a part of the answer: no frame, title or toolbar around it. An image
 is at most as wide as the text and as tall as 70% of the window; a diagram uses the shared diagram
 viewer with its full screen; Markdown is shown whole. One quiet row under it has:
 
 - the artifact's name as a link with its icon, as links to files look in an answer; it opens the
-  artifact beside the conversation, where the panel stands beside it (not on a phone);
+  artifact beside the conversation, where the panel stands beside it. On a phone the name of an HTML
+  proposal opens the full preview; the other types have no link there;
 - the version, only once there are two. An older one says "Version 1 · Show version 2". The link
-  scrolls to the newer version in its message and moves the focus there, or opens that version from the
-  panel when the message is not loaded. The version stands between the header and the Composer: whole
+  goes at once to the newer version in its message and moves the focus there; older history is read for
+  it when needed. A version no answer shows opens from the panel. The version stands between the header and the Composer: whole
   when it fits there, otherwise from its top.
 
 Only the agent's answers load artifacts. Commentary and the owner's messages never do. An artifact that
@@ -790,10 +791,36 @@ two is not said. Other failures are one line with **Retry**. After 300 ms of wai
 preview…". The height arrives late without moving the text being read. While the answer is being written,
 a reference it stops in the middle of is not shown.
 
+**HTML in an answer.** The proposal works in place, in an isolated frame that can reach neither the
+network nor SpecFlow ([decision 0043](../../../architecture/decisions/0043-session-artifacts.md)). It is
+as wide as the text and as tall as its content, and follows it when something inside opens. One taller
+than the window is cut to 72% of it, with **Show all** at the end of the row; what is visible stays
+usable, and it opens in place. The row also has the full preview (beside the name, except on a phone) and
+a menu: open in a new window, copy link, download.
+
+- A script that failed, or that the policy blocked, is one line under the proposal, which stays usable.
+  "Tell the agent" puts a message into the Composer; the person sends it. The panel and the previews show
+  the line without that action.
+- "Couldn't show the preview." with **Retry** stands in place of content that does not load, stays silent
+  while in view, or left for another page. The name and the menu stay under it.
+- "The page stopped responding while this preview was starting." with **Run anyway** stands in place of a
+  proposal that froze the page the last time, so that opening the Session again does not freeze it again.
+  In Firefox an endless loop in a frame stops the whole page. The browser remembers it; a reload, a
+  navigation or closing the page while a preview loads does not count. Previews that started together are
+  all held, because the page cannot know which one it was.
+
+**Full preview.** A panel over the application, and the whole screen of a phone: the name, the versions,
+phone or desktop width, light or dark for the content alone, and the menu of the row with **Show in the
+conversation**. Under 1100 px width and theme are in that menu. Escape closes it, also when the focus is
+in the content and the content does not use the key; the focus goes back to what opened it. The version
+chosen there stays chosen in the panel. The same preview is a page at
+`/sessions/<session>/artifacts/<artifact>/<version>`, which is what the link and the new window open.
+
 **In the panel.** One **Artifacts** tab per Session. Its root is the list, newest first by the latest
 version: name, version (from the second), time, and the Session it comes from when that is another one.
 A row opens the artifact one level deeper on the same tab, wide like the Changes viewer, with the
-version menu beside the name. When a newer version arrives, **Show version N** appears; the panel never
+version menu beside the name; an HTML proposal has the full preview, the new window and the rest of its
+menu in the panel's header. When a newer version arrives, **Show version N** appears; the panel never
 changes the version by itself. Opening another artifact from the conversation changes this tab instead of
 adding one. On a phone Context, the list and the artifact are three full-screen steps, and Back goes
 through them.

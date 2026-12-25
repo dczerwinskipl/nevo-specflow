@@ -25,6 +25,11 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 5173,
     strictPort: true,
+    // As the Runtime sends with the page: only it may be the frame of an HTML artifact.
+    headers: {
+      'Content-Security-Policy':
+        "frame-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+    },
     proxy: {
       '/api': 'http://127.0.0.1:4318',
     },

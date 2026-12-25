@@ -22,6 +22,12 @@ import {
  * base64 a larger one could pass the 1 MiB an adapter accepts, which ends the Turn.
  */
 const RETURNED_IMAGE_BYTES = 256 * 1024;
+/**
+ * The most text an agent gets back in one call. A provider bounds a tool result by its tokens; over
+ * that Claude Code gives the agent the local path of a file instead of the text. This much passes
+ * also when the text is as dense as random characters.
+ */
+const RETURNED_TEXT_BYTES = 48 * 1024;
 
 type Content = CallToolResult['content'];
 const text = (value: string): Content[number] => ({ type: 'text', text: value });
@@ -37,15 +43,34 @@ const facts = (artifact: ArtifactVersion) =>
     bytes: artifact.bytes,
   });
 
-function contentOf({ artifact, data }: ArtifactContent): Content[number] {
+function textOf(data: Buffer): Content {
+  if (data.length <= RETURNED_TEXT_BYTES) {
+    return [text(data.toString('utf8'))];
+  }
+
+  let end = RETURNED_TEXT_BYTES;
+  // Never in the middle of a character.
+  while ((data[end]! & 0xc0) === 0x80) {
+    end--;
+  }
+
+  return [
+    text(
+      `The text is cut: this is its beginning, ${String(end)} of ${String(data.length)} bytes. The user sees all of it.`,
+    ),
+    text(data.subarray(0, end).toString('utf8')),
+  ];
+}
+
+function contentOf({ artifact, data }: ArtifactContent): Content {
   // Models read an SVG as text; it is no image format they take.
   if (artifact.type !== 'image' || artifact.mediaType === 'image/svg+xml') {
-    return text(data.toString('utf8'));
+    return textOf(data);
   }
 
   return data.length > RETURNED_IMAGE_BYTES
-    ? text('This image is too large to be read here (over 256 KiB).')
-    : { type: 'image', data: data.toString('base64'), mimeType: artifact.mediaType };
+    ? [text('This image is too large to be read here (over 256 KiB).')]
+    : [{ type: 'image', data: data.toString('base64'), mimeType: artifact.mediaType }];
 }
 
 async function call(port: TurnArtifacts, name: ArtifactToolName, input: unknown): Promise<Content> {
@@ -69,7 +94,7 @@ async function call(port: TurnArtifacts, name: ArtifactToolName, input: unknown)
     case 'read_artifact': {
       const read = await port.read(input);
 
-      return [text(facts(read.artifact)), contentOf(read)];
+      return [text(facts(read.artifact)), ...contentOf(read)];
     }
   }
 }

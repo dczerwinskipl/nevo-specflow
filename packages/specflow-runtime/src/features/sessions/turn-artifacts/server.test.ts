@@ -73,6 +73,12 @@ describe('artifact tools', () => {
     expect(read.content[1]!.text).toBe('# Content');
     expect(artifactToolOutput('read_artifact', read.content)).toBe(read.content[0]!.text);
 
+    const long = Buffer.from('x' + 'ł'.repeat(100 * 1024));
+    port.read.mockResolvedValueOnce({ artifact, data: long });
+    const cut = (await call('read_artifact')).content.slice(1).map((block) => block.text!);
+    expect(cut[0]).toContain(`${String(48 * 1024 - 1)} of ${String(long.length)} bytes`);
+    expect(cut[1]).toBe('x' + 'ł'.repeat(24 * 1024 - 1));
+
     const image = { ...artifact, type: 'image' as const, mediaType: 'image/png' as const };
     port.read.mockResolvedValueOnce({ artifact: image, data: Buffer.from('png') });
     expect((await call('read_artifact')).content[1]).toMatchObject({ type: 'image' });

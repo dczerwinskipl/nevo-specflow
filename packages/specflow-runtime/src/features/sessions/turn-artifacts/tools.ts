@@ -56,7 +56,7 @@ To correct an artifact, publish it again with its artifactId: that makes its nex
   {
     name: 'read_artifact',
     description:
-      'Read the content of one artifact of this conversation or its Specification, for example before you correct it.',
+      'Read the content of one artifact of this conversation or its Specification, for example before you correct it. A text is returned up to 48 KiB.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,

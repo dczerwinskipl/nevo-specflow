@@ -72,7 +72,10 @@ export async function readAgentNotes(
 }
 
 /** What the note reads need of the workflow. */
-type AgentNoteReader = Pick<WorkflowDependencies, 'store' | 'serialize' | 'catalogue'>;
+type AgentNoteReader = Pick<
+  WorkflowDependencies,
+  'store' | 'serialize' | 'catalogue' | 'decisionAutomation'
+>;
 
 /**
  * {@link readAgentNoteEntries} with each open note's attention, from one snapshot. A workflow state
@@ -83,7 +86,7 @@ async function entriesWithAttention(
   dependencies: AgentNoteReader,
   specId: string,
 ): Promise<CompletionNotes & { readonly ended: boolean }> {
-  const { store, catalogue } = dependencies;
+  const { store } = dependencies;
   const files = await store.readNotes(specId);
   const grouped = eventsByNote(files.events);
   const eventsOf = (id: string) => grouped.get(id) ?? [];
@@ -103,7 +106,7 @@ async function entriesWithAttention(
           return undefined;
         });
   const tasks = needsTasks && snapshot !== undefined ? noteTasksOf(snapshot) : undefined;
-  const context = attentionContextOf(catalogue, snapshot);
+  const context = await attentionContextOf(dependencies, snapshot);
 
   return {
     entries: files.notes.map((note) =>

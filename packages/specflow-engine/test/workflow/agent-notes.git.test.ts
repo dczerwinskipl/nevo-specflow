@@ -332,7 +332,12 @@ it('writes the owner’s decision and its Return as one change in one owner comm
   await addAgentNote(await openWorkflow(engine), {
     turn: by,
     noteId,
-    input: { kind: 'issue', title: 'Export scope', body: 'Is the export in scope?', decision: {} },
+    input: {
+      kind: 'issue',
+      title: 'Export scope',
+      body: 'Is the export in scope?',
+      decision: { recommendation: 'none' },
+    },
   });
   // Someone else's work in the checkout: never part of the owner's commit.
   await put('src/foreign.ts', 'export const foreign = 1;\n');

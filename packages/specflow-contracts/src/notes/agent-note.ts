@@ -185,11 +185,38 @@ export const EscalateAgentNoteBodySchema = Type.Object(
   { additionalProperties: false },
 );
 export type EscalateAgentNoteBody = Static<typeof EscalateAgentNoteBodySchema>;
-export const DecideAgentNoteBodySchema = Type.Object(
-  { requestId: RequestIdSchema, ...DecideAgentNoteInputSchema.properties },
+export const DecideAgentNoteBodySchema = Type.Union([
+  Type.Object(
+    { requestId: RequestIdSchema, ...DecideAgentNoteInputSchema.anyOf[0].properties },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    { requestId: RequestIdSchema, ...DecideAgentNoteInputSchema.anyOf[1].properties },
+    { additionalProperties: false },
+  ),
+]);
+export type DecideAgentNoteBody = Static<typeof DecideAgentNoteBodySchema>;
+
+/**
+ * Starts an agent in a Session of the Specification to carry out the decision in force (`decision`,
+ * its event id). Without a provider the agent that asked does it; one is needed when none is known.
+ */
+export const CarryOutDecisionBodySchema = Type.Object(
+  {
+    requestId: RequestIdSchema,
+    decision: AgentNoteEventIdSchema,
+    provider: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
+    model: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
+    effort: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
+  },
   { additionalProperties: false },
 );
-export type DecideAgentNoteBody = Static<typeof DecideAgentNoteBodySchema>;
+export type CarryOutDecisionBody = Static<typeof CarryOutDecisionBodySchema>;
+export const CarryOutDecisionResultSchema = Type.Object(
+  { sessionId: Type.String({ minLength: 1 }), turnId: Type.String({ minLength: 1 }) },
+  { $id: 'CarryOutDecisionResult', additionalProperties: false },
+);
+export type CarryOutDecisionResult = Static<typeof CarryOutDecisionResultSchema>;
 
 /**
  * The owner's new note (#328 S2): an ordinary note, or with `decision` a decision request about the

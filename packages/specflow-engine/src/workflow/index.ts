@@ -453,6 +453,11 @@ export {
   type DecisionReturn,
 } from './operations/decision-facts';
 export {
+  carryOutAgentOf,
+  type DecisionAutomation,
+  type DecisionTry,
+} from './operations/decision-carrier';
+export {
   assertAgentDraftTask,
   createTask,
   editTask,

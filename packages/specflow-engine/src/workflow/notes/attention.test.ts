@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { foldAgentNote, type AgentNoteTasks } from '../state/note-fold';
 import { agentNote, agentNoteEvent } from '../state/store-contract.test-support';
-import { noteAttention } from './attention';
+import { noteAttention, withAttention } from './attention';
 
 const NOTE = '0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d';
 const live = { status: 'ready', title: 'API', finished: false } as const;
@@ -51,7 +51,7 @@ const tasksOf = (task: typeof live | typeof cancelled | typeof ended): AgentNote
   new Map([['api', task]]);
 
 describe('noteAttention', () => {
-  const running = { ended: false, noExecutor: false, holdsCompletion: false };
+  const running = { ended: false, holdsCompletion: false };
 
   it.each<[string, AgentNoteEntry, string | undefined]>([
     ['nobody looked at it', entry([]), 'new'],
@@ -82,16 +82,20 @@ describe('noteAttention', () => {
     expect(noteAttention(entry([plan]), holding)).toBeUndefined();
   });
 
-  it('needs the owner for a decision no step will carry out', () => {
-    expect(
-      noteAttention(entry([escalate, decide]), {
-        ended: false,
-        noExecutor: true,
-        holdsCompletion: false,
-      }),
-    ).toEqual({
-      kind: 'decide',
-      reason: 'decision-not-carried-out',
+  it('needs the owner for a decision nobody carries out by itself', () => {
+    const attention = (context: Partial<Parameters<typeof withAttention>[1]>) =>
+      withAttention(entry([escalate, decide]), { ...running, ...context }).state;
+    const automation = (state: 'off') => ({
+      executor: { kind: 'none' as const },
+      automation: { state, tries: new Map() },
     });
+
+    expect(attention(automation('off'))).toMatchObject({
+      decision: { carrier: { kind: 'owner', reason: 'automation-off' } },
+      attention: { kind: 'decide', reason: 'decision-not-carried-out' },
+    });
+    expect(
+      attention({ executor: { kind: 'step', step: 'review', title: 'Review' } }),
+    ).toMatchObject({ decision: { carrier: { kind: 'step', step: 'review' } } });
   });
 });

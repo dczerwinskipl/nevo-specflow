@@ -388,7 +388,19 @@ describe('decision requests', () => {
     addAgentNote(workflow, {
       turn: turn as never,
       noteId: NOTE,
-      input: { ...asked, ...(decision ? { decision } : {}) },
+      input: {
+        ...asked,
+        ...(decision
+          ? {
+              decision:
+                decision.recommendedReturn !== undefined
+                  ? { recommendation: { text: 'Return.', reason: 'Why.' }, ...decision }
+                  : turn === byOwner
+                    ? {}
+                    : { recommendation: 'none' },
+            }
+          : {}),
+      },
     });
 
   /** The implementer of `a` writes the note and finishes its step. */
@@ -443,7 +455,11 @@ describe('decision requests', () => {
         needsYou: [],
       });
 
-      await change(workflow, 3, session, { kind: 'escalate', reason: 'CSV cannot hold it.' });
+      await change(workflow, 3, session, {
+        kind: 'escalate',
+        reason: 'CSV cannot hold it.',
+        recommendation: 'none',
+      });
       expect((await decided(workflow)).standing).toEqual(everything);
     },
   );
@@ -489,7 +505,11 @@ describe('decision requests', () => {
     await addByA(workflow);
     expect((await decided(workflow)).next).toMatchObject(next('a', 'review', 'continue'));
 
-    await change(workflow, 2, session, { kind: 'escalate', reason: 'The owner has to say.' });
+    await change(workflow, 2, session, {
+      kind: 'escalate',
+      reason: 'The owner has to say.',
+      recommendation: 'none',
+    });
     expect((await decided(workflow)).standing).toEqual(everything);
   });
 });

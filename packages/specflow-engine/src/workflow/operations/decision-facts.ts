@@ -1,3 +1,4 @@
+import type { AgentNoteEntry, DecisionCarrier } from '@nevo/specflow-contracts/documents';
 import { findStep } from '@nevo/workflow';
 
 import type { ExecutionCatalogue } from '../definitions/catalogue';
@@ -8,6 +9,12 @@ import type { WorkflowRun } from '../state/model';
 import { noteTasksOf } from '../state/note-fold';
 import type { ExecutionSnapshot, WorkflowStore } from '../state/store';
 import { pinnedDefinitionIfUnchanged } from '../state/pinned-definition';
+import {
+  decisionCarrierOf,
+  withCarrier,
+  type CarrierContext,
+  type DecisionAutomation,
+} from './decision-carrier';
 
 /**
  * The decision-request facts of a Specification (#328 S2), derived from its pinned workflow and
@@ -19,8 +26,9 @@ import { pinnedDefinitionIfUnchanged } from '../state/pinned-definition';
  * - `executor`: who carries out a decision decided in place: the Specification step an agent may do
  *   that the run is at, or reaches next through a wait step's `tasks-finished` without a step only a
  *   person does on the way; `none` otherwise, also while the step the run is at is held where no
- *   agent works on it (`held`: its result awaits confirmation, or a person works on it). Then a
- *   Session of the Specification carries it out.
+ *   agent works on it (`held`: its result awaits confirmation, or a person works on it);
+ * - `carrier`, `requests`: who carries a decision out, automation and the owner included
+ *   (`decision-carrier.ts`).
  *
  * No step names are known here: only the declared returns, executors and wait transitions.
  */
@@ -47,9 +55,33 @@ export type DecisionExecutor =
       };
     };
 
-export interface DecisionFacts {
+/** What the pinned workflow alone says. */
+export interface WorkflowDecisionFacts {
   readonly returns: readonly DecisionReturn[];
   readonly executor: DecisionExecutor;
+}
+
+export interface DecisionFacts extends WorkflowDecisionFacts {
+  /** Who would carry out a decision in place made now. */
+  readonly carrier: DecisionCarrier;
+  /** The decided requests that are not carried out yet, oldest first. */
+  readonly requests: readonly {
+    readonly noteId: string;
+    readonly title: string;
+    readonly decisionId: string;
+    readonly carrier: DecisionCarrier;
+  }[];
+}
+
+/** What the reads of decision requests need of the workflow. */
+export interface DecisionReader {
+  readonly store: Pick<WorkflowStore, 'readNotes'>;
+  readonly catalogue: ExecutionCatalogue;
+  /**
+   * What automation does with the decisions of a Specification. Asked inside `serialize`, so it takes
+   * no lock of the project. Absent: nothing is known about automation (the CLI).
+   */
+  readonly decisionAutomation?: (specId: string) => Promise<DecisionAutomation>;
 }
 
 /** The declared returns of `definition` whose step the run reached, in declared order. */
@@ -152,7 +184,7 @@ function heldReasonOf(run: WorkflowRun): 'awaiting-confirmation' | 'person-worki
 export function decisionFactsOf(
   catalogue: ExecutionCatalogue,
   snapshot: ExecutionSnapshot,
-): DecisionFacts | undefined {
+): WorkflowDecisionFacts | undefined {
   const run = snapshot.specification?.value.run;
   if (run === undefined || run.position.state === 'terminal') {
     return undefined;
@@ -198,16 +230,72 @@ export function assertDecisionReturn(
 
 /**
  * The notes of `snapshot`'s Specification for its attention, folded with its Tasks, and the note files
- * that do not read back; `undefined` once its run ended. Read in the caller's `serialize` section, like
- * the snapshot.
+ * that do not read back, each open decision request with who carries it out; `undefined` once its run
+ * ended. Read in the caller's `serialize` section, like the snapshot.
  */
 export async function specificationCompletionNotes(
-  store: Pick<WorkflowStore, 'readNotes'>,
+  reader: DecisionReader,
   snapshot: ExecutionSnapshot,
 ): Promise<CompletionNotes | undefined> {
   if (snapshot.specification?.value.run.position.state === 'terminal') {
     return undefined;
   }
 
-  return completionNotesOf(await store.readNotes(snapshot.specId), noteTasksOf(snapshot));
+  const notes = completionNotesOf(
+    await reader.store.readNotes(snapshot.specId),
+    noteTasksOf(snapshot),
+  );
+  if (!notes.entries.some((entry) => entry.state.decision?.phase !== undefined)) {
+    return notes;
+  }
+
+  const context = await carrierContextOf(reader, snapshot);
+
+  return { ...notes, entries: notes.entries.map((entry) => withCarrier(entry, context)) };
+}
+
+/** What decides who carries a decision of `snapshot`'s Specification out. */
+export async function carrierContextOf(
+  { catalogue, decisionAutomation }: Pick<DecisionReader, 'catalogue' | 'decisionAutomation'>,
+  snapshot: ExecutionSnapshot | undefined,
+): Promise<CarrierContext> {
+  const executor = snapshot && decisionFactsOf(catalogue, snapshot)?.executor;
+  if (executor === undefined) {
+    return {};
+  }
+
+  const automation = await decisionAutomation?.(snapshot!.specId);
+
+  return { executor, ...(automation !== undefined ? { automation } : {}) };
+}
+
+/** The facts as the action projection carries them. */
+export async function presentedDecisionFacts(
+  reader: DecisionReader,
+  snapshot: ExecutionSnapshot,
+  entries: readonly AgentNoteEntry[],
+): Promise<DecisionFacts | undefined> {
+  const facts = decisionFactsOf(reader.catalogue, snapshot);
+  const carrier = facts && decisionCarrierOf(await carrierContextOf(reader, snapshot));
+
+  return (
+    carrier && {
+      ...facts,
+      carrier,
+      requests: entries.flatMap(({ note, state }) =>
+        state.decision?.phase === 'awaiting-execution' &&
+        state.decision.current !== undefined &&
+        state.decision.carrier !== undefined
+          ? [
+              {
+                noteId: note.id,
+                title: note.title,
+                decisionId: state.decision.current.eventId,
+                carrier: state.decision.carrier,
+              },
+            ]
+          : [],
+      ),
+    }
+  );
 }

@@ -28,7 +28,7 @@ export function readAutomation(
     const dependencies = withNotesReadOnce(forOneRead(outer));
     const snapshot = await dependencies.store.read(specId);
     const reading = await deriveReading(dependencies, snapshot, { tasks: 'all' });
-    const notes = await specificationCompletionNotes(dependencies.store, snapshot);
+    const notes = await specificationCompletionNotes(dependencies, snapshot);
     const attemptCommit = await outer.holds?.attemptCommit?.(specId);
     const held = (await outer.holds?.heldSuspensions?.(specId)) ?? [];
 

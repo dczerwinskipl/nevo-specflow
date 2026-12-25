@@ -1,4 +1,8 @@
-import type { AgentNoteChange, AgentNoteEvent } from '@nevo/specflow-contracts/documents';
+import {
+  DELEGATED_DECISION_INSTRUCTION,
+  type AgentNoteChange,
+  type AgentNoteEvent,
+} from '@nevo/specflow-contracts/documents';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { memoryAgentDependencies } from '../agent/memory.test-support';
@@ -119,6 +123,8 @@ const startAttemptOn = (
     turn: { invocationId: '3b2e8c74-8c65-4e77-9f5a-3d9c7f4bae03', turnId: 'turn-1' },
   });
 
+const RETURN = { text: 'Return.', reason: 'It changes the design.' };
+
 /** A decision request raised by a Session (`notes add --decision`). */
 async function raised(workflow: Parameters<typeof addAgentNote>[0], recommendedReturn?: string) {
   return addAgentNote(workflow, {
@@ -126,7 +132,10 @@ async function raised(workflow: Parameters<typeof addAgentNote>[0], recommendedR
     noteId: NOTE,
     input: {
       ...question,
-      decision: recommendedReturn !== undefined ? { recommendedReturn } : {},
+      decision:
+        recommendedReturn !== undefined
+          ? { recommendation: RETURN, recommendedReturn }
+          : { recommendation: 'none' },
     },
   });
 }
@@ -217,6 +226,7 @@ describe('decision requests (#328 S2)', () => {
           change: {
             kind: 'escalate',
             reason: question.body,
+            recommendation: RETURN,
             recommendedReturn: 'solution',
             stepTitle: 'Design the solution',
           },
@@ -255,17 +265,19 @@ describe('decision requests (#328 S2)', () => {
     const add = (input: Parameters<typeof addAgentNote>[1]['input']) =>
       addAgentNote(workflow, { turn: bySession, noteId: NOTE, input });
 
-    await expect(add({ ...question, targetTaskId: 'api', decision: {} })).rejects.toMatchObject({
+    await expect(
+      add({ ...question, targetTaskId: 'api', decision: { recommendation: 'none' } }),
+    ).rejects.toMatchObject({
       code: 'WORKFLOW_INPUT_INVALID',
     });
     await expect(
-      add({ ...question, decision: { recommendedReturn: 'breakdown' } }),
+      add({ ...question, decision: { recommendation: RETURN, recommendedReturn: 'breakdown' } }),
     ).rejects.toMatchObject({
       code: 'WORKFLOW_RETURN_NOT_ALLOWED',
       message: expect.stringContaining('requirements') as unknown,
     });
     await expect(
-      add({ ...question, decision: { recommendedReturn: 'acceptance' } }),
+      add({ ...question, decision: { recommendation: RETURN, recommendedReturn: 'acceptance' } }),
     ).rejects.toMatchObject({ code: 'WORKFLOW_RETURN_NOT_ALLOWED' });
     expect((await listAgentNotes(workflow, SPEC)).notes).toEqual([]);
   });
@@ -320,7 +332,12 @@ describe('decision requests (#328 S2)', () => {
     const escalated = await change(
       workflow,
       id(1),
-      { kind: 'escalate', reason: ' Needs a scope change. ', recommendedReturn: 'breakdown' },
+      {
+        kind: 'escalate',
+        reason: ' Needs a scope change. ',
+        recommendation: RETURN,
+        recommendedReturn: 'breakdown',
+      },
       bySession,
     );
     expect(escalated.event).toMatchObject({
@@ -333,7 +350,12 @@ describe('decision requests (#328 S2)', () => {
     });
     expect(escalated.entry.state.decision?.phase).toBe('awaiting-owner');
     await expect(
-      change(workflow, id(2), { kind: 'escalate', reason: 'Again.' }, bySession),
+      change(
+        workflow,
+        id(2),
+        { kind: 'escalate', reason: 'Again.', recommendation: 'none' },
+        bySession,
+      ),
     ).rejects.toMatchObject({ code: 'WORKFLOW_OWNER_DECISION_REQUIRED' });
     await expect(
       change(workflow, id(2), { kind: 'retarget', targetTaskId: null }),
@@ -343,7 +365,13 @@ describe('decision requests (#328 S2)', () => {
     await workflow.store.apply(SPEC, { notes: [agentNote(other, '2026-12-10T08:00:00.000Z')] });
     await change(workflow, id(3), { kind: 'reject', reason: 'Duplicate.' }, byOwner, other);
     await expect(
-      change(workflow, id(4), { kind: 'escalate', reason: 'Now.' }, bySession, other),
+      change(
+        workflow,
+        id(4),
+        { kind: 'escalate', reason: 'Now.', recommendation: 'none' },
+        bySession,
+        other,
+      ),
     ).rejects.toMatchObject({ code: 'WORKFLOW_NOTE_STATE_INVALID' });
   });
 
@@ -455,7 +483,12 @@ describe('decision requests (#328 S2)', () => {
     }
 
     await expect(
-      change(workflow, id(3), { kind: 'escalate', reason: 'Which way?' }, bySession),
+      change(
+        workflow,
+        id(3),
+        { kind: 'escalate', reason: 'Which way?', recommendation: 'none' },
+        bySession,
+      ),
     ).rejects.toMatchObject({ code: 'WORKFLOW_OWNER_DECISION_REQUIRED' });
     expect((await readAgentNote(workflow, SPEC, NOTE)).state.plan?.by).toBe('resolution');
 
@@ -479,21 +512,23 @@ describe('decision requests (#328 S2)', () => {
   it('lets an agent of the Specification give a decided request back to the owner', async () => {
     const { workflow } = await workflowAt('breakdown');
     await raised(workflow);
-    const giveBack: AgentNoteChange = {
+    const giveBack = {
       kind: 'escalate',
       reason: 'The API Task is merged; extend it or add one?',
-    };
+      recommendation: 'none',
+    } as const;
     // It waits for the owner already.
     await expect(change(workflow, id(1), giveBack, bySession)).rejects.toMatchObject({
       code: 'WORKFLOW_OWNER_DECISION_REQUIRED',
     });
     await change(workflow, id(1), decideInPlace);
     // The owner changes the decision instead of asking themselves.
-    await expect(change(workflow, id(2), giveBack)).rejects.toMatchObject({
+    const { recommendation: _none, ...byThemselves } = giveBack;
+    await expect(change(workflow, id(2), byThemselves)).rejects.toMatchObject({
       code: 'WORKFLOW_NOTE_STATE_INVALID',
     });
     await expect(
-      change(workflow, id(2), { kind: 'escalate', reason: ' ' }, bySession),
+      change(workflow, id(2), { kind: 'escalate', reason: ' ', recommendation: 'none' }, bySession),
     ).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
 
     const back = await change(workflow, id(2), giveBack, bySession);
@@ -502,7 +537,11 @@ describe('decision requests (#328 S2)', () => {
       attention: { kind: 'decide', reason: 'decision-requested' },
       decision: {
         phase: 'awaiting-owner',
-        escalation: { eventId: id(2), reason: 'The API Task is merged; extend it or add one?' },
+        escalation: {
+          eventId: id(2),
+          givenBack: true,
+          reason: 'The API Task is merged; extend it or add one?',
+        },
       },
     });
     expect(back.entry.state.decision?.current).toBeUndefined();
@@ -819,7 +858,11 @@ describe('decision requests (#328 S2)', () => {
     const ATTEMPT = '2a1d7b63-7b54-4d66-8e4f-2c8b6e3a9d02';
     const turn = { invocationId: '3b2e8c74-8c65-4e77-9f5a-3d9c7f4bae03', turnId: 'turn-1' };
     const workspaceId = '1f0c6a52-6a43-4c55-9d3e-1b7a5d2f8c01';
-    const escalate: AgentNoteChange = { kind: 'escalate', reason: 'Is the export in scope?' };
+    const escalate: AgentNoteChange = {
+      kind: 'escalate',
+      reason: 'Is the export in scope?',
+      recommendation: 'none',
+    };
     const OTHER = '1c9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d';
 
     // A Specification attempt escalates a note about the Specification.
@@ -932,7 +975,7 @@ describe('decision requests (#328 S2)', () => {
       { kind: 'reopen', reason: 'Not by that Task.' },
       { kind: 'retarget', targetTaskId: 'screen', reason: 'The screen decides.' },
       { kind: 'retarget', targetTaskId: null, reason: 'The Specification decides.' },
-      { kind: 'escalate', reason: 'Which way?' },
+      { kind: 'escalate', reason: 'Which way?', recommendation: 'none' },
       { kind: 'plan', taskIds: ['screen'] },
       { kind: 'postpone', until: 'later' },
       decideInPlace,
@@ -984,6 +1027,140 @@ describe('decision requests (#328 S2)', () => {
     });
   });
 
+  describe('the answers of the owner', () => {
+    const recommended = { text: 'Keep CSV.', reason: 'Clients read it.' };
+    const asked = async (step: 'breakdown', decision: object) => {
+      const { workflow } = await workflowAt(step);
+      const { escalation } = await addAgentNote(workflow, {
+        turn: bySession,
+        noteId: NOTE,
+        input: { ...question, decision },
+      });
+
+      return { workflow, request: escalation!.id };
+    };
+
+    it('accepts the recommendation as it is, with its return', async () => {
+      const { workflow, request } = await asked('breakdown', {
+        recommendation: recommended,
+        recommendedReturn: 'solution',
+      });
+      const accept = {
+        kind: 'decide',
+        answer: 'recommendation',
+        escalation: request,
+      } as const;
+      const result = await change(workflow, id(1), accept);
+      expect(result.event.change).toEqual({
+        ...accept,
+        instruction: 'Keep CSV.',
+        route: { kind: 'return', step: 'solution' },
+        stepTitle: 'Design the solution',
+      });
+      expect(result.entry.state.decision).toMatchObject({
+        escalation: { recommendation: recommended },
+        current: { instruction: 'Keep CSV.', answer: 'recommendation' },
+      });
+      expect((await workflow.store.read(SPEC)).specification?.value.run.position).toMatchObject({
+        step: 'solution',
+      });
+
+      expect((await change(workflow, id(1), accept)).kind).toBe('replayed');
+      await expect(
+        change(workflow, id(1), { ...accept, answer: 'delegated' }),
+      ).rejects.toMatchObject({ code: 'WORKFLOW_NOTE_EXISTS' });
+    });
+
+    it('leaves the decision to the agent', async () => {
+      const { workflow, request } = await asked('breakdown', { recommendation: 'none' });
+      await expect(
+        change(workflow, id(1), { kind: 'decide', answer: 'recommendation', escalation: request }),
+      ).rejects.toMatchObject({ code: 'WORKFLOW_NOTE_STATE_INVALID' });
+
+      const { entry } = await change(workflow, id(1), {
+        kind: 'decide',
+        answer: 'delegated',
+        escalation: request,
+      });
+      expect(entry.state.decision?.current).toMatchObject({
+        instruction: DELEGATED_DECISION_INSTRUCTION,
+        route: { kind: 'in-place' },
+        answer: 'delegated',
+      });
+    });
+
+    it('is refused once another request replaced the one the owner saw', async () => {
+      const { workflow, request } = await asked('breakdown', { recommendation: recommended });
+      await change(workflow, id(1), decideInPlace);
+      const again = await change(
+        workflow,
+        id(2),
+        { kind: 'escalate', reason: 'CSV cannot hold it.', recommendation: recommended },
+        bySession,
+      );
+      const accept = (escalation: string) =>
+        change(workflow, id(3), { kind: 'decide', answer: 'recommendation', escalation });
+      await expect(accept(request)).rejects.toMatchObject({ code: 'WORKFLOW_NOTE_STATE_INVALID' });
+      await expect(accept(again.event.id)).resolves.toMatchObject({ kind: 'recorded' });
+    });
+  });
+
+  it('has an agent say what it recommends', async () => {
+    const { workflow } = await workflowAt('breakdown');
+    const add = (decision: object) =>
+      addAgentNote(workflow, { turn: bySession, noteId: NOTE, input: { ...question, decision } });
+    for (const incomplete of [
+      {},
+      { recommendation: 'none', recommendedReturn: 'solution' },
+      { recommendation: { text: ' ', reason: 'Why.' } },
+    ]) {
+      await expect(add(incomplete)).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
+    }
+  });
+
+  const session = {
+    startedBy: 'automation',
+    sessionId: 's',
+    provider: 'claude',
+    startedAt: '2026-12-10T08:00:00.000Z',
+  } as const;
+
+  it.each([
+    ['on', undefined, { kind: 'automation' }],
+    ['paused', undefined, { kind: 'owner', reason: 'automation-paused' }],
+    ['off', undefined, { kind: 'owner', reason: 'automation-off' }],
+    ['on', 'working', { kind: 'session', state: 'working', ...session }],
+    ['paused', 'asks', { kind: 'session', state: 'asks', ...session }],
+    ['on', 'ended', { kind: 'owner', reason: 'not-carried-out', sessionId: 's' }],
+    ['on', 'refused', { kind: 'owner', reason: 'no-agent' }],
+  ] as const)(
+    'says who carries a decision out while automation is %s and its try %s',
+    async (state, made, carrier) => {
+      const { workflow } = await workflowAt('implementation');
+      await raised(workflow);
+      const { event } = await change(workflow, id(1), decideInPlace);
+      const reader = {
+        ...workflow,
+        decisionAutomation: () =>
+          Promise.resolve({
+            state,
+            tries: new Map(made ? [[event.id, { state: made, ...session }]] : []),
+          }),
+      };
+      const entry = await readAgentNote(reader, SPEC, NOTE);
+      expect(entry.state.decision?.carrier).toEqual(carrier);
+      expect(entry.state.attention !== undefined).toBe(carrier.kind === 'owner');
+      expect((await inspectActions(reader, specification)).decisions?.requests).toEqual([
+        { noteId: NOTE, title: question.title, decisionId: event.id, carrier },
+      ]);
+      expect(
+        (await inspectExecution(reader, SPEC)).attention.some(
+          (item) => item.reason === 'decision-unexecuted',
+        ),
+      ).toBe(carrier.kind === 'owner');
+    },
+  );
+
   it('projects the checkpoints and who carries out a decision', async () => {
     const { workflow } = await workflowAt('implementation');
     const projection = await inspectActions(workflow, specification);
@@ -1000,6 +1177,8 @@ describe('decision requests (#328 S2)', () => {
       ],
       // The wait leads to Acceptance, which only a person does.
       executor: { kind: 'none', until: { step: 'acceptance', title: 'Acceptance' } },
+      carrier: { kind: 'owner', reason: 'no-step' },
+      requests: [],
     });
 
     const { workflow: early } = await workflowAt('breakdown');

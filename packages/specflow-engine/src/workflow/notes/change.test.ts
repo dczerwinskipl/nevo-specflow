@@ -424,7 +424,7 @@ describe('changeAgentNote', () => {
     ).rejects.toMatchObject({ code: 'WORKFLOW_OWNER_DECISION_REQUIRED' });
     const agentsTry: AgentNoteChange[] = [
       { kind: 'resolve', resolution: 'task-created', taskId: 'api', reason: 'In api.' },
-      { kind: 'escalate', reason: 'Which way?' },
+      { kind: 'escalate', reason: 'Which way?', recommendation: 'none' },
     ];
     for (const given of agentsTry) {
       await expect(change(workflow, id(3), given, bySession)).rejects.toMatchObject({

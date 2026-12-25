@@ -10,7 +10,6 @@ import {
   type ActionDependencies,
   type ActionProjection,
 } from './actions';
-import { specificationCompletionNotes } from './decision-facts';
 import { deriveAttention } from './attention';
 import { pinnedDefinitionIfUnchanged } from './loaded-execution';
 import { carryingDefinition } from '../state/pinned-definition';
@@ -107,7 +106,7 @@ export async function inspectSnapshot(
   const derived = deriveAttention(
     catalogue,
     snapshot,
-    await specificationCompletionNotes(dependencies.store, snapshot),
+    await read.completionNotes(),
     held.map((hold) => hold.wait),
   );
   const projections = new Map<string, ActionProjection>();

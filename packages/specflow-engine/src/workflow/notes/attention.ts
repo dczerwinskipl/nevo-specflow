@@ -1,16 +1,14 @@
 import type { AgentNoteAttention, AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 
-import type { ExecutionCatalogue } from '../definitions/catalogue';
 import { openNotesHoldCompletionOf } from '../operations/completion-point';
-import { decisionFactsOf } from '../operations/decision-facts';
+import { withCarrier, type CarrierContext } from '../operations/decision-carrier';
+import { carrierContextOf, type DecisionReader } from '../operations/decision-facts';
 import type { ExecutionSnapshot } from '../state/store';
 
 /** What decides whether a note needs the owner, besides its own state. */
-export interface AttentionContext {
+export interface AttentionContext extends CarrierContext {
   /** The Specification's workflow ended: its notes do not change any more. */
   readonly ended: boolean;
-  /** No step will carry out a decision decided in place (`DecisionExecutor` `none`). */
-  readonly noExecutor: boolean;
   /**
    * Every open note nobody accounted for holds the Specification's completion now
    * (`openNotesHoldCompletion`): a postponed one is due, whatever the Tasks did.
@@ -19,22 +17,22 @@ export interface AttentionContext {
 }
 
 /** The context of `snapshot`'s Specification; without a snapshot nothing is known against a note. */
-export function attentionContextOf(
-  catalogue: ExecutionCatalogue,
+export async function attentionContextOf(
+  reader: Pick<DecisionReader, 'catalogue' | 'decisionAutomation'>,
   snapshot: ExecutionSnapshot | undefined,
-): AttentionContext {
+): Promise<AttentionContext> {
   return {
+    ...(await carrierContextOf(reader, snapshot)),
     ended: snapshot?.specification?.value.run.position.state === 'terminal',
-    noExecutor:
-      snapshot !== undefined && decisionFactsOf(catalogue, snapshot)?.executor.kind === 'none',
-    holdsCompletion: openNotesHoldCompletionOf(catalogue, snapshot),
+    holdsCompletion: openNotesHoldCompletionOf(reader.catalogue, snapshot),
   };
 }
 
 /**
  * Why a note needs the owner's attention, or `undefined`: the one rule behind every "needs
  * attention" (HTTP, CLI, UI), computed from the folded state and never stored. A decision request
- * needs it while it waits for the owner, or when no step will carry the decision out; any other open
+ * needs it while it waits for the owner, or when the owner has to see the decision carried out
+ * (`carrier`); any other open
  * note unless it is given to a Task that still works, or it is postponed, not due and holds nothing.
  */
 export function noteAttention(
@@ -53,7 +51,7 @@ export function noteAttention(
           reason:
             state.decision.conflict !== undefined ? 'decisions-conflict' : 'decision-requested',
         }
-      : context.noExecutor
+      : state.decision.carrier?.kind === 'owner'
         ? { kind: 'decide', reason: 'decision-not-carried-out' }
         : undefined;
   }
@@ -82,8 +80,9 @@ export function noteAttention(
   };
 }
 
-/** The entry with its `state.attention`, when it needs any. */
-export function withAttention(entry: AgentNoteEntry, context: AttentionContext): AgentNoteEntry {
+/** The entry with who carries its decision out and its `state.attention`, when it has any. */
+export function withAttention(read: AgentNoteEntry, context: AttentionContext): AgentNoteEntry {
+  const entry = withCarrier(read, context);
   const attention = noteAttention(entry, context);
 
   return attention === undefined ? entry : { ...entry, state: { ...entry.state, attention } };

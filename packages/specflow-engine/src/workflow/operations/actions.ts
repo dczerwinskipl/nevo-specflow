@@ -72,7 +72,7 @@ import {
 import { enteredWaitStep, waitDecision } from './advance';
 import { confirmsDigestOf, resultConfirmsOf } from './confirms';
 import {
-  decisionFactsOf,
+  presentedDecisionFacts,
   specificationCompletionNotes,
   type DecisionFacts,
 } from './decision-facts';
@@ -1036,7 +1036,7 @@ export interface ActionProjection {
 
 export type ActionDependencies = Pick<
   WorkflowDependencies,
-  'store' | 'serialize' | 'catalogue' | 'references'
+  'store' | 'serialize' | 'catalogue' | 'references' | 'decisionAutomation'
 > & {
   readonly specificationExit?: SpecificationExitPort;
   /** Whether an agent attempt of the Specification waits for its commit; absent: none waits. */
@@ -1309,10 +1309,11 @@ function readActions(
     const snapshot = await dependencies.store.read(subject.specId);
     const wait = await outer.holds?.attemptCommit?.(subject.specId);
     const held = (await outer.holds?.heldSuspensions?.(subject.specId)) ?? [];
+    const read = taskProjectionRead(dependencies, snapshot, { detail: true });
     const derived = deriveAttention(
       dependencies.catalogue,
       snapshot,
-      await specificationCompletionNotes(dependencies.store, snapshot),
+      await read.completionNotes(),
       held.map((hold) => hold.wait),
     );
     const settled = (projection: ActionProjection): ActionProjection =>
@@ -1329,11 +1330,10 @@ function readActions(
         snapshot,
       );
     if (subject.kind === 'specification') {
-      return settled(await specificationProjection(dependencies, snapshot, subject, derived));
+      return settled(await specificationProjection(dependencies, snapshot, subject, derived, read));
     }
 
     // The Task detail: the projection every read makes, plus the authoring facts of this Task.
-    const read = taskProjectionRead(dependencies, snapshot, { detail: true });
     const projection = await taskProjection(dependencies, snapshot, subject, derived, read);
     const task = read.tasks.tasks.find((candidate) => candidate.taskId === subject.taskId);
     if (!task) {
@@ -2289,15 +2289,10 @@ const BESIDE_REASONS: ReadonlySet<AttentionItem['reason']> = new Set([
 ]);
 
 /** A projection with the Specification's decision facts (`decisions`), where they resolve. */
-function withDecisionFacts(
+const withDecisionFacts = (
   projection: ActionProjection,
-  catalogue: ExecutionCatalogue,
-  snapshot: ExecutionSnapshot,
-): ActionProjection {
-  const decisions = decisionFactsOf(catalogue, snapshot);
-
-  return decisions !== undefined ? { ...projection, decisions } : projection;
-}
+  decisions: DecisionFacts | undefined,
+): ActionProjection => (decisions !== undefined ? { ...projection, decisions } : projection);
 
 /** The item `deriveAttention` derived for the subject, as the projection carries it. */
 function ownAttention(
@@ -2322,14 +2317,14 @@ async function specificationProjection(
   snapshot: ExecutionSnapshot,
   subject: Extract<WorkflowSubject, { kind: 'specification' }>,
   derived: readonly AttentionItem[],
+  read: Pick<TaskProjectionRead, 'decisions'>,
 ): Promise<ActionProjection> {
   return withDecisionFacts(
     {
       ...(await specificationPosition(dependencies, snapshot, subject)),
       ...ownAttention(derived, subject),
     },
-    dependencies.catalogue,
-    snapshot,
+    await read.decisions(),
   );
 }
 
@@ -2446,6 +2441,9 @@ export interface TaskProjectionRead {
   readonly detail: boolean;
   /** The Specification's agent notes for a `notes` gate, read once for every Task of the read. */
   readonly notes: GateNotes;
+  /** The notes the attention judges (`specificationCompletionNotes`), read once. */
+  readonly completionNotes: () => Promise<CompletionNotes | undefined>;
+  readonly decisions: () => Promise<DecisionFacts | undefined>;
 }
 
 export function taskProjectionRead(
@@ -2454,8 +2452,17 @@ export function taskProjectionRead(
   options: { readonly detail?: boolean } = {},
 ): TaskProjectionRead {
   let allowedTypes: Promise<TaskTypes> | undefined;
+  let completion: Promise<CompletionNotes | undefined> | undefined;
+  let decisions: Promise<DecisionFacts | undefined> | undefined;
+  const completionNotes = () =>
+    (completion ??= specificationCompletionNotes(dependencies, snapshot));
 
   return {
+    completionNotes,
+    decisions: () =>
+      (decisions ??= completionNotes().then((notes) =>
+        presentedDecisionFacts(dependencies, snapshot, notes?.entries ?? []),
+      )),
     tasks: executionTasks(dependencies.catalogue, snapshot),
     allowedTypes: () => (allowedTypes ??= effectiveTaskTypesOf(dependencies, snapshot)),
     detail: options.detail === true,
@@ -2478,8 +2485,7 @@ export async function taskProjection(
 ): Promise<ActionProjection> {
   return withDecisionFacts(
     await taskProjectionOf(dependencies, snapshot, subject, derived, read),
-    dependencies.catalogue,
-    snapshot,
+    await read.decisions(),
   );
 }
 

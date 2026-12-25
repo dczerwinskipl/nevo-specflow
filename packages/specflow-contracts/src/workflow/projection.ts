@@ -4,7 +4,10 @@ import { SpecIdSchema, TaskIdSchema } from '../identifiers';
 import {
   AGENT_NOTE_FALLBACK_REASONS,
   AGENT_NOTE_KINDS,
+  AgentNoteEventIdSchema,
+  AgentNoteIdSchema,
   AttemptWaitActionSchema,
+  DecisionCarrierSchema,
   TASK_CONTEXT_KINDS,
   WORKFLOW_NOTES_GATE_SCOPES,
   TaskContextEntrySchema,
@@ -1243,11 +1246,23 @@ export type DecisionExecutor = Static<typeof DecisionExecutorSchema>;
 /**
  * The decision-request facts of the Specification (#328 S2), for every subject of it while its run
  * has not ended and its pinned workflow is unchanged: the checkpoints a decision may return to
- * (`returns`, also what an agent may recommend) and who carries out a decision in place (`executor`).
+ * (`returns`, also what an agent may recommend), who would carry out a decision in place made now
+ * (`carrier`) and the decided requests with who carries each out (`requests`, oldest first).
+ *
+ * `executor` is only the workflow's part of `carrier`: a reader uses `carrier`.
  */
 export const DecisionFactsSchema = Type.Object({
   returns: array(DecisionReturnSchema),
   executor: DecisionExecutorSchema,
+  carrier: DecisionCarrierSchema,
+  requests: Type.Array(
+    Type.Object({
+      noteId: AgentNoteIdSchema,
+      title: Type.String(),
+      decisionId: AgentNoteEventIdSchema,
+      carrier: DecisionCarrierSchema,
+    }),
+  ),
 });
 export type DecisionFacts = Static<typeof DecisionFactsSchema>;
 

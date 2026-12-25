@@ -5,6 +5,7 @@ import { activeAttempt } from '@nevo/workflow';
 import {
   AGENT_NOTE_TASK_RESOLUTIONS,
   AgentNoteChangeSchema,
+  DELEGATED_DECISION_INSTRUCTION,
   isAgentNoteRefPath,
   type AgentNote,
   type AgentNoteChange,
@@ -28,6 +29,7 @@ import { ownOperationIds, type ExecutionChange, type ExecutionSnapshot } from '.
 import { agentNoteEventSchemaVersion } from '../state/note-codec';
 import { attemptSource, type AgentNoteOwner, type AgentNoteTurn } from './add';
 import { attentionContextOf, withAttention } from './attention';
+import { normalizedRecommendation } from './recommendation';
 import {
   eventsByNote,
   everyTaskEnded,
@@ -121,7 +123,7 @@ function optionalReason(reason: string | undefined): { reason?: string } {
  * a postponement outside the Specification),
  * refs checkout-relative paths, a Task named exactly for a resolution that references one.
  */
-export function normalizedChange(change: AgentNoteChange): AgentNoteChange {
+export function normalizedChange(change: AgentNoteChange, owner: boolean): AgentNoteChange {
   if (!Value.Check(AgentNoteChangeSchema, change)) {
     const [first] = [...Value.Errors(AgentNoteChangeSchema, change)];
     invalid(
@@ -177,11 +179,13 @@ export function normalizedChange(change: AgentNoteChange): AgentNoteChange {
       return {
         kind: 'escalate',
         reason: requiredReason(change.reason),
-        ...(change.recommendedReturn !== undefined
-          ? { recommendedReturn: change.recommendedReturn }
-          : {}),
+        ...normalizedRecommendation(change, owner),
       };
     case 'decide': {
+      if ('answer' in change) {
+        return { kind: 'decide', answer: change.answer, escalation: change.escalation };
+      }
+
       const instruction = change.instruction.trim();
       if (instruction.length === 0) {
         invalid(
@@ -212,7 +216,10 @@ export function normalizedChange(change: AgentNoteChange): AgentNoteChange {
   }
 }
 
-/** The change as requested: a stored change without the Engine's title snapshots. */
+/**
+ * The change as requested: a stored change without the Engine's title snapshots, and an answer
+ * without what the Engine completed it with.
+ */
 export function requestedChange(change: AgentNoteEventChange): AgentNoteChange {
   switch (change.kind) {
     case 'resolve': {
@@ -221,11 +228,18 @@ export function requestedChange(change: AgentNoteEventChange): AgentNoteChange {
       return given;
     }
 
-    case 'escalate':
-    case 'decide': {
+    case 'escalate': {
       const { stepTitle: _title, ...given } = change;
 
       return given;
+    }
+
+    case 'decide': {
+      const { stepTitle: _title, answer, escalation, instruction, route } = change;
+
+      return answer !== undefined && escalation !== undefined
+        ? { kind: 'decide', answer, escalation }
+        : { kind: 'decide', instruction, route };
     }
 
     case 'plan': {
@@ -272,7 +286,7 @@ const SUMMARIES: Readonly<Record<AgentNoteChange['kind'], string>> = {
 };
 
 /** The commit subject of an owner's change (a decision with a return names the step). */
-function ownerPhrase(change: AgentNoteChange): string {
+function ownerPhrase(change: AgentNoteEventChange): string {
   return change.kind === 'decide' && change.route.kind === 'return'
     ? `decide on an agent note and return to step ${change.route.step}`
     : SUMMARIES[change.kind];
@@ -327,7 +341,7 @@ export function changeAgentNote(
       const postActions = await dependencies.postActions?.afterOwnerChange?.({
         subject: { kind: 'specification', specId: request.by.specId },
         operationIds: result.operationIds,
-        phrase: ownerPhrase(request.change),
+        phrase: ownerPhrase(result.event.change),
       });
 
       return {
@@ -353,7 +367,7 @@ async function recordChange(
 }> {
   const { by, noteId, eventId } = request;
   const specId = specIdOf(by);
-  const change = normalizedChange(request.change);
+  const change = normalizedChange(request.change, by.kind === 'owner');
   const files = await dependencies.store.readNotes(specId);
   const { notes, events } = files;
   assertNoteReadable(files, noteId);
@@ -382,7 +396,7 @@ async function recordChange(
         event: existing,
         entry: withAttention(
           foldAgentNote(note, own, noteTasksOf(snapshot)),
-          attentionContextOf(dependencies.catalogue, snapshot),
+          await attentionContextOf(dependencies, snapshot),
         ),
         operationIds: [],
       };
@@ -405,20 +419,21 @@ async function recordChange(
   const tasks = noteTasksOf(snapshot);
   const event = judgedEvent(dependencies, snapshot, tasks, { by, note, own, eventId, change });
   const { author } = event;
+  const decided = event.change.kind === 'decide' ? event.change : undefined;
   const summary =
     author.kind === 'attempt'
       ? `${SUMMARIES[change.kind]} from ${author.step} (attempt ${String(author.attempt)})`
       : author.kind === 'session'
         ? `${SUMMARIES[change.kind]} from a Session`
-        : ownerPhrase(change);
+        : ownerPhrase(event.change);
   const storeChange: ExecutionChange =
-    change.kind === 'decide' && change.route.kind === 'return' && by.kind === 'owner'
+    decided?.route.kind === 'return' && by.kind === 'owner'
       ? await decisionReturnChange(dependencies, snapshot, {
           specId,
           note: { id: noteId, title: note.title },
           event,
-          step: change.route.step,
-          instruction: change.instruction,
+          step: decided.route.step,
+          instruction: decided.instruction,
           actor: by.actor,
         })
       : { noteEvents: [event] };
@@ -433,7 +448,7 @@ async function recordChange(
     event,
     entry: withAttention(
       foldAgentNote(note, [...own, event], tasks),
-      attentionContextOf(dependencies.catalogue, snapshot),
+      await attentionContextOf(dependencies, snapshot),
     ),
     operationIds: ownOperationIds(applied),
   };
@@ -677,14 +692,6 @@ export function judgedEvent(
         ownersPlan('brings back a note they postponed to decide on it');
       }
 
-      // As for the owner's own decision request (owner decision 2.4): no recommendation from the
-      // owner; the owner decides with a return instead.
-      if (owner && change.recommendedReturn !== undefined) {
-        invalid(
-          'The owner recommends no checkpoint for a decision request; decide on it with a return instead.',
-        );
-      }
-
       break;
     case 'decide':
       if (!owner) {
@@ -760,7 +767,7 @@ export function judgedEvent(
           provider: by.actor.details.provider,
           ...(by.actor.details.model !== undefined ? { model: by.actor.details.model } : {}),
         };
-  const stored = storedChange(dependencies, snapshot, change, tasks);
+  const stored = storedChange(dependencies, snapshot, change, { note, decision, tasks });
 
   return {
     schemaVersion: agentNoteEventSchemaVersion({ change: stored }),
@@ -890,12 +897,68 @@ function assertDecisionResolution(
   }
 }
 
-/** The change as stored: with the Engine's Task and step title snapshots. */
+/**
+ * The decision an answer stands for: the recommendation with its route as they are in the request the
+ * owner saw, or that the agent decides itself. Refused once another request replaced that one.
+ */
+function answeredDecision(
+  noteId: string,
+  decision: AgentNoteDecisionState | undefined,
+  { answer, escalation }: Extract<AgentNoteChange, { kind: 'decide'; answer: unknown }>,
+): Pick<
+  Extract<AgentNoteEventChange, { kind: 'decide' }>,
+  'instruction' | 'route' | 'answer' | 'escalation'
+> {
+  const asked = decision?.escalation;
+  if (asked?.eventId !== escalation) {
+    stateInvalid(
+      asked === undefined
+        ? `The agent note "${noteId}" asks for no decision; decide on it in your own words.`
+        : `The agent note "${noteId}" asks something else by now; read it again, then decide.`,
+    );
+  }
+
+  if (answer === 'delegated') {
+    return {
+      instruction: DELEGATED_DECISION_INSTRUCTION,
+      route: { kind: 'in-place' },
+      answer,
+      escalation,
+    };
+  }
+
+  const { recommendation, recommendedReturn } = asked;
+  if (recommendation === undefined || recommendation === 'none') {
+    stateInvalid(
+      `The request of the agent note "${noteId}" has no recommendation to accept; decide in your own words, or leave it to the agent.`,
+    );
+  }
+
+  return {
+    instruction: recommendation.text,
+    route:
+      recommendedReturn !== undefined
+        ? { kind: 'return', step: recommendedReturn.step }
+        : { kind: 'in-place' },
+    answer,
+    escalation,
+  };
+}
+
+/** The change as stored: an answer completed, with the Engine's Task and step title snapshots. */
 function storedChange(
   dependencies: WorkflowDependencies,
   snapshot: ExecutionSnapshot,
   change: AgentNoteChange,
-  tasks: ReturnType<typeof noteTasksOf>,
+  {
+    note,
+    decision,
+    tasks,
+  }: {
+    readonly note: AgentNote;
+    readonly decision: AgentNoteDecisionState | undefined;
+    readonly tasks: AgentNoteTasks;
+  },
 ): AgentNoteEventChange {
   switch (change.kind) {
     case 'resolve':
@@ -913,17 +976,24 @@ function storedChange(
             ).slice(0, 200),
           }
         : change;
-    case 'decide':
-      return change.route.kind === 'return'
+    case 'decide': {
+      const made =
+        'answer' in change
+          ? { kind: change.kind, ...answeredDecision(note.id, decision, change) }
+          : change;
+
+      return made.route.kind === 'return'
         ? {
-            ...change,
+            ...made,
             stepTitle: assertDecisionReturn(
               dependencies.catalogue,
               snapshot,
-              change.route.step,
+              made.route.step,
             ).slice(0, 200),
           }
-        : change;
+        : made;
+    }
+
     case 'plan':
       return { ...change, taskTitles: change.taskIds.map((id) => tasks.get(id)!.title) };
     default:

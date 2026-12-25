@@ -102,6 +102,8 @@ export const TaskOriginSchema = Type.Union([
     step: Type.String({ pattern: CATALOGUE_ID_PATTERN }),
     attempt: Type.Integer({ minimum: 1 }),
   }),
+  /** Drafted by an agent in a Session of the Specification, outside any step. */
+  closed({ kind: Type.Literal('session'), sessionId: text(200) }),
 ]);
 export type TaskOrigin = Static<typeof TaskOriginSchema>;
 

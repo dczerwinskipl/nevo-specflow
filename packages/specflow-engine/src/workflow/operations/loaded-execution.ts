@@ -15,6 +15,7 @@ import type { TaskManifest } from '../../tasks/resource/model';
 import type { TaskRunRecord } from '../state/model';
 import type { ExecutionSnapshot, Versioned, WorkflowStore } from '../state/store';
 import type { SpecificationExitPort } from './actions';
+import type { DecisionReader } from './decision-facts';
 import type {
   AttemptCommitPathHold,
   SpecificationAttemptCommitWait,
@@ -43,6 +44,8 @@ export interface WorkflowDependencies {
    * post actions), so the host proves what it verifies once for all of it. Runs `work` as is when absent.
    */
   readonly operation?: <T>(work: () => Promise<T>) => Promise<T>;
+  /** What automation does with the decisions of a Specification (`DecisionReader`). */
+  readonly decisionAutomation?: DecisionReader['decisionAutomation'];
   /** Close/Abandon availability for the action projection; `openWorkflow` provides it. */
   readonly specificationExit?: SpecificationExitPort;
   /** What the host does after a step's finish (`./post-actions.ts`); none when absent. */

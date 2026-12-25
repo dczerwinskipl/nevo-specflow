@@ -14342,6 +14342,12 @@
                                 true
                               ]
                             },
+                            "ownerConfirms": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            },
                             "delegatedWork": {
                               "type": "array",
                               "items": {
@@ -15141,6 +15147,12 @@
                                 ]
                               },
                               "escalates": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
+                              },
+                              "ownerConfirms": {
                                 "type": "boolean",
                                 "enum": [
                                   true
@@ -19725,6 +19737,12 @@
                               ]
                             },
                             "escalates": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            },
+                            "ownerConfirms": {
                               "type": "boolean",
                               "enum": [
                                 true
@@ -28213,6 +28231,12 @@
                         ]
                       },
                       "escalates": {
+                        "type": "boolean",
+                        "enum": [
+                          true
+                        ]
+                      },
+                      "ownerConfirms": {
                         "type": "boolean",
                         "enum": [
                           true

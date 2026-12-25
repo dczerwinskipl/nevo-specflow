@@ -33,6 +33,24 @@ async function absent(path: string) {
   unavailable();
 }
 
+/** The CLI leaves an empty `plugins` folder after a Turn. A plugin in it would change what runs. */
+async function absentOrEmptyDirectory(path: string) {
+  let stat;
+  try {
+    stat = await lstat(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return;
+    }
+
+    unavailable();
+  }
+
+  if (!stat.isDirectory() || stat.isSymbolicLink() || (await readdir(path)).length > 0) {
+    unavailable();
+  }
+}
+
 /** The CLI creates this inert default project after a Turn. Additional projects
  * or project resources can alter execution configuration and remain unsupported. */
 async function validateNativeProjects(directory: string) {
@@ -300,9 +318,8 @@ export async function prepareAntigravityProfile(
     }
   }
 
-  for (const path of ['plugins', 'sidecars']) {
-    await absent(join(config, path));
-  }
+  await absentOrEmptyDirectory(join(config, 'plugins'));
+  await absent(join(config, 'sidecars'));
 
   await validateNativeProjects(join(config, 'projects'));
 

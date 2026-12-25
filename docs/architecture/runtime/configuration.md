@@ -70,7 +70,7 @@ Current shape:
 
 ```yaml
 runtime:
-  server: ... # optional rateLimit is project-owned server policy
+  server: ... # address, TLS and the optional rateLimit; local may override
   authentication: ...
   authorization: ...
 
@@ -159,11 +159,15 @@ section configuration is optional project policy and defaults to the standard Cu
 The product initializer calls `initRuntime`, wraps its contribution under `runtime`, and writes
 the aggregate documents without reconstructing Runtime settings.
 
-Server provenance is explicit too: `host`, `port`, `publicOrigin`, and `tls.enabled` are
-project-owned policy, as is the optional shared endpoint `rateLimit` budget described in
-[Runtime endpoint policy](endpoint-policy.md). Workstation-local Runtime config may supply only TLS certificate/key paths.
-The merged Runtime config is validated after composition, so local credentials cannot weaken
-project-owned authentication or server policy.
+Server settings (`host`, `port`, `publicOrigin`, `tls.enabled` and the shared endpoint `rateLimit`
+budget described in [Runtime endpoint policy](endpoint-policy.md)) are set by the project and may be
+overridden locally; TLS certificate and key paths are local only. The merged Runtime config is
+validated after composition, and local config cannot change project-owned authentication policy.
+
+`GET /api/settings` shows this configuration with the source of each value
+([Settings HTTP API](../../reference/api/settings.md)). Its page readers
+(`features/settings/pages/`) list the keys that are safe to show; a new configuration key appears as
+`<hidden>` until its page lists it.
 
 This namespace boundary is deliberate. Future AI, workflow, repository, or integration
 configuration can add their own top-level capability namespace without becoming an unknown Runtime

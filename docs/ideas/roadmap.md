@@ -134,7 +134,7 @@ These are candidates, **not approved release requirements**. A compatible new fe
 | T112 · Workflow integrations       | 🔎 explore  | [Migration](specflow-engine/legacy-nevo-migration.md)                     |
 | I110 · Native Linux/macOS agents   | 🔎 certify  | [Provider plan F08](specflow-runtime/provider-migration-plan.md)          |
 | I111 · Diagnostics and recovery UI | 🟡 mixed    | [Diagnostics](specflow-runtime/ai-adapters/diagnostics-and-replay.md)     |
-| I112 · Project/Provider Settings   | 🔎 explore  | [Settings](specflow-ui/screens/project-settings-ui-spec.md)               |
+| I112 · Project/Provider Settings   | 🟡 mixed    | [Settings](../product/specflow/ui/settings.md) read only; editing open    |
 
 ## 2.0.0 · Multi-project hosting
 

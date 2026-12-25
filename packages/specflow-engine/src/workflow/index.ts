@@ -50,6 +50,7 @@ export {
   AGENT_ARCHETYPE_KIND,
   TASK_TYPE_KIND,
   WORKFLOW_KIND,
+  sessionPolicyOf,
   type AgentArchetype,
   type AgentArchetypeProvider,
   type DocumentGate,

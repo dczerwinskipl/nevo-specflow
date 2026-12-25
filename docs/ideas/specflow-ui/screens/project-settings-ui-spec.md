@@ -2,7 +2,8 @@
 id: ideas.specflow-ui.screens.project-settings
 type: product
 title: Project Settings UI spec
-status: draft
+status: superseded
+superseded_by: product.specflow.ui.settings
 scope: specflow
 areas:
   - ui
@@ -32,6 +33,15 @@ related:
 ---
 
 # Project Settings UI spec
+
+> **Superseded** by [Settings](../../../product/specflow/ui/settings.md), the read-only surface the
+> owner accepted on 2026-12-24. Kept as evidence for what is still open.
+>
+> - **Implemented** there: where Settings sits, its pages, scopes, states and responsive behaviour.
+> - **Superseded:** the backend-owned settings catalogue with generic value renderers. Pages are
+>   built in the UI from the typed `GET /api/settings` read; see the
+>   [catalogue renderer](../components/settings-catalog-renderer-ui-spec.md) proposal.
+> - **Still open:** editing settings and secrets, and managing those changes.
 
 ## 1. Purpose and ownership
 

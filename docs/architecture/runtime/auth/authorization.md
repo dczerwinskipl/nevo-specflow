@@ -91,7 +91,8 @@ The current feature-owned resources are:
   and Stop agent & abort needs `session.manage` on the Session whose Turn it stops;
 - `session`: `session.view`, `session.create`, `session.manage`, `session.delete`,
   `session.execute-write`, `session.view-provider-limits`;
-- `settings`: `settings.view`, `settings.manage`;
+- `settings`: `settings.view` (the [settings in use](../../../reference/api/settings.md), checked at
+  the global scope `{}`, because they cover the whole server: a `{projectId}` grant does not admit them), `settings.manage` (no route uses it yet);
 - `workspace`: `workspace.view` (the registered-workspace list, checked at the Runtime's project
   scope `{ projectId }`);
 - `docs`: `docs.view` (the tree, documents and search of a registered workspace's documentation,

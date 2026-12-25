@@ -51,7 +51,9 @@ async function refetchedAfter(error: ApiError) {
 
 describe('the association read after a failed refetch of the same principal', () => {
   it('drops the association on a definitive 403', async () => {
-    expect((await refetchedAfter(failure('forbidden', 403))).data).toBeUndefined();
+    const { data, isRefused } = await refetchedAfter(failure('forbidden', 403));
+    expect(data).toBeUndefined();
+    expect(isRefused).toBe(true);
   });
 
   it('drops the association on a definitive 404', async () => {
@@ -59,6 +61,8 @@ describe('the association read after a failed refetch of the same principal', ()
   });
 
   it('keeps the association already understood through a transient failure', async () => {
-    expect((await refetchedAfter(failure('network'))).data).toEqual(read);
+    const { data, isRefused } = await refetchedAfter(failure('network'));
+    expect(data).toEqual(read);
+    expect(isRefused).toBe(false);
   });
 });

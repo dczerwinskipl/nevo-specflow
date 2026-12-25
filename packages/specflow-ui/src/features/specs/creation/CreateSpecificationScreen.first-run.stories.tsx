@@ -74,9 +74,9 @@ export const MissingDefinitionsNarrow: Story = {
       }
 
       const footer = await canvas.findByRole('group', { name: 'Utworzenie specyfikacji' });
-      await canvas.findByRole('textbox', { name: 'Archetyp' });
-      await expect(canvas.getByText('Projekt nie ma dostępnych archetypów.')).toBeVisible();
-      await expect(footer.textContent).not.toContain('archetyp');
+      await canvas.findByRole('textbox', { name: 'Typ specyfikacji' });
+      await expect(canvas.getByText('Projekt nie ma dostępnych typów specyfikacji.')).toBeVisible();
+      await expect(footer.textContent).not.toMatch(/\btyp\p{L}*\s+specyfikacji/iu);
       const submit = within(footer).getByRole('button', { name: 'Utwórz specyfikację' });
       await expect(submit).toHaveAttribute('aria-disabled', 'true');
       await expect(footer.getBoundingClientRect().height).toBeLessThan(180);

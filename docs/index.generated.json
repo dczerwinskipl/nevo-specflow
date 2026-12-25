@@ -1266,7 +1266,7 @@
         "adding Runtime HTTP endpoints or expensive operations",
         "configuring shared request limits and Auth exceptions"
       ],
-      "summary": "Server-owned default source request budget, feature-owned stricter Auth limits, project configuration ownership and truthful HTTP 429 responses.",
+      "summary": "Server-owned default source request budget, feature-owned stricter Auth limits, its project and local configuration, and truthful HTTP 429 responses.",
       "related": [
         "architecture.runtime.configuration",
         "architecture.runtime.authorization",
@@ -6470,7 +6470,7 @@
       "id": "ideas.specflow-ui.components.settings-catalog-renderer",
       "type": "product",
       "title": "Settings catalog renderer UI spec",
-      "status": "draft",
+      "status": "superseded",
       "file": "docs/ideas/specflow-ui/components/settings-catalog-renderer-ui-spec.md",
       "read_when": [
         "implementing dynamic Project Settings rendering",
@@ -6690,7 +6690,7 @@
       "id": "ideas.specflow-ui.screens.project-settings",
       "type": "product",
       "title": "Project Settings UI spec",
-      "status": "draft",
+      "status": "superseded",
       "file": "docs/ideas/specflow-ui/screens/project-settings-ui-spec.md",
       "read_when": [
         "implementing or reviewing the Project Settings screen",
@@ -7182,14 +7182,14 @@
     {
       "id": "product.specflow.ui.create-archetypes",
       "type": "product",
-      "title": "Create Specification archetype selection",
+      "title": "Create Specification type selection",
       "status": "current",
       "file": "docs/product/specflow/ui/create-archetypes.md",
       "read_when": [
-        "changing Create archetype selection or catalogue presentation",
+        "changing the choice of a Specification type in Create or the catalogue presentation",
         "implementing Create method and progress interactions"
       ],
-      "summary": "Archetype selector behavior, catalogue text, selection/defaults, Create submit and creation progress navigation.",
+      "summary": "Specification type (archetype) selector behavior, catalogue text, selection/defaults, Create submit and creation progress navigation.",
       "related": [
         "product.specflow.ui.documents-archetypes",
         "product.specflow.ui.documents-tree",
@@ -7489,6 +7489,39 @@
       "related": [
         "product.specflow.ui.interaction-model",
         "product.specflow.cli.personas"
+      ]
+    },
+    {
+      "id": "product.specflow.ui.settings",
+      "type": "product",
+      "title": "Settings",
+      "status": "current",
+      "file": "docs/product/specflow/ui/settings.md",
+      "read_when": [
+        "changing the Settings pages, their menu or what they show of the configuration",
+        "adding a configuration key or a definition field that Settings should show",
+        "changing how the navigation keeps the open Specification in Settings and Documentation"
+      ],
+      "summary": "Settings shows how a project is set up, read only and for administrators: its pages and menu, how it tells a set value from a default and from nothing, whom a setting applies to, the steps of a workflow with their agent roles, and how the open Specification stays in the navigation.",
+      "related": [
+        "product.specflow.ui.interaction-model",
+        "product.specflow.ui.data-loading-and-integration",
+        "architecture.runtime.configuration",
+        "reference.api.settings"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "configuration"
+      ],
+      "tags": [
+        "settings",
+        "configuration",
+        "workflows",
+        "agents",
+        "roles",
+        "navigation",
+        "read-only"
       ]
     },
     {
@@ -7994,6 +8027,39 @@
         "tail",
         "streaming",
         "idempotency"
+      ]
+    },
+    {
+      "id": "reference.api.settings",
+      "type": "reference",
+      "title": "Settings HTTP API",
+      "status": "current",
+      "file": "docs/reference/api/settings.md",
+      "read_when": [
+        "calling or changing GET /api/settings",
+        "adding a configuration key that the Settings screen should show",
+        "checking which configuration values the Runtime may return to a client"
+      ],
+      "summary": "GET /api/settings returns the settings in use and where each comes from (project file, local file, product default or nothing), read only, for settings.view at the global scope. Which parts are read live, what restartRequired means and how secrets are kept out of the answer.",
+      "related": [
+        "product.specflow.ui.settings",
+        "architecture.runtime.configuration",
+        "architecture.runtime.authorization",
+        "reference.configuration.authorization",
+        "reference.api.openapi"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "server",
+        "security",
+        "configuration"
+      ],
+      "tags": [
+        "settings",
+        "configuration",
+        "secrets",
+        "authorization"
       ]
     },
     {

@@ -153,10 +153,29 @@ export function loadDocsSettings(paths: DocsConfigPaths): DocsConfiguration {
  * `DocsConfigError` naming the file and the key of the first problem.
  */
 export function loadDocsFile(projectRoot: string, root: string): DocsFileSettings {
+  return loadDocsFileWithSource(projectRoot, root).settings;
+}
+
+export interface DocsFileWithSource {
+  readonly settings: DocsFileSettings;
+  /** Relative to the project root, `/`-separated. */
+  readonly file: string;
+  /** The parsed file; `undefined` when it is absent or empty. */
+  readonly document: Record<string, unknown> | undefined;
+  readonly present: boolean;
+}
+
+/** {@link loadDocsFile} together with the parsed file, for a reader that shows where values are set. */
+export function loadDocsFileWithSource(projectRoot: string, root: string): DocsFileWithSource {
   const path = join(projectRoot, ...root.split('/'), DOCS_FILE_NAME);
-  const value = readTopLevel(path);
+  const document = readTopLevel(path);
   try {
-    return parseDocsFile(value);
+    return {
+      settings: parseDocsFile(document),
+      file: `${root}/${DOCS_FILE_NAME}`,
+      document,
+      present: existsSync(path),
+    };
   } catch (err) {
     if (err instanceof DocsConfigError) {
       throw new DocsConfigError(`${path}: ${err.message}`, { cause: err });

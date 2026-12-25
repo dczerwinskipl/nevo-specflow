@@ -98,8 +98,9 @@ Project
 │       ├── Documents, Sessions, Changes, Repository   Primary pages under the Specification
 │       ├── Tasks                         /specs/:specId/tasks (optional ?blocking or ?group filter)
 │       └── Full Task                     /specs/:specId/tasks/:taskId
-└── Session                               /sessions/:sessionId, top-level route
-    └── Secondary local inspector         Context (default on split entry) and user-selected detail
+├── Session                               /sessions/:sessionId, top-level route
+│   └── Secondary local inspector         Context (default on split entry) and user-selected detail
+└── Settings                              /settings/:page/:item?, administrators only
 ```
 
 Every UI Session start is from a Specification, but the Session remains an independent resource
@@ -110,8 +111,9 @@ Specification context; a standalone Session has none. An association supplies na
 not ownership or execution authority.
 
 Global navigation is deliberately small: the Specification switcher (with **Browse all
-specifications**) and, inside a Specification, its views (Overview, Sessions, Tasks, Documents,
-Changes, Repository). Project Settings earns a global entry once its real surface exists.
+specifications**), inside a Specification its views (Overview, Sessions, Tasks, Documents,
+Changes, Repository), Documentation, and last [Settings](settings.md), a section that expands in
+place and is offered only with `settings.view`.
 UI Playground is development-only direct navigation.
 
 Every Current/Archive row of the Specifications list is a real link to `/specs/:specId`. The
@@ -149,6 +151,7 @@ Compact/Narrow always open the Session directly, with no miniature floating repl
 | New Session               | the Specification's Sessions list, its empty state, Continue session, the preparation block                                                                                       | routed Primary (`/specs/:specId/sessions/new`)            |
 | Session (Full Session)    | a Session row or Continue session, Create with an agent (demo mode), a stable route                                                                                               | routed Primary + Secondary                                |
 | Session Context           | default on split-capable Session entry; the **Context** action on Narrow                                                                                                          | Secondary or pushed local detail                          |
+| Settings                  | the last entry of the navigation, with `settings.view`; links between its pages; a stable route                                                                                   | routed Primary; a list with details on six of its pages   |
 | Session inspection detail | an explicit click on a Work block, a Related Task or another Context row (the Task tab is a stand-in)                                                                             | a tab or the active tab's local stack; never a third pane |
 
 The table defines reachability. A product row keeps a stable neutral destination: a Specifications
@@ -171,7 +174,10 @@ Specification. The start screen itself is specified in [Full Session](full-sessi
 On `/specs/:specId/**` the navigator shows that Specification. On `/sessions/:sessionId` the active
 Specification is the home `specId` of the Session's association read when it is `available`, with
 **Sessions** active; while the association loads, and for `standalone`, `forbidden`, `missing` or
-`unavailable`, no Specification section shows. There is no "last opened Specification" cache. The
+`unavailable`, no Specification section shows. In Settings and Documentation opened from a
+Specification or from one of its Sessions the navigator keeps that Specification and offers the way
+back to it, per browser tab ([The open Specification](settings.md#the-open-specification)). Nothing
+else reads that context: there is no "last opened Specification" cache. The
 Specification's Session preview comes from the workspace Sessions section (first three
 `active`/`attention` rows, attention first); its active count shows only when the section has no
 `hasMore` and no row of status `unknown`, otherwise a partial-activity line says so. **All
@@ -230,17 +236,18 @@ Close beside it (`AppWorkspace` hides the stacked Close by default).
 **Back goes to a defined parent**, not to raw browser history, and it resolves the same way for a
 screen opened from a deep link, a reload or another tab (`app/navigation/backParent.ts`):
 
-| Screen (Narrow)                       | Back leads to                                                     |
-| ------------------------------------- | ----------------------------------------------------------------- |
-| A document of Documents               | the Documents list (the tree under it), a deep link included      |
-| A document promoted from the Overview | the Overview it came from (that visit's router state; see below)  |
-| A documentation article               | the previous article, then the documentation (the reader's rules) |
-| Activity history                      | the Overview (the owning Primary)                                 |
-| The Workflow inspector                | the screen it was opened from (the owning Primary)                |
-| A Task opened from the Overview       | the Overview it came from (that visit's router state)             |
-| Any other Task page                   | the Tasks page (the navigation's Tasks), a deep link included     |
-| A refused new Session (Sessions off)  | the Overview (not the turned-off Sessions area)                   |
-| A deeper Secondary screen             | its parent in the same stack                                      |
+| Screen (Narrow)                       | Back leads to                                                            |
+| ------------------------------------- | ------------------------------------------------------------------------ |
+| A document of Documents               | the Documents list (the tree under it), a deep link included             |
+| A document promoted from the Overview | the Overview it came from (that visit's router state; see below)         |
+| A documentation article               | the previous article, then the documentation (the reader's rules)        |
+| Activity history                      | the Overview (the owning Primary)                                        |
+| The Workflow inspector                | the screen it was opened from (the owning Primary)                       |
+| An entry of a Settings list           | the page whose link opened it (that visit's router state), else its list |
+| A Task opened from the Overview       | the Overview it came from (that visit's router state)                    |
+| Any other Task page                   | the Tasks page (the navigation's Tasks), a deep link included            |
+| A refused new Session (Sessions off)  | the Overview (not the turned-off Sessions area)                          |
+| A deeper Secondary screen             | its parent in the same stack                                             |
 
 Back keeps the context the existing contracts provide: the selected Specification and its
 collection, and the documentation's workspace, search and reading positions (the reader's own

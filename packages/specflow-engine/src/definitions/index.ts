@@ -9,6 +9,12 @@ export {
   getStableProjectCatalogue,
   lookupProjectArchetype,
 } from './process-catalogue';
+export {
+  projectDefinitionsOf,
+  readProjectDefinitions,
+  type DefinitionFile,
+  type ProjectDefinitions,
+} from './project-definitions';
 export { DefinitionSeedError, locateSeedDirectory, openSeedSource } from './seed';
 export {
   listProjectDefinitions,

@@ -27,7 +27,7 @@ import {
 } from '../features/tasks';
 import { createDemoWorkflow } from '../features/workflow';
 import type { DemoProgress } from '../features/specs/demo/endpoints';
-import { demoSpecificationArchetypes } from './catalogue';
+import { demoDefinitions, demoSpecificationArchetypes } from './catalogue';
 import { createDemoState, type DemoStateOptions } from './state';
 
 export { DemoOperationError, type DemoFailureStage, type DemoState } from './state';
@@ -146,6 +146,7 @@ export function createDemoRuntime(environment: DemoEnvironment) {
 
   return {
     environment,
+    definitions: demoDefinitions,
     ...repositories,
     sessionReferences,
     sessionList,

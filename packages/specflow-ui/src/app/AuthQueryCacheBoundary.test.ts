@@ -8,6 +8,7 @@ import {
   startedSessionOf,
 } from '../features/sessions/start/handoff/startedSession';
 import { bindAuthQueryCache } from './AuthQueryCacheBoundary';
+import { openSpecificationStore } from './navigation/specification-context/openSpecificationStore';
 
 const session = (id: string): AuthSessionResponse => ({
   authenticationRequired: true,
@@ -62,6 +63,21 @@ describe('Auth Query cache isolation', () => {
     expect(startedSessionOf('a', 'session-1')).toBeDefined();
     await auth.loginWithPassword('b', 'secret');
     expect(startedSessionOf('a', 'session-1')).toBeUndefined();
+    detach();
+  });
+
+  it('gives the next user no Specification of the previous one', async () => {
+    const { auth, detach } = setup(() => Promise.resolve(session('a')));
+    openSpecificationStore.set({
+      specId: 'admission',
+      collection: 'current',
+      view: 'documents',
+      address: '/specs/admission/documents',
+    });
+    await auth.refresh();
+    expect(openSpecificationStore.get()?.specId).toBe('admission');
+    await auth.loginWithPassword('b', 'secret');
+    expect(openSpecificationStore.get()).toBeUndefined();
     detach();
   });
 

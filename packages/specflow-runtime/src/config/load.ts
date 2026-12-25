@@ -26,32 +26,21 @@ export interface LoadRuntimeConfigOptions {
 export async function loadRuntimeConfig(
   options: LoadRuntimeConfigOptions,
 ): Promise<LoadedRuntimeConfig> {
-  assertAbsolutePath(options.projectConfigPath, 'projectConfigPath');
-  if (options.localConfigPath) {
-    assertAbsolutePath(options.localConfigPath, 'localConfigPath');
-  }
-
+  const { documents, sources } = await readConfigurationDocuments(options);
+  const { project: projectDocument, local: localDocument } = documents;
   const projectPath = options.projectConfigPath;
   const localPath = options.localConfigPath;
 
-  const projectDocument = await readRequiredConfig(projectPath);
   const projectSource = runtimeSection(projectDocument, projectPath, true);
   assertProjectRuntimeConfigOwnership(projectSource);
   validateProjectAuthorizationSource(projectSource);
 
-  let localExists = false;
   let localSource: Record<string, unknown> | undefined;
-  let localDocument: unknown;
-
-  if (localPath) {
-    localExists = await fileExists(localPath);
-    if (localExists) {
-      localDocument = await readRequiredConfig(localPath);
-      localSource = runtimeSection(localDocument, localPath, false);
-      if (localSource) {
-        assertNoLocalAuthorization(localSource);
-        assertLocalRuntimeConfigOwnership(localSource);
-      }
+  if (sources.local !== undefined) {
+    localSource = runtimeSection(localDocument, sources.local, false);
+    if (localSource) {
+      assertNoLocalAuthorization(localSource);
+      assertLocalRuntimeConfigOwnership(localSource);
     }
   }
 
@@ -77,10 +66,29 @@ export async function loadRuntimeConfig(
 
   return {
     config: { ...parseRuntimeConfig(merged), specs, sessions, docs },
-    sources: {
-      project: projectPath,
-      ...(localExists && localPath ? { local: localPath } : {}),
-    },
+    sources,
+    documents,
+  };
+}
+
+/** The parsed configuration files, before any validation; an absent local file is left out. */
+export async function readConfigurationDocuments(
+  options: LoadRuntimeConfigOptions,
+): Promise<Pick<LoadedRuntimeConfig, 'documents' | 'sources'>> {
+  const { projectConfigPath: project, localConfigPath: local } = options;
+  assertAbsolutePath(project, 'projectConfigPath');
+  if (local) {
+    assertAbsolutePath(local, 'localConfigPath');
+  }
+
+  const projectDocument = await readRequiredConfig(project);
+  if (!local || !(await fileExists(local))) {
+    return { documents: { project: projectDocument }, sources: { project } };
+  }
+
+  return {
+    documents: { project: projectDocument, local: await readRequiredConfig(local) },
+    sources: { project, local },
   };
 }
 

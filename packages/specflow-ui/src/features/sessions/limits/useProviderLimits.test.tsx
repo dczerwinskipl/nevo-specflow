@@ -85,11 +85,19 @@ describe('provider limits query lifecycle', () => {
     const { wrapper } = setup();
     const source = {
       queryKey: ['initial-error'],
-      read: vi.fn().mockRejectedValue(failure('network')),
+      read: vi.fn().mockRejectedValueOnce(failure('network')).mockResolvedValue(readings()),
     };
     const { result } = renderHook(() => useProviderLimitsState(source), { wrapper });
-    await waitFor(() => expect(result.current).toEqual({ status: 'initial-error' }));
+    await waitFor(() => expect(result.current.status).toBe('initial-error'));
+    expect(result.current.readings).toBeUndefined();
     expect(source.read).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      if (result.current.status === 'initial-error') {
+        result.current.retry();
+      }
+    });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
   });
 
   it('retains the same safe readings during refresh and a transient refresh failure', async () => {

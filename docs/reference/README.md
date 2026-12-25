@@ -36,6 +36,7 @@ Choose the resource first:
 | Follow asynchronous Create progress                    | [Operation progress (SSE)](api/operation-progress.md)             |
 | List recent Specification operations                   | [Specification operations](api/specs-operations-list.md)          |
 | Read or search documentation from a workspace          | [Workspace documentation](api/workspace-docs.md)                  |
+| Read the settings in use and where they come from      | [Settings](api/settings.md)                                       |
 
 The demo Runtime exposes additional in-memory creation endpoints; their current
 behavior is documented in [Demo creation API](api/specification-creation-demo.md).

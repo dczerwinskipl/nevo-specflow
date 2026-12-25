@@ -32,9 +32,10 @@ these files.
 | [Specification Sessions list](specification-sessions.md)                       | A Specification's Sessions: the shared Session row, Current/Archive, Show more paging, states, freshness.                     |
 | [Specification Repository](specification-repository.md)                        | Repository sections, branch update (preview, conflicts, resolvers, Continue, Abort, recovery, start point), commit history.   |
 | [Changes viewer](changes-viewer.md)                                            | An attempt commit's file diffs: entry points, identity and toolbar, Jump to file, Load diff, states, progressive loading.     |
+| [Settings](settings.md)                                                        | Read-only Settings pages, values and their scope, the open Specification kept in the navigation, states.                      |
 | [Authentication recovery](authentication-recovery.md)                          | How the UI recovers when the Runtime session expires or authentication fails.                                                 |
 | [Document tree](documents-tree.md)                                             | Registered, missing and unclassified document rows, requirements and errors.                                                  |
-| [Create archetypes](create-archetypes.md)                                      | Archetype selection, defaults, catalogue and creation flow.                                                                   |
+| [Create: specification types](create-archetypes.md)                            | Specification type selection, defaults, catalogue and creation flow.                                                          |
 | [Documents cross-screen states](documents-cross-screen-states.md)              | State matrix, screen transitions and accessibility.                                                                           |
 | [Documents editor mode](documents-editor-mode.md)                              | Documents with several open tabs, read-only tabs in a Session, tablet threshold.                                              |
 | [Documents and Create with archetypes](documents-archetypes-ui.md)             | Document types, unclassified/missing files, expected documents, Create archetype, tab states.                                 |

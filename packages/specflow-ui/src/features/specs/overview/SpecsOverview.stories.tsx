@@ -6,17 +6,19 @@ import {
   Outlet,
   RouterProvider,
   createMemoryHistory,
-  createRootRoute,
+  createRootRouteWithContext,
   createRoute,
   createRouter,
 } from '@tanstack/react-router';
 import type { AuthSessionResponse } from '@nevo/specflow-contracts/authentication';
 
+import type { SpecFlowRouterContext } from '../../../app/router';
 import { SpecFlowShell } from '../../../app/SpecFlowShell';
 import { UiPlaygroundScreen } from '../../../app/screens';
 import { LoginScreen } from '../../../auth/LoginScreen';
 import { createAuthStore } from '../../../auth/store';
 import { StoryLocalization } from '../../../i18n/StoryLocalization';
+import { createSpecFlowAppServices } from '../../../services';
 import { expectGroupHeaderBand } from '../../../shared/operational-list/groupHeader.stories-support';
 import { settleViewport } from '../../../test-support/viewportSettle.stories-support';
 import type { AppLocale } from '../../../i18n';
@@ -177,8 +179,16 @@ function OverviewFixture({
       },
       session,
     );
+    // The shell's navigation asks whether to offer Settings; these stories are of a user without them.
+    const services = createSpecFlowAppServices({
+      authStore: auth,
+      settingsApi: {
+        access: () => Promise.resolve({ view: false, manage: false }),
+        read: () => Promise.reject(new Error('No Settings in this fixture.')),
+      },
+    });
     // Router/auth are deterministic story providers; navigation itself is the real product shell.
-    const root = createRootRoute({ component: Outlet });
+    const root = createRootRouteWithContext<SpecFlowRouterContext>()({ component: Outlet });
     const overview = createRoute({
       getParentRoute: () => root,
       path: '/',
@@ -211,6 +221,7 @@ function OverviewFixture({
     return createRouter({
       routeTree: root.addChildren([overview, login, playground]),
       history: createMemoryHistory({ initialEntries: ['/'] }),
+      context: { auth, services },
     });
   }, [state, interactive, operations, creationProblem]);
 
@@ -362,10 +373,14 @@ export const FirstRunWithoutDefinitions: Story = {
   tags: ['contract'],
   args: { state: stateOptions.emptyCurrent, creationProblem: 'missing' },
   play: async ({ canvas, userEvent }) => {
-    await expect(canvas.getByText(/This project has no available archetypes/)).toBeVisible();
+    await expect(
+      canvas.getByText(/This project has no available specification types/),
+    ).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'New specification' })).toBeEnabled();
     await userEvent.click(canvas.getByRole('button', { name: 'Refresh' }));
-    await expect(canvas.queryByText(/This project has no available archetypes/)).toBeNull();
+    await expect(
+      canvas.queryByText(/This project has no available specification types/),
+    ).toBeNull();
   },
 };
 
@@ -373,7 +388,9 @@ export const FirstRunWithInvalidDefinitions: Story = {
   tags: ['contract'],
   args: { state: stateOptions.emptyCurrent, creationProblem: 'invalid' },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText(/The archetype definitions contain errors/)).toBeVisible();
+    await expect(
+      canvas.getByText(/The specification type definitions contain errors/),
+    ).toBeVisible();
     await expect(canvas.queryByText(/definitions install/)).toBeNull();
     await expect(canvas.getByRole('button', { name: 'New specification' })).toBeEnabled();
   },

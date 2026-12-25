@@ -68,14 +68,14 @@ coordinates of a mock, MCP Apps, a separate file manager. Publishing is never a 
 
 An artifact is independent of HTML and of the message that shows it [owner].
 
-| Field      | Meaning                                                                        |
-| ---------- | ------------------------------------------------------------------------------ |
-| `id`       | Stable identity, created by the Runtime                                        |
-| `type`     | `html`, `image`, `mermaid`, `markdown`; fixed for the life of the artifact     |
-| `title`    | One line; may change with a version                                            |
-| `versions` | Immutable, numbered from 1; content, size, digest, time, theme it was made for |
-| `author`   | Provider and model of the Turn                                                 |
-| `context`  | Session and Turn, and the Session's Specification and Tasks when it has them   |
+| Field      | Meaning                                                                      |
+| ---------- | ---------------------------------------------------------------------------- |
+| `id`       | Stable identity, created by the Runtime                                      |
+| `type`     | `html`, `image`, `mermaid`, `markdown`; fixed for the life of the artifact   |
+| `title`    | One line; may change with a version                                          |
+| `versions` | Immutable, numbered from 1; content, size, digest, time, style file used     |
+| `author`   | Provider and model of the Turn                                               |
+| `context`  | Session and Turn, and the Session's Specification and Tasks when it has them |
 
 - The Runtime fills `author` and `context` from the Turn it admitted. A request that names them is
   refused, as for agent notes.
@@ -119,11 +119,11 @@ Session is deleted.
 One contract for every provider and **one application service** behind it [owner]. Validation, limits,
 versions, references and storage live in that service. A provider adapter only carries the call:
 
-| Operation          | Input                                                       | Result                                     |
-| ------------------ | ----------------------------------------------------------- | ------------------------------------------ |
-| `publish_artifact` | `title`, `type`, `content` or `path`, optional `artifactId` | The reference to paste                     |
-| `list_artifacts`   | none                                                        | Those of the Session and its Specification |
-| `read_artifact`    | `id`, optional `version`                                    | The content                                |
+| Operation          | Input                                                                    | Result                                     |
+| ------------------ | ------------------------------------------------------------------------ | ------------------------------------------ |
+| `publish_artifact` | `title`, `type`, `content` or `path`, optional `styles` and `artifactId` | The reference to paste                     |
+| `list_artifacts`   | none                                                                     | Those of the Session and its Specification |
+| `read_artifact`    | `id`, optional `version`                                                 | The content                                |
 
 - `content` goes directly to the Runtime; nothing is written to the repository first [owner].
 - `path` is for files that already exist in the checkout, mostly screenshots. The existing workspace
@@ -151,37 +151,70 @@ common way, because a Plan Turn of Claude and Codex has no shell.
   and these tools, nothing else.
 - Codex: the last check is one Turn in which the model itself chooses the tool. It
   is a condition of accepting the Codex transport in PR 2, not of starting the work.
-- Antigravity: the CLI warns `--mode plan has no effect while slash command expansion is disabled`,
-  and the adapter launches it with exactly these two flags. This is a separate question about the
-  existing product [owner]; publishing works with and without the flag.
+- Antigravity: its Plan mode does not plan in SpecFlow today (#515). That is a separate defect [owner];
+  publishing works with and without it.
 
 ### What the agent is told
 
-The tool description is part of the contract; in the probes it decided whether Plan worked. One
-model refused to publish until the text said it is allowed. It says:
+Only the technical use of the capability, the same for every role and provider [owner]. It is the tool
+description, and it is part of the contract: in the probes one model refused to publish in Plan until
+the text said it is allowed. It says:
 
 - use it when seeing beats reading; it changes no project file and works in every mode;
 - publish the smallest thing that answers the question, without a page header, title or navigation;
 - each alternative is its own artifact, placed next to the sentence about it;
-- it must work at 390 px and in light and dark, using the listed variables;
+- it must work at 390 px and in light and dark; how to pass the project's style file;
 - the frame follows the content: reserve no empty space, let an opened menu take part in the layout;
-- use the real names and data of the project, not invented ones;
+- without a style file keep a neutral look; use the real names and data of the project;
 - no network: everything is inside the content.
 
-## Look of the designed application
+It says nothing about UX or a design system. That belongs to the role.
 
-The agent designs for the application in the project, which need not look like SpecFlow [owner].
+## Who knows what
 
-- The project names a CSS file of variables: `artifacts.themes.<name>: <path>` in
-  `.nevo/config.yaml`, with one default. Several products in one repository have several themes.
-- The file defines colours, typography, spacing, borders, radii and interaction states, for light and
-  dark. The Runtime injects it into the frame and switches the scheme; the artifact is one file.
-- The agent receives the names and values of the variables with the tool. Components are not provided.
-- A version records the content of the theme it was made for, so an accepted design does not change
-  when the tokens do. A new version uses the current theme.
-- Without a configured theme a neutral set with the same names is used.
-- For this repository the file is generated from the Nevo UI tokens, with the literal value of each
-  token per scheme.
+Artifacts are a **capability of an agent**, not a role, a workflow step or a process [owner]. The same
+agent analyses the problem, designs, publishes a proposal, takes the remarks and publishes the next
+version. An architect uses the capability for a diagram, a reviewer for results.
+
+| Part                         | Responsibility                                                                |
+| ---------------------------- | ----------------------------------------------------------------------------- |
+| SpecFlow Runtime             | The publishing operations and the technical instructions for them             |
+| Role, e.g. UX Designer       | How to design, which design system applies, how to prepare and iterate a mock |
+| Design system of the project | The existing source on components, tokens, look and conventions               |
+| Provider                     | Does the work with the instructions it received                               |
+
+There is **no configuration, instruction layer or guidance file specific to artifacts** [owner]. What a
+role lacks is added to its instructions or to the documentation of the design system, and referenced
+from the role.
+
+**Measured.** The same dialog was requested in Plan twice with the technical instructions alone and
+twice with the UX Designer profile, the design system documents and its full list of variables. Alone,
+the result had boxes inside boxes and its own red. With them, it matched the existing dialog of the
+product in colours, spacing and buttons. It is a small sample, of one model and one task.
+
+### A gap in roles, to fix in general
+
+A role reaches an agent only in the brief of a workflow step. An ordinary conversation gets no role
+and not even the project's instructions for agents (`sessions.agentInstructions`), and it is the main
+place for designing. The general fix, useful without artifacts too: a Session can be started with an
+agent archetype of the project, and receives its profile and the project's instructions the way a step
+does. It is a separate, earlier change with its own mock of the start screen.
+
+For this repository the UX Designer profile exists, but no agent archetype names it. The same change
+adds the archetype and extends the profile with working through published proposals.
+
+### Styles of the designed application
+
+The designed application need not look like SpecFlow [owner]. No setting names its styles:
+
+- `publish_artifact` takes an optional `styles`: a CSS file in the checkout, usually the tokens of the
+  design system. The role or the documentation of the design system names the file; several products in
+  one repository simply have several files.
+- The Runtime copies the file into the version, under the same file rules as `path`, and puts it in the
+  frame before the content. An accepted design therefore does not change when the tokens do.
+- The frame sets light or dark on the document as `color-scheme` and `data-theme`. A file that switches
+  by another attribute is adapted in the content; for Nevo UI that is `data-nevo-theme`.
+- Nothing is provided beyond the file: no components and no library.
 
 ## Isolation
 
@@ -258,8 +291,11 @@ Each is useful alone. The order is fixed by dependencies.
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
 | **1. Messages**                | Mermaid in messages, phone fixes, foreign images as links, the four empty tabs removed                                         | A diagram in an answer is readable and can be opened on a phone, also after turning it               |
 | **2. Artifacts**               | Model, storage, versions, the three operations on three providers in every mode, images and Mermaid inline, index in the panel | An agent in Plan publishes a screenshot and a diagram on each provider; no project file changes      |
-| **3. Interactive HTML**        | Isolated renderer, application CSP, themes, full preview, own address, download                                                | The attacks listed above fail in all three ways of showing; one file works in light, dark and 390 px |
+| **3. Interactive HTML**        | Isolated renderer, application CSP, `styles`, full preview, own address, download                                              | The attacks listed above fail in all three ways of showing; one file works in light, dark and 390 px |
 | **4. Working with a proposal** | Answers, pinning to the Specification and Task, pinned artifacts in the brief, reading from later Sessions                     | Claude makes three versions, the owner accepts the second, Codex implements exactly that one         |
+
+Roles in an ordinary conversation ([the gap above](#a-gap-in-roles-to-fix-in-general)) come as a
+separate general change before PR 3, where designing with artifacts starts.
 
 They are stages of one feature, not four projects [owner]. Before PR 2 and PR 3 the owner accepts
 **one coherent mock of the whole experience**, after an independent UX review. It shows, each also on a
@@ -291,7 +327,7 @@ written with PR 2 and extended in PR 3.
 | Area                         | Status                                                                           |
 | ---------------------------- | -------------------------------------------------------------------------------- |
 | Claude in Plan               | Confirmed in a trial                                                             |
-| Antigravity in Plan          | Confirmed in a trial; what its Plan prevents is checked apart from this work     |
+| Antigravity in Plan          | Confirmed in a trial; its Plan mode is a separate defect (#515)                  |
 | Codex in Plan                | Transport only. A Turn with the model is needed before its transport is accepted |
 | Isolation in Chromium        | Confirmed in a trial                                                             |
 | Isolation in Safari, Firefox | To check. The iPhone is a condition of accepting PR 3                            |

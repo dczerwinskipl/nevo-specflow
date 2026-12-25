@@ -931,6 +931,24 @@ describe('per-turn read-only conversation while checkout write lock is active', 
     });
   });
 
+  it('starts nothing for a Turn that must write while another agent has the checkout', async () => {
+    const { sessionId, observed, admit } = await lockedSetup({
+      modes: ['read-only', 'workspace-write'],
+      locked: () => true,
+    });
+
+    await expect(
+      runtime!.start(
+        'actor',
+        sessionId,
+        { requestId: randomUUID(), message: 'Carry it out.' },
+        { mustWrite: true },
+      ),
+    ).rejects.toMatchObject({ code: 'TURN_CONFLICT' });
+    expect(admit).not.toHaveBeenCalled();
+    expect(observed).toEqual([]);
+  });
+
   it('tells the agent, not the owner record, that a fallback Turn is read-only, and once that writing is back', async () => {
     let locked = true;
     const { messages, say } = await lockedSetup({

@@ -1179,6 +1179,22 @@ describe('agent step execution', () => {
     await expect(free.execution.admission()).resolves.toEqual({});
   });
 
+  it('checks an agent for a Session outside the steps as a start does, without reading Git', async () => {
+    const free = fakes();
+    await expect(free.execution.checkSession(SPEC, launch)).resolves.toMatchObject({
+      kind: 'available',
+      launch,
+      baseline: 'unchecked',
+    });
+    expect(free.calls).toEqual([]);
+
+    const full = fakes({ slots: { claims: ['live-1'], live: ['live-1'], max: 1 } });
+    await expect(full.execution.checkSession(SPEC, launch)).resolves.toMatchObject({
+      kind: 'unavailable',
+      reason: 'agent-limit',
+    });
+  });
+
   it("names the agent holding the checkout for another subject, never for the subject's own", async () => {
     const hold: CheckoutHold = {
       kind: 'agent-outcome-unknown',

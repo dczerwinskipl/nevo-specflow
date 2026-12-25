@@ -196,7 +196,7 @@ dashboard configuration). The Overview renders what the reads deliver.
   until ‹Task›'s outcome is known"; the step's manual start stays, never the primary. When agents wait for a clean checkout (`git.waits.runWithAgent`) one note with the file
   count leads the groups, with **Commit changes…** (the Commit panel). While an agent attempt's own commit
   runs neither this note nor the Repository block asks for a commit: that passes by itself. The note is also
-  left out while an agent holds the checkout: the files may be its work, and no other agent can start then.
+  left out while any agent works in the checkout: the files may be its work, and no other agent can start then.
 
   **One primary** per page, by one rule over the rows in order: none while the page is stale or any
   agent's outcome is unknown; else the first command of the first Needs you row that has one

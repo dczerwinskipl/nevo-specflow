@@ -13,6 +13,7 @@ type Commit = Parameters<typeof useCheckoutFollowsWork>[2];
 interface Props {
   readonly works: Works;
   readonly commit?: Commit;
+  readonly inUse?: boolean;
 }
 
 const implementing: Works = [
@@ -20,14 +21,14 @@ const implementing: Works = [
 ];
 const committing = { attemptId: 'attempt-1', reason: 'attempt-commit-pending' } as Commit;
 
-it('reads the checkout once when an attempt ends and when its commit ends, not on every render', async () => {
+it('reads the checkout once when an attempt, its commit or any agent in the checkout ends, not on every render', async () => {
   const read = vi.fn(() => Promise.resolve({}));
   const client = new QueryClient();
   const before: Props = { works: implementing };
   const { rerender } = renderHook(
-    ({ works, commit }: Props) => {
+    ({ works, commit, inUse = false }: Props) => {
       useQuery({ queryKey: checkoutGitKey('spec-1'), queryFn: read });
-      useCheckoutFollowsWork('spec-1', works, commit);
+      useCheckoutFollowsWork('spec-1', works, commit, inUse);
     },
     {
       initialProps: before,
@@ -49,4 +50,8 @@ it('reads the checkout once when an attempt ends and when its commit ends, not o
   await settledReads(2);
   rerender({ works: [] });
   await settledReads(3);
+  rerender({ works: [], inUse: true });
+  await settledReads(4);
+  rerender({ works: [] });
+  await settledReads(5);
 });

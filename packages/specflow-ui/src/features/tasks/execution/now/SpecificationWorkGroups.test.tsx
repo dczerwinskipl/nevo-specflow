@@ -116,6 +116,7 @@ function renderGroups(
     readonly automation?: AutomationInNow;
     readonly queued?: ReadonlySet<string>;
     readonly startHeld?: boolean;
+    readonly checkoutInUse?: boolean;
   },
   stale = false,
 ) {
@@ -133,6 +134,7 @@ function renderGroups(
           onOpenTask={props.onOpenTask ?? vi.fn()}
           onOpenReadyTasks={vi.fn()}
           startHeld={props.startHeld ?? false}
+          checkoutInUse={props.checkoutInUse ?? false}
           automation={props.automation}
           {...(props.queued ? { queued: props.queued } : {})}
         />
@@ -329,9 +331,9 @@ describe('SpecificationWorkGroups', () => {
     ).toEqual(asked);
   });
 
-  it('asks for no commit while an agent holds the checkout: the files may be its work', () => {
+  it('asks for no commit while an agent works in the checkout: the files may be its work', () => {
     git.state = { waits: { runWithAgent: true }, files: [{}, {}], attempts: [] };
-    renderGroups({ activeWorks: [work('T-4', 'working')], startHeld: true });
+    renderGroups({ activeWorks: [work('T-4', 'working')], checkoutInUse: true });
 
     expect(screen.queryByText(/2 uncommitted files/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Commit changes…' })).toBeNull();

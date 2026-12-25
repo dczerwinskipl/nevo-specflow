@@ -75,6 +75,11 @@ export interface SpecificationWorkGroupsProps {
    * once above its rows.
    */
   readonly startHeld?: boolean;
+  /**
+   * An agent works in the checkout, the Specification step's own included: the uncommitted files may
+   * be its work and no other agent could start, so no commit is asked for.
+   */
+  readonly checkoutInUse?: boolean;
   /** Automation, while it has something to say. */
   readonly automation?: AutomationInNow | undefined;
   /** The Tasks it starts itself: their Next rows offer no start. */
@@ -103,6 +108,7 @@ export function SpecificationWorkGroups({
   onOpenTask,
   onOpenReadyTasks,
   startHeld = false,
+  checkoutInUse = false,
   automation,
   queued = NONE,
 }: SpecificationWorkGroupsProps) {
@@ -114,10 +120,9 @@ export function SpecificationWorkGroups({
   const openSession = useOpenSession();
   const attentionCommands = useAttentionCommands();
   const git = useCheckoutGitState(specId);
-  // Nothing is asked of the owner while an agent holds the checkout (the files may be its work, and
-  // no other agent could start) or while an attempt's own commit runs.
+  // An attempt's own commit passes by itself: nothing is asked of the owner while it runs either.
   const blockerFiles =
-    git.state?.waits.runWithAgent && !startHeld && !isCommitRunning(git.state)
+    git.state?.waits.runWithAgent && !checkoutInUse && !isCommitRunning(git.state)
       ? git.state.files.length
       : undefined;
 

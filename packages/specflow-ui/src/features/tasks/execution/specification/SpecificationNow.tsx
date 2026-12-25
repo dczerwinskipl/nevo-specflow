@@ -185,7 +185,13 @@ function SpecificationNowBlock({
   const list = useOverviewTaskList(specId, taskListDigestOf({ groups: taskGroups, activeWorks }));
   // Idle Tasks' steps by title, from the task types the Specification projection lists.
   const stepTitleOf = taskStepTitlesOf(projection.specification?.taskTypes);
-  useCheckoutFollowsWork(specId, activeWorks, projection.attemptCommit);
+  // Another subject's agent attempt holds the checkout (working, or its outcome unknown): the start
+  // command refuses every agent start (`checkout-busy`) until it is settled.
+  const startHeld = projection.checkoutHold !== undefined;
+  const ownTurn = projection.agentAttempt?.turn.state;
+  const checkoutInUse =
+    startHeld || ownTurn === 'working' || ownTurn === 'stopping' || ownTurn === 'unknown';
+  useCheckoutFollowsWork(specId, activeWorks, projection.attemptCommit, checkoutInUse);
   const { position } = projection;
   const terminal = position.kind === 'terminal';
   const git = useCheckoutGitState(specId);
@@ -227,9 +233,6 @@ function SpecificationNowBlock({
   // Agent work that runs now versus owner work and Tasks started and idle.
   const { running, ownerWorking, started } = taskWorkStatesOf(activeWorks, inProgress);
   const readyCount = next !== undefined && next !== 'failed' ? next.count : (ready ?? 0);
-  // Another subject's agent attempt holds the checkout (working, or its outcome unknown): the start
-  // command refuses every agent start (`checkout-busy`) until it is settled.
-  const startHeld = projection.checkoutHold !== undefined;
 
   const abandonment = terminal ? position.abandonment : undefined;
   const phases = terminal ? undefined : phaseBarOf(projection.outline);
@@ -291,6 +294,7 @@ function SpecificationNowBlock({
         onOpenTask={onOpenTask}
         {...(onOpenReadyTasks ? { onOpenReadyTasks } : {})}
         startHeld={startHeld}
+        checkoutInUse={checkoutInUse}
         automation={automation.row}
         queued={automation.queued}
       />
@@ -321,6 +325,7 @@ function SpecificationNowBlock({
         attention={attention}
         next={{ rows: [], count: 0 }}
         ownPrimary
+        checkoutInUse={checkoutInUse}
         readAt={workspace.dataUpdatedAt}
         fullTaskHref={fullTaskHref}
         onOpenTask={onOpenTask}

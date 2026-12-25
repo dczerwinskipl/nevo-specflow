@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { lstat, readFile } from 'node:fs/promises';
-import { parse as parseYaml } from 'yaml';
+import { parse as parseYaml, YAMLParseError } from 'yaml';
 
 import type { ResolvedProjectHome } from '../../project/home/home';
 import { GitCapabilityError } from '../../git/errors';
@@ -134,7 +134,12 @@ async function readYaml(path: string, optional: boolean): Promise<unknown> {
       throw error;
     }
 
-    throw invalid('Project Home configuration is unavailable or invalid.');
+    // The parser's own message quotes the file; the line does not.
+    throw invalid(
+      error instanceof YAMLParseError && error.linePos
+        ? `Invalid YAML in the local configuration at line ${String(error.linePos[0].line)}.`
+        : 'The local configuration is unavailable or invalid.',
+    );
   }
 }
 

@@ -588,16 +588,44 @@ describe('GET /api/settings', () => {
     });
   });
 
-  it('leaves out a replaced project value that is not valid', async () => {
+  it('says that a replaced project value is not valid, without the value', async () => {
     await withApp(projectApp, async (running) => {
       await write(
         '.nevo/config.yaml',
         PROJECT.replace('git:\n', "git:\n  worktrees: { baseRef: '' }\n"),
       );
 
-      expect((await settingsOf(running)).git).toMatchObject({
+      const { git } = await settingsOf(running);
+      expect(git).toMatchObject({
         status: 'available',
-        baseRef: { value: 'main', source: 'local' },
+        baseRef: { value: 'main', source: 'local', projectRefused: true },
+      });
+      expect(git).not.toHaveProperty('baseRef.projectValue');
+    });
+  });
+
+  it('names the broken file and the line, without its content', async () => {
+    await withApp(projectApp, async (running) => {
+      await write('.nevo/local/config.yaml', 'specs: {}\ngit: { token: client-secret-value');
+      const response = await running.read('ada');
+
+      expect(response.body).not.toContain('client-secret-value');
+      expect(response.json<Settings>().git).toEqual({
+        status: 'unavailable',
+        reason: 'invalid',
+        problem: 'Invalid YAML in the local configuration at line 2.',
+      });
+    });
+  });
+
+  it('says what is wrong with refused Git settings', async () => {
+    await withApp(projectApp, async (running) => {
+      await write('.nevo/local/config.yaml', LOCAL.replace('git:\n', 'git:\n  enabled: maybe\n'));
+
+      expect((await settingsOf(running)).git).toEqual({
+        status: 'unavailable',
+        reason: 'invalid',
+        problem: 'Local git.enabled must be a boolean.',
       });
     });
   });
@@ -627,7 +655,11 @@ describe('GET /api/settings', () => {
       expect(response.body).not.toContain('client-secret-value');
       expect(response.json<Settings>()).toMatchObject({
         restartRequired: true,
-        git: { status: 'unavailable', reason: 'invalid' },
+        git: {
+          status: 'unavailable',
+          reason: 'invalid',
+          problem: 'Invalid YAML in the project configuration at line 1.',
+        },
         documentation: {
           root: { source: 'unset' },
           content: { status: 'unavailable', reason: 'settings' },

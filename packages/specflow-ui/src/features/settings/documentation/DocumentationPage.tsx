@@ -24,19 +24,19 @@ function Content({
 }: Pick<DocumentationSettings, 'root'> & { content: AvailableContent }) {
   const { t } = useTranslation();
   const { file, exclude, proposals } = content;
-  const none = t('settings.value.none');
   // An absent list and an empty one mean the same: nothing is left out, no folder has ideas.
   const folders = (items: readonly string[]) => ({
     setting: items.length > 0 ? setInFile(items) : unset,
     show: (of: readonly string[]) => <Lines items={of} />,
     code: true,
-    byDefault: none,
+    byDefault: t('settings.docs.noFolders'),
     file,
   });
   // Without a list of its own every name is accepted, also when the file sets other things.
   const names = (items: readonly string[] | undefined) => ({
     setting: items === undefined ? unset : setInFile(items),
-    show: (of: readonly string[]) => (of.length > 0 ? <Chips items={of} /> : none),
+    show: (of: readonly string[]) =>
+      of.length > 0 ? <Chips items={of} /> : t('settings.value.none'),
     byDefault: t('settings.docs.anyName'),
     file,
   });

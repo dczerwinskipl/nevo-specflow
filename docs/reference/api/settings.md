@@ -43,17 +43,21 @@ Each setting that the two configuration files can set has a `source`:
 | `unset`   | Nothing is in use, so there is no `value` (not set, or SpecFlow does not use what is set) |
 
 With `local`, `projectValue` holds the project value that the local file replaces, when the project
-sets a valid one. With `project` and `local`, `defaultValue` holds the product default that the file
+sets one this answer can hold. `projectRefused` stands in its place when it cannot: a value of another
+type, an empty text or an unknown section id. The value itself is then only in the YAML, unless it is
+hidden there too. Other values that SpecFlow would refuse, such as a port that is too high, still come
+as `projectValue`. With `project` and `local`, `defaultValue` holds the product default that the file
 replaces: the value that would be in use if neither file set the key. The value and its source follow
 the merge described in
 [Runtime configuration](../../architecture/runtime/configuration.md#project-versus-local).
 
 There is no `defaultValue` when:
 
-- the product has no default: `server.host`, `server.port`, `server.tlsEnabled`, `signIn.mode` and
-  `signIn.passwordEnabled` must be set in the project file, and the addresses, models, certificate
+- the product has no default: one of the two files must set `server.host`, `server.port` and
+  `server.tlsEnabled`, the project file must set `signIn.mode` and `signIn.passwordEnabled`, and the
+  addresses, models, certificate
   files, key variables and similar settings are simply not in use when they are not set;
-- the default is decided elsewhere: `agents[].defaultModeId` by the agent program and its model, and
+- the default is decided elsewhere: `agents[].defaultModeId` by SpecFlow for each program and its model, and
   `agents[].executable` by looking for the program;
 - `execution.agentInstructions` is set and the project folder has no `AGENTS.md`.
 
@@ -108,8 +112,10 @@ return `status: unavailable`, and a single invalid definition file is listed in
 invalid or a link on its path is refused, `folder` when `docs.root` is not an existing folder, and
 `settings` when the `docs` section of a configuration file is invalid; in that case
 `documentation.root` and `documentation.semantic.enabled` are `unset`. A `git.worktreesRoot` inside the
-repository is `unset`, and the other Git settings stay. The Runtime log names the part
-and an error code, without the error text, because that text can quote the file.
+repository is `unset`, and the other Git settings stay. When the Git settings are refused,
+`git.problem` says why in English, without values from the files; for invalid YAML it names only the
+file and the line. The Runtime log names the part and an error code, without the error text, because
+that text can quote the file.
 
 The semantic search `state` is judged from the settings only: `configured` does not mean that the
 embedding server answers. `missing-api-key` means that the variable of the embedding key has no value;

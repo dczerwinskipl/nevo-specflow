@@ -16,7 +16,11 @@ const host = <T>(value: T, projectValue?: T, defaultValue?: T): Setting<T> => ({
 });
 
 const address = (name: Setting<string>, port: Setting<number>) =>
-  joinedSettings(name, port, 'in use', (first, second) => `${first ?? '?'}:${second ?? '?'}`);
+  joinedSettings(
+    [name, port] as const,
+    'in use',
+    (first, second) => `${first ?? '?'}:${second ?? '?'}`,
+  );
 
 describe('a value made of two settings', () => {
   it('has the source of the strongest part', () => {
@@ -38,6 +42,15 @@ describe('a value made of two settings', () => {
     // Only the host sets the port, and it has no default: the project's own half is still said.
     expect(address(host('0.0.0.0', '127.0.0.1'), host(443)).projectValue).toBe('127.0.0.1:?');
     expect(address(host('0.0.0.0'), host(443, 4318)).projectValue).toBe('?:4318');
+  });
+
+  it('has a refused project value when a part of it is refused', () => {
+    const refused = { value: 443, source: 'local', projectRefused: true } as const;
+    expect(address(project('127.0.0.1'), refused)).toEqual({
+      value: 'in use',
+      source: 'local',
+      projectRefused: true,
+    });
   });
 
   it('has a default when a part has one', () => {

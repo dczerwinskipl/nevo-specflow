@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Setting } from '@nevo/specflow-contracts/settings';
 import { isHidden } from './hidden';
-import { SettingOrigin, type DefaultingProgram } from './SettingOrigin';
+import { SettingOrigin } from './SettingOrigin';
 import { SettingRow, type SettingRowProps } from './SettingRow';
 import { settingLevels } from './settingLevels';
 
@@ -14,8 +14,6 @@ export interface ValueRowProps<T> extends Pick<SettingRowProps, 'code' | 'proble
   readonly help?: ReactNode;
   /** The default in words, when the settings have no value for it. */
   readonly byDefault?: ReactNode;
-  /** The program that decides the default. */
-  readonly program?: DefaultingProgram;
   /** Said in place of "Not set" when nothing is in use. */
   readonly notSet?: ReactNode;
   /** What happens while no file sets a value; replaces `help`. */
@@ -36,7 +34,6 @@ export function ValueRow<T>({
   help,
   problem,
   byDefault,
-  program,
   notSet,
   unsetHelp,
   file,
@@ -84,7 +81,7 @@ export function ValueRow<T>({
       help={hidden ? t('settings.value.hiddenHelp') : missing ? (unsetHelp ?? help) : help}
       origin={
         missing && byDefault === undefined ? undefined : (
-          <SettingOrigin label={label} levels={levels} file={file} program={program} />
+          <SettingOrigin label={label} levels={levels} file={file} />
         )
       }
     />

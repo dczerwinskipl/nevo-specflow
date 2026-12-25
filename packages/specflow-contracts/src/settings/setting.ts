@@ -19,8 +19,10 @@ export type SettingSource = (typeof SETTING_SOURCES)[number];
 export interface Setting<T> {
   readonly value?: T;
   readonly source: SettingSource;
-  /** Only with `local`: the committed value it wins over, when the project sets a valid one. */
+  /** Only with `local`: the committed value it wins over, when the project sets one of this type. */
   readonly projectValue?: T;
+  /** Only with `local`: the project sets something that is not a value of this setting. */
+  readonly projectRefused?: true;
   /**
    * Only with `project` and `local`: the product default the file's value replaces. Absent when the
    * product has none, or when the Runtime cannot tell it from the settings alone.
@@ -34,6 +36,7 @@ export function settingSchema<T extends TSchema>(value: T) {
       value: Type.Optional(value),
       source: SettingSourceSchema,
       projectValue: Type.Optional(value),
+      projectRefused: Type.Optional(Type.Literal(true)),
       defaultValue: Type.Optional(value),
     },
     { additionalProperties: false },

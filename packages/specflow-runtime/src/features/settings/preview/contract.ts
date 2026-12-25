@@ -3,11 +3,10 @@ import { Value } from 'typebox/value';
 
 import { isRecord } from '../../../config/parsing/value-parsers';
 
-const REPLACED_VALUES: readonly string[] = ['projectValue', 'defaultValue'];
-
 /**
- * An answer without the replaced values its contract refuses. A project value the host replaces is
+ * An answer without the project values its contract refuses. A project value the host replaces is
  * validated by nobody, so it can be anything, and one that breaks a union fails the whole response.
+ * `projectRefused` says that there was one.
  */
 export function withoutInvalidReplacedValues<T>(schema: TSchema, answer: T): T {
   return prune(schema, answer) as T;
@@ -38,15 +37,15 @@ function prune(schema: TSchema, value: unknown): unknown {
   }
 
   return Object.fromEntries(
-    Object.entries(value).flatMap(([key, entry]) => {
+    Object.entries(value).map(([key, entry]): [string, unknown] => {
       const property = schema.properties[key];
       if (property === undefined) {
-        return [[key, entry]];
+        return [key, entry];
       }
 
-      return REPLACED_VALUES.includes(key) && !Value.Check(property, entry)
-        ? []
-        : [[key, prune(property, entry)]];
+      return key === 'projectValue' && !Value.Check(property, entry)
+        ? ['projectRefused', true]
+        : [key, prune(property, entry)];
     }),
   );
 }

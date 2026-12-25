@@ -8,8 +8,11 @@ export type SettingLevelName = 'local' | 'project' | 'default';
 
 export interface SettingLevel<T> {
   readonly name: SettingLevelName;
-  /** `overridden`: a stronger level replaces its value; `none`: it has no value. */
-  readonly state: 'used' | 'overridden' | 'none';
+  /**
+   * `overridden`: a stronger level replaces its value; `refused`: the file sets something that is not
+   * a value of this setting; `none`: it has no value.
+   */
+  readonly state: 'used' | 'overridden' | 'refused' | 'none';
   readonly value?: T;
 }
 
@@ -20,6 +23,7 @@ export function settingLevels<T>({
   value,
   source,
   projectValue,
+  projectRefused,
   defaultValue,
 }: Setting<T>): readonly SettingLevel<T>[] {
   const level = (name: SettingLevelName, replaced?: T): SettingLevel<T> =>
@@ -29,5 +33,9 @@ export function settingLevels<T>({
         ? { name, state: 'none' }
         : { name, state: 'overridden', value: replaced };
 
-  return [level('local'), level('project', projectValue), level('default', defaultValue)];
+  return [
+    level('local'),
+    projectRefused ? { name: 'project', state: 'refused' } : level('project', projectValue),
+    level('default', defaultValue),
+  ];
 }

@@ -100,7 +100,7 @@ const agent = (
   overrides: Partial<Settings['agents'][number]> = {},
 ): Settings['agents'][number] => ({
   providerId,
-  enabled: project(true, true),
+  enabled: project(true, false),
   defaultModeId: unset,
   executable: unset,
   // Codex skips every message it does not know by itself.
@@ -260,7 +260,7 @@ export const minimalSettings: Settings = {
     baseRef: byDefault('HEAD'),
     integrationTargetBranch: unset,
     worktreesRoot: byDefault('/home/anna/notes-worktrees'),
-    protectedBranches: unset,
+    protectedBranches: byDefault([]),
     allowedBranches: unset,
     autoCommitDocuments: byDefault(false),
     yaml: yaml(),
@@ -299,7 +299,16 @@ export const minimalSettings: Settings = {
   },
   users: { items: [], yaml: yaml() },
   roles,
-  server: loopbackServer,
+  // `init` writes the address: SpecFlow has no default for it.
+  server: {
+    ...loopbackServer,
+    host: project('127.0.0.1'),
+    port: project(4318),
+    tlsEnabled: project(false),
+    yaml: yaml({
+      runtime: { server: { host: '127.0.0.1', port: 4318, tls: { enabled: false } } },
+    }),
+  },
 };
 
 /** A shared server that uses every optional feature, with long names and values set on the host. */
@@ -501,7 +510,7 @@ export const fullSettings: Settings = {
     }),
     agent('codex', { logErrorOutput: host(true, undefined, false) }),
     agent('antigravity', {
-      enabled: host(false, true, true),
+      enabled: host(false, true, false),
       yaml: yaml(
         { sessions: { providers: { antigravity: { enabled: true } } } },
         { sessions: { providers: { antigravity: { enabled: false } } } },
@@ -659,6 +668,21 @@ const hiddenAddresses: Settings = {
   },
 };
 
+const { git } = repositorySettings;
+
+/** The project's file has an empty starting point, which the local one replaces. */
+const refusedProjectValue: Settings = {
+  ...repositorySettings,
+  git:
+    git.status === 'available'
+      ? {
+          ...git,
+          baseRef: { ...host('develop', undefined, 'HEAD'), projectRefused: true },
+          yaml: { ...git.yaml, local: stringify({ git: { worktrees: { baseRef: 'develop' } } }) },
+        }
+      : git,
+};
+
 /** Search on the developer's own server: about a third of the values from each source. */
 const mixedSources: Settings = {
   ...repositorySettings,
@@ -705,15 +729,17 @@ const mixedSources: Settings = {
 /** Files with mistakes in them: Git settings SpecFlow refuses and definitions it cannot use. */
 export const faultySettings: Settings = {
   ...repositorySettings,
-  git: { status: 'unavailable', reason: 'invalid' },
+  git: {
+    status: 'unavailable',
+    reason: 'invalid',
+    problem: 'git.commits.protectedBranches contains a duplicate pattern.',
+  },
   definitions: brokenDefinitions,
   documentation: {
     ...repositorySettings.documentation,
     content: { status: 'unavailable', reason: 'docs-file' },
   },
 };
-
-const { git } = repositorySettings;
 
 /** The host names a worktrees folder inside the repository, which SpecFlow does not use. */
 const refusedWorktrees: Settings = {
@@ -757,6 +783,7 @@ export const settingsSetups = {
   full: fullSettings,
   faulty: faultySettings,
   'mixed-sources': mixedSources,
+  'refused-project-value': refusedProjectValue,
   'hidden-addresses': hiddenAddresses,
   'refused-worktrees-folder': refusedWorktrees,
   'missing-docs-folder': missingDocsFolder,

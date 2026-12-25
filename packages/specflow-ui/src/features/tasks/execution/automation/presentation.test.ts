@@ -77,7 +77,7 @@ describe('the row of automation', () => {
   it('names what stopped it, without the reset time', () => {
     const limit = situation({ standing: standing('stopped', 'provider-limit', 'T-1') });
     expect(text(limit)).toBe('Usage limit stopped automation · 2 of 6 chosen tasks done');
-    expect(buttons(limit)).toEqual([]);
+    expect(buttons(limit)).toEqual(['Pause automation']);
     expect(text(situation({ standing: standing('stopped', 'agent-unavailable') }))).toBe(
       'An unavailable agent stopped automation · 2 of 6 chosen tasks done · SpecFlow checks it again every few minutes',
     );
@@ -99,7 +99,7 @@ describe('the row of automation', () => {
     expect(text(unknown)).toBe(
       'Automation has stopped · 2 of 6 chosen tasks done · the cause is not known; continuing makes SpecFlow check again',
     );
-    expect(buttons(unknown)).toEqual(['Continue automation']);
+    expect(buttons(unknown)).toEqual(['Continue automation', 'Pause automation']);
     expect(text(situation({ standing: standing('waiting', 'newer') }))).toMatch(
       /^Automation is waiting · /,
     );
@@ -139,7 +139,7 @@ describe('the row of automation', () => {
     expect(text(one)).toBe(
       'Automation cannot go on · 2 chosen tasks need Task T-8, which is not chosen.',
     );
-    expect(buttons(one)).toEqual(['Add and start this task']);
+    expect(buttons(one)).toEqual(['Add and start this task', 'Pause automation']);
     const several = situation(
       {
         tasks: ['T-1', 'T-2', 'T-3'],
@@ -151,7 +151,56 @@ describe('the row of automation', () => {
     expect(text(several)).toBe(
       'Automation cannot go on · 3 chosen tasks need 2 tasks that are not chosen.',
     );
-    expect(buttons(several)).toEqual(['Choose tasks…']);
+    expect(buttons(several)).toEqual(['Choose tasks…', 'Pause automation']);
+  });
+
+  it('says that it is pausing while a start can still end in a working agent', () => {
+    const paused = { state: 'paused', pausedBy: 'owner' } as const;
+    const pausing = situation({ ...paused, starting: true });
+    expect(text(pausing)).toBe(
+      'Pausing automation · 2 of 6 chosen tasks done · finishing a start that is already under way',
+    );
+    expect(text(pausing, polish)).toBe(
+      'Wstrzymywanie automatyzacji · ukończono 2 z 6 wybranych zadań · kończy się rozpoczęte uruchomienie agenta',
+    );
+    expect(buttons(pausing)).toEqual(['Continue automation']);
+    expect(text(situation(paused, { agentWorks: true }))).toBe(
+      'Automation is paused · 2 of 6 chosen tasks done · the current agent finishes its step, no further steps start',
+    );
+    expect(text(situation(paused))).toBe(
+      'Automation is paused · 2 of 6 chosen tasks done · no further steps start',
+    );
+  });
+
+  it.each([
+    ['running'],
+    ['waiting', 'agent-asks', 'T-1'],
+    ['waiting', 'decision-request', 'note'],
+    ['waiting', 'checkout-busy'],
+    ['waiting', 'tasks-need-you'],
+    ['waiting', 'agent-outcome-unknown', 'T-1'],
+    ['waiting', 'newer'],
+    ['stopped', 'provider-limit', 'T-1'],
+    ['stopped', 'provider-limit'],
+    ['stopped', 'agent-unavailable'],
+    ['stopped', 'agent-stopped', 'T-1'],
+    ['stopped', 'look-failed'],
+    ['stopped', 'newer'],
+    ['cannot-go-on'],
+  ])('has Pause in view while it is on: %s %s', (kind, cause?, source?) => {
+    expect(buttons(situation({ standing: standing(kind, cause, source) }))).toContain(
+      'Pause automation',
+    );
+  });
+
+  it('asks nothing of the owner once it finished', () => {
+    const finished = situation({
+      state: 'off',
+      standing: standing('finished'),
+      progress: { completed: 6, total: 6 },
+    });
+    expect(text(finished)).toBe('Automation has finished · 6 of 6 chosen tasks done');
+    expect(automationRowCommands(t, finished, actions, false).leads).toBe(false);
   });
 
   it('asks to check the choice after a return of the specification', () => {

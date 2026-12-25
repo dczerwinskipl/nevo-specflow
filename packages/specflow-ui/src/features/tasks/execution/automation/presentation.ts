@@ -9,7 +9,7 @@ import { hasFinished, needingMissing, stoppedForUnknownCause } from './automatio
  * something else.
  */
 export type AutomationLook =
-  'on' | 'waits' | 'pending' | 'stopped' | 'paused' | 'finished' | 'cannot-go-on';
+  'on' | 'waits' | 'pending' | 'stopped' | 'pausing' | 'paused' | 'finished' | 'cannot-go-on';
 
 /** What the page around the row knows. */
 export interface AutomationSituation {
@@ -41,6 +41,7 @@ type Title =
   | 'unavailable'
   | 'unreadable'
   | 'stopped'
+  | 'pausing'
   | 'pausedByOwner'
   | 'paused'
   | 'finished'
@@ -127,6 +128,11 @@ export function automationRowView(
 
   if (state === 'paused') {
     if (pausedBy !== 'specification-returned') {
+      // A start under way when it was paused can still end in a working agent.
+      if (automation.starting) {
+        return row('pausing', 'pausing', done, t('automation.fact.pausing'));
+      }
+
       return row(
         'paused',
         'pausedByOwner',
@@ -254,14 +260,16 @@ export function automationRowCommands(
   });
   const change = command('change', () => actions.choose(), { inMenu: true });
   const off = command('off', actions.off, { inMenu: true });
-  const pause = (inMenu: boolean) => command('pause', actions.pause, { inMenu });
+  // Always in view while it is on: also what waits or stopped may go on by itself.
+  const pause = command('pause', actions.pause);
   const resume = command('resume', actions.resume);
 
   if (state === 'off') {
     const more = options?.some(({ unavailable }) => unavailable !== 'closed') === true;
 
     return {
-      leads: true,
+      // It finished: nothing has to be done.
+      leads: false,
       commands: [
         ...(actions.reviewChanges
           ? [
@@ -295,7 +303,7 @@ export function automationRowCommands(
     if (only === undefined || others.length > 0 || !option) {
       return {
         leads: true,
-        commands: [command('choose', () => actions.choose(missing)), pause(true), off],
+        commands: [command('choose', () => actions.choose(missing)), pause, off],
       };
     }
 
@@ -310,8 +318,8 @@ export function automationRowCommands(
               act: false,
             }
           : command('add', () => actions.add(only)),
+        pause,
         change,
-        pause(true),
         off,
       ],
     };
@@ -319,7 +327,7 @@ export function automationRowCommands(
 
   // The Runtime looks again by itself: Continue only makes it do so now.
   if (standing?.cause === 'look-failed') {
-    return { leads: false, commands: [pause(false), { ...resume, inMenu: true }, change, off] };
+    return { leads: false, commands: [pause, { ...resume, inMenu: true }, change, off] };
   }
 
   // Nothing is open that the owner could repair at a Task: automation has to look again.
@@ -327,12 +335,8 @@ export function automationRowCommands(
     standing?.kind === 'stopped' &&
     (standing.source === undefined || stoppedForUnknownCause(standing))
   ) {
-    return { leads: true, commands: [resume, pause(true), change, off] };
+    return { leads: true, commands: [resume, pause, change, off] };
   }
 
-  const goesOn =
-    standing === undefined || standing.kind === 'running' || standing.kind === 'finished';
-  const passes = standing?.cause !== undefined && CAUSE_TITLES[standing.cause] === 'on';
-
-  return { leads: false, commands: [pause(!goesOn && !passes), change, off] };
+  return { leads: false, commands: [pause, change, off] };
 }

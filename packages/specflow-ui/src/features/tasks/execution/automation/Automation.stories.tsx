@@ -197,6 +197,13 @@ export const Unreadable: Story = {
     automation: { standing: { kind: 'stopped', cause: 'look-failed' } },
   },
 };
+/** Paused while a start was under way: it can still end in a working agent. */
+export const Pausing: Story = {
+  args: {
+    scenario: 'automationIdle',
+    automation: { state: 'paused', pausedBy: 'owner', starting: true },
+  },
+};
 export const Paused: Story = { args: { automation: { state: 'paused', pausedBy: 'owner' } } };
 export const PausedNoAgent: Story = {
   args: { scenario: 'automationIdle', automation: { state: 'paused', pausedBy: 'owner' } },

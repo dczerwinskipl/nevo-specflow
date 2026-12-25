@@ -39,7 +39,7 @@ export function optionsOf(scenario: Scenario, returns = 3): AutomationTaskOption
 }
 
 export interface AutomationFixture extends Partial<
-  Pick<Automation, 'state' | 'pausedBy' | 'missing' | 'needsYou'>
+  Pick<Automation, 'state' | 'pausedBy' | 'starting' | 'missing' | 'needsYou'>
 > {
   readonly tasks?: readonly string[];
   readonly standing?: Pick<NonNullable<Automation['standing']>, 'kind' | 'cause' | 'source'>;
@@ -147,7 +147,7 @@ export function automationApiOf(
         return refusal('WORKFLOW_STATE_CONFLICT');
       }
 
-      const { needsYou, missing } = current;
+      const { needsYou, missing, starting } = current;
       last = current.standing ?? last;
       const change = {
         state: input.state,
@@ -159,6 +159,8 @@ export function automationApiOf(
         missing,
         queued: [],
         ...(last && input.state !== 'on' ? { standing: last } : {}),
+        // A start under way goes on after the pause.
+        ...(starting ? { starting } : {}),
       });
       reads = 0;
       looked =

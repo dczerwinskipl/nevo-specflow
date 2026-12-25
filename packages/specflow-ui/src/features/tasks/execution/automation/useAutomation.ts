@@ -27,7 +27,7 @@ const FIRST_LOOK_POLL_MS = 1000;
 
 /**
  * Automation of a Specification. `automation` is absent until it was read and where the Runtime has
- * none (the demo): then nothing about it is shown. While it is on it is read every few seconds in a
+ * none (the demo): then nothing about it is shown. While it is on, or a start is under way, it is read every few seconds in a
  * visible tab, and a change in it reads the workspace, the Tasks and the checkout again; those are not
  * polled for it.
  * Until the first look after it was switched on it is read every second.
@@ -44,7 +44,8 @@ export function useAutomation(specId: string, enabled = true) {
   });
   const automation = query.data;
   usePolling(
-    enabled && automation?.state === 'on',
+    // Paused while a start was under way: that start still ends.
+    enabled && (automation?.state === 'on' || automation?.starting === true),
     () => query.refetch({ cancelRefetch: false }),
     automation && awaitsLookOf(automation) ? FIRST_LOOK_POLL_MS : POLL_MS,
   );

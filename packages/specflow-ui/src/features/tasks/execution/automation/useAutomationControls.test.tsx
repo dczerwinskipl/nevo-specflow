@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query';
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
 import { ApiError } from '../../../../api';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
 import { AutomationRow } from './AutomationRow';
@@ -31,12 +33,12 @@ afterEach(() => {
   facts.cannotStart = false;
 });
 
-function Page() {
+function Page({ activeWorks }: { readonly activeWorks: readonly ActiveWork[] }) {
   const controls = useAutomationControls({
     specId: 'spec-1',
     enabled: true,
     waiting: true,
-    activeWorks: [],
+    activeWorks,
     onOpenTask: vi.fn(),
   });
 
@@ -52,6 +54,25 @@ function Page() {
   );
 }
 
+/** What the workspace read says; `readWorkspace` ends a later read of it. */
+let readWorkspace: (works: readonly ActiveWork[]) => void = () => undefined;
+function Providers() {
+  const [client] = useState(
+    () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  );
+  const [i18n] = useState(() => createSpecFlowI18n('en'));
+  const [works, setWorks] = useState<readonly ActiveWork[]>([]);
+  readWorkspace = setWorks;
+
+  return (
+    <QueryClientProvider client={client}>
+      <LocalizationProvider instance={i18n}>
+        <Page activeWorks={works} />
+      </LocalizationProvider>
+    </QueryClientProvider>
+  );
+}
+
 type Scenario = Parameters<typeof automationApiOf>[0];
 
 function renderPage(
@@ -61,15 +82,7 @@ function renderPage(
 ) {
   const api = automationApiOf(scenario, fixture, more);
   services.current = { automationApi: api };
-  render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
-      <LocalizationProvider instance={createSpecFlowI18n('en')}>
-        <Page />
-      </LocalizationProvider>
-    </QueryClientProvider>,
-  );
+  render(<Providers />);
 
   return api;
 }
@@ -241,6 +254,40 @@ describe('automation on a page', () => {
     });
   });
 
+  it('follows a pause during a start to its end, and never says that no agent works', async () => {
+    vi.useFakeTimers();
+    const pass = async (ms: number) => {
+      for (let left = ms; left > 0; left -= 100) {
+        await act(() => vi.advanceTimersByTimeAsync(100));
+      }
+    };
+
+    const api = renderPage('automationOn', { starting: true });
+    await pass(100);
+    fireEvent.click(screen.getByRole('button', { name: 'Pause automation' }));
+    await pass(100);
+    const row = () => screen.getByRole('listitem').textContent;
+    expect(row()).toContain('Pausing automation');
+    expect(row()).toContain('finishing a start that is already under way');
+    expect(screen.queryByRole('button', { name: 'Continue automation' })).not.toBeNull();
+
+    // The start ends without Continue; the workspace is read only after that.
+    const { starting: _, ...ended } = await api.state('spec-1');
+    const state = vi.spyOn(api, 'state').mockResolvedValue({ ...ended, starts: 1 });
+    await pass(4100);
+    expect(row()).toContain('Automation is paused');
+    expect(row()).toContain('no further steps start');
+    expect(row()).not.toMatch(/agent|nothing/);
+
+    act(() => readWorkspace([{ taskId: 'T-03', state: 'working' } as ActiveWork]));
+    expect(row()).toContain('the current agent finishes its step, no further steps start');
+
+    // Nothing is left to follow.
+    const reads = state.mock.calls.length;
+    await pass(9000);
+    expect(state).toHaveBeenCalledTimes(reads);
+  });
+
   it('says no number of the Tasks left from a read before the last one was completed', async () => {
     const api = renderPage('automationOn', {});
     fireEvent.click(await button('open'));
@@ -374,15 +421,7 @@ describe('automation on a page', () => {
   it('shows nothing where the Runtime has no automation', async () => {
     const state = vi.fn(() => Promise.reject(new Error('503')));
     services.current = { automationApi: { state } };
-    render(
-      <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-      >
-        <LocalizationProvider instance={createSpecFlowI18n('en')}>
-          <Page />
-        </LocalizationProvider>
-      </QueryClientProvider>,
-    );
+    render(<Providers />);
     await waitFor(() => expect(state).toHaveBeenCalled());
 
     expect(screen.queryAllByRole('button')).toEqual([]);

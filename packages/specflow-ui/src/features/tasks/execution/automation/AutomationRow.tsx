@@ -9,6 +9,7 @@ const MARKS: Readonly<Record<AutomationLook, NowMark>> = {
   waits: { icon: Zap, className: nowToneText.neutral },
   pending: { icon: Zap, className: nowToneText.neutral },
   stopped: { icon: Zap, className: nowToneText.neutral },
+  pausing: { icon: 'circle-pause', className: nowToneText.neutral },
   paused: { icon: 'circle-pause', className: nowToneText.neutral },
   finished: { icon: 'circle-check', className: nowToneText.success },
   'cannot-go-on': { icon: Zap, className: nowToneText.attention },
@@ -24,7 +25,7 @@ export interface AutomationInNow {
 
 /** Its row belongs to Needs you: no other row tells that the owner is next. */
 export const automationNeedsYou = ({ view }: AutomationInNow): boolean =>
-  view.look === 'finished' || view.look === 'cannot-go-on';
+  view.look === 'cannot-go-on';
 
 /** The one row of automation: its state and progress. What stopped it keeps its own row. */
 export function AutomationRow({

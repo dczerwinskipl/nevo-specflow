@@ -665,6 +665,23 @@ describe('automation in the groups', () => {
     expect(filled().map((button) => button.textContent)).toEqual(['Continue automation']);
   });
 
+  it('stands outside Needs you once it finished, and is not counted there', () => {
+    renderGroups({ next, automation: row('finished', false) });
+    expect(group('Needs you')).toBeNull();
+    cleanup();
+
+    renderGroups({
+      attention: ['T-1', 'T-2'].map((targetId) =>
+        entry({ id: targetId, code: 'task-broken', targetId }),
+      ),
+      automation: row('finished', false),
+    });
+    expect(within(group('Needs you')!).getByText('2')).not.toBeNull();
+    const finished = document.querySelector('[data-now-row="automation:finished"]')!;
+    expect(finished.closest('[data-now-group]')).toBeNull();
+    expect(filled().map((button) => button.textContent)).toEqual(['Act']);
+  });
+
   it('stands last in Needs you once the owner is next', () => {
     renderGroups({
       attention: [entry({ id: 'x', code: 'task-broken', targetId: 'T-1' })],

@@ -370,6 +370,11 @@ const ESCALATE_FIELDS = {
   /** A checkpoint recommended for the return: a declared return of the workflow its run reached. */
   recommendedReturn: Type.Optional(StepIdSchema),
   recommendation: Type.Optional(AgentNoteRecommendationSchema),
+  /**
+   * The decision (its `decide` event id) an agent gives back to the owner. Required for a request the
+   * owner decided, and refused unless it is the current one; absent otherwise.
+   */
+  decision: Type.Optional(AgentNoteEventIdSchema),
 };
 const DECIDE_FIELDS = {
   /** What the agent that carries it out is to do (required). */

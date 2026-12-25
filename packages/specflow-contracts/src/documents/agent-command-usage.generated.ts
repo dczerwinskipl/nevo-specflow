@@ -1405,6 +1405,12 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "description": "Say that you recommend nothing"
       },
       {
+        "flags": "--decision <decision-id>",
+        "long": "--decision",
+        "required": false,
+        "description": "An agent only: the decision of the owner you give back (its id, from notes read); refused when they decided again"
+      },
+      {
         "flags": "--project-root <path>",
         "long": "--project-root",
         "required": false,

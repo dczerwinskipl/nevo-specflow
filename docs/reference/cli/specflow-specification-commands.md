@@ -468,10 +468,10 @@ tasks-undecided`, with `undecided task <id>: <cause> (<what decides it>)` for ea
     owner records it (no recommendation), and `--request-id <uuid>` makes
     the same command again the same note. Without `--decision`, outside a Turn, the owner adds an ordinary note.
   - `notes escalate <spec-id> <note-id> (--reason <text> | --reason-file <file>) (--recommend <text> --because <text>
-[--recommend-return <step>] | --no-recommendation)` turns an
+[--recommend-return <step>] | --no-recommendation) [--decision <decision-id>]` turns an
     open ordinary note into a decision request (an agent with a recommendation, or the owner without one). An agent of the
-    Specification also gives a request the owner decided back with it: the reason says why, the request waits for the
-    owner again, and the earlier decision is no longer in force.
+    Specification also gives a request the owner decided back with it: the reason says why and `--decision` names the
+    decision (refused when it was replaced). The request waits for the owner again, and the earlier decision is no longer in force.
   - `notes decide <spec-id> <note-id> ((--instruction <text> | --instruction-file <file>) [--return <step>]
 | --answer (recommendation | delegated) --request <request-id>) [--request-id <uuid>]` is the owner's decision on a decision request, or on an open ordinary note, which becomes
     one about the whole Specification; with `--return` the Specification returns to that checkpoint in the

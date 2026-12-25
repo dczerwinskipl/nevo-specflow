@@ -281,9 +281,9 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     placement: 'brokered',
     operation: 'notes.escalate',
     form: (c) =>
-      `notes escalate ${c.specId} <note-id> (--reason <text> | --reason-file <file>) (--recommend <text> --because <text> [--recommend-return <step>] | --no-recommendation)`,
+      `notes escalate ${c.specId} <note-id> (--reason <text> | --reason-file <file>) (--recommend <text> --because <text> [--recommend-return <step>] | --no-recommendation) [--decision <decision-id>]`,
     purpose:
-      'Turn an open note into a decision request for the owner, with what is to be decided: it moves to the whole Specification, and the Specification cannot complete until it is settled. It takes a recommendation as notes add --decision does. A Task attempt escalates only the notes about its Task. An agent of the Specification also gives a request the owner decided back to them this way, with why; the decision is then no longer in force.',
+      'Turn an open note into a decision request for the owner, with what is to be decided: it moves to the whole Specification, and the Specification cannot complete until it is settled. It takes a recommendation as notes add --decision does. A Task attempt escalates only the notes about its Task. An agent of the Specification also gives a request the owner decided back to them this way, with why: --decision names the decision, which is then no longer in force. It is refused when the owner decided again meanwhile.',
   },
   'workflow previous': {
     placement: 'brokered-read',

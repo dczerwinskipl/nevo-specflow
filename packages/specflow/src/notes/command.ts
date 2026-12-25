@@ -492,7 +492,7 @@ export function createNotesCommand(context: NotesCommandContext): Command {
       notes
         .command('escalate')
         .description(
-          'Turn an open agent note into a decision request for the owner, with what is to be decided (it is then about the whole Specification). An agent of the Specification also gives a request the owner decided back this way, with why: the decision is then no longer in force',
+          'Turn an open agent note into a decision request for the owner, with what is to be decided (it is then about the whole Specification). An agent of the Specification also gives a request the owner decided back this way, with why and the decision (--decision), which is then no longer in force',
         )
         .argument('<spec-id>', 'Specification UUID')
         .argument('<note-id>', 'Note id'),
@@ -503,12 +503,16 @@ export function createNotesCommand(context: NotesCommandContext): Command {
       )
       .option('--recommend <text>', 'An agent only: what you would decide')
       .option('--because <text>', 'Why you recommend it, in one or two sentences')
-      .addOption(noRecommendation()),
+      .addOption(noRecommendation())
+      .option(
+        '--decision <decision-id>',
+        'An agent only: the decision of the owner you give back (its id, from notes read); refused when they decided again',
+      ),
   ).action(
     async (
       specId: string,
       noteId: string,
-      options: ChangeOptions & RecommendationOptions,
+      options: ChangeOptions & RecommendationOptions & { decision?: string },
       command: Command,
     ) => {
       const reason = await reasonOf(options, command);
@@ -516,6 +520,7 @@ export function createNotesCommand(context: NotesCommandContext): Command {
         kind: 'escalate',
         reason,
         ...recommendationOf(options, command),
+        ...(options.decision !== undefined ? { decision: options.decision } : {}),
       });
     },
   );

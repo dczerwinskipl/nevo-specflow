@@ -467,7 +467,7 @@ describe('the CLI under an agent capability', () => {
     const NOTE = '22222222-2222-4222-8222-222222222222';
     const escalate = ['notes', 'escalate', SPEC, NOTE, '--reason', 'Which one?'];
     await run(h, ...escalate, '--recommend', 'The first.', '--because', 'It is smaller.');
-    await run(h, ...escalate, '--no-recommendation');
+    await run(h, ...escalate, '--no-recommendation', '--decision', NOTE);
     const add = ['notes', 'add', SPEC, '--kind', 'issue', '--title', 'T', '--stdin'];
     await run(
       h,
@@ -486,7 +486,7 @@ describe('the CLI under an agent capability', () => {
         noteId: NOTE,
         recommendation: { text: 'The first.', reason: 'It is smaller.' },
       },
-      { name: 'notes.escalate', recommendation: 'none' },
+      { name: 'notes.escalate', recommendation: 'none', decision: NOTE },
       {
         name: 'notes.add',
         decision: {

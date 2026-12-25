@@ -8,6 +8,7 @@ import {
 } from '../projections.stories-support';
 import {
   disputed,
+  disputedThenNotFixed,
   elsewhereHolds,
   endedWithFindings,
   fifteenFindings,
@@ -22,6 +23,7 @@ import {
 } from './findings.stories-support';
 import {
   MARKED_VERIFIED,
+  answeredDisputeOf,
   decisionHoldOf,
   findingAnswersOf,
   findingVersionOf,
@@ -44,6 +46,33 @@ const position = review.position as Extract<typeof review.position, { kind: 'act
 
 const ready = withFindings(taskWorkflowProjection('ready-agent'));
 const confirmation = agent('confirmation');
+
+describe('a dispute that a check answered', () => {
+  const [fix, dispute] = disputedThenNotFixed.answers;
+
+  it('is kept while the finding stands as not fixed', () => {
+    expect(findingStandingOf(disputedThenNotFixed).kind).toBe('not-fixed');
+    expect(answeredDisputeOf(disputedThenNotFixed)).toBe(dispute);
+  });
+
+  it.each([
+    ['the dispute is the newest word', disputed],
+    ['a fix was reported and not accepted', notFixed],
+    [
+      'a fix was reported after the dispute',
+      {
+        ...disputedThenNotFixed,
+        answers: [
+          { ...dispute!, sequence: 3 },
+          { ...fix!, sequence: 5 },
+        ],
+      },
+    ],
+    ['nobody answered', unanswered],
+  ])('is not told apart when %s', (_name, finding) => {
+    expect(answeredDisputeOf(finding)).toBeUndefined();
+  });
+});
 
 describe('what repeats, for the introduction', () => {
   const signals = [

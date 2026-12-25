@@ -1585,14 +1585,17 @@ It opens from Now's **View findings ›** and from the Needs you row about findi
   "Closed". The blocking and the unconfirmed ones are open; without a blocking one, the first group
   that has any is. An empty group is not shown. Once the workflow ended, the open ones are one
   group, "Open": nothing can be solved any more.
-- **A row** is compact: the problem in at most two lines, what repeats with it, its state in one
-  line, then the id, the title of the step that raised it (only that step verifies it) and the file with
+- **A row** is compact: the problem in at most two lines, what repeats with it, its state with
+  the newest answer or check in at most two lines, then the id, the title of the step that raised it (only that step verifies it) and the file with
   its line or anchor ("refresh.ts:48"). That is one line with Details at its end; a long name is cut
   before its line number. The whole path is in the details and for assistive technology. A place that
   is not a path stays as written. The states are "Not fixed yet"
   (the latest check kept it open), "Disputed by the agent" (or by you, or the person who answered), "To
   be verified" (a fix is reported, with who reported it and when) and "Waiting for an answer"; "Verified" is only said of a closed one.
-  Once the workflow ended, every open finding says "Left open when the workflow ended".
+  Both texts show their first paragraph as plain inline text (`briefTextOf`): no code block, table or image, and a link as its text. A text with nothing but a code block or a table shows its words on one line.
+  When the latest check answered a dispute, "Disputed by the agent" stays under "Not fixed yet: …" (`answeredDisputeOf`),
+  so a disagreement is visible without the details. The Finish dialog shows the same rows.
+  Once the workflow ended, every open finding says "Left open when the workflow ended" and nothing else; the last word is then in the details, as for a closed one.
 - **Details** opens in place: the whole problem, what repeats, the state with the last answer or check in
   full, the earlier answers with their author and time, then, apart and muted, the attempts that raised, answered and checked it and the whole place.
   Text is Markdown.

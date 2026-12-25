@@ -221,7 +221,7 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     form: (c) =>
       `tasks create ${c.specId} --id <task-id> --title <title> --type <task-type> [--depends-on <task-id>] [--context <kind:value>] [--context-file <file>] [--content-file <file> | --stdin]`,
     purpose:
-      'Draft a Task of this step (it stays a draft; list it in your finish to keep it, the owner approves it).',
+      'Draft a Task; it stays a draft until the owner approves it. In a workflow step, list it in your finish to keep it. In a Session outside a step, give its whole scope with --content-file or --stdin: you cannot change the Task later.',
   },
   'tasks edit': {
     placement: 'brokered',
@@ -242,9 +242,9 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     placement: 'brokered',
     operation: 'notes.add',
     form: (c) =>
-      `notes add ${c.specId} --kind (issue | idea) --title <title> (--content-file <file> | --stdin) [--target-task <task-id> | --decision [--recommend-return <step>]] [--ref <path[:line[-endLine]]>]`,
+      `notes add ${c.specId} --kind (issue | idea) --title <title> (--content-file <file> | --stdin) [--target-task <task-id> | --decision (--recommend <text> --because <text> [--recommend-return <step>] | --no-recommendation)] [--ref <path[:line[-endLine]]>]`,
     purpose:
-      'Record a non-blocking observation for the owner: a defect outside your task, an idea. It changes nothing else: continue your work afterwards (in an agent attempt, finish it normally). --target-task names the Task it is about, one that will still handle it: not cancelled, its work not finished (default: the whole Specification). --decision records it as a decision request for the owner (always about the whole Specification); --recommend-return names a checkpoint from `workflow actions` (decisions.returns).',
+      'Record a non-blocking observation for the owner: a defect outside your task, an idea. It changes nothing else: continue your work afterwards (in an agent attempt, finish it normally). --target-task names the Task it is about, one that will still handle it: not cancelled, its work not finished (default: the whole Specification). --decision records it as a decision request for the owner (always about the whole Specification): --recommend says what you would decide, in words the owner can accept as they are, --because why, and --recommend-return names a checkpoint from `workflow actions` (decisions.returns).',
   },
   'notes resolve': {
     placement: 'brokered',
@@ -281,9 +281,9 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     placement: 'brokered',
     operation: 'notes.escalate',
     form: (c) =>
-      `notes escalate ${c.specId} <note-id> (--reason <text> | --reason-file <file>) [--recommend-return <step>]`,
+      `notes escalate ${c.specId} <note-id> (--reason <text> | --reason-file <file>) (--recommend <text> --because <text> [--recommend-return <step>] | --no-recommendation)`,
     purpose:
-      'Turn an open note into a decision request for the owner, with what is to be decided: it moves to the whole Specification, and the Specification cannot complete until it is settled. A Task attempt escalates only the notes about its Task. An agent of the Specification also gives a request the owner decided back to them this way, with why; the decision is then no longer in force.',
+      'Turn an open note into a decision request for the owner, with what is to be decided: it moves to the whole Specification, and the Specification cannot complete until it is settled. It takes a recommendation as notes add --decision does. A Task attempt escalates only the notes about its Task. An agent of the Specification also gives a request the owner decided back to them this way, with why; the decision is then no longer in force.',
   },
   'workflow previous': {
     placement: 'brokered-read',
@@ -317,7 +317,7 @@ export const AGENT_NOTES_HANDLING_INSTRUCTIONS =
 
 /** How an agent raises a decision request (#328 S2); in a brief its routing table says it instead. */
 const RAISE_DECISION_REQUEST =
-  'Decision requests. A mistake or a contradiction in how the work is described that the approved design already settles, or a small choice that is easy to change later, is not one: settle it yourself within your scope and say so. Work to add or leave out is one. When you find something that needs the owner to change the approved Specification (scope, requirements, design or public API), record a decision request: `notes add <spec> --decision [--recommend-return <step>]` (always about the whole Specification), or turn an open note into one with `notes escalate <spec> <note-id> --reason … [--recommend-return <step>]`. The checkpoints you may recommend are listed in `workflow actions <spec>` under decisions.returns. Then finish your step normally: a decision request does not fail your work.';
+  'Decision requests. A mistake or a contradiction in how the work is described that the approved design already settles, or a small choice that is easy to change later, is not one: settle it yourself within your scope and say so. Work to add or leave out is one. When you find something that needs the owner to change the approved Specification (scope, requirements, design or public API), record a decision request: `notes add <spec> --decision` (always about the whole Specification), or turn an open note into one with `notes escalate <spec> <note-id> --reason …`. With both, say what you would decide and why (`--recommend … --because …`), short and complete, because the owner may accept it as it is; or say that you recommend nothing (`--no-recommendation`). Add `--recommend-return <step>` only when the Tasks that start next would have to be redone; the checkpoints are listed in `workflow actions <spec>` under decisions.returns. Then finish your step normally: a decision request does not fail your work.';
 
 /** How an agent treats a decision request that exists (#328 S2): the brief's "Decision requests". */
 export const AGENT_DECISION_REQUEST_CARRY_OUT_INSTRUCTIONS =

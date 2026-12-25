@@ -9,6 +9,7 @@ import type { AutomationInNow } from '../automation/AutomationRow';
 import { forbiddenAnswer, lostAnswer } from '../agent/checkTurnOutcome.test-support';
 import { OutcomeStillUnknown } from '../refusal';
 import type { AttentionEntry } from './AttentionWorkRow';
+import type { DecisionInNow } from './DecisionRow';
 import { needsYouAttention } from './AttentionWorkRow';
 import type { NextWork } from './nowModel';
 import { NowStaleProvider } from './nowStale';
@@ -116,6 +117,7 @@ function renderGroups(
   props: {
     readonly activeWorks?: readonly ActiveWork[];
     readonly attention?: readonly AttentionEntry[];
+    readonly decisions?: readonly DecisionInNow[];
     readonly next?: NextWork | 'failed';
     readonly ownRow?: ReactNode;
     readonly onOpenTask?: (taskId: string, section?: 'now') => void;
@@ -136,6 +138,7 @@ function renderGroups(
           specId="spec-1"
           activeWorks={props.activeWorks ?? []}
           attention={props.attention ?? []}
+          {...(props.decisions ? { decisions: props.decisions } : {})}
           next={props.next ?? { rows: [], count: 0 }}
           readAt={0}
           {...(props.ownRow ? { ownRow: props.ownRow } : {})}
@@ -180,6 +183,42 @@ describe('SpecificationWorkGroups', () => {
     expect(group('Needs you')).toBeNull();
     expect(group('Next')).toBeNull();
     expect(group('In progress')).not.toBeNull();
+  });
+
+  it('puts a decision in its group and counts it, with one primary action in the block', () => {
+    const decision = (
+      id: string,
+      at: DecisionInNow['group'],
+      carrier: DecisionInNow['carrier'],
+    ): DecisionInNow => ({
+      key: `decision:${id}`,
+      group: at,
+      title: `Decision ${id}`,
+      carrier,
+      text: 'Decided',
+      commands: [{ id: 'act', label: `Act ${id}`, onPress: vi.fn(), act: at === 'needs-you' }],
+    });
+    renderGroups({
+      decisions: [
+        decision('owner', 'needs-you', { kind: 'owner', reason: 'automation-off' }),
+        decision('agent', 'in-progress', {
+          kind: 'session',
+          state: 'working',
+          startedBy: 'automation',
+          sessionId: 'session-1',
+          provider: 'codex',
+          startedAt: new Date().toISOString(),
+        }),
+        decision('later', 'next', { kind: 'automation' }),
+      ],
+      next: 'failed',
+    });
+
+    expect(within(group('Needs you')!).getByText('Decision owner')).toBeTruthy();
+    expect(within(group('In progress')!).getByText('Decision agent')).toBeTruthy();
+    // Shown even when the Tasks cannot be read.
+    expect(within(group('Next')!).getByText('Decision later')).toBeTruthy();
+    expect(filled().map((button) => button.textContent)).toEqual(['Act owner']);
   });
 
   it('bounds In progress at 4 rows with Show N more, naming the hidden ones that need you', () => {

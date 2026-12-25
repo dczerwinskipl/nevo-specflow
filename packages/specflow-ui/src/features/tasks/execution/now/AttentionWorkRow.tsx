@@ -29,6 +29,8 @@ export interface AttentionEntry {
   readonly facts?: readonly (Message | string)[];
   readonly title?: Message;
   readonly reason?: Message;
+  /** One calm line in place of the facts and the reason. */
+  readonly line?: string;
   readonly tone?: 'attention' | 'danger' | 'neutral';
   readonly reasonIcon?: IconGlyph;
   readonly action?: AttentionRowAction;
@@ -152,11 +154,15 @@ export function AttentionWorkRow({
       title={entry.title ? text(entry.title) : entry.item.title}
       facts={
         <NowFacts
-          parts={[
-            ...(entry.facts ?? []).map(text),
-            ...(entry.item.actor === 'agent' ? [t('specification.attentionNeedsAgent')] : []),
-            { text: entry.reason ? text(entry.reason) : entry.item.reason, tone },
-          ]}
+          parts={
+            entry.line !== undefined
+              ? [entry.line]
+              : [
+                  ...(entry.facts ?? []).map(text),
+                  ...(entry.item.actor === 'agent' ? [t('specification.attentionNeedsAgent')] : []),
+                  { text: entry.reason ? text(entry.reason) : entry.item.reason, tone },
+                ]
+          }
         />
       }
       commands={commands}

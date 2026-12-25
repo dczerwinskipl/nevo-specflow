@@ -35,11 +35,9 @@ import { NewNoteDialog } from '../actions/NewNoteDialog';
 import { useNoteAdd, type NoteAddInput } from '../actions/useNoteAdd';
 import { useNoteChange, type NoteChangeInput } from '../actions/useNoteChange';
 import { DecideDialog, EscalateDialog } from '../decisions/DecisionDialogs';
-import {
-  prepareDecisionSession,
-  type CheckoutBusy,
-  type ReturnBlock,
-} from '../decisions/decisionRequests';
+import { startsAskingAgent } from '../decisions/decisionCarrier';
+import type { CheckoutBusy, ReturnBlock } from '../decisions/decisionRequests';
+import { useCarryOutDecision } from '../decisions/useCarryOutDecision';
 import { NotesDialog } from '../batch/NotesDialog';
 import { SelectionPanel } from '../batch/SelectionPanel';
 import { useNoteSelection } from '../batch/useNoteSelection';
@@ -88,16 +86,14 @@ export interface NotesPageProps {
   readonly loadFailed: boolean;
   readonly onRetry: () => void;
   /**
-   * The Specification's decision facts (#328 S2: who carries out a decision in place, the
-   * checkpoints a return may name), from its projection; absent once its run ended.
+   * The Specification's decision facts (#328 S2: the checkpoints a return may name), from its
+   * projection; absent once its run ended.
    */
   readonly decisions?: DecisionFacts;
   /** An agent Turn holds the Specification's checkout: owner note writes are refused meanwhile. */
   readonly busy?: CheckoutBusy;
   /** Why a decision cannot return now (a result waits for confirmation, an agent's attempt is open). */
   readonly returnBlock?: ReturnBlock;
-  /** Opens the Specification's New session (a decision's "Carry out in a session"). */
-  readonly onNewSession?: () => void;
 }
 
 /**
@@ -135,7 +131,6 @@ function NotesWorkspace({
   decisions,
   busy,
   returnBlock,
-  onNewSession,
 }: NotesPageProps) {
   const { t } = useTranslation();
   const title = t('specification.viewNotes');
@@ -195,6 +190,7 @@ function NotesWorkspace({
 
   const change = useNoteChange(specId);
   const add = useNoteAdd(specId);
+  const carryOut = useCarryOutDecision(specId);
   // What the latest change's commits left to say (its document operation's commit failed; the
   // owner's commit after it failed or held files back), shown by that note's actions as the sibling
   // owner writes show theirs, until the next action is opened.
@@ -240,12 +236,17 @@ function NotesWorkspace({
       return;
     }
 
-    if (kind === 'carry-out') {
-      // An ordinary Specification Session with the note, the decision and its instruction as its
-      // first message (no other rights); the owner reviews and sends it there.
-      const current = shown.state.decision?.current;
-      prepareDecisionSession(specId, shown.note, current);
-      onNewSession?.();
+    if (kind === 'run') {
+      const decision = shown.state.decision;
+      if (decision?.current) {
+        setCommitted(undefined);
+        carryOut.run({
+          noteId: shown.note.id,
+          title: shown.note.title,
+          decisionId: decision.current.eventId,
+          agentKnown: startsAskingAgent(shown),
+        });
+      }
 
       return;
     }
@@ -309,6 +310,7 @@ function NotesWorkspace({
     }
   };
 
+  const startFailure = shown && carryOut.failureOf(shown.note.id);
   const requested = entries.find((entry) => entry.note.id === request?.noteId);
   const closeRequest = (open: boolean) => {
     if (!open) {
@@ -346,7 +348,6 @@ function NotesWorkspace({
         entry={request?.kind === 'decide' ? requested : undefined}
         facts={decisions}
         {...(returnBlock ? { returnBlock } : {})}
-        text={text}
         pending={change.isPending}
         error={change.error}
         onSubmit={submit}
@@ -368,6 +369,7 @@ function NotesWorkspace({
         onSubmit={submitNew}
         onOpenChange={setAdding}
       />
+      {carryOut.dialog}
     </>
   );
   const details = (titleAs: 'h1' | 'h3') =>
@@ -383,8 +385,8 @@ function NotesWorkspace({
             specEnded={specEnded}
             interrupted={shown ? interrupted.get(shown.note.id) : undefined}
             onAction={openAction}
-            {...(decisions ? { decisions } : {})}
             {...(busy ? { busy } : {})}
+            starting={carryOut.startingNoteId === shown.note.id}
             onDecisionAction={openDecisionAction}
             commitNote={
               // Brought back at once, without a dialog: a failure is said by the actions.
@@ -393,6 +395,8 @@ function NotesWorkspace({
               !planning &&
               change.variables?.noteId === shown.note.id ? (
                 <ChangeFailure error={change.error} />
+              ) : startFailure ? (
+                <ChangeFailure error={startFailure} />
               ) : committed?.noteId === shown.note.id ? (
                 <CommitResultNote
                   postActions={committed.postActions}

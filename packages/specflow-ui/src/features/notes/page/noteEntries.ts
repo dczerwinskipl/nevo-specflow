@@ -29,7 +29,8 @@ const NEXT = [
 export type NoteNext = (typeof NEXT)[number];
 
 /**
- * What happens next with a note: the owner decides it, or looks at it because it is new or came back;
+ * What happens next with a note: it waits for the owner (to decide it, to start the agent of the
+ * decision or to answer that agent), or the owner looks at it because it is new or came back;
  * a step carries out the owner's decision; an agent of its Task works with it, or no agent of the Task
  * it waits for has started since the note was given to it; it is postponed; an ended Specification left it open; or it is
  * closed (done, outside this Specification, rejected). `specEnded` is never left out: without it the
@@ -50,6 +51,12 @@ export function noteNext({ state }: AgentNoteEntry, specEnded: boolean): NoteNex
       : state.attention.reason === 'new'
         ? 'new'
         : 'came-back';
+  }
+
+  // Its agent asks the owner something, which only the Session says to the Runtime's attention.
+  const carrier = state.decision?.carrier;
+  if (carrier?.kind === 'session' && carrier.state === 'asks') {
+    return 'decide';
   }
 
   if (state.plan) {

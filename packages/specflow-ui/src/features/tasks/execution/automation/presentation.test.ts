@@ -315,6 +315,14 @@ describe('the Tasks left to the owner', () => {
   });
 });
 
+it('says that a decision was not carried out, and that the owner goes on', () => {
+  const said = text(
+    situation({ standing: standing('waiting', 'decision-not-carried-out', 'note') }),
+  );
+  expect(said).toContain('decision');
+  expect(said).not.toContain('decision-not-carried-out');
+});
+
 it('says that an unavailable agent is checked again, unless it was stopped in its step', () => {
   const said = (source?: string) =>
     text(situation({ standing: standing('stopped', 'agent-unavailable', source) }));

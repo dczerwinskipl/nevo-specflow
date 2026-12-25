@@ -2,6 +2,8 @@ import type {
   AddOwnerAgentNoteBody,
   AddOwnerAgentNoteResult,
   AgentNoteListResponse,
+  CarryOutDecisionBody,
+  CarryOutDecisionResult,
   ChangeAgentNoteResult,
   ChangeAgentNotesBody,
   ChangeAgentNotesResult,
@@ -42,6 +44,12 @@ export interface AgentNotesApi {
   ): Promise<ChangeAgentNoteResult>;
   changeMany(specId: string, body: ChangeAgentNotesBody): Promise<ChangeAgentNotesResult>;
   add(specId: string, body: AddOwnerAgentNoteBody): Promise<AddOwnerAgentNoteResult>;
+  /** Starts an agent that carries out the decision in force of a request (`spec.manage`). */
+  carryOut(
+    specId: string,
+    noteId: string,
+    body: CarryOutDecisionBody,
+  ): Promise<CarryOutDecisionResult>;
 }
 
 export const agentNotesReadOperation = 'notes.list';
@@ -67,5 +75,11 @@ export function createRuntimeAgentNotesApi(transport: ApiTransport): AgentNotesA
       transport.post(`/api/specs/${encodeURIComponent(specId)}/notes`, body, {
         operation: 'notes.add',
       }),
+    carryOut: (specId, noteId, body) =>
+      transport.post(
+        `/api/specs/${encodeURIComponent(specId)}/notes/${encodeURIComponent(noteId)}/carry-out`,
+        body,
+        { operation: 'notes.carryOut' },
+      ),
   };
 }

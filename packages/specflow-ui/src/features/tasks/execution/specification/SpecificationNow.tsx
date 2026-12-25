@@ -37,6 +37,7 @@ import {
 } from '../now/nowModel';
 import { NOW_STALE_REASON_ID, NowStaleProvider } from '../now/nowStale';
 import { PhaseBar } from '../now/PhaseBar';
+import { useDecisionsInNow } from '../now/useDecisionsInNow';
 import { phaseBarOf } from '../now/phases';
 import { SpecificationWorkGroups } from '../now/SpecificationWorkGroups';
 import { useCheckoutFollowsWork } from './useCheckoutFollowsWork';
@@ -221,6 +222,14 @@ function SpecificationNowBlock({
     onOpenTask: (taskId) => onOpenTask(taskId),
     ...(git.state && onOpenRepository ? { onReviewChanges: onOpenRepository } : {}),
   });
+  const decided = useDecisionsInNow({
+    specId,
+    requests: terminal ? [] : (projection.decisions?.requests ?? []),
+    attention,
+    held: checkoutInUse,
+    noteHref,
+    onOpenNote: onOpenNotes,
+  });
   // Off, and nothing to say about it: the Tasks' own line offers it.
   const automate =
     automation.open && !automation.look ? (
@@ -297,7 +306,8 @@ function SpecificationNowBlock({
       <SpecificationWorkGroups
         specId={specId}
         activeWorks={activeWorks}
-        attention={attention}
+        attention={decided.attention}
+        decisions={decided.rows}
         next={next}
         readAt={workspace.dataUpdatedAt}
         ownRow={ownRow}
@@ -332,11 +342,12 @@ function SpecificationNowBlock({
   const otherWork =
     position.kind !== 'waiting' &&
     !terminal &&
-    (activeWorks.length > 0 || attention.length > 0 || rowElsewhere) ? (
+    (activeWorks.length > 0 || attention.length > 0 || decided.rows.length > 0 || rowElsewhere) ? (
       <SpecificationWorkGroups
         specId={specId}
         activeWorks={activeWorks}
-        attention={attention}
+        attention={decided.attention}
+        decisions={decided.rows}
         next={{ rows: [], count: 0 }}
         // The step offers nothing while a Task's agent is unknown, unless an agent worked on it.
         ownPrimary={
@@ -407,6 +418,7 @@ function SpecificationNowBlock({
   return (
     <>
       {automation.panel}
+      {decided.dialog}
       <WorkflowNow
         subject={{ specId }}
         projection={projection}
@@ -472,7 +484,7 @@ function SpecificationNowBlock({
           holdShown: !terminal && showsUnknownHold(projection.checkoutHold, specId, activeWorks),
           ...(heldBy !== undefined ? { agentHeldBy: heldBy } : {}),
           ...(otherWork ? { activeWorks: otherWork } : {}),
-          notesInNeedsYou: notesInNeedsYou(attention, activeWorks),
+          notesInNeedsYou: notesInNeedsYou(attention, activeWorks, decided.shown),
           ...(abandonment
             ? {
                 // One archive icon, on the title; the reason under it, said once.

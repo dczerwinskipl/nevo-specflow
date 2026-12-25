@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
-import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
+import type { AgentNoteEntry, DecisionCarrier } from '@nevo/specflow-contracts/documents';
 import type { SpecificationWorkspaceResponse } from '@nevo/specflow-contracts/specs/workspace';
 import type {
   DecisionFacts,
@@ -21,8 +21,10 @@ import {
 } from '../../tasks/overview/controlCenter.stories-support';
 import {
   awaitingDecisionNote,
+  carriedBy,
   createFixtureAgentNotesApi,
   decidedDecisionNote,
+  decisionFactsOf,
   dueNotes,
   givenBackDecisionNote,
   openNote,
@@ -46,9 +48,6 @@ type Situation =
   | 'decided'
   | 'given-back'
   | 'task-cancelled'
-  | 'no-executor'
-  | 'held-confirmation'
-  | 'held-person'
   | 'acceptance'
   | 'open-notes'
   | 'open-notes-allowed'
@@ -73,14 +72,6 @@ const stepTitles = {
   breakdown: 'Break the solution down',
 };
 
-const facts = (executor: DecisionFacts['executor']): DecisionFacts => ({
-  returns: [
-    { step: 'requirements', title: 'Requirements' },
-    { step: 'solution', title: 'Solution', label: 'Rework the solution' },
-    { step: 'breakdown', title: 'Break the solution down' },
-  ],
-  executor,
-});
 const closeStep = { kind: 'step', step: 'close', title: 'Close' } as const;
 
 const awaiting = awaitingDecisionNote;
@@ -88,13 +79,10 @@ const awaiting = awaitingDecisionNote;
 const notesOf: Record<Situation, readonly AgentNoteEntry[]> = {
   awaiting: [awaiting, ownerDecisionNote, openNote],
   settled: [settledDecisionNote, ownerDecisionNote, openNote],
-  decided: [replacedDecisionNote, ownerDecisionNote, openNote],
+  decided: [carriedBy(replacedDecisionNote, closeStep), ownerDecisionNote, openNote],
   'given-back': [givenBackDecisionNote, openNote],
   'task-cancelled': [reopenedDecisionNote, openNote],
-  'no-executor': [decidedDecisionNote, openNote],
-  'held-confirmation': [decidedDecisionNote, openNote],
-  'held-person': [decidedDecisionNote, openNote],
-  acceptance: [ownerDecisionNote, decidedDecisionNote],
+  acceptance: [ownerDecisionNote, carriedBy(decidedDecisionNote, { kind: 'automation' })],
   'open-notes': dueNotes,
   'open-notes-allowed': dueNotes,
   'refused-finish': dueNotes,
@@ -106,30 +94,20 @@ const notesOf: Record<Situation, readonly AgentNoteEntry[]> = {
 
 const SESSION = 'session-tidy-copy';
 
+const facts = (carrier: DecisionCarrier, situation: Situation): DecisionFacts =>
+  decisionFactsOf(
+    [
+      { step: 'requirements', title: 'Requirements' },
+      { step: 'solution', title: 'Solution', label: 'Rework the solution' },
+      { step: 'breakdown', title: 'Break the solution down' },
+    ],
+    carrier,
+    notesOf[situation],
+  );
+
 function projectionOf(situation: Situation): WorkflowActionProjection {
   const base = controlCenterProjection('waiting');
   switch (situation) {
-    case 'no-executor':
-      return {
-        ...base,
-        decisions: facts({ kind: 'none', until: { step: 'close', title: 'Close' } }),
-      };
-    case 'held-confirmation':
-      return {
-        ...confirmationWithCommit('committed'),
-        decisions: facts({
-          kind: 'none',
-          held: { reason: 'awaiting-confirmation', step: 'breakdown', title: 'Breakdown' },
-        }),
-      };
-    case 'held-person':
-      return {
-        ...base,
-        decisions: facts({
-          kind: 'none',
-          held: { reason: 'person-working', step: 'solution', title: 'Solution' },
-        }),
-      };
     case 'acceptance':
       return acceptanceProjection(
         base,
@@ -181,7 +159,7 @@ function projectionOf(situation: Situation): WorkflowActionProjection {
     case 'busy':
       return {
         ...base,
-        decisions: facts(closeStep),
+        decisions: facts(closeStep, situation),
         checkoutHold: {
           kind: 'agent-working',
           subject: { specId: 'sso', taskId: 'T-05', title: 'Tidy the sign-in error copy' },
@@ -189,9 +167,9 @@ function projectionOf(situation: Situation): WorkflowActionProjection {
         },
       };
     case 'confirmation':
-      return { ...confirmationWithCommit('committed'), decisions: facts(closeStep) };
+      return { ...confirmationWithCommit('committed'), decisions: facts(closeStep, situation) };
     default:
-      return { ...base, decisions: facts(closeStep) };
+      return { ...base, decisions: facts(closeStep, situation) };
   }
 }
 
@@ -226,7 +204,7 @@ function acceptanceProjection(
 
   return {
     ...base,
-    decisions: facts({ kind: 'none' }),
+    decisions: facts({ kind: 'automation' }, 'acceptance'),
     ...(base.outline
       ? {
           outline: {
@@ -288,10 +266,6 @@ async function workspaceOf(situation: Situation): Promise<SpecificationWorkspace
   const base = await controlCenterWorkspace(tasksOf(situation));
   const open = notesOf[situation].filter((entry) => entry.state.status === 'open');
   const waiting = open.filter((entry) => entry.state.decision?.phase === 'awaiting-owner');
-  const unexecuted =
-    situation === 'no-executor' || situation === 'held-confirmation' || situation === 'held-person'
-      ? open.filter((entry) => entry.state.decision)
-      : [];
   const item =
     waiting.length > 0
       ? {
@@ -301,29 +275,22 @@ async function workspaceOf(situation: Situation): Promise<SpecificationWorkspace
           notes: waiting,
           reason: 'An agent asks for your decision.',
         }
-      : unexecuted.length > 0
+      : situation === 'open-notes'
         ? {
-            code: 'decision-unexecuted',
-            action: 'carry-out-decision' as const,
-            notes: unexecuted,
-            reason: 'No step carries out your decision.',
+            code: 'notes-open',
+            action: 'review-notes' as const,
+            notes: open,
+            reason: 'Open notes block completing the specification.',
           }
-        : situation === 'open-notes'
+        : situation.startsWith('unreadable')
           ? {
-              code: 'notes-open',
+              code: 'notes-unreadable',
               action: 'review-notes' as const,
-              notes: open,
-              reason: 'Open notes block completing the specification.',
+              notes: [],
+              noteFiles: unreadableNoteFiles,
+              reason: 'Note files cannot be read.',
             }
-          : situation.startsWith('unreadable')
-            ? {
-                code: 'notes-unreadable',
-                action: 'review-notes' as const,
-                notes: [],
-                noteFiles: unreadableNoteFiles,
-                reason: 'Note files cannot be read.',
-              }
-            : undefined;
+          : undefined;
   const tasks = base.sections.tasks;
   if (!item || tasks.state !== 'available') {
     return base;
@@ -415,9 +382,6 @@ const meta = {
         'decided',
         'given-back',
         'task-cancelled',
-        'no-executor',
-        'held-confirmation',
-        'held-person',
         'acceptance',
         'open-notes',
         'open-notes-allowed',
@@ -446,6 +410,14 @@ const nowBlock = async (canvasElement: HTMLElement): Promise<HTMLElement> => {
   return canvasElement.querySelector<HTMLElement>('[data-workflow-now]')!;
 };
 
+/** Opens the Decide dialog of the shown note. */
+const openDecide = async (canvasElement: HTMLElement) => {
+  const decide = await within(canvasElement).findByRole('button', { name: 'Decide' }, wait);
+  await userEvent.click(decide);
+
+  return within(await within(canvasElement.ownerDocument.body).findByRole('dialog'));
+};
+
 /** How often the Now block names a note. */
 const timesNamed = (now: HTMLElement, { note }: AgentNoteEntry) =>
   now.innerText.split(note.title).length - 1;
@@ -459,8 +431,6 @@ export const NeedsYou: Story = {
     await expect(row).toBeVisible();
   },
 };
-/** Nothing waits for the owner; a decision in place has no step to carry it out. */
-export const NoExecutor: Story = { args: { situation: 'no-executor' } };
 /** "Specification accepted" waits for the open decision requests. */
 export const AcceptanceBlocked: Story = {
   tags: ['contract'],
@@ -468,11 +438,10 @@ export const AcceptanceBlocked: Story = {
   play: async ({ canvasElement }) => {
     const now = await nowBlock(canvasElement);
     await within(now).findByText(new RegExp(ownerDecisionNote.note.title), {}, wait);
-    // One is in Needs you; the other waits for an agent, so only the line about
-    // the finish can name it. The gate never counts decision requests.
+    // One is in Needs you, and the other in Next, where its agent comes to it: the line about the
+    // finish names neither again. The gate never counts decision requests.
     await expect(timesNamed(now, ownerDecisionNote)).toBe(1);
     await expect(timesNamed(now, decidedDecisionNote)).toBe(1);
-    await expect(now.querySelector('[data-now-completion-held]')).toBeVisible();
   },
 };
 
@@ -595,19 +564,7 @@ export const NotePostponeAtCompletion: Story = {
     await expect(dialog.getByRole('radio', { name: /Later in this Specification/ })).toBeDisabled();
   },
 };
-/** Decided in place with no step to carry it out: the cause and Carry out in a session. */
-export const NoteNoExecutor: Story = {
-  args: { situation: 'no-executor', noteId: decidedDecisionNote.note.id },
-};
 /** Carried out and resolved by the Solution agent: listed under Done. */
-/** Decided in place while the step's result waits for confirmation: no agent carries it out. */
-export const NoteHeldConfirmation: Story = {
-  args: { situation: 'held-confirmation', noteId: decidedDecisionNote.note.id },
-};
-/** Decided in place while a person works on the step: no agent carries it out. */
-export const NoteHeldPerson: Story = {
-  args: { situation: 'held-person', noteId: decidedDecisionNote.note.id },
-};
 export const NoteSettled: Story = {
   args: { situation: 'settled', noteId: settledDecisionNote.note.id, show: 'all' },
 };
@@ -615,7 +572,36 @@ export const NoteSettled: Story = {
 export const NoteOwnerCreated: Story = { args: { noteId: ownerDecisionNote.note.id } };
 /** An agent Turn holds the checkout: every action waits; the Session is linked. */
 export const NoteBusy: Story = { args: { situation: 'busy', noteId: awaiting.note.id } };
-/** A result waits for confirmation: the Decide dialog says returns wait for it. */
+/** The Decide dialog starts on the step the agent recommends. */
+export const DecideRecommendedReturn: Story = {
+  args: { noteId: awaiting.note.id },
+  play: async ({ canvasElement }) => {
+    const dialog = await openDecide(canvasElement);
+    await expect(dialog.getByRole('radio', { name: 'Go back to an earlier step' })).toBeChecked();
+    await expect(dialog.getByRole('combobox', { name: 'Choose a step' })).toHaveTextContent(
+      /^Solution/,
+    );
+  },
+};
+/** Nothing recommended: the Decide dialog starts without going back and shows no step list. */
+export const DecideInPlace: Story = {
+  args: { noteId: ownerDecisionNote.note.id },
+  play: async ({ canvasElement }) => {
+    const dialog = await openDecide(canvasElement);
+    await expect(dialog.getByRole('radio', { name: 'Don’t go back' })).toBeChecked();
+    await expect(dialog.queryByRole('combobox')).toBeNull();
+  },
+};
+/** A result waits for confirmation: going back is disabled and says to settle the result first. */
+export const DecideReturnBlocked: Story = {
+  args: { situation: 'confirmation', noteId: awaiting.note.id },
+  play: async ({ canvasElement }) => {
+    const dialog = await openDecide(canvasElement);
+    await expect(dialog.getByRole('radio', { name: 'Go back to an earlier step' })).toBeDisabled();
+    await expect(dialog.getByText(/^First confirm or reject the result of/)).toBeVisible();
+  },
+};
+/** A result waits for confirmation: the request can still be decided without going back. */
 export const NoteAwaitingConfirmation: Story = {
   args: { situation: 'confirmation', noteId: awaiting.note.id },
 };

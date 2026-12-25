@@ -64,7 +64,7 @@ function NotesLayout() {
   // then no note can be changed, and the page says so instead of offering the actions.
   const workflow = useSpecificationActions(specId);
   const specEnded = workflow.data?.position.kind === 'terminal';
-  // Decision requests (#328 S2): who carries out a decision and the checkpoints, what holds the
+  // Decision requests (#328 S2): the checkpoints a decision may return to, what holds the
   // checkout now and why a return cannot be decided: all from the Specification's projection.
   const decisions = workflow.data?.decisions;
   const busy = checkoutBusyOf(workflow.data);
@@ -132,13 +132,6 @@ function NotesLayout() {
       {...(decisions ? { decisions } : {})}
       {...(busy ? { busy } : {})}
       {...(returnBlock ? { returnBlock } : {})}
-      onNewSession={() =>
-        void navigate({
-          to: '/specs/$specId/sessions/new',
-          params: { specId },
-          search: { collection } as never,
-        })
-      }
       onViewChange={(next) =>
         void navigate({
           to: '/specs/$specId/notes',

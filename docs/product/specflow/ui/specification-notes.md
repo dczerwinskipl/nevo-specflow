@@ -66,8 +66,8 @@ that fails keeps the notes shown; only a first read that fails shows the error.
   all notes opens All. On
   an ended Specification nothing needs attention, so All is the default.
 - **Search** looks through the titles of all notes, whatever the view is.
-- The list is in titled groups that collapse: under Needs attention **Waiting for your decision**,
-  **Came back** (every note to look at again, one changed in two places included) and **New**; under
+- The list is in titled groups that collapse: under Needs attention **Waiting for you** (a request to
+  decide, a decision whose agent the owner starts, an agent that asks about one), **Came back** (every note to look at again, one changed in two places included) and **New**; under
   Planned **Your decisions, not carried out yet**, **Agents work on** (an agent of its Task started
   after the note was given to it, and that part is not done), **Waiting in a Task** and **Postponed**; under All the two views, then **Done**, **Outside this Specification**, **Rejected**
   and, on an ended Specification, **Left open**. Decision requests are oldest first, other notes
@@ -115,7 +115,7 @@ Hidden while the Task has no note.
 
 ## Statuses
 
-A note is **New**, **Came back**, **Awaiting decision**, **Awaiting execution** (a step carries out the
+A note is **New**, **Came back**, **Awaiting decision**, **Awaiting execution** (an agent carries out the
 owner's decision), **Given to a Task**, **In work**, **Postponed**, **Done**, **Outside this Specification**, **Rejected**, or, on an
 ended Specification, **Left open**. A planned note is done when an agent of every Task of its plan
 recorded that its part is done; the end of a Task never closes a note. It comes back to Needs attention
@@ -226,8 +226,8 @@ a Task leaves Needs attention but not the details.
 
 ## Changing several notes
 
-**Select notes** in the list's header puts a checkbox on every open note, except a decision a
-step will carry out, and a bar
+**Select notes** in the list's header puts a checkbox on every open note, except a decision an
+agent will carry out, and a bar
 under the list with the number selected, **Select all**, **Give to Task** and **More** (Postpone,
 Resolve, Reject). While notes can be selected, **New note** is in the header's menu. Selecting is
 not offered on an ended Specification.
@@ -246,25 +246,40 @@ not offered on an ended Specification.
 A decision request ([ADR 0034](../../../architecture/decisions/0034-decision-requests-are-escalated-agent-notes.md))
 is a note only the owner may decide. Its details carry the signpost (`productIcons.decisionRequest`). What
 the page shows comes from the list read (`state.decision`: phase, escalation, the decision in force,
-a conflict) and the Specification's projection (`decisions`: the checkpoints and who carries out a
-decision in place; what holds the checkout); the page never reads the workflow graph.
+a conflict, and who carries the decision out, `carrier`) and the Specification's projection
+(`decisions.returns`: the checkpoints; what holds the checkout); the page never reads the workflow
+graph.
 
 - **List.** Requests that wait for the owner are the first group of Needs attention, oldest first. A
-  decided request that a step will carry out is under Planned, in **Your decisions, not carried out
-  yet**. One that no step carries out, or with two decisions that disagree, stays in Needs attention.
-- **Details.** The kind is followed by **Decision request**; the status badge is the phase. A
+  decided request that an agent will carry out is under Planned, in **Your decisions, not carried out
+  yet**. One whose agent the owner starts or has to answer, or with two decisions that disagree, stays in Needs
+  attention.
+- **Details.** The kind is followed by **Decision request**; the status badge is the phase, or
+  **In progress** while an agent carries the decision out and **Waiting for you** while it asks. A
   **Decision** section before the observation: **To decide** (the escalation's reason), while it waits
-  **Recommended** (`Return to <step>`), once decided **Your decision**, **Route** (**In place** or
-  `Returned to <step>, <time>`) and, while not carried out, **Carried out by** (`The agent of <step>,
-or a specification session you start`). When no step will carry the decision out, a banner **No
-  step carries out your decision** names why (the human-only step before which none runs, the end of
-  the workflow, a result that waits for confirmation, or a person working on the step, as the Engine
-  reports it) and offers **Carry out in a session**. Two merged decisions show a **Changed in two places** banner listing
+  **Recommended** (what the agent recommends and why, and `Return to <step>`), once decided **Your
+  decision** (**The agent decides.** when it was left to the agent) and **Route** (**Don't go back**
+  or `Returned to <step>, <time>`). Two merged decisions show a **Changed in two places** banner listing
   both: neither is in force. A request recorded with its note (an agent's or the owner's) has one
   History entry, **Decision requested**, with its source and the recommendation (the Engine links them
   by id, `decision.raisedWith`); an ordinary note escalated later keeps **Recorded** and **Asked for
-  your decision** apart. Then each decision (**Decided: in place**, **Decided: return to <step>**), a
+  your decision** apart. Then each decision (**Decided: don't go back**, **Decided: return to <step>**), a
   replaced one muted with **Replaced by a later decision**, a conflicting one marked.
+- **Who carries it out.** One sentence under the facts, from `state.decision.carrier`, and one action:
+
+  | Carrier                         | Sentence                                                | Action                          |
+  | ------------------------------- | ------------------------------------------------------- | ------------------------------- |
+  | Automation                      | An agent carries out the decision before the next task. | None; the menu is in the header |
+  | A step                          | An agent carries out the decision in `<step>`.          | None; the menu is in the header |
+  | An agent that works             | An agent is carrying out your decision.                 | **Open session**                |
+  | An agent that asks              | The agent waits for your answer.                        | **Open session** (primary)      |
+  | The owner                       | None                                                    | **Run with agent** (primary)    |
+  | The owner, after an agent ended | The agent finished without carrying out the decision.   | **Run with agent** (primary)    |
+  | The owner, another agent works  | You can run an agent when the current one finishes.     | **Run with agent**, disabled    |
+
+- **Run with agent** starts the agent that asked and opens its Session. When none is known (the
+  owner's own request, or it could not be started) the button is **Run with agent…** and the agent
+  choice of every other start opens first. The choice also opens when the agent cannot start now.
 - **Actions.** While it waits: **Decide** (primary), **Resolve**, **Reject**; once decided **Change
   decision** instead of Decide. A decision request has no Change target (it is always about the
   Specification). An open ordinary note offers **Requires decision** (what is to be decided,
@@ -280,37 +295,41 @@ or a specification session you start`). When no step will carry the decision out
   owner again, among the other requests in the order in which they started to wait. The banner says who gave it back and why, **To
   decide** keeps the original question, and History has **Decision given back**, with the earlier decision
   marked as no longer in force.
-- **Decide dialog.** **Your instruction** (required) first, then where the decision is carried out,
-  with the recommended checkpoint as the first option right under the instruction. On a short
-  viewport (a phone with the keyboard open) the dialog's description steps aside and the note's title
-  keeps one truncated line, so the recommendation stays in view while the instruction is typed. The agent's recommended
-  checkpoint leads the options and is chosen, with a **Recommended** badge; then **In place**, with
-  who carries it out (the only option whose effect differs), then the other checkpoints as plain
-  options. One line under them says what every return does: "Returning keeps existing Task statuses.
-  The next agent receives your instruction." While a result waits for confirmation or the active
-  step's attempt is an agent's, the returns are disabled and a note says why and what to do (In place
-  can still be decided). Changing a decision starts on In place with the instruction in force; a
-  return done already is a fact. The submit reads **Decide and return** for a return.
+- **Decide dialog.** The note's title, then **What should the agent do?** (required), then **What
+  next?** with two choices: **Don't go back** and **Go back to an earlier step**. Above the field stands
+  **Agent recommends: …** with **Insert**, which puts the text in the field; nothing stands there when
+  the agent recommends nothing or the request is older than recommendations. The recommended choice
+  has the badge **Recommended** and is chosen from the start. Going back shows the step list (**Choose
+  a step**): the recommended step first, with the agent's reason, then the others in workflow order. With
+  nothing recommended the dialog starts on Don't go back. The inserted text sent unchanged with the
+  recommended choice is recorded as the agent's recommendation, anything else as the owner's own
+  decision. While a
+  result waits for confirmation or the active step's attempt is an agent's, going back is disabled and
+  says what to do first (**First confirm or reject the result of `<step>`**, **First take over the
+  agent's work on `<step>`**). A missing instruction or step is named at its field, which takes the
+  focus. Changing a decision starts on Don't go back with the instruction in force; a return done
+  already is a fact. The submit reads **Decide and go back** for a return. On a short viewport the
+  note's title keeps one truncated line.
 - **New note.** The page header's **New note** (not on an ended Specification): kind, title,
   observation (required), what it is about, and **Needs my decision**, which fixes the target to the
   Specification and says why.
 - **Busy.** While an agent Turn holds the Specification's checkout (its own attempt's Turn or an
   agent of one of its Tasks), the details say so with the work it does and a link to its Session, and
-  every action is disabled; a write refused `WORKFLOW_SPECIFICATION_BUSY` names the Session in the
+  every action is disabled. A decided request says it only in its menu, at **Change decision**: **When
+  the agent finishes**. A write refused `WORKFLOW_SPECIFICATION_BUSY` names the Session in the
   dialog as well.
-- **Carry out in a session.** Opens the Specification's New session; the start form says what the
-  Session is for, and once started its Composer holds a prepared first message naming the request,
-  the decision id and the instruction (from Needs you: the request, read by the agent itself), which
-  the owner sends. The Session is an ordinary Specification Session with no other rights. (A future
-  automatic orchestration should start it through a Runtime contract naming the request and its
-  decision version, not through the Composer draft; not implemented.)
 
-**Needs you and completion.** The Overview's Needs you has at most one decision row per
-Specification: **Waits for your decision** (`· N more`) titled by the oldest request, with **Decide**
-(opens it; the row opens it too), else **No step carries out your decision** with **Carry out in a
-session**. The row does not hide Next. A result that would complete the Specification while requests
-are open is unavailable. Now names as links with their phase only those without a row in
-Needs you (a `notes` gate never counts decision requests), and the Finish menu says the result becomes available once every request is settled.
+**Overview.** Now has one row for each decided request, titled by it, in the group its carrier puts it
+in: **Next** (automation or a step carries it out), **In progress** (an agent works on it: its tool and
+how long, **Open session**) or **Needs you** (an agent asks: **Open session**; or the owner starts
+one: **Run with agent**). **Change decision** is in the row's menu and opens the note. The requests
+that wait for the decision share one row in Needs you: **Waits for your decision** (`· N more`) titled
+by the oldest, with **Decide** (opens it; the row opens it too). When an agent gave that one back, the
+row says so with the first sentence of its reason; the note has all of it. No decision row hides Next.
+
+**Completion.** A result that would complete the Specification while requests
+are open is unavailable. Now names as links with their phase only those without a row of
+their own (a `notes` gate never counts decision requests), and the Finish menu says the result becomes available once every request is settled.
 
 Unless the workflow allows open notes at completion (`openNotesAtCompletion`), every other open note
 nobody accounted for, one postponed for later too, holds the completion as well. While the

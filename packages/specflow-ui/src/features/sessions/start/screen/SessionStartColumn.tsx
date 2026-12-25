@@ -74,7 +74,6 @@ export function SessionStartColumn({
           pending={source.pending}
           notice={source.notice}
           {...(source.forTask ? { forTask: source.forTask.title } : {})}
-          {...(source.purpose ? { purpose: source.purpose } : {})}
           configurationUnavailable={catalogue.configurationUnavailable}
           refreshing={catalogue.refreshing}
           onRefresh={catalogue.refresh}

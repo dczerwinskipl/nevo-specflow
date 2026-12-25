@@ -4639,7 +4639,6 @@
     "attention": {
       "action": {
         "open-decision": "Decide",
-        "carry-out-decision": "Carry out in a session",
         "review-tasks": "Review tasks",
         "edit-context": "Edit context",
         "edit-dependencies": "Edit dependencies",
@@ -4681,7 +4680,7 @@
         "notesOpen_other": "They block completing the specification",
         "decisionRequired": "Waits for your decision",
         "decisionRequiredMore": "Waits for your decision · {{count}} more",
-        "decisionUnexecuted": "No step carries out your decision",
+        "decisionUnexecuted": "Decided · waiting for an agent",
         "findingStillOpen_one": "{{findings}} is still open after {{count}} reported fix",
         "findingStillOpen_few": "{{findings}} is still open after {{count}} reported fixes",
         "findingStillOpen_many": "{{findings}} is still open after {{count}} reported fixes",
@@ -5642,41 +5641,24 @@
       "phase": {
         "awaiting-owner": "Awaiting decision",
         "awaiting-execution": "Awaiting execution",
+        "working": "In progress",
+        "asks": "Waiting for you",
         "left-open": "Left open when abandoned"
       },
-      "awaitingOwnerHint": "Requires a decision before the specification can complete.",
       "section": "Decision",
       "toDecide": "To decide",
       "recommended": "Recommended",
       "returnTo": "Return to {{step}}",
       "yourDecision": "Your decision",
       "route": "Route",
-      "inPlace": "In place",
+      "inPlace": "Don’t go back",
       "returnedTo": "Returned to {{step}}, {{time}}",
-      "execution": "Execution",
-      "executionBrief": "Delivered to the agent of {{step}} in its next brief (not carried out yet).",
-      "executionSessionUntil": "Agent session required — no step runs before {{step}}.",
-      "executionSessionEnd": "Agent session required — no step runs before the workflow ends.",
-      "executionSessionConfirmation": "Agent session required — the result of {{step}} waits for confirmation.",
-      "executionSessionPerson": "Agent session required — a person works on {{step}}.",
-      "blocks": "Blocks",
-      "blocksCompletion": "Specification completion until the decision is carried out and the note is closed.",
-      "carriedOutBy": "Carried out by",
-      "executorStep": "The agent of {{step}}, or a specification session you start",
-      "noExecutor": {
-        "title": "No step carries out your decision",
-        "body": "No specification step runs before {{step}}, so no agent gets your instruction. Carry it out in a session, or change the decision to return to an earlier step.",
-        "bodyEnd": "No specification step runs before the workflow ends, so no agent gets your instruction. Carry it out in a session, or change the decision to return to an earlier step.",
-        "bodyAwaitingConfirmation": "The result of {{step}} waits for your confirmation, so no agent works on the specification now and none gets your instruction. Carry it out in a session, or change the decision to return to an earlier step.",
-        "bodyPersonWorking": "A person works on {{step}}, so no agent gets your instruction. Carry it out in a session, or change the decision to return to an earlier step."
-      },
       "busy": "Notes cannot change now: an agent turn is running in this specification’s checkout ({{work}}). Wait until it ends, or stop it.",
       "busyUnknown": "Notes cannot change now: an agent turn is running in this specification’s checkout. Wait until it ends, or stop it.",
       "openSession": "Open its session",
       "conflict": {
         "body": "Two different decisions were recorded in two places and later merged. Neither is carried out: decide again."
       },
-      "carryOut": "Carry out in a session",
       "decide": "Decide",
       "changeDecision": "Change decision",
       "askDecision": "Requires decision",
@@ -5688,7 +5670,7 @@
         "givenBack": "Decision given back",
         "created": "Decision requested",
         "recommended": "Recommended: return to {{step}}",
-        "decidedInPlace": "Decided: in place",
+        "decidedInPlace": "Decided: don’t go back",
         "decidedReturn": "Decided: return to {{step}}",
         "conflicted": "Conflicting decision, not carried out"
       },
@@ -5713,29 +5695,21 @@
       },
       "dialog": {
         "title": "Decide",
-        "description": "The request stays open until your decision is carried out; until then the specification cannot complete.",
-        "scopePromotion": "Deciding promotes this note from Task scope to specification scope. The specification cannot complete until the decision is carried out.",
-        "changeDescription": "The agent that carries out the decision gets the new instruction in its next brief.",
-        "instruction": "Your instruction",
-        "instructionHint": "Required. The agent that carries out the decision gets it as written.",
-        "instructionRequired": "Enter your instruction.",
-        "routeLabel": "Where it is carried out",
-        "alreadyReturned": "Already done: returned to {{step}}, {{time}}.",
-        "inPlace": "In place",
-        "inPlaceStep": "The workflow stays where it is. The agent of {{step}} carries it out.",
-        "inPlaceNoStep": "No specification step runs before {{step}}: after deciding, carry it out in a session.",
-        "inPlaceNoStepEnd": "No specification step runs before the workflow ends: after deciding, carry it out in a session.",
-        "inPlaceAwaitingConfirmation": "The result of {{step}} waits for your confirmation, so no agent works on the specification now: after deciding, carry it out in a session.",
-        "inPlacePersonWorking": "A person works on {{step}}, so no agent does: after deciding, carry it out in a session.",
-        "inPlaceChange": "The workflow stays where it is; only the instruction changes.",
-        "returnTo": "Return to {{step}}",
-        "returnsCommon": "Returning keeps existing Task statuses. The next agent receives your instruction.",
-        "recommended": "Recommended",
-        "returnConfirmation": "Returns are not possible while the result of {{step}} waits for your confirmation. Confirm or reject it on the Overview first. In place can be decided now.",
-        "returnAgentAttempt": "Returns are not possible while the agent’s attempt of {{step}} is open. Take it over on the Overview first. In place can be decided now.",
-        "routeRequired": "Choose where it is carried out.",
+        "instruction": "What should the agent do?",
+        "instructionRequired": "Say what the agent should do.",
+        "routeLabel": "What next?",
+        "inPlace": "Don’t go back",
+        "return": "Go back to an earlier step",
+        "returnConfirmation": "First confirm or reject the result of {{step}}.",
+        "returnAgentAttempt": "First take over the agent’s work on {{step}}.",
+        "stepLabel": "Choose a step",
+        "stepRequired": "Choose a step.",
         "submit": "Decide",
-        "submitReturn": "Decide and return"
+        "submitReturn": "Decide and go back",
+        "agentRecommends": "Agent recommends: {{text}}",
+        "insert": "Insert",
+        "insertLabel": "Insert the agent’s recommendation",
+        "recommendedBadge": "Recommended"
       },
       "newNote": {
         "action": "New note",
@@ -5757,10 +5731,28 @@
         "openDecisions": "To finish with “{{result}}”, every decision request must be settled first. Open:",
         "finishAfterDecisions": "“{{result}}” becomes available once every decision request is settled."
       },
-      "session": {
-        "purpose": "This session carries out your decision on “{{title}}”: its first message is prepared in the composer, and you send it.",
-        "message": "Carry out the owner’s decision on decision request {{noteId}} (“{{title}}”), decision {{decisionId}}:\n\n{{instruction}}\n\nWhen it is done, resolve the note with `notes resolve {{specId}} {{noteId}} --as … --decision {{decisionId}} --reason …`.",
-        "messageRead": "Carry out the owner’s decision on decision request {{noteId}} (“{{title}}”). Read it with `notes read {{specId}} {{noteId}}`; when it is done, resolve the note naming the decision you carried out (`--decision`)."
+      "delegated": "The agent decides.",
+      "carrier": {
+        "row": {
+          "automation": "Decided · an agent carries it out before the next task",
+          "step": "Decided · an agent carries it out in {{step}}",
+          "working": "Agent is carrying out your decision",
+          "asks": "Agent waits for your answer",
+          "start": "Decided · waiting for an agent",
+          "notCarriedOut": "Decided · the agent did not carry it out",
+          "held": "Decided · you can run an agent when the current one finishes",
+          "givenBack": "An agent gave the decision back · {{reason}}",
+          "more": "{{count}} more"
+        },
+        "note": {
+          "automation": "An agent carries out the decision before the next task.",
+          "step": "An agent carries out the decision in {{step}}.",
+          "working": "An agent is carrying out your decision.",
+          "asks": "The agent waits for your answer.",
+          "notCarriedOut": "The agent finished without carrying out the decision.",
+          "held": "You can run an agent when the current one finishes."
+        },
+        "whenFinished": "When the agent finishes"
       }
     },
     "preview": {
@@ -5805,7 +5797,7 @@
       "all": "All"
     },
     "group": {
-      "decide": "Waiting for your decision",
+      "decide": "Waiting for you",
       "came-back": "Came back",
       "new": "New",
       "executing": "Your decisions, not carried out yet",
@@ -5823,7 +5815,6 @@
       "attention": {
         "decision-requested": "Waits for your decision",
         "decisions-conflict": "Two decisions disagree: decide again",
-        "decision-not-carried-out": "No step carries out your decision",
         "new": "New",
         "task-cancelled": "Came back: its Task was cancelled",
         "task-removed": "Came back: its Task was removed",
@@ -6301,7 +6292,8 @@
       "not-allowed": "the person who switched it on may not run agents",
       "start-refused": "the next step could not be started",
       "look-failed": "SpecFlow tries again in about a minute",
-      "agent-unavailable": "SpecFlow checks it again every few minutes"
+      "agent-unavailable": "SpecFlow checks it again every few minutes",
+      "decision-not-carried-out": "the agent finished without carrying out your decision"
     },
     "action": {
       "pause": "Pause automation",

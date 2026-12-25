@@ -2,19 +2,21 @@ import type { AttentionItem } from '../../specs/read-model';
 import { message, type Message } from '../../../i18n/message';
 
 type ActionCode = NonNullable<AttentionItem['action']>;
-type WithoutFlow = 'answer-session' | 'open-project-settings' | 'configure-archetype';
+type WithoutFlow =
+  'answer-session' | 'open-project-settings' | 'configure-archetype' | 'carry-out-decision';
 /** An action an Overview flow takes (it has a button and a label). */
 export type FlowAction = Exclude<ActionCode, WithoutFlow>;
 
 /**
  * The actions no Overview flow takes yet: a Session's item belongs to the Sessions owner, project
- * settings and archetype configuration have no UI. Their item offers no button; its reason says
+ * settings and archetype configuration have no UI, and a decided request has its own row in Now. Their item offers no button; its reason says
  * what is needed.
  */
 const WITHOUT_FLOW: ReadonlySet<ActionCode> = new Set<WithoutFlow>([
   'answer-session',
   'open-project-settings',
   'configure-archetype',
+  'carry-out-decision',
 ]);
 
 /** Whether the Overview offers a flow for the action (a button). */

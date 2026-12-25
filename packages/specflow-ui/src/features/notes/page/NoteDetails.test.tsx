@@ -1,20 +1,21 @@
 import { createMemoryHistory, RouterContextProvider } from '@tanstack/react-router';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
-import type { DecisionFacts } from '@nevo/specflow-contracts/workflow';
+import type { AgentNoteEntry, DecisionCarrier } from '@nevo/specflow-contracts/documents';
 import type { CheckoutBusy } from '../decisions/decisionRequests';
 import { createSpecFlowRouter } from '../../../app/router';
 import { appI18n } from '../../../i18n';
 import { NoteDetails } from './NoteDetails';
 import {
   awaitingDecisionNote,
+  carriedBy,
   cookieNote,
   decidedDecisionNote,
   declinedNote,
   fallbackNote,
   givenBackDecisionNote,
   ownerDecisionNote,
+  recommending,
   reopenedDecisionNote,
   replacedDecisionNote,
   openNote,
@@ -41,8 +42,8 @@ const listed: NoteNames = {
 };
 
 interface DecisionProps {
-  readonly decisions?: DecisionFacts;
   readonly busy?: CheckoutBusy;
+  readonly starting?: boolean;
 }
 
 function Details({
@@ -74,13 +75,20 @@ function details(entry: AgentNoteEntry, names: NoteNames = listed, decision: Dec
   );
 }
 
-const toReview: DecisionFacts = {
-  returns: [
-    { step: 'solution', title: 'Solution' },
-    { step: 'design', title: 'Design' },
-  ],
-  executor: { kind: 'step', step: 'review', title: 'Review' },
-};
+const carried = (carrier: DecisionCarrier, props: DecisionProps = {}) =>
+  details(withAttention(carriedBy(decidedDecisionNote, carrier)), listed, props);
+const session = (state: 'working' | 'asks'): DecisionCarrier => ({
+  kind: 'session',
+  state,
+  startedBy: 'automation',
+  sessionId: 'session-9',
+  provider: 'codex',
+  startedAt: '2026-12-11T10:05:00.000Z',
+});
+const primaryButtons = (html: string) =>
+  [...html.matchAll(/<button[^>]*>(?:(?!<\/button>).)*<\/button>/g)]
+    .map(([button]) => button)
+    .filter((button) => button.includes('bg-action-primary'));
 
 describe('NoteDetails', () => {
   beforeEach(async () => {
@@ -173,7 +181,7 @@ describe('NoteDetails', () => {
 
   describe('a decision request (#328 S2)', () => {
     it('says that an agent gave the decision back and why, beside the question and the earlier decision', () => {
-      const shown = details(givenBackDecisionNote, listed, { decisions: toReview });
+      const shown = details(givenBackDecisionNote);
       const once = (text: string) => expect(shown.split(text)).toHaveLength(2);
 
       once('An agent gave the decision back to you');
@@ -188,10 +196,9 @@ describe('NoteDetails', () => {
     });
 
     it('leads with Decide while it waits, says what is to be decided and never changes target', () => {
-      const shown = details(awaitingDecisionNote, listed, { decisions: toReview });
+      const shown = details(awaitingDecisionNote);
 
       expect(shown).toContain('Awaiting decision');
-      expect(shown).toContain('Requires a decision before the specification can complete.');
       expect(shown).toContain('>Decision request<');
       expect(shown).toContain('>Decide<');
       expect(shown).toContain('Keep SAML with unsigned assertions');
@@ -201,29 +208,82 @@ describe('NoteDetails', () => {
       expect(shown).not.toContain('Requires decision');
     });
 
-    it('names who executes a decision, distinguishes brief delivery, and offers session carry-out when no step will', () => {
-      const decided = details(decidedDecisionNote, listed, { decisions: toReview });
-      expect(decided).toContain('Awaiting execution');
-      expect(decided).toContain(
-        'Delivered to the agent of Review in its next brief (not carried out yet).',
-      );
-      expect(decided).toContain(
-        'Specification completion until the decision is carried out and the note is closed.',
-      );
-      expect(decided).toContain('More actions');
+    it.each([
+      [{ kind: 'automation' }, 'An agent carries out the decision before the next task.'],
+      [
+        { kind: 'step', step: 'review', title: 'Review' },
+        'An agent carries out the decision in Review.',
+      ],
+    ] as const)('says who carries the decision out, and asks the owner nothing: %o', (by, text) => {
+      const shown = carried(by);
 
-      const none = details(decidedDecisionNote, listed, {
-        decisions: {
-          returns: [],
-          executor: { kind: 'none', until: { step: 'accept', title: 'Acceptance' } },
+      expect(shown).toContain(text);
+      expect(shown).toContain('Awaiting execution');
+      expect(shown).toContain('aria-label="More actions"');
+      expect(shown).not.toContain('Run with agent');
+      expect(primaryButtons(shown)).toEqual([]);
+    });
+
+    it.each([
+      ['working', 'In progress'],
+      ['asks', 'Waiting for you'],
+    ] as const)('opens the Session of the agent that %s, with its badge', (state, badge) => {
+      const shown = carried(session(state));
+
+      expect(shown).toContain(badge);
+      expect(shown).not.toContain('Awaiting execution');
+      expect(shown).toContain('>Open session<');
+      // Only a question is the owner's to answer.
+      expect(primaryButtons(shown)).toHaveLength(state === 'asks' ? 1 : 0);
+    });
+
+    it('offers to run an agent when nobody carries the decision out by itself', () => {
+      const shown = carried({ kind: 'owner', reason: 'automation-off' });
+      expect(primaryButtons(shown).join('')).toMatch(/Run with agent(?!…)/);
+      // The agent choice opens first.
+      expect(carried({ kind: 'owner', reason: 'no-agent' })).toContain('Run with agent…');
+      expect(shown).not.toContain('data-decision-carrier');
+
+      expect(carried({ kind: 'owner', reason: 'not-carried-out' })).toContain(
+        'data-decision-carrier',
+      );
+      const starting = carried({ kind: 'owner', reason: 'automation-off' }, { starting: true });
+      expect(starting).toContain('aria-busy="true"');
+      expect(primaryButtons(starting)).toEqual([]);
+    });
+
+    it('starts no agent while another one works, and names it once', () => {
+      const shown = carried(
+        { kind: 'owner', reason: 'automation-off' },
+        { busy: { sessionId: 'session-impl', work: 'Implement' } },
+      );
+
+      expect(shown).toMatch(/<button[^>]*disabled=""[^>]*>(?:<span[^>]*>)*Run with agent(?!…)/);
+      expect(primaryButtons(shown)).toEqual([]);
+      expect(shown).not.toContain('an agent turn is running');
+    });
+
+    it('says in its own words that the decision was left to the agent', () => {
+      const { decision } = decidedDecisionNote.state;
+      const shown = details({
+        ...decidedDecisionNote,
+        state: {
+          ...decidedDecisionNote.state,
+          decision: { ...decision, current: { ...decision!.current!, answer: 'delegated' } },
         },
       });
-      expect(none).toContain('Agent session required — no step runs before Acceptance.');
-      expect(none).toContain('Carry out in a session');
+
+      expect(shown).toContain('The agent decides.');
+    });
+
+    it('shows what the agent recommends beside the question', () => {
+      expect(
+        details(recommending(awaitingDecisionNote, { text: 'Drop SAML.', reason: 'Simpler.' })),
+      ).toContain('Drop SAML.');
     });
 
     it('keeps a replaced decision in History, marked, and the decided return as a fact', () => {
-      const shown = details(replacedDecisionNote, listed, { decisions: toReview });
+      const shown = details(replacedDecisionNote);
 
       expect(shown).toContain('Replaced by a later decision');
       expect(shown).toContain('Decided: return to Design');
@@ -258,7 +318,6 @@ describe('NoteDetails', () => {
 
     it('says an agent turn holds the checkout, links its Session and disables every action', () => {
       const shown = details(awaitingDecisionNote, listed, {
-        decisions: toReview,
         busy: { sessionId: 'session-impl', work: 'Implement' },
       });
 

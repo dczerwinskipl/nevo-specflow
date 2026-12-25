@@ -105,7 +105,7 @@ The conversation is a chat, not a debugging console.
   visible on touch. Copy writes only the **complete** message: while the rest of a long message is
   still loading or failed to load, Copy reports **Could not copy**; it never copies the loaded part
   as if it were the whole.
-- Raw tool operations, tool titles, artifacts and system logs never become chat rows. A long
+- Raw tool operations, tool titles and system logs never become chat rows. A long
   assistant report stays one Markdown answer.
 - Commentary in the chat is plain prose in the progress-commentary tone (`content-secondary`),
   rendered the same way as in Work history: quieter than an answer, louder than its tool row.
@@ -670,8 +670,8 @@ switch or push anything.
   never retargeted to another Task. Each Turn's Work history is its own tab (see
   [Work history](#work-history-l2)); each committed attempt's changes are their own tab ("Changes ·
   37ca67b", one per commit, from the conversation's hand-off record or Context's Changes section,
-  see the [Changes viewer](changes-viewer.md#where-the-viewer-opens)); each Planned-areas row opens
-  its own placeholder tab.
+  see the [Changes viewer](changes-viewer.md#where-the-viewer-opens)); the [artifacts](#artifacts) share
+  one tab, their list; each Planned-areas row opens its own placeholder tab.
 - **Task tab today is a limited stand-in.** The association read carries only a Task's id, key and
   title, so the Task tab shows the key, the title and a note that the Task's evidence and actions are
   on its own Task page. It is not the Task detail of the Specification: it shows no attempts, review
@@ -719,10 +719,12 @@ neighbours:
    the attempts' histories load it shows one skeleton row; when a history cannot be read, a warning
    note ("Couldn't load this session's commits.") with the commits that could be read. It is
    omitted while no attempt of the Session has committed.
-8. **Planned areas** — preview rows (Handovers, Artifacts, Instructions, Environment) that open a
-   placeholder tab. Before Start only Instructions and Environment are listed: the others are
+8. **Artifacts** — the three newest [artifacts](#artifacts), one row each. The heading opens the full
+   list and shows the total once there are more than three. Absent while the Session has none.
+9. **Planned areas** — preview rows (Handovers, Instructions, Environment) that open a
+   placeholder tab. Before Start only Instructions and Environment are listed: Handovers are
    produced by a running Session.
-9. **Session details** — token usage, cost, context window and provider limits, always last.
+10. **Session details** — token usage, cost, context window and provider limits, always last.
 
 **Execution scope wording.** An association is context, never execution: rows say **associated**
 and no surface writes "working on" or shows a Task as current execution from the association. When
@@ -765,6 +767,37 @@ bar, and the reset time under it whenever it is known and still ahead. A
 stale reading (the Runtime says so, or its stale time has passed by now) marks every row **Stale**
 (with its explanation on hover); a window whose reset time
 has passed is marked on its own and shows no reset time.
+
+## Artifacts
+
+An artifact is an image, a diagram or a Markdown text an agent publishes; a correction is its next
+version. The answer refers to one version on a line of its own (`![Title](artifact:<id>@<version>)`).
+
+**In an answer.** The version is a part of the answer: no frame, title or toolbar around it. An image
+is at most as wide as the text and as tall as 70% of the window; a diagram uses the shared diagram
+viewer with its full screen; Markdown is shown whole. One quiet row under it has:
+
+- **Open beside the conversation**, where the panel stands beside it (not on a phone);
+- the version, only once there are two. An older one says "Version 1 · Show version 2". The link
+  scrolls to the message with the newer version, or opens that version from the panel when the message
+  is not loaded.
+
+Only the agent's answers load artifacts. Commentary and the owner's messages never do. An artifact that
+is missing or not allowed is one muted sentence, 'The artifact "Title" is not available.'; which of the
+two is not said. Other failures are one line with **Retry**. After 300 ms of waiting the place says "Loading
+preview…". The height arrives late without moving the text being read.
+
+**In the panel.** One **Artifacts** tab per Session. Its root is the list, newest first by the latest
+version: name, version (from the second), time, and the Session it comes from when that is another one.
+A row opens the artifact one level deeper on the same tab, wide like the Changes viewer, with the
+version menu beside the name. When a newer version arrives, **Show version N** appears; the panel never
+changes the version by itself. Opening another artifact from the conversation changes this tab instead of
+adding one. On a phone Context, the list and the artifact are three full-screen steps, and Back goes
+through them.
+
+**Live.** The list is read with the first snapshot and again when the Session's stream says its artifacts
+changed or reconnects; nothing polls. While the agent publishes, the live line says "Publishing an
+artifact · Title". If the list cannot be read, the section says so in one line with **Retry**.
 
 ## Unknown Turn outcome
 
@@ -849,7 +882,9 @@ A provider failure's own notice is its cause and is said once, in the event.
   for input; otherwise nothing runs); a Session allocated in the demo has no messages.
 - **Header subtitle precedence** (first match wins): connection lost/reconnecting → Archived → Turn
   outcome unknown → current activity / readiness.
-- **Delete** is an `AlertDialog` naming what is and is not deleted; no type-to-confirm. Success
+- **Delete** is an `AlertDialog` naming what is and is not deleted; no type-to-confirm. It says how
+  many artifacts go with the Session and which stay because another Session shows them; when the list
+  of artifacts is not known, it says neither and Delete works the same. Success
   navigates with `replace` to the Specification's Sessions list when the association is an available
   Specification, otherwise to `/`, with a polite toast.
 - **Deleted elsewhere or unknown id** replaces the screen, inside the application shell, with "This

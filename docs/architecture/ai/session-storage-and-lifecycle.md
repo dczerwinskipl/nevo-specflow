@@ -274,12 +274,28 @@ A write Turn that ends unknown while its Runtime keeps running is asked the same
 invocation detaches, so an outcome the evidence already proves (for example a claim admission that
 failed with an Engine error before any provider process existed: retired as not dispatched) needs no
 click or restart either. Without that proof the Turn stays unknown; nothing retries it on a timer.
-One refusal says nothing about the proof: the project control lock stayed held by another operation
-(`CONTROL_LOCK_BUSY`). The Runtime then asks again by itself, here and at startup, with pauses that
-double from half a second to 30 seconds, until the Turn is settled (also by Check outcome), another
-error answers or the Runtime closes. The Turn stays unknown and its claim held meanwhile. This applies
-also when the lock kept a finished agent's result from being settled: the step takes the result the
-agent proposed, while the Turn itself is recorded as interrupted, as Check outcome records it.
+
+**A busy project.** An operation waits about 5 seconds for the project control lock, because a person
+or an agent waits for its answer. Nobody waits for the settlement at the end of a Turn, and a refusal
+would lose the provider's result, so every lock section of it (the claim, the attempt's finalize and
+its commit, the owner's commit of a return it applied) waits about a minute
+(`withPatientProjectControlLock`). The Turn is still shown as running, and its claim holds the
+checkout. Once the Runtime closes, the wait is the usual one again, counted from its start.
+
+When the lock is busy for longer than that (`CONTROL_LOCK_BUSY`), the Turn becomes unknown, but the
+refusal says nothing about the proof. The Runtime asks again by itself, here and at startup, with
+pauses that double from half a second to 30 seconds, until the Turn is settled (also by Check
+outcome), another error answers or the Runtime closes. A claim that was settled before the lock was
+busy has its attempt's finalize run again, which goes on with the pending commit. Known limits after
+such a late settlement:
+
+- when the claim was not settled yet, the Turn is recorded as interrupted, as Check outcome records it,
+  and not with what the provider reported (a usage limit and its reset, for example); the step still
+  takes the result the agent proposed. When it was, the Turn has its outcome without the details;
+- an owner message queued for the end of the Turn is not sent by itself; it goes with the next Continue;
+- a commit that itself found the lock busy for that long is recorded as failed: Retry commit makes it.
+  The owner's commit of a return is not repeated; its files stay uncommitted in the checkout.
+
 A Turn whose process SpecFlow stopped itself, because it refused the provider's output, is settled
 the same way once its process tree is proven ended (settlement `host-stopped`, outcome
 `interrupted`, for Claude, Codex and Antigravity); a tree that cannot be proven stopped keeps it

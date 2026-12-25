@@ -709,7 +709,8 @@ In short:
 `refused` (the proposal or the owner's return; the attempt stays active), `returned`, `turn-ended`.
 Errors that are no verdict (corrupt state, busy, source unavailable, a document write of the Turn
 still in flight) leave the claim held and the proposal pending for the next run of the same
-finalize. When the control lock was busy the Runtime makes that run itself
+finalize. At the end of a Turn it waits about a minute for a busy control lock; when that is not
+enough, the Runtime makes that run itself
 ([native-stop evidence](../ai/session-storage-and-lifecycle.md#positive-evidence-and-operator-recovery)); after any
 other error it is Check outcome or the next startup.
 

@@ -59,6 +59,7 @@ export {
   CONTROL_LOCK_RECOVERY_COMMAND,
   ProjectControlLockError,
   releaseAbandonedProjectControlLock,
+  withPatientProjectControlLock,
   type AbandonedLockRelease,
   type ProjectControlLockErrorCode,
 } from './project/control-lock';

@@ -116,6 +116,7 @@ function fixture(
     effects,
     driver,
     signal: new AbortController().signal,
+    closing: new AbortController().signal,
     persist,
     finalize,
     stop,
@@ -192,7 +193,10 @@ it('stores who ended a lost process with the lost Turn', async () => {
 it('settles the claim as interrupted when SpecFlow itself stopped the process and proved it ended', async () => {
   const f = fixture('host-stopped');
   await createManagedInvocation(f.options).done;
-  expect(f.claim.settle).toHaveBeenCalledWith({ process: 'stopped', outcome: 'interrupted' });
+  expect(f.claim.settle).toHaveBeenCalledWith(
+    { process: 'stopped', outcome: 'interrupted' },
+    f.options.closing,
+  );
   expect(f.claim.unknown).not.toHaveBeenCalled();
   expect(f.finalize).toHaveBeenCalledWith(f.result, 'native-result', false);
   expect(f.persist).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'lost' }));

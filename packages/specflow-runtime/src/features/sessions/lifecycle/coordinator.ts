@@ -470,8 +470,14 @@ export function createSessionCoordinator(
    * Settles a detached Turn on positive evidence only: the Engine claim's own settlement, else
    * native-stop evidence (no process of the identity recorded before dispatch remains), which
    * first settles the claim through its lifecycle. "Cannot tell" and a live process stay unknown.
+   * `patience` (aborted at close): nobody waits for the answer, so a busy project is waited for longer.
    */
-  async function recover(candidate: EffectRecoveryCandidate, actor: string, requestId: string) {
+  async function recover(
+    candidate: EffectRecoveryCandidate,
+    actor: string,
+    requestId: string,
+    patience?: AbortSignal,
+  ) {
     const { nativeProcess, binding, ...identity } = candidate;
     if (active.has(candidate.turnId) || (binding !== undefined && !effects)) {
       throw new SessionError(
@@ -491,7 +497,7 @@ export function createSessionCoordinator(
               identity.nativeDispatched || (evidence !== undefined && evidence !== 'stopped'),
           }
         : undefined;
-    const receipt = claim ? await effects!.reconcile(claim) : undefined;
+    const receipt = claim ? await effects!.reconcile(claim, patience) : undefined;
     // An interrupted native-result receipt of a recorded process is this path's own claim
     // settlement, committed before a crash interrupted the Turn's settlement: finish it alike.
     let stopped =
@@ -509,7 +515,7 @@ export function createSessionCoordinator(
       }
 
       if (claim) {
-        await effects!.settleStopped(claim);
+        await effects!.settleStopped(claim, patience);
       }
 
       stopped = true;
@@ -564,7 +570,7 @@ export function createSessionCoordinator(
       turnId,
     });
     if (candidate && !closed) {
-      await recover(candidate, 'runtime-recovery', candidate.invocationId);
+      await recover(candidate, 'runtime-recovery', candidate.invocationId, closing.signal);
     }
   }
 
@@ -1115,6 +1121,7 @@ export function createSessionCoordinator(
                 ...(options.branchUpdate ? { branchUpdate: options.branchUpdate } : {}),
                 ...(options.agentPermissions ? { permissions: options.agentPermissions } : {}),
                 signal: controller.signal,
+                closing: closing.signal,
                 stop: () => controller.abort('persistence-loss'),
                 persist: emit,
                 ...(log ? { log } : {}),

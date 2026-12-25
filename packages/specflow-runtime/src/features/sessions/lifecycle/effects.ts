@@ -33,7 +33,11 @@ export interface SessionEffectClaim {
   dispatch(): Promise<void>;
   abandon(): Promise<void>;
   unknown(): Promise<void>;
-  settle(evidence: { process: 'stopped'; outcome: TurnOutcome }): Promise<void>;
+  /** Nobody waits for it: a busy project is waited for about a minute, or until `closing` aborts. */
+  settle(
+    evidence: { process: 'stopped'; outcome: TurnOutcome },
+    closing: AbortSignal,
+  ): Promise<void>;
 }
 export interface SessionEffects {
   admit(identity: SessionEffectIdentity): Promise<SessionEffectClaim>;
@@ -42,7 +46,15 @@ export interface SessionEffects {
    * Advisory for read-only conversation fallback and UI notice; write admission remains authoritative.
    */
   hasActiveWriter?(workspace: string, options?: { excludeSessionId?: string }): Promise<boolean>;
-  reconcile(identity: SessionEffectIdentity & { nativeDispatched: boolean }): Promise<
+  /**
+   * The settlement the Engine recorded for the claim, if any. For an agent attempt it first finishes
+   * what the busy project cut off after that settlement (the attempt's commit). With `closing` nobody
+   * waits for the answer, as in {@link SessionEffectClaim.settle}.
+   */
+  reconcile(
+    identity: SessionEffectIdentity & { nativeDispatched: boolean },
+    closing?: AbortSignal,
+  ): Promise<
     | {
         process: 'stopped';
         outcome: TurnOutcome;
@@ -53,8 +65,9 @@ export interface SessionEffects {
   /**
    * Settles a dispatched or unknown claim as interrupted on positive native-stop evidence (no
    * process of the recorded identity remains). Refuses anything the claim lifecycle refuses.
+   * `closing` as in {@link SessionEffects.reconcile}.
    */
-  settleStopped(identity: SessionEffectIdentity): Promise<void>;
+  settleStopped(identity: SessionEffectIdentity, closing?: AbortSignal): Promise<void>;
 }
 /**
  * Whether the Engine refused only because the project control lock stayed held by another operation.

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import {
   admitWorkspaceExecution,
   BranchUpdateError,
+  inspectWorkspaceExecution,
   recordBranchUpdateResolverAgentInLock,
   ProjectControlLockError,
   WorkspaceExecutionError,
@@ -22,9 +23,11 @@ import { SessionError } from '../errors';
 vi.mock('@nevo/specflow-engine', async (original) => ({
   ...(await original<typeof import('@nevo/specflow-engine')>()),
   admitWorkspaceExecution: vi.fn(),
+  inspectWorkspaceExecution: vi.fn(),
   recordBranchUpdateResolverAgentInLock: vi.fn(),
 }));
 const admit = vi.mocked(admitWorkspaceExecution);
+const inspect = vi.mocked(inspectWorkspaceExecution);
 const recordAgent = vi.mocked(recordBranchUpdateResolverAgentInLock);
 
 let root = '',
@@ -33,6 +36,7 @@ afterEach(async () => {
   await runtime?.close();
   runtime = undefined;
   admit.mockReset();
+  inspect.mockReset();
   recordAgent.mockReset();
   if (root) {
     await rm(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 100 });
@@ -102,10 +106,45 @@ it.each([
     settleAgentAttempt: () => Promise.reject(failure()),
   }).admit({ ...identityIn(engine), attemptId: randomUUID() });
   const refused = await claim
-    .settle({ process: 'stopped', outcome: 'completed' })
+    .settle({ process: 'stopped', outcome: 'completed' }, new AbortController().signal)
     .catch((error: unknown) => error);
   expect(refused).toMatchObject({ code: 'SESSION_RECOVERY_REQUIRED' });
   expect(isProjectBusy(refused)).toBe(expected);
+});
+
+it('goes on with the finalize of an attempt whose claim is settled, and answers with its receipt', async () => {
+  const engine = engineIn(join(tmpdir(), 'checkout'));
+  const identity = { ...identityIn(engine), nativeDispatched: true };
+  const { invocationId } = identity;
+  const intent = {
+    operationId: invocationId,
+    ownerId: identity.sessionId,
+    binding: identity.binding,
+    attempt: { attemptId: randomUUID() },
+  };
+  const receipt = { invocationId, process: 'stopped', outcome: 'completed' } as const;
+  inspect.mockResolvedValue({
+    phase: 'settled',
+    intent,
+    workspace: engine.workspace,
+    settlement: { kind: 'native-result', receipt },
+  } as unknown as Awaited<ReturnType<typeof inspectWorkspaceExecution>>);
+  const settleAgentAttempt = vi.fn(() => Promise.resolve());
+  const effects = createEngineSessionEffects(engine, { settleAgentAttempt });
+  const { signal } = new AbortController();
+
+  await expect(effects.reconcile(identity, signal)).resolves.toEqual({
+    ...receipt,
+    source: 'native-result',
+  });
+  expect(settleAgentAttempt).toHaveBeenCalledExactlyOnceWith(intent, receipt);
+
+  // Still busy: asked again later. Anything else does not take the settlement back.
+  settleAgentAttempt.mockRejectedValueOnce(busy());
+  const refused = await effects.reconcile(identity, signal).catch((error: unknown) => error);
+  expect(isProjectBusy(refused)).toBe(true);
+  settleAgentAttempt.mockRejectedValueOnce(new Error('The attempt cannot be read.'));
+  await expect(effects.reconcile(identity, signal)).resolves.toMatchObject(receipt);
 });
 
 it('binds a resolver Turn to its branch update and records its agent in the admission section', async () => {

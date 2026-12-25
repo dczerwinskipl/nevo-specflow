@@ -88,30 +88,34 @@ An artifact is independent of HTML and of the message that shows it [owner].
 
 There are two separate things [owner, 2026-12-25]. The owner pins nothing by hand.
 
-|                | Artifact                                   | Document of the Specification                         |
-| -------------- | ------------------------------------------ | ----------------------------------------------------- |
-| How it arises  | The agent publishes it in the conversation | At the end of a step, the agent hands over a version  |
-| Where it lives | In SpecFlow, with the Session              | In Git with the Specification, independent of Session |
-| What is kept   | Every version                              | The versions the agent chose, under paths it named    |
+|                | Artifact                                   | Document of the Specification                          |
+| -------------- | ------------------------------------------ | ------------------------------------------------------ |
+| How it arises  | The agent publishes it in the conversation | The agent finishes a step with a version as its output |
+| Where it lives | Locally in SpecFlow, with the Session      | In Git with the Specification, independent of Session  |
+| What is kept   | Every version                              | The versions the agent chose, under paths it named     |
 
 Names: a correction of the same proposal keeps its name and gets the next version; a different
 proposal gets its own name from the agent.
 
-Handing over uses the **existing documents of a Specification and gates of a step**:
+Until then an artifact is local, like all data of a Session: nothing of it is in Git. It gets there
+only **as an output of a step, when the step is finished** [owner, 2026-12-25]:
 
-- A step that needs mocks requires them the way it can require any document today: a `document` exit
-  gate with a document type. Which steps need them is a choice of the project's workflow; the
-  capability itself never makes a step obligatory.
-- Before finishing, the agent names the versions and their paths. `specs documents add` takes an
-  artifact and version as the source, in place of a file: for example `--artifact <id>@2 --path
-mocks/reschedule.html`. The Runtime copies exactly that content and keeps its origin (artifact,
-  version, Session).
-- A next version published later never changes the document. The agent replaces it with the existing
-  `specs documents save`, from a version it names.
-- Where the owner should confirm the choice, the workflow says so with the confirmation of a
+- `workflow finish` already takes `--artifact <ref>`. Such references are recorded in the result of the
+  step and given to the next step in its brief; today each is plain text. It is extended with a version
+  of a published artifact and the path the agent chooses, for example
+  `--artifact <id>@2=mocks/reschedule.html`.
+- The finish writes exactly that content as a registered document of the Specification or Task, with
+  its origin (artifact, version, Session), in the same change as the result of the step. The result
+  names the path. A refused finish writes nothing.
+- A step that needs mocks requires them with the existing `document` exit gate and a document type.
+  The gate is judged on the state the finish leaves, as for a step that produces Tasks. Which steps
+  need mocks is a choice of the project's workflow; the capability itself never makes a step
+  obligatory.
+- Where the owner should confirm the outputs, the workflow says so with the confirmation of a
   transition it already has. There is no confirmation specific to artifacts.
-- Outside a workflow step the owner asks for it in the conversation. A Plan Turn can publish but not
-  hand over, because that writes to the project.
+- A version published later never changes the document. A later step replaces it by handing over
+  another version under the same path.
+- A Plan Turn can publish, but not hand over, because finishing a step writes to the project.
 - Any agent reads the document as an ordinary file, in Plan too, without the source Session. A
   document in HTML opens in the same isolated renderer as an artifact.
 
@@ -324,7 +328,7 @@ Each is useful alone. The order is fixed by dependencies.
 | **1. Messages**                | Mermaid in messages, phone fixes, foreign images as links, the four empty tabs removed                                         | A diagram in an answer is readable and can be opened on a phone, also after turning it               |
 | **2. Artifacts**               | Model, storage, versions, the three operations on three providers in every mode, images and Mermaid inline, index in the panel | An agent in Plan publishes a screenshot and a diagram on each provider; no project file changes      |
 | **3. Interactive HTML**        | Isolated renderer, application CSP, `styles`, full preview, own address, download                                              | The attacks listed above fail in all three ways of showing; one file works in light, dark and 390 px |
-| **4. Working with a proposal** | Answers, handing versions over as documents (`specs documents add` from an artifact), reading from later Sessions              | Claude makes three versions, the owner accepts the second, Codex implements exactly that one         |
+| **4. Working with a proposal** | Answers, versions as outputs of a step (`workflow finish --artifact`), reading from later Sessions                             | Claude makes three versions, the owner accepts the second, Codex implements exactly that one         |
 
 Project skills for Claude ([above](#how-the-role-reaches-an-ordinary-conversation)) come as a separate
 general change before PR 3, where designing with artifacts starts.
@@ -346,14 +350,14 @@ written with PR 2 and extended in PR 3.
 
 ## Ownership
 
-| Part                                    | Owner                                                       |
-| --------------------------------------- | ----------------------------------------------------------- |
-| Model, storage, limits, content serving | A new `artifacts` feature in the Runtime, beside `sessions` |
-| Metadata                                | Session database, sidecar tables like the associations      |
-| Content                                 | Files under `.nevo/local/state/`, named by digest           |
-| Transport                               | Each provider adapter, thin, calling the same operations    |
-| Documents and their commits             | The Engine, through the existing document commit path       |
-| Frame, full preview, index              | `specflow-ui`; the diagram viewer stays in Nevo UI          |
+| Part                                    | Owner                                                                          |
+| --------------------------------------- | ------------------------------------------------------------------------------ |
+| Model, storage, limits, content serving | A new `artifacts` feature in the Runtime, beside `sessions`                    |
+| Metadata                                | Session database, sidecar tables like the associations                         |
+| Content                                 | Files under `.nevo/local/state/`, named by digest                              |
+| Transport                               | Each provider adapter, thin, calling the same operations                       |
+| Documents and their commits             | The Engine, through the finish of a step and the existing document commit path |
+| Frame, full preview, index              | `specflow-ui`; the diagram viewer stays in Nevo UI                             |
 
 ## Verification status
 

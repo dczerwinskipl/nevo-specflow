@@ -841,6 +841,52 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     );
   }
 
+  /** What every start depends on besides its step: Sessions, its provider, the checkout and a place. */
+  async function runtimeFacts(
+    workspaceId: string | undefined,
+    provider: AgentRuntimeFacts['provider'],
+    authz: RequestAuthorization | undefined,
+  ): Promise<AgentRuntimeFacts> {
+    const max = dependencies.maxConcurrentAgents;
+
+    return {
+      sessions: dependencies.sessions() !== undefined,
+      ...(provider ? { provider } : {}),
+      ...(workspaceId !== undefined
+        ? {
+            busy: await redactBusyWriter(await engine.busyWriter(workspaceId), {
+              authz,
+              projectId: dependencies.projectId?.(),
+              sessionOwners: dependencies.sessionOwners?.(),
+            }),
+          }
+        : {}),
+      ...(max !== undefined ? { agents: await agentSlots(max) } : {}),
+    };
+  }
+
+  /**
+   * Whether an agent that belongs to no step could start in the checkout of the Specification now, in a
+   * new Session (a decision carried out): judged as the start of a step, without the step's own checks.
+   */
+  async function checkSession(
+    specId: string,
+    launch: AgentLaunch,
+    authz?: RequestAuthorization,
+  ): Promise<AgentOption> {
+    const limitsOf = await limitsFor({ kind: 'specification', specId }, authz);
+    const option = withRuntimeReasons(
+      asOffered({ kind: 'available', launch }),
+      await runtimeFacts(
+        await engine.workspaceIdOf(specId),
+        runnableFacts(launch.provider, limitsOf),
+        authz,
+      ),
+    );
+
+    return option.kind === 'available' ? { ...option, baseline: 'unchecked' } : option;
+  }
+
   /** The slots of the project's limit taken now, and how many by a crashed attempt's claim. */
   async function agentSlots(max: number): Promise<NonNullable<AgentRuntimeFacts['agents']>> {
     const claims = await engine.runningAgents();
@@ -901,23 +947,9 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     const freshBlocked = launchProvider?.ready === false && continuable === true;
     const option: AvailableOption = judgedOption;
     const workspaceId = await engine.workspaceIdOf(subject.specId);
-    const max = dependencies.maxConcurrentAgents;
-    const facts: AgentRuntimeFacts = {
-      sessions: dependencies.sessions() !== undefined,
-      // No agent preselected (`providerRequired`): the owner's choice is judged at the start, and
-      // there is none when no enabled provider can run.
-      ...(launchProvider && !freshBlocked ? { provider: launchProvider } : {}),
-      ...(workspaceId !== undefined
-        ? {
-            busy: await redactBusyWriter(await engine.busyWriter(workspaceId), {
-              authz,
-              projectId: dependencies.projectId?.(),
-              sessionOwners: dependencies.sessionOwners?.(),
-            }),
-          }
-        : {}),
-      ...(max !== undefined ? { agents: await agentSlots(max) } : {}),
-    };
+    // No agent preselected (`providerRequired`): the owner's choice is judged at the start, and
+    // there is none when no enabled provider can run.
+    const facts = await runtimeFacts(workspaceId, freshBlocked ? undefined : launchProvider, authz);
     const first = withRuntimeReasons(option, facts);
     if (first.kind === 'unavailable') {
       return first;
@@ -2833,6 +2865,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   return {
     decorate,
     check,
+    checkSession,
     admission,
     turnActivity,
     startedBy,

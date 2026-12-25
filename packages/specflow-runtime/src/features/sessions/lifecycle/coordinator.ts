@@ -70,6 +70,11 @@ export interface TurnStartOptions {
    * the Session is the update's current resolver; such a Turn must write.
    */
   readonly branchUpdate?: { readonly operationId: string };
+  /**
+   * In-process only (a decision carried out): the Turn is of no use without writing. While another
+   * writer holds the checkout it is refused, never started read-only.
+   */
+  readonly mustWrite?: true;
   /** The archetype's provider allowlist for this Turn (D20); applied only by a driver that supports it. */
   readonly agentPermissions?: { readonly allow: readonly string[] };
   /** In-process only (agent step execution): the Turn's request is SpecFlow's brief of this step. */
@@ -950,6 +955,13 @@ export function createSessionCoordinator(
           .hasActiveWriter(context.workspace, { excludeSessionId: sessionId })
           .catch(() => false);
         if (locked) {
+          if (options.mustWrite) {
+            throw new SessionError(
+              'TURN_CONFLICT',
+              'Another agent works in this checkout, so this one cannot save its work now.',
+            );
+          }
+
           const fallback = readOnlyFallbackMode(driver);
           if (!fallback) {
             throw new SessionError(

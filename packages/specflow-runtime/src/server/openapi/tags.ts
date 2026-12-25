@@ -47,6 +47,10 @@ export const OPENAPI_TAGS = [
     name: 'Documentation',
     description: 'The documentation of a registered workspace: its tree, its documents and search.',
   },
+  {
+    name: 'Settings',
+    description: 'How the project, its definitions, agents, access and server are set up.',
+  },
   { name: 'Runtime', description: 'The Runtime itself: its mode and this OpenAPI document.' },
 ] as const;
 

@@ -8,6 +8,8 @@ import {
   engineAttemptCommits,
   openAgentAttempts,
   openWorkflow,
+  readProjectDefinitions,
+  readProjectGitSettings,
   withCheckoutQuiescence,
 } from '@nevo/specflow-engine';
 import Fastify, {
@@ -69,7 +71,7 @@ import {
   openProjectDocumentLookup,
   type DocsFeatureDependencies,
 } from '../features/docs';
-import { createSettingsFeature } from '../features/settings';
+import { createSettingsFeature, type SettingsSource } from '../features/settings';
 import { createWorkspaceOccupancy, createWorkspacesFeature } from '../features/workspaces';
 import {
   createEngineAssociationTargets,
@@ -118,6 +120,9 @@ export interface RuntimeAppDependencies {
   readonly workflow?: Pick<WorkflowFeatureDependencies, 'port'>;
   /** Project documentation search; the Runtime start supplies the project root in project mode. */
   readonly docs?: DocsFeatureDependencies;
+  /** The configuration files `GET /api/settings` shows; without them it answers 503. */
+  readonly settings?: Pick<SettingsSource, 'loaded' | 'readDocuments' | 'projectRoot'> &
+    Partial<Pick<SettingsSource, 'environment'>>;
   readonly sessions?: {
     references?: SessionReferenceOwner;
     storage?: { directory: string; projectId: string; workspace?: string };
@@ -573,7 +578,26 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
       // Demo mode reads associations from the catalogue; it has no composed create.
       ...(demo ? {} : { sessions: sessionsFeature.runtime }),
     }),
-    createSettingsFeature(),
+    createSettingsFeature({
+      ...(dependencies.settings
+        ? {
+            source: {
+              environment: process.env,
+              ...dependencies.settings,
+              roles: specFlowRoleCapabilities(),
+              // The demo has no Project Home: no Git, and the definitions the product ships.
+              ...(demo
+                ? { definitions: demo.definitions }
+                : engine
+                  ? {
+                      git: () => readProjectGitSettings(engine.context),
+                      definitions: () => readProjectDefinitions(engine),
+                    }
+                  : {}),
+            },
+          }
+        : {}),
+    }),
     createWorkspacesFeature({
       ...(engine ? { engine } : {}),
       // Demo data lists the demo workspace registry over the same route.

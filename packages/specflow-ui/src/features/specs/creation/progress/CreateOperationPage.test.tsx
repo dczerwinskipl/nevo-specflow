@@ -677,7 +677,7 @@ describe('CreateOperationPage', () => {
   });
 
   it.each(['CATALOGUE_STALE', 'ARCHETYPE_UNKNOWN'])(
-    '%s: nothing was created; Refresh archetypes goes back to the form with the choice kept',
+    '%s: nothing was created; Refresh specification types goes back to the form with the choice kept',
     async (code) => {
       store();
       storage().saveDraft({
@@ -694,9 +694,9 @@ describe('CreateOperationPage', () => {
       const { onBackToForm } = renderPage({ post, get });
       expect(await heading('Specification was not created')).toBeTruthy();
       expect(
-        screen.getByText('The archetypes changed while you were filling the form'),
+        screen.getByText('The specification types changed while you were filling the form'),
       ).toBeTruthy();
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh archetypes' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh specification types' }));
       expect(onBackToForm).toHaveBeenCalledWith(operationId);
       // The form restores the archetype and learns why (it resets the ticks to the new defaults).
       expect(storage().loadDraft(operationId)).toMatchObject({

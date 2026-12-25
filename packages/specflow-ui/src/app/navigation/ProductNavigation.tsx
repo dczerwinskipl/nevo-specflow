@@ -8,7 +8,7 @@ import {
   useAppNavigation,
 } from '@nevo/ui';
 import { NevoBrandLogo, defaultNevoBrand } from '@nevo/ui/brand';
-import { Link, useMatch, useRouterState } from '@tanstack/react-router';
+import { Link, useRouterState } from '@tanstack/react-router';
 import { StandaloneLink } from './LocationLink';
 import { useTranslation } from 'react-i18next';
 import { productIcons } from '../../shared/product-icons';
@@ -25,6 +25,11 @@ import { AccountMenu } from '../AccountMenu';
 import { useSpecificationNavigationSource } from '../../features/specs/overview/useSpecificationNavigationMetadata';
 import { useSessionNavigationSummary } from '../../features/sessions/navigation/summary';
 import { useSessionHomeSpecification } from '../../features/sessions/associations/useSessionHomeSpecification';
+import { isSettingsPath, useOffersSettings } from '../../features/settings';
+import { SettingsNavigationRow } from './SettingsNavigationRow';
+import { ReturnToSpecificationRow } from './specification-context/ReturnToSpecificationRow';
+import { addressSubject } from './specification-context/openSpecification';
+import { useOpenSpecification } from './specification-context/useOpenSpecification';
 import { SpecificationSwitcher } from './SpecificationSwitcher';
 import { useNoSpecifications } from './useNoSpecifications';
 import { SessionNavigationPreview } from '../../features/sessions/navigation/SessionNavigationPreview';
@@ -50,40 +55,34 @@ export function ProductNavigation({
     previousLocation.current = location;
     closeNavigation(() => document.querySelector<HTMLElement>('[data-workspace-active="true"] h1'));
   }, [closeNavigation, location]);
-  const routeSpecId =
-    useMatch({
-      from: '/_app/specs/$specId',
-      shouldThrow: false,
-      select: (match) => match.params.specId,
-    }) ?? null;
-  const sessionId =
-    useMatch({
-      from: '/_app/sessions/$sessionId',
-      shouldThrow: false,
-      select: (match) => match.params.sessionId,
-    }) ?? null;
-  // On a Session, the Specification its association names (only when the user may open it); no
-  // "last opened Specification" is remembered (interaction-model.md, "Starting a Session and the
-  // navigator").
-  const sessionHome = useSessionHomeSpecification(routeSpecId ? null : sessionId);
-  const specId = routeSpecId ?? sessionHome?.specId ?? null;
-  const collection = sessionHome
+  const { specId: routeSpecId = null, sessionId = null } = addressSubject(location.pathname);
+  // On a Session, the Specification its association names (only when the user may open it).
+  const sessionHome = useSessionHomeSpecification(sessionId);
+  // In Settings and Documentation, the Specification they were opened from (settings.md "The open
+  // Specification"): its card stays, with the way back in place of its views.
+  const inSettings = isSettingsPath(location.pathname);
+  const inDocumentation = isDocumentationPath(location.pathname);
+  const openSpecification = useOpenSpecification();
+  const kept = inSettings || inDocumentation ? openSpecification : undefined;
+  const activeSpecId = routeSpecId ?? sessionHome?.specId ?? null;
+  const specId = activeSpecId ?? kept?.specId ?? null;
+  const archived = sessionHome
     ? sessionHome.collection === 'archived'
-      ? ('archive' as const)
-      : ('current' as const)
-    : location.search.collection === 'archive'
-      ? ('archive' as const)
-      : ('current' as const);
+    : location.search.collection === 'archive';
+  const collection = kept?.collection ?? (archived ? ('archive' as const) : ('current' as const));
   const navigation = useSpecificationNavigationSource(specId);
   const identity = navigation.metadata;
-  const summary = useSessionNavigationSummary(specId);
+  const summary = useSessionNavigationSummary(activeSpecId);
   const expanded = useSessionDisclosure(
-    specId,
+    activeSpecId,
     summary,
     sessionDisclosure.preferences,
     sessionDisclosure.setExpanded,
   );
   const noSpecifications = useNoSpecifications();
+  const settings = useOffersSettings() ? (
+    <SettingsNavigationRow pathname={location.pathname} />
+  ) : null;
   useNavigationFocus();
   useHashSectionFocus();
   const state = useSyncExternalStore(
@@ -138,13 +137,14 @@ export function ProductNavigation({
           selectionTreatment="surface"
           label={t('navigation.documentation')}
           icon={productIcons.documentation}
-          active={!specId && isDocumentationPath(location.pathname)}
+          active={inDocumentation}
           renderLink={(children, className) => (
             <Link to="/docs" className={className}>
               {children}
             </Link>
           )}
         />
+        {settings && !specId ? settings : null}
       </NavigationList>
       {specId ? (
         <section
@@ -181,7 +181,8 @@ export function ProductNavigation({
             ) : null}
           </div>
           <NavigationList className="mt-2">
-            {views.map((view) => (
+            {kept ? <ReturnToSpecificationRow open={kept} /> : null}
+            {(kept ? [] : views).map((view) => (
               <NavigationRow
                 selectionTreatment="surface"
                 key={view.id}
@@ -257,10 +258,11 @@ export function ProductNavigation({
               />
             ))}
           </NavigationList>
-          {summary.state === 'unknown' ||
-          summary.state === 'unavailable' ||
-          summary.state === 'partial' ||
-          summary.state === 'stale' ? (
+          {!kept &&
+          (summary.state === 'unknown' ||
+            summary.state === 'unavailable' ||
+            summary.state === 'partial' ||
+            summary.state === 'stale') ? (
             <div className="px-2 py-1 text-body-sm text-content-secondary" role="status">
               {t(
                 summary.state === 'stale'
@@ -291,6 +293,9 @@ export function ProductNavigation({
             {t('applicationNavigation.noSpecificationSelectedDescription')}
           </span>
         </Typography>
+      ) : null}
+      {settings && specId ? (
+        <NavigationList className="mt-3 border-t border-divider pt-3">{settings}</NavigationList>
       ) : null}
     </AppNavigationFrame>
   );

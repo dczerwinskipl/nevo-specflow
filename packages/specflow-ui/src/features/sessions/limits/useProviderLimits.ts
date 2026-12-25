@@ -27,8 +27,14 @@ export const providerLimitsRefetchMs = 60_000;
  */
 export type ProviderLimitsState =
   | {
-      readonly status: 'no-source' | 'pending' | 'initial-error' | 'denied';
+      readonly status: 'no-source' | 'pending' | 'denied';
       readonly readings?: undefined;
+    }
+  | {
+      readonly status: 'initial-error';
+      readonly readings?: undefined;
+      /** Reads again now, without waiting for the next interval. */
+      readonly retry: () => void;
     }
   | {
       readonly status: 'ready' | 'refreshing' | 'refresh-error';
@@ -67,7 +73,9 @@ export function useProviderLimitsState(
     };
   }
 
-  return { status: query.isError ? 'initial-error' : 'pending' };
+  return query.isError
+    ? { status: 'initial-error', retry: () => void query.refetch() }
+    : { status: 'pending' };
 }
 
 /**

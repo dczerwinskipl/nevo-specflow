@@ -78,6 +78,11 @@ import {
   createRuntimeAgentNotesApi,
   type AgentNotesApi,
 } from '../features/notes/read-model';
+import {
+  createRuntimeSettingsApi,
+  settingsReadOperation,
+  type SettingsApi,
+} from '../features/settings/read-model';
 
 export interface SpecFlowAppServices {
   readonly managedSessionsApi: ManagedSessionsApi;
@@ -120,6 +125,8 @@ export interface SpecFlowAppServices {
   readonly commitChangesApi: CommitChangesApi;
   /** The agent notes of a Specification (read only, ADR 0031). */
   readonly agentNotesApi: AgentNotesApi;
+  /** How this SpecFlow is set up (read only) and whether the user may see it. */
+  readonly settingsApi: SettingsApi;
 }
 
 export interface SpecFlowServicesOptions {
@@ -148,6 +155,7 @@ export interface SpecFlowServicesOptions {
   readonly branchUpdateApi?: BranchUpdateApi;
   readonly commitChangesApi?: CommitChangesApi;
   readonly agentNotesApi?: AgentNotesApi;
+  readonly settingsApi?: SettingsApi;
 }
 
 export function createSpecFlowAppServices(
@@ -239,6 +247,11 @@ export function createSpecFlowAppServices(
       options.agentNotesApi ??
       createRuntimeAgentNotesApi(
         createApiTransport(runtimeHttp, { operation: agentNotesReadOperation }),
+      ),
+    settingsApi:
+      options.settingsApi ??
+      createRuntimeSettingsApi(
+        createApiTransport(runtimeHttp, { operation: settingsReadOperation }),
       ),
   };
 }

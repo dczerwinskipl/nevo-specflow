@@ -40,7 +40,7 @@ function Host({ catalogue }: { catalogue: ArchetypeCatalogue }) {
           setChoice((current) => refreshedArchetypeChoice(current, 'CATALOGUE_STALE'));
         }}
       >
-        Refresh archetypes
+        Refresh specification types
       </button>
     </div>
   );
@@ -108,7 +108,7 @@ export const SeveralWithoutDefault: Story = {
     }
 
     await expect(
-      canvas.getByText('Wybierz archetyp, aby zobaczyć dokumenty, które powstaną.'),
+      canvas.getByText('Wybierz typ specyfikacji, aby zobaczyć dokumenty, które powstaną.'),
     ).toBeVisible();
     await expect(canvas.queryByText('Dokumenty do utworzenia')).toBeNull();
     await userEvent.tab();
@@ -125,7 +125,7 @@ export const RefreshKeepsTheChoice: Story = {
   play: async ({ canvas, userEvent }) => {
     const last = several.archetypes.at(-1)!;
     await userEvent.click(canvas.getByRole('radio', { name: new RegExp(last.title) }));
-    await userEvent.click(canvas.getByRole('button', { name: 'Refresh archetypes' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Refresh specification types' }));
     await expect(selected(canvas)).toHaveTextContent(last.id);
   },
 };
@@ -134,7 +134,7 @@ export const RefreshKeepsTheChoice: Story = {
 export const NoArchetypesInstalled: Story = {
   args: { catalogue: { ...several, archetypes: [] } },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText(/Projekt nie ma dostępnych archetypów/)).toBeVisible();
+    await expect(canvas.getByText(/Projekt nie ma dostępnych typów specyfikacji/)).toBeVisible();
     await expect(canvas.queryByRole('radio')).toBeNull();
     await expect(selected(canvas)).toHaveTextContent('none');
   },
@@ -156,7 +156,7 @@ export const InvalidDefinitions: Story = {
     },
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText(/Definicje archetypów zawierają błędy/)).toBeVisible();
+    await expect(canvas.getByText(/Definicje typów specyfikacji zawierają błędy/)).toBeVisible();
     await expect(canvas.queryByText(/definitions install/)).toBeNull();
     await expect(canvas.queryByRole('radio')).toBeNull();
   },

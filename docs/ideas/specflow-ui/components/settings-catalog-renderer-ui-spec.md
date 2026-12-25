@@ -2,7 +2,8 @@
 id: ideas.specflow-ui.components.settings-catalog-renderer
 type: product
 title: Settings catalog renderer UI spec
-status: draft
+status: superseded
+superseded_by: product.specflow.ui.settings
 scope: specflow
 areas:
   - ui
@@ -29,6 +30,10 @@ related:
 ---
 
 # Settings catalog renderer UI spec
+
+> **Superseded** by [Settings](../../../product/specflow/ui/settings.md). Its pages are built in the UI
+> from the typed `GET /api/settings` read, without a backend-owned catalogue of settings or generic
+> value renderers. Kept as evidence for settings that plugins may contribute later.
 
 ## 1. Responsibility
 

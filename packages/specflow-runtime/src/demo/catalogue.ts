@@ -3,8 +3,10 @@ import type { DemoCatalogue } from '@nevo/specflow-contracts/demo';
 import {
   resolveCatalogue,
   toArchetypeCatalogue,
+  type ProjectDefinitions,
   type ResolvedCatalogue,
 } from '@nevo/specflow-engine';
+import { loadShippedDefinitions } from '@nevo/specflow-engine/demo';
 import { seedArchetypes, seedDocumentTypes } from './definitions';
 
 function seedTemplate(archetypeId: string, templateId: string): TemplateDefinition {
@@ -59,6 +61,23 @@ export const demoArchetypes: ResolvedCatalogue = resolveCatalogue({
   documentTypes: seedDocumentTypes,
   archetypes: demoSpecificationArchetypes,
 });
+
+/** The definitions of {@link demoArchetypes} and the demo workflow with their files, for Settings. */
+export async function demoDefinitions(): Promise<ProjectDefinitions> {
+  const shipped = await loadShippedDefinitions();
+
+  return {
+    ...shipped,
+    specificationArchetypes: [
+      ...shipped.specificationArchetypes,
+      {
+        entity: crossModule,
+        file: `.nevo/definitions/specification-archetype/${crossModule.id}.yaml`,
+        document: { kind: 'specification-archetype', schemaVersion: 1, ...crossModule },
+      },
+    ],
+  };
+}
 
 /**
  * `GET /api/demo/specification-creation`: the real `ArchetypeCatalogue` of {@link demoArchetypes}

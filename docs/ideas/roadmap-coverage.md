@@ -98,7 +98,7 @@ Each ID represents a distinct possible outcome. **Untriaged means no release dec
 | L116 | Authorization filtering and capability projection | [Auth follow-ups](authorization/README.md)                                  |
 | L117 | UI data prefetch, refresh and events              | [UI events](specflow-ui/data-loading-refresh-and-eventing.md)               |
 | L118 | Automated Storybook policy/coverage               | [Storybook](specflow-ui/storybook-rework.md)                                |
-| L119 | Settings catalogue renderer                       | [Settings](specflow-ui/components/settings-catalog-renderer-ui-spec.md)     |
+| L119 | Settings catalogue renderer (superseded)          | [Settings](../product/specflow/ui/settings.md)                              |
 | L120 | Semantic search quality and evaluation            | [Search quality](semantic-docs/search-quality.md)                           |
 | L121 | Contextual docs help and additional corpora       | [Docs surfaces](semantic-docs/surfaces-and-setup.md)                        |
 | L122 | Workflow definition tooling/caching               | [Plan 06](specflow-engine/execution-plans/06-workflow-kernel/README.md)     |
@@ -218,7 +218,7 @@ specflow-ui/components/README.md | Hub. UI component proposal index
 specflow-ui/components/session-chat-v10-design.md | Mapped. L103 event display; L104 quote links; L135 choices
 specflow-ui/components/session-composer-design.md | Mapped. L102 attachments; L135 certified intent and approval
 specflow-ui/components/session-work-inspector-ui-spec.md | Mapped. L106 detail; L141 digest and phase anchor
-specflow-ui/components/settings-catalog-renderer-ui-spec.md | Mapped. L119 renderer; I112 reads; L137 edit boundary
+specflow-ui/components/settings-catalog-renderer-ui-spec.md | Superseded by the product Settings contract (L119, I112); L137 edit boundary
 specflow-ui/components/task-decision-evidence-ui-spec.md | Mapped. L100 evidence drill-down; P106 review acceptance
 specflow-ui/data-loading-refresh-and-eventing.md | Mapped. L117 eventing, refresh, prefetch and batches
 specflow-ui/examples/session-chat-v10/README.md | Evidence. Chat prototype for L103/L104/L135, not shipped code

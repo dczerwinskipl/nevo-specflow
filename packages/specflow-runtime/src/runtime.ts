@@ -11,7 +11,11 @@ import {
 } from '@nevo/specflow-engine';
 import Fastify, { type FastifyInstance, type RawServerBase } from 'fastify';
 
-import { loadRuntimeConfig, type LoadRuntimeConfigOptions } from './config/index';
+import {
+  loadRuntimeConfig,
+  readConfigurationDocuments,
+  type LoadRuntimeConfigOptions,
+} from './config/index';
 import { isLoopbackHost } from './features/auth/authentication/configuration/runtime-policy';
 import { windowsProcessCreation } from './features/sessions/providers/process/windows-process';
 import type { RuntimeConfig } from './config/types';
@@ -50,6 +54,11 @@ export async function startRuntime(options: RuntimeStartOptions): Promise<Runtim
 
   const loaded = await loadRuntimeConfig(options);
   const app = await createListeningApp(loaded.config, options.projectRoot, {
+    settings: {
+      loaded,
+      readDocuments: () => readConfigurationDocuments(options),
+      projectRoot: options.projectRoot,
+    },
     ...options.dependencies,
     ...(options.demo
       ? { dataMode: 'demo' as const, ...(options.demoScenarios ? { demoScenarios: true } : {}) }

@@ -11,7 +11,7 @@ read_when:
   - configuring shared request limits and Auth exceptions
 summary: >
   Server-owned default source request budget, feature-owned stricter Auth limits,
-  project configuration ownership and truthful HTTP 429 responses.
+  its project and local configuration, and truthful HTTP 429 responses.
 related:
   - architecture.runtime.configuration
   - architecture.runtime.authorization
@@ -38,7 +38,8 @@ An exception MUST have an explicit owner and reason; a new route MUST NOT silent
 the default policy. Authorization remains mandatory and separate from request admission.
 This policy does not define workflow or command permissions.
 
-The default budget may be tuned in the project's `.nevo/config.yaml` (fragment):
+The default budget may be tuned in the project's `.nevo/config.yaml` (fragment); a value in
+`.nevo/local/config.yaml` overrides it for that computer:
 
 ```yaml
 runtime:
@@ -50,8 +51,7 @@ runtime:
 
 Omitted values retain defaults. `max` is an integer 1–1,000,000; `timeWindowMs` is an integer
 1–86,400,000. Boolean disable switches, unknown keys and non-finite values are rejected.
-The setting is project-owned; `.nevo/local/config.yaml` cannot override it. Tuning the default
-does not change Auth's stricter route overrides.
+Tuning the default does not change Auth's stricter route overrides.
 
 ## Admission and response
 
@@ -66,4 +66,4 @@ authorization, bounded source reads and application capacity controls remain ind
 
 HTTP regressions cover cross-route shared budgets, automatic protection of a new route, reader
 non-execution after rejection, source isolation, forwarded-header spoofing, Auth/default budget
-separation, window renewal and project/local configuration ownership.
+separation and window renewal.

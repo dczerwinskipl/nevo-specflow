@@ -28,6 +28,8 @@ export const sessionAssociationKeys = {
 export function useSessionAssociation(sessionId: string | null): {
   data: SessionAssociationRead | undefined;
   isError: boolean;
+  /** The Runtime answered that it is not there, or not for this user. */
+  isRefused: boolean;
 } {
   // Services are resolved inside the query function, so a disabled observer (the navigator off a
   // Session route) never needs them.
@@ -39,7 +41,9 @@ export function useSessionAssociation(sessionId: string | null): {
     enabled: sessionId !== null,
   });
 
-  return { data: isError && isDefinitiveAssociationRefusal(error) ? undefined : data, isError };
+  const isRefused = isError && isDefinitiveAssociationRefusal(error);
+
+  return { data: isRefused ? undefined : data, isError, isRefused };
 }
 
 function requireServices(router: ReturnType<typeof useRouter> | undefined): SpecFlowAppServices {

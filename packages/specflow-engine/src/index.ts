@@ -95,7 +95,12 @@ export {
   type EffectiveAutoCommit,
   resolveWorktreesRoot,
   validateBranchPattern,
+  type GitWorktreePolicy,
 } from './version-control/worktrees/policy';
+export {
+  readProjectGitSettings,
+  type ProjectGitSettings,
+} from './version-control/worktrees/config';
 
 export {
   BRANCH_PATTERN_MAX_ENTRIES,
@@ -296,6 +301,9 @@ export {
   type ProjectCatalogue,
   type ProjectCatalogueResult,
   type ResolvedCatalogue,
+  readProjectDefinitions,
+  type DefinitionFile,
+  type ProjectDefinitions,
 } from './definitions';
 
 // Pure document rules (no I/O). The demo Runtime builds its in-memory Specifications with them, so

@@ -38,6 +38,8 @@ export interface LoadedDefinition {
   /** Path relative to `.nevo/definitions`, for example `document-type/overview.yaml`. */
   readonly source: string;
   readonly entity: unknown;
+  /** The parsed file the entity was built from: valid against the schema of its kind. */
+  readonly document: unknown;
   /** Template files the definition was built from, relative to its kind directory. */
   readonly auxiliary: readonly string[];
 }
@@ -122,6 +124,7 @@ interface PendingEntity {
   readonly id: string;
   readonly source: string;
   readonly entity: unknown;
+  readonly document: unknown;
   readonly auxiliary: readonly string[];
 }
 
@@ -257,6 +260,7 @@ export async function loadDefinitions(
         id: item.id,
         source: item.source,
         entity: item.entity,
+        document: item.document,
         auxiliary: item.auxiliary,
       });
     }
@@ -545,6 +549,7 @@ export async function loadDefinitions(
         id,
         source: path,
         entity: kind.parse(value, auxiliary),
+        document: value,
         auxiliary: [...auxiliary.keys()],
       };
     } catch {

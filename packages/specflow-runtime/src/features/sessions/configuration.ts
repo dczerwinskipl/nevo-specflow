@@ -94,6 +94,34 @@ const LOCAL_FILE = '.nevo/local/config.yaml';
 export function parseSessionsFeatureConfig(
   documents: SessionsConfigurationDocuments,
 ): SessionsFeatureConfig {
+  const { enabled, maxConcurrentAgents, agentInstructions, providers, withheld } =
+    resolveSessionsConfiguration(documents);
+
+  return {
+    enabled,
+    // No provider runs while managed Sessions are off, whatever the files say about it.
+    providers: enabled ? providers : { mock: { enabled: false } },
+    ...(enabled && withheld.length > 0 ? { withheld } : {}),
+    maxConcurrentAgents,
+    ...(agentInstructions === undefined ? {} : { agentInstructions }),
+  };
+}
+
+export interface ResolvedSessionsConfiguration {
+  readonly enabled: boolean;
+  readonly maxConcurrentAgents: number;
+  readonly agentInstructions?: string;
+  readonly providers: Required<SessionsFeatureConfig['providers']>;
+  readonly withheld: readonly WithheldSessionProvider[];
+}
+
+/**
+ * What the files set, resolved over the three layers, also for the providers of a project whose
+ * managed Sessions are off (`parseSessionsFeatureConfig` leaves those out: they do not run).
+ */
+export function resolveSessionsConfiguration(
+  documents: SessionsConfigurationDocuments,
+): ResolvedSessionsConfiguration {
   const project = parseLayer(documents.project, 'project');
   const local = parseLayer(documents.local, 'local');
 
@@ -101,16 +129,6 @@ export function parseSessionsFeatureConfig(
   const maxConcurrentAgents =
     local.maxConcurrentAgents ?? project.maxConcurrentAgents ?? DEFAULT_MAX_CONCURRENT_AGENTS;
   const agentInstructions = local.agentInstructions ?? project.agentInstructions;
-  const instructions = agentInstructions === undefined ? {} : { agentInstructions };
-
-  if (!enabled) {
-    return {
-      enabled: false,
-      providers: { mock: { enabled: false } },
-      maxConcurrentAgents,
-      ...instructions,
-    };
-  }
 
   const effectiveEnabled = (providerId: SessionProviderId): boolean =>
     local.providers[providerId]?.enabled ?? project.providers[providerId]?.enabled ?? false;
@@ -132,27 +150,25 @@ export function parseSessionsFeatureConfig(
       local.providers[providerId]?.defaultModeId ?? project.providers[providerId]?.defaultModeId;
 
     return {
-      [providerId]: {
-        enabled: effectiveEnabled(providerId),
-        ...(executable === undefined ? {} : { executable }),
-        ...(compatibility === undefined ? {} : { compatibility }),
-        ...(defaultModeId === undefined ? {} : { defaultModeId }),
-        ...(logErrorOutput === undefined ? {} : { logErrorOutput }),
-      },
+      enabled: effectiveEnabled(providerId),
+      ...(executable === undefined ? {} : { executable }),
+      ...(compatibility === undefined ? {} : { compatibility }),
+      ...(defaultModeId === undefined ? {} : { defaultModeId }),
+      ...(logErrorOutput === undefined ? {} : { logErrorOutput }),
     };
   };
 
   return {
-    enabled: true,
+    enabled,
     providers: {
       mock: { enabled: effectiveEnabled('mock') },
-      ...native('claude'),
-      ...native('codex'),
-      ...native('antigravity'),
+      claude: native('claude'),
+      codex: native('codex'),
+      antigravity: native('antigravity'),
     },
-    ...(withheld.length > 0 ? { withheld } : {}),
+    withheld,
     maxConcurrentAgents,
-    ...instructions,
+    ...(agentInstructions === undefined ? {} : { agentInstructions }),
   };
 }
 

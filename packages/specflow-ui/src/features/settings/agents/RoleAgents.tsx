@@ -111,7 +111,10 @@ function RoleAgentRow({
           >
             {effortText ?? '–'}
           </Fact>
-          <Fact tableOnly={mode === undefined}>
+          <Fact
+            label={mode === undefined ? undefined : t('settings.agents.workMode')}
+            tableOnly={mode === undefined}
+          >
             {mode?.mode === 'unrestricted' ? (
               <span className="mr-1.5 inline-flex translate-y-0.5">
                 <ProblemMark level="warning" />

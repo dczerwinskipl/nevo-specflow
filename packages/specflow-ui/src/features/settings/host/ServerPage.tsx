@@ -8,20 +8,24 @@ import { isHidden } from '../parts/hidden';
 import { joinedSettings } from './joinedSettings';
 
 /** An address the way the Runtime says the one in use. */
-const addressOf = (secure: boolean, host: string, port: number | undefined) =>
-  `${secure ? 'https' : 'http'}://${host.includes(':') ? `[${host}]` : host}${port === undefined ? '' : `:${port}`}`;
+const addressOf = (host: string, port: number | undefined, secure: boolean | undefined) =>
+  `${secure === undefined ? '' : secure ? 'https://' : 'http://'}${host.includes(':') ? `[${host}]` : host}${port === undefined ? '' : `:${port}`}`;
 
 export function ServerPage({ settings }: { settings: Settings }) {
   const { t } = useTranslation();
   const { server, signIn } = settings;
   const secure = server.tlsEnabled.value === true;
   const companySignIn = signIn.oidc.some((provider) => provider.enabled);
-  const address = joinedSettings(server.host, server.port, server.address, (host, port) =>
-    host === undefined
-      ? t('settings.server.onlyPort', { port })
-      : isHidden(host)
-        ? host
-        : addressOf(secure, host, port),
+  const address = joinedSettings(
+    [server.host, server.port, server.tlsEnabled] as const,
+    server.address,
+    (host, port, https) => {
+      if (host === undefined) {
+        return port === undefined ? undefined : t('settings.server.onlyPort', { port });
+      }
+
+      return isHidden(host) ? host : addressOf(host, port, https);
+    },
   );
   const requests = (max: number, windowMs: number) =>
     windowMs === 60_000
@@ -29,8 +33,7 @@ export function ServerPage({ settings }: { settings: Settings }) {
       : t('settings.server.perSeconds', { max, seconds: windowMs / 1000 });
   const { rateLimitMax, rateLimitWindowMs } = server;
   const limit = joinedSettings(
-    rateLimitMax,
-    rateLimitWindowMs,
+    [rateLimitMax, rateLimitWindowMs] as const,
     requests(rateLimitMax.value ?? 0, rateLimitWindowMs.value ?? 0),
     (max, windowMs) =>
       max === undefined || windowMs === undefined ? undefined : requests(max, windowMs),

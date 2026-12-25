@@ -7,6 +7,7 @@ import {
   resolveWorktreesRoot,
   type ProjectGitSettings,
 } from '@nevo/specflow-engine';
+import { YAMLParseError } from 'yaml';
 
 import { settingOf } from '../preview/setting';
 import { yamlPreview } from '../preview/yaml-preview';
@@ -48,6 +49,17 @@ export async function readProjectGit(context: ProjectHome): Promise<ProjectGit> 
 
     throw error;
   }
+}
+
+/** Why the settings cannot be read. An error of the YAML parser quotes the file, so only its place. */
+export function gitProblem(error: unknown): string | undefined {
+  if (error instanceof GitCapabilityError) {
+    return error.message;
+  }
+
+  return error instanceof YAMLParseError && error.linePos
+    ? `Invalid YAML in the project configuration at line ${String(error.linePos[0].line)}.`
+    : undefined;
 }
 
 export function gitSettings(git: ProjectGit): GitSettings {

@@ -20,7 +20,7 @@ function exampleBranch(pattern: string | undefined): string | undefined {
 const applies = ({ enabled }: AvailableGit, { source }: Pick<Setting<unknown>, 'source'>) =>
   enabled.value === true || source === 'project' || source === 'local';
 
-function Work({ git }: { git: AvailableGit }) {
+function Work({ git, files }: { git: AvailableGit; files: Settings['files'] }) {
   const { t } = useTranslation();
   const { enabled, branchPattern, baseRef, integrationTargetBranch, worktreesRoot } = git;
   const on = enabled.value === true;
@@ -71,7 +71,11 @@ function Work({ git }: { git: AvailableGit }) {
           // With Git on, no worktree is created until the folder is corrected.
           problem={worktreesRoot.value === undefined ? (on ? 'error' : 'warning') : undefined}
           notSet={t('settings.git.worktreesNotUsed')}
-          unsetHelp={t('settings.git.worktreesRefused')}
+          unsetHelp={
+            files.local
+              ? t('settings.git.worktreesRefusedIn', { file: files.local })
+              : t('settings.git.worktreesRefused')
+          }
           code
         />
       ) : null}
@@ -88,7 +92,7 @@ function Commits({ git }: { git: AvailableGit }) {
         <Lines items={branches} />
       </span>
     ) : (
-      t('settings.value.none')
+      t('settings.git.noBranch')
     );
 
   if (![protectedBranches, allowedBranches, autoCommitDocuments].some((of) => applies(git, of))) {
@@ -138,9 +142,12 @@ function Commits({ git }: { git: AvailableGit }) {
 
 /** Why there are no Git settings to show. */
 function NoGitSettings({
-  reason,
+  git: { reason, problem },
   files,
-}: Pick<Extract<GitSettings, { status: 'unavailable' }>, 'reason'> & Pick<Settings, 'files'>) {
+}: {
+  git: Extract<GitSettings, { status: 'unavailable' }>;
+  files: Settings['files'];
+}) {
   const { t } = useTranslation();
 
   return reason === 'invalid' ? (
@@ -148,6 +155,11 @@ function NoGitSettings({
       {t('settings.git.invalidHelp', {
         files: [files.project, files.local].filter(Boolean).join(', '),
       })}
+      {problem ? (
+        <p lang="en" className="mt-2 font-mono text-body-sm [overflow-wrap:anywhere]">
+          {problem}
+        </p>
+      ) : null}
     </Alert>
   ) : (
     <Alert tone="info" title={t('settings.git.notServed')}>
@@ -164,13 +176,11 @@ export function GitPage({ settings }: { settings: Settings }) {
     <>
       <PageIntro
         title={t('settings.menu.pages.git')}
-        notices={
-          git.status === 'unavailable' ? <NoGitSettings reason={git.reason} files={files} /> : null
-        }
+        notices={git.status === 'unavailable' ? <NoGitSettings git={git} files={files} /> : null}
       />
       {git.status === 'available' ? (
         <>
-          <Work git={git} />
+          <Work git={git} files={files} />
           <Commits git={git} />
           <ConfigurationFiles
             files={files}

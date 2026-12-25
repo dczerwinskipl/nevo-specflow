@@ -6373,11 +6373,11 @@
       },
       "state": {
         "used": "In use",
-        "overridden": "Overridden"
+        "overridden": "Overridden",
+        "refused": "Invalid"
       },
       "noValue": "No value",
       "of": "{{setting}}, source: {{source}}",
-      "byProgram": "The program’s own default",
       "builtIn": "Built-in default"
     },
     "value": {
@@ -6412,6 +6412,7 @@
       "refreshFailed": "The settings could not be refreshed",
       "staleHelp": "The values below are from the last successful read.",
       "forbidden": "No access to settings",
+      "toGeneral": "Go to general settings",
       "forbiddenHelp": "Only administrators can see settings. Ask one of them for access.",
       "restart": "The configuration files have changed",
       "restartHelp": "This page shows the values from before the change. Restart SpecFlow to load the new ones.",
@@ -6471,9 +6472,11 @@
       "worktreesFolder": "Folder for worktrees",
       "worktreesNotUsed": "Folder rejected",
       "worktreesRefused": "It is inside the project repository. Choose a folder outside it.",
+      "worktreesRefusedIn": "It is inside the project repository. Set a folder outside it in {{file}}.",
       "commits": "Commits",
       "protected": "Protected branches",
       "protectedHelp": "SpecFlow does not commit specification work to them.",
+      "noBranch": "No branch",
       "protectedNone": "SpecFlow can commit to any allowed branch, including the merge target.",
       "allowed": "Allowed branches",
       "allowedAny": "All except the protected ones",
@@ -6484,7 +6487,7 @@
       "documentsAuto": "Automatic",
       "documentsAutoHelp": "SpecFlow commits after every save.",
       "invalid": "Error in the Git settings",
-      "invalidHelp": "SpecFlow does not use them. Fix the git section in: {{files}}.",
+      "invalidHelp": "You cannot create a specification or save a document now. Fix the error in: {{files}}.",
       "notServed": "No Git settings",
       "notServedHelp": "SpecFlow is running on sample data.",
       "limits": "You can set the worktree folder only locally, and the protected and allowed branches only in the project."
@@ -6544,6 +6547,7 @@
       "content": "Content",
       "folder": "Folder",
       "leftOut": "Excluded folders",
+      "noFolders": "No folder",
       "ideas": "Ideas",
       "ideasHelp": "Proposals. Search skips them by default.",
       "contentSettings": "Content settings",
@@ -6560,7 +6564,7 @@
       "scopesHelp": "Each document has one scope.",
       "areas": "Areas",
       "areasHelp": "A document can have several areas.",
-      "limits": "You can set the folder, scopes and areas only in the project.",
+      "limits": "You can set the folder, scopes and areas only in the project. A local docs.root works only in the docs commands.",
       "withoutKey": "No key",
       "withoutThreshold": "No threshold",
       "withoutInstruction": "No instruction",
@@ -6665,7 +6669,7 @@
       "settings": "Settings",
       "use": "Agent",
       "workMode": "Work mode",
-      "defaultMode": "The default mode of {{agent}}",
+      "defaultMode": "The default mode for {{agent}}",
       "mode": {
         "claudeAuto": "Claude Code decides when to ask for approval. Models without Auto run in Accept edits.",
         "codexDefault": "Changes files in its workspace. Asks about the rest.",
@@ -6817,12 +6821,12 @@
       "startAndSteer": "Start and steer",
       "changeFiles": "Let the agent change files",
       "delete": "Delete",
-      "limits": "Agent account limits",
+      "limits": "View agent account limits",
       "documentation": "Documentation",
       "workspaces": "List of workspaces",
       "repository": "Repository history and content",
       "closeWorkspaces": "Close workspaces",
-      "settings": "Settings"
+      "settings": "View settings"
     },
     "server": {
       "availability": "Availability",

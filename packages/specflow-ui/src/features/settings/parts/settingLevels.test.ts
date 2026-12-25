@@ -27,6 +27,14 @@ describe('the levels of a setting', () => {
     ]);
   });
 
+  it('tells a refused project value from none', () => {
+    expect(states({ value: 3, source: 'local', projectRefused: true })).toEqual([
+      ['used', 3],
+      'refused',
+      'none',
+    ]);
+  });
+
   it('has nothing in use while nothing is set', () => {
     expect(states({ source: 'unset' })).toEqual(['none', 'none', 'none']);
   });

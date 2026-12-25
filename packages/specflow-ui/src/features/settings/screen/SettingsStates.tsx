@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
-import { Lock } from 'lucide-react';
+import type { ComponentProps, ReactNode } from 'react';
+import { useNavigate } from '@tanstack/react-router';
+import { FileQuestion, Lock } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   Alert,
@@ -14,23 +15,53 @@ import { isApiError, useApiErrorMessage, type ApiError } from '../../../api';
 import type { SettingsListPageId } from '../pages/settingsPages';
 import { PageIntro } from '../parts/PageIntro';
 
-/** Without `settings.view`: the whole surface says so. */
-export function SettingsForbidden() {
+/** Settings without a page: one message in the place of the content. */
+function SettingsMessage(message: Omit<ComponentProps<typeof EmptyState>, 'variant'>) {
   const { t } = useTranslation();
 
   return (
     <AppWorkspace scroll="content" fit="bounded">
       <AppWorkspace.Primary header={<WorkspaceHeader title={t('settings.title')} />}>
         <AppContent className="h-full w-full">
-          <EmptyState
-            variant="pane"
-            icon={Lock}
-            title={t('settings.states.forbidden')}
-            description={t('settings.states.forbiddenHelp')}
-          />
+          <EmptyState variant="pane" {...message} />
         </AppContent>
       </AppWorkspace.Primary>
     </AppWorkspace>
+  );
+}
+
+/** Without `settings.view`: the whole surface says so. */
+export function SettingsForbidden() {
+  const { t } = useTranslation();
+
+  return (
+    <SettingsMessage
+      icon={Lock}
+      title={t('settings.states.forbidden')}
+      description={t('settings.states.forbiddenHelp')}
+    />
+  );
+}
+
+/** An address under `/settings` that names no page. */
+export function SettingsNotFound() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+
+  return (
+    <SettingsMessage
+      icon={FileQuestion}
+      title={t('notFound.title')}
+      description={t('notFound.description')}
+      actions={
+        <Button
+          variant="secondary"
+          onClick={() => void navigate({ to: '/settings/$page', params: { page: 'general' } })}
+        >
+          {t('settings.states.toGeneral')}
+        </Button>
+      }
+    />
   );
 }
 

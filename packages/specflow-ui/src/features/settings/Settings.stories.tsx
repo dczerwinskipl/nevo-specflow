@@ -82,9 +82,12 @@ export const MixedSourcesLight: Story = {
   globals: { theme: 'light' },
 };
 
-const levelsOf = (setting: string): Story => ({
+const levelsOf = (
+  setting: string,
+  args: Story['args'] = { path: '/settings/documentation', setup: 'mixed-sources' },
+): Story => ({
   ...visual,
-  args: { path: '/settings/documentation', setup: 'mixed-sources', locale: 'en' },
+  args: { ...args, locale: 'en' },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(
       await canvas.findByRole('button', { name: new RegExp(`^${setting}, source:`) }),
@@ -101,6 +104,12 @@ export const LevelsOfLocalValue: Story = levelsOf('Similarity threshold');
 export const LevelsOfProjectValue: Story = levelsOf('Time to answer');
 
 export const LevelsOfBuiltInValue: Story = levelsOf('Passage limit per request');
+
+/** SpecFlow cannot use the project's value; the local one replaces it. */
+export const LevelsWithInvalidProjectValue: Story = levelsOf('Starting point', {
+  path: '/settings/git',
+  setup: 'refused-project-value',
+});
 
 /** Search by meaning with every optional setting, and a second model without its key. */
 export const DocumentationWithSearchByMeaning: Story = {
@@ -190,6 +199,9 @@ export const ReadFailed: Story = { ...visual, args: { read: 'failed' } };
 
 /** The last answer stays, with why it may be old. */
 export const RefreshFailed: Story = { ...visual, args: { read: 'stale' } };
+
+/** An address that names no page: the navigation stays, the content says so. */
+export const PageNotFound: Story = { ...visual, args: { path: '/settings/nope' } };
 
 export const Forbidden: Story = { ...visual, args: { read: 'forbidden' } };
 

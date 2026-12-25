@@ -16,7 +16,7 @@ import { AgentLimits } from './AgentLimits';
 import { AgentStateLabel } from './AgentStateLabel';
 import { agentModels, startMode, type AgentPrograms } from './agentPrograms';
 
-/** What a program's own default mode means; its other modes are named only. */
+/** What the mode SpecFlow takes by itself means; the other modes are named only. */
 const modeHelp = {
   'claude/auto': 'settings.agents.mode.claudeAuto',
   'codex/default': 'settings.agents.mode.codexDefault',
@@ -191,8 +191,7 @@ export function AgentPage({
           show={modeName}
           problem={unrestricted ? 'warning' : undefined}
           help={unrestricted ? t('settings.agents.mode.unrestricted') : help}
-          program={{ providerId, name }}
-          // Once a file sets the mode, the catalogue no longer says which one is the program's own.
+          // Once a file sets the mode, the catalogue no longer says which one SpecFlow takes itself.
           byDefault={
             (agent.defaultModeId.value === undefined ? mode?.title : undefined) ??
             t('settings.agents.defaultMode', { agent: name })

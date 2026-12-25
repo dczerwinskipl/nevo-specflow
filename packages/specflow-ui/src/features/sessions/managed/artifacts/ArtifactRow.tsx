@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { SessionArtifact } from '@nevo/specflow-contracts/sessions';
-import { productIcons } from '../../../../shared/product-icons';
 import { ContextNavigationRow } from '../context/ContextNavigationRow';
+import { artifactIcon } from './artifactIcon';
 import { artifactTime } from './artifactTime';
 
 /** One artifact, one row: its name, its latest version and when that was published. */
@@ -17,7 +17,7 @@ export function ArtifactRow({
 
   return (
     <ContextNavigationRow
-      icon={artifact.type === 'image' ? 'image' : productIcons.artifacts}
+      icon={artifactIcon(artifact.type)}
       label={
         <span className="line-clamp-2" title={artifact.title}>
           {artifact.title}

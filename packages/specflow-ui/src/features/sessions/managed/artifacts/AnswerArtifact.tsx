@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Icon,
   Tooltip,
   TooltipContent,
   TooltipProvider,
@@ -11,9 +10,15 @@ import {
   useWorkspaceCapabilities,
   type MarkdownDocumentEmbeds,
 } from '@nevo/ui';
-import { artifactAddress, parseArtifactAddress } from '@nevo/specflow-contracts/sessions';
+import {
+  artifactAddress,
+  parseArtifactAddress,
+  type ArtifactType,
+} from '@nevo/specflow-contracts/sessions';
+import { IconLinkContent, iconLinkClassName } from '../../../../shared/controls/IconLink';
 import { TextAction } from '../../../../shared/actions/TextAction';
 import { ArtifactContent, ArtifactUnavailable } from './ArtifactContent';
+import { artifactIcon } from './artifactIcon';
 import type { ShownArtifact } from './artifactsPanel';
 import { useOpenArtifact } from './artifactsStack';
 import { useArtifactVersion, useLatestVersion } from './sessionArtifacts';
@@ -70,8 +75,8 @@ function VersionFact({ shown, latest }: { shown: ShownArtifact; latest: number }
   );
 }
 
-/** The name says what opens, also under a text, which has no look of its own. */
-function OpenBeside({ shown }: { shown: ShownArtifact }) {
+/** A link like the ones to files in an answer: the name of what opens, with its icon. */
+function OpenBeside({ shown, type }: { shown: ShownArtifact; type: ArtifactType }) {
   const { t } = useTranslation();
   const open = useOpenArtifact();
   const label = t('managedSession.artifacts.openBesideNamed', { title: shown.title });
@@ -83,18 +88,12 @@ function OpenBeside({ shown }: { shown: ShownArtifact }) {
           <button
             type="button"
             aria-label={label}
-            // As high as Copy under the answer, with its icon on the same line down.
-            className={cn(
-              hitAreaBlockClassName,
-              'flex h-control-height-inline min-w-0 cursor-pointer items-center gap-1.5 rounded-control-inline px-[5px] text-body-sm text-content-muted hover:bg-surface-hover hover:text-content-primary focus-visible:outline-2 focus-visible:outline-focus-ring',
-            )}
+            className={cn(iconLinkClassName, hitAreaBlockClassName, 'min-w-0 text-body-sm')}
             onClick={() => open.artifact(shown)}
           >
-            <Icon name="panel-right" size="sm" aria-hidden="true" className="shrink-0" />
-            <span className="truncate">{shown.title}</span>
+            <IconLinkContent icon={artifactIcon(type)}>{shown.title}</IconLinkContent>
           </button>
         </TooltipTrigger>
-        {/* The whole name: the button may cut it. */}
         <TooltipContent className="[overflow-wrap:anywhere]">{label}</TooltipContent>
       </Tooltip>
     </TooltipProvider>
@@ -142,7 +141,10 @@ function AnswerArtifact({
       {ready && (supportsSplit || latest > 1) && (
         <div className="mt-1.5 flex items-center gap-x-2" data-artifact-row="">
           {supportsSplit && (
-            <OpenBeside shown={{ artifactId, version, title: data.artifact.title }} />
+            <OpenBeside
+              shown={{ artifactId, version, title: data.artifact.title }}
+              type={data.artifact.type}
+            />
           )}
           {latest > 1 && (
             <VersionFact

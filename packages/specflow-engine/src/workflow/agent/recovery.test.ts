@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -33,7 +33,7 @@ let root: string;
 
 beforeEach(async () => {
   catalogue ??= await seedExecutionCatalogue();
-  root = await mkdtemp(join(tmpdir(), 'agent-recovery-'));
+  root = await realpath(await mkdtemp(join(tmpdir(), 'agent-recovery-')));
   await mkdir(join(root, 'specification'));
 });
 

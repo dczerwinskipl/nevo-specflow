@@ -32,7 +32,7 @@ export function carrierRowText(t: TFunction, { carrier, held = false }: Decision
   }
 }
 
-/** The one sentence of the note's details; none when "Run with agent…" says it all. */
+/** The one sentence of the note's details; none when "Run with agent" says it all. */
 export function carrierNoteText(
   t: TFunction,
   { carrier, held = false }: DecisionCarrierWords,

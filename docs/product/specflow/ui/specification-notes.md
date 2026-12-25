@@ -66,8 +66,8 @@ that fails keeps the notes shown; only a first read that fails shows the error.
   all notes opens All. On
   an ended Specification nothing needs attention, so All is the default.
 - **Search** looks through the titles of all notes, whatever the view is.
-- The list is in titled groups that collapse: under Needs attention **Waiting for your decision**,
-  **Came back** (every note to look at again, one changed in two places included) and **New**; under
+- The list is in titled groups that collapse: under Needs attention **Waiting for you** (a request to
+  decide, a decision whose agent the owner starts, an agent that asks about one), **Came back** (every note to look at again, one changed in two places included) and **New**; under
   Planned **Your decisions, not carried out yet**, **Agents work on** (an agent of its Task started
   after the note was given to it, and that part is not done), **Waiting in a Task** and **Postponed**; under All the two views, then **Done**, **Outside this Specification**, **Rejected**
   and, on an ended Specification, **Left open**. Decision requests are oldest first, other notes
@@ -252,9 +252,10 @@ graph.
 
 - **List.** Requests that wait for the owner are the first group of Needs attention, oldest first. A
   decided request that an agent will carry out is under Planned, in **Your decisions, not carried out
-  yet**. One whose agent the owner starts, or with two decisions that disagree, stays in Needs
+  yet**. One whose agent the owner starts or has to answer, or with two decisions that disagree, stays in Needs
   attention.
-- **Details.** The kind is followed by **Decision request**; the status badge is the phase. A
+- **Details.** The kind is followed by **Decision request**; the status badge is the phase, or
+  **In progress** while an agent carries the decision out and **Waiting for you** while it asks. A
   **Decision** section before the observation: **To decide** (the escalation's reason), while it waits
   **Recommended** (what the agent recommends and why, and `Return to <step>`), once decided **Your
   decision** (**The agent decides.** when it was left to the agent) and **Route** (**Don't go back**
@@ -272,12 +273,13 @@ graph.
   | A step                          | An agent carries out the decision in `<step>`.          | None; the menu is in the header |
   | An agent that works             | An agent is carrying out your decision.                 | **Open session**                |
   | An agent that asks              | The agent waits for your answer.                        | **Open session** (primary)      |
-  | The owner                       | None                                                    | **Run with agent…** (primary)   |
-  | The owner, after an agent ended | The agent finished without carrying out the decision.   | **Run with agent…** (primary)   |
-  | The owner, another agent works  | You can run an agent when the current one finishes.     | **Run with agent…**, disabled   |
+  | The owner                       | None                                                    | **Run with agent** (primary)    |
+  | The owner, after an agent ended | The agent finished without carrying out the decision.   | **Run with agent** (primary)    |
+  | The owner, another agent works  | You can run an agent when the current one finishes.     | **Run with agent**, disabled    |
 
-- **Run with agent…** starts the agent that asked and opens its Session. When none is known (the
-  owner's own request) or it cannot start now, the agent choice of every other start opens first.
+- **Run with agent** starts the agent that asked and opens its Session. When none is known (the
+  owner's own request, or it could not be started) the button is **Run with agent…** and the agent
+  choice of every other start opens first. The choice also opens when the agent cannot start now.
 - **Actions.** While it waits: **Decide** (primary), **Resolve**, **Reject**; once decided **Change
   decision** instead of Decide. A decision request has no Change target (it is always about the
   Specification). An open ordinary note offers **Requires decision** (what is to be decided,
@@ -320,7 +322,7 @@ graph.
 **Overview.** Now has one row for each decided request, titled by it, in the group its carrier puts it
 in: **Next** (automation or a step carries it out), **In progress** (an agent works on it: its tool and
 how long, **Open session**) or **Needs you** (an agent asks: **Open session**; or the owner starts
-one: **Run with agent…**). **Change decision** is in the row's menu and opens the note. The requests
+one: **Run with agent**). **Change decision** is in the row's menu and opens the note. The requests
 that wait for the decision share one row in Needs you: **Waits for your decision** (`· N more`) titled
 by the oldest, with **Decide** (opens it; the row opens it too). When an agent gave that one back, the
 row says so with the first sentence of its reason; the note has all of it. No decision row hides Next.

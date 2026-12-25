@@ -12,6 +12,7 @@ import {
   type NoteGroup,
 } from './noteEntries';
 import {
+  carriedBy,
   closedNoteEntries,
   conflictNote,
   decidedDecisionNote,
@@ -55,6 +56,27 @@ describe('note entries', () => {
       ['rejected', 1],
     ]);
     expect(viewCounts(entries, false)).toEqual({ attention: 7, planned: 4, all: 15 });
+  });
+
+  it('lists a decision whose agent asks with what waits for the owner', () => {
+    const by = (state: 'working' | 'asks') =>
+      carriedBy(decidedDecisionNote, {
+        kind: 'session',
+        state,
+        startedBy: 'automation',
+        sessionId: 'session-1',
+        provider: 'codex',
+        startedAt: '2026-12-25T10:00:00.000Z',
+      });
+
+    expect([noteNext(by('asks'), false), viewOf(by('asks'), false)]).toEqual([
+      'decide',
+      'attention',
+    ]);
+    expect([noteNext(by('working'), false), viewOf(by('working'), false)]).toEqual([
+      'executing',
+      'planned',
+    ]);
   });
 
   it('keeps every note the owner looks at again apart from the new ones', () => {

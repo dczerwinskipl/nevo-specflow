@@ -5641,6 +5641,8 @@
       "phase": {
         "awaiting-owner": "Awaiting decision",
         "awaiting-execution": "Awaiting execution",
+        "working": "In progress",
+        "asks": "Waiting for you",
         "left-open": "Left open when abandoned"
       },
       "section": "Decision",
@@ -5795,7 +5797,7 @@
       "all": "All"
     },
     "group": {
-      "decide": "Waiting for your decision",
+      "decide": "Waiting for you",
       "came-back": "Came back",
       "new": "New",
       "executing": "Your decisions, not carried out yet",

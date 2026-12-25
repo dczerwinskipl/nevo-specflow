@@ -5641,6 +5641,8 @@
       "phase": {
         "awaiting-owner": "Czeka na decyzję",
         "awaiting-execution": "Czeka na wykonanie",
+        "working": "W toku",
+        "asks": "Czeka na ciebie",
         "left-open": "Pozostawiona otwarta przy porzuceniu"
       },
       "section": "Decyzja",
@@ -5795,7 +5797,7 @@
       "all": "Wszystkie"
     },
     "group": {
-      "decide": "Czekają na Twoją decyzję",
+      "decide": "Czeka na ciebie",
       "came-back": "Wróciły",
       "new": "Nowe",
       "executing": "Twoje decyzje, jeszcze niewykonane",

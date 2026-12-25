@@ -57,7 +57,7 @@ export function NoteTaskLink({
 /**
  * The row's one line: what happens next with the note, or what closed it, with a link to the real
  * Task. A reason somebody wrote is in the details, never here. In the attention tone only when it
- * waits for the owner's decision.
+ * waits for the owner.
  */
 export function NoteNextLine({
   entry,
@@ -89,21 +89,18 @@ export function NoteNextLine({
     case 'came-back':
     case 'new': {
       const reason = state.attention?.reason;
-      if (!reason) {
-        return null;
-      }
-
-      // Decided, and the owner starts the agent.
       const carrier = state.decision?.carrier;
-      if (reason === 'decision-not-carried-out') {
-        return carrier ? carrierRowText(t, { carrier }) : t('agentNotes.next.executing');
-      }
+      const line =
+        reason && reason !== 'decision-not-carried-out'
+          ? t(`agentNotes.next.attention.${reason}`)
+          : // Decided: the owner starts the agent, or answers it.
+            carrier && carrierRowText(t, { carrier });
 
-      return (
+      return line ? (
         <span className={next === 'decide' ? 'font-medium text-status-attention' : undefined}>
-          {t(`agentNotes.next.attention.${reason}`)}
+          {line}
         </span>
-      );
+      ) : null;
     }
 
     case 'working':

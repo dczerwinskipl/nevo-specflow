@@ -224,9 +224,14 @@ describe('NoteDetails', () => {
       expect(primaryButtons(shown)).toEqual([]);
     });
 
-    it.each(['working', 'asks'] as const)('opens the Session of the agent that %s', (state) => {
+    it.each([
+      ['working', 'In progress'],
+      ['asks', 'Waiting for you'],
+    ] as const)('opens the Session of the agent that %s, with its badge', (state, badge) => {
       const shown = carried(session(state));
 
+      expect(shown).toContain(badge);
+      expect(shown).not.toContain('Awaiting execution');
       expect(shown).toContain('>Open session<');
       // Only a question is the owner's to answer.
       expect(primaryButtons(shown)).toHaveLength(state === 'asks' ? 1 : 0);
@@ -234,7 +239,9 @@ describe('NoteDetails', () => {
 
     it('offers to run an agent when nobody carries the decision out by itself', () => {
       const shown = carried({ kind: 'owner', reason: 'automation-off' });
-      expect(primaryButtons(shown).join('')).toContain('Run with agent…');
+      expect(primaryButtons(shown).join('')).toMatch(/Run with agent(?!…)/);
+      // The agent choice opens first.
+      expect(carried({ kind: 'owner', reason: 'no-agent' })).toContain('Run with agent…');
       expect(shown).not.toContain('data-decision-carrier');
 
       expect(carried({ kind: 'owner', reason: 'not-carried-out' })).toContain(
@@ -251,7 +258,7 @@ describe('NoteDetails', () => {
         { busy: { sessionId: 'session-impl', work: 'Implement' } },
       );
 
-      expect(shown).toMatch(/<button[^>]*disabled=""[^>]*>(?:<span[^>]*>)*Run with agent…/);
+      expect(shown).toMatch(/<button[^>]*disabled=""[^>]*>(?:<span[^>]*>)*Run with agent(?!…)/);
       expect(primaryButtons(shown)).toEqual([]);
       expect(shown).not.toContain('an agent turn is running');
     });

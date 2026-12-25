@@ -5,7 +5,7 @@ import { useApplicationCollection } from '../../../../app/navigation/Application
 import { productIcons } from '../../../../shared/product-icons';
 import { WorkspaceSection } from '../../../../shared/workspace-section';
 import { NoteRow } from '../../page/NoteRow';
-import { previewNotes, viewOf } from '../../page/noteEntries';
+import { previewNotes, viewCounts, viewOf } from '../../page/noteEntries';
 import { useNoteText, type NoteNames } from '../../page/useNoteText';
 import { attentionCount } from '../attentionCount';
 import { useAgentNotes } from '../../read-model';
@@ -31,13 +31,15 @@ export function AgentNotesPreview({
   const navigate = useNavigate();
   const collection = useApplicationCollection();
   const text = useNoteText(names);
-  const { entries, counts } = useAgentNotes(specId);
+  const { entries } = useAgentNotes(specId);
   const specEnded = useSpecificationActions(specId).data?.position.kind === 'terminal';
   if (entries.length === 0) {
     return null;
   }
 
   const title = t('agentNotes.title');
+  // Counted as the rows and the Notes page are, an agent that asks included.
+  const counts = viewCounts(entries, specEnded);
 
   return (
     <WorkspaceSection aria-labelledby="agent-notes-heading" data-agent-notes-preview="">

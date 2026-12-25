@@ -67,7 +67,7 @@ export const Start: Story = {
   args: { state: 'start' },
   play: async ({ canvasElement }) => {
     const row = await rowIn(canvasElement, 'needs-you');
-    await expect(row.getByRole('button', { name: /^Run with agent/ })).toBeVisible();
+    await expect(row.getByRole('button', { name: /^Run with agent(?!…)/ })).toBeVisible();
     // The request has one row: the attention item about it is not a second one.
     await expect(within(canvasElement).getAllByText(question)).toHaveLength(1);
   },

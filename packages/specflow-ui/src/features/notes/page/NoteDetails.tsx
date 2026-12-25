@@ -31,7 +31,7 @@ import { productIcons } from '../../../shared/product-icons';
 import { WorkspaceSection, workspaceSectionDivider } from '../../../shared/workspace-section';
 import { useOpenSession } from '../../tasks/execution/agent/useOpenSession';
 import { CheckoutBusyNote } from '../decisions/CheckoutBusyNote';
-import { carrierNoteText } from '../decisions/decisionCarrier';
+import { carrierNoteText, startsAskingAgent } from '../decisions/decisionCarrier';
 import { NoteActions } from './NoteActions';
 import type { DecisionActionKind, NoteActionKind } from './noteActionKinds';
 import { NoteTaskLink } from './NoteNextLine';
@@ -160,7 +160,7 @@ export function NoteDetails({
   readonly busy?: CheckoutBusy;
   /** The agent that carries out its decision is being started. */
   readonly starting?: boolean;
-  /** Decide / Change decision, Requires decision, Run with agent… (#328 S2). */
+  /** Decide / Change decision, Requires decision, Run with agent (#328 S2). */
   readonly onDecisionAction?: (kind: DecisionActionKind) => void;
   /** What the owner's commit after a change of this note left to say, under its actions. */
   readonly commitNote?: ReactNode;
@@ -340,7 +340,12 @@ export function NoteDetails({
       >
         {starting
           ? t('workflowExecution.agent.submitting')
-          : t('workflowExecution.nowGrammar.runWithAgent')}
+          : t(
+              // Three dots only where the agent choice opens first.
+              startsAskingAgent(entry)
+                ? 'workflowExecution.agent.submit'
+                : 'workflowExecution.nowGrammar.runWithAgent',
+            )}
       </Button>
     ) : carrier?.kind === 'session' && openSession ? (
       <Button
@@ -374,7 +379,9 @@ export function NoteDetails({
             ) : null}
             <Badge tone={unsure ? 'attention' : nextTone[next]}>
               {phase && phase !== 'settled'
-                ? t(`agentNotes.decision.phase.${phase}`)
+                ? t(
+                    `agentNotes.decision.phase.${carrier?.kind === 'session' ? carrier.state : phase}`,
+                  )
                 : unsure
                   ? interruptedStatus(t, text.status(entry, specEnded), unsure)
                   : text.status(entry, specEnded)}

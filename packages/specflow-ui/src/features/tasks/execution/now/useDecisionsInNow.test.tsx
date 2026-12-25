@@ -8,6 +8,7 @@ import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
 import {
   decidedDecisionNote,
   givenBackDecisionNote,
+  ownerDecisionNote,
   agentNoteListOf,
 } from '../../../notes/page/noteEntries.stories-support';
 import type { AttentionEntry } from './AttentionWorkRow';
@@ -91,6 +92,26 @@ it('says at Change decision and Run with agent that another agent works', () => 
     { id: 'run', disabled: true },
     { id: 'change', disabled: true, hint: 'When the agent finishes' },
   ]);
+});
+
+it('has three dots only where the agent choice opens first', async () => {
+  list.mockResolvedValue(agentNoteListOf([decidedDecisionNote]));
+  const labelOf = (reason: 'automation-off' | 'no-agent') =>
+    inNow({ kind: 'owner', reason }).current.rows[0]?.commands[0]?.label;
+
+  expect(labelOf('automation-off')).toBe('Run with agent');
+  expect(labelOf('no-agent')).toBe('Run with agent…');
+  // The owner's own request: no agent asked, which its note says.
+  list.mockResolvedValue(
+    agentNoteListOf([
+      {
+        ...ownerDecisionNote,
+        note: { ...ownerDecisionNote.note, id: decidedDecisionNote.note.id },
+      },
+    ]),
+  );
+  const own = inNow({ kind: 'owner', reason: 'automation-off' });
+  await waitFor(() => expect(own.current.rows[0]?.commands[0]?.label).toBe('Run with agent…'));
 });
 
 it('gives a decided request one row, and leaves an item it has no row for', () => {

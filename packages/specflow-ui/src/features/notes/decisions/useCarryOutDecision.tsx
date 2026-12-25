@@ -23,7 +23,7 @@ type AgentOfDecision = Pick<CarryOutDecisionBody, 'provider' | 'model' | 'effort
 type Retained = Record<string, unknown> & { requestId: string };
 
 /**
- * "Run with agent…" of a decided request: the agent that asked starts at once; where none is known
+ * "Run with agent" of a decided request: the agent that asked starts at once; where none is known
  * the owner chooses one first, as when it cannot start now. The started agent's Session opens. A request whose answer was lost
  * keeps its id, so pressing again never starts a second agent.
  */

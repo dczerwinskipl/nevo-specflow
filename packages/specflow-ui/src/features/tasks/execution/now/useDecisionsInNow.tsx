@@ -94,19 +94,27 @@ export function useDecisionsInNow({
 
     const starting = carryOut.startingNoteId === noteId;
     const entry = entryOf(noteId);
+    const agentKnown = entry
+      ? startsAskingAgent(entry)
+      : notes.isPending && carrier.reason !== 'no-agent';
 
     return [
       {
         id: 'run',
         label: starting
           ? t('workflowExecution.agent.submitting')
-          : t('workflowExecution.nowGrammar.runWithAgent'),
+          : t(
+              // Three dots only where the agent choice opens first.
+              agentKnown
+                ? 'workflowExecution.agent.submit'
+                : 'workflowExecution.nowGrammar.runWithAgent',
+            ),
         onPress: () =>
           carryOut.run({
             noteId,
             title,
             decisionId,
-            agentKnown: entry !== undefined && startsAskingAgent(entry),
+            agentKnown,
           }),
         act: true,
         // Which agent asked is in the note: without it the owner would be asked to choose one.

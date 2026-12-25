@@ -4,5 +4,5 @@ export type NoteDialogActionKind = 'resolve' | 'reject' | 'reopen' | 'retarget';
 /** What the owner can do with a note: those, plan or postpone it, and bring it back to attention. */
 export type NoteActionKind = NoteDialogActionKind | 'plan' | 'postpone' | 'bring-back';
 
-/** A decision request's own actions (#328 S2): Decide / Change decision, Requires decision, Run with agent…. */
+/** A decision request's own actions (#328 S2): Decide / Change decision, Requires decision, Run with agent. */
 export type DecisionActionKind = 'decide' | 'escalate' | 'run';

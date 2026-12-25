@@ -1,7 +1,6 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Badge,
   Button,
   Dialog,
   DialogBody,
@@ -11,9 +10,13 @@ import {
   DialogHeader,
   DialogTitle,
   Field,
-  InlineNote,
   RadioGroup,
   RadioGroupOption,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   TextArea,
   Typography,
 } from '@nevo/ui';
@@ -29,6 +32,7 @@ import type { NoteText } from '../page/useNoteText';
 import type { ReturnBlock } from './decisionRequests';
 
 const IN_PLACE = 'in-place';
+const RETURN = 'return';
 
 const InitialFocusTitle = ({ children }: { readonly children: string }) => (
   <DialogTitle data-initial-focus="" tabIndex={-1} className="outline-none">
@@ -55,8 +59,6 @@ export interface DecideDialogProps extends ChangeDialogState {
   readonly text: NoteText;
 }
 
-/** Hidden on a short viewport (a phone with the keyboard open). */
-const SHORT_VIEWPORT_HIDDEN = '[@media(max-height:560px)]:hidden';
 /** One truncated line on a short viewport. */
 const SHORT_VIEWPORT_ONE_LINE = '[@media(max-height:560px)]:truncate';
 
@@ -92,7 +94,6 @@ function DecideBody({
   entry,
   facts,
   returnBlock,
-  text,
   pending,
   error,
   onSubmit,
@@ -106,37 +107,23 @@ function DecideBody({
   const recommendedStep = decision?.escalation?.recommendedReturn?.step;
   const returns = facts?.returns ?? [];
   const recommended = returns.find((option) => option.step === recommendedStep);
-  // The recommendation leads; the other checkpoints follow In place in the workflow's order.
-  const others = returns.filter((option) => option !== recommended);
   const returnsBlocked = returnBlock !== undefined;
-  const [route, setRoute] = useState(
-    current ? IN_PLACE : recommended && !returnsBlocked ? recommended.step : '',
+  const [route, setRoute] = useState<string>(
+    !current && recommended && !returnsBlocked ? RETURN : IN_PLACE,
   );
+  const [step, setStep] = useState(recommended?.step ?? '');
   const [instruction, setInstruction] = useState(current?.instruction ?? '');
   const [submitted, setSubmitted] = useState(false);
   const errors = {
-    route: route === '' ? t('agentNotes.decision.dialog.routeRequired') : undefined,
+    step:
+      route === RETURN && step === '' ? t('agentNotes.decision.dialog.stepRequired') : undefined,
     instruction:
       instruction.trim() === '' ? t('agentNotes.decision.dialog.instructionRequired') : undefined,
   };
-  const returning = route !== '' && route !== IN_PLACE;
-  const executor = facts?.executor;
-  const inPlaceHint = current
-    ? t('agentNotes.decision.dialog.inPlaceChange')
-    : executor?.kind === 'step'
-      ? t('agentNotes.decision.dialog.inPlaceStep', { step: executor.title })
-      : executor?.held
-        ? t(
-            executor.held.reason === 'awaiting-confirmation'
-              ? 'agentNotes.decision.dialog.inPlaceAwaitingConfirmation'
-              : 'agentNotes.decision.dialog.inPlacePersonWorking',
-            { step: executor.held.title },
-          )
-        : executor?.until
-          ? t('agentNotes.decision.dialog.inPlaceNoStep', { step: executor.until.title })
-          : executor
-            ? t('agentNotes.decision.dialog.inPlaceNoStepEnd')
-            : undefined;
+  const returning = route === RETURN;
+  // Only when nobody would do it by itself is there something for the owner to do.
+  const inPlaceHint =
+    facts?.executor.kind === 'none' ? t('agentNotes.decision.dialog.inPlaceSession') : undefined;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -145,10 +132,10 @@ function DecideBody({
     }
 
     setSubmitted(true);
-    if (errors.route || errors.instruction) {
-      const selector = errors.route
-        ? '[data-decide-field="route"] [role="radio"]:not([data-disabled])'
-        : '[data-decide-field="instruction"]';
+    if (errors.step || errors.instruction) {
+      const selector = errors.instruction
+        ? '[data-decide-field="instruction"]'
+        : '[data-decide-field="step"]';
       formRef.current?.querySelector<HTMLElement>(selector)?.focus();
 
       return;
@@ -159,29 +146,12 @@ function DecideBody({
       action: 'decide',
       fields: {
         instruction: instruction.trim(),
-        route: returning ? { kind: 'return', step: route } : { kind: 'in-place' },
+        route: returning ? { kind: 'return', step } : { kind: 'in-place' },
       },
     });
   };
 
   const shown = (message: string | undefined) => (submitted ? message : undefined);
-  const returnOption = (option: (typeof returns)[number]) => (
-    <RadioGroupOption
-      key={option.step}
-      value={option.step}
-      disabled={returnsBlocked}
-      label={
-        <span className="inline-flex flex-wrap items-center gap-2">
-          {t('agentNotes.decision.dialog.returnTo', { step: option.title })}
-          {option === recommended ? (
-            <Badge tone={returnsBlocked ? 'neutral' : 'info'}>
-              {t('agentNotes.decision.dialog.recommended')}
-            </Badge>
-          ) : null}
-        </span>
-      }
-    />
-  );
 
   return (
     <>
@@ -191,13 +161,8 @@ function DecideBody({
             ? t('agentNotes.decision.changeDecision')
             : t('agentNotes.decision.dialog.title')}
         </InitialFocusTitle>
-        {/* A short viewport (a phone with the keyboard open) keeps the instruction and the
-            recommended checkpoint in view together: the description, behind the dialog already,
-            steps aside, and the note's title keeps one truncated line. */}
-        <DialogDescription className={SHORT_VIEWPORT_HIDDEN}>
-          {current
-            ? t('agentNotes.decision.dialog.changeDescription')
-            : t('agentNotes.decision.dialog.description')}
+        <DialogDescription className={`[overflow-wrap:anywhere] ${SHORT_VIEWPORT_ONE_LINE}`}>
+          {entry.note.title}
         </DialogDescription>
       </DialogHeader>
       <DialogBody>
@@ -206,20 +171,9 @@ function DecideBody({
           id={formId}
           noValidate
           onSubmit={submit}
-          className="grid gap-5"
+          className="grid gap-5 pb-1"
           data-decide-dialog=""
         >
-          <Typography
-            variant="body-sm"
-            className={`text-content-secondary [overflow-wrap:anywhere] ${SHORT_VIEWPORT_ONE_LINE}`}
-          >
-            {t('agentNotes.dialog.note', { title: entry.note.title })}
-          </Typography>
-
-          {entry.state.target.taskId !== undefined && !decision ? (
-            <InlineNote tone="info">{t('agentNotes.decision.dialog.scopePromotion')}</InlineNote>
-          ) : null}
-
           {error ? <ChangeFailure error={error} /> : null}
 
           <Field invalid={Boolean(shown(errors.instruction))}>
@@ -232,54 +186,69 @@ function DecideBody({
               maxLength={AGENT_NOTE_REASON_MAX_LENGTH}
               onChange={(event) => setInstruction(event.target.value)}
             />
-            <Field.Description>{t('agentNotes.decision.dialog.instructionHint')}</Field.Description>
             {shown(errors.instruction) ? <Field.Error>{errors.instruction}</Field.Error> : null}
           </Field>
 
-          <Field invalid={Boolean(shown(errors.route))} controlId={`${formId}-route-group`}>
-            <Typography as="p" variant="label-md" id={`${formId}-route`}>
-              {t('agentNotes.decision.dialog.routeLabel')}
-            </Typography>
-            {current?.route.kind === 'return' ? (
-              <Typography as="p" variant="body-sm" className="text-content-secondary">
-                {t('agentNotes.decision.dialog.alreadyReturned', {
-                  step: current.route.title ?? current.route.step,
-                  time: text.time(current.at),
-                })}
+          {returns.length > 0 || inPlaceHint ? (
+            <div className="grid gap-2">
+              <Typography as="p" variant="label-md" id={`${formId}-route`}>
+                {t('agentNotes.decision.dialog.routeLabel')}
               </Typography>
-            ) : null}
-            {returnBlock && returns.length > 0 ? (
-              <InlineNote tone="attention" icon="circle-alert" data-decide-returns-blocked="">
-                {t(
-                  returnBlock.kind === 'confirmation'
-                    ? 'agentNotes.decision.dialog.returnConfirmation'
-                    : 'agentNotes.decision.dialog.returnAgentAttempt',
-                  { step: returnBlock.step },
-                )}
-              </InlineNote>
-            ) : null}
-            <RadioGroup
-              data-decide-field="route"
-              aria-labelledby={`${formId}-route`}
-              aria-required
-              aria-invalid={shown(errors.route) ? true : undefined}
-              aria-describedby={shown(errors.route) ? `${formId}-route-group-error` : undefined}
-              value={route}
-              onValueChange={setRoute}
-            >
-              {recommended ? returnOption(recommended) : null}
-              <RadioGroupOption
-                value={IN_PLACE}
-                label={t('agentNotes.decision.dialog.inPlace')}
-                {...(inPlaceHint ? { description: inPlaceHint } : {})}
-              />
-              {others.map(returnOption)}
-            </RadioGroup>
-            {returns.length > 0 ? (
-              <Field.Description>{t('agentNotes.decision.dialog.returnsCommon')}</Field.Description>
-            ) : null}
-            {shown(errors.route) ? <Field.Error>{errors.route}</Field.Error> : null}
-          </Field>
+              <RadioGroup
+                data-decide-field="route"
+                aria-labelledby={`${formId}-route`}
+                value={route}
+                onValueChange={setRoute}
+              >
+                <RadioGroupOption
+                  value={IN_PLACE}
+                  label={t('agentNotes.decision.dialog.inPlace')}
+                  {...(inPlaceHint ? { description: inPlaceHint } : {})}
+                />
+                {returns.length > 0 ? (
+                  <RadioGroupOption
+                    value={RETURN}
+                    disabled={returnsBlocked}
+                    label={t('agentNotes.decision.dialog.return')}
+                    {...(returnBlock
+                      ? {
+                          description: t(
+                            returnBlock.kind === 'confirmation'
+                              ? 'agentNotes.decision.dialog.returnConfirmation'
+                              : 'agentNotes.decision.dialog.returnAgentAttempt',
+                            { step: returnBlock.step },
+                          ),
+                        }
+                      : {})}
+                  />
+                ) : null}
+              </RadioGroup>
+              {returning ? (
+                <Field invalid={Boolean(shown(errors.step))} className="pl-7">
+                  <Field.Label className="sr-only">
+                    {t('agentNotes.decision.dialog.stepLabel')}
+                  </Field.Label>
+                  <Select value={step} onValueChange={setStep}>
+                    <SelectTrigger data-decide-field="step">
+                      <SelectValue placeholder={t('agentNotes.decision.dialog.stepLabel')} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {returns.map((option) => (
+                        <SelectItem key={option.step} value={option.step}>
+                          {option === recommended
+                            ? t('agentNotes.decision.dialog.recommendedStep', {
+                                step: option.title,
+                              })
+                            : option.title}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {shown(errors.step) ? <Field.Error>{errors.step}</Field.Error> : null}
+                </Field>
+              ) : null}
+            </div>
+          ) : null}
         </form>
       </DialogBody>
       <DialogFooter>

@@ -77,6 +77,10 @@ definitions, durable Create/Close/document/commit journals, Git operations and r
 [workflow kernel](../workflow/workflow-kernel.md) for Specification and Task execution. It runs in a CLI process without starting Runtime, HTTP or an AI
 provider. There is one Engine-owned state machine for mutations, not parallel HTTP/CLI copies.
 
+The Engine also owns how a skill is built from an agent definition (`agent-skills/`: loading and
+checking `.nevo/agents`, the rendered text and the comparison with the file). `nevo-specflow agents`
+writes and checks the files with it, and the Runtime shows them in Settings.
+
 `@nevo/specflow` supplies the installed Commander CLI and calls Engine operations.
 `@nevo/specflow-runtime` composes authenticated HTTP endpoints and translates Engine results
 into `@nevo/specflow-contracts` DTOs. HTTP performs authorization before protected reads or
@@ -124,7 +128,7 @@ See [Workflow kernel](../workflow/workflow-kernel.md), [Specification workflow H
 - Engine coordination fences cooperating local processes; it does not assert arbitrary editors or
   Git processes are quiescent.
 
-Implementation: `packages/specflow-engine/src/` (`project/`, `specs/`, `git/`, `version-control/`,
+Implementation: `packages/specflow-engine/src/` (`project/`, `specs/`, `agent-skills/`, `git/`, `version-control/`,
 `execution/`, `workflow/`, composed in `application.ts`), the Runtime features under
 `packages/specflow-runtime/src/features/` (`specs/`, `documents/`, `operations/`, `tasks/`,
 `sessions/effects/`), and the CLI command modules under `packages/specflow/src/` (`specs/`,

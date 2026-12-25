@@ -5,14 +5,13 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { bootstrapProjectHome } from '@nevo/specflow-engine';
+import { bootstrapProjectHome, inspectManagedSkillContent } from '@nevo/specflow-engine';
 
 import { initializeProject } from '../init/initialize-project';
 import { createProgram } from '../program';
 import { bootstrapAgents, installPortableSkill, mergeAgentsMd } from './bootstrap';
 import { buildAgents, checkAgents, DEFAULT_PROVIDERS } from './generate';
 import { renderPortableSkillSource } from './portable-skill';
-import { inspectManagedSkillContent } from './render';
 
 const tempDirs: string[] = [];
 

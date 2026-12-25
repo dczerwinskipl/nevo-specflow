@@ -1,8 +1,8 @@
 import { useLayoutEffect } from 'react';
-import { createEntryPositions } from '../article/readingPositions';
+import { createEntryMemory } from '../../../shared/state/entryMemory';
 
 /** The pane's scroll of every reader history entry of this tab. */
-const panePositions = createEntryPositions();
+const panePositions = createEntryMemory<number>();
 
 /** What stops a restore that is still waiting for its rows: the user moving the pane. */
 const userInput = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;

@@ -7,6 +7,14 @@ export function hideUrlCredentials(text: string): string {
   return text.replace(URL_CREDENTIALS, `$1${HIDDEN_SETTING_VALUE}@`);
 }
 
+/** A URL at the end of a shortened text, where the `@` after its credentials can be cut off. */
+const CUT_URL = /([a-z][a-z0-9+.-]{0,20}:\/\/)[^\s/?#]*\.\.\.$/iu;
+
+/** {@link hideUrlCredentials} for a text that was shortened, with `...`, before it came here. */
+export function hideShortenedUrlCredentials(text: string): string {
+  return hideUrlCredentials(text).replace(CUT_URL, `$1${HIDDEN_SETTING_VALUE}...`);
+}
+
 /**
  * A host or a URL of the configuration. SpecFlow refuses one with credentials, a query or a fragment,
  * but not in a project value the host replaces, so here it is hidden whole instead of trusted.

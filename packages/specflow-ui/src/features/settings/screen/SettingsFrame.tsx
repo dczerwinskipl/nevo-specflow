@@ -1,19 +1,19 @@
-import type { ReactNode } from 'react';
-import { Settings as SettingsGlyph } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   AppContent,
   AppWorkspace,
   AppWorkspaceBody,
   BreadcrumbItem,
-  Breadcrumbs,
-  Icon,
+  ScrollArea,
   WorkspaceHeader,
   useWorkspaceCapabilities,
 } from '@nevo/ui';
 import { LocationLink } from '../../../app/navigation/LocationLink';
 import { useWorkspaceLabels } from '../../../app/navigation/useWorkspaceLabels';
 import type { SettingsPageId } from '../pages/settingsPages';
+import { SettingsLocation } from './SettingsLocation';
+import { VisitScroll } from './VisitScroll';
 
 /** One page of Settings: the location above, and the page with its list beside it when it has one. */
 export function SettingsFrame({
@@ -33,20 +33,15 @@ export function SettingsFrame({
 }) {
   const { t } = useTranslation();
   const { supportsSplit } = useWorkspaceCapabilities();
+  const [viewport, setViewport] = useState<HTMLElement | null>(null);
   const title = t('settings.title');
   const pageTitle = t(`settings.menu.pages.${page}`);
   const labels = useWorkspaceLabels(title);
-  // A new place starts at its top.
+  // A new visit starts at its top; Back and Forward find it as it was left (`VisitScroll`).
   const contentKey = `${page}/${item?.id ?? ''}`;
-  const identity = supportsSplit ? (
-    <Breadcrumbs label={t('applicationNavigation.location')}>
+  const identity = (
+    <SettingsLocation narrow={back ? pageTitle : title}>
       {[
-        <BreadcrumbItem key="settings">
-          <span className="flex items-center gap-2">
-            <Icon name={SettingsGlyph} size="sm" />
-            {title}
-          </span>
-        </BreadcrumbItem>,
         <BreadcrumbItem key="page" current={!item}>
           {item ? (
             <LocationLink
@@ -68,14 +63,7 @@ export function SettingsFrame({
             ]
           : []),
       ]}
-    </Breadcrumbs>
-  ) : (
-    <span className="flex min-w-0 items-center gap-2.5">
-      <Icon name={SettingsGlyph} size="md" className="text-action-primary" />
-      <span className="truncate text-title-sm text-content-primary">
-        {back ? pageTitle : title}
-      </span>
-    </span>
+    </SettingsLocation>
   );
 
   return (
@@ -92,12 +80,19 @@ export function SettingsFrame({
                   {list}
                 </div>
               ) : null}
-              <AppWorkspaceBody key={contentKey} scroll="area" contentClassName="px-8 py-6">
+              <ScrollArea
+                key={contentKey}
+                viewportRef={setViewport}
+                className="min-h-0 w-full flex-1"
+                contentClassName="px-8 py-6"
+              >
+                <VisitScroll viewport={viewport} />
                 <div className="@container/settings w-full">{children}</div>
-              </AppWorkspaceBody>
+              </ScrollArea>
             </div>
           ) : (
             <AppWorkspaceBody key={contentKey}>
+              <VisitScroll viewport={null} />
               <div className="@container/settings">{children}</div>
             </AppWorkspaceBody>
           )}

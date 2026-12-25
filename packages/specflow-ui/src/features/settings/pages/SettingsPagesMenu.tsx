@@ -26,6 +26,8 @@ export function SettingsPagesMenu({ current }: { current: SettingsPageId | undef
                   <Link
                     to="/settings/$page"
                     params={{ page }}
+                    // An entry or a file of the page has another address, which the link does not know.
+                    aria-current={page === current ? 'page' : undefined}
                     className={cn(className, 'scroll-my-8')}
                   >
                     {children}

@@ -47,7 +47,10 @@ export const SettingsSchema = Type.Object(
 );
 export type Settings = Static<typeof SettingsSchema>;
 
-/** `503`: this Runtime was composed without its configuration files, so there is nothing to show. */
+/**
+ * `503`: this Runtime was composed without its configuration files, so there is nothing to show; for
+ * the instructions of a role also: the definitions folder cannot be read.
+ */
 export const SettingsErrorSchema = Type.Object(
   { error: Type.Literal('SETTINGS_UNAVAILABLE'), code: Type.Literal('SETTINGS_UNAVAILABLE') },
   { additionalProperties: false },

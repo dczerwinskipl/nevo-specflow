@@ -1,5 +1,6 @@
 import type { Settings } from '@nevo/specflow-contracts/settings';
 import { useTranslation } from 'react-i18next';
+import { FileLink } from '../files/FileLink';
 import { PageIntro } from '../parts/PageIntro';
 import { Section } from '../parts/Section';
 import { ConfigurationFiles } from '../parts/TechnicalDetails';
@@ -32,6 +33,7 @@ export function ExecutionRulesPage({ settings }: { settings: Settings }) {
         <ValueRow
           label={t('settings.execution.instructions')}
           setting={agentInstructions}
+          link={(path) => <FileLink path={path} />}
           code
           help={t('settings.execution.fileHelp')}
           byDefault={t('settings.execution.withoutInstructions')}

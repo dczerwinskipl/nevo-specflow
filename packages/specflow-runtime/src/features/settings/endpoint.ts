@@ -4,14 +4,10 @@ import {
   AuthenticationRequiredErrorResponseSchema,
   AuthorizationForbiddenErrorResponseSchema,
 } from '@nevo/specflow-contracts/authorization';
-import {
-  SettingsCapabilities,
-  SettingsErrorSchema,
-  SettingsSchema,
-} from '@nevo/specflow-contracts/settings';
+import { SettingsErrorSchema, SettingsSchema } from '@nevo/specflow-contracts/settings';
 
 import { contractRef } from '../../server/shared-contracts';
-import { requireCapability } from '../auth';
+import { requireSettingsView, SETTINGS_UNAVAILABLE } from './access';
 import { readSettings, type SettingsSource } from './read-settings';
 
 export interface SettingsEndpointOptions {
@@ -27,13 +23,7 @@ export const settingsEndpoint: FastifyPluginCallback<SettingsEndpointOptions> = 
   app.withTypeProvider<TypeBoxTypeProvider>().get(
     '/api/settings',
     {
-      preHandler: requireCapability({
-        resource: SettingsCapabilities,
-        capability: SettingsCapabilities.capabilities.View,
-        // The answer covers the whole server (users, sign-in, host), so a grant limited to one
-        // project does not open it.
-        scope: () => ({}),
-      }),
+      preHandler: requireSettingsView,
       schema: {
         tags: ['Settings'],
         summary: 'Read how this SpecFlow is set up',
@@ -50,9 +40,7 @@ export const settingsEndpoint: FastifyPluginCallback<SettingsEndpointOptions> = 
     async (request, reply) => {
       reply.header('Cache-Control', 'no-store');
       if (source === undefined) {
-        return reply
-          .code(503)
-          .send({ error: 'SETTINGS_UNAVAILABLE', code: 'SETTINGS_UNAVAILABLE' });
+        return reply.code(503).send(SETTINGS_UNAVAILABLE);
       }
 
       return reply.code(200).send(

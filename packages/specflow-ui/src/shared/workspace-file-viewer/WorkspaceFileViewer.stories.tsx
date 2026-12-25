@@ -121,6 +121,18 @@ export const AccessDenied: Story = {
   },
 };
 
+/** A failure that can pass, unlike a refusal, offers another read. */
+export const ReadFailed: Story = {
+  args: {
+    requestedPath: 'docs/development/agents-and-skills.md',
+    state: {
+      status: 'error',
+      message: 'The server did not answer. Check your connection and try again.',
+      onRetry: () => undefined,
+    },
+  },
+};
+
 export const NarrowPaneSourceCode: Story = {
   args: SourceCodeWithLineHighlight.args,
   decorators: [

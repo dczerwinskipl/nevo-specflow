@@ -36,24 +36,40 @@ export function TargetLink({
 }
 
 /**
- * Several links in one value. Each keeps the height of a target, so neighbours on two lines do not
- * share it; the first and the last line stand where text would.
+ * Several links in one value. Each has the height of a target around its lines, so neighbours do
+ * not share it; the first and the last line stand where text would.
  */
+export function LinkLines({
+  links,
+  className,
+}: {
+  links: readonly { readonly key: string; readonly link: ReactNode }[];
+  className?: string;
+}) {
+  return (
+    <span className={cn('-my-[calc((var(--target-size)-1lh)/2)] flex flex-col', className)}>
+      {links.map(({ key, link }) => (
+        <span key={key} className="flex min-w-0 py-[calc((var(--target-size)-1lh)/2)]">
+          {link}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** Links to several definitions: beside each other where there is room. */
 export function TargetLinks({
   places,
 }: {
   places: readonly { readonly place: SettingsPlace; readonly title: string }[];
 }) {
   return (
-    <span className="-my-[calc((var(--target-size)-1lh)/2)] flex flex-col gap-x-4 @min-[36rem]/settings:flex-row @min-[36rem]/settings:flex-wrap">
-      {places.map(({ place, title }) => (
-        <span
-          key={`${place.page}/${place.item ?? ''}`}
-          className="flex min-h-(--target-size) items-center"
-        >
-          <TargetLink place={place}>{title}</TargetLink>
-        </span>
-      ))}
-    </span>
+    <LinkLines
+      className="gap-x-4 @min-[36rem]/settings:flex-row @min-[36rem]/settings:flex-wrap"
+      links={places.map(({ place, title }) => ({
+        key: `${place.page}/${place.item ?? ''}`,
+        link: <TargetLink place={place}>{title}</TargetLink>,
+      }))}
+    />
   );
 }

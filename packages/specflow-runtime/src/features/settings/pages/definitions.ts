@@ -4,6 +4,7 @@ import {
 } from '@nevo/specflow-contracts/documents';
 import type {
   AgentRoleSettings,
+  AgentRoleSkillProblem,
   DefinitionSettings,
   DocumentTypeSettings,
   SpecificationTypeSettings,
@@ -17,7 +18,7 @@ import {
 } from '@nevo/specflow-engine';
 
 import { isRecord } from '../../../config/parsing/value-parsers';
-import { hideUrlCredentials } from '../preview/redact';
+import { hideShortenedUrlCredentials } from '../preview/redact';
 import { toYaml } from '../preview/yaml-preview';
 
 type EntityOf<Kind extends keyof ProjectDefinitions> =
@@ -26,6 +27,7 @@ type EntityOf<Kind extends keyof ProjectDefinitions> =
 /** `undefined`: the definitions folder cannot be read. */
 export function definitionSettings(
   definitions: ProjectDefinitions | undefined,
+  skillProblems: ReadonlyMap<string, AgentRoleSkillProblem> = new Map(),
 ): DefinitionSettings {
   if (definitions === undefined) {
     return { status: 'unavailable' };
@@ -41,7 +43,9 @@ export function definitionSettings(
     specificationTypes: definitions.specificationArchetypes.map(specificationType),
     taskTypes: definitions.taskTypes.map(taskType),
     documentTypes: definitions.documentTypes.map(documentType),
-    agentRoles: definitions.agentArchetypes.map(agentRole),
+    agentRoles: definitions.agentArchetypes.map((file) =>
+      agentRole(file, skillProblems.get(file.entity.id)),
+    ),
     problems: definitions.problems.map(problem),
     problemsTruncated: definitions.problemsTruncated,
   };
@@ -49,7 +53,7 @@ export function definitionSettings(
 
 /** Hiding a credential can lengthen a message, so it is shortened to the contract's size after that. */
 function problem(found: DefinitionProblem): DefinitionProblem {
-  const message = hideUrlCredentials(found.message);
+  const message = hideShortenedUrlCredentials(found.message);
 
   return { ...found, message: message.slice(0, DEFINITION_PROBLEM_MESSAGE_MAX_LENGTH) };
 }
@@ -154,7 +158,10 @@ function documentType(file: EntityOf<'documentTypes'>): DocumentTypeSettings {
   };
 }
 
-function agentRole(file: EntityOf<'agentArchetypes'>): AgentRoleSettings {
+function agentRole(
+  file: EntityOf<'agentArchetypes'>,
+  skillProblem: AgentRoleSkillProblem | undefined,
+): AgentRoleSettings {
   const { entity, document } = file;
 
   return {
@@ -162,6 +169,7 @@ function agentRole(file: EntityOf<'agentArchetypes'>): AgentRoleSettings {
     title: entity.title,
     description: entity.description,
     ...(entity.profile === undefined ? {} : { profile: entity.profile }),
+    ...(skillProblem === undefined ? {} : { skillProblem }),
     ...(entity.instructions === undefined ? {} : { instructions: entity.instructions }),
     ...(entity.preferredProvider === undefined
       ? {}

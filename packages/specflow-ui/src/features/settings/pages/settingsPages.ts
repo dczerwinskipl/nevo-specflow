@@ -70,9 +70,36 @@ export function isSettingsPath(pathname: string): boolean {
   return /^\/settings(?:\/|$)/.test(pathname);
 }
 
-/** The page an address of Settings names. */
-export function settingsPageOfPath(pathname: string): SettingsPageId | undefined {
+/** A place as the address of a file names it (`from`): `agent-roles/reviewer`. */
+export const placeAddress = ({ page, item }: SettingsPlace): string =>
+  item === undefined ? page : `${page}/${item}`;
+
+/** The place such a text names; `undefined` when it is not one. */
+export function placeOfAddress(address: unknown): SettingsPlace | undefined {
+  if (typeof address !== 'string') {
+    return undefined;
+  }
+
+  const [, page, item] = /^([^/]+)(?:\/(.+))?$/.exec(address) ?? [];
+  if (!isSettingsPage(page) || (item !== undefined && !isSettingsListPage(page))) {
+    return undefined;
+  }
+
+  return item === undefined ? { page } : { page, item };
+}
+
+/** The page an address of Settings belongs to; a file belongs to the page it was opened from. */
+export function settingsPageOf({
+  pathname,
+  search,
+}: {
+  readonly pathname: string;
+  readonly search: object;
+}): SettingsPageId | undefined {
   const page = /^\/settings\/([^/]+)/.exec(pathname)?.[1];
+  if (page === 'files') {
+    return placeOfAddress('from' in search ? search.from : undefined)?.page;
+  }
 
   return isSettingsPage(page) ? page : undefined;
 }

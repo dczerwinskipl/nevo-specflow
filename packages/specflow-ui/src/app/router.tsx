@@ -31,6 +31,7 @@ import { managedSessionAppRoutes } from '../features/sessions/managed/routes';
 import { gitAppRoutes } from '../features/git/routes';
 import { docsAppRoutes } from '../features/docs/routes';
 import { settingsAppRoutes } from '../features/settings/routes';
+import type { SettingsFileVisit } from '../features/settings/files/fileVisit';
 import type { SettingsPlace } from '../features/settings/pages/settingsPages';
 import { createSpecFlowAppServices, type SpecFlowAppServices } from './dependencies';
 import { UiPlaygroundScreen } from './screens';
@@ -134,5 +135,7 @@ declare module '@tanstack/react-router' {
     specflowFocusTitle?: boolean;
     /** The place of Settings a link was followed from, with the history index of that visit. */
     specflowSettingsReturnTo?: SettingsPlace & { readonly index?: number };
+    /** How a file of Settings was opened; the page it was opened from is in its address. */
+    specflowSettingsFile?: SettingsFileVisit;
   }
 }

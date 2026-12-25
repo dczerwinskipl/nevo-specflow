@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, waitFor, within } from 'storybook/test';
+import { reviewerSkills } from './agentInstructions.stories-support';
 import { settingsSetups } from './settings.stories-support';
 import { SettingsApplication } from './SettingsApplication.stories-support';
 
@@ -11,6 +12,8 @@ const meta = {
     path: '/settings/general',
     setup: 'repository',
     read: 'answered',
+    skill: 'current',
+    instructions: 'answered',
     agents: 'ready',
     fromSpecification: false,
     locale: 'pl',
@@ -22,6 +25,8 @@ const meta = {
       control: 'inline-radio',
       options: ['answered', 'loading', 'failed', 'stale', 'forbidden'],
     },
+    skill: { control: 'select', options: ['none', ...Object.keys(reviewerSkills)] },
+    instructions: { control: 'inline-radio', options: ['answered', 'loading', 'failed'] },
     agents: {
       control: 'inline-radio',
       options: ['ready', 'unavailable', 'held', 'used-up', 'checking', 'failed'],
@@ -154,6 +159,119 @@ export const AgentWithUsedUpLimit: Story = {
 export const AgentRole: Story = {
   ...visual,
   args: { path: '/settings/agent-roles/implementer', setup: 'full', locale: 'en' },
+};
+
+const reviewerRole = '/settings/agent-roles/reviewer';
+
+/** What the agent reads, and the instructions of its skill, those that always apply first. */
+export const RoleInstructions: Story = { ...visual, args: { path: reviewerRole } };
+
+const withOpenPart: Story = {
+  ...visual,
+  args: { path: reviewerRole, locale: 'en' },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /^Testing/ }));
+    await expect(await canvas.findByRole('link', { name: 'Git workflow' })).toBeVisible();
+  },
+};
+
+/** One instruction open: its file, who else uses it, and its text with links to other files. */
+export const RoleInstructionOpen: Story = withOpenPart;
+
+export const RoleInstructionOpenOnPhone: Story = {
+  ...withOpenPart,
+  globals: { viewport: { value: 'phone390', isRotated: false }, theme: 'light' },
+};
+
+/** A skill written by hand is shown by its chapters; the file does not say when they apply. */
+export const RoleWithManualSkill: Story = {
+  ...visual,
+  args: { path: reviewerRole, skill: 'manual' },
+};
+
+/** SpecFlow supplies the skill, so nothing says that the project can change it. */
+export const RoleWithBuiltInSkill: Story = { args: { path: reviewerRole, skill: 'built-in' } };
+
+/** No agent can start: said at the path and marked in the list. */
+export const RoleWithoutSkillFile: Story = {
+  ...visual,
+  args: { path: reviewerRole, skill: 'missing' },
+};
+
+/** The skill was never built, but its definition says what it will hold. */
+export const RoleWithSkillNotBuilt: Story = {
+  args: { path: reviewerRole, skill: 'missing-generated' },
+};
+
+export const RoleWithFolderAsSkill: Story = { args: { path: reviewerRole, skill: 'folder' } };
+
+/** Not shown here, but an agent reads it: no error. */
+export const RoleWithTooLargeSkill: Story = { args: { path: reviewerRole, skill: 'too-large' } };
+
+export const RoleWithOutdatedSkill: Story = {
+  ...visual,
+  args: { path: reviewerRole, skill: 'outdated' },
+};
+
+export const RoleWithEditedSkill: Story = { args: { path: reviewerRole, skill: 'edited' } };
+
+/** The skill holds only links to two instructions; Settings does not show the file of one. */
+export const RoleWithLinkedInstructions: Story = { args: { path: reviewerRole, skill: 'links' } };
+
+/** The skill can still be opened; the reason stands in place of its instructions. */
+export const RoleWithInvalidDefinition: Story = {
+  ...visual,
+  args: { path: reviewerRole, skill: 'invalid-definition' },
+};
+
+/** The reason is about the folder of the definitions, which is no file to open. */
+export const RoleWithUnreadableDefinitions: Story = {
+  args: { path: reviewerRole, skill: 'unreadable-definitions' },
+};
+
+export const RoleWithRemovedDefinition: Story = {
+  args: { path: reviewerRole, skill: 'removed-definition' },
+};
+
+/** Written in the file of the role: shown at once. */
+export const RoleWithOwnInstructions: Story = {
+  args: { path: '/settings/agent-roles/solution-designer', setup: 'full' },
+};
+
+export const RoleWithoutInstructions: Story = { args: { path: reviewerRole, skill: 'none' } };
+
+export const RoleInstructionsLoading: Story = {
+  args: { path: reviewerRole, instructions: 'loading' },
+};
+
+export const RoleInstructionsFailed: Story = {
+  args: { path: reviewerRole, instructions: 'failed' },
+};
+
+/** The shared instructions are a file of the project too. */
+export const SharedInstructions: Story = { args: { path: '/settings/execution-rules' } };
+
+/** Nothing is set, so agents read `AGENTS.md`. */
+export const SharedInstructionsByDefault: Story = {
+  args: { path: '/settings/execution-rules', setup: 'agents-file' },
+};
+
+/** A file opened from a role, which stays selected in the menu. */
+export const ProjectFile: Story = {
+  ...visual,
+  args: {
+    path: '/settings/files/.agents/skills/nevo-agents-reviewer/SKILL.md?from=agent-roles%2Freviewer',
+  },
+};
+
+/** Its path is written as code, and is a link all the same. */
+export const ProjectFileWithLinks: Story = {
+  args: { path: '/settings/files/AGENTS.md?from=execution-rules', setup: 'agents-file' },
+};
+
+/** A link to a file that is not there, or that Settings does not open. */
+export const ProjectFileRefused: Story = {
+  args: { path: '/settings/files/docs/removed.md?from=agent-roles%2Freviewer' },
 };
 
 /** Reached from the Documents of a Specification: it stays in the navigation. */

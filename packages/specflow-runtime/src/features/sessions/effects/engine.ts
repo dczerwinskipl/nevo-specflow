@@ -27,6 +27,9 @@ import { failureDetails, type SessionLog } from '../lifecycle/log';
 import type { SessionInfo, StartTurn, StartTurnResult } from '@nevo/specflow-contracts/sessions';
 import { SessionError } from '../errors';
 
+/** The `code` of whatever was thrown or rejected, which may be `null` or `undefined`. */
+const codeOf = (error: unknown) => (error as { code?: unknown } | null | undefined)?.code;
+
 export function workspaceExecutionIdentity(engine: SpecFlowEngine) {
   return recordedIdentity(engine, engine.workspace);
 }
@@ -226,14 +229,14 @@ export function createEngineSessionEffects(
         throw error;
       }
 
-      if ((error as { code?: unknown }).code === 'RESOURCE_CONFLICT') {
+      if (codeOf(error) === 'RESOURCE_CONFLICT') {
         throw new SessionError(
           'TURN_CONFLICT',
           'An unfinished writer of this checkout prevents agent execution.',
         );
       }
 
-      if ((error as { code?: unknown }).code === 'EXECUTION_LIMIT') {
+      if (codeOf(error) === 'EXECUTION_LIMIT') {
         throw new SessionError('TURN_CONFLICT', (error as Error).message, {
           reason: 'agent-limit',
         });
@@ -426,7 +429,7 @@ export function createEngineSessionEffects(
             options.log?.warn(
               {
                 ...failureDetails(error),
-                code: engineCode(error) ?? (error as { code?: unknown }).code,
+                code: engineCode(error) ?? codeOf(error),
                 sessionId: identity.sessionId,
                 attemptId: recorded.attempt?.attemptId,
               },

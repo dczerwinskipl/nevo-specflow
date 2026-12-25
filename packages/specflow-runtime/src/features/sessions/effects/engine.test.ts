@@ -167,6 +167,17 @@ it('goes on with the finalize of an attempt whose claim is settled, and answers 
     }),
     'The finalize of a settled agent attempt could not be run again.',
   );
+
+  // A rejection without a value is a failure like any other.
+  warn.mockClear();
+  settleAgentAttempt.mockRejectedValueOnce(undefined);
+  await expect(effects.reconcile(identity, signal)).resolves.toMatchObject(receipt);
+  expect(warn).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      err: expect.objectContaining({ code: 'SESSION_RECOVERY_REQUIRED' }) as unknown,
+    }),
+    'The finalize of a settled agent attempt could not be run again.',
+  );
 });
 
 it('binds a resolver Turn to its branch update and records its agent in the admission section', async () => {

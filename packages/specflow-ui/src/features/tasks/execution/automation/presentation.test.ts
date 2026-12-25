@@ -79,7 +79,7 @@ describe('the row of automation', () => {
     expect(text(limit)).toBe('Usage limit stopped automation · 2 of 6 chosen tasks done');
     expect(buttons(limit)).toEqual([]);
     expect(text(situation({ standing: standing('stopped', 'agent-unavailable') }))).toBe(
-      'An unavailable agent stopped automation · 2 of 6 chosen tasks done · SpecFlow checks it again about every minute',
+      'An unavailable agent stopped automation · 2 of 6 chosen tasks done · SpecFlow checks it again every few minutes',
     );
   });
 
@@ -244,7 +244,7 @@ describe('the Tasks left to the owner', () => {
 it('says that an unavailable agent is checked again, unless it was stopped in its step', () => {
   const said = (source?: string) =>
     text(situation({ standing: standing('stopped', 'agent-unavailable', source) }));
-  expect(said()).toContain('SpecFlow checks it again about every minute');
+  expect(said()).toContain('SpecFlow checks it again every few minutes');
   expect(said('T-3')).not.toContain('checks it again');
 });
 

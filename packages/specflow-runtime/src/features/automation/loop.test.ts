@@ -867,6 +867,10 @@ describe('stops', () => {
       w.state.now = '2026-12-24T12:05:00.000Z';
       await vi.waitFor(() => expect(w.count.rechecks).toBe(2));
 
+      // A clock set back does not end the readings.
+      w.state.now = '2026-12-24T11:05:00.000Z';
+      await vi.waitFor(() => expect(w.count.rechecks).toBe(3));
+
       // What that reading or the reset changed is seen by the next look.
       w.state.option = available;
       await vi.waitFor(() => expect(w.sent).toHaveLength(1));

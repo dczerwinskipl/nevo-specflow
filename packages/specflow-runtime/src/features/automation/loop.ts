@@ -479,7 +479,8 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
 
   function recheckProviders(): void {
     const at = Date.parse(now());
-    if (at - recheckedAt >= RECHECK_PROVIDERS_MS) {
+    // Also after the clock was set back, instead of waiting until it has caught up.
+    if (Math.abs(at - recheckedAt) >= RECHECK_PROVIDERS_MS) {
       recheckedAt = at;
       dependencies.recheckProviders?.();
     }

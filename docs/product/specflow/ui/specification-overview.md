@@ -408,7 +408,7 @@ panel. Where the Runtime has no automation (the demo) nothing about it is shown,
   shows, an agent of another Specification whose outcome is unknown, a person who may not run agents, a
   refused start, or a cause the client does not know. The time a limit resets is then only in the start
   dialog, since the Tasks list knows no limits. After uncommitted changes the buttons stay away, since a
-  start by hand is refused too. An unavailable agent is checked again about every minute; the row says so.
+  start by hand is refused too. An unavailable agent is checked again every few minutes; the row says so.
 - **A Task left to the owner** that could start (`needsYou`, such as one the owner returned or whose agent
   has to be chosen) stands under Needs you with its start button, not in Next. One with a row there
   already, such as repeated findings or a decision request, gets no second one. A chosen Task that is on

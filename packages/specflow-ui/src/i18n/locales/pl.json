@@ -6256,7 +6256,7 @@
       "not-allowed": "osoba, która ją włączyła, nie może uruchamiać agentów",
       "start-refused": "nie udało się uruchomić kolejnego kroku",
       "look-failed": "SpecFlow spróbuje ponownie za około minutę",
-      "agent-unavailable": "SpecFlow sprawdza go ponownie co około minutę"
+      "agent-unavailable": "SpecFlow sprawdza go ponownie co kilka minut"
     },
     "action": {
       "pause": "Wstrzymaj automatyzację",

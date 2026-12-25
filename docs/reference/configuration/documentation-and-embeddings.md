@@ -191,9 +191,9 @@ Project Home configuration (loaded at Runtime start; changing the endpoint requi
 restart). It never reads `ai.embeddings` or `.nevo/local/config.yaml` from another checkout, so a
 branch's configuration cannot redirect where document text is sent. Semantic search is enabled
 when the effective `docs.search.semantic` is `true` and the Runtime has a trusted `ai.embeddings`.
-Project Home's local value overrides the checkout's project value, including an explicit `false`.
-If neither is set, the default is `false`. The project setting is a shared default, not an enforced
-policy. See [ADR 0022 section 3](../../architecture/decisions/0022-workspace-scoped-documentation-reader.md).
+Project Home's local value wins over the checkout's project value, so a project cannot keep
+semantic search off with `false`. When neither is set, it is off. See
+[ADR 0022 section 3](../../architecture/decisions/0022-workspace-scoped-documentation-reader.md).
 
 In a linked worktree, the CLI keeps `docs.root`, `docs.yaml` and project-level
 `docs.search.semantic` checkout-specific, while inheriting Project Home's effective AI

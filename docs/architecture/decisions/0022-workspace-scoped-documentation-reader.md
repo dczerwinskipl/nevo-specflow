@@ -116,9 +116,9 @@ workspace response carries the bound `workspaceId`.
   of its own (trusted) Project Home configuration, and MUST NOT read AI settings or local
   configuration from a selected worktree. Semantic search is enabled for a workspace when the
   effective `docs.search.semantic` is `true` and the Runtime has a trusted `ai.embeddings`.
-  Project Home's local value takes precedence over the checkout's project value, including an
-  explicit `false`; when neither is set, the default is `false`. This is a configuration preference,
-  not an enforced policy. A checkout cannot redirect where document text is sent.
+  Project Home's local value wins over the checkout's project value, so a project cannot keep
+  semantic search off with `false`. When neither is set, it is off. A checkout cannot redirect where
+  document text is sent.
 - **CLI.** In a linked worktree, `nevo-specflow docs` keeps `docs.root`, `docs.yaml` and
   project-level `docs.search.semantic` checkout-specific, while inheriting the effective Project
   Home AI infrastructure (`ai.embeddings`, `ai.reranking`) and workstation `docs.search.semantic`
@@ -194,10 +194,10 @@ workspace response carries the bound `workspaceId`.
 - Project-scoped access is a tightening: Specification- or Session-scoped users who could search the
   documentation no longer can.
 - A worktree's branch cannot change where the Runtime sends documentation. It sets
-  `docs.search.semantic` for its own checkout, and Project Home's local value wins over it. In a linked worktree, the CLI inherits Project Home's
-  effective AI infrastructure (`ai.embeddings`, `ai.reranking`) and workstation
-  `docs.search.semantic` by default, while allowing a conscious, untracked worktree-local
-  `.nevo/local/config.yaml` override.
+  `docs.search.semantic` for its own checkout, and Project Home's local value wins over it. In a
+  linked worktree, the CLI inherits Project Home's effective AI infrastructure (`ai.embeddings`,
+  `ai.reranking`) and workstation `docs.search.semantic` by default, while allowing a conscious,
+  untracked worktree-local `.nevo/local/config.yaml` override.
 - Each worktree costs a disk copy of the index; re-embedding is limited to what differs from
   Project Home when the identity matches.
 - An invalid document no longer hides the rest of the documentation, and `docs check` remains the

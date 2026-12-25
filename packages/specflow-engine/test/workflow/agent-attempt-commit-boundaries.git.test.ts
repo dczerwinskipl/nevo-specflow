@@ -682,6 +682,42 @@ it('commits the owner’s Return during an attempt, so the next attempt commits 
   expect(dirty()).toEqual([]);
 }, 600_000);
 
+it('commits the owner’s Return of a working agent once its Turn stopped, and none of its files', async () => {
+  await autoCommitDocuments(false);
+  const spec = await newSpecification('Return while it works');
+  const head = git(root, 'rev-parse', 'HEAD');
+  const attempt = await agentAttempt(spec, {
+    step: 'requirements',
+    archetype: 'spec-writer',
+    propose: false,
+    work: () => put('src/app.ts', 'export const app = 11;\n'),
+  });
+  expect(
+    await returnDuringAgentAttempt(attempt.agent, {
+      subject: spec.subject,
+      step: 'requirements',
+      feedback: 'Another way.',
+      actor: owner,
+    }),
+  ).toMatchObject({ kind: 'return-requested' });
+  expect(commitsSince(head)).toEqual([]);
+
+  expect(await attempt.finalize(attempt.agent)).toMatchObject({
+    kind: 'returned',
+    postActions: [{ action: 'commit-execution-state', status: 'completed' }],
+  });
+  const [returnCommit, ...others] = commitsSince(head);
+  expect(others).toEqual([]);
+  expect(
+    filesOf(returnCommit!).every((path) => path.startsWith(`${spec.directory}/.execution/`)),
+  ).toBe(true);
+  // What the stopped agent left in the project stays for the owner to decide.
+  expect(dirty()).toEqual(['src/app.ts']);
+  expect(await attempt.agent.ownerWorkflowState(engine.workspace.workspaceId, spec.specId)).toEqual(
+    [],
+  );
+}, 600_000);
+
 it('refuses every workflow write while an attempt journal cannot be read, then the owner’s commit takes the state', async () => {
   await autoCommitDocuments(false);
   const spec = await newSpecification('Unreadable journal');

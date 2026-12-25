@@ -46,7 +46,7 @@ export interface ReturnToStepResult {
  * The owner's commit of a return just applied (`afterOwnerChange`): an owner change is committed by
  * an owner's commit, so a later agent attempt never builds on it uncommitted.
  */
-export async function withReturnCommitted<R extends ReturnToStepResult>(
+export async function withReturnCommitted<R extends Pick<ReturnToStepResult, 'postActions'>>(
   dependencies: Pick<WorkflowDependencies, 'postActions'>,
   request: ReturnToStepInput,
   result: R,

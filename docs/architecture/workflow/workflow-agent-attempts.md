@@ -262,7 +262,8 @@ carry `unavailable {reason: attempt-commit-pending | attempt-commit-failed, code
 step's agent option is unavailable with that reason (`detail`: the code), the Task actions and New
 task are `attempt-commit`.
 
-**Owner commits around an attempt.** Reject and a Return that applies now commit the owner's
+**Owner commits around an attempt.** Reject and a Return (applied now, or by the finalize once the agent's
+Turn stopped) commit the owner's
 change at once (`afterOwnerChange`, the ordinary `commit-execution-state` seeded by the change's own
 operation ids, results in `postActions`). A new agent attempt (Run with agent, Hand to agent) starts
 where SpecFlow's own workflow state of the Specification is committed, without a sweep (#259, option

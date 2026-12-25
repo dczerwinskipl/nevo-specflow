@@ -12,9 +12,14 @@ import { SpecificationBusyError, WorkflowError } from '../../errors';
 import { planFinish, type FinishStepResult } from '../../operations/finish';
 import { isoNow, loadSubject } from '../../operations/loaded-execution';
 import type { PostActionResult } from '../../operations/post-actions';
-import { planReturn, readReturnNotes } from '../../operations/return';
+import {
+  planReturn,
+  readReturnNotes,
+  withReturnCommitted,
+  type ReturnToStepInput,
+} from '../../operations/return';
 import { agentAttemptBindingOf } from '../../state/model';
-import type { ExecutionSnapshot, WorkflowStore } from '../../state/store';
+import { ownOperationIds, type ExecutionSnapshot, type WorkflowStore } from '../../state/store';
 import { assertAgentFinishAttribution, type AttributionFacts } from '../boundary';
 import type { AgentAttemptDependencies } from '../dependencies';
 import { isSpecFlowRecord } from '../history/records';
@@ -82,13 +87,22 @@ export type FinalizeAgentAttemptResult =
     }
   | { readonly kind: 'held'; readonly transition: string }
   | { readonly kind: 'refused'; readonly of: 'proposal' | 'return'; readonly refusal: AgentRefusal }
-  | { readonly kind: 'returned'; readonly position?: RunPosition }
+  | {
+      readonly kind: 'returned';
+      readonly position?: RunPosition;
+      /** What the owner's commit of the return reported; absent for a replay. */
+      readonly postActions?: readonly PostActionResult[];
+    }
   | { readonly kind: 'turn-ended' };
 
 export type { FinalizeBoundary } from './ports';
 
 type SectionOutcome =
   | Exclude<FinalizeAgentAttemptResult, { kind: 'finished' | 'awaiting-confirmation' }>
+  | (Extract<FinalizeAgentAttemptResult, { kind: 'returned' }> & {
+      /** The owner's return this section applied. */
+      readonly applied: { readonly request: ReturnToStepInput; readonly operationIds: string[] };
+    })
   | Omit<Extract<FinalizeAgentAttemptResult, { kind: 'finished' }>, 'postActions'>
   | Omit<Extract<FinalizeAgentAttemptResult, { kind: 'awaiting-confirmation' }>, 'postActions'>;
 
@@ -145,6 +159,13 @@ export async function finalizeAgentAttempt(
     const outcome = await workflow.serialize(() => finalizeInSection(dependencies, request));
     await dependencies.finalize.faults?.('post-actions-pending');
     const postActions = await runAgentPostActions(dependencies, request.attemptId);
+    if ('applied' in outcome) {
+      // The attempt has no commit of its own. Its state files are the owner's change, as those of a
+      // return that applies at once: left uncommitted they would refuse every later agent start.
+      const { applied, ...returned } = outcome;
+
+      return withReturnCommitted(workflow, applied.request, returned, applied.operationIds);
+    }
 
     return outcome.kind === 'finished' || outcome.kind === 'awaiting-confirmation'
       ? { ...outcome, postActions }
@@ -688,10 +709,17 @@ async function publishReturn(
       returning,
       await readReturnNotes(workflow, snapshot, returning),
     );
-    await store.apply(journal.subject.specId, plan.change);
+    const change = await store.apply(journal.subject.specId, plan.change);
     await dependencies.finalize.faults?.('step-published');
 
-    return { journal: applied, outcome: { kind: 'returned', position: plan.result.position } };
+    return {
+      journal: applied,
+      outcome: {
+        kind: 'returned',
+        position: plan.result.position,
+        applied: { request: returning, operationIds: ownOperationIds(change) },
+      },
+    };
   } catch (error) {
     const refusal = agentRefusalOf(error);
     if (!refusal) {

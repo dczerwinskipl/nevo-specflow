@@ -609,10 +609,20 @@ describe('finalizeAgentAttempt', () => {
     const fixture = await agentTurn();
     const { dependencies, journal } = fixture;
     requestReturn(fixture, 'requirements');
+    fixture.state.ownerChanges.length = 0;
 
     expect(await finalizeAgentAttempt(dependencies, finalizeInput())).toMatchObject({
       kind: 'returned',
+      postActions: [{ action: 'commit-execution-state', status: 'completed' }],
     });
+    // The owner's commit takes the return's own change, once, after the section.
+    expect(fixture.state.ownerChanges).toMatchObject([
+      {
+        subject: specification,
+        phrase: expect.stringContaining('return to step requirements') as unknown,
+      },
+    ]);
+    expect(fixture.events).not.toContain('owner-commit-in-lock');
     const run = (await fixture.workflow.store.read(SPEC)).specification?.value.run;
     expect(run?.attempts[0]?.outcome).toMatchObject({ kind: 'returned', to: 'requirements' });
     expect(fixture.claims.get(INVOCATION_1)?.phase).toBe('settled');
@@ -626,6 +636,7 @@ describe('finalizeAgentAttempt', () => {
       kind: 'returned',
     });
     expect(fixture.workflow.store.applied).toHaveLength(applied);
+    expect(fixture.state.ownerChanges).toHaveLength(1);
     expect(finishes(fixture)).toBe(0);
   });
 

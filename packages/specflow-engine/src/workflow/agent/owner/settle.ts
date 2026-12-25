@@ -2,8 +2,13 @@ import { activeAttempt } from '@nevo/workflow';
 
 import { WorkflowError } from '../../errors';
 import { loadSubject } from '../../operations/loaded-execution';
-import { planReturn, readReturnNotes } from '../../operations/return';
-import type { ExecutionSnapshot } from '../../state/store';
+import {
+  planReturn,
+  readReturnNotes,
+  withReturnCommitted,
+  type ReturnToStepInput,
+} from '../../operations/return';
+import { ownOperationIds, type ExecutionSnapshot } from '../../state/store';
 import { agentAttemptBindingOf } from '../../state/model';
 import type { AgentAttemptDependencies } from '../dependencies';
 import { agentRefusalOf } from '../finalize/refusal';
@@ -26,12 +31,14 @@ import { currentTurnClaim, isUnsettled } from './claim';
  * - a Take over whose run change landed but whose journal record did not (a crash between them): the
  *   journal records it from the run.
  *
- * Returns the journal as it is now (published, and settled once nothing of it is left).
+ * Returns the journal as it is now (published, and settled once nothing of it is left). `onReturned`
+ * gets a return it applied: the caller has the owner's commit made once it left the section.
  */
 export async function settleOwnerOutcome(
   dependencies: AgentAttemptDependencies,
   journal: AgentAttemptJournal,
   snapshot: ExecutionSnapshot,
+  onReturned?: (request: ReturnToStepInput, operationIds: readonly string[]) => void,
 ): Promise<AgentAttemptJournal> {
   const { workflow } = dependencies;
   const run = loadSubject(workflow.catalogue, snapshot, journal.subject).run;
@@ -83,7 +90,8 @@ export async function settleOwnerOutcome(
       returning,
       await readReturnNotes(workflow, snapshot, returning),
     );
-    await workflow.store.apply(journal.subject.specId, plan.change);
+    const change = await workflow.store.apply(journal.subject.specId, plan.change);
+    onReturned?.(returning, ownOperationIds(change));
 
     return await publish(dependencies, {
       ...journal,
@@ -104,17 +112,30 @@ export async function settleOwnerOutcome(
 
 /**
  * {@link settleOwnerOutcome} of one attempt in its own control-lock section: what the Runtime runs
- * once a Turn's claim was abandoned as never dispatched. Nothing to do: a no-op.
+ * once a Turn's claim was abandoned as never dispatched. A return it applies is committed by the
+ * owner's commit after the section. Nothing to do: a no-op.
  */
 export function settleAbandonedAgentTurn(
   dependencies: AgentAttemptDependencies,
   attemptId: string,
 ): Promise<void> {
-  return dependencies.workflow.serialize(async () => {
-    const journal = await dependencies.journal.read(attemptId);
-    if (journal && !isAttemptResolved(journal)) {
-      const snapshot = await dependencies.workflow.store.read(journal.subject.specId);
-      await settleOwnerOutcome(dependencies, journal, snapshot);
+  const { workflow } = dependencies;
+  const operation = workflow.operation ?? ((work) => work());
+
+  return operation(async () => {
+    const applied: [ReturnToStepInput, readonly string[]][] = [];
+    await workflow.serialize(async () => {
+      const journal = await dependencies.journal.read(attemptId);
+      if (journal && !isAttemptResolved(journal)) {
+        const snapshot = await workflow.store.read(journal.subject.specId);
+        await settleOwnerOutcome(dependencies, journal, snapshot, (...entry) =>
+          applied.push(entry),
+        );
+      }
+    });
+
+    for (const [request, operationIds] of applied) {
+      await withReturnCommitted(workflow, request, {}, operationIds);
     }
   });
 }

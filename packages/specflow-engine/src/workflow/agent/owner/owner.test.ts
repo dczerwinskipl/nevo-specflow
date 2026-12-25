@@ -287,6 +287,7 @@ describe('an owner action before the Turn ran (D19)', () => {
     });
     // The Session abandons the admission as never dispatched: no finalize runs.
     fixture.claims.set(INVOCATION, { phase: 'settled' });
+    fixture.state.ownerChanges.length = 0;
 
     await settleAbandonedAgentTurn(fixture.dependencies, ATTEMPT_ID);
 
@@ -295,6 +296,9 @@ describe('an owner action before the Turn ran (D19)', () => {
     expect(fixture.journal.settled.get(ATTEMPT_ID)?.returnRequest).toMatchObject({
       state: 'applied',
     });
+    expect(fixture.state.ownerChanges).toMatchObject([
+      { phrase: expect.stringContaining('return to step requirements') as unknown },
+    ]);
   });
 
   it('records a Take over the journal missed (a crash after the run change) at the next one', async () => {

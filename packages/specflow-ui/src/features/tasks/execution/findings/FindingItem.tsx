@@ -38,10 +38,10 @@ function FindingSource({ origin, place }: { readonly origin: string; readonly pl
 }
 
 /**
- * One finding as a compact row: the problem in at most two lines, what repeats with it, its state in
- * one line, then its id, the step that raised it and the file and line of its place. Its details open
- * in place: the whole problem, what was said last in full, then, apart, the attempts and the whole
- * place. Used by the findings screen and the Finish dialog.
+ * One finding as a compact row: the problem in at most two lines, what repeats with it, its state with
+ * what was said last in at most two lines, then its id, the step that raised it and the file and line
+ * of its place. Its details open in place: the whole problem, all that was said in full, then, apart,
+ * the attempts and the whole place. Used by the findings screen and the Finish dialog.
  */
 export function FindingItem({
   id,

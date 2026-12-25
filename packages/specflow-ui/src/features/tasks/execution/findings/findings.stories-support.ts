@@ -81,6 +81,38 @@ export const reportedFixed: Finding = {
   answers: [{ ...answered, kind: 'addressed', text: 'Added a test with two failing requests.' }],
 };
 
+/** Fixed, checked, then disputed, and the review kept it open: its newest word is longer than a row shows. */
+export const disputedThenNotFixed: Finding = {
+  ...notFixed,
+  id: 'F10',
+  place: 'src/session/logout.ts:27',
+  text: 'A logout in one tab leaves the other tabs signed in.',
+  answers: [
+    { ...answered, kind: 'addressed', text: 'The logout clears the cookie.' },
+    {
+      ...answered,
+      attempt: 3,
+      sequence: 5,
+      at: '2026-12-21T11:20:00.000Z',
+      kind: 'disputed',
+      text: 'The other tabs are signed out at their next request.',
+    },
+  ],
+  remarks: [
+    { ...reviewed, text: 'The cookie is cleared, the open tabs still show the account.' },
+    {
+      ...reviewed,
+      attempt: 3,
+      sequence: 6,
+      text: [
+        'A tab that sends no request keeps showing the account and its data: `logout.ts` has to tell the other tabs through the `session` channel, as `refresh.ts` does after a new cookie, and each tab then opens the sign-in page.',
+        '',
+        'Requirement R7 names this case.',
+      ].join('\n'),
+    },
+  ],
+};
+
 /** Markdown as agents write it: a code place, a list, an unbroken path. */
 export const longFinding: Finding = {
   ...notFixed,
@@ -108,6 +140,38 @@ export const longFinding: Finding = {
     },
   ],
 };
+
+/** Texts whose first paragraph runs into a code block, a table or an image, with a link in the cut part. */
+export const findingsWithBlocks: readonly Finding[] = [
+  {
+    ...notFixed,
+    id: 'F11',
+    text: '```text\nFAIL src/session/logout.test.ts\n  expected 401, received 200\n```\nA request after the logout is still accepted.',
+    remarks: [
+      {
+        ...reviewed,
+        text: `It still fails:\n\`\`\`text\n${Array.from({ length: 12 }, (_, line) => `line ${line + 1} of the test output`).join('\n')}\n\`\`\``,
+      },
+    ],
+  },
+  {
+    ...disputed,
+    id: 'F12',
+    text: '![The sign-in page with two error messages](https://example.com/sign-in.png)',
+    answers: [
+      {
+        ...disputed.answers[0]!,
+        text: 'Both messages are intended: the first one names the field, the second one the reason, as the design of the sign-in page asks for in [the decision about errors](https://example.com/d7).',
+      },
+    ],
+  },
+  {
+    ...notFixed,
+    id: 'F13',
+    text: 'The session store has no limit.',
+    remarks: [{ ...reviewed, text: '![](https://example.com/store.png)' }],
+  },
+];
 
 export const closedFindings: readonly Finding[] = [
   {

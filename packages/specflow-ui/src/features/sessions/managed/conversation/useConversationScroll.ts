@@ -27,6 +27,30 @@ export interface ConversationScroll {
   followLatest: () => void;
 }
 
+const contentTopOf = (node: HTMLElement, element: Element) =>
+  element.getBoundingClientRect().top - node.getBoundingClientRect().top + node.scrollTop;
+
+const blockOf = (entry: HTMLElement, line: string) =>
+  entry.querySelector<HTMLElement>(`[data-source-line="${line}"]`);
+
+/** The block of `entry` at the scroller's top edge; nothing when the entry itself starts below it. */
+function readBlock(node: HTMLElement, entry: HTMLElement): ReadingAnchor['block'] {
+  const top = node.getBoundingClientRect().top;
+  if (entry.getBoundingClientRect().top >= top) {
+    return undefined;
+  }
+
+  const blocks = entry.querySelectorAll<HTMLElement>('[data-source-line]');
+  const next = firstBelow(blocks.length, (at) => blocks[at]!.getBoundingClientRect().top, top);
+  const crossing = blocks[next - 1];
+  const read = crossing && crossing.getBoundingClientRect().bottom > top ? crossing : blocks[next];
+  const line = read?.dataset.sourceLine;
+  // A list and its first item start on one line: the position is taken from the one found again.
+  const found = line === undefined ? null : blockOf(entry, line);
+
+  return line !== undefined && found ? { line, contentTop: contentTopOf(node, found) } : undefined;
+}
+
 function readAnchor(node: HTMLElement): ReadingAnchor | undefined {
   const entries = node.querySelectorAll<HTMLElement>('[data-entry-id]');
   const top = node.getBoundingClientRect().top;
@@ -42,8 +66,9 @@ function readAnchor(node: HTMLElement): ReadingAnchor | undefined {
 
   return {
     id: entry.dataset.entryId,
-    contentTop: entry.getBoundingClientRect().top - top + node.scrollTop,
+    contentTop: contentTopOf(node, entry),
     scrollTop: node.scrollTop,
+    block: readBlock(node, entry),
   };
 }
 
@@ -56,12 +81,20 @@ function readAnchor(node: HTMLElement): ReadingAnchor | undefined {
 const hidden = (content: HTMLElement | null) =>
   content !== null && typeof content.checkVisibility === 'function' && !content.checkVisibility();
 
-function contentTopOf(node: HTMLElement, id: string) {
-  const entry = node.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(id)}"]`);
+/** Where the anchor was and is now: by its block while that is still rendered, else by its entry. */
+function anchorNow(node: HTMLElement, at: ReadingAnchor) {
+  const entry = node.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(at.id)}"]`);
+  if (!entry) {
+    return undefined;
+  }
 
-  return entry
-    ? entry.getBoundingClientRect().top - node.getBoundingClientRect().top + node.scrollTop
-    : undefined;
+  const block = at.block && blockOf(entry, at.block.line);
+  const was = block && at.block ? at.block.contentTop : at.contentTop;
+
+  return {
+    was: { contentTop: was, scrollTop: at.scrollTop },
+    contentTop: contentTopOf(node, block ?? entry),
+  };
 }
 
 /**
@@ -103,7 +136,7 @@ function record(position: ConversationScrollPosition, node: HTMLElement) {
  * follows it, the reader moving the view up away from it reads) or on `followLatest`, never on the debounced
  * verdict the feed holds, so a change landing in the same instant as the reader's gesture is
  * already decided by it. Every other change — new or grown messages, older history
- * prepended, content resizing by itself (a late image), the composer, the scroller or the viewport
+ * prepended, content resizing by itself (a late diagram), the composer, the scroller or the viewport
  * resizing, the layout moving the conversation to another scroll owner — goes through one `apply`:
  * following pins to the bottom, reading moves the anchored entry back to where it was read. The
  * browser's own scroll anchoring is switched off on the scroller while the conversation owns it, so
@@ -130,7 +163,7 @@ export function useConversationScroll(
   const known = useRef<{ node: HTMLElement; top: number } | undefined>(undefined);
   // The scroller's box as the policy last applied the position to it: a change of the box (a new
   // owner, the viewport, the Secondary closing) keeps the reader's place near the bottom; a change
-  // of the content (a new message, a late image) follows it to the very bottom.
+  // of the content (a new message, a late diagram) follows it to the very bottom.
   const box = useRef<{ node: HTMLElement; height: number } | undefined>(undefined);
   // The conversation was hidden under a screen over the Session (a phone's stacked Secondary): its
   // first layouts after Back may clamp the view (see `apply`). Only then; a range shrinking while it
@@ -143,7 +176,7 @@ export function useConversationScroll(
   // the entry being read; the settled "away" verdict is published once scrolling pauses. A scroll
   // event that finds the view where the policy last knew it reports no reading of its own — it is
   // one the browser queued for an earlier position, delivered after the content changed again (a
-  // late image) but before that change was re-applied — so the entry being read stays as recorded,
+  // late diagram) but before that change was re-applied — so the entry being read stays as recorded,
   // for `apply` to keep in place, instead of being re-read from content that just moved.
   const observe = useCallback(
     (node: HTMLElement) => {
@@ -234,7 +267,7 @@ export function useConversationScroll(
     }
 
     const previous = position.anchor;
-    const contentTop = previous && contentTopOf(node, previous.at.id);
+    const now = previous && anchorNow(node, previous.at);
     // The scroller's range shrank under the view (Back from a screen over the Session on a phone
     // shows it before the Composer's space is reserved again), so the browser moved the view to the
     // range's end: the entry being read is put back from where it was read, not from that end, and
@@ -246,11 +279,12 @@ export function useConversationScroll(
           known.current.top > node.scrollTop + 0.5 &&
           node.scrollTop >= maxScrollTop(node) - 0.5));
     let unreachable = false;
-    if (previous && contentTop !== undefined) {
+    if (previous && now) {
+      const { was, contentTop } = now;
       const sameScroller = previous.scroller === node && !clamped;
-      const target = anchoredScrollTop(previous.at, { contentTop, geometry: node }, sameScroller);
+      const target = anchoredScrollTop(was, { contentTop, geometry: node }, sameScroller);
       const wanted = anchoredScrollTop(
-        previous.at,
+        was,
         {
           contentTop,
           geometry: {

@@ -243,11 +243,11 @@ answer [owner].
 
 ## Markdown, Mermaid and images in messages
 
-- One Markdown renderer for documents and messages. Today messages show Mermaid as code.
+- One Markdown renderer for documents and messages: both draw Mermaid (PR 1).
 - A diagram is drawn when its block is complete, not while the text is still arriving.
-- Phone, measured at 390 × 844 with touch: pinch, panning in full screen and page scroll work. To fix:
-  turning the phone closes the full screen, and a wide diagram shows a fifth of itself with no hint
-  that it can be opened. A tap on it opens the full screen.
+- Phone, measured at 390 × 844 with touch: pinch, panning in full screen and page scroll work. A wide
+  diagram shows a fifth of itself, so a tap on it opens the full screen, and turning the phone keeps
+  the full screen open (PR 1).
 - Charts: Mermaid for simple ones, HTML for the rest. No chart library is added.
 
 ## Pull requests

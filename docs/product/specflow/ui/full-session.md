@@ -50,6 +50,19 @@ The conversation is a chat, not a debugging console.
 - User messages are restrained right-aligned bubbles, rendered as Markdown like the agent's
   answers. Agent answers are normal Markdown in a centred, max-width reading column, not full-width
   cards. No message is wider than the viewport: a code block or table scrolls inside it.
+- **Diagrams in an answer.** A Mermaid block of an agent's answer is drawn with the
+  [shared diagram viewer](../../../design-system/implementation/react/component-feedback-and-content.md#markdowndocument-diagrams),
+  as in documents, once its closing fence has arrived; until then it is code. While the rest of the
+  answer arrives below, the drawing stays as it is, with its zoom. A diagram that cannot be drawn
+  stays code with the quiet note. The owner's messages, the step's brief and Commentary show the
+  source as text.
+- **Images in a message.** An image at an http(s) address is a link with the image icon, named by its
+  alt text (else its address), which opens in a new tab: showing a message never sends a request to
+  a foreign address. An image that is already inside a link is that link's text. An image of the
+  workspace is a file reference.
+- **Reading position.** At the latest message the view follows it. A reader above it keeps the entry
+  they were reading in place, and inside a long answer the paragraph, whatever arrives or is drawn
+  above or below it.
 - **The transcript reads as a whole**, in the order a chat has: the request, who answers, the
   agent's work, its answer, then how the Turn ended when it did not simply complete. Everything is
   composed from the Runtime's entry kinds (`request` with its `origin`, `commentary` with or without
@@ -656,8 +669,7 @@ switch or push anything.
   never retargeted to another Task. Each Turn's Work history is its own tab (see
   [Work history](#work-history-l2)); each committed attempt's changes are their own tab ("Changes ·
   37ca67b", one per commit, from the conversation's hand-off record or Context's Changes section,
-  see the [Changes viewer](changes-viewer.md#where-the-viewer-opens)); each Planned-areas row opens
-  its own placeholder tab.
+  see the [Changes viewer](changes-viewer.md#where-the-viewer-opens)).
 - **Task tab today is a limited stand-in.** The association read carries only a Task's id, key and
   title, so the Task tab shows the key, the title and a note that the Task's evidence and actions are
   on its own Task page. It is not the Task detail of the Specification: it shows no attempts, review
@@ -671,9 +683,9 @@ switch or push anything.
   label ("[Context] Context", a toggle of the side panel Context heads, pressed while shown); on
   Narrow the Context icon alone. It never competes with Continue or Start.
 - **Narrow** shows one surface at a time and has **no bottom tab strip**. Conversation opens first;
-  Context opens from the header and returns with Back; a Task, Work history, Changes or
-  Planned-areas row opened from it is pushed onto the same flow. Back follows the actual path: an object opened again
-  is pushed again. The Composer draft and conversation scroll survive.
+  Context opens from the header and returns with Back; a Task, Work history or Changes row opened
+  from it is pushed onto the same flow. Back follows the actual path: an object opened again is
+  pushed again. The Composer draft and conversation scroll survive.
 - Closing Secondary is the user's choice; new activity never reopens it. Secondary state is local,
   not URL state, and there is no third pane.
 
@@ -687,7 +699,7 @@ the tab rail are the design-system contract linked above.
 ## Context
 
 Sections render in a fixed order; a section changing state replaces its own slot and never moves its
-neighbours:
+neighbours. A subject without a real screen has no section and no row:
 
 1. **Agent** — provider, model and effort (always first); a panel note follows when the Session's
    links cannot be read.
@@ -705,10 +717,7 @@ neighbours:
    the attempts' histories load it shows one skeleton row; when a history cannot be read, a warning
    note ("Couldn't load this session's commits.") with the commits that could be read. It is
    omitted while no attempt of the Session has committed.
-8. **Planned areas** — preview rows (Handovers, Artifacts, Instructions, Environment) that open a
-   placeholder tab. Before Start only Instructions and Environment are listed: the others are
-   produced by a running Session.
-9. **Session details** — token usage, cost, context window and provider limits, always last.
+8. **Session details** — token usage, cost, context window and provider limits, always last.
 
 **Execution scope wording.** An association is context, never execution: rows say **associated**
 and no surface writes "working on" or shows a Task as current execution from the association. When

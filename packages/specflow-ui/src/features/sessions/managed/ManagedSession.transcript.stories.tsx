@@ -11,6 +11,7 @@ import {
   WIDE_VIEWPORT,
 } from './managedSession.storyHelpers.stories-support';
 import {
+  diagramAnswerSnapshot,
   interruptionSnapshot,
   longCommentarySnapshot,
   manyStagesSnapshot,
@@ -83,6 +84,16 @@ export const NormalRunDesktop: Story = {
   args: { api: transcriptApi(normalRunSnapshot()) },
   globals: WIDE_VIEWPORT,
   play: normalPlay,
+};
+
+/** An answer with diagrams and foreign images: drawn like in documents, the images as links. */
+export const DiagramAnswerMobile: Story = {
+  args: { api: transcriptApi(diagramAnswerSnapshot()) },
+  globals: NARROW_VIEWPORT,
+};
+export const DiagramAnswerDesktop: Story = {
+  args: { api: transcriptApi(diagramAnswerSnapshot()) },
+  globals: WIDE_VIEWPORT,
 };
 
 const LONG_TITLE =

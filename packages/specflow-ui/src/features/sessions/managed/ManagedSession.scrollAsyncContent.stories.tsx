@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, waitFor } from 'storybook/test';
+import { expect } from 'storybook/test';
 import type { ConversationEntry } from '@nevo/specflow-contracts/sessions';
 import { settleViewport } from '../../../test-support/viewportSettle.stories-support';
 import { ManagedSession } from './ManagedSession';
@@ -22,10 +22,11 @@ import {
 } from './managedSession.scrollPosition.stories-support';
 
 /**
- * Where the conversation stays when content grows on its own, after it was rendered: a Markdown
- * image in an answer finishes loading with no new message, no re-render of the screen and no
- * resize of the scroller (`conversation/useConversationScroll.ts` observes the content itself).
- * Following keeps the latest message pinned; a reader above it keeps the entry they were reading.
+ * Where the conversation stays when content grows on its own, after it was rendered: a block of an
+ * answer (a diagram drawn late, a code block) gets taller with no new message, no re-render of the
+ * screen and no resize of the scroller (`conversation/useConversationScroll.ts` observes the
+ * content itself). Following keeps the latest message pinned; a reader above it keeps the entry, or
+ * the paragraph of a long answer, they were reading.
  * Same title as the other Managed Session groups; hidden `contract`.
  */
 const meta = {
@@ -50,17 +51,10 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 type Scenario = Pick<Story, 'args' | 'play'>;
 
-const IMAGE_ALT = 'Schemat przepływu admission';
-const IMAGE_ANSWER_TEXT = 'Poniżej schemat przepływu, o który pytałeś.';
-/** A 4:3 diagram: wide enough to scale to the column, so its loaded height is well over 200px. */
-const LOADED_IMAGE =
-  'data:image/svg+xml;utf8,' +
-  encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">' +
-      '<rect width="640" height="480" fill="#d0d7de"/></svg>',
-  );
+const GROWING_ANSWER_TEXT = 'Poniżej schemat przepływu, o który pytałeś.';
+const GROWN_BY_PX = 400;
 
-function imageAnswer(id: string, after: ConversationEntry): ConversationEntry {
+function growingAnswer(id: string, after: ConversationEntry, below = ''): ConversationEntry {
   return {
     id,
     turnId: after.turnId,
@@ -68,66 +62,45 @@ function imageAnswer(id: string, after: ConversationEntry): ConversationEntry {
     revision: 1,
     kind: 'answer',
     createdAt: after.createdAt,
-    // Not resolvable by the story server: the image stays unloaded until the play delivers it.
     text: {
-      text: `${IMAGE_ANSWER_TEXT}\n\n![${IMAGE_ALT}](https://127.0.0.1:0/scroll-story-pending-diagram.svg)`,
+      text: `${GROWING_ANSWER_TEXT}\n\n\`\`\`text\nadmission -> turn\n\`\`\`${below}`,
       complete: true,
     },
   };
 }
 
-/** The Markdown image of `entryId`, once the browser gave up on its pending source. */
-async function pendingImage(scroller: HTMLElement, entryId: string) {
-  return waitFor(() => {
-    const image = scroller.querySelector<HTMLImageElement>(
-      `[data-entry-id="${CSS.escape(entryId)}"] img[alt="${IMAGE_ALT}"]`,
-    );
-    if (!image?.complete) {
-      throw new Error('Expected the Markdown image to be rendered and not loading.');
-    }
-
-    return image;
-  });
+function entryOf(scroller: HTMLElement, entryId: string) {
+  return scroller.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(entryId)}"]`)!;
 }
 
 /**
- * The image's data arrives late (the network, an expiring signed URL being re-fetched): the
- * browser decodes it and re-lays the answer out with nothing on the React side changing. With
+ * The code block of `entryId` gets taller, with nothing on the React side changing. With
  * `scrollEventInFlight`, a `scroll` event the browser queued earlier (for a position the screen
- * itself had just written) is delivered in the same task as the load, before anything re-applied
- * the position: it reports no movement of the view, only the content that moved under it.
+ * itself had just written) is delivered in the same task, before anything re-applied the position:
+ * it reports no movement of the view, only the content that moved under it.
  */
-async function imageLoads(image: HTMLImageElement, scrollEventInFlight?: HTMLElement) {
-  const before = image.getBoundingClientRect().height;
+async function blockGrows(scroller: HTMLElement, entryId: string, scrollEventInFlight = false) {
+  const block = entryOf(scroller, entryId).querySelector('pre')!;
+  const before = block.getBoundingClientRect().height;
+  block.style.height = `${before + GROWN_BY_PX}px`;
+  await expect(block.getBoundingClientRect().height, 'the answer grew').toBeGreaterThan(
+    before + GROWN_BY_PX - 2,
+  );
   if (scrollEventInFlight) {
-    image.addEventListener('load', () => scrollEventInFlight.dispatchEvent(new Event('scroll')), {
-      once: true,
-    });
+    scroller.dispatchEvent(new Event('scroll'));
   }
-
-  const loaded = new Promise<void>((resolve) =>
-    image.addEventListener('load', () => resolve(), { once: true }),
-  );
-  image.src = LOADED_IMAGE;
-  await loaded;
-  await waitFor(async () =>
-    expect(
-      image.getBoundingClientRect().height,
-      'the loaded image grew the answer',
-    ).toBeGreaterThan(before + 150),
-  );
 }
 
-function imageLoadsAboveWhileReading(
+function contentGrowsAboveWhileReading(
   viewport: { width: number; height: number },
   scrollEventInFlight = false,
 ): Scenario {
   const snapshot = longConversationSnapshot();
   const middle = snapshot.entries[Math.floor(snapshot.entries.length / 2)]!;
-  const image = imageAnswer('image-answer', middle);
+  const growing = growingAnswer('growing-answer', middle);
   snapshot.entries = [
     ...snapshot.entries.filter((entry) => entry.ordinal <= middle.ordinal),
-    image,
+    growing,
     ...snapshot.entries.filter((entry) => entry.ordinal > middle.ordinal),
   ];
   const live = liveFixtureApi(snapshot);
@@ -138,62 +111,106 @@ function imageLoadsAboveWhileReading(
       await settleViewport(viewport.width, viewport.height);
       const lastText = snapshot.entries.at(-1)!.text.text;
       const scroller = await followingLongConversation(canvasElement, lastText);
-      const pending = await pendingImage(scroller, image.id);
 
-      // The reader reads just below the answer with the image: it is above their first line.
-      const entry = scroller.querySelector<HTMLElement>(`[data-entry-id="${image.id}"]`)!;
+      // The reader reads just below the growing answer: it is above their first line.
       readerScrollsTo(
         scroller,
         scroller.scrollTop +
-          entry.getBoundingClientRect().bottom -
+          entryOf(scroller, growing.id).getBoundingClientRect().bottom -
           scroller.getBoundingClientRect().top +
           40,
       );
       await awaySettled(canvasElement);
       const anchor = firstVisibleEntry(scroller);
 
-      await imageLoads(pending, scrollEventInFlight ? scroller : undefined);
+      await blockGrows(scroller, growing.id, scrollEventInFlight);
       await nextFrames();
-      await expectReadingPosition(scroller, anchor, 'after the image above loaded');
+      await expectReadingPosition(scroller, anchor, 'after the answer above grew');
       await expect(latestPill(canvasElement), 'still reading: the pill stays').not.toBeNull();
     },
   };
 }
 
-export const ScrollPositionImageLoadsAboveWhileReadingStacked: Story = {
+export const ScrollPositionContentGrowsAboveWhileReadingStacked: Story = {
   tags: ['contract'],
-  ...imageLoadsAboveWhileReading(STACKED),
+  ...contentGrowsAboveWhileReading(STACKED),
 };
-export const ScrollPositionImageLoadsAboveWhileReadingSplit: Story = {
+export const ScrollPositionContentGrowsAboveWhileReadingSplit: Story = {
   tags: ['contract'],
-  ...imageLoadsAboveWhileReading(SPLIT),
+  ...contentGrowsAboveWhileReading(SPLIT),
 };
-export const ScrollPositionImageLoadsAboveWithScrollEventInFlightStacked: Story = {
+export const ScrollPositionContentGrowsAboveWithScrollEventInFlightStacked: Story = {
   tags: ['contract'],
-  ...imageLoadsAboveWhileReading(STACKED, true),
+  ...contentGrowsAboveWhileReading(STACKED, true),
 };
-export const ScrollPositionImageLoadsAboveWithScrollEventInFlightSplit: Story = {
+export const ScrollPositionContentGrowsAboveWithScrollEventInFlightSplit: Story = {
   tags: ['contract'],
-  ...imageLoadsAboveWhileReading(SPLIT, true),
+  ...contentGrowsAboveWhileReading(SPLIT, true),
 };
 
-function imageLoadsWhileFollowing(
-  viewport: { width: number; height: number },
-  scrollEventInFlight = false,
-): Scenario {
+/** One answer longer than the screen: the block that grows is above the paragraph being read. */
+function contentGrowsAboveInTheSameAnswer(viewport: { width: number; height: number }): Scenario {
+  const paragraphs = Array.from(
+    { length: 30 },
+    (_, index) => `Paragraph ${index + 1} of the same answer, below the block that grows.`,
+  );
   const snapshot = longConversationSnapshot();
-  const image = imageAnswer('image-answer', snapshot.entries.at(-1)!);
-  snapshot.entries.push(image);
+  const growing = growingAnswer(
+    'growing-answer',
+    snapshot.entries.at(-1)!,
+    `\n\n${paragraphs.join('\n\n')}`,
+  );
+  snapshot.entries.push(growing);
   const live = liveFixtureApi(snapshot);
 
   return {
     args: { api: live.api },
     play: async ({ canvasElement }) => {
       await settleViewport(viewport.width, viewport.height);
-      const scroller = await followingLongConversation(canvasElement, IMAGE_ANSWER_TEXT);
-      const pending = await pendingImage(scroller, image.id);
+      const scroller = await followingLongConversation(canvasElement, GROWING_ANSWER_TEXT);
+      const read = [...entryOf(scroller, growing.id).querySelectorAll('p')].find((paragraph) =>
+        paragraph.textContent.startsWith('Paragraph 5 '),
+      )!;
+      const offset = () => read.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+      readerScrollsTo(scroller, scroller.scrollTop + offset() - 5);
+      await awaySettled(canvasElement);
+      const before = offset();
 
-      await imageLoads(pending, scrollEventInFlight ? scroller : undefined);
+      await blockGrows(scroller, growing.id);
+      await nextFrames();
+      await expect(
+        Math.abs(offset() - before),
+        'the paragraph being read stays where it was',
+      ).toBeLessThanOrEqual(2);
+    },
+  };
+}
+
+export const ScrollPositionContentGrowsAboveInTheSameAnswerStacked: Story = {
+  tags: ['contract'],
+  ...contentGrowsAboveInTheSameAnswer(STACKED),
+};
+export const ScrollPositionContentGrowsAboveInTheSameAnswerSplit: Story = {
+  tags: ['contract'],
+  ...contentGrowsAboveInTheSameAnswer(SPLIT),
+};
+
+function contentGrowsWhileFollowing(
+  viewport: { width: number; height: number },
+  scrollEventInFlight = false,
+): Scenario {
+  const snapshot = longConversationSnapshot();
+  const growing = growingAnswer('growing-answer', snapshot.entries.at(-1)!);
+  snapshot.entries.push(growing);
+  const live = liveFixtureApi(snapshot);
+
+  return {
+    args: { api: live.api },
+    play: async ({ canvasElement }) => {
+      await settleViewport(viewport.width, viewport.height);
+      const scroller = await followingLongConversation(canvasElement, GROWING_ANSWER_TEXT);
+
+      await blockGrows(scroller, growing.id, scrollEventInFlight);
       await nextFrames();
       await expect(
         distanceFromBottom(scroller),
@@ -204,19 +221,19 @@ function imageLoadsWhileFollowing(
   };
 }
 
-export const ScrollPositionImageLoadsWhileFollowingStacked: Story = {
+export const ScrollPositionContentGrowsWhileFollowingStacked: Story = {
   tags: ['contract'],
-  ...imageLoadsWhileFollowing(STACKED),
+  ...contentGrowsWhileFollowing(STACKED),
 };
-export const ScrollPositionImageLoadsWhileFollowingSplit: Story = {
+export const ScrollPositionContentGrowsWhileFollowingSplit: Story = {
   tags: ['contract'],
-  ...imageLoadsWhileFollowing(SPLIT),
+  ...contentGrowsWhileFollowing(SPLIT),
 };
-export const ScrollPositionImageLoadsWhileFollowingWithScrollEventInFlightStacked: Story = {
+export const ScrollPositionContentGrowsWhileFollowingWithScrollEventInFlightStacked: Story = {
   tags: ['contract'],
-  ...imageLoadsWhileFollowing(STACKED, true),
+  ...contentGrowsWhileFollowing(STACKED, true),
 };
-export const ScrollPositionImageLoadsWhileFollowingWithScrollEventInFlightSplit: Story = {
+export const ScrollPositionContentGrowsWhileFollowingWithScrollEventInFlightSplit: Story = {
   tags: ['contract'],
-  ...imageLoadsWhileFollowing(SPLIT, true),
+  ...contentGrowsWhileFollowing(SPLIT, true),
 };

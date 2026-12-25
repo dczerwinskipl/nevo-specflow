@@ -419,7 +419,7 @@ describe('a blocked Create in the demo', () => {
   });
 });
 
-it('explains missing definitions only at Archetype and associates the unavailable submit', async () => {
+it('explains missing definitions only at the Specification type and associates the unavailable submit', async () => {
   const { create, onProjectStarted } = renderProject('git-disabled', { noDefinitions: true });
   const footer = await screen.findByRole('group', { name: 'Specification creation' });
   await waitFor(() =>

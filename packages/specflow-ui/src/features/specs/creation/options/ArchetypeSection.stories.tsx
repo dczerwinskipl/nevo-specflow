@@ -108,7 +108,7 @@ export const SeveralWithoutDefault: Story = {
     }
 
     await expect(
-      canvas.getByText('Wybierz archetyp, aby zobaczyć dokumenty, które powstaną.'),
+      canvas.getByText('Wybierz typ specyfikacji, aby zobaczyć dokumenty, które powstaną.'),
     ).toBeVisible();
     await expect(canvas.queryByText('Dokumenty do utworzenia')).toBeNull();
     await userEvent.tab();

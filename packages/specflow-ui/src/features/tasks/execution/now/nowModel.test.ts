@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { RecentResult, TaskListResponse } from '@nevo/specflow-contracts/specs/workspace';
 import {
   activeWorkGroup,
+  holdingUnknownWork,
   nextWorkOf,
   primaryKeyOf,
   taskListDigestOf,
@@ -259,4 +260,12 @@ describe('taskListDigestOf', () => {
       base,
     );
   });
+});
+
+it('takes no attempt without a record for one that holds the agent starts', () => {
+  const unrecorded = { state: 'outcome-unknown', unrecorded: true } as const;
+  const unknown = { state: 'outcome-unknown' } as const;
+
+  expect(holdingUnknownWork([{ state: 'working' }, unrecorded])).toBeUndefined();
+  expect(holdingUnknownWork([unrecorded, unknown])).toBe(unknown);
 });

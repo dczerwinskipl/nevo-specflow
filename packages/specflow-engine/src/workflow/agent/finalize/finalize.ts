@@ -188,6 +188,7 @@ async function finalizeInSection(
       mismatch('No agent attempt has this id.');
     }
 
+    await assertNoOpenTurnWrites(dependencies, intent.operationId);
     await finalize.settleClaim(intent, receipt, { workspaceId: held.workspace.workspaceId });
 
     return { kind: 'turn-ended' };

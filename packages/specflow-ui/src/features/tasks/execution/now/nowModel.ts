@@ -27,6 +27,16 @@ export function activeWorkGroup(work: Pick<ActiveWork, 'needsOwner'>): NowGroupI
 }
 
 /**
+ * The work whose unknown outcome holds every agent start in the checkout. An attempt without a record
+ * here is none: it holds the checkout only while a claim does, which the projection tells (`checkoutHold`).
+ */
+export function holdingUnknownWork<Work extends Pick<ActiveWork, 'state' | 'unrecorded'>>(
+  works: readonly Work[],
+): Work | undefined {
+  return works.find((work) => work.state === 'outcome-unknown' && !work.unrecorded);
+}
+
+/**
  * What a Next row says about its Task:
  *
  * - `fresh`: the Task has not started ("Ready to start");

@@ -30,6 +30,7 @@ import {
   type AttentionEntry,
 } from './AttentionWorkRow';
 import {
+  holdingUnknownWork,
   IN_PROGRESS_VISIBLE,
   primaryKeyOf,
   type NextRow,
@@ -126,8 +127,7 @@ export function SpecificationWorkGroups({
       ? git.state.files.length
       : undefined;
 
-  // An attempt without a record holds the checkout only while a claim does (`startHeld`).
-  const unknown = activeWorks.find((work) => work.state === 'outcome-unknown' && !work.unrecorded);
+  const unknown = holdingUnknownWork(activeWorks);
   // Why Next's agent starts wait, said once above its rows (owner, 2026-12-11).
   const heldReason = unknown
     ? t('workflowExecution.nowGrammar.waitsForOutcome', { subject: unknown.taskTitle })

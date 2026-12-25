@@ -24,7 +24,7 @@ import { documentGateFix, draftsGateFix, notesGateFix } from '../presentation';
 import type { AttentionEntry } from '../now/AttentionWorkRow';
 import { NowLastCompleted } from '../now/NowLastCompleted';
 import { notesInNeedsYou } from '../now/heldNotes';
-import { nextWorkOf, taskListDigestOf } from '../now/nowModel';
+import { holdingUnknownWork, nextWorkOf, taskListDigestOf } from '../now/nowModel';
 import { NOW_STALE_REASON_ID, NowStaleProvider } from '../now/nowStale';
 import { PhaseBar } from '../now/PhaseBar';
 import { phaseBarOf } from '../now/phases';
@@ -255,7 +255,7 @@ function SpecificationNowBlock({
       item.subject.kind === 'task' ? item.subject.taskId : undefined,
     );
   // An unknown outcome holds every agent start in the checkout, the step's own too (SD5).
-  const heldBy = activeWorks.find((work) => work.state === 'outcome-unknown')?.taskTitle;
+  const heldBy = holdingUnknownWork(activeWorks)?.taskTitle;
 
   const waitingContent = (ownRow: ReactNode | undefined) => (
     <>

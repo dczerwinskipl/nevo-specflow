@@ -888,7 +888,7 @@ describe('finalizeAgentAttempt', () => {
   });
 
   it('settles the claim of an attempt whose journal was removed, so the owner can take over', async () => {
-    const { dependencies, claims, journal, workflow } = await agentTurn();
+    const { dependencies, claims, journal, workflow, state } = await agentTurn();
     journal.journals.clear();
     const ended = (attemptId: string) => {
       const input = finalizeInput();
@@ -902,6 +902,14 @@ describe('finalizeAgentAttempt', () => {
     // The claim of another attempt is never settled for this one.
     await expect(ended(INVOCATION_2)).rejects.toMatchObject({ code: 'WORKFLOW_ATTEMPT_MISMATCH' });
     expect(claims.get(INVOCATION_1)?.phase).toBe('dispatched');
+
+    // Nor while a document of the Turn is still being written.
+    state.openWrites = ['6f7a1ba7-1f98-4baa-8c8d-6acfd27ed007'];
+    await expect(ended(ATTEMPT_ID)).rejects.toMatchObject({
+      busy: { cause: 'write-in-progress' },
+    });
+    expect(claims.get(INVOCATION_1)?.phase).toBe('dispatched');
+    state.openWrites = [];
 
     expect((await ended(ATTEMPT_ID)).kind).toBe('turn-ended');
     expect(claims.get(INVOCATION_1)?.phase).toBe('settled');

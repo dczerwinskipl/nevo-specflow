@@ -20,7 +20,7 @@ const readerInput = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
 /**
  * Keeps the scroll of one visit: Back and Forward find the page where it was left. What it shows may
  * still be read again, so the position is set again while the content grows, until the reader acts.
- * One mount is one visit. The followed link gets the focus back, or the title when no link led away;
+ * One mount is one visit. The followed link gets the focus back, or the title while that link is not there;
  * neither scrolls.
  */
 export function VisitScroll({
@@ -54,8 +54,11 @@ export function VisitScroll({
 
       scroller.scrollTop = left;
       const { activeElement } = document;
-      if (link && (activeElement === document.body || isTitle(activeElement))) {
-        linksTo(scroller, link.href)[link.index]?.focus({ preventScroll: true });
+      if (activeElement === document.body || isTitle(activeElement)) {
+        const target =
+          (link && linksTo(scroller, link.href)[link.index]) ??
+          scroller.querySelector<HTMLElement>('[data-page-title]');
+        target?.focus({ preventScroll: true });
       }
     };
 
@@ -76,9 +79,6 @@ export function VisitScroll({
     };
 
     restore();
-    if (restoring && !link && document.activeElement === document.body) {
-      scroller.querySelector<HTMLElement>('[data-page-title]')?.focus({ preventScroll: true });
-    }
 
     const observer =
       typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(restore);

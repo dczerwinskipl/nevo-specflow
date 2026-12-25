@@ -6580,7 +6580,7 @@
         },
         "edited": {
           "title": "Wygenerowany skill zmieniono ręcznie",
-          "text": "Agent czyta zmieniony plik, więc jego treść może się różnić od instrukcji poniżej. Przenieś zmiany do instrukcji, uruchom <command>nevo-specflow agents build --force</command> i zacommituj plik. To polecenie nadpisze też inne ręcznie zmienione skille."
+          "text": "Agent czyta zmieniony plik, więc jego treść może się różnić od instrukcji poniżej. Przenieś zmiany do instrukcji, uruchom <command>nevo-specflow agents build --force</command> i zacommituj plik. To polecenie nadpisze lub usunie też inne ręcznie zmienione skille."
         }
       },
       "definition": {

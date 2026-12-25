@@ -28,11 +28,13 @@ const onReturn = <T>({ state: { data, error } }: Query<T>) =>
 
 /**
  * A role and a file are never open together, so the return to the window reads only one of them. The
- * other is read again when it is opened, also after a failure; meanwhile the last answer stays.
+ * other is read again when it is opened, also after a failure; meanwhile the last answer stays. Without
+ * a stale time a link from file to file reads too: it changes the address of a mounted screen.
  */
 const readWhenOpened = {
   refetchOnWindowFocus: onReturn,
   refetchOnMount: 'always',
+  staleTime: 0,
   retryOnMount: true,
 } as const;
 

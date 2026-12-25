@@ -710,6 +710,45 @@ describe('the instructions of an agent role', () => {
     expect(file).toHaveBeenCalledTimes(2);
   });
 
+  it('reads a file again on the return from another file', async () => {
+    const file = vi.fn<SettingsApi['file']>(projectFile);
+    const { router } = await renderAt(reviewer, { file });
+    fireEvent.click(await part('Testing'));
+    fireEvent.click(screen.getByRole('link', { name: '.nevo/agents/instructions/testing.md' }));
+    await opened('testing.md');
+    fireEvent.click(await screen.findByRole('link', { name: 'Git workflow' }));
+    await opened('git.md');
+    act(() => router.history.back());
+    await opened('testing.md');
+    await vi.waitFor(() =>
+      expect(file.mock.calls.map(([path]) => path.slice(path.lastIndexOf('/') + 1))).toEqual([
+        'testing.md',
+        'git.md',
+        'testing.md',
+      ]),
+    );
+  });
+
+  it('gives the focus to the title when the followed link is gone on the return', async () => {
+    const { definitions } = repositorySettings;
+    const unused = { ...repositorySettings, definitions: { ...definitions, workflows: [] } };
+    const read = vi
+      .fn<SettingsApi['read']>()
+      .mockResolvedValueOnce(repositorySettings)
+      .mockResolvedValue(unused);
+    const { router } = await renderAt(reviewer, { read });
+    await part('Testing');
+    fireEvent.click(row('Workflows').getByRole('link', { name: 'Standard Specification' }));
+    await title('Standard Specification');
+    returnToApplication();
+    await vi.waitFor(() => expect(screen.queryByText('Standard Specification')).toBeNull());
+    act(() => router.history.back());
+    await title('Reviewer');
+    expect(document.activeElement).toBe(
+      screen.getByRole('heading', { level: 1, name: 'Reviewer' }),
+    );
+  });
+
   it('offers to read a file again after a failure that can pass', async () => {
     const file = vi
       .fn<SettingsApi['file']>()

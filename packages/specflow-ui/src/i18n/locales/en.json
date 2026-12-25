@@ -6580,7 +6580,7 @@
         },
         "edited": {
           "title": "The generated skill was changed by hand",
-          "text": "The agent reads the changed file, so it may differ from the instructions below. Move the changes to the instructions, run <command>nevo-specflow agents build --force</command> and commit the file. This command also overwrites other skills changed by hand."
+          "text": "The agent reads the changed file, so it may differ from the instructions below. Move the changes to the instructions, run <command>nevo-specflow agents build --force</command> and commit the file. This command also overwrites or removes other skills changed by hand."
         }
       },
       "definition": {

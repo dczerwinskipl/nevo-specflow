@@ -63,6 +63,7 @@ import { createWorkInspector } from './WorkInspector';
 import { StepBriefMessage, createStepBriefStack } from './brief/StepBrief';
 import { createWorkspaceFileStack } from './workspaceFiles/WorkspaceFileStack';
 import type { WorkspaceFileReference } from './workspaceFiles/fileReferences';
+import { useArtifactStepOnSplit } from './artifacts/artifactsStack';
 import { SessionArtifactsProvider } from './artifacts/sessionArtifacts';
 import { SessionContext, sessionContextStack } from './context/SessionContext';
 import { SessionContextSourceProvider } from './context/sessionContextValue';
@@ -321,6 +322,7 @@ function ManagedSessionConversation({
   // Secondary). `localScroll` decides who owns scrolling and how the composer is positioned;
   // `isSplit` the density/Enter behaviour of the narrower stacked presentation.
   const { supportsSplit } = useWorkspaceCapabilities();
+  useArtifactStepOnSplit();
   const workspaceLayout = useWorkspaceLayout();
   const isSplit = workspaceLayout.mode === 'split';
   const localScroll = workspaceLayout.primaryScrollOwner === 'local';
@@ -723,7 +725,15 @@ function ManagedSessionConversation({
     // documents the upload contract as a known gap), so clearing the chips on Send would imply they
     // were delivered. They remain visible, with `managedSession.attach.note` under them, until the
     // user removes them.
-    void feed.send(workModeDefault);
+    const { detached } = state;
+    const sent = feed.send(workModeDefault);
+    // Who writes goes back to the end: that is where the message and its answer come.
+    conversationScroll.followLatest();
+    feed.setAway(false);
+    if (detached) {
+      // The end is not loaded; once the message is there, it is read with it.
+      void sent.then(() => feed.latest());
+    }
   };
 
   // A Work block opens its Turn's Work history. From the split width (`supportsSplit`, 840px) it

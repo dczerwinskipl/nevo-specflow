@@ -63,7 +63,7 @@ The conversation is a chat, not a debugging console.
   can hold an earlier agent's words.
 - **Reading position.** At the latest message the view follows it. A reader above it keeps the entry
   they were reading in place, and inside a long answer the paragraph, whatever arrives or is drawn
-  above or below it.
+  above or below it. Sending a message returns to the end, where the message comes.
 - **The transcript reads as a whole**, in the order a chat has: the request, who answers, the
   agent's work, its answer, then how the Turn ended when it did not simply complete. Everything is
   composed from the Runtime's entry kinds (`request` with its `origin`, `commentary` with or without

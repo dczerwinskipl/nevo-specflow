@@ -254,12 +254,45 @@ const listStack: SecondaryStackDefinition<Root, true, Pages> = defineSecondarySt
   },
 });
 
-/** The artifact alone: a step of the phone's flow. */
+/** The artifact alone, opened from the conversation: a step of the phone's flow. */
 const artifactStack: typeof listStack = {
   ...listStack,
   id: 'managed-session-artifact',
   initial: 'artifact',
 };
+
+/**
+ * An artifact opened as a step stays open when the window reaches the split width, where the step
+ * would be a tab named as the Artifacts tab but without its list and its levels. It moves to that
+ * tab, so there is one.
+ */
+export function useArtifactStepOnSplit() {
+  const { t } = useTranslation();
+  const { supportsSplit } = useWorkspaceCapabilities();
+  const panel = useArtifactsPanel();
+  const { tabs, isOpen, openTab, closeTab } = useSecondaryNavigation();
+  const title = t('managedSession.artifacts.title');
+  const step = supportsSplit
+    ? tabs.tabs.find((tab) => tab.closable && tab.title === title && tab.id !== listStack.id)?.id
+    : undefined;
+  useEffect(() => {
+    if (!step) {
+      return;
+    }
+
+    void (async () => {
+      if (isOpen && tabs.activeTabId === step) {
+        await openTab(listStack, {});
+        // Only now: the step's own screen would have answered it.
+        panel?.request('artifact');
+      }
+
+      await closeTab(step);
+    })();
+    // Once per step left behind.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
+}
 
 /**
  * Opens the list or one artifact: on the panel's Artifacts tab, or as a step of the phone's flow

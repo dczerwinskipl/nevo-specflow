@@ -211,11 +211,13 @@ Claude reads the file it needs, as a step's brief already does with a profile.
 
 In a trial with this list Claude read the skill in both runs that said "act as a UX designer", and in
 neither of the two that only asked for a design. Without the list it never did. The native skills of
-Claude were not picked up in three runs either. So the owner names the role in the message; choosing
-it automatically is not promised. It was one model at low effort and one question.
+Claude were not picked up in three runs either. With a description that
+mentions screens and mocks, Claude picked the skill by itself in two of four design questions, and not
+for a question about code. So naming the role in the message is the sure way, and a better description
+helps. It was one model at low effort and few runs.
 
-The fix is a separate small change before PR 3. What the skill lacks about working through visual
-proposals is added to its canonical definition.
+The fix is a separate small change before PR 3. It also gives the skill a clearer description and what
+it lacks about working through visual proposals, in its canonical definition.
 
 ### Styles of the designed application
 
@@ -228,6 +230,10 @@ The designed application need not look like SpecFlow [owner]. No setting names i
   frame before the content. An accepted design therefore does not change when the tokens do.
 - The frame sets light or dark on the document as `color-scheme` and `data-theme`. A file that switches
   by another attribute is adapted in the content; for Nevo UI that is `data-nevo-theme`.
+- The file may be a build output that Git ignores: for Nevo UI only the compiled
+  `packages/nevo-ui/dist/styles.css` (about 119 KB) holds all tokens for plain HTML. PR 3 decides
+  whether the file rules allow it, and what the agent is told when it is not built yet.
+- Only the text of the file is copied. A font it imports is not loaded, and the system font is used.
 - Nothing is provided beyond the file: no components and no library.
 
 ## Isolation

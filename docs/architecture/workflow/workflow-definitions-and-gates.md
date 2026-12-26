@@ -46,15 +46,17 @@ Specification:
 | `specification-visual-identity` | `visual-identity`                    | the design steps, acceptance; no Tasks                                                                                       |
 | `specification-new-product`     | `new-product`                        | the design steps, screens of the product and their review, solution, breakdown and its review, waiting for Tasks, acceptance |
 
-The **design steps** are the same in both workflows, so that a project can copy them into one of its own:
+The **design steps** are the same in both workflows, except how `look-review` goes on, so that a project can copy them into
+one of its own:
 
-| Step          | Role                                | Leaves behind (exit gates)                                                           | Goes on                                                                |
-| ------------- | ----------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| `brief`       | `design-director`                   | `overview` and `research` (Sources, Findings), both past their initial content       | `directions`                                                           |
-| `directions`  | `design-director`                   | a `mockup`; `visual-identity` with Direction and Rejected directions                 | `screens`, after the owner confirms the direction                      |
-| `screens`     | `design-director`                   | a `mockup`; `visual-identity` also with Rules, Screen patterns and Reference screens | `look-review`                                                          |
-| `look-review` | `reviewer`, in a Session of its own | the verdict with its findings                                                        | the next part, after the owner confirms the look; or back to `screens` |
+| Step          | Role                                | Leaves behind (exit gates)                                                           | Goes on                                                                                                                 |
+| ------------- | ----------------------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `brief`       | `design-director`                   | `overview` and `research` (Sources, Findings), both past their initial content       | `directions`                                                                                                            |
+| `directions`  | `design-director`                   | a `mockup`; `visual-identity` with Direction and Rejected directions                 | `screens`, after the owner confirms the direction                                                                       |
+| `screens`     | `design-director`                   | a `mockup`; `visual-identity` also with Rules, Screen patterns and Reference screens | `look-review`                                                                                                           |
+| `look-review` | `reviewer`, in a Session of its own | the verdict with its findings                                                        | `product-screens`, after the owner confirms the look, or `acceptance`, where the owner accepts it; or back to `screens` |
 
+- In `specification-visual-identity` the human step `acceptance` is the owner's decision about the look, so `look-review` asks for no confirmation; the return "Back to the screens" is the way back. In `specification-new-product` the owner confirms the result of the review; a rejection makes `look-review` ready again, and the reviewer returns the work with the owner's words.
 - `product-screens` leaves a `mockup` and `ux` (Flows, Screens and states, Copy); its `screens-review` again ends with the owner's confirmation. `solution` leaves `architecture` (Chosen structure).
 - A `document` gate needs one document of its type. It cannot ask for a number of mockups or for a new one in this step, so how many screens a step owes is in its instructions and is checked by the review.
 - What a review of the look checks, and in which order, is in the `instructions` of the review steps; the `reviewer` role stays general.

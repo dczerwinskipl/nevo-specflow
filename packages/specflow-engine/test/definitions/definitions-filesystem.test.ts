@@ -520,7 +520,7 @@ describe('install against a real project', () => {
       'visual-identity',
     ]);
     expect(project.catalogue.revision).toBe(
-      'f9bbe91af7f8f6ed5b60292e30b968414711eb8ea073543d5fab9b5789af7761',
+      'c6456b1fbf615bb52c98b365e8c7b78a03fc9b858b7f91eae1ae25a6937916e2',
     );
   });
 

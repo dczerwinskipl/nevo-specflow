@@ -61,7 +61,7 @@ export const seedDocumentTypes: readonly DocumentTypeDefinition[] = [
       'A chosen design of one screen or one way through the product, as an HTML page or an image.',
     useWhen: 'The owner chose a design of a screen and later work has to follow exactly that one.',
     instructions:
-      'Hand over the chosen version of the artifact when you finish the step, one file for each screen or way through. The mockup shows the look and the behaviour; the decisions behind it are in the visual identity and UX documents. When the design changes, replace the file. Do not keep rejected versions.',
+      'Hand over the chosen version of the artifact when you finish the step, one file for each screen or way through. The mockup shows the look and the behaviour; the decisions behind it are in the visual identity and UX documents. When the design changes, hand the new version over to the same path. Only the owner can delete a document: name the mockups that are no longer valid and ask for their deletion.',
     defaultFilename: 'mockup.html',
   },
   {

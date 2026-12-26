@@ -46,16 +46,21 @@ const workflowOf = (id: string) => {
 };
 
 describe('the shipped design flows', () => {
-  it('share the design steps, which differ only in where an accepted look goes', () => {
+  it('share the design steps, which differ only in where an approved look goes and who confirms it there', () => {
     const designOf = (id: string) => {
       const steps = workflowOf(id).steps.slice(0, DESIGN_STEPS.length);
 
       return steps.map((step) => ({
         ...step,
-        transitions: step.transitions.map(({ target, ...transition }) => ({
-          ...transition,
-          target: transition.id === 'approved' ? 'the next part of the flow' : target,
-        })),
+        transitions: step.transitions.map((transition) => {
+          if (transition.id !== 'approved') {
+            return transition;
+          }
+
+          const { confirmation: _confirmation, ...annotations } = transition.annotations;
+
+          return { ...transition, target: 'the next part of the flow', annotations };
+        }),
       }));
     };
 
@@ -63,7 +68,7 @@ describe('the shipped design flows', () => {
     expect(designOf(PRODUCT)).toEqual(designOf(IDENTITY));
   });
 
-  it('ask the owner for the direction and for every accepted look', () => {
+  it('ask the owner once for the direction and once for every accepted look', () => {
     const confirmed = [IDENTITY, PRODUCT].map((id) =>
       workflowOf(id).steps.flatMap((step) =>
         step.transitions
@@ -73,9 +78,19 @@ describe('the shipped design flows', () => {
     );
 
     expect(confirmed).toEqual([
-      ['directions/chosen', 'look-review/approved'],
+      ['directions/chosen'],
       ['directions/chosen', 'look-review/approved', 'screens-review/approved'],
     ]);
+
+    // Without a confirmation of its review, the look of the first flow is accepted by a person here.
+    const next = workflowOf(IDENTITY)
+      .steps.find(({ id }) => id === 'look-review')
+      ?.transitions.find(({ id }) => id === 'approved')?.target;
+    expect(next).toEqual({ kind: 'step', step: 'acceptance' });
+    expect(workflowOf(IDENTITY).steps.find(({ id }) => id === 'acceptance')).toMatchObject({
+      executors: ['human'],
+    });
+    expect(workflowOf(IDENTITY).returns.map(({ step }) => step)).toContain('screens');
   });
 
   it('review the look by a role that works only in Sessions of its own', () => {

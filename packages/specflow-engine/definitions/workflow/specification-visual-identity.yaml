@@ -50,6 +50,7 @@ steps:
       Design the most important screen in two or three directions with the same content. They differ in the idea, not only in colours. When the brief names a look to keep, they differ inside that look.
       Look at each one and correct it before the owner sees it. Show them side by side in the conversation, each with its direction in one sentence, and say which one you recommend and why. The owner may choose one, join two or ask for others.
       After the choice hand over the chosen screen as a mockup document and fill "Direction" and "Rejected directions" of visual-identity.md. Finishing asks the owner to confirm the direction.
+      After a return to this step, also rewrite or remove "Rules", "Screen patterns" and "Reference screens" when they belong to the old direction.
     exitGates:
       - id: chosen-mockup
         label: The chosen direction is a mockup document
@@ -107,23 +108,25 @@ steps:
     executors: [agent, human]
     archetype: reviewer
     sessionGroup: look-review
-    purpose: An independent judgement of the screens and of visual-identity.md, then the owner's acceptance of the look.
+    purpose: An independent judgement of the screens and of visual-identity.md, before the owner decides about the look.
     instructions: |
-      Judge what can be seen. Open the mockups before you read any description, wide and at 390 px, with `view_artifact` when you have it. Then go in this order:
+      Judge what can be seen. Take only the names of the mockups from "Reference screens" of visual-identity.md and look at them before you read any description, wide and at 390 px, with `view_artifact` when you have it.
+      `nevo-specflow specs documents list <spec-id> --json` gives the `origin` of a mockup, `artifact:<id>@<version>`: view that id and version, because `list_artifacts` also shows rejected designs. When a mockup has no `origin` (its file was changed since) or the artifact is gone, publish its file with `publish_artifact` (`path`) and view that.
+      Then go in this order:
       1. First impression, from the pictures alone. Write down what the product is, whom it is for, what catches the eye first, and what looks unfinished or out of place.
-      2. Quality, by the kind of screen in overview.md. Presentation: it makes you understand, want and trust; pictures belong together and to the text; sections have a rhythm; the look belongs to this product only. Work: the important thing is found without reading everything; a colour has one meaning; enough data is visible; nothing covers what is compared. Both: one family of controls that work as people know them; nothing cut, overlapping or in another style than its neighbours; at least as well finished as the anchor in research.md.
+      2. Quality, by the kind of screen in overview.md. The most important screen answers its questions from there within seconds. Presentation: it makes you understand, want and trust; pictures belong together and to the text; sections have a rhythm; the look belongs to this product only. Work: the important thing is found without reading everything; a colour has one meaning; enough data is visible; nothing covers what is compared. Both: one family of controls that work as people know them; nothing cut, overlapping or in another style than its neighbours; at least as well finished as the anchor in research.md.
       3. The task and the states. Run the main action to its end. Check selected, empty and problem states, the result of an action and the way back, the texts and the numbers.
       4. visual-identity.md says what the screens show, and the next screen can be designed from it.
-      Each finding names its place on the screen and what the user loses. A matter of taste is not a finding. If you could not see the rendered screens, say in the feedback that the look was not checked; never confirm it from the code.
-      Passing the review asks the owner to accept the look.
+      Each finding names its place on the screen and what the user loses. A matter of taste is not a finding, except the owner's: when the owner did not accept the look, return the work with `fail` and pass on the owner's words.
+      If you cannot see the rendered screens, tell the owner in the conversation and do not finish the review, passed or failed, until the owner decides. Never confirm the look from the code.
+      After a passed review the owner decides about the look.
     transitions:
       - id: approved
-        label: Look accepted
+        label: Look approved
         result: pass
         verdict: passes
         to: { step: acceptance }
         continuation: auto
-        confirmation: owner
       - id: changes-requested
         label: Change the screens
         result: fail
@@ -135,7 +138,7 @@ steps:
     kind: work
     title: Acceptance
     executors: [human]
-    purpose: Confirmation that the mockups and visual-identity.md are complete and later work can start from them.
+    purpose: The owner accepts the look here, or returns it with "Back to the screens". The mockups and visual-identity.md are complete and later work can start from them.
     exitGates:
       - id: all-notes
         type: notes

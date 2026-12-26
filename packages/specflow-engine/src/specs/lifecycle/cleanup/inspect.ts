@@ -48,7 +48,12 @@ export async function inspectWorktree(
         'core.longpaths=true',
         ...args,
       ],
-      { maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES, timeoutMs: 60_000 },
+      {
+        maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES,
+        timeoutMs: 60_000,
+        // The check of the error text below needs the untranslated one.
+        env: { LC_ALL: 'C' },
+      },
     );
     // Git lists the rest and ends with 0 when it cannot read a folder.
     if (result.exitCode !== 0 || result.stderr.includes('could not open directory')) {

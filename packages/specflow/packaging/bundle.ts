@@ -7,6 +7,7 @@ import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { build } from 'esbuild';
+import { copyBrowserDriver } from './browser-driver.ts';
 import { copyWindowsBindings } from './windows-bindings.ts';
 
 export interface BundleInput {
@@ -112,6 +113,7 @@ export async function bundleProduct(input: BundleInput): Promise<BundleResult> {
     thirdPartyPackages: [
       ...discoverThirdPartyPackages(Object.keys(result.metafile.inputs), cwd),
       ...copyWindowsBindings(dirname(outfile)),
+      copyBrowserDriver(dirname(outfile)),
     ],
   };
 }

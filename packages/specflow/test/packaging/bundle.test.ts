@@ -4,6 +4,7 @@
 // sibling module resolves without leaving anything to require at runtime).
 
 import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -41,7 +42,7 @@ describe('bundleProduct', () => {
       ].join('\n'),
     );
 
-    const { outfile } = await bundleProduct({
+    const { outfile, thirdPartyPackages } = await bundleProduct({
       entry: 'entry.ts',
       outfile: 'out/bundle.js',
       version: '9.9.9-test.1',
@@ -56,6 +57,12 @@ describe('bundleProduct', () => {
     expect(
       readFileSync(join(dir, 'out', 'definitions', 'document-type', 'overview.yaml'), 'utf8'),
     ).toBe('kind: document-type\n');
+    // The driver of the workstation's browser works from the copied files alone.
+    const driver = createRequire(outfile)('./native/playwright-core/index.js') as {
+      chromium: { name(): string };
+    };
+    expect(driver.chromium.name()).toBe('chromium');
+    expect(thirdPartyPackages.map(({ name }) => name)).toContain('playwright-core');
     const stdout = execFileSync('node', [outfile], { encoding: 'utf8' });
     // version was baked in, and the sibling module was bundled (not left as an import).
     expect(stdout).toBe('9.9.9-test.1 sibling-ok');

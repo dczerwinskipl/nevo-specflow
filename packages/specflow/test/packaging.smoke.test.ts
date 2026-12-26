@@ -435,6 +435,8 @@ describe('packaged @nevo/specflow — isolated tarball install', () => {
         'package/dist/session-worker.js',
         'package/dist/antigravity-hook.js',
         'package/dist/native/koffi/index.cjs',
+        'package/dist/native/playwright-core/index.js',
+        'package/dist/native/playwright-core/NOTICE',
         'package/dist/native/@koromix/koffi-win32-x64/win32_x64/koffi.node',
         'package/dist/native/@koromix/koffi-win32-arm64/win32_arm64/koffi.node',
         'package/dist/ui/index.html',
@@ -486,6 +488,9 @@ describe('packaged @nevo/specflow — isolated tarball install', () => {
     expect(notices).toContain(`react-dom ${declaredDependencyVersion('specflow-ui', 'react-dom')}`);
     expect(notices).toContain(
       `@tanstack/react-router ${declaredDependencyVersion('specflow-ui', '@tanstack/react-router')}`,
+    );
+    expect(notices).toContain(
+      `playwright-core ${declaredDependencyVersion('specflow-runtime', 'playwright-core')}`,
     );
     // esbuild is build-only — its code is not in the bundle, so it is not listed.
     expect(notices).not.toMatch(/esbuild/i);

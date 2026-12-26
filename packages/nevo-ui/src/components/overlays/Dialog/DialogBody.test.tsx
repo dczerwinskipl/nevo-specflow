@@ -71,6 +71,20 @@ describe('DialogBody "more below" edge', () => {
     expect(body.getAttribute('data-fits')).toBe('true');
   });
 
+  it('does not count its reach into the space above the footer as room for content', () => {
+    const view = render(
+      <DialogBody data-testid="body" style={{ marginBottom: -12 }}>
+        <p>Show commits</p>
+      </DialogBody>,
+    );
+    const body = view.getByTestId('body');
+    // The box ends at 200, the room for content 12 px above it.
+    layout(body, () => 195);
+    scrollTo(body, 0);
+    expect(body.getAttribute('data-more')).toBe('true');
+    expect(body.hasAttribute('data-fits')).toBe(false);
+  });
+
   it('measures a body of text alone by its scroll height', () => {
     const view = render(<DialogBody data-testid="body">A long text</DialogBody>);
     const body = view.getByTestId('body');

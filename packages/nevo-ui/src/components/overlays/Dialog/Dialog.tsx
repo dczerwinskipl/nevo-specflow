@@ -156,8 +156,9 @@ function contentEnd(body: HTMLElement): number {
  * It reaches the side edges of the panel and keeps the panel's padding inside (the negative margin
  * matches `p-5` of `DialogContent`), so the scrollbar runs along the edge and not beside the content.
  *
- * A body that fits (`data-fits`) does not scroll at all: a touch area that reaches out of it neither
- * adds space above the footer nor makes the dialog scroll by a few pixels.
+ * A body that fits (`data-fits`) reaches 12 px into the space above the footer, without moving
+ * anything: the touch area of a last text action ends there instead of making the dialog scroll by a
+ * few pixels. The body stays the scroll container either way (consumers look for it).
  */
 export const DialogBody = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(
   function DialogBody({ className, ...props }, ref) {
@@ -181,7 +182,9 @@ export const DialogBody = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
       }
 
       const measure = () => {
-        const cut = contentEnd(node) > node.getBoundingClientRect().bottom + 1;
+        // The margin takes back what a fitting body reaches into the footer's space.
+        const reach = Number.parseFloat(getComputedStyle(node).marginBottom) || 0;
+        const cut = contentEnd(node) > node.getBoundingClientRect().bottom + reach + 1;
         setMore(cut);
         setFits(!cut && node.scrollTop === 0);
       };
@@ -226,7 +229,7 @@ export const DialogBody = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
         data-more={more || undefined}
         data-fits={fits || undefined}
         className={cn(
-          'scrollbar-subtle -mx-5 min-h-0 overflow-y-auto px-5 border-b border-b-transparent data-[more=true]:border-b-border-subtle data-[fits=true]:overflow-visible',
+          'scrollbar-subtle -mx-5 min-h-0 overflow-y-auto px-5 border-b border-b-transparent data-[more=true]:border-b-border-subtle data-[fits=true]:-mb-3 data-[fits=true]:pb-3',
           className,
         )}
         {...designSlot('Dialog', 'body')}

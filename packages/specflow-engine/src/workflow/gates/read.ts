@@ -1,3 +1,7 @@
+import {
+  requiredDocumentType,
+  type DocumentContainer,
+} from '../../specs/documents/changes/plan/container';
 import { TASK_MAIN_DOCUMENT } from '../../tasks/resource/model';
 import type { EntryGate } from '../definitions/model';
 import { WorkflowError } from '../errors';
@@ -201,18 +205,30 @@ function documentAdvice(gate: DocumentGateStatus, advice: DraftsAdvice | undefin
  * How to meet a gate whose scope registers no document of its type. It names the type, which a
  * declared label may not, and works as well for a type the project no longer defines: the run keeps
  * its gates (ADR 0041), and a document is registered by its type id alone. An agent whose finish may
- * bring the document along (`handsOver`) learns that too.
+ * bring the document along to its subject (`finishing`) learns that too.
  */
-function missingDocumentAdvice(gate: DocumentGateStatus, handsOver: boolean): string {
+function missingDocumentAdvice(
+  gate: DocumentGateStatus,
+  finishing: WorkflowSubject | undefined,
+): string {
   const task = gate.scope.kind === 'task' ? ` --task ${gate.scope.taskId}` : '';
-  const handOver = handsOver ? `, or ${handOverAdvice(gate.documentType)}` : '';
+  const handOver = finishing ? handOverAdvice(finishing, gate.documentType) : undefined;
 
-  return `no document of the type "${gate.documentType}" is registered; add it (\`specs documents add ${gate.scope.specId}${task} --type ${gate.documentType} --path <path> --content-file <file>\`)${handOver}`;
+  return `no document of the type "${gate.documentType}" is registered; add it (\`specs documents add ${gate.scope.specId}${task} --type ${gate.documentType} --path <path> --content-file <file>\`)${handOver === undefined ? '' : `, or ${handOver}`}`;
 }
 
-/** How an agent's finish itself adds a document of a type, in the one wording a refusal and the brief use. */
-export function handOverAdvice(documentType: string): string {
-  return `hand an artifact over with the finish (\`--artifact <id>@<version>=<path>:${documentType}\`)`;
+/**
+ * How an agent's finish itself brings a document of a type to its subject, in the one wording a
+ * refusal and the brief use; `undefined` for the type of the required document, which no finish
+ * hands over.
+ */
+export function handOverAdvice(
+  subject: DocumentContainer,
+  documentType: string,
+): string | undefined {
+  return documentType === requiredDocumentType(subject)
+    ? undefined
+    : `hand an artifact over with the finish (\`--artifact <id>@<version>=<path>:${documentType}\`)`;
 }
 
 /**
@@ -235,10 +251,10 @@ function refusalText(
     const refused = `${gate.label} (${gate.reason ?? 'unsatisfied'})`;
 
     // A finish adds documents to its own subject only.
-    const handsOver = advice === 'agent' && gate.scope.kind === subject?.kind;
+    const finishing = advice === 'agent' && gate.scope.kind === subject?.kind ? subject : undefined;
 
     return gate.reason === 'no-document'
-      ? `${refused}: ${missingDocumentAdvice(gate, handsOver)}`
+      ? `${refused}: ${missingDocumentAdvice(gate, finishing)}`
       : refused;
   }
 

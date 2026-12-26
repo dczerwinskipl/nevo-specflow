@@ -649,8 +649,15 @@ describe('agent brief', () => {
         { scope: 'subject', requiredSections: ['Rules', 'Exceptions'], when: ['pass'] },
       ),
     ).toContain(
-      '- The rules (when you finish with `--result pass`): type `note` in the Specification; sections "Rules", "Exceptions". Add it, or hand an artifact over with the finish (`--artifact <id>@<version>=<path>:note`).',
+      '- The rules (when you finish with `--result pass`): type `note` in the Specification; sections "Rules", "Exceptions". Write it, or hand an artifact over with the finish (`--artifact <id>@<version>=<path>:note`).',
     );
+    // No finish hands over the required document of its subject.
+    expect(
+      finishing(
+        { kind: 'specification', specId: 'S1' },
+        { documentType: 'overview', scope: 'subject', requiredSections: ['Goal'] },
+      ),
+    ).toContain('- The rules: type `overview` in the Specification; sections "Goal".\n');
     // A Task's finish adds no document to its Specification.
     expect(
       finishing(

@@ -581,9 +581,11 @@ function documentGateLines({ subject, finish }: StepContext): string[] {
           : '';
       // A finish adds documents to its own subject only.
       const handOver =
-        own || subject.kind === 'specification' ? ` Add it, or ${handOverAdvice(type)}.` : '';
+        own || subject.kind === 'specification' ? handOverAdvice(subject, type) : undefined;
 
-      return `- ${oneLine(gate.label)}${when}: ${needs.join('; ')}.${handOver}`;
+      return `- ${oneLine(gate.label)}${when}: ${needs.join('; ')}.${
+        handOver === undefined ? '' : ` Write it, or ${handOver}.`
+      }`;
     }),
   ];
 }

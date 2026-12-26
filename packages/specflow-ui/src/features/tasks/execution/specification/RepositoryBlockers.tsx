@@ -2,6 +2,7 @@ import { Fragment } from 'react';
 import type { TFunction } from 'i18next';
 import { AgentCommitFailedGroup } from './AgentCommitFailedGroup';
 import { FilesBehindLink } from './close/FilesBehindLink';
+import { shownBlockers } from './close/RepositoryActions';
 import { Group, MONO } from './CloseGroup';
 import { useTranslation } from 'react-i18next';
 import { InlineNote } from '@nevo/ui';
@@ -277,7 +278,7 @@ export function RepositoryBlockers({
 }) {
   return (
     <div className="grid min-w-0 gap-5">
-      {repository.map((blocker, index) => {
+      {shownBlockers(repository).map((blocker, index) => {
         const key = `${blocker.kind}-${index}`;
         switch (blocker.kind) {
           case 'uncommitted-changes':

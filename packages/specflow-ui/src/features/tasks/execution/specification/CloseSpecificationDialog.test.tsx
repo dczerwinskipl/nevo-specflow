@@ -568,6 +568,7 @@ describe('CloseSpecificationDialog', () => {
     const openMerge = refusal('CLOSE_PREFLIGHT', 422);
     (openMerge.cause as { data: Record<string, unknown> }).data.repository = [
       { kind: 'git-operation-in-progress', checkout: 'specification' },
+      { kind: 'merge-conflict', paths: ['src/a.ts'], count: 1 },
     ] satisfies RepositoryBlocker[];
     const onOpenRepository = vi.fn();
     const dialog = renderDialog({
@@ -576,6 +577,8 @@ describe('CloseSpecificationDialog', () => {
     });
 
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Open repository' }));
+    // The update that runs is the answer to the conflict: it is not asked for again.
+    expect(within(dialog).queryByText(/Update the branch/)).toBeNull();
     expect(onOpenRepository).toHaveBeenCalledWith(false);
   });
 

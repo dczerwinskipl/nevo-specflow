@@ -2,9 +2,9 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@nevo/ui';
 import type { RepositoryBlocker } from '@nevo/specflow-contracts/specs';
 
-/** Only an update of the branch, on Repository, clears these. */
-const needsBranchUpdate = (repository: readonly RepositoryBlocker[]) =>
-  repository.some(({ kind }) => kind === 'merge-conflict' || kind === 'several-merge-bases');
+/** Only an update of the branch, on Repository, clears it. */
+const isClearedByUpdate = ({ kind }: RepositoryBlocker) =>
+  kind === 'merge-conflict' || kind === 'several-merge-bases';
 
 /** An update of the branch that waits in conflicts leaves its merge open in the checkout. */
 const mergeIsOpen = (repository: readonly RepositoryBlocker[]) =>
@@ -12,6 +12,12 @@ const mergeIsOpen = (repository: readonly RepositoryBlocker[]) =>
     (blocker) =>
       blocker.kind === 'git-operation-in-progress' && blocker.checkout === 'specification',
   );
+
+/** The blockers to show: an update that waits in conflicts is not asked for again. */
+export const shownBlockers = (repository: readonly RepositoryBlocker[]) =>
+  mergeIsOpen(repository)
+    ? repository.filter((blocker) => !isClearedByUpdate(blocker))
+    : repository;
 
 /**
  * The way on from what stops the branch: Open repository for an update that is not finished, Update
@@ -33,7 +39,7 @@ export function RepositoryActions({
 }) {
   const { t } = useTranslation();
   const finishesUpdate = updateUnfinished || mergeIsOpen(repository);
-  const leads = onOpenRepository && (finishesUpdate || needsBranchUpdate(repository));
+  const leads = onOpenRepository && (finishesUpdate || repository.some(isClearedByUpdate));
 
   return leads ? (
     <>

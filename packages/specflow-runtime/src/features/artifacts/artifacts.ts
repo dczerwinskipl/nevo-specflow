@@ -181,7 +181,10 @@ export function createArtifacts(options: {
         running();
         const { pictures, missing } =
           type === 'html'
-            ? await resolvePictures([data, styles ?? (await keptStyles(artifactId))], stored)
+            ? await resolvePictures(
+                { content: data, styles: styles ?? (await keptStyles(artifactId)) },
+                stored,
+              )
             : { pictures: [], missing: [] };
         const artifact = await add({
           files: new Map([
@@ -332,12 +335,13 @@ export function createArtifacts(options: {
           artifactId,
           version,
         });
-      const { type, title, mediaType } = artifact;
+      const { type, title, mediaType, credit } = artifact;
 
       return {
         type,
         title,
         mediaType,
+        ...(credit ? { credit } : {}),
         sourceSessionId,
         content: await content(digest),
         ...(stylesDigest !== undefined ? { styles: await content(stylesDigest) } : {}),

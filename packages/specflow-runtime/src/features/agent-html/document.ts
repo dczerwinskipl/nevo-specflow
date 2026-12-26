@@ -49,7 +49,7 @@ const textOf = (data: Buffer) => data.toString('utf8').replace(/^\uFEFF/u, '');
 function composed({ content, styles, pictures }: HtmlContent): string {
   const embedded = createEmbedding(pictures);
 
-  return `${HEAD}<script>${ARTIFACT_FRAME_SCRIPT}</script><style>${BASE_STYLE}</style>${styles ? `<style>${embedded(textOf(styles))}</style>` : ''}${embedded(textOf(content))}`;
+  return `${HEAD}<script>${ARTIFACT_FRAME_SCRIPT}</script><style>${BASE_STYLE}</style>${styles ? `<style>${embedded('css', textOf(styles))}</style>` : ''}${embedded('html', textOf(content))}`;
 }
 
 function answer(body: string, headers: Record<string, string>): HtmlAnswer {

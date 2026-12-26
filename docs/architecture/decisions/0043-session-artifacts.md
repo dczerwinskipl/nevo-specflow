@@ -120,7 +120,9 @@ tied to its own account or its own application.
     missing one the agent gets a remark when it publishes and when it looks.
 17. **The pictures of a page go with it into the project.** When a page becomes a document (decision 11), its
     pictures become files beside it, with relative addresses in the page and a `SOURCES.md` that names source,
-    author and licence. The document owns these files: handed over again, it leaves none that it no longer uses.
+    author and licence. The document owns these files: handed over again, it leaves none that it no longer uses. A file
+    that a person changed, renamed or moved belongs to that person and stays. A photograph handed over by itself
+    brings `<file>.SOURCES.md` along.
 
 ## Consequences
 

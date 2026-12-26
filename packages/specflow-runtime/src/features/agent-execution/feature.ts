@@ -44,7 +44,7 @@ import {
   type BrokerDocuments,
   type BrokerWorkflow,
 } from './broker/dispatch';
-import { createEngineBrokerDocuments } from './broker/documents';
+import { createEngineBrokerDocuments, registeredDocumentText } from './broker/documents';
 import type { BrokerEndpoint } from './broker/endpoint';
 import { createBrokerServer } from './broker/server';
 import { createAgentStepEngine } from './step-execution/engine-port';
@@ -159,6 +159,7 @@ export function createAgentExecutionFeature(
               ...(scope.attempt ? { attemptId: scope.attempt.attemptId } : {}),
             }),
         artifacts: () => options.artifacts?.(),
+        documentText: (...document) => registeredDocumentText(engine, ...document),
         // An ad-hoc note's commit is its document operation's. None recorded (Git off, or the
         // record expired) reports none; a corrupt record surfaces as the refusal it is.
         noteCommit: async (specId, noteId) => {

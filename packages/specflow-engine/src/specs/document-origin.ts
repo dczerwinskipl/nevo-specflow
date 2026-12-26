@@ -27,6 +27,17 @@ export function originEntry(entry: WithOrigin): WithOrigin {
   };
 }
 
+/** The entry as a document of its own: a person renamed or moved the file, so it is theirs now. */
+export function withoutBroughtBy<T extends WithOrigin>(entry: T): T {
+  if (entry.origin?.broughtBy === undefined) {
+    return entry;
+  }
+
+  const { broughtBy: _broughtBy, ...origin } = entry.origin;
+
+  return { ...entry, origin };
+}
+
 /** Whether the entry is a file another document brought along: a part of it, no document to read. */
 export function isBroughtFile(entry: WithOrigin): boolean {
   return entry.origin?.broughtBy !== undefined;

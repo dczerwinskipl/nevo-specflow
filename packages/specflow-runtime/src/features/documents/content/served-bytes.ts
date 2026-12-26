@@ -1,4 +1,3 @@
-import { posix } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 
 import type { FastifyReply, FastifyRequest } from 'fastify';
@@ -16,6 +15,7 @@ import { contractRef } from '../../../server/shared-contracts';
 import {
   framedHtmlRefusal,
   framedHtmlResponse,
+  pathBeside,
   pictureReferences,
   sendFramedHtml,
 } from '../../agent-html';
@@ -105,21 +105,9 @@ export type ReadDocumentPictures = (
   paths: readonly string[],
 ) => Promise<ReadonlyMap<string, DocumentPicture>>;
 
-/** The path an address in the page at `page` leads to; `undefined` when it leaves the folder. */
-function pathBeside(page: string, address: string): string | undefined {
-  let path: string;
-  try {
-    path = posix.join(posix.dirname(page), decodeURIComponent(address));
-  } catch {
-    return undefined;
-  }
-
-  return address.startsWith('/') || path.startsWith('../') ? undefined : path;
-}
-
 /** The images of the project the page refers to by relative paths, by the address it writes. */
 async function picturesOf(page: string, content: Buffer, read: ReadDocumentPictures) {
-  const paths = pictureReferences([content.toString('utf8')]).files.flatMap((address) => {
+  const paths = pictureReferences({ html: content.toString('utf8') }).files.flatMap((address) => {
     const path = pathBeside(page, address);
 
     return path === undefined ? [] : [[address, path] as const];

@@ -601,6 +601,91 @@ describe('put', () => {
       expect(paths(plan(after(first, []), mock()).plan)).toEqual([['specification.yaml', true]]);
     });
 
+    it('keeps those the content still shows, also beside new ones', () => {
+      const first = plan(buildSnapshot({}), mock('a', 'b', 'c')).plan;
+      const [entry] = mock('d').documents;
+      const again = plan(after(first, ['a', 'b', 'c']), {
+        action: 'put',
+        documents: [{ ...entry!, uses: ['mock-photos/a.jpg', 'mock-photos/none.jpg'] }],
+      }).plan;
+      expect(paths(again)).toEqual([
+        ['mock-photos/d.jpg', true],
+        ['mock-photos/b.jpg', false],
+        ['mock-photos/c.jpg', false],
+        ['specification.yaml', true],
+      ]);
+    });
+
+    it('leaves a file alone that a person renamed or moved', () => {
+      const first = plan(buildSnapshot({}), mock('a')).plan;
+      const snapshot = after(first, ['a']);
+      const file = snapshot.files.find(({ path }) => path === 'mock-photos/a.jpg')!;
+      const { id: documentId } = first.registry!.documents.at(-1)!;
+      const target = { kind: 'document', documentId } as const;
+      for (const [change, path] of [
+        [{ action: 'rename', name: 'mine.jpg' }, 'mock-photos/mine.jpg'],
+        [{ action: 'move', targetFolder: '' }, 'a.jpg'],
+      ] as const) {
+        const { plan: changed } = plan(snapshot, {
+          ...change,
+          target,
+          expectedRevision: file.revision,
+        });
+        const entry = changed.registry!.documents.at(-1)!;
+        expect(entry.path).toBe(path);
+        expect(entry.origin).not.toHaveProperty('broughtBy');
+        const now = buildSnapshot({
+          documents: changed.registry!.documents.filter(({ id }) => id !== 'overview'),
+          files: [
+            { path: 'overview.md', content: '# Overview\n' },
+            { path: 'mock.html', content: HTML.toString() },
+            { path, content: 'a' },
+          ],
+        });
+        expect(plan(now, mock()).plan.paths).toEqual([]);
+        expect(paths(plan(now, mock('a')).plan)).toEqual([
+          ['mock-photos/a.jpg', true],
+          ['specification.yaml', true],
+        ]);
+      }
+    });
+
+    it('belongs to its document when a folder moves with both, and to the person without it', () => {
+      const [entry] = mock('a').documents;
+      const inFolder = {
+        ...entry!,
+        path: 'ux/mock.html',
+        files: [{ ...photo('a'), path: 'ux/mock-photos/a.jpg' }],
+      };
+      const first = plan(buildSnapshot({}), { action: 'put', documents: [inFolder] }).plan;
+      const snapshot = buildSnapshot({
+        documents: first.registry!.documents.filter(({ id }) => id !== 'overview'),
+        files: [
+          { path: 'overview.md', content: '# Overview\n' },
+          { path: 'ux/mock.html', content: HTML.toString() },
+          { path: 'ux/mock-photos/a.jpg', content: 'a' },
+        ],
+      });
+      const renamed = (path: string) =>
+        plan(
+          snapshot,
+          {
+            action: 'rename',
+            target: { kind: 'folder', path },
+            name: 'other',
+            expectedRevision: 'folder',
+          },
+          { folderRevision: () => 'folder' },
+        ).plan.registry!.documents.at(-1)!;
+      expect(renamed('ux')).toMatchObject({
+        path: 'other/mock-photos/a.jpg',
+        origin: { broughtBy: first.registry!.documents[1]!.id },
+      });
+      const alone = renamed('ux/mock-photos');
+      expect(alone.path).toBe('ux/other/a.jpg');
+      expect(alone.origin).not.toHaveProperty('broughtBy');
+    });
+
     it('takes back the files of a document that was deleted', () => {
       const first = plan(buildSnapshot({}), mock('a')).plan;
       const { broughtBy: _, ...origin } = first.registry!.documents[2]!.origin!;

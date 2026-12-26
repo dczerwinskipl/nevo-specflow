@@ -11,14 +11,17 @@ import { SessionError, type ShownPicture, type StoredArtifactVersion } from '../
 
 const mib = (bytes: number) => (bytes / 1024 / 1024).toFixed(1);
 
+const textsOf = ({ content, styles }: Omit<HtmlContent, 'pictures'>) => ({
+  html: content.toString('utf8'),
+  ...(styles ? { css: styles.toString('utf8') } : {}),
+});
+
 /** The artifacts a page refers to as pictures, in the versions it shows from now on. */
 export async function resolvePictures(
-  texts: readonly (Buffer | undefined)[],
+  page: Omit<HtmlContent, 'pictures'>,
   stored: (asked: { id: string; version?: number }) => Promise<StoredArtifactVersion>,
 ): Promise<{ readonly pictures: readonly ShownPicture[]; readonly missing: readonly string[] }> {
-  const { artifacts } = pictureReferences(
-    texts.flatMap((data) => (data ? [data.toString('utf8')] : [])),
-  );
+  const { artifacts } = pictureReferences(textsOf(page));
   if (artifacts.size > ArtifactLimits.picturesPerPage) {
     throw new SessionError(
       'SESSION_PAYLOAD_TOO_LARGE',
@@ -89,8 +92,6 @@ export async function embeddedPictures(
 
 /** What a page refers to and does not show. */
 export const unshownPictures = ({ content, styles, pictures }: HtmlContent): readonly string[] =>
-  [
-    ...pictureReferences(
-      [content, ...(styles ? [styles] : [])].map((data) => data.toString('utf8')),
-    ).artifacts.keys(),
-  ].filter((reference) => !pictures?.has(reference));
+  [...pictureReferences(textsOf({ content, styles })).artifacts.keys()].filter(
+    (reference) => !pictures?.has(reference),
+  );

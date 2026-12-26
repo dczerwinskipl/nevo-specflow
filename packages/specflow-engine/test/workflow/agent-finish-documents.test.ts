@@ -156,8 +156,8 @@ describe('a document handed over again', () => {
     expect([...pictures]).toEqual([
       [paths[0], { mediaType: 'image/jpeg', data: Buffer.from('one') }],
     ]);
-    const refused = await failure(readDocumentPictures(project.engine, ref, paths, 2));
-    expect(refused).toMatchObject({ code: 'DOCUMENT_TOO_LARGE' });
+    // One that does not fit any more is left out; the page is shown without it.
+    expect(await readDocumentPictures(project.engine, ref, paths, 2)).toEqual(new Map());
 
     expect(await finish({ ...version(2), files: [photo('two')] })).toBe('replaced');
     expect([there('one'), there('two')]).toEqual([false, true]);

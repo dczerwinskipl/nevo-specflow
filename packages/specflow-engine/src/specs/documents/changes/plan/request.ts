@@ -142,10 +142,12 @@ export interface PutEntry extends PutFile {
   readonly type?: string;
   /**
    * Every file the document brings along, such as the photographs of a mock: registered with its
-   * type and removed again by a later put of the document that does not name it any more. Absent for
+   * type and removed again by a later put of the document that neither brings nor `uses` it. Absent for
    * a document that never brings files.
    */
   readonly files?: readonly PutFile[];
+  /** Paths the content still shows without bringing them again: such files stay as they are. */
+  readonly uses?: readonly string[];
 }
 
 /** Give documents this content, whether they exist or not (`./put.ts`). Never a client's request. */

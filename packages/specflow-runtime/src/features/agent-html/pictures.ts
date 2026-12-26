@@ -1,3 +1,5 @@
+import { posix } from 'node:path';
+
 import { ArtifactLimits } from '@nevo/specflow-contracts/sessions';
 
 /** A picture a page shows. The page has no network, so the Runtime puts the bytes into it. */
@@ -18,28 +20,95 @@ const ARTIFACT =
 /** A relative path to an image, alone between quotes, brackets, spaces or commas. */
 const FILE = String.raw`(?<=["'(=,;\s])[^"'()=,;&\s<>\\:]{1,400}\.(?:jpe?g|png|gif|webp|svg)(?=["'),&\s>])`;
 
+const ATTRIBUTE = /([^\s"'>/=]+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]*))?/gu;
+/** Attributes that are words for a person, or the name of a file. */
+const WORDS = new Set(['alt', 'title', 'download']);
+
 /**
- * Where the markup, styles or scripts of a page name a picture. The text is not parsed: a script may
- * hold the list of a gallery as well as an attribute, and a reference means the same everywhere.
+ * The parts of a page that name nothing to load, in their order: text, comments and the attributes of
+ * `WORDS`. One pass from tag to tag; what never ends reaches to the end of the page, as in a browser.
  */
-function replaceEach(text: string, replacement: (reference: string) => string | undefined): string {
-  return text.replace(
-    new RegExp(`${ARTIFACT}|${FILE}`, 'giu'),
-    (found) => replacement(found) ?? found,
-  );
+function wordsOf(html: string): readonly (readonly [from: number, to: number])[] {
+  const markup = /<(?:!--|\/?([a-z][^\s/>]*))/giu;
+  const tagEnd = />|=\s*(?:"[^"]*"|'[^']*')/gu;
+  const parts: [number, number][] = [];
+  let at = 0;
+  for (;;) {
+    markup.lastIndex = at;
+    const open = markup.exec(html);
+    parts.push([at, open?.index ?? html.length]);
+    if (!open) {
+      return parts;
+    }
+
+    const name = open[1]?.toLowerCase();
+    if (name === undefined) {
+      const end = html.indexOf('-->', markup.lastIndex);
+      at = end === -1 ? html.length : end + 3;
+      parts.push([open.index, at]);
+      continue;
+    }
+
+    tagEnd.lastIndex = markup.lastIndex;
+    let end = tagEnd.exec(html);
+    while (end && end[0] !== '>') {
+      end = tagEnd.exec(html);
+    }
+
+    at = end ? end.index + 1 : html.length;
+    for (const attribute of html.slice(markup.lastIndex, at).matchAll(ATTRIBUTE)) {
+      if (WORDS.has(attribute[1]!.toLowerCase())) {
+        const from = markup.lastIndex + attribute.index;
+        parts.push([from, from + attribute[0].length]);
+      }
+    }
+
+    // What a script or a style holds is no text of the page.
+    if (open[0][1] !== '/' && (name === 'script' || name === 'style')) {
+      const close = name === 'script' ? /<\/script/giu : /<\/style/giu;
+      close.lastIndex = at;
+      at = close.exec(html)?.index ?? html.length;
+    }
+  }
+}
+
+type TextKind = 'html' | 'css';
+
+/**
+ * Where the attributes, styles or scripts of a page name a picture. Nothing more is parsed: a script
+ * may hold the list of a gallery as well as an attribute, and a reference means the same in both.
+ */
+function replaceEach(
+  kind: TextKind,
+  text: string,
+  replacement: (reference: string) => string | undefined,
+): string {
+  const words = kind === 'html' ? wordsOf(text) : [];
+  let next = 0;
+
+  return text.replace(new RegExp(`${ARTIFACT}|${FILE}`, 'giu'), (found, offset: number) => {
+    while (next < words.length && words[next]![1] <= offset) {
+      next++;
+    }
+
+    return (words[next]?.[0] ?? Infinity) <= offset ? found : (replacement(found) ?? found);
+  });
 }
 
 const TO_ARTIFACT = new RegExp(`^${ARTIFACT}$`, 'u');
 
 /** How often a page names each artifact as a picture, and each relative path to an image. */
-export function pictureReferences(texts: readonly string[]): {
+export function pictureReferences(page: { readonly html: string; readonly css?: string }): {
   readonly artifacts: ReadonlyMap<string, number>;
   readonly files: readonly string[];
 } {
   const artifacts = new Map<string, number>();
   const files = new Set<string>();
-  for (const text of texts) {
-    replaceEach(text, (reference) => {
+  for (const [kind, text] of [
+    ['html', page.html],
+    ['css', page.css ?? ''],
+  ] as const) {
+    replaceEach(kind, text, (reference) => {
       if (TO_ARTIFACT.test(reference)) {
         artifacts.set(reference, (artifacts.get(reference) ?? 0) + 1);
       } else {
@@ -60,21 +129,37 @@ export function pictureArtifact(reference: string): ArtifactPictureReference {
   return { artifactId, ...(version !== undefined ? { version: Number(version) } : {}) };
 }
 
+/** The path an address in the page at `page` leads to; `undefined` when it leaves the folder. */
+export function pathBeside(page: string, address: string): string | undefined {
+  let path: string;
+  try {
+    path = posix.join(posix.dirname(page), decodeURIComponent(address));
+  } catch {
+    return undefined;
+  }
+
+  return address.startsWith('/') || path.startsWith('../') ? undefined : path;
+}
+
 /** The page with other references in place of its own, such as the paths of files beside it. */
-export const withReferences = (text: string, references: ReadonlyMap<string, string>): string =>
-  references.size === 0 ? text : replaceEach(text, (reference) => references.get(reference));
+export const withReferences = (html: string, references: ReadonlyMap<string, string>): string =>
+  references.size === 0
+    ? html
+    : replaceEach('html', html, (reference) => references.get(reference));
 
 /**
  * Puts the pictures into a page as data. The styles and the content of one page share a budget: what
  * is over it stays a reference, which loads nothing. A publication over it was refused before.
  */
-export function createEmbedding(pictures: EmbeddedPictures | undefined): (text: string) => string {
+export function createEmbedding(
+  pictures: EmbeddedPictures | undefined,
+): (kind: TextKind, text: string) => string {
   const addresses = new Map<string, string>();
   let left: number = ArtifactLimits.pictureBytes;
 
-  return (text) =>
+  return (kind, text) =>
     pictures?.size
-      ? replaceEach(text, (reference) => {
+      ? replaceEach(kind, text, (reference) => {
           const picture = pictures.get(reference);
           if (!picture || picture.data.length > left) {
             return undefined;

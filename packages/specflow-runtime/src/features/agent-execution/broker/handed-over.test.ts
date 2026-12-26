@@ -130,7 +130,7 @@ describe('the artifacts a finish hands over', () => {
         artifacts(stored),
         'session-now',
         [`${ID}@2=${path}:ux`],
-        toTask,
+        { toTask },
       );
 
       return handedOver!.document;
@@ -179,6 +179,95 @@ describe('the artifacts a finish hands over', () => {
       'page-photos-plan-33333333.png',
       'page-photos-SOURCES.md',
     ]);
+  });
+
+  it('keeps the files a page still names by relative addresses, with who made them', async () => {
+    const line = (file: string) =>
+      `- \`${file}\`: Ann, CC BY 4.0, Pexels: <https://www.pexels.com/1/>`;
+    const textAt = vi.fn(() =>
+      Promise.resolve(
+        ['# Photographs of page.html', '', line('a-1.jpg'), line('b-2.jpg')].join('\n'),
+      ),
+    );
+    const handOver = async (stored: Parameters<typeof artifacts>[0], toTask = false) => {
+      const [handedOver] = await handedOverDocuments(
+        artifacts(stored),
+        'session-now',
+        [`${ID}@2=${toTask ? '' : 'ux/'}page.html`],
+        { toTask, textAt },
+      );
+      const { files = [], uses } = handedOver!.document;
+
+      return {
+        uses,
+        files: files.map(({ path }) => path),
+        lines: String(files.at(-1)?.content ?? '')
+          .split('\n')
+          .filter((text) => text.startsWith('- ')),
+      };
+    };
+
+    const text = '<img src="page-photos/a-1.jpg" alt="b-2.jpg">';
+    expect(await handOver({ text })).toEqual({
+      uses: ['ux/page-photos/a-1.jpg'],
+      files: ['ux/page-photos/SOURCES.md'],
+      lines: [line('a-1.jpg')],
+    });
+    expect(textAt).toHaveBeenCalledWith('ux/page-photos/SOURCES.md');
+
+    const reference = 'artifact:22222222-2222-4222-8222-222222222222@1';
+    const picture = {
+      reference,
+      artifactId: '22222222-2222-4222-8222-222222222222',
+      version: 1,
+      title: 'New',
+      mediaType: 'image/jpeg' as const,
+      data: Buffer.from('jpeg'),
+      credit: { source: 'S', page: 'https://a.test/', author: 'Bo', licence: 'CC0' },
+    };
+    const mixed = await handOver({
+      text: `${text}<img src="${reference}">`,
+      pictures: [picture],
+    });
+    expect(mixed.files).toEqual(['ux/page-photos/new-22222222.jpg', 'ux/page-photos/SOURCES.md']);
+    expect(mixed.lines).toEqual([
+      line('a-1.jpg'),
+      '- `new-22222222.jpg`: Bo, CC0, S: <https://a.test/>',
+    ]);
+
+    // A gallery that writes the folder once, and a page that had another name before.
+    const script = '<script>show("page-photos/", ["a-1.jpg"])</script>';
+    expect(await handOver({ text: script })).toMatchObject({ lines: [line('a-1.jpg')] });
+    const { uses } = await handOver({ text: '<img src="old-photos/c-3.jpg">' });
+    expect(uses).toEqual(
+      expect.arrayContaining(['ux/old-photos/c-3.jpg', 'ux/old-photos/SOURCES.md']),
+    );
+
+    expect(await handOver({ text: '<img src="page-photos-b-2.jpg">' }, true)).toEqual({
+      uses: expect.arrayContaining(['page-photos-b-2.jpg']) as string[],
+      files: ['page-photos-SOURCES.md'],
+      lines: [line('b-2.jpg')],
+    });
+  });
+
+  it('writes the author and the licence of a photograph beside it', async () => {
+    const credit = { source: 'S', page: 'https://a.test/', author: 'Bo', licence: 'CC BY-SA 4.0' };
+    const image = { type: 'image', mediaType: 'image/jpeg', content: PNG } as const;
+    const filesOf = async (stored: Parameters<typeof artifacts>[0]) => {
+      const [handedOver] = await handedOverDocuments(artifacts(stored), 'session-now', [
+        `${ID}@2=ux/quay.jpg:photo`,
+      ]);
+
+      return handedOver!.document.files!.map(({ path, content }) => [path, String(content)]);
+    };
+
+    expect(await filesOf({ ...image, credit })).toEqual([
+      [
+        'ux/quay.jpg.SOURCES.md',
+        '# Photographs of quay.jpg\n\nFile, author, licence and page.\n\n- `quay.jpg`: Bo, CC BY-SA 4.0, S: <https://a.test/>\n',
+      ],
+    ]);
+    expect(await filesOf(image)).toEqual([]);
   });
 
   it.each<[string, Parameters<typeof artifacts>[0], string, string]>([

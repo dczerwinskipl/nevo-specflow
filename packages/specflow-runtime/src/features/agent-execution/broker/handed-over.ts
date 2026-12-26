@@ -11,7 +11,7 @@ import {
 } from '@nevo/specflow-contracts/sessions';
 import { WorkflowError, type FinishDocument } from '@nevo/specflow-engine';
 
-import { pageWithPictures } from './page-with-pictures';
+import { pageWithPictures, sourcesBeside } from './page-with-pictures';
 import { SessionError } from '../../sessions/errors';
 
 /** One artifact version as a finish hands it over. */
@@ -19,6 +19,8 @@ export interface HandedOverVersion {
   readonly type: ArtifactType;
   readonly title: string;
   readonly mediaType: ArtifactMediaType;
+  /** Who made a photograph of a photo service. */
+  readonly credit?: ArtifactCredit;
   /** The Session that published this version. */
   readonly sourceSessionId: string;
   readonly content: Buffer;
@@ -42,6 +44,14 @@ export interface HandedOverPicture {
 export interface HandedOverArtifacts {
   /** Refuses with `SESSION_RESOURCE_NOT_FOUND` what the Session's agent may not read. */
   version(sessionId: string, artifactId: string, version: number): Promise<HandedOverVersion>;
+}
+
+/** The Specification or Task the documents go to. */
+export interface HandOverTarget {
+  /** The folder of a Task has no folders in it: files stand beside their page, named after it. */
+  readonly toTask: boolean;
+  /** The text of the registered document at a path, when there is one. */
+  readonly textAt?: (path: string) => Promise<string | undefined>;
 }
 
 /** A document a finish hands over, with the artifact version it is made from. */
@@ -73,8 +83,7 @@ export async function handedOverDocuments(
   artifacts: HandedOverArtifacts | undefined,
   sessionId: string,
   references: readonly string[],
-  /** Whether the subject is a Task, whose folder has no folders in it. */
-  toTask = false,
+  target: HandOverTarget = { toTask: false },
 ): Promise<HandedOver[]> {
   const named = references.flatMap((reference) => {
     const handOver = parseArtifactHandOver(reference);
@@ -103,10 +112,14 @@ export async function handedOverDocuments(
       ref: artifactAddress(artifactId, version),
       sessionId: artifact.sourceSessionId,
     };
-    const { content, files } =
+    const { content, files, uses } =
       artifact.type === 'html'
-        ? pageWithPictures(artifact, path, toTask)
-        : { content: fileOf(artifact), files: undefined };
+        ? await pageWithPictures(artifact, path, target)
+        : {
+            content: fileOf(artifact),
+            files: artifact.type === 'image' ? sourcesBeside(path, artifact.credit) : undefined,
+            uses: undefined,
+          };
     documents.push({
       document: {
         reference,
@@ -123,6 +136,7 @@ export async function handedOverDocuments(
               })),
             }
           : {}),
+        ...(uses?.length ? { uses } : {}),
       },
       artifact: { title: artifact.title, version },
     });

@@ -98,9 +98,11 @@ Built. `fetch_image` is the fifth tool of `specflow-artifacts`, in every mode
   [configuration](../../architecture/runtime/configuration.md#keys-of-outside-services).
 - From Wikimedia Commons only public domain, CC0, CC BY and CC BY-SA, and only with a known author. It has
   no search by colour.
-- A page uses the photograph as `artifact:<id>` wherever an address of a picture stands. 40 pictures and
+- A page uses the photograph as `artifact:<id>@<version>` wherever an address of a picture stands; another width
+  is another version. Text of the page, `alt`, `title` and `download` stay as they are. 40 pictures and
   16 MiB in one page; 30 searches and 30 photographs in a Turn.
-- Handed over with a finish, the photographs are files beside the page, with a `SOURCES.md`.
+- Handed over with a finish, the photographs are files beside the page, with a `SOURCES.md`. A page edited in the
+  project keeps those it still names. In a Task they count towards its 50 files and are not part of the context.
 
 Measured on 2026-12-26: a page with 15 photographs of 1600 px, up to 16 MiB together, is drawn by
 `view_artifact` in 2.4 to 4 s within the memory limits.

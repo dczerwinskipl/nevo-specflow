@@ -1,6 +1,7 @@
 export { exportedHtml, framedHtml, htmlFile, type HtmlAnswer, type HtmlContent } from './document';
 export {
   pictureArtifact,
+  pathBeside,
   pictureReferences,
   withReferences,
   type EmbeddedPicture,

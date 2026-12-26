@@ -11,18 +11,20 @@ const data = `data:image/png;base64,${png.data.toString('base64')}`;
 
 describe('the pictures of agent HTML', () => {
   it('are found in attributes, styles and scripts', () => {
-    const { artifacts, files } = pictureReferences([
-      `<img src="artifact:${id}" srcset="artifact:${id}@2 1x, artifact:${other} 2x"><video poster='artifact:${id}'>
-      <style>a{background:url(artifact:${id})}</style><script>const all=["artifact:${other}"]</script>`,
-      `<img src="page-photos/a%20b.jpg"><i style="background:url(&quot;../c.PNG&quot;)"></i><img src=d.webp>
+    const { artifacts, files } = pictureReferences({
+      html: `<img src="artifact:${id}" srcset="artifact:${id}@2 1x, artifact:${other} 2x"><video poster='artifact:${id}'>
+      <style>a{background:url(artifact:${id})}</style><script>const all=["artifact:${other}"]</script>
+      <img src="page-photos/a%20b.jpg"><i style="background:url(&quot;../c.PNG&quot;)"></i><img src=d.webp>
       <img src="https://a.test/x.jpg"><img src="C:/x.jpg"><p>Not a file.jpeg, artifact:123</p>`,
-    ]);
+      css: `b{background:url(artifact:${other}@3)}`,
+    });
     expect([...artifacts]).toEqual([
       [`artifact:${id}`, 3],
       [`artifact:${id}@2`, 1],
       [`artifact:${other}`, 2],
+      [`artifact:${other}@3`, 1],
     ]);
-    expect(files).toEqual(['page-photos/a%20b.jpg', '../c.PNG', 'd.webp', 'file.jpeg']);
+    expect(files).toEqual(['page-photos/a%20b.jpg', '../c.PNG', 'd.webp']);
     expect(pictureArtifact(`artifact:${id}@2`)).toEqual({ artifactId: id, version: 2 });
     expect(pictureArtifact(`artifact:${id}`)).toEqual({ artifactId: id });
   });
@@ -51,6 +53,20 @@ describe('the pictures of agent HTML', () => {
     expect(body.match(/src="artifact:/gu)).toHaveLength(3);
   });
 
+  it('are never words of the page', () => {
+    const address = `artifact:${id}`;
+    const page = (reference: string) =>
+      `<!-- ${address} --><title>${address}</title><p>1 < 2 ${address}</p>
+      <img ALT="${address}, a > b" title='${address}' src='${reference}' data-title="${reference}">
+      <a download=${address} href=${reference}>${address}</a><i style="background:url(${reference})">x</i>
+      <SCRIPT>const a = '<p title="${reference}">${reference}</p>'</SCRIPT>${address}
+      <style>p{background:url(${reference})}</style><img src="${reference}`;
+    expect(withReferences(page(address), new Map([[address, 'a.jpg']]))).toBe(page('a.jpg'));
+    expect([...pictureReferences({ html: page(address) }).artifacts]).toEqual([[address, 8]]);
+    const words = '<img src="a.jpg" alt="b.jpg"><p>c.jpg</p>';
+    expect(pictureReferences({ html: words }).files).toEqual(['a.jpg']);
+  });
+
   it('get other addresses in a document', () => {
     expect(
       withReferences(`<img src="artifact:${id}@1">`, new Map([[`artifact:${id}@1`, 'a/b.jpg']])),
@@ -59,7 +75,25 @@ describe('the pictures of agent HTML', () => {
 
   it('are searched in linear time', () => {
     const started = performance.now();
-    pictureReferences(['"'.repeat(200_000), '"a'.repeat(100_000), `"${'a.'.repeat(200_000)}`]);
-    expect(performance.now() - started).toBeLessThan(1_000);
+    for (const part of [
+      '"',
+      '"a',
+      'a.',
+      '<a',
+      '<a ="',
+      "<a b='",
+      '<a b="\'>',
+      '<!--',
+      '<script>',
+      '<style ',
+      '= ',
+      '<a b ',
+    ]) {
+      const html = `"${part.repeat(400_000 / part.length)}`;
+      pictureReferences({ html });
+      pictureReferences({ html: `<a ${html}` });
+    }
+
+    expect(performance.now() - started).toBeLessThan(3_000);
   });
 });

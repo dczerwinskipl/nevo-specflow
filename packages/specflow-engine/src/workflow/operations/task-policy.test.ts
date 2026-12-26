@@ -59,6 +59,21 @@ describe('task.md is the first entry of every effective context (#359)', () => {
     });
   });
 
+  it('leaves the files a document brought along out of the default context', async () => {
+    const origin = { ref: 'artifact:x@1', sessionId: 's', revision: 'r' };
+    const mock = { id: 'mock', path: 'mock.html', type: 'mock', origin };
+    const photo = { ...mock, id: 'photo', path: 'mock-photos-a.jpg' };
+    const { entries } = await effectiveContextOf({ references: fakeReferences() }, SPEC, {
+      documents: [...documents, mock, { ...photo, origin: { ...origin, broughtBy: 'mock' } }],
+    });
+
+    expect(entries.map(({ kind, ...entry }) => [kind, 'id' in entry && entry.id])).toEqual([
+      ['task-document', 'task'],
+      ['task-document', 'mock'],
+      ['specification-document', 'overview'],
+    ]);
+  });
+
   it('names a refused entry by its position in the list a create or an edit sent', () => {
     const listed = [path, overview];
     const effective = withTaskDocumentFirst(listed);

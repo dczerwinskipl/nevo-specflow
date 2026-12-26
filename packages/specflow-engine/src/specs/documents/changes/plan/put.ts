@@ -1,3 +1,5 @@
+import { TASK_DOCUMENTS_MAX } from '@nevo/specflow-contracts/documents';
+
 import type { ManifestDocument } from '../../../model';
 import { foldPathKey } from '../../../document-rules/document-paths';
 import { classifyContent, extensionOf } from '../../content-kinds';
@@ -31,7 +33,8 @@ import type { PlanningOptions, PlanningSnapshot } from './snapshot';
  * has rules of its own. The same content with the same origin changes nothing.
  *
  * The files a document brings along are registered with its type and name it in their origin. Those
- * it brought before and does not name any more are removed, unless somebody changed them since.
+ * it brought before and neither brings nor uses now are removed, unless somebody changed, renamed or
+ * moved them since.
  *
  * Internal to the Engine: no transport takes this action from a client.
  */
@@ -110,14 +113,14 @@ export function planPut(
     return document;
   }
 
-  for (const { files, ...entry } of request.documents) {
+  for (const { files, uses = [], ...entry } of request.documents) {
     const document = put(entry);
     if (files === undefined) {
       continue;
     }
 
     const { type } = document;
-    const named = new Set(files.map((file) => file.path));
+    const named = new Set([...files.map((file) => file.path), ...uses]);
     for (const file of files) {
       put({ ...file, type }, document);
     }
@@ -139,6 +142,13 @@ export function planPut(
     }
   }
 
+  if (snapshot.container.kind === 'task' && registry.length > TASK_DOCUMENTS_MAX) {
+    throw documentChangeError(
+      'limit-exceeded',
+      `A Task holds at most ${String(TASK_DOCUMENTS_MAX)} files, the pictures of its pages included, and this would make ${String(registry.length)}. Use fewer pictures.`,
+    );
+  }
+
   draft.registry = { documents: registry, folders: [...snapshot.manifest.folders] };
 
   return finishPlan(snapshot, 'put', draft);
@@ -153,6 +163,9 @@ export function broughtFiles(
 
   return owner ? documents.filter(({ origin }) => origin?.broughtBy === owner.id) : [];
 }
+
+/** Rounded up, so a size over a limit never reads as the limit. */
+const mib = (bytes: number) => String(Math.ceil((bytes / 1024 / 1024) * 10) / 10);
 
 function assertRequestBounds({ documents }: PutRequest): void {
   if (documents.length < 1 || documents.length > CREATE_DOCUMENTS_MAX_FILES) {
@@ -186,7 +199,10 @@ function assertRequestBounds({ documents }: PutRequest): void {
   }
 
   if (total > PUT_DOCUMENTS_MAX_TOTAL_BYTES) {
-    throw documentChangeError('too-large', 'The documents exceed the total content limit.');
+    throw documentChangeError(
+      'too-large',
+      `The documents and the pictures they bring have ${mib(total)} MiB together, and one change takes at most ${mib(PUT_DOCUMENTS_MAX_TOTAL_BYTES)} MiB. Use fewer pictures or smaller ones, such as photographs of a smaller width, or hand over fewer documents at once.`,
+    );
   }
 }
 

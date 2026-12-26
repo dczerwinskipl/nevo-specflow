@@ -73,6 +73,11 @@ export interface SessionWorkflowNoticeContext {
    */
   readonly blockComposer: (reason: string) => () => void;
   /**
+   * The stopped attempt waits for the owner's answer: the Composer asks for it in its empty field and
+   * its button is the ordinary Send, until the returned release is called. Stable across renders.
+   */
+  readonly expectAnswer: () => () => void;
+  /**
    * Opens a file of the Session's workspace (its current version) in the Session's file viewer:
    * a tab beside the conversation, a pushed screen without a split. Absent: no such viewer here.
    */

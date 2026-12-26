@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CircleStop } from 'lucide-react';
 import type { ActiveWorkState } from '@nevo/specflow-contracts/specs/workspace';
+import type { AgentTurnEnd } from '@nevo/specflow-contracts/workflow';
 import type { AgentNameSource } from '../../../shared/agents/agentDisplayName';
 import { productIcons } from '../../../shared/product-icons';
 import { useOpenSession } from './agent/useOpenSession';
@@ -21,6 +22,7 @@ export function NowExecutor({
   state,
   title,
   asks,
+  turnEnd,
   at,
   sessionId,
   sessionGone = false,
@@ -41,6 +43,8 @@ export function NowExecutor({
   readonly title?: string | undefined;
   /** What a waiting agent asks for, in the row's line ("asks to change its Task"). */
   readonly asks?: string | undefined;
+  /** How the Turn of an agent that waits for an answer ended: the row then says when, not "asked". */
+  readonly turnEnd?: AgentTurnEnd | undefined;
   /** When that state began (its time: how long it runs, or when it asked, finished, stopped). */
   readonly at: string;
   /** The agent's Session; without one there is no Session command. */
@@ -118,6 +122,7 @@ export function NowExecutor({
         work={{
           state,
           activityAt: at,
+          ...(turnEnd ? { stop: turnEnd } : {}),
           actor: agent,
           step: { id: '', title: '' },
           taskTitle: subject ?? '',

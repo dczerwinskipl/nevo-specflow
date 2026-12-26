@@ -435,6 +435,10 @@ function ownerChoiceRows(
   ];
 }
 
+/** How a Turn ends that waits for the owner: SpecFlow then says so, and the questions stand last. */
+const WAITING_FOR_ANSWER =
+  'When you end your Turn to wait for an answer or feedback, do not finish the step: say in your last message that the step is not finished yet, and put the questions at its very end, short, concrete, numbered when there are several, clear without the rest of the message, and nothing after them. The answer arrives as the next message of this attempt.';
+
 /**
  * The one table that says where each thing the agent has to say goes (`routing`): generated from
  * the step's own results and gates, the subject and the operations the scope admits, never from a
@@ -550,6 +554,8 @@ function renderRouting(context: StepContext, scope: AgentWriteScope, automated: 
     '| You have | Do this | Then |',
     '| --- | --- | --- |',
     ...rows.map((row) => `| ${row.join(' | ')} |`),
+    // Nobody reads the last message of an automated Task: its rows say what to do instead.
+    ...(scope.taskId === undefined || !automated ? ['', WAITING_FOR_ANSWER] : []),
   ];
 }
 

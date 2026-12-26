@@ -363,6 +363,14 @@ export const EndedWithoutResult: Story = {
 };
 
 /**
+ * The agent ended its answer without finishing the step: the row waits for the owner's reply, given
+ * in the Session; resuming without one is in the `⋯`.
+ */
+export const WaitsForAnswer: Story = {
+  args: { scenario: 'attempt-no-result', locale: 'pl' },
+};
+
+/**
  * Stopped by the provider's usage limit (#249): the note says why, from the Session's record of the
  * Turn, and when the limit resets; Resume agent stays as Continue's own check allows it.
  */

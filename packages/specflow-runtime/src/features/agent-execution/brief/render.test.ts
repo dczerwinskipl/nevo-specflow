@@ -502,8 +502,19 @@ describe('agent brief', () => {
         | The same, and an answer may need the solution designed again: a new business case to handle, for example, and not a rule of this work | The same question, with one more option: escalate, so it is decided outside this step | When the owner picks it: \`notes add --decision\`, or \`notes escalate\` when an open note asks it already, with the question and your recommendation, complete what is already clear, then finish and say in the feedback what waits for the decision |
         | A short question, a missing prerequisite, or a tool or environment that fails | Ask in the Session, with the command and its error | Wait for the answer, then continue |
         | A Task to resume, put on hold or cancel | \`--task-decisions-file\` in your finish | The owner confirms it |
-        | A text the project should keep | \`specs documents add\` or \`specs documents save\` | Name the document in the feedback |"
+        | A text the project should keep | \`specs documents add\` or \`specs documents save\` | Name the document in the feedback |
+
+        When you end your Turn to wait for an answer or feedback, do not finish the step: say in your last message that the step is not finished yet, and put the questions at its very end, short, concrete, numbered when there are several, clear without the rest of the message, and nothing after them. The answer arrives as the next message of this attempt."
       `);
+    });
+
+    it('says how a Turn ends that waits for an answer, but not to an automated Task', () => {
+      const waiting = 'When you end your Turn to wait for an answer or feedback';
+      const finish = { transitions: [go, stop] };
+
+      expect(step(undefined, finish, { automated: true }).routing).toContain(waiting);
+      expect(step('T1', finish).routing).toContain(waiting);
+      expect(step('T1', finish, { automated: true }).brief).not.toContain(waiting);
     });
 
     it("names the owner's permission as the way to a change of the agent's own Task", () => {

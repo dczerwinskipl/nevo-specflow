@@ -632,6 +632,8 @@ function ManagedSessionConversation({
   // continues it (typing stays possible; a kept request is still retried).
   const attemptBlocked =
     !!agentAttempt && !snapshot?.activeTurn && !state.pending ? state.attemptBlocked : undefined;
+  // The workflow step notice says the attempt waits for the owner's answer: an ordinary message.
+  const answerExpected = !!agentAttempt && !snapshot?.activeTurn && state.answerExpected;
   const free =
     !state.commandBusy &&
     // The workflow step notice's Resume agent is being sent: the Composer waits for it.
@@ -735,6 +737,7 @@ function ManagedSessionConversation({
           canManage: snapshot.session.capabilities.manage,
           holdComposer: () => feed.holdAttempt(),
           blockComposer: feed.blockAttempt,
+          expectAnswer: feed.expectAnswer,
           openWorkspaceFile: (path: string) => openWorkspaceFile({ path }),
         }
       : undefined;
@@ -773,12 +776,12 @@ function ManagedSessionConversation({
   const sentToSession = state.outgoing.filter((message) => !sentWaiting.includes(message));
   const isEmpty = !snapshot?.entries.length && !state.outgoing.length;
   // The same action in every state; only what it does is named: with the attempt's agent stopped,
-  // a message continues the attempt.
+  // a message continues the attempt. An agent that waits for an answer just gets a message.
   const sendActionLabelKey = canCancel
     ? 'managedSession.cancel'
     : state.pending
       ? 'managedSession.retrySend'
-      : agentAttempt && !snapshot?.activeTurn
+      : agentAttempt && !snapshot?.activeTurn && !answerExpected
         ? 'managedSession.continueAttempt'
         : 'managedSession.send';
   const handleComposerSubmit = () => {
@@ -1454,7 +1457,9 @@ function ManagedSessionConversation({
                                 t(
                                   agentWorking && !unknownTurn
                                     ? 'managedSession.composerPlaceholderWorking'
-                                    : 'managedSession.composerPlaceholder',
+                                    : answerExpected
+                                      ? 'managedSession.composerPlaceholderAnswer'
+                                      : 'managedSession.composerPlaceholder',
                                   { agent: agentName },
                                 )
                               }

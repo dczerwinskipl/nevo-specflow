@@ -147,6 +147,8 @@ function renderNotice(
   const holdComposer = vi.fn(() => release);
   const unblock = vi.fn();
   const blockComposer = vi.fn((_reason: string) => unblock);
+  const answered = vi.fn();
+  const expectAnswer = vi.fn(() => answered);
   const defaults = createSpecFlowAppServices();
   // A result waiting for the owner: its committed attempt and its Task's documents (the preview).
   const confirming = projection.position.kind === 'awaiting-confirmation';
@@ -193,6 +195,7 @@ function renderNotice(
     canManage: options.canManage ?? true,
     holdComposer,
     blockComposer,
+    expectAnswer,
   });
   const tree = (runningTurnId: string | undefined) => (
     <QueryClientProvider client={client}>
@@ -245,6 +248,8 @@ function renderNotice(
     release,
     blockComposer,
     unblock,
+    expectAnswer,
+    answered,
     refreshAttempts,
     /** The notice above the Composer alone. */
     composer: () => rendered.getByTestId('composer'),
@@ -364,6 +369,102 @@ function recordMenu(entry: HTMLElement): string[] {
 
   return screen.getAllByRole('menuitem').map((item) => item.textContent ?? '');
 }
+
+describe('the Session of a step whose agent ended its Turn without a result', () => {
+  const WAITS = 'The step is not finished yet. The agent is waiting for your answer.';
+
+  it('says once that the step goes on and the agent waits, and asks for the answer in the Composer', async () => {
+    const { container, expectAnswer, answered, turn } = renderNotice(attempt('no-result'));
+
+    const note = await screen.findByText(WAITS);
+    expect(container.querySelector('[data-step-notice="answer"]')?.textContent).toBe(WAITS);
+    // Nothing went wrong and no button competes with the answer.
+    expect(note.closest('p')?.querySelector('.text-status-attention')).toBeNull();
+    expect(resume()).toBeNull();
+    expect(screen.queryByText('Ended without a result.')).toBeNull();
+    expect(expectAnswer).toHaveBeenCalledOnce();
+
+    // The answer continues the attempt: the Composer goes back to its own words.
+    turn('t3');
+    expect(answered).toHaveBeenCalledOnce();
+  });
+
+  it('keeps resuming without an answer, Switch agent… and the routes in its ⋯', async () => {
+    const start = vi.fn(() => Promise.resolve(continued(SESSION_ID)));
+    renderNotice(attempt('no-result'), { startAgentExecution: start });
+
+    await screen.findByText(WAITS);
+    openNoticeMenu();
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'Resume without an answer',
+      'Switch agent…',
+      'Open the Specification',
+      'Open the Task',
+    ]);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Resume without an answer' }));
+    await waitFor(() =>
+      expect(start).toHaveBeenCalledWith(
+        { specId: SPEC, taskId: TASK },
+        { requestId: expect.any(String) as string, expected: { step: 'implement', attempt: 2 } },
+      ),
+    );
+  });
+
+  it('stays while the answer is sent, and then resumes nothing beside it', async () => {
+    renderNotice(attempt('no-result'), {
+      composerBusy: true,
+      composerBusyReason: 'sending',
+      messageContinuesAttempt: false,
+    });
+
+    await screen.findByText('Sending message in the composer…');
+    openNoticeMenu();
+    const item = screen.getByRole('menuitem', { name: 'Resume without an answer' });
+    expect(item.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('asks nothing of someone who may only view the Session', async () => {
+    const { expectAnswer } = renderNotice(attempt('no-result'), {
+      canManage: false,
+      messageContinuesAttempt: false,
+    });
+
+    await screen.findByText('The step is not finished yet. The agent is waiting for an answer.');
+    expect(expectAnswer).not.toHaveBeenCalled();
+  });
+
+  it('keeps the way to pass on the answer to a change of its Task', async () => {
+    const { expectAnswer } = renderNotice(attempt('no-result'), {
+      taskChanges: asked('allowed', {}, true),
+    });
+
+    expect(await screen.findByRole('button', { name: 'Resume agent' })).toBeTruthy();
+    expect(screen.queryByText(WAITS)).toBeNull();
+    expect(expectAnswer).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'owner-stopped',
+    'runtime-interrupted',
+    'process-stopped',
+    'interrupted',
+    'provider-error',
+    'failed',
+  ] as const)('leaves an agent that ended by %s as it was', async (cause) => {
+    const projection = attempt('no-result');
+    const { expectAnswer } = renderNotice({
+      ...projection,
+      agentAttempt: {
+        ...projection.agentAttempt!,
+        turn: { ...projection.agentAttempt!.turn, end: { cause } },
+      },
+    });
+
+    expect(await screen.findByRole('button', { name: 'Resume agent' })).toBeTruthy();
+    expect(screen.queryByText(WAITS)).toBeNull();
+    expect(expectAnswer).not.toHaveBeenCalled();
+  });
+});
 
 describe('the Session of a step whose agent stopped', () => {
   it('resumes the attempt the owner was shown, and stays in this Session', async () => {

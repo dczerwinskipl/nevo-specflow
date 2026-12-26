@@ -7,12 +7,23 @@ import {
   getTaskStatePresentation,
   readyToContinueMark,
   resolveInProgressWorkState,
+  shownWorkState,
   TASK_STATUS_IDS,
   taskStatusSupporting,
   taskToneText,
 } from './statusPresentation';
 
 describe('Task status presentation', () => {
+  it('shows an agent that ended its Turn without a result as waiting for the owner’s answer', () => {
+    const work = { state: 'stopped', stop: { cause: 'no-result' }, sessionId: 's' } as const;
+
+    expect(shownWorkState(work)).toBe('waiting-for-owner');
+    // Without its Session there is nowhere to answer; another cause is a stop.
+    expect(shownWorkState({ state: 'stopped', stop: work.stop })).toBe('stopped');
+    expect(shownWorkState({ ...work, stop: { cause: 'provider-error' } })).toBe('stopped');
+    expect(shownWorkState({ state: 'stopped', sessionId: 's' })).toBe('stopped');
+  });
+
   it('maps every presented status to one mark and tone', () => {
     const marks = Object.fromEntries(
       TASK_STATUS_IDS.map((id) => {

@@ -88,6 +88,25 @@ describe('activeWorksOf', () => {
     },
   );
 
+  it('asks for the owner’s answer when the agent ended its Turn without a result, and only then', () => {
+    const itemOf = (cause: 'no-result' | 'owner-stopped') =>
+      activeWorksOf({
+        attempts: [attempt('a')],
+        attention: [],
+        turns: new Map([
+          ['a', turn({ turn: 'ended', endedAt: '2026-12-01T10:08:00.000Z', end: { cause } })],
+        ]),
+      }).attention[0];
+
+    expect(itemOf('no-result')).toMatchObject({
+      code: 'attempt-interrupted',
+      action: 'answer-session',
+      reason: 'The agent is waiting for your answer: reply in its session.',
+    });
+    expect(itemOf('owner-stopped')).toMatchObject({ code: 'attempt-interrupted' });
+    expect(itemOf('owner-stopped')).not.toHaveProperty('action');
+  });
+
   it('reads a running Turn as working, since the Turn started', () => {
     const { works, attention } = activeWorksOf({
       attempts: [attempt('a')],

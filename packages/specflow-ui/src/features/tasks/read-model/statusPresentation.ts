@@ -1,4 +1,4 @@
-import type { ActiveWorkState } from '@nevo/specflow-contracts/specs/workspace';
+import type { ActiveWork, ActiveWorkState } from '@nevo/specflow-contracts/specs/workspace';
 import { cn, type IconGlyph, type IconName, type StatusTone } from '@nevo/ui';
 import type { TFunction } from 'i18next';
 import type { SemanticSupporting } from '../../../shared/operational-list';
@@ -158,6 +158,18 @@ export const changesRequestedMark: TaskMark = {
   icon: 'undo',
   className: taskToneText.attention,
 };
+
+/**
+ * The state an open attempt is shown in. A stopped agent that ended its Turn without a result waits
+ * for the owner's answer in its Session, as one that asked: nothing went wrong. Without its Session
+ * there is nowhere to answer.
+ */
+export const shownWorkState = (
+  work: Pick<ActiveWork, 'state' | 'stop' | 'sessionId'>,
+): ActiveWorkState =>
+  work.state === 'stopped' && work.stop?.cause === 'no-result' && work.sessionId !== undefined
+    ? 'waiting-for-owner'
+    : work.state;
 
 /**
  * Presentation of an open attempt (`ActiveWorkState`) shared across NOW (`TaskWorkRow`) and

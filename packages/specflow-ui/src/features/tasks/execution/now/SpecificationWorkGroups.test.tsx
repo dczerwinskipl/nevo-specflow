@@ -548,6 +548,37 @@ describe('SpecificationWorkGroups', () => {
     }
   });
 
+  it('leads to the Session of an agent that ended its Turn without a result', () => {
+    renderGroups({ activeWorks: [work('T-4', 'stopped', { stop: { cause: 'no-result' } })] });
+    const row = screen.getByRole('link', { name: /Task T-4/ }).closest('li')!;
+
+    expect(row.textContent).toContain('Waiting for your answer');
+    expect(row.textContent).not.toMatch(/Agent stopped|Ended without a result|asked/u);
+    expect(within(row).getByRole('button', { name: 'Answer in the session' })).toBeTruthy();
+    expect(within(row).queryByRole('button', { name: 'Resume agent' })).toBeNull();
+    fireEvent.keyDown(within(row).getByRole('button', { name: /^More for/ }), { key: 'Enter' });
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'Resume without an answer',
+      'Switch agent…',
+      'Take over…',
+    ]);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Resume without an answer' }));
+    expect(commands.resume).toHaveBeenCalledWith('T-4');
+  });
+
+  it('keeps the blocked row while the provider of an agent that ended without a result is held', () => {
+    commands.resumeBlocked.set('T-4', { hint: 'Usage limit · 14:20', held: true });
+    try {
+      renderGroups({ activeWorks: [work('T-4', 'stopped', { stop: { cause: 'no-result' } })] });
+      const row = screen.getByRole('link', { name: /Task T-4/ }).closest('li')!;
+
+      expect(row.textContent).toContain('Agent stopped');
+      expect(within(row).getByRole('button', { name: 'Switch agent…' })).toBeTruthy();
+    } finally {
+      commands.resumeBlocked.clear();
+    }
+  });
+
   // ADR 0036 (C1 PR 2, owner option a): the provider refused to resume at the last Turn. Switch
   // agent… leads, and Resume
   // agent stays available in the ⋯ with why it is not the lead.

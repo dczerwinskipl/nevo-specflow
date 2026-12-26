@@ -2031,6 +2031,48 @@ describe('Hand to agent', () => {
     });
   });
 
+  it('says that the agent ended its Turn without a result, and a message then continues the attempt', async () => {
+    const f = fakes({ running: true, turnEnding: { outcome: 'completed' } });
+    await f.execution.startAgentStepExecution(request('00000000-0000-4000-8000-0000000000f8'));
+    await f.endTurn();
+    expect(await f.execution.turnActivity(subject)).toMatchObject({
+      turn: 'ended',
+      end: { cause: 'no-result' },
+    });
+
+    // The refused result of an earlier Turn is what the owner has to know then, as on the Task.
+    const refusedBefore = {
+      transition: 'done',
+      state: 'refused',
+      submittedAt: 's',
+      invocationId: 'an-earlier-turn',
+    } as never;
+    f.editJournal((journal) => ({ ...journal, proposal: refusedBefore }));
+    const activity = await f.execution.turnActivity(subject);
+    expect(activity).toMatchObject({ turn: 'ended', endedAt: expect.any(String) as string });
+    expect(activity).not.toHaveProperty('end');
+
+    // Not while the Turn is not finalized: without its end it would read as never sent.
+    const finalized = f.attempt()!.journal.turns;
+    f.editJournal((journal) => ({
+      ...journal,
+      turns: journal.turns.map(({ finalizedAt: _finalizedAt, ...turn }) => turn),
+    }));
+    expect(await f.execution.turnActivity(subject)).toMatchObject({ end: { cause: 'no-result' } });
+    f.editJournal(({ proposal: _proposal, ...journal }) => ({ ...journal, turns: finalized }));
+
+    const answered = await f.execution.ownerMessage({
+      subject,
+      sessionId: f.attempt()!.journal.actor.details.sessionId!,
+      principal: 'owner',
+      requestId: '00000000-0000-4000-8000-0000000000f9',
+      message: 'Eight hours.',
+      expectedAttempt: ATTEMPT,
+    });
+    expect(answered?.delivery).toBe('continued');
+    expect(f.attempt()?.journal.turns).toHaveLength(2);
+  });
+
   it('keeps Continue to the owner after a refused resume: the cause is said, Resume stays possible', async () => {
     const f = fakes({
       running: true,

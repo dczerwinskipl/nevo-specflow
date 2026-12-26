@@ -2414,6 +2414,7 @@
     },
     "composerPlaceholder": "Message {{agent}}…",
     "composerPlaceholderWorking": "Add an instruction for {{agent}}…",
+    "composerPlaceholderAnswer": "Reply to the agent…",
     "continueAttempt": "Resume with a message",
     "attemptMessage": {
       "state": {
@@ -3724,6 +3725,7 @@
       "sessionFallback": "the agent’s session",
       "checkOutcome": "Check outcome",
       "continue": "Resume agent",
+      "continueWithoutAnswer": "Resume without an answer",
       "retryStart": "Retry start",
       "line": {
         "working": "Agent working since {{since}}"
@@ -3817,8 +3819,10 @@
         "open": {
           "question": "Answer the question",
           "permission": "Answer the permission request",
-          "input": "Open the session"
-        }
+          "input": "Open the session",
+          "answer": "Answer in the session"
+        },
+        "answer": "The step is not finished yet. Read the agent’s last message and reply."
       }
     },
     "stopCause": {
@@ -3845,6 +3849,10 @@
         "cause": "{{cause}}"
       },
       "withMessage": "You can also resume with a message.",
+      "answer": {
+        "waiting": "The step is not finished yet. The agent is waiting for your answer.",
+        "waitingForOthers": "The step is not finished yet. The agent is waiting for an answer."
+      },
       "blocked": {
         "title": "The agent cannot resume",
         "changed_one": "{{count}} file changed since it stopped.",
@@ -4781,6 +4789,7 @@
         "escalated": "Escalated to the specification: {{tasks}}. Decide each task, or return the specification to an earlier step.",
         "broken": "The files of the task are inconsistent: restore them from Git.",
         "interrupted": "The agent stopped without a result: continue it, take it over or return the step.",
+        "awaitsAnswer": "The agent is waiting for your answer.",
         "outcomeUnknown": "Check on the task whether the agent has finished.",
         "outcomeUnknownSpecification": "Check in its session whether the agent has finished.",
         "sessionInput": "{{session}} waits for your input"

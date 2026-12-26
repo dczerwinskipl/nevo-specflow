@@ -365,11 +365,14 @@ RESULT                        Copy    the original output, verbatim, no gutter
   Composer writes to that attempt (ADR 0026, D23), at any time. The Composer stays where it is in
   every state; only its availability and its action change, never the layout:
   - The placeholder says the state: **Add an instruction for Claude Code…** while the agent works,
-    **Message Claude Code…** otherwise. The Model picker stays off because the attempt keeps its
+    **Reply to the agent…** while the workflow says that it waits for an answer (it ended its Turn
+    without a result), **Message Claude Code…** otherwise. The Model picker stays off because the attempt keeps its
     agent and model. The work-mode picker remains available; changing it persists on the Session
     and applies to later Turns until changed again. A running Turn keeps its recorded mode.
   - The one action: **Stop** while the agent works and nothing is typed, **Send** once a message is
     typed, **Resume with a message** while the agent is stopped (the message continues the attempt).
+    An agent that waits for an answer gets it with the ordinary **Send**, which continues the attempt
+    too.
   - Each message to the attempt says its state under its bubble: **Queued**, **Delivered** or **Not
     delivered**, never read or unread. What the state means is its tooltip (and accessible name),
     not a line under every message: Queued says when the agent gets it (at its next step, when it
@@ -410,7 +413,8 @@ RESULT                        Copy    the original output, verbatim, no gutter
   Specification the association names), the workflow adds one notice about that step: above the
   Composer while there is something to do here, else flat in the conversation at the end of the
   Turn that finished the attempt ([Continue from the agent's Session](workflow-execution.md#continue-from-the-agents-session)):
-  **Resume agent** (or **Retry start**) when this Session's attempt stopped, why the agent cannot
+  a light note that the step goes on and the agent waits for an answer, when it ended its Turn
+  without a result; **Resume agent** (or **Retry start**) when this Session's attempt stopped, why the agent cannot
   resume (with Check again, **Switch agent…** and the details folded away), both on the hand-off
   record's row family, or, once the attempt is over, its
   outcome, the next step (its name opens the step's preview in the existing secondary tabs) and

@@ -123,7 +123,8 @@ no trailing arrow and no row actions menu.
   ("<session> waits for your input"; the row leads with it and never says "agent working since"
   while the agent waits for you) and an agent attempt, of a Task or of the Specification's own
   step, that stopped without a result or whose outcome is unknown (so a step an agent no longer
-  works on, for example after a hard kill, never reads "agent working since"). An attention signal that is not the workflow's (demo evidence only) keeps its passive icon
+  works on, for example after a hard kill, never reads "agent working since"). An agent that ended
+  its Turn without a result reads "The agent is waiting for your answer.". An attention signal that is not the workflow's (demo evidence only) keeps its passive icon
   (review: document inspection; blocked: warning; input, decision or unknown reason: conversation)
   with the step block as its one concurrent qualifier; without a workflow position a Session count
   ("1 session active") is that qualifier. Summary prose is never a link.

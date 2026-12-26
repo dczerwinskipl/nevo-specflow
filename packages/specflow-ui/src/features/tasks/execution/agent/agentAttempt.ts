@@ -150,6 +150,25 @@ export function continuableAttemptOf(
 }
 
 /**
+ * The agent ended its Turn without proposing a result and nothing went wrong: the step waits for the
+ * owner's answer, given as a message in its Session. The Session's record alone says so (`no-result`),
+ * never the text of the agent's last message. Not while Continue is refused (`refused`, as shown:
+ * `shownContinueRefusal`), nor after a return the workflow refused: those say what to do themselves.
+ */
+export function waitsForAnswer(
+  { view, stage }: { readonly view: AgentAttemptView; readonly stage: AgentAttemptStage },
+  refused: UnavailableAgent | undefined,
+): boolean {
+  return (
+    stage.stage === 'stopped' &&
+    stage.proposal === undefined &&
+    view.turn.end?.cause === 'no-result' &&
+    view.returnRequest === undefined &&
+    refused === undefined
+  );
+}
+
+/**
  * The refusals the Now block explains itself, with the paths or the Session they are about; every
  * other reason is the shared blocker alert (`AgentBlocker`).
  */

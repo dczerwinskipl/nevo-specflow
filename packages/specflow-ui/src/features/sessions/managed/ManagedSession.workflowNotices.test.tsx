@@ -49,6 +49,7 @@ afterEach(() => {
 
 let release: (() => void) | undefined;
 let unblock: (() => void) | undefined;
+let answered: (() => void) | undefined;
 
 /** A contributed notice that shows what the Session screen gave it, and can hold its Composer. */
 function ProbeNotice(context: SessionWorkflowNoticeContext) {
@@ -63,6 +64,9 @@ function ProbeNotice(context: SessionWorkflowNoticeContext) {
         onClick={() => (unblock = context.blockComposer('Resume is blocked — see above.'))}
       >
         Block
+      </button>
+      <button type="button" onClick={() => (answered = context.expectAnswer())}>
+        Expect
       </button>
     </>
   );
@@ -221,6 +225,31 @@ describe('notices about the workflow step a Session was made for', () => {
     act(() => release?.());
 
     expect(send().disabled).toBe(false);
+  });
+
+  it('asks for the answer with the ordinary Send while the notice waits for one', async () => {
+    const start = vi.fn<ManagedSessionsApi['start']>(() => new Promise(() => undefined));
+    renderSession(stopped(), specification, start);
+    const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expect' }));
+    expect(editor.placeholder).toBe('Reply to the agent…');
+    fireEvent.change(editor, { target: { value: 'Eight hours.' } });
+    expect(screen.queryByRole('button', { name: 'Resume with a message' })).toBeNull();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Send' }).disabled).toBe(false);
+
+    // Any other stop keeps its own label.
+    act(() => answered?.());
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Expect' }));
+
+    // The answer is a message to the same attempt.
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() =>
+      expect(start.mock.calls[0]?.[1]).toMatchObject({
+        agentAttempt: { attemptId: stopped().session.agentAttempt!.attemptId },
+      }),
+    );
   });
 
   it('tells the notice the Composer is busy while its message to the attempt is unanswered', async () => {

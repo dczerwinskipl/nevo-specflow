@@ -913,6 +913,17 @@ export const SCENARIOS = {
       W.token(),
     ],
   },
+  // An agent that ended its answer waits for the owner's reply, beside one the owner stopped.
+  waitsForAnswer: {
+    works: () => [
+      { ...W.audit(), stop: { cause: 'no-result' as const } },
+      {
+        ...work('T-06', 'Session timeout warning', STEP.implement, 'stopped', 20),
+        stop: { cause: 'owner-stopped' as const },
+      },
+      W.token(),
+    ],
+  },
   // Switch agent… (owner round 4): two Tasks Claude's usage limit stopped, which the Runtime holds
   // every start of Claude for, so also the one the owner stopped; Resume agent leads Codex's.
   stoppedSwitch: {

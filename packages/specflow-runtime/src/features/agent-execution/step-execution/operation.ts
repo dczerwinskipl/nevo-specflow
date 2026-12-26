@@ -1437,17 +1437,26 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       options.waiting === true &&
       (asks !== undefined || (await ownerWait(active, state)) !== undefined);
 
+    const { proposal, returnRequest } = active.journal;
+    // The refused result of an earlier Turn, or a return, is what the owner has to know then, not
+    // that the last Turn ended without another result: that alone would read as a wait for an answer.
+    // Before the Turn is finalized its end stays, since without both it would read as never sent.
+    const superseded =
+      end?.cause === 'no-result' &&
+      turn.finalizedAt !== undefined &&
+      (proposal !== undefined || (returnRequest && returnRequest.state !== 'applied'));
+
     return {
       step: active.step,
       attempt: active.attempt,
       turn: shown,
       ...(inFlight ? { starting: true as const } : {}),
-      ...(active.journal.proposal?.state === 'pending' ? { applying: true } : {}),
+      ...(proposal?.state === 'pending' ? { applying: true } : {}),
       ...(waits ? { waitingForOwner: true as const } : {}),
       ...(asks ? { taskChangeAt: asks.proposedAt } : {}),
       startedAt: turn.boundAt,
       ...(turn.finalizedAt !== undefined ? { endedAt: turn.finalizedAt } : {}),
-      ...(end ? { end } : {}),
+      ...(end && !superseded ? { end } : {}),
     };
   }
 

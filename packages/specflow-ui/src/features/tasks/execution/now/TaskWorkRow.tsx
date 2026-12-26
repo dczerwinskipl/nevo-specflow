@@ -231,6 +231,11 @@ export function taskWorkCommands(
      * the attempt still reads 100%. Resume agent stays available in the ⋯ with it.
      */
     readonly resumeBehind?: string | undefined;
+    /**
+     * The stopped agent waits for the owner's answer in its Session (`shownWorkState`): the way
+     * there leads, resuming without an answer is in the ⋯.
+     */
+    readonly answerInSession?: boolean;
   },
 ): readonly RowCommand[] {
   const session = (label: string): RowCommand[] =>
@@ -320,6 +325,19 @@ export function taskWorkCommands(
         ...command,
         inMenu: true,
       }));
+
+      if (handlers.answerInSession && handlers.openSession) {
+        return [
+          ...session(t('workflowExecution.agentAttempt.waiting.open.answer')),
+          {
+            ...resume,
+            label: t('workflowExecution.agentAttempt.continueWithoutAnswer'),
+            inMenu: true,
+          },
+          ...switchAgent,
+          takeOver,
+        ];
+      }
 
       return blocked
         ? [...switchAgent, resume, takeOver, ...openSession]
@@ -426,7 +444,8 @@ export function TaskWorkRow({
   const time =
     work.state === 'awaiting-confirmation'
       ? undefined
-      : asks
+      : // An agent that ended its Turn may not have asked anything: only when it ended is true.
+        asks || (work.state === 'waiting-for-owner' && work.stop)
         ? timeOf(work).ago
         : t(`workflowExecution.now.activeWorks.time.${work.state}`, timeOf(work));
   const agent = 'actorId' in work.actor ? undefined : work.actor;

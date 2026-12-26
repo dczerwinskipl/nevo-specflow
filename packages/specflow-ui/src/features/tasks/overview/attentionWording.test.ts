@@ -29,6 +29,19 @@ describe('attentionReason', () => {
     }
   });
 
+  it('says that an agent which ended its Turn without a result waits for the owner’s answer', () => {
+    const { t } = createSpecFlowI18n('en');
+    const say = (facts: Partial<AttentionItem>) =>
+      translateMessage(
+        t,
+        attentionReason({ ...item('task'), code: 'attempt-interrupted', ...facts }, undefined)!,
+        'en',
+      );
+
+    expect(say({ action: 'answer-session' })).toBe('The agent is waiting for your answer.');
+    expect(say({})).toMatch(/^The agent stopped without a result/u);
+  });
+
   it('counts the notes that hold the completion in the title, in both languages', () => {
     const say = (locale: 'en' | 'pl', count: number) => {
       const notes = Array.from({ length: count }, (_, index) => ({

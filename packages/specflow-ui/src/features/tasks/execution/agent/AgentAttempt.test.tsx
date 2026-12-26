@@ -435,6 +435,32 @@ describe('an agent that stopped', () => {
     await waitFor(() => expect(opened).toEqual([`/sessions/${SESSION_ID}?collection=current`]));
   });
 
+  it('waits for the owner’s answer in the Session when it ended its Turn without a result', async () => {
+    const start = vi.fn(() => Promise.resolve(continued));
+    const { container, opened } = renderNow('no-result', { startAgentExecution: start });
+
+    const row = container.querySelector('[data-now-executor="waiting-for-owner"]')!;
+    expect(row.textContent).toContain('Waiting for your answer');
+    expect(row.textContent).toContain(
+      'The step is not finished yet. Read the agent’s last message and reply.',
+    );
+    // It may not have asked: the row says only when it ended.
+    expect(row.textContent).not.toMatch(/asked|stopped/u);
+    expect(screen.queryByText('Ended without a result.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Resume agent' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Answer in the session' }));
+    expect(opened.at(-1)).toContain(SESSION_ID);
+    expect(start).not.toHaveBeenCalled();
+
+    expect(rowMenu(container)).toEqual(
+      expect.arrayContaining(['Resume without an answer', 'Switch agent…', 'Take over…']),
+    );
+    // No dialog that asks for a note: that would be the answer.
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Resume without an answer' }));
+    await waitFor(() => expect(start).toHaveBeenCalledOnce());
+  });
+
   it('opens nothing when the owner closed the Continue dialog while the Continue was sent', async () => {
     let answer: (result: typeof continued) => void = () => undefined;
     const start = vi.fn(() => new Promise<typeof continued>((resolve) => (answer = resolve)));

@@ -517,6 +517,11 @@ approval. The note row says to continue,
 and that a `notes` gate counts the note where the step declares one. The owner's note handling text
 (`notes-handling`) stands beside the table unchanged.
 
+Under the table, except in a Task that automation runs, one paragraph says how the agent waits for an
+answer: it ends its Turn without finishing the step, says so in its last message and puts its questions at
+the very end of it. The owner sees that end above the Composer, and the answer is the next message of the
+same attempt.
+
 **Findings.** Two sections (`brief/findings.ts`, ADR 0040). `findings` lists the open
 [findings](../workflow/workflow-findings.md), blocking first, each with its last answer (its author, attempt and
 time), the owner's last answer when an agent answered after it, and its latest remarks, and counts the closed ones. Its first line names the attempt that last changed an open one, so

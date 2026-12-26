@@ -36,6 +36,8 @@ export type AttemptCase =
   /** This Project has no record of the attempt. */
   | 'unrecorded'
   | 'stopped'
+  /** Its agent ended its answer without finishing the step: it goes on with the owner's reply. */
+  | 'no-result'
   | 'stopped-limit'
   | 'refused'
   | 'continue-refused'
@@ -185,9 +187,11 @@ function view(c: Exclude<AttemptCase, 'confirmation'>): AgentAttemptView {
                   ? { turnId: '', state: 'unrecorded' as const }
                   : c === 'stopped-limit'
                     ? { ...ended, end: limitStop() }
-                    : c === 'resume-refused' || c === 'resume-refused-no-switch'
-                      ? { ...ended, end: resumeRefusedStop() }
-                      : ended),
+                    : c === 'no-result'
+                      ? { ...ended, end: { cause: 'no-result' as const } }
+                      : c === 'resume-refused' || c === 'resume-refused-no-switch'
+                        ? { ...ended, end: resumeRefusedStop() }
+                        : ended),
   };
 
   return {

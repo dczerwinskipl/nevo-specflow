@@ -1,5 +1,8 @@
 import type { PublicCloseSourceWorkspace } from '@nevo/specflow-engine';
-import type { SessionTurnBlocker } from '@nevo/specflow-contracts/specs';
+import type { CloseRefusalBlocker, SessionTurnBlocker } from '@nevo/specflow-contracts/specs';
+
+import type { RequestAuthorization } from '../../auth';
+import type { ViewableSessions } from '../../sessions';
 
 /**
  * Releases what the Runtime holds open in a workspace's checkout (the documentation index), so Close
@@ -33,6 +36,21 @@ export function sessionTurnBlocker(sessionIds: readonly string[]): SessionTurnBl
     subjectIds: [...sessionIds],
     message: 'An agent is still working.',
   };
+}
+
+/** The same blockers, naming only the Sessions the caller may view. */
+export function viewableBlockers<T extends CloseRefusalBlocker>(
+  blockers: readonly T[],
+  authz: RequestAuthorization,
+  viewable: ViewableSessions | undefined,
+): Promise<T[]> {
+  return Promise.all(
+    blockers.map(async (blocker) =>
+      blocker.kind === 'session-turn-running'
+        ? { ...blocker, subjectIds: [...((await viewable?.(authz, blocker.subjectIds)) ?? [])] }
+        : blocker,
+    ),
+  );
 }
 
 /**

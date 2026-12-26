@@ -11476,6 +11476,22 @@
               "archived-not-merged"
             ]
           },
+          "mergeState": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "pending"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "done"
+                ]
+              }
+            ]
+          },
           "outcome": {
             "anyOf": [
               {
@@ -12486,6 +12502,22 @@
                 "type": "string",
                 "enum": [
                   "recovery-required"
+                ]
+              }
+            ]
+          },
+          "mergeState": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "pending"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "done"
                 ]
               }
             ]
@@ -84190,6 +84222,22 @@
                                 "archived-not-merged"
                               ]
                             },
+                            "mergeState": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "pending"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "done"
+                                  ]
+                                }
+                              ]
+                            },
                             "outcome": {
                               "anyOf": [
                                 {
@@ -85200,6 +85248,22 @@
                                   "type": "string",
                                   "enum": [
                                     "recovery-required"
+                                  ]
+                                }
+                              ]
+                            },
+                            "mergeState": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "pending"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "done"
                                   ]
                                 }
                               ]

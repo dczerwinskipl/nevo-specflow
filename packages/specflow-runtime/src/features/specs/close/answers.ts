@@ -23,7 +23,8 @@ import { Type } from 'typebox';
 import { statusForDocumentError } from '../../documents';
 import { contractRef } from '../../../server/shared-contracts';
 import { toWire } from '../../workflow/wire';
-import { sessionTurnBlocker, WorkspaceBusyError } from './release-workspace';
+import type { ViewableSessions } from '../../sessions';
+import { sessionTurnBlocker, viewableBlockers, WorkspaceBusyError } from './release-workspace';
 
 export const errors = {
   400: Type.Union([contractRef(CloseErrorSchema), contractRef(RequestErrorResponseSchema)]),
@@ -45,13 +46,19 @@ interface CloseReply {
   code(status: CloseErrorStatus): { send(body: CloseError): unknown };
 }
 
+export interface CloseAnswerOptions {
+  readonly engine?: SpecFlowEngine;
+  /** Limits the Sessions a refusal names; without it none is named. */
+  readonly viewableSessions?: ViewableSessions;
+}
+
 /**
  * Runs a Close route with the Engine and answers a refusal of it as a {@link CloseError}. Any other
  * error is a defect for the Runtime error handler.
  */
 export async function answerClose<Reply extends CloseReply>(
-  engine: SpecFlowEngine | undefined,
-  request: Pick<FastifyRequest, 'log'>,
+  { engine, viewableSessions }: CloseAnswerOptions,
+  request: Pick<FastifyRequest, 'log' | 'authz'>,
   reply: Reply,
   body: (engine: SpecFlowEngine) => Promise<unknown>,
 ): Promise<Reply> {
@@ -75,7 +82,13 @@ export async function answerClose<Reply extends CloseReply>(
       throw error;
     }
 
-    reply.code(refusal.status).send(refusal.body);
+    const { blockers, ...body } = refusal.body;
+    reply.code(refusal.status).send({
+      ...body,
+      ...(blockers
+        ? { blockers: await viewableBlockers(blockers, request.authz, viewableSessions) }
+        : {}),
+    });
   }
 
   return reply;

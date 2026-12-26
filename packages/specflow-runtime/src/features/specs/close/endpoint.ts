@@ -8,7 +8,6 @@ import {
   previewPublicCloseOperation,
   previewPublicWorkspaceCloseOperation,
   readRegistrySnapshot,
-  type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 import {
   CloseOccupancySchema,
@@ -29,7 +28,7 @@ import type { FastifyPluginCallback } from 'fastify';
 
 import { contractRef } from '../../../server/shared-contracts';
 import { toWire } from '../../workflow/wire';
-import { answerClose, closeResult, errors, isClosed } from './answers';
+import { answerClose, closeResult, errors, isClosed, type CloseAnswerOptions } from './answers';
 import {
   authorizedPlan,
   closeGrants,
@@ -40,6 +39,7 @@ import { registerCloseOperationRoutes } from './operations';
 import {
   assertNoRunningTurns,
   specificationOccupancy,
+  viewableBlockers,
   whileReleased,
   type ReleaseWorkspace,
   type RunningSessions,
@@ -48,8 +48,7 @@ import {
 export type { ReleaseWorkspace, RunningSessions } from './release-workspace';
 export { WorkspaceBusyError } from './release-workspace';
 
-export interface SpecsCloseEndpointOptions {
-  readonly engine?: SpecFlowEngine;
+export interface SpecsCloseEndpointOptions extends CloseAnswerOptions {
   readonly releaseWorkspace?: ReleaseWorkspace;
   /** The Sessions whose Turn runs in a workspace now: a preview refuses while there are any. */
   readonly runningSessions?: RunningSessions;
@@ -95,7 +94,7 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
         },
       },
       async (request, reply) =>
-        answerClose(options.engine, request, reply, async (engine) => {
+        answerClose(options, request, reply, async (engine) => {
           const { specId } = request.params;
           const body = request.body as {
             operationId: string;
@@ -166,7 +165,7 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
         },
       },
       async (request, reply) =>
-        answerClose(options.engine, request, reply, async (engine) => {
+        answerClose(options, request, reply, async (engine) => {
           const { specId } = request.params;
           // The schema is chosen per `kind` above, so its static type cannot be inferred here.
           const query = request.query as {
@@ -224,15 +223,17 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
       },
     },
     async (request, reply) =>
-      answerClose(options.engine, request, reply, async (engine) => {
+      answerClose(options, request, reply, async (engine) => {
         const registry = await readRegistrySnapshot(engine);
 
+        const blockers = await specificationOccupancy(
+          registry,
+          request.params.specId,
+          options.runningSessions,
+        );
+
         return reply.code(200).send({
-          blockers: await specificationOccupancy(
-            registry,
-            request.params.specId,
-            options.runningSessions,
-          ),
+          blockers: await viewableBlockers(blockers, request.authz, options.viewableSessions),
         });
       }),
   );
@@ -253,7 +254,7 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
       },
     },
     async (request, reply) =>
-      answerClose(options.engine, request, reply, async (engine) => {
+      answerClose(options, request, reply, async (engine) => {
         projectWorkspaceCloseAllowed(request, engine);
         projectIntegrationAllowed(request, engine);
 
@@ -285,7 +286,7 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
       },
     },
     async (request, reply) =>
-      answerClose(options.engine, request, reply, async (engine) => {
+      answerClose(options, request, reply, async (engine) => {
         projectWorkspaceCloseAllowed(request, engine);
         projectIntegrationAllowed(request, engine);
         const params = {

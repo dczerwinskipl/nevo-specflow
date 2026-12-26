@@ -216,7 +216,18 @@ export function describeCloseRefusal(error: unknown): CloseRefusal | undefined {
 }
 
 function describeCloseError(error: CloseOperationError): CloseRefusal {
-  const { code, heldBy, repository, blockers, paths, setAside, worktree } = error;
+  const { code, heldBy, repository, paths, setAside, worktree } = error;
+  // The owner of an agent's claim is its Session.
+  const blockers =
+    heldBy?.kind === 'external'
+      ? [
+          {
+            kind: 'session-turn-running',
+            subjectIds: [heldBy.ownerId],
+            message: HELD_BY.external[1],
+          },
+        ]
+      : error.blockers;
   const onlyAgents =
     blockers.length > 0 && blockers.every((blocker) => blocker.kind === 'session-turn-running');
   const [reason, text] = onlyAgents

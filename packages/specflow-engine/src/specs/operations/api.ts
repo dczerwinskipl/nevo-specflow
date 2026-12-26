@@ -13,10 +13,11 @@ import {
   type CloseFilesChoice,
   type CloseJournal,
   type CloseSpecificationResult,
+  type PendingCleanup,
 } from '../lifecycle';
 import { previewWithDocumentFlush, previewWithDocumentHold, type CloseRequest } from '../lifecycle';
 import { inspectCloseOperation } from '../lifecycle';
-import { anotherOperation, readCloseMergeFacts } from '../lifecycle';
+import { anotherOperation, readCloseMergeFacts, readCloseMergeState } from '../lifecycle';
 import { closingWorkOf, readClosingWorkWithoutGit } from '../../workflow/agent/work-snapshot/close';
 import {
   projectCloseOperation,
@@ -55,10 +56,30 @@ export async function inspectPublicCloseOperation(
   return inspectionOf(journal);
 }
 
-function inspectionOf(journal: CloseJournal): PublicCloseInspection {
+async function inspectionOf(journal: CloseJournal): Promise<PublicCloseInspection> {
   const { integrationRequired, sourceWorkspace } = projectClosePlan(journal.plan);
 
-  return { ...projectCloseOperation(journal), integrationRequired, sourceWorkspace };
+  return { ...(await operationOf(journal)), integrationRequired, sourceWorkspace };
+}
+
+async function operationOf(
+  journal: CloseJournal,
+  cleanup?: PendingCleanup,
+): Promise<PublicCloseOperation> {
+  return projectCloseOperation(journal, {
+    cleanup,
+    mergeState: await readCloseMergeState(journal),
+  });
+}
+
+async function workspaceOperationOf(
+  journal: CloseJournal,
+  cleanup?: PendingCleanup,
+): Promise<PublicWorkspaceCloseOperation> {
+  return projectWorkspaceCloseOperation(journal, {
+    cleanup,
+    mergeState: await readCloseMergeState(journal),
+  });
 }
 
 /**
@@ -74,7 +95,7 @@ export async function pendingCloseOperation(
   return (
     journal &&
     (journal.plan.kind === 'workspace-close'
-      ? projectWorkspaceCloseOperation(journal)
+      ? workspaceOperationOf(journal)
       : inspectionOf(journal))
   );
 }
@@ -194,12 +215,12 @@ export async function resumeCloseOperation(
   const result = await resumeClose(engine, operationId, files);
 
   return result.journal.plan.kind === 'workspace-close'
-    ? projectWorkspaceCloseOperation(result.journal, cleanupOf(result))
+    ? workspaceOperationOf(result.journal, cleanupOf(result))
     : projectResult(result);
 }
 
-function projectResult(result: CloseSpecificationResult): PublicCloseOperation {
-  const operation = projectCloseOperation(result.journal, cleanupOf(result));
+async function projectResult(result: CloseSpecificationResult): Promise<PublicCloseOperation> {
+  const operation = await operationOf(result.journal, cleanupOf(result));
   const refusal =
     result.status === 'requires-resolution' ? describeCloseRefusal(result.refusal) : undefined;
 
@@ -276,7 +297,7 @@ export async function closeWorkspaceOperation(
 ): Promise<PublicWorkspaceCloseOperation> {
   const result = await closeWorkspace(engine, request);
 
-  return projectWorkspaceCloseOperation(result.journal, cleanupOf(result));
+  return workspaceOperationOf(result.journal, cleanupOf(result));
 }
 
 export async function inspectPublicWorkspaceCloseOperation(
@@ -289,5 +310,5 @@ export async function inspectPublicWorkspaceCloseOperation(
     return undefined;
   }
 
-  return projectWorkspaceCloseOperation(journal);
+  return workspaceOperationOf(journal);
 }

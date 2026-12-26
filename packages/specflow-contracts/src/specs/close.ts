@@ -323,8 +323,8 @@ export const ClosePreviewSchema = Type.Object(
 );
 export type ClosePreview = Static<typeof ClosePreviewSchema>;
 /**
- * Runtime only: agent Session Turns work in the checkout Close would remove (`subjectIds` are
- * Session ids). The Engine never reports it; the Runtime adds it to a `CLOSE_BLOCKED` refusal.
+ * Agent Session Turns work in a checkout the Close needs. `subjectIds`: their Sessions the caller may
+ * view; empty when there are only others, or none is known.
  */
 export const SessionTurnBlockerSchema = Type.Object({
   kind: Type.Literal('session-turn-running'),
@@ -565,6 +565,13 @@ export const CloseRefusalSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+/**
+ * Whether what a Close merges is on the target branch: `pending`, or `done`, also when it was there
+ * before. Absent: the Close merges nothing (archive-only, a primary checkout, Git off). An unfinished
+ * Close with `done` only has to bind the Specification to the target and remove the worktree.
+ */
+export const CloseMergeStateSchema = Type.Union([Type.Literal('pending'), Type.Literal('done')]);
+export type CloseMergeState = Static<typeof CloseMergeStateSchema>;
 export const CloseResultSchema = Type.Object(
   {
     operationId: OperationIdSchema,
@@ -588,6 +595,7 @@ export const CloseResultSchema = Type.Object(
      * which is not merged. A Worktree Close with a new `operationId` merges it; `resume` does not.
      */
     reason: Type.Optional(Type.Literal('archived-not-merged')),
+    mergeState: Type.Optional(CloseMergeStateSchema),
     outcome: Type.Optional(
       Type.Union([
         Type.Literal('integrated-and-removed'),
@@ -641,7 +649,8 @@ export const CloseErrorSchema = Type.Object(
     details: Type.Optional(DocumentErrorDetailsSchema),
     /**
      * `CLOSE_BLOCKED` (409): what the Specification workflow still holds, grouped, for a list with
-     * links. `message` of a blocker is display-only.
+     * links. With the reason `agent-working`, also of `CLOSE_CONFLICT` (409): the Sessions at work.
+     * `message` of a blocker is display-only.
      */
     blockers: Type.Optional(Type.Array(CloseRefusalBlockerSchema)),
     /**
@@ -706,6 +715,7 @@ export const CloseWorkspaceResultSchema = Type.Object(
       Type.Literal('in-progress'),
       Type.Literal('recovery-required'),
     ]),
+    mergeState: Type.Optional(CloseMergeStateSchema),
     outcome: Type.Optional(
       Type.Union([
         Type.Literal('worktree-integrated-and-removed'),

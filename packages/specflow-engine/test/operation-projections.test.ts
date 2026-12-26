@@ -8,6 +8,7 @@ import {
   projectClosePlan,
   projectClosePreview,
 } from '../src/specs/operations/projection';
+import { readCloseMergeState } from '../src/specs/lifecycle/merge-state';
 import type { CloseJournal, ClosePlan, CloseStage } from '../src/specs/lifecycle/model';
 
 const operationId = randomUUID();
@@ -124,6 +125,33 @@ describe('Q05 transport-neutral operation projections', () => {
     expect(result.conflictPaths).toEqual(
       status === 'requires-resolution' ? ['src/conflicted.ts'] : undefined,
     );
+  });
+
+  it('says whether the merge is done, and nothing of a Close without one', async () => {
+    const verified = journal('integration-verified');
+    const merged = {
+      ...verified,
+      integration: { ...verified.integration!, publishedCommit: 'a'.repeat(40) },
+    };
+    const archiveOnly = {
+      ...journal('archive-committed'),
+      plan: { ...plan, integrateToTargetBranch: false },
+    };
+
+    expect(
+      await Promise.all(
+        [
+          journal('reserved'),
+          journal('archived-linked-awaiting-integration'),
+          merged,
+          archiveOnly,
+        ].map(readCloseMergeState),
+      ),
+    ).toEqual(['pending', 'pending', 'done', undefined]);
+    expect(projectCloseOperation(merged, { mergeState: 'done' })).toMatchObject({
+      status: 'in-progress',
+      mergeState: 'done',
+    });
   });
 
   it('includes verified terminal outcomes and a minimal preview', () => {

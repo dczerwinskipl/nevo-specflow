@@ -36,6 +36,7 @@ import {
   type CloseOperationError,
 } from '../../src/testing';
 import { sweepIntegrationScratch } from '../../src/specs/lifecycle/git/scratch';
+import { pendingCloseOperation } from '../../src/specs/operations/api';
 import { createGitTestProject, git, commitStaged } from '../support/git-project';
 
 const cleanup: string[] = [];
@@ -434,9 +435,24 @@ describe('E2.T12–T13 linked Worktree Close lifecycle', () => {
       specId: spec.specId,
     });
     await prepareCloseGitIntegration(engine, operationId);
-    await publishCloseGitFastForward(engine, operationId);
+    // What a person reads when the Close stops around its merge.
+    const read: unknown[] = [];
+    const readPending = async () => {
+      const pending = await pendingCloseOperation(engine, spec.specId);
+      read.push([pending?.status, pending?.mergeState]);
+    };
+
+    await publishCloseGitFastForward(engine, operationId, readPending, readPending);
+    await readPending();
     const recorded = await rebindVerifiedClose(engine, operationId);
     expect(recorded.stage).toBe('binding-rebound');
+    await readPending();
+    expect(read).toEqual([
+      ['recovery-required', 'pending'],
+      ['recovery-required', 'done'],
+      ['in-progress', 'done'],
+      ['cleanup-pending', 'done'],
+    ]);
     const initialRevision = (await engine.readRegistry()).revision;
     await expect(rebindVerifiedClose(engine, operationId)).resolves.toEqual(recorded);
     expect((await engine.readRegistry()).revision).toBe(initialRevision);

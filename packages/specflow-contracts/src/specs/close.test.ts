@@ -1,7 +1,7 @@
 import { Value } from 'typebox/value';
 import { describe, expect, it } from 'vitest';
 
-import { CloseErrorSchema, ClosePreviewSchema } from './close';
+import { CloseErrorSchema, ClosePreviewSchema, CloseResultSchema } from './close';
 
 const missingTarget = {
   kind: 'integration-target-missing',
@@ -125,6 +125,20 @@ describe('Close refusal contract', () => {
     ).toBe(false);
     expect(blocker({ ...missingTarget, otherBranches: ['x'.repeat(256)] })).toBe(false);
   });
+});
+
+it('says of a Close whether its merge is done, or nothing when it merges nothing', () => {
+  const unfinished = {
+    operationId: '00000000-0000-4000-8000-000000000003',
+    specId: '00000000-0000-4000-8000-000000000001',
+    kind: 'specification-close',
+    status: 'in-progress',
+  };
+  const accepted = [{}, ...['pending', 'done', 'unknown'].map((mergeState) => ({ mergeState }))];
+
+  expect(
+    accepted.map((state) => Value.Check(CloseResultSchema, { ...unfinished, ...state })),
+  ).toEqual([true, true, true, false]);
 });
 
 describe('Close preview contract', () => {

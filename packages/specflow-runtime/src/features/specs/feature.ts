@@ -28,7 +28,7 @@ import type {
   SpecificationWorkspaceRepository,
   WorkspaceContributions,
 } from './workspace/repository';
-import type { SessionCoordinator, SessionReferenceOwner } from '../sessions';
+import type { SessionCoordinator, SessionReferenceOwner, ViewableSessions } from '../sessions';
 import type { RequestAuthorization } from '../auth';
 import type { OperationEventsStreamOptions, OperationProgressRegistry } from '../operations';
 
@@ -51,6 +51,8 @@ export interface SpecsFeatureDependencies {
   readonly releaseWorkspace?: ReleaseWorkspace;
   /** The Sessions whose Turn runs in a workspace now; Close refuses to remove such a checkout. */
   readonly runningSessions?: RunningSessions;
+  /** The Sessions a refused Close may name to the caller. */
+  readonly viewableSessions?: ViewableSessions;
   /**
    * The Session coordinator of branch update's Resolve with agent and Stop agent & abort (#264).
    * Absent (or answering `undefined`): this Runtime runs no agent Session for an update.
@@ -163,6 +165,9 @@ export function createSpecsFeature(options: CreateSpecsFeatureOptions = {}): Run
           : {}),
         ...(options.dependencies?.runningSessions
           ? { runningSessions: options.dependencies.runningSessions }
+          : {}),
+        ...(options.dependencies?.viewableSessions
+          ? { viewableSessions: options.dependencies.viewableSessions }
           : {}),
       });
       app.register(specsBranchUpdateEndpoint, {

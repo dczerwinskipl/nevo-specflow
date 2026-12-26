@@ -25,7 +25,14 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { contractRef } from '../../../server/shared-contracts';
 import { toWire } from '../../workflow/wire';
 import { specScope } from '../scope';
-import { answerClose, CloseNotFoundError, closeResult, errors, isClosed } from './answers';
+import {
+  answerClose,
+  CloseNotFoundError,
+  closeResult,
+  errors,
+  isClosed,
+  type CloseAnswerOptions,
+} from './answers';
 import {
   projectIntegrationAllowed,
   projectWorkspaceCloseAllowed,
@@ -39,8 +46,7 @@ const READ_DESCRIPTION =
 const RESUME_DESCRIPTION =
   'Continue an unfinished Close from where it stopped, mostly to remove its worktree (cleanup-pending). Needs the permissions of the Close. files replaces the recorded decision about the files of the worktree. 200 when completed or cleanup-pending, 202 while unsettled. A completed Close answers its result again. A Close with the reason archived-not-merged is not merged this way: start a Worktree Close with a new operationId.';
 
-export interface CloseOperationOptions {
-  readonly engine?: SpecFlowEngine;
+export interface CloseOperationOptions extends CloseAnswerOptions {
   readonly releaseWorkspace?: ReleaseWorkspace;
 }
 
@@ -81,7 +87,7 @@ export function registerCloseOperationRoutes(
         },
       },
       async (request, reply) =>
-        answerClose(options.engine, request, reply, async (engine) =>
+        answerClose(options, request, reply, async (engine) =>
           reply.code(200).send(toWire(await allowedClose(request, engine, kind, request.params))),
         ),
     );
@@ -104,7 +110,7 @@ export function registerCloseOperationRoutes(
         },
       },
       async (request, reply) =>
-        answerClose(options.engine, request, reply, async (engine) => {
+        answerClose(options, request, reply, async (engine) => {
           const { params, body } = request;
           const { sourceWorkspace } = await allowedClose(request, engine, kind, params);
           const result = await resume(engine, sourceWorkspace, params.operationId, body.files);
@@ -133,7 +139,7 @@ export function registerCloseOperationRoutes(
       },
     },
     async (request, reply) =>
-      answerClose(options.engine, request, reply, async (engine) => {
+      answerClose(options, request, reply, async (engine) => {
         const pending = await pendingCloseOperation(engine, request.params.specId);
         if (!pending) {
           return reply.code(200).send({});
@@ -176,7 +182,7 @@ export function registerCloseOperationRoutes(
       },
     },
     async (request, reply) =>
-      answerClose(options.engine, request, reply, async (engine) =>
+      answerClose(options, request, reply, async (engine) =>
         reply.code(200).send(toWire(await allowedWorkspaceClose(request, engine, request.params))),
       ),
   );
@@ -198,7 +204,7 @@ export function registerCloseOperationRoutes(
       },
     },
     async (request, reply) =>
-      answerClose(options.engine, request, reply, async (engine) => {
+      answerClose(options, request, reply, async (engine) => {
         const { params, body } = request;
         await allowedWorkspaceClose(request, engine, params);
         const { sourceWorkspace } = await planPublicWorkspaceCloseOperation(engine, params);

@@ -41,7 +41,8 @@ delete.
 
 1. **End of a Close.** A Close is effective once it is merged and the bindings are published. It then
    releases its claims on the target. `cleanup-pending`, with the worktree still on disk, is a
-   successful Close.
+   successful Close. A Close that stops between the merge and the bindings is unfinished, but says that
+   it is merged (`mergeState`), so it does not read as a failed one.
 2. **Removal is resumable.** The removal can stop for a reason the person sees and be continued in
    any process. It does not depend on later commits of the target or on other changes of the
    registry.

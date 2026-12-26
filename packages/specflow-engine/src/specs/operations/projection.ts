@@ -4,6 +4,7 @@ import { isCleanupPending } from '../lifecycle';
 import type {
   CloseJournal,
   CloseMergeFacts,
+  CloseMergeState,
   CloseOutcome,
   ClosePlan,
   CloseKind,
@@ -27,6 +28,8 @@ export interface PublicCloseOperation {
   readonly status: PublicCloseStatus;
   /** With `requires-resolution`: a Worktree Close with a new operation ID merges the archive. */
   readonly reason?: 'archived-not-merged';
+  /** Whether what it merges is on the target; absent when it merges nothing. */
+  readonly mergeState?: CloseMergeState;
   readonly outcome?: CloseOutcome;
   /** With `cleanup-pending`. */
   readonly cleanup?: PendingCleanup;
@@ -76,10 +79,17 @@ function sourceWorkspace(plan: ClosePlan): PublicCloseSourceWorkspace {
   };
 }
 
+/** What a journal does not tell by itself. */
+export interface CloseProgress {
+  readonly mergeState?: CloseMergeState | undefined;
+  /** What the call itself found, else what its journal recorded. */
+  readonly cleanup?: PendingCleanup | undefined;
+}
+
 /** Nonterminal uncertain-effects remain fenced, never reported as successful. */
 function projectCloseJournalState(
   journal: CloseJournal,
-  cleanup: PendingCleanup | undefined,
+  { mergeState, cleanup }: CloseProgress,
 ): Omit<PublicCloseOperation, 'operationId' | 'specId' | 'kind'> {
   const stage = journal.stage;
   const archivedNotMerged = stage === 'archived-linked-awaiting-integration';
@@ -101,6 +111,7 @@ function projectCloseJournalState(
   return {
     status,
     ...(archivedNotMerged ? { reason: 'archived-not-merged' as const } : {}),
+    ...(mergeState !== undefined ? { mergeState } : {}),
     ...(journal.outcome !== undefined ? { outcome: journal.outcome } : {}),
     ...(status === 'cleanup-pending' ? { cleanup: cleanup ?? recordedCleanup(journal) } : {}),
     ...(status === 'requires-resolution' && journal.scratch?.conflictPaths
@@ -117,10 +128,9 @@ function recordedCleanup({ plan, cleanup }: CloseJournal): PendingCleanup {
   };
 }
 
-/** `cleanup`: what the call itself found, else what its journal recorded. */
 export function projectCloseOperation(
   journal: CloseJournal,
-  cleanup?: PendingCleanup,
+  progress: CloseProgress = {},
 ): PublicCloseOperation {
   if (journal.plan.kind === 'workspace-close') {
     throw new Error('Workspace Close must use the workspace-specific projection.');
@@ -130,7 +140,7 @@ export function projectCloseOperation(
     operationId: journal.plan.operationId,
     specId: journal.plan.specId,
     kind: journal.plan.kind,
-    ...projectCloseJournalState(journal, cleanup),
+    ...projectCloseJournalState(journal, progress),
   };
 }
 
@@ -182,6 +192,7 @@ export interface PublicWorkspaceCloseOperation {
   readonly workspaceId: string;
   readonly kind: 'workspace-close';
   readonly status: PublicCloseStatus;
+  readonly mergeState?: CloseMergeState;
   readonly outcome?: WorkspaceCloseOutcome;
   readonly cleanup?: PendingCleanup;
   readonly conflictPaths?: string[];
@@ -215,7 +226,7 @@ export function projectWorkspaceClosePreview(plan: ClosePlan): PublicWorkspaceCl
 
 export function projectWorkspaceCloseOperation(
   journal: CloseJournal,
-  cleanup?: PendingCleanup,
+  progress: CloseProgress = {},
 ): PublicWorkspaceCloseOperation {
   if (
     journal.plan.kind !== 'workspace-close' ||
@@ -234,13 +245,14 @@ export function projectWorkspaceCloseOperation(
     throw new Error('Unexpected Workspace Close outcome.');
   }
 
-  const projected = projectCloseJournalState(journal, cleanup);
+  const projected = projectCloseJournalState(journal, progress);
 
   return {
     operationId: journal.plan.operationId,
     workspaceId: journal.plan.workspaceId,
     kind: 'workspace-close',
     status: projected.status,
+    ...(projected.mergeState ? { mergeState: projected.mergeState } : {}),
     ...(outcome !== undefined ? { outcome } : {}),
     ...(projected.cleanup ? { cleanup: projected.cleanup } : {}),
     ...(projected.conflictPaths ? { conflictPaths: projected.conflictPaths } : {}),

@@ -47,6 +47,11 @@ it.each([
   expect(refusal).toMatchObject({ reason, heldBy: { kind, operationId } });
   expect(refusal?.message).toContain(message);
   expect(refusal?.heldBy).not.toHaveProperty('ownerId');
+  expect(refusal?.blockers).toEqual(
+    kind === 'external'
+      ? [{ kind: 'session-turn-running', subjectIds: ['session'], message: refusal?.message }]
+      : undefined,
+  );
 });
 
 it('tells agents at work from unfinished work of the workflow', () => {

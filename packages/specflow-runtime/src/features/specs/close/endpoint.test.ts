@@ -8,7 +8,7 @@ import {
   resumeCloseOperation,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
-import { ProjectGitCapabilities } from '@nevo/specflow-contracts/specs';
+import { ProjectGitCapabilities, type CloseError } from '@nevo/specflow-contracts/specs';
 import Fastify from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -17,7 +17,7 @@ import { registerRuntimeErrorHandler } from '../../../server/error-handler';
 import { registerSharedContracts } from '../../../server/shared-contracts';
 import { AuthorizationForbiddenError } from '../../auth';
 import type { RequestAuthorization } from '../../auth/authorization/request-authorization';
-import { specsCloseEndpoint } from './endpoint';
+import { specsCloseEndpoint, WorkspaceBusyError, type SpecsCloseEndpointOptions } from './endpoint';
 
 // Only the Close operations of the Engine are replaced: the routes are the unit under test.
 vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
@@ -38,7 +38,10 @@ const SPEC = '00000000-0000-4000-8000-000000000001';
 const WORKSPACE = '00000000-0000-4000-8000-000000000002';
 const engine = { context: { project: { projectId: 'project-1' } } } as unknown as SpecFlowEngine;
 
-function appWithEngine(denied: readonly string[] = []) {
+function appWithEngine(
+  denied: readonly string[] = [],
+  sessions: Partial<SpecsCloseEndpointOptions> = {},
+) {
   const app = Fastify({ ajv, schemaController });
   registerSharedContracts(app);
   registerRuntimeErrorHandler(app);
@@ -53,7 +56,7 @@ function appWithEngine(denied: readonly string[] = []) {
         },
       }) as unknown as RequestAuthorization,
   });
-  void app.register(specsCloseEndpoint, { engine });
+  void app.register(specsCloseEndpoint, { engine, ...sessions });
 
   return app;
 }
@@ -117,6 +120,44 @@ describe('Close preview routes', () => {
     }
   });
 
+  it('name the agents at work, only the Sessions the caller may view', async () => {
+    vi.mocked(previewPublicCloseOperation).mockRejectedValue(
+      new CloseOperationError('CLOSE_CONFLICT', 'claimed', {
+        heldBy: { kind: 'external', operationId: 'turn', ownerId: 'shown', phase: 'dispatched' },
+      }),
+    );
+    vi.mocked(previewPublicWorkspaceCloseOperation).mockRejectedValue(
+      new WorkspaceBusyError(['shown', 'hidden']),
+    );
+    const named = async (sessions: Partial<SpecsCloseEndpointOptions>) => {
+      const app = appWithEngine([], sessions);
+      try {
+        const urls = [
+          `/api/specs/${SPEC}/close/preview`,
+          `/api/workspaces/${WORKSPACE}/close/preview`,
+        ];
+        const answers = await Promise.all(urls.map((url) => app.inject({ method: 'GET', url })));
+
+        return answers.map((answer) => {
+          const { reason, blockers } = answer.json<CloseError>();
+
+          return { reason, subjectIds: blockers?.map((blocker) => blocker.subjectIds) };
+        });
+      } finally {
+        await app.close();
+      }
+    };
+
+    const shown = { reason: 'agent-working', subjectIds: [['shown']] };
+    const none = { reason: 'agent-working', subjectIds: [[]] };
+    expect(
+      await named({
+        viewableSessions: (_authz, ids) => Promise.resolve(ids.filter((id) => id === 'shown')),
+      }),
+    ).toEqual([shown, shown]);
+    expect(await named({})).toEqual([none, none]);
+  });
+
   it('answer a missing integration branch with its candidates, none chosen (422 CLOSE_PREFLIGHT)', async () => {
     const blocker = {
       kind: 'integration-target-missing',
@@ -158,6 +199,7 @@ describe('Routes of a started Close', () => {
     specId: SPEC,
     kind: 'worktree-close',
     status: 'cleanup-pending',
+    mergeState: 'done',
     cleanup: { reason: 'files-in-use', worktree: 'sso' },
   } as const;
   const recorded = {
@@ -182,6 +224,7 @@ describe('Routes of a started Close', () => {
         kind: 'specification-close',
         status: 'requires-resolution',
         reason: 'archived-not-merged',
+        mergeState: 'pending',
         outcome: 'archived-linked-awaiting-integration',
       } as const;
       vi.mocked(pendingCloseOperation).mockResolvedValue({ ...inspection, ...notMerged });

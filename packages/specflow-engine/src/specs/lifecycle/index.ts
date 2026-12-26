@@ -28,6 +28,7 @@ export {
 } from './model';
 export { findPendingClose } from './pending';
 export { readCloseMergeFacts, type CloseMergeFacts } from './merge-facts';
+export { readCloseMergeState, type CloseMergeState } from './merge-state';
 export { deriveIntegrationCandidates } from './integration-candidates';
 export type { SpecificationExitBlocker, SpecificationExitGuard } from './exit-guard';
 export { assertResourcesAvailable, resourcesForCreate } from './resources';

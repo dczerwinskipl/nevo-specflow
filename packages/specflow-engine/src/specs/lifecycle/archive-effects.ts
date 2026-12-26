@@ -737,16 +737,31 @@ export async function inspectArchivePhysicalRecovery(
     return 'commit-effect-uncertain';
   }
 
-  if (!archive.committedHead || currentHead !== archive.committedHead || !archive.committedTree) {
+  const { committedHead, committedTree } = archive;
+  // A settled archive holds no claim: later commits, such as a branch update, may follow it.
+  const isSettled =
+    record.stage === 'archived-linked-awaiting-integration' || record.stage === 'completed';
+  if (
+    !committedHead ||
+    !committedTree ||
+    (currentHead !== committedHead &&
+      !(isSettled && (await isAncestor(root, committedHead, currentHead))))
+  ) {
     throw failure('Journaled archive commit differs from the physical checkout.');
   }
 
-  const tree = await proveArchiveCommitPhysical(record.plan, archive, currentHead, siblings);
-  if (tree !== archive.committedTree) {
+  const tree = await proveArchiveCommitPhysical(record.plan, archive, committedHead, siblings);
+  if (tree !== committedTree) {
     throw failure('Archived commit tree differs from durable journal proof.');
   }
 
   return 'committed-and-verified';
+}
+
+async function isAncestor(root: string, ancestor: string, descendant: string): Promise<boolean> {
+  const result = await executeGit(root, ['merge-base', '--is-ancestor', ancestor, descendant]);
+
+  return result.exitCode === 0;
 }
 
 /** Read-only crash diagnosis, grounded in actual physical state. */

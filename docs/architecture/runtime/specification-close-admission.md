@@ -68,9 +68,11 @@ A refused Close that had no effect leaves nothing behind: its record is deleted,
   Worktree Close with a new operation ID merges the archive, and `pending` names the Close until then.
 - When that merge conflicts, the branch of the archived Specification is updated first
   (`/api/specs/{specId}/branch-update`, with the permissions of any branch update). This is possible
-  from the archive until the merge, and only in the worktree in which the Close archived it; any other
-  archived Specification is refused `422 BRANCH_UPDATE_UNAVAILABLE`. An update that waits for its
-  conflicts refuses the Worktree Close with `git-operation-in-progress`.
+  from the archive until the merge, and only in the worktree in which the Close archived it, also when
+  that Close was archive-only; any other archived Specification is refused
+  `422 BRANCH_UPDATE_UNAVAILABLE`. An update that waits for its conflicts refuses the Worktree Close
+  with `git-operation-in-progress`. When the target changed the folder of this Specification, the
+  update is refused (`spec-records-changed`), and the person merges the target with Git by hand.
 - An operation that is read with `files-need-decision` does not have the list of files. A `resume`
   without a decision answers it.
 - Both need the permissions of the Close they are about. `pending` also needs the permission to

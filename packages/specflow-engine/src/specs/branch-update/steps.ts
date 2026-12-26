@@ -9,7 +9,7 @@ import { GitCapabilityError } from '../../git/errors';
 import { ownExecutorIdentity } from '../../project/process/executor-identity';
 import { KEEP_ADDED_FILES_IN_PLACE } from '../../version-control/git/integration-scratch';
 import { disabledIntegrationHooksDirectory } from '../lifecycle/git/scratch-directories';
-import { findCloseAwaitingMerge } from '../lifecycle/pending';
+import { isUnmergedArchive } from '../lifecycle/pending';
 import { openVersionControl } from '../../version-control';
 import { assertNoForeignExecutionClaim } from '../coordination/resources';
 import { SharedResourceError, type ClaimHolder } from '../durable/claims';
@@ -157,7 +157,7 @@ export async function runMergeStep(
   });
   await hooks.afterMergeInitiated?.();
   // The branch of an archived Specification moved its folder, as in the merge of its Close.
-  const archived = await findCloseAwaitingMerge(
+  const archived = await isUnmergedArchive(
     engine,
     await engine.readRegistry(),
     journal.plan.specId,

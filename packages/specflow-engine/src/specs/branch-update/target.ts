@@ -11,7 +11,7 @@ import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import type { GitWorktreePolicy } from '../../version-control/worktrees/policy';
 import { resolveSpecification } from '../discovery';
 import type { CloseRepositoryBlocker } from '../lifecycle/model';
-import { findCloseAwaitingMerge } from '../lifecycle/pending';
+import { findCloseAwaitingMerge, isUnmergedArchive } from '../lifecycle/pending';
 import { targetMissingBlocker } from '../lifecycle/preflight';
 import { integrationBranchOf } from '../integration-branch';
 import { listWorkspaceSpecifications } from '../repository';
@@ -20,7 +20,7 @@ import { branchUpdateError, type IntegrationSource } from './model';
 /** A Specification of the checkout, with the directory of its own records. */
 export interface BranchUpdateOccupant {
   readonly specId: string;
-  /** `specs/active/<slug>`, or `specs/archive/<slug>` of one whose Close is not merged. */
+  /** `specs/active/<slug>`, or `specs/archive/<slug>` of an archived one that is not merged. */
   readonly directory: string;
   /** The `specs/active/<slug>` of an archived one: the integration branch still has its records there. */
   readonly formerDirectory?: string;
@@ -44,9 +44,9 @@ export interface BranchUpdateTarget {
 }
 
 /**
- * Every Specification of the checkout `specId` is in that is active or archived by a Close that is
- * not merged (sorted, `specId` included): an update of a shared checkout changes the branch of each
- * of them.
+ * Every Specification of the checkout `specId` is in that is active or whose Close waits for its
+ * merge (sorted, `specId` included): an update of a shared checkout changes the branch of each of
+ * them.
  */
 export async function readBranchUpdateOccupants(
   engine: SpecFlowEngine,
@@ -63,8 +63,8 @@ export async function readBranchUpdateOccupants(
  * 3. else the `integration-target-missing` blocker with the candidate branches (never `main` assumed).
  *
  * Refuses `BRANCH_UPDATE_GIT_OFF` with Git off and `BRANCH_UPDATE_UNAVAILABLE` when the
- * Specification or its checkout cannot be used. An archived Specification is accepted only while the
- * Close that archived it in its linked worktree is not merged (ADR 0045). Reads only.
+ * Specification or its checkout cannot be used. An archived Specification is accepted only while
+ * it is in the linked worktree its Close archived it in, not merged (ADR 0045). Reads only.
  */
 export async function resolveBranchUpdateTarget(
   engine: SpecFlowEngine,
@@ -88,10 +88,10 @@ export async function resolveBranchUpdateTarget(
 
   const registry = await engine.readRegistry();
   const { location } = canonical.specification;
-  if (location === 'archive' && !(await findCloseAwaitingMerge(engine, registry, specId))) {
+  if (location === 'archive' && !(await isUnmergedArchive(engine, registry, specId))) {
     throw branchUpdateError(
       'BRANCH_UPDATE_UNAVAILABLE',
-      'This Specification is archived. Its branch can be updated only while its Close is not merged.',
+      'This Specification is archived. Its branch can be updated only until it is merged.',
     );
   }
 
@@ -108,7 +108,7 @@ export async function resolveBranchUpdateTarget(
   }
 
   const workspace = inspected.workspace;
-  const occupants = await occupantsOf(engine, registry, workspace, inspected.root);
+  const occupants = await occupantsOf(engine, registry, workspace, inspected.root, specId);
   if (!occupants.some((entry) => entry.specId === specId)) {
     throw branchUpdateError(
       'BRANCH_UPDATE_UNAVAILABLE',
@@ -132,11 +132,13 @@ export async function resolveBranchUpdateTarget(
   };
 }
 
+/** `asking` is one of them even when its Close is finished and only archived it. */
 async function occupantsOf(
   engine: SpecFlowEngine,
   registry: WorkspaceRegistry,
   workspace: WorkspaceRegistration,
   root: string,
+  asking: string,
 ): Promise<BranchUpdateOccupant[]> {
   const occupants: BranchUpdateOccupant[] = [];
   for (const { specId, slug, location } of await listWorkspaceSpecifications(root)) {
@@ -149,7 +151,7 @@ async function occupantsOf(
       occupants.push({ specId, directory: active });
     } else if (
       workspace.kind === 'linked' &&
-      (await findCloseAwaitingMerge(engine, registry, specId))
+      (specId === asking || (await findCloseAwaitingMerge(engine, registry, specId)))
     ) {
       occupants.push({
         specId,

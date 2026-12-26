@@ -9,10 +9,7 @@ import {
 } from './model';
 import type { CloseRequest } from './preflight';
 
-/**
- * The Close that archived a Specification in its linked worktree and did not merge it. The Close
- * that merges the archive later binds the Specification to another checkout, which ends this.
- */
+/** The Close that archived a Specification in its linked worktree and was refused before the merge. */
 export async function findCloseAwaitingMerge(
   engine: SpecFlowEngine,
   registry: WorkspaceRegistry,
@@ -21,19 +18,52 @@ export async function findCloseAwaitingMerge(
   return awaitingMerge(await listCloseJournals(engine.context), registry, specId);
 }
 
+/**
+ * Whether a Specification is archived in its linked worktree and not merged: its Close was refused
+ * before the merge, or only had to archive it, which is a finished Close.
+ */
+export async function isUnmergedArchive(
+  engine: SpecFlowEngine,
+  registry: WorkspaceRegistry,
+  specId: string,
+): Promise<boolean> {
+  const journals = await listCloseJournals(engine.context);
+
+  return (
+    awaitingMerge(journals, registry, specId) !== undefined ||
+    journals.some(
+      (journal) =>
+        journal.stage === 'completed' &&
+        journal.outcome === 'archive-only-closed' &&
+        isBoundAsClosed(journal, registry, specId),
+    )
+  );
+}
+
 function awaitingMerge(
   journals: readonly CloseJournal[],
   registry: WorkspaceRegistry,
   specId: string,
 ): CloseJournal | undefined {
-  const binding = registry.specBindings.find((item) => item.specId === specId);
-
   return journals.find(
     (journal) =>
-      concerns(journal, specId) &&
       journal.stage === 'archived-linked-awaiting-integration' &&
-      binding?.workspaceId === journal.plan.source.workspaceId &&
-      binding.generation === journal.plan.bindingGeneration,
+      isBoundAsClosed(journal, registry, specId),
+  );
+}
+
+/** The Close that merges the archive later binds the Specification to another checkout. */
+function isBoundAsClosed(
+  journal: CloseJournal,
+  registry: WorkspaceRegistry,
+  specId: string,
+): boolean {
+  const binding = registry.specBindings.find((item) => item.specId === specId);
+
+  return (
+    concerns(journal, specId) &&
+    binding?.workspaceId === journal.plan.source.workspaceId &&
+    binding.generation === journal.plan.bindingGeneration
   );
 }
 

@@ -315,6 +315,7 @@ describe('E2.T14 physical archive and exact scoped Git commit', () => {
     ).toBeGreaterThan(0);
     await assertCannotStart();
     expect(await pendingCloseOperation(await reload(), specId)).toMatchObject(pending);
+    expect(await resumeCloseOperation(await reload(), closeId)).toMatchObject(pending);
 
     expect(await mergeArchive()).toMatchObject({ status: 'completed' });
     expect(git(root, 'worktree', 'list', '--porcelain').match(/worktree /gu)).toHaveLength(1);

@@ -69,7 +69,7 @@ evidence and ledger heads. Any update has to keep those SHAs valid.
    attempt or held suspension or pending attempt commit, no other unsettled Create, Close,
    document change, manual commit or update of the checkout or branch, an unprotected branch, no
    change of an occupant's own records (`specs/active/<slug>/`, and `specs/archive/<slug>/` of one
-   archived by a Close that is not merged) on the incoming side, and HEAD and
+   archived in its worktree and not merged) on the incoming side, and HEAD and
    T equal to what the owner saw (`BRANCH_UPDATE_STALE`). The checkout's queued document changes
    are committed first. The preview names the consequences that need confirmation: other
    Specifications sharing the checkout, Project Home changes under `.nevo/` and the workflow runs

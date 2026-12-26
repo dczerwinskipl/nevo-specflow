@@ -26,7 +26,13 @@ import {
   readWorkspaceSpecification,
   reserveCloseOperation,
 } from '../../src/testing';
+import {
+  previewBranchUpdate,
+  readBranchUpdateOccupants,
+  updateBranch,
+} from '../../src/specs/branch-update';
 import { siblingSpecificationDirectories } from '../../src/specs/lifecycle/preflight';
+import { pendingCloseOperation } from '../../src/specs/operations/api';
 import { createGitTestProject, git, commitStaged } from '../support/git-project';
 
 const cleanup: string[] = [];
@@ -235,6 +241,21 @@ describe('E2.T15 Specification Close (real Git filesystem)', () => {
     );
     expect(git(root, 'rev-parse', 'HEAD')).toBe(primaryHead);
     expect((await engine.readRegistry()).specBindings).toEqual(initial.specBindings);
+
+    // Its branch can still be updated for a later Worktree Close; the Close itself is finished.
+    expect(await pendingCloseOperation(engine, spec.specId)).toBeUndefined();
+    await writeFile(join(root, 'target.txt'), 'target\n');
+    git(root, 'add', 'target.txt');
+    commitStaged(root, 'target edit');
+    const preview = await previewBranchUpdate(engine, spec.specId);
+    expect(
+      await updateBranch(engine, {
+        specId: spec.specId,
+        operationId: randomUUID(),
+        base: 'git',
+        previewFingerprint: preview.fingerprint,
+      }),
+    ).toMatchObject({ operation: { outcome: 'merged' } });
     expect(
       (
         await closeSpecification(engine, {
@@ -298,6 +319,10 @@ describe('E2.T15 Specification Close (real Git filesystem)', () => {
     expect((await readWorkspaceSpecification(a.workspaceRoot, a.specId)).location).toBe('active');
     expect((await readWorkspaceSpecification(a.workspaceRoot, b.specId)).location).toBe('archive');
     expect((await readWorkspaceSpecification(a.workspaceRoot, c.specId)).location).toBe('active');
+    const occupants = async (specId: string) =>
+      (await readBranchUpdateOccupants(engine, specId)).map((occupant) => occupant.specId);
+    expect(await occupants(a.specId)).toEqual([a.specId, c.specId].sort());
+    expect(await occupants(b.specId)).toEqual([a.specId, b.specId, c.specId].sort());
     const after = await engine.readRegistry();
     expect(after.specBindings).toEqual(before.specBindings);
     expect(after.revision).toBe(before.revision);

@@ -3,9 +3,9 @@ schemaVersion: 1
 id: new-product
 version: 1
 title: New product
-description: "A whole new product or application: its look and screens are designed and accepted first, then the solution is designed and built in Tasks."
-useWhen: "The product does not exist yet: its look, its screens and its solution are all decided here, then built."
-instructions: overview.md says who the product is for, the goal and the scope. research.md holds the measured references, visual-identity.md the decisions about the look, ux.md the ways through and every screen, and the mockups show them. architecture.md starts from what the accepted screens need. The identity belongs to this Specification and is not a rule of the repository.
+description: "A whole new product or application: its look and screens are designed and accepted first, then its behaviour is described, and the solution is designed and built in Tasks."
+useWhen: "The product does not exist yet: its look, screens, behaviour and solution are all decided here, then built."
+instructions: overview.md says who the product is for, the goal and the scope. research.md holds the measured references, visual-identity.md the decisions about the look, ux.md the ways through and every screen, and the mockups it names show them. behaviour.md holds the rules, permissions, background processes and edge cases that the screens do not show. architecture.md starts from what the accepted screens and the behaviour need. The identity belongs to this Specification and is not a rule of the repository.
 requirements:
   - documentType: overview
     minCount: 1
@@ -14,6 +14,8 @@ requirements:
   - documentType: visual-identity
     minCount: 1
   - documentType: ux
+    minCount: 1
+  - documentType: behaviour
     minCount: 1
   - documentType: architecture
     minCount: 1
@@ -65,6 +67,21 @@ templates:
       ## Responsive behaviour
 
       ## Accessibility
+  - id: behaviour
+    documentType: behaviour
+    filename: behaviour.md
+    include: always
+    instructions: Write scenarios before rules; each acceptance scenario must be independently checkable.
+    content: |
+      # Behaviour
+
+      ## Scenarios
+
+      ## Rules
+
+      ## Edge cases
+
+      ## Acceptance scenarios
   - id: architecture
     documentType: architecture
     filename: architecture.md
@@ -98,21 +115,6 @@ templates:
       ## Errors and recovery
 
       ## Verification
-  - id: behaviour
-    documentType: behaviour
-    filename: behaviour.md
-    include: optional
-    instructions: Write scenarios before rules; each acceptance scenario must be independently checkable.
-    content: |
-      # Behaviour
-
-      ## Scenarios
-
-      ## Rules
-
-      ## Edge cases
-
-      ## Acceptance scenarios
   - id: decisions
     documentType: decisions
     filename: decisions.md

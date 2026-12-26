@@ -61,7 +61,7 @@ export const seedDocumentTypes: readonly DocumentTypeDefinition[] = [
       'A chosen design of one screen or one way through the product, as an HTML page or an image.',
     useWhen: 'The owner chose a design of a screen and later work has to follow exactly that one.',
     instructions:
-      'Hand over the chosen version of the artifact when you finish the step, one file for each screen or way through. The mockup shows the look and the behaviour; the decisions behind it are in the visual identity and UX documents. When the design changes, hand the new version over to the same path. Only the owner can delete a document: name the mockups that are no longer valid and ask for their deletion.',
+      'Hand over the chosen version of the artifact when you finish the step, one file for each screen or way through. A mockup that only shows a look may be an image or an HTML page; a mockup of a way through is interactive HTML, in which its actions work and its states can be seen. The mockup shows the look and the behaviour; the decisions and rules behind it are in the visual identity, UX and behaviour documents. When the design changes, hand the new version over to the same path. Only the owner can delete a document: name the mockups that are no longer valid and ask for their deletion. A mockup is a contract only while "Flows" of the UX document or "Reference screens" of the visual identity names it.',
     defaultFilename: 'mockup.html',
   },
   {
@@ -347,11 +347,11 @@ export const seedArchetypes: readonly ArchetypeDefinition[] = [
     version: 1,
     title: 'New product',
     description:
-      'A whole new product or application: its look and screens are designed and accepted first, then the solution is designed and built in Tasks.',
+      'A whole new product or application: its look and screens are designed and accepted first, then its behaviour is described, and the solution is designed and built in Tasks.',
     useWhen:
-      'The product does not exist yet: its look, its screens and its solution are all decided here, then built.',
+      'The product does not exist yet: its look, screens, behaviour and solution are all decided here, then built.',
     instructions:
-      'overview.md says who the product is for, the goal and the scope. research.md holds the measured references, visual-identity.md the decisions about the look, ux.md the ways through and every screen, and the mockups show them. architecture.md starts from what the accepted screens need. The identity belongs to this Specification and is not a rule of the repository.',
+      'overview.md says who the product is for, the goal and the scope. research.md holds the measured references, visual-identity.md the decisions about the look, ux.md the ways through and every screen, and the mockups it names show them. behaviour.md holds the rules, permissions, background processes and edge cases that the screens do not show. architecture.md starts from what the accepted screens and the behaviour need. The identity belongs to this Specification and is not a rule of the repository.',
     requirements: [
       {
         documentType: 'overview',
@@ -367,6 +367,10 @@ export const seedArchetypes: readonly ArchetypeDefinition[] = [
       },
       {
         documentType: 'ux',
+        minCount: 1,
+      },
+      {
+        documentType: 'behaviour',
         minCount: 1,
       },
       {
@@ -412,6 +416,16 @@ export const seedArchetypes: readonly ArchetypeDefinition[] = [
           '# UX\n\n## Flows\n\n## Screens and states\n\n## Copy\n\n## Responsive behaviour\n\n## Accessibility\n',
       },
       {
+        id: 'behaviour',
+        documentType: 'behaviour',
+        filename: 'behaviour.md',
+        include: 'always',
+        instructions:
+          'Write scenarios before rules; each acceptance scenario must be independently checkable.',
+        content:
+          '# Behaviour\n\n## Scenarios\n\n## Rules\n\n## Edge cases\n\n## Acceptance scenarios\n',
+      },
+      {
         id: 'architecture',
         documentType: 'architecture',
         filename: 'architecture.md',
@@ -429,16 +443,6 @@ export const seedArchetypes: readonly ArchetypeDefinition[] = [
         instructions: 'Name the owner of each contract and mark every test as unit or integration.',
         content:
           '# Backend\n\n## Contracts\n\n## Data and ownership\n\n## Invariants\n\n## Errors and recovery\n\n## Verification\n',
-      },
-      {
-        id: 'behaviour',
-        documentType: 'behaviour',
-        filename: 'behaviour.md',
-        include: 'optional',
-        instructions:
-          'Write scenarios before rules; each acceptance scenario must be independently checkable.',
-        content:
-          '# Behaviour\n\n## Scenarios\n\n## Rules\n\n## Edge cases\n\n## Acceptance scenarios\n',
       },
       {
         id: 'decisions',

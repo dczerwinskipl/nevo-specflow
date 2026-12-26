@@ -40,11 +40,11 @@ in `packages/specflow-engine/definitions/`.
 The seeds are examples that a project edits, replaces or deletes. For a Task there are `task-standard` and `task-ui`; for a
 Specification:
 
-| Workflow                        | Used by                              | Steps                                                                                                                        |
-| ------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| `specification-standard`        | `minimal`, `feature`, `architecture` | requirements, Specification, solution, breakdown and its review, waiting for Tasks, acceptance                               |
-| `specification-visual-identity` | `visual-identity`                    | the design steps, acceptance; no Tasks                                                                                       |
-| `specification-new-product`     | `new-product`                        | the design steps, screens of the product and their review, solution, breakdown and its review, waiting for Tasks, acceptance |
+| Workflow                        | Used by                              | Steps                                                                                                                                   |
+| ------------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `specification-standard`        | `minimal`, `feature`, `architecture` | requirements, Specification, solution, breakdown and its review, waiting for Tasks, acceptance                                          |
+| `specification-visual-identity` | `visual-identity`                    | the design steps, acceptance; no Tasks                                                                                                  |
+| `specification-new-product`     | `new-product`                        | the design steps, screens of the product and their review, behaviour, solution, breakdown and its review, waiting for Tasks, acceptance |
 
 The **design steps** are the same in both workflows, except how `look-review` goes on, so that a project can copy them into
 one of its own:
@@ -57,9 +57,12 @@ one of its own:
 | `look-review` | `reviewer`, in a Session of its own | the verdict with its findings                                                        | `product-screens`, after the owner confirms the look, or `acceptance`, where the owner accepts it; or back to `screens` |
 
 - In `specification-visual-identity` the human step `acceptance` is the owner's decision about the look, so `look-review` asks for no confirmation; the return "Back to the screens" is the way back. In `specification-new-product` the owner confirms the result of the review; a rejection makes `look-review` ready again, and the reviewer returns the work with the owner's words.
-- `product-screens` leaves a `mockup` and `ux` (Flows, Screens and states, Copy); its `screens-review` again ends with the owner's confirmation. `solution` leaves `architecture` (Chosen structure).
+- `product-screens` leaves a `mockup` and `ux` (Flows, Screens and states, Copy); its `screens-review` again ends with the owner's confirmation.
+- `behaviour` (role `spec-writer`) leaves `behaviour`: Scenarios, Rules, Permissions, Background processes, Edge cases and Acceptance scenarios. The template has no headings for permissions and background processes, so the gate shows that both were thought of. Its result `described` waits for the owner's confirmation, because no later step shows the owner the rules. Its result `screens-change` needs no gate and goes back to `product-screens` with feedback; the changed screens then pass `screens-review` again.
+- `solution` leaves `architecture` (Chosen structure). `breakdown` gives the Tasks of screens the type `ui-implementation` and names their mockups, `ux`, `behaviour` and `visual-identity` as required context entries (`spec-doc:<document-id>`); `breakdown-review` checks both.
 - A `document` gate needs one document of its type. It cannot ask for a number of mockups or for a new one in this step, so how many screens a step owes is in its instructions and is checked by the review.
-- What a review of the look checks, and in which order, is in the `instructions` of the review steps; the `reviewer` role stays general.
+- **Which mockups count.** "Flows" of `ux.md` names the mockup documents of every way through the product, and "Reference screens" of `visual-identity.md` those of the look. A mockup that neither names is not a contract, also when it satisfies a gate. A mockup that only shows a look may be an image; the screen with the main action and every way through the product are interactive HTML, and a review returns the work when they are not. The instructions of the steps and of the type `mockup` say this; no gate does.
+- What a review of the look checks, and in which order, with the signs of a template look, is in the `instructions` of the review steps; the `reviewer` role stays general.
 - The brief shows a text of a definition up to 4000 characters ([agent step execution](../runtime/agent-step-execution.md)). The shipped instructions stay within it, so an agent reads them whole.
 
 ### Compilation and references

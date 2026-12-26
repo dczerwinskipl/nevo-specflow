@@ -122,13 +122,13 @@ Non-goals, Constraints, Affected Areas, Acceptance Criteria & Verification, with
 
 ## Archetype catalogue (first release)
 
-| Archetype         | Version | Requirements (type: min)                                             | Scaffolded at Create (`include: always`)                                       | Suggested templates (`optional`; **bold** = preselected)                        |
-| ----------------- | ------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| `minimal`         | 1       | overview: 1                                                          | `overview.md`                                                                  | `decisions`, `research`, `note`                                                 |
-| `feature`         | 1       | overview: 1                                                          | `overview.md`                                                                  | **`behaviour`**, **`ux`**, **`backend`**, `user-story`, `decisions`, `research` |
-| `architecture`    | 1       | overview: 1                                                          | `overview.md`                                                                  | **`architecture`**, **`decisions`**, `research`, `note`                         |
-| `visual-identity` | 1       | overview: 1, research: 1, visual-identity: 1                         | `overview.md`, `research.md`, `visual-identity.md`                             | (none)                                                                          |
-| `new-product`     | 1       | overview: 1, research: 1, visual-identity: 1, ux: 1, architecture: 1 | `overview.md`, `research.md`, `visual-identity.md`, `ux.md`, `architecture.md` | **`backend`**, `behaviour`, `decisions`                                         |
+| Archetype         | Version | Requirements (type: min)                                                           | Scaffolded at Create (`include: always`)                                                       | Suggested templates (`optional`; **bold** = preselected)                        |
+| ----------------- | ------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `minimal`         | 1       | overview: 1                                                                        | `overview.md`                                                                                  | `decisions`, `research`, `note`                                                 |
+| `feature`         | 1       | overview: 1                                                                        | `overview.md`                                                                                  | **`behaviour`**, **`ux`**, **`backend`**, `user-story`, `decisions`, `research` |
+| `architecture`    | 1       | overview: 1                                                                        | `overview.md`                                                                                  | **`architecture`**, **`decisions`**, `research`, `note`                         |
+| `visual-identity` | 1       | overview: 1, research: 1, visual-identity: 1                                       | `overview.md`, `research.md`, `visual-identity.md`                                             | (none)                                                                          |
+| `new-product`     | 1       | overview: 1, research: 1, visual-identity: 1, ux: 1, behaviour: 1, architecture: 1 | `overview.md`, `research.md`, `visual-identity.md`, `ux.md`, `behaviour.md`, `architecture.md` | **`backend`**, `decisions`                                                      |
 
 `minimal`, `feature` and `architecture` require only `overview` (the framework invariant); everything else is a
 suggestion. `visual-identity` and `new-product` also require the documents that the gates of their workflows check, and
@@ -136,7 +136,7 @@ Create writes them. `preselected` only sets the default tick in a client; a pers
 is still complete.
 
 **Which one to choose.** `feature` is one change of a product that exists. `visual-identity` finds or changes only the look
-of a product and builds nothing. `new-product` starts with the look and goes on to the screens, the solution and the Tasks.
+of a product and builds nothing. `new-product` starts with the look and goes on to the screens, the behaviour, the solution and the Tasks.
 What the two design archetypes do step by step is in
 [Workflow definitions](../../architecture/workflow/workflow-definitions-and-gates.md#shipped-workflows). A visual identity
 belongs to its Specification: the shipped definitions write nothing into the documentation of the repository, and a project that

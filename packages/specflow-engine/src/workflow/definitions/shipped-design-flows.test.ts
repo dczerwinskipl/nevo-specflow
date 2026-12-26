@@ -6,8 +6,9 @@ import { memoryAgentDependencies } from '../agent/memory.test-support';
 import { proposeAgentFinish } from '../agent/proposal/propose';
 import { startAgentAttempt } from '../agent/start';
 import { inspectActions } from '../operations/actions';
-import { finishStep } from '../operations/finish';
+import { finishStep, type FinishStepInput } from '../operations/finish';
 import {
+  memoryDependencies,
   owner,
   positionOf,
   seedExecutionCatalogue,
@@ -45,6 +46,14 @@ const workflowOf = (id: string) => {
   return workflow;
 };
 
+/** A document of the Specification with these sections. */
+const written = (type: string, headings: readonly string[] = []) => ({
+  type,
+  id: type,
+  present: true,
+  text: headings.map((heading) => `## ${heading}\n`).join('\n'),
+});
+
 describe('the shipped design flows', () => {
   it('share the design steps, which differ only in where an approved look goes and who confirms it there', () => {
     const designOf = (id: string) => {
@@ -68,7 +77,7 @@ describe('the shipped design flows', () => {
     expect(designOf(PRODUCT)).toEqual(designOf(IDENTITY));
   });
 
-  it('ask the owner once for the direction and once for every accepted look', () => {
+  it('ask the owner once for the direction, for every accepted look and for the behaviour', () => {
     const confirmed = [IDENTITY, PRODUCT].map((id) =>
       workflowOf(id).steps.flatMap((step) =>
         step.transitions
@@ -79,7 +88,12 @@ describe('the shipped design flows', () => {
 
     expect(confirmed).toEqual([
       ['directions/chosen'],
-      ['directions/chosen', 'look-review/approved', 'screens-review/approved'],
+      [
+        'directions/chosen',
+        'look-review/approved',
+        'screens-review/approved',
+        'behaviour/described',
+      ],
     ]);
 
     // Without a confirmation of its review, the look of the first flow is accepted by a person here.
@@ -102,17 +116,81 @@ describe('the shipped design flows', () => {
     }
   });
 
+  it('describe the behaviour of a new product before its solution, with a way back to the screens', async () => {
+    const workflow = memoryDependencies(catalogue);
+    const { gateDocuments } = workflow.references;
+    workflow.references.archetypeId = 'new-product';
+    gateDocuments.push(
+      written('overview'),
+      written('research', ['Sources', 'Findings']),
+      written('visual-identity', [
+        'Direction',
+        'Rules',
+        'Screen patterns',
+        'Reference screens',
+        'Rejected directions',
+      ]),
+      written('mockup'),
+      written('ux', ['Flows', 'Screens and states', 'Copy']),
+    );
+    const finish = async (step: string, input: FinishStepInput['input'] = {}) => {
+      const started = await startSpecificationExecution(workflow, {
+        specId: specification.specId,
+        archetype: 'new-product',
+        actor: owner,
+      });
+      if (started.kind === 'terminal') {
+        throw new Error('The run ended.');
+      }
+
+      expect(started.context.step.id).toBe(step);
+
+      return finishStep(workflow, {
+        subject: specification,
+        step,
+        attempt: started.context.attempt,
+        input,
+        actor: owner,
+      });
+    };
+
+    for (const step of ['brief', 'directions', 'screens']) {
+      await finish(step);
+    }
+
+    await finish('look-review', { result: 'pass' });
+    await finish('product-screens');
+    await finish('screens-review', { result: 'pass' });
+
+    // The sections of the template alone do not say that permissions and background work were settled.
+    const template = ['Scenarios', 'Rules', 'Edge cases', 'Acceptance scenarios'];
+    const before = gateDocuments.length;
+    gateDocuments.push(written('behaviour', template));
+    await expect(finish('behaviour', { result: 'described' })).rejects.toMatchObject({
+      code: 'WORKFLOW_GATE_UNSATISFIED',
+    });
+
+    // A rule that changes a screen goes back with feedback, and the gate does not hold it.
+    await finish('behaviour', { result: 'screens-change', feedback: 'The list needs a filter.' });
+    await finish('product-screens');
+    await finish('screens-review', { result: 'pass' });
+
+    gateDocuments[before] = written('behaviour', [
+      ...template,
+      'Permissions',
+      'Background processes',
+    ]);
+    await finish('behaviour', { result: 'described' });
+    gateDocuments.push(written('architecture', ['Chosen structure']));
+    await finish('solution');
+    expect(await positionOf(workflow, specification)).toMatchObject({ step: 'breakdown' });
+  });
+
   it('refuse a direction without its mockup, then hold it for the owner', async () => {
     const fixture = memoryAgentDependencies(catalogue, ATTEMPT_ID);
     const { dependencies, workflow, claims, state } = fixture;
     const { references } = workflow;
     references.archetypeId = 'visual-identity';
-    const written = (type: string, headings: readonly string[] = []) => ({
-      type,
-      id: type,
-      present: true,
-      text: headings.map((heading) => `## ${heading}\n`).join('\n'),
-    });
     references.gateDocuments.push(
       written('overview'),
       written('research', ['Sources', 'Findings']),

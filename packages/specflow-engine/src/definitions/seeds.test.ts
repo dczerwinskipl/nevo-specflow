@@ -59,6 +59,7 @@ describe('seed files', () => {
     expect(choices).toEqual([
       ['specification-new-product', 'look-review', ['passes', 'returns']],
       ['specification-new-product', 'screens-review', ['passes', 'returns']],
+      ['specification-new-product', 'behaviour', ['passes', 'returns']],
       ['specification-new-product', 'breakdown-review', ['passes', 'returns']],
       ['specification-standard', 'breakdown-review', ['passes', 'returns']],
       ['specification-visual-identity', 'look-review', ['passes', 'returns']],
@@ -147,7 +148,7 @@ describe('seed files', () => {
   it('pin the revision of the shipped catalogue', () => {
     // Recompute (and re-pin) only when the shipped definitions change on purpose.
     expect(project.catalogue.revision).toBe(
-      'c6456b1fbf615bb52c98b365e8c7b78a03fc9b858b7f91eae1ae25a6937916e2',
+      '2915ffc14093285ac8b443f431d666dbe2d2dce4a50e1848851f27bf9c5b3566',
     );
   });
 });

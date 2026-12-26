@@ -127,14 +127,14 @@ describe('#157 finish Close after an external (PR) merge', () => {
       targetBranch,
     });
 
-    // Without the flag, the ordinary preview is unaffected: it still describes the real merge
-    // an actual Close of this same plan would perform.
-    const withoutFlag = await previewPublicCloseOperation(engine, {
-      kind: 'worktree-close',
-      operationId: randomUUID(),
-      specId: spec.specId,
-    });
-    expect(withoutFlag.merge).toMatchObject({ status: 'integrates', sourceBranch, targetBranch });
+    // Without the flag there is nothing to merge, and the refusal names the reason.
+    await expect(
+      previewPublicCloseOperation(engine, {
+        kind: 'worktree-close',
+        operationId: randomUUID(),
+        specId: spec.specId,
+      }),
+    ).rejects.toMatchObject({ repository: [{ kind: 'already-merged' }] });
   }, 120000);
 
   it('refuses a diverged destination subtree, naming the differing path, with no mutation', async () => {

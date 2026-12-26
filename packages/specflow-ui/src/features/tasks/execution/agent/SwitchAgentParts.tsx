@@ -1,9 +1,10 @@
-import { Collapsible, InlineNote, Typography } from '@nevo/ui';
+import { InlineNote, Typography } from '@nevo/ui';
 import type { ReactNode } from 'react';
 import type { AgentInterruptCheck, WorkSecureOption } from '@nevo/specflow-contracts/workflow';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
+import { Details } from '../../../../shared/actions';
 import { productIcons } from '../../../../shared/product-icons';
 import { workflowRefusalOf } from '../refusal';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
@@ -90,22 +91,19 @@ function RefusedFiles({ paths }: { readonly paths: readonly string[] }) {
   }
 
   return (
-    <Collapsible density="inline" className="text-body-sm">
-      <Collapsible.Trigger>
-        {t('switchAgent.dialog.detailsSummary', {
-          parts: t('switchAgent.dialog.detailsFiles', { count: paths.length }),
-        })}
-      </Collapsible.Trigger>
-      <Collapsible.Content>
-        <ul className="grid gap-0.5 pt-1 font-mono text-body-sm text-content-secondary">
-          {paths.slice(0, SHOWN_FILES).map((path) => (
-            <li key={path} className="break-all">
-              {path}
-            </li>
-          ))}
-        </ul>
-      </Collapsible.Content>
-    </Collapsible>
+    <Details
+      label={t('switchAgent.dialog.detailsSummary', {
+        parts: t('switchAgent.dialog.detailsFiles', { count: paths.length }),
+      })}
+    >
+      <ul className="grid gap-0.5 pt-1 font-mono text-body-sm text-content-secondary">
+        {paths.slice(0, SHOWN_FILES).map((path) => (
+          <li key={path} className="break-all">
+            {path}
+          </li>
+        ))}
+      </ul>
+    </Details>
   );
 }
 
@@ -148,51 +146,48 @@ export function SwitchDetails({
   const more = listed !== undefined ? listed.count - Math.min(files.length, SHOWN_FILES) : 0;
 
   return (
-    <Collapsible density="inline" className="text-body-sm">
-      <Collapsible.Trigger>{t('switchAgent.dialog.detailsSummary', { parts })}</Collapsible.Trigger>
-      <Collapsible.Content>
-        <div className="grid gap-4 pt-1">
-          {files.length > 0 ? (
-            <section className="grid gap-1">
-              {notes.length > 0 ? (
-                <Typography as="p" variant="label-sm">
-                  {secure === 'set-aside'
-                    ? t('switchAgent.dialog.filesHeadingSetAside')
-                    : secure === 'discard'
-                      ? t('switchAgent.dialog.filesHeadingDiscard')
-                      : t('switchAgent.dialog.filesHeading')}
-                </Typography>
-              ) : null}
-              <ul className="grid gap-0.5 font-mono text-body-sm text-content-secondary">
-                {files.slice(0, SHOWN_FILES).map((path) => (
-                  <li key={path} className="break-all">
-                    {path}
-                  </li>
-                ))}
-              </ul>
-              {more > 0 ? (
-                <p className="text-content-secondary">
-                  {t('switchAgent.dialog.filesMore', { count: more })}
-                </p>
-              ) : null}
-            </section>
-          ) : null}
-          {notes.length > 0 ? (
-            <section className="grid gap-1">
+    <Details label={t('switchAgent.dialog.detailsSummary', { parts })}>
+      <div className="grid gap-4 pt-1">
+        {files.length > 0 ? (
+          <section className="grid gap-1">
+            {notes.length > 0 ? (
               <Typography as="p" variant="label-sm">
-                {t('switchAgent.dialog.notesHeading')}
+                {secure === 'set-aside'
+                  ? t('switchAgent.dialog.filesHeadingSetAside')
+                  : secure === 'discard'
+                    ? t('switchAgent.dialog.filesHeadingDiscard')
+                    : t('switchAgent.dialog.filesHeading')}
               </Typography>
-              <ul className="list-disc grid gap-0.5 pl-5 text-content-secondary">
-                {notes.map((title, index) => (
-                  <li key={`${index}-${title}`}>{title}</li>
-                ))}
-              </ul>
-              <p className="text-content-secondary">{t('switchAgent.dialog.notesBody')}</p>
-            </section>
-          ) : null}
-        </div>
-      </Collapsible.Content>
-    </Collapsible>
+            ) : null}
+            <ul className="grid gap-0.5 font-mono text-body-sm text-content-secondary">
+              {files.slice(0, SHOWN_FILES).map((path) => (
+                <li key={path} className="break-all">
+                  {path}
+                </li>
+              ))}
+            </ul>
+            {more > 0 ? (
+              <p className="text-content-secondary">
+                {t('switchAgent.dialog.filesMore', { count: more })}
+              </p>
+            ) : null}
+          </section>
+        ) : null}
+        {notes.length > 0 ? (
+          <section className="grid gap-1">
+            <Typography as="p" variant="label-sm">
+              {t('switchAgent.dialog.notesHeading')}
+            </Typography>
+            <ul className="list-disc grid gap-0.5 pl-5 text-content-secondary">
+              {notes.map((title, index) => (
+                <li key={`${index}-${title}`}>{title}</li>
+              ))}
+            </ul>
+            <p className="text-content-secondary">{t('switchAgent.dialog.notesBody')}</p>
+          </section>
+        ) : null}
+      </div>
+    </Details>
   );
 }
 

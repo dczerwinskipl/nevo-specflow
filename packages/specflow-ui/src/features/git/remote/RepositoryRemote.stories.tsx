@@ -45,6 +45,22 @@ export const Pushing: Story = { tags: ['visual'], args: { remote: 'pushing' } };
 
 export const Offline: Story = { tags: ['visual'], args: { remote: 'offline' } };
 
+/** What Git printed opens in a row of its own: Update branch stays where it is. */
+export const OfflineDetails: Story = {
+  tags: ['contract'],
+  args: { remote: 'offline' },
+  play: async ({ canvasElement }) => {
+    const screen = within(canvasElement);
+    const update = await screen.findByRole('button', { name: 'Update branch' });
+    const details = await screen.findByRole('button', { name: 'Details' });
+    const top = update.getBoundingClientRect().top;
+    await userEvent.click(details);
+    await waitFor(() => expect(details).toHaveAttribute('aria-expanded', 'true'));
+    await waitFor(() => expect(screen.getByText(/Could not resolve host/)).toBeVisible());
+    await expect(update.getBoundingClientRect().top).toBe(top);
+  },
+};
+
 export const NoAccess: Story = { tags: ['visual'], args: { remote: 'no-access' } };
 
 export const LocalMainBehind: Story = { tags: ['visual'], args: { remote: 'local-main-behind' } };

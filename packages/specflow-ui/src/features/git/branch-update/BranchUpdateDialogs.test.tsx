@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import type { BranchUpdatePreview } from '@nevo/specflow-contracts/specs';
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import { BlockerLines } from './BranchStatus';
 import { BranchUpdatePreviewDialog } from './BranchUpdateDialogs';
 import { previewOf } from './BranchUpdate.stories-support';
+
+afterEach(cleanup);
 
 const CONSEQUENCES: BranchUpdatePreview['consequences'] = [
   { kind: 'documents-pending', count: 2, requiresConfirmation: false },
@@ -45,6 +47,34 @@ function statusIcons(preview: Partial<BranchUpdatePreview>, stale = false) {
 describe('one status with an icon in Update branch', () => {
   it('is the merge commit when nothing warns', () => {
     expect(statusIcons({ consequences: [] })).toHaveLength(1);
+    expect(screen.getByText(/Creates a merge commit/).closest('[hidden]')).toBeNull();
+  });
+
+  it('is said first, then the facts; everything else is behind one Details', () => {
+    statusIcons({
+      consequences: [
+        ...CONSEQUENCES,
+        { kind: 'shared-checkout', specIds: ['b'], requiresConfirmation: true },
+      ] as unknown as BranchUpdatePreview['consequences'],
+    });
+    const dialog = screen.getByRole('dialog');
+    const at = (text: RegExp) => dialog.textContent.search(text);
+    expect(at(/Updates Project Home/)).toBeLessThan(at(/5 new commits in main/));
+    expect(at(/5 new commits in main/)).toBeLessThan(at(/Also updates 1 other specification/));
+
+    const behind = [
+      /Creates a merge commit/,
+      /If files conflict/,
+      /saved document changes are committed first/,
+    ];
+    for (const text of behind) {
+      expect(screen.getByText(text).closest('[hidden]')).not.toBeNull();
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    for (const text of behind) {
+      expect(screen.getByText(text).closest('[hidden]')).toBeNull();
+    }
   });
 
   it('is the first warning; the other consequences are lines', () => {

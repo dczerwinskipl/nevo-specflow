@@ -1,26 +1,19 @@
 import type { ReactNode } from 'react';
-import { Collapsible, InlineNote, type InlineNoteTone } from '@nevo/ui';
+import { InlineNote, type InlineNoteTone } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
+import { Details } from '../../../shared/actions';
 import { useMessage, type Message } from '../../../i18n/message';
 
 /** What Git printed, behind Details. */
-function GitDetails({ children }: { readonly children: string }) {
+export function GitDetails({ children }: { readonly children: string }) {
   const { t } = useTranslation();
 
   return (
-    <div className="min-w-0">
-      <Collapsible density="inline" className="text-body-sm text-content-secondary">
-        {/* Over the touch area of the action in the line above, without moving the lines apart. */}
-        <Collapsible.Trigger className="relative pointer-coarse:-my-2 pointer-coarse:py-2">
-          {t('git.remote.details')}
-        </Collapsible.Trigger>
-        <Collapsible.Content>
-          <p className="max-h-60 overflow-y-auto font-mono whitespace-pre-wrap [overflow-wrap:anywhere]">
-            {children}
-          </p>
-        </Collapsible.Content>
-      </Collapsible>
-    </div>
+    <Details label={t('git.remote.details')}>
+      <p className="max-h-60 overflow-y-auto font-mono whitespace-pre-wrap [overflow-wrap:anywhere]">
+        {children}
+      </p>
+    </Details>
   );
 }
 

@@ -157,7 +157,8 @@ the integration branch, the local `main` where it does not. An open update keeps
 started with, so one that Pull and merge opened reads `origin/<branch>`.
 
 Update branch stands at the end of the section's column, centred on the heading, the counts and the
-lines under them, in the same place in every state. In a column too narrow for both it follows the
+lines under them, in the same place in every state. What Git printed about a failed fetch opens in a
+row of its own, so the button does not move. In a column too narrow for both it follows the
 text, above the comparisons.
 
 - **Up to date**: "Up to date with `main`" (with a remote, the comparison line alone); no update
@@ -190,12 +191,17 @@ to date, ahead) and never while an update is open or running, and only with `rep
 project (the status's `canCompare`): a viewer or a Specification-scoped grant sees neither.
 
 **Update branch** opens a confirmation: it merges `main` into the branch and creates a merge
-commit; nothing is pushed; what happens with conflicts is behind **If files conflict**. The dialog
-names the consequences that need confirming: other Specifications in the same checkout, Project Home
-files under `.nevo/` and the runs that stop because their workflow changed, and stashes that may not
-apply cleanly afterwards. The first warning is the one status with an icon; the rest are lines, and
-files, runs and stashes are listed on request. If the branch changed since the preview, that is the
-status, with Refresh.
+commit; nothing is pushed. The dialog says, in this order:
+
+1. The one status with an icon: the first warning, that is Project Home files under `.nevo/` (with the
+   runs that stop because their workflow changed) or stashes that may not apply cleanly afterwards.
+   Files, runs and stashes are listed on request; a second warning is a line without an icon. Without
+   a warning the merge commit is the status. If the branch changed since the preview, that is the
+   status, with Refresh.
+2. The facts: the new commits with the files changed on both sides, and the other Specifications in
+   the same checkout.
+3. **Details**, closed at first: the merge commit, what happens with conflicts, and the saved document
+   changes that are committed first.
 
 While the update runs, the dialog shows its steps as Create shows its own: **Checking the branch**
 (the Engine compares the branch with `main` again before it reserves the update, often the longest

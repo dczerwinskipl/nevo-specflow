@@ -8,9 +8,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Button,
-  Collapsible,
   DialogDismiss,
 } from '@nevo/ui';
+import { Details } from '../../../../shared/actions';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 import type { SecureDisposition } from '../agent/switchAgent';
 
@@ -63,28 +63,23 @@ export function SecureWorkDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
         <div className="grid gap-3">
-          {shown.length > 0 ? (
-            <Collapsible density="inline" className="text-body-sm text-content-secondary">
-              <Collapsible.Trigger>
-                {t('workflowExecution.work.viewFiles', { count })}
-              </Collapsible.Trigger>
-              <Collapsible.Content>
-                <ul className="grid gap-0.5 font-mono text-body-sm text-content-secondary">
-                  {shown.map((path) => (
-                    <li key={path} className="break-all">
-                      {path}
-                    </li>
-                  ))}
-                  {more > 0 ? (
-                    <li className="font-sans text-content-muted">
-                      {t('workflowExecution.work.more', { count: more })}
-                    </li>
-                  ) : null}
-                </ul>
-              </Collapsible.Content>
-            </Collapsible>
-          ) : null}
           {error !== undefined ? <WorkflowRefusalAlert inDialog error={error} /> : null}
+          {shown.length > 0 ? (
+            <Details label={t('workflowExecution.work.viewFiles', { count })}>
+              <ul className="grid gap-0.5 font-mono text-body-sm text-content-secondary">
+                {shown.map((path) => (
+                  <li key={path} className="break-all">
+                    {path}
+                  </li>
+                ))}
+                {more > 0 ? (
+                  <li className="font-sans text-content-muted">
+                    {t('workflowExecution.work.more', { count: more })}
+                  </li>
+                ) : null}
+              </ul>
+            </Details>
+          ) : null}
         </div>
         <AlertDialogFooter>
           <AlertDialogCancel asChild>

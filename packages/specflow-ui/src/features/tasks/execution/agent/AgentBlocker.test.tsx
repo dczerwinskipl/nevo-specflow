@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
 import { AgentBlocker } from './AgentBlocker';
@@ -10,7 +10,7 @@ afterEach(cleanup);
 const RUNTIME_LIMIT =
   '3 agents are already working in this project, as many as it allows at once (sessions.maxConcurrentAgents: 3).';
 
-function renderBlocker(option: UnavailableAgent, locale: 'en' | 'pl' = 'en') {
+function renderBlocker(option: UnavailableAgent, locale: 'en' | 'pl' = 'en', inDialog = false) {
   return render(
     <LocalizationProvider instance={createSpecFlowI18n(locale)}>
       <AgentBlocker
@@ -18,6 +18,7 @@ function renderBlocker(option: UnavailableAgent, locale: 'en' | 'pl' = 'en') {
         step="Implementation"
         role="Implementer agent"
         checking={false}
+        inDialog={inDialog}
         onCheckAgain={() => undefined}
       />
     </LocalizationProvider>,
@@ -158,6 +159,34 @@ describe('AgentBlocker', () => {
       screen.getByText(/^These files have changes that are not committed\./).textContent,
     ).not.toContain('Repository');
   });
+
+  it.each([
+    ['dirty-baseline', 'Commit or undo them, then check again.', /^These files changed outside/],
+    ['owner-work-uncommitted', 'Commit or undo them, then check again.', /^The agent then goes on/],
+    [
+      'owner-state-uncommitted',
+      'Commit these files in Repository → Commit, then check again.',
+      /^SpecFlow’s workflow files/,
+    ],
+  ] as const)(
+    'says one line in a dialog, with the files and the explanation on request (%s)',
+    (reason, line, explanation) => {
+      renderBlocker(
+        { kind: 'unavailable', reason, paths: ['a.ts', 'b.ts', 'c.ts'], count: 3 },
+        'en',
+        true,
+      );
+
+      expect(screen.getByText(line).closest('[hidden]')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
+      expect(screen.getByText('a.ts').closest('[hidden]')).not.toBeNull();
+      expect(screen.getByText(explanation).closest('[hidden]')).not.toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'View 3 files' }));
+      expect(screen.getByText('a.ts').closest('[hidden]')).toBeNull();
+      expect(screen.getByText(explanation).closest('[hidden]')).toBeNull();
+    },
+  );
 
   it('says which other workflow changes to commit from Repository before an agent starts', () => {
     const run = 'specs/active/s/.execution/tasks/b.yaml';

@@ -137,8 +137,11 @@ function NewNoteBody({
           className="grid gap-4"
           data-new-note-dialog=""
         >
-          {busy ? <CheckoutBusyNote busy={busy} /> : null}
-          {error ? <ChangeFailure inDialog error={error} /> : null}
+          {busy ? (
+            <CheckoutBusyNote busy={busy} />
+          ) : error ? (
+            <ChangeFailure inDialog error={error} />
+          ) : null}
           <Field controlId={`${formId}-kind-group`}>
             <Typography as="p" variant="label-md" id={`${formId}-kind`}>
               {t('agentNotes.decision.newNote.kindLabel')}

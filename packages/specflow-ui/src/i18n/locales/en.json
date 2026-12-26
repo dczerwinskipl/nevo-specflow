@@ -2917,6 +2917,7 @@
       "role": "{{name}} agent",
       "roleFallback": "agent",
       "blocker": {
+        "uncommittedHint": "Commit or undo them, then check again.",
         "dirty": {
           "title": "Commit or undo these changes first",
           "body": "These files changed outside SpecFlow and are not committed. The agent starts from a committed checkout, so that everything that changes afterwards is its own work. (Documents and tasks SpecFlow saved itself do not block it.)",
@@ -2928,7 +2929,8 @@
         "ownerWork": {
           "title": "Commit or undo your changes first",
           "body": "These files have changes that are not committed. If the agent took the step over now, its attempt would count them as its own work and commit them as the agent’s.",
-          "hint": "Commit your work, or undo what you do not need, then check again. The agent then goes on from what you committed. Repository may count more files: SpecFlow commits the step’s own workflow files itself when it hands the step over."
+          "hint": "Commit your work, or undo what you do not need, then check again.",
+          "hintMore": "The agent then goes on from what you committed. Repository may count more files: SpecFlow commits the step’s own workflow files itself when it hands the step over."
         },
         "ownerState": {
           "title": "Commit the other workflow changes first",
@@ -5346,7 +5348,6 @@
       "previewTitle": "Update branch?",
       "previewDescription": "Merge {{integration}} into {{branch}}.",
       "previewCommit": "Creates a merge commit on this branch. Nothing is pushed.",
-      "previewConflictsTitle": "If files conflict",
       "previewConflicts": "If files conflict, the merge waits for you to resolve or abort.",
       "stashWarningBody": "{{integration}} changes their files.",
       "viewStashes": "View stashes",

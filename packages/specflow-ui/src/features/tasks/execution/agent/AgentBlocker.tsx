@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Alert, Button, InlineNote, Typography } from '@nevo/ui';
+import { Details } from '../../../../shared/actions';
 import { useWorkspaces } from '../../../workspaces/read-model';
+import { CheckAgainButton } from './CheckAgainButton';
 import { CopyAction } from '../specification/CopyAction';
 import { NO_AGENT_REASONS, type UnavailableAgent } from './agentOption';
 import { providerCheckResult, providerLimitWhy } from './agentBlockerKey';
@@ -89,6 +91,11 @@ export function AgentBlocker({
   const unnamed = role === undefined;
   let key: string;
   let extra: ReactNode = null;
+  // The changed files hold the start: a dialog lists and explains them on request.
+  const uncommitted =
+    option.reason === 'dirty-baseline' ||
+    option.reason === 'owner-work-uncommitted' ||
+    option.reason === 'owner-state-uncommitted';
   // The provider's own check result, shown as it is; never the Runtime's own English sentence.
   let detail: string | undefined;
   // A body of the blocker's own for a fact the Runtime names (`cause`).
@@ -105,11 +112,7 @@ export function AgentBlocker({
   let hint: string | undefined;
   // The project setting that governs the blocker, for whoever maintains the project.
   let setting: string | undefined;
-  if (
-    option.reason === 'dirty-baseline' ||
-    option.reason === 'owner-work-uncommitted' ||
-    option.reason === 'owner-state-uncommitted'
-  ) {
+  if (uncommitted) {
     key =
       option.reason === 'dirty-baseline'
         ? 'dirty'
@@ -208,44 +211,80 @@ export function AgentBlocker({
 
   const base = `workflowExecution.agent.blocker.${key}` as const;
 
+  const title = t(`${base}.title` as 'workflowExecution.agent.blocker.dirty.title', values);
+  const more =
+    key === 'ownerWork' ? t('workflowExecution.agent.blocker.ownerWork.hintMore') : undefined;
+  const explanation = (
+    <p>
+      {attempt ? (
+        <Trans
+          i18nKey={`${base}.${attempt.body}` as 'workflowExecution.agent.blocker.dirty.body'}
+          values={{ title: attempt.subject.title }}
+          components={{ subject: <SubjectLink subject={attempt.subject} /> }}
+        />
+      ) : body ? (
+        t(`${base}.${body}` as 'workflowExecution.agent.blocker.dirty.body', values)
+      ) : urgent && key === 'providerNotReady' && !detail ? (
+        t('workflowExecution.agent.blocker.providerNotReady.bodyRefused', values)
+      ) : (
+        (detail ??
+        t(
+          `${base}.body${key === 'noAgent' && unnamed ? 'Unnamed' : ''}` as 'workflowExecution.agent.blocker.dirty.body',
+          values,
+        ))
+      )}
+    </p>
+  );
+  const session =
+    attempt && attempt.sessionId !== '' ? (
+      <AttemptSessionLine specId={attempt.subject.specId} sessionId={attempt.sessionId} />
+    ) : null;
+  const remedy = t(
+    `${base}.${hint ?? `hint${key === 'noAgent' && unnamed ? 'Unnamed' : ''}`}` as 'workflowExecution.agent.blocker.dirty.hint',
+    values,
+  );
+  const liveRole = urgent ? 'alert' : 'status';
+
+  if (inDialog && uncommitted) {
+    return (
+      <InlineNote
+        role={liveRole}
+        tone="attention"
+        title={title}
+        actions={
+          onCheckAgain ? (
+            <CheckAgainButton checking={checking} onCheckAgain={onCheckAgain} />
+          ) : undefined
+        }
+        details={
+          <Details
+            label={t('workflowExecution.work.viewFiles', {
+              count: option.count ?? option.paths?.length ?? 0,
+            })}
+          >
+            <div className="grid gap-2">
+              {explanation}
+              {extra}
+              {session}
+              {more ? <p>{more}</p> : null}
+            </div>
+          </Details>
+        }
+      >
+        {key === 'ownerState' ? remedy : t('workflowExecution.agent.blocker.uncommittedHint')}
+      </InlineNote>
+    );
+  }
+
   const Message = inDialog ? InlineNote : Alert;
 
   return (
-    <Message
-      role={urgent ? 'alert' : 'status'}
-      tone="attention"
-      title={t(`${base}.title` as 'workflowExecution.agent.blocker.dirty.title', values)}
-    >
+    <Message role={liveRole} tone="attention" title={title}>
       <div className="grid gap-2">
-        <p>
-          {attempt ? (
-            <Trans
-              i18nKey={`${base}.${attempt.body}` as 'workflowExecution.agent.blocker.dirty.body'}
-              values={{ title: attempt.subject.title }}
-              components={{ subject: <SubjectLink subject={attempt.subject} /> }}
-            />
-          ) : body ? (
-            t(`${base}.${body}` as 'workflowExecution.agent.blocker.dirty.body', values)
-          ) : urgent && key === 'providerNotReady' && !detail ? (
-            t('workflowExecution.agent.blocker.providerNotReady.bodyRefused', values)
-          ) : (
-            (detail ??
-            t(
-              `${base}.body${key === 'noAgent' && unnamed ? 'Unnamed' : ''}` as 'workflowExecution.agent.blocker.dirty.body',
-              values,
-            ))
-          )}
-        </p>
+        {explanation}
         {extra}
-        {attempt && attempt.sessionId !== '' ? (
-          <AttemptSessionLine specId={attempt.subject.specId} sessionId={attempt.sessionId} />
-        ) : null}
-        <p>
-          {t(
-            `${base}.${hint ?? `hint${key === 'noAgent' && unnamed ? 'Unnamed' : ''}`}` as 'workflowExecution.agent.blocker.dirty.hint',
-            values,
-          )}
-        </p>
+        {session}
+        <p>{more ? `${remedy} ${more}` : remedy}</p>
         {setting ? (
           <Typography as="p" variant="body-sm" className="text-content-secondary">
             <Trans

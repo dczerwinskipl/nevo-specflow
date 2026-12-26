@@ -2,7 +2,6 @@ import type { ReactElement } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import {
   Button,
-  Collapsible,
   Dialog,
   DialogBody,
   DialogContent,
@@ -14,6 +13,7 @@ import {
   InlineNote,
   Typography,
 } from '@nevo/ui';
+import { Details } from '../../../../shared/actions';
 import { focusInitial } from '../focusInitial';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 
@@ -80,7 +80,7 @@ export function TakeOverDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
-          <div className="grid gap-6">
+          <div className="grid gap-4">
             {error ? <WorkflowRefusalAlert inDialog error={error} /> : null}
             {mayRunElsewhere ? (
               <InlineNote tone="attention" {...(error ? { icon: null } : {})}>
@@ -94,32 +94,29 @@ export function TakeOverDialog({
                   count: shown.length + more,
                 })}
                 details={
-                  <Collapsible density="inline" className="text-content-secondary">
-                    <Collapsible.Trigger>
-                      {t('switchAgent.dialog.detailsSummary', {
-                        parts: t('switchAgent.dialog.detailsFiles', {
-                          count: shown.length + more,
-                        }),
-                      })}
-                    </Collapsible.Trigger>
-                    <Collapsible.Content>
-                      <div className="grid gap-2">
-                        <p>{t('workflowExecution.agentAttempt.takeOverDialog.staysBody')}</p>
-                        <ul className="grid list-disc gap-0.5 pl-5 marker:text-content-muted">
-                          {shown.map((path) => (
-                            <li key={path} className={MONO}>
-                              {path}
-                            </li>
-                          ))}
-                          {more > 0 ? (
-                            <li className="list-none text-content-muted">
-                              {t('workflowExecution.agent.blocker.dirty.more', { count: more })}
-                            </li>
-                          ) : null}
-                        </ul>
-                      </div>
-                    </Collapsible.Content>
-                  </Collapsible>
+                  <Details
+                    label={t('switchAgent.dialog.detailsSummary', {
+                      parts: t('switchAgent.dialog.detailsFiles', {
+                        count: shown.length + more,
+                      }),
+                    })}
+                  >
+                    <div className="grid gap-2">
+                      <p>{t('workflowExecution.agentAttempt.takeOverDialog.staysBody')}</p>
+                      <ul className="grid list-disc gap-0.5 pl-5 marker:text-content-muted">
+                        {shown.map((path) => (
+                          <li key={path} className={MONO}>
+                            {path}
+                          </li>
+                        ))}
+                        {more > 0 ? (
+                          <li className="list-none text-content-muted">
+                            {t('workflowExecution.agent.blocker.dirty.more', { count: more })}
+                          </li>
+                        ) : null}
+                      </ul>
+                    </div>
+                  </Details>
                 }
               />
             ) : (

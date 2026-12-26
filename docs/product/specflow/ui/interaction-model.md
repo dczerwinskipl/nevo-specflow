@@ -529,6 +529,7 @@ the Composer's height under its last entry, and scroll-to-latest floats above th
 | ------------------------------- | ------------------------------- | -------------------------- |
 | Text action, navigating chevron | `TextAction`                    | `shared/actions`           |
 | Expand in place                 | `DisclosureToggle`              | `shared/actions`           |
+| More about a status, on request | `Details`                       | `shared/actions`           |
 | Identifier with copy            | `CopyableIdentifier`            | `shared/clipboard`         |
 | Agent name                      | `AgentName`, `agentDisplayName` | `shared/agents`            |
 | Who works on the step           | `NowExecutor`                   | `features/tasks/execution` |

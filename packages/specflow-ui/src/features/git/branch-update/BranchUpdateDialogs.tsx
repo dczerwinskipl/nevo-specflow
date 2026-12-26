@@ -9,7 +9,6 @@ import {
   AlertDialogTitle,
   Button,
   CheckboxField,
-  Collapsible,
   Dialog,
   DialogBody,
   DialogContent,
@@ -24,7 +23,7 @@ import {
 } from '@nevo/ui';
 import type { BranchUpdateConsequence, BranchUpdatePreview } from '@nevo/specflow-contracts/specs';
 import { useTranslation } from 'react-i18next';
-import { TextAction } from '../../../shared/actions';
+import { Details, TextAction } from '../../../shared/actions';
 import { productIcons } from '../../../shared/product-icons';
 import { CopyableIdentifier } from '../../../shared/clipboard/CopyableIdentifier';
 import { FullPath, PathList } from './paths';
@@ -81,20 +80,17 @@ function ConsequenceNotes({
                   ? { tone: 'attention' as const, icon: 'archive' as const, title: says }
                   : { icon: null })}
                 details={
-                  <Collapsible density="inline" className="text-content-secondary">
-                    <Collapsible.Trigger>{t('git.branchUpdate.viewStashes')}</Collapsible.Trigger>
-                    <Collapsible.Content>
-                      <div className="grid gap-2">
-                        <p>{t('git.branchUpdate.stashWarningBody', { integration })}</p>
-                        {consequence.work.map((work) => (
-                          <div key={work.ref} className="grid gap-0.5">
-                            <span className="text-content-primary">{work.stepTitle}</span>
-                            <PathList paths={work.paths} />
-                          </div>
-                        ))}
-                      </div>
-                    </Collapsible.Content>
-                  </Collapsible>
+                  <Details label={t('git.branchUpdate.viewStashes')}>
+                    <div className="grid gap-2">
+                      <p>{t('git.branchUpdate.stashWarningBody', { integration })}</p>
+                      {consequence.work.map((work) => (
+                        <div key={work.ref} className="grid gap-0.5">
+                          <span className="text-content-primary">{work.stepTitle}</span>
+                          <PathList paths={work.paths} />
+                        </div>
+                      ))}
+                    </div>
+                  </Details>
                 }
                 data-branch-update-stash-warning=""
               >
@@ -114,33 +110,30 @@ function ConsequenceNotes({
                 key={consequence.kind}
                 {...(main ? { tone: 'attention' as const, title: says } : { icon: null })}
                 details={
-                  <Collapsible density="inline" className="text-content-secondary">
-                    <Collapsible.Trigger>{t('git.branchUpdate.viewDetails')}</Collapsible.Trigger>
-                    <Collapsible.Content>
-                      <div className="grid gap-2">
+                  <Details label={t('git.branchUpdate.viewDetails')}>
+                    <div className="grid gap-2">
+                      <div className="grid gap-0.5">
+                        <Typography as="p" variant="label-sm">
+                          {t('git.branchUpdate.filesHeading')}
+                        </Typography>
+                        <PathList paths={consequence.paths} />
+                      </div>
+                      {runs.length > 0 ? (
                         <div className="grid gap-0.5">
                           <Typography as="p" variant="label-sm">
-                            {t('git.branchUpdate.filesHeading')}
+                            {t('git.branchUpdate.runsHeading')}
                           </Typography>
-                          <PathList paths={consequence.paths} />
+                          <ul className="grid gap-0.5">
+                            {runs.map((run) => (
+                              <li key={`${run.specId}-${run.taskId ?? ''}-${run.workflowId}`}>
+                                {[run.workflowId, run.step].filter(Boolean).join(' · ')}
+                              </li>
+                            ))}
+                          </ul>
                         </div>
-                        {runs.length > 0 ? (
-                          <div className="grid gap-0.5">
-                            <Typography as="p" variant="label-sm">
-                              {t('git.branchUpdate.runsHeading')}
-                            </Typography>
-                            <ul className="grid gap-0.5">
-                              {runs.map((run) => (
-                                <li key={`${run.specId}-${run.taskId ?? ''}-${run.workflowId}`}>
-                                  {[run.workflowId, run.step].filter(Boolean).join(' · ')}
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        ) : null}
-                      </div>
-                    </Collapsible.Content>
-                  </Collapsible>
+                      ) : null}
+                    </div>
+                  </Details>
                 }
                 data-branch-update-project-home=""
               >
@@ -301,7 +294,18 @@ export function BranchUpdatePreviewDialog({
   const summaryId = useId();
   const blocked = pending || stale || refreshing !== undefined || preview.blockers.length > 0;
   const status = statusOf({ stale, onRefresh, preview, blockers, refreshing, notice });
-  const warned = preview.consequences.some(isWarning);
+  const warnings = preview.consequences.filter(isWarning);
+  const documents = preview.consequences.find(({ kind }) => kind === 'documents-pending');
+  // A merge of the branch's own upstream says only what comes.
+  const commits = !upstream;
+  const commitIsStatus = commits && !status && warnings.length === 0;
+  const details = [
+    commits && !commitIsStatus ? t('git.branchUpdate.previewCommit') : undefined,
+    commits && bothSides > 0 ? t('git.branchUpdate.previewConflicts') : undefined,
+    documents?.kind === 'documents-pending'
+      ? t('git.branchUpdate.documentsPending', { count: documents.count })
+      : undefined,
+  ].filter((line) => line !== undefined);
 
   return (
     <LongDialog
@@ -335,8 +339,12 @@ export function BranchUpdatePreviewDialog({
       {pending ? progress : null}
       {refreshing ? <Refreshing label={refreshing} /> : null}
       {status}
-      {upstream ? (
-        <>
+      <ConsequenceNotes consequences={warnings} integration={integration} plain={Boolean(status)} />
+      {commitIsStatus ? (
+        <InlineNote icon={productIcons.commit} title={t('git.branchUpdate.previewCommit')} />
+      ) : null}
+      <div className="grid gap-2" data-branch-update-facts="">
+        {upstream ? (
           <p id={summaryId} className="text-content-primary">
             {t('git.remote.commitsFrom', {
               count: preview.relation?.behind ?? 0,
@@ -344,12 +352,7 @@ export function BranchUpdatePreviewDialog({
             })}
             {bothSides > 0 ? ` · ${t('git.branchUpdate.bothSides', { count: bothSides })}` : null}
           </p>
-          {bothSides > 0 ? (
-            <p className="text-content-secondary">{t('git.remote.mergeConflicts')}</p>
-          ) : null}
-        </>
-      ) : (
-        <>
+        ) : (
           <p className="text-content-secondary">
             {t('git.branchUpdate.newCommits', {
               count: preview.relation?.behind ?? 0,
@@ -357,32 +360,25 @@ export function BranchUpdatePreviewDialog({
             })}{' '}
             · {t('git.branchUpdate.bothSides', { count: bothSides })}
           </p>
-          <InlineNote
-            {...(status || warned
-              ? { icon: null }
-              : { icon: productIcons.commit, title: t('git.branchUpdate.previewCommit') })}
-            details={
-              bothSides > 0 ? (
-                <Collapsible density="inline" className="text-content-secondary">
-                  <Collapsible.Trigger>
-                    {t('git.branchUpdate.previewConflictsTitle')}
-                  </Collapsible.Trigger>
-                  <Collapsible.Content>
-                    <p>{t('git.branchUpdate.previewConflicts')}</p>
-                  </Collapsible.Content>
-                </Collapsible>
-              ) : undefined
-            }
-          >
-            {status || warned ? t('git.branchUpdate.previewCommit') : null}
-          </InlineNote>
-        </>
-      )}
-      <ConsequenceNotes
-        consequences={preview.consequences}
-        integration={integration}
-        plain={Boolean(status)}
-      />
+        )}
+        {upstream && bothSides > 0 ? (
+          <p className="text-content-secondary">{t('git.remote.mergeConflicts')}</p>
+        ) : null}
+        <ConsequenceNotes
+          consequences={preview.consequences.filter(({ kind }) => kind === 'shared-checkout')}
+          integration={integration}
+          plain
+        />
+      </div>
+      {details.length > 0 ? (
+        <Details label={t('git.branchUpdate.details')}>
+          <div className="grid gap-1" data-branch-update-details="">
+            {details.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </div>
+        </Details>
+      ) : null}
     </LongDialog>
   );
 }
@@ -533,56 +529,51 @@ export function StartPointDialog({
             : t('git.branchUpdate.startPointSkips', { count: files.length, integration, commit })
         }
         details={
-          <Collapsible density="inline" className="text-content-secondary">
-            <Collapsible.Trigger>
-              {t('git.branchUpdate.viewFiles', { count: files.length })}
-            </Collapsible.Trigger>
-            <Collapsible.Content>
-              <div className="grid gap-2">
+          <Details label={t('git.branchUpdate.viewFiles', { count: files.length })}>
+            <div className="grid gap-2">
+              <p>
+                {lost > 0
+                  ? t('git.branchUpdate.startPointSkipsBody', { integration })
+                  : t('git.branchUpdate.startPointReplaced', { integration })}
+              </p>
+              <ul className="grid gap-1" data-branch-update-skipped-files="">
+                {files.map((file) => (
+                  <li key={file.path} className="grid min-w-0 gap-0.5">
+                    <FullPath path={file.path} />
+                    <span
+                      className={
+                        file.integrationUnchanged ? 'text-status-danger' : 'text-content-muted'
+                      }
+                    >
+                      {file.integrationUnchanged
+                        ? t('git.branchUpdate.skippedDropped', { integration })
+                        : t('git.branchUpdate.skippedReplaced', { integration })}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {preview.integration?.commit ? (
+                // How to see a file's differences locally (diffs in the app come with Changes).
+                <div className="grid gap-0.5">
+                  <p>{t('git.branchUpdate.diffLocally')}</p>
+                  <CopyableIdentifier
+                    value={`git diff ${startPoint.startCommit} ${preview.integration.commit} -- <path>`}
+                    copyLabel={t('git.branchUpdate.copyDiff')}
+                    copiedLabel={t('workflowExecution.close.repository.copied')}
+                    failedLabel={t('workflowExecution.close.repository.copyFailed')}
+                  />
+                </div>
+              ) : null}
+              {startPoint.startedFrom ? (
                 <p>
-                  {lost > 0
-                    ? t('git.branchUpdate.startPointSkipsBody', { integration })
-                    : t('git.branchUpdate.startPointReplaced', { integration })}
+                  {t('git.branchUpdate.startedFrom', {
+                    startedFrom: startPoint.startedFrom,
+                    commit,
+                  })}
                 </p>
-                <ul className="grid gap-1" data-branch-update-skipped-files="">
-                  {files.map((file) => (
-                    <li key={file.path} className="grid min-w-0 gap-0.5">
-                      <FullPath path={file.path} />
-                      <span
-                        className={
-                          file.integrationUnchanged ? 'text-status-danger' : 'text-content-muted'
-                        }
-                      >
-                        {file.integrationUnchanged
-                          ? t('git.branchUpdate.skippedDropped', { integration })
-                          : t('git.branchUpdate.skippedReplaced', { integration })}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                {preview.integration?.commit ? (
-                  // How to see a file's differences locally (diffs in the app come with Changes).
-                  <div className="grid gap-0.5">
-                    <p>{t('git.branchUpdate.diffLocally')}</p>
-                    <CopyableIdentifier
-                      value={`git diff ${startPoint.startCommit} ${preview.integration.commit} -- <path>`}
-                      copyLabel={t('git.branchUpdate.copyDiff')}
-                      copiedLabel={t('workflowExecution.close.repository.copied')}
-                      failedLabel={t('workflowExecution.close.repository.copyFailed')}
-                    />
-                  </div>
-                ) : null}
-                {startPoint.startedFrom ? (
-                  <p>
-                    {t('git.branchUpdate.startedFrom', {
-                      startedFrom: startPoint.startedFrom,
-                      commit,
-                    })}
-                  </p>
-                ) : null}
-              </div>
-            </Collapsible.Content>
-          </Collapsible>
+              ) : null}
+            </div>
+          </Details>
         }
         data-branch-update-skipped=""
       >
@@ -595,17 +586,14 @@ export function StartPointDialog({
         <InlineNote
           icon={null}
           details={
-            <Collapsible density="inline" className="text-content-secondary">
-              <Collapsible.Trigger>{t('git.branchUpdate.details')}</Collapsible.Trigger>
-              <Collapsible.Content>
-                <p>
-                  {t('git.branchUpdate.startPointUnpushedBody', {
-                    remote: preview.integration?.remote ?? '',
-                    integration: localIntegration,
-                  })}
-                </p>
-              </Collapsible.Content>
-            </Collapsible>
+            <Details label={t('git.branchUpdate.details')}>
+              <p>
+                {t('git.branchUpdate.startPointUnpushedBody', {
+                  remote: preview.integration?.remote ?? '',
+                  integration: localIntegration,
+                })}
+              </p>
+            </Details>
           }
         >
           {t('git.branchUpdate.startPointUnpushed', { integration: localIntegration, commit })}

@@ -157,7 +157,7 @@ export const PreferredSessionBusy: Story = {
   },
 };
 
-/** Changes SpecFlow cannot attribute: the paths, and Check again inside the alert. */
+/** Changes SpecFlow cannot attribute: Check again in the note, the files on request. */
 export const UncommittedChanges: Story = {
   args: { scenario: 'agent-dirty' },
   play: async ({ canvasElement }) => {
@@ -165,8 +165,10 @@ export const UncommittedChanges: Story = {
     const alert = within(dialog)
       .getByText('Commit or undo these changes first')
       .closest<HTMLElement>('[role=status]')!;
-    await expect(within(alert).getByText('scratch-notes.txt')).toBeVisible();
     await expect(within(alert).getByRole('button', { name: 'Check again' })).toBeVisible();
+    await expect(within(alert).getByText('scratch-notes.txt')).not.toBeVisible();
+    await userEvent.click(within(alert).getByRole('button', { name: 'View 3 files' }));
+    await waitFor(() => expect(within(alert).getByText('scratch-notes.txt')).toBeVisible());
     await expectFooter(dialog, false);
   },
 };
@@ -258,7 +260,10 @@ export const DirtyTakenOver: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement);
     await expect(within(dialog).getByText('Commit or undo these changes first')).toBeVisible();
-    await expect(within(dialog).getByText(/before you took its step over/)).toBeVisible();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'View 2 files' }));
+    await waitFor(() =>
+      expect(within(dialog).getByText(/before you took its step over/)).toBeVisible(),
+    );
     await expect(within(dialog).queryByText(/changed outside SpecFlow/)).toBeNull();
     await expect(
       within(dialog).getByRole('link', { name: 'Rate-limit session refresh' }),

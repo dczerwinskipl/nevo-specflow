@@ -68,7 +68,8 @@ export const OwnerWorkUncommitted: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement);
     await expect(within(dialog).getByText('Commit or undo your changes first')).toBeVisible();
-    await expect(within(dialog).getByText('src/auth/refresh.ts')).toBeVisible();
     await expect(within(dialog).getByRole('button', { name: 'Hand to agent' })).toBeDisabled();
+    await userEvent.click(within(dialog).getByRole('button', { name: /^View \d+ files?$/ }));
+    await waitFor(() => expect(within(dialog).getByText('src/auth/refresh.ts')).toBeVisible());
   },
 };

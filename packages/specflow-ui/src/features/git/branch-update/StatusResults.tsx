@@ -1,5 +1,6 @@
-import { Collapsible, IconButton, InlineNote } from '@nevo/ui';
+import { IconButton, InlineNote } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
+import { Details } from '../../../shared/actions';
 import type { BranchUpdateAbortReport } from './api';
 import { PathList } from './paths';
 import type { BranchStatusView, BranchUpdateEnded } from './statusView';
@@ -33,12 +34,9 @@ export function Refused({
       title={title}
       details={
         details ? (
-          <Collapsible density="inline" className="text-body-sm text-content-secondary">
-            <Collapsible.Trigger>{t('git.branchUpdate.details')}</Collapsible.Trigger>
-            <Collapsible.Content>
-              <p>{details}</p>
-            </Collapsible.Content>
-          </Collapsible>
+          <Details label={t('git.branchUpdate.details')}>
+            <p>{details}</p>
+          </Details>
         ) : undefined
       }
       data-branch-status="refused"

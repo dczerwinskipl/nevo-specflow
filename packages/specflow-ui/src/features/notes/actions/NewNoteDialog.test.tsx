@@ -42,4 +42,29 @@ describe('NewNoteDialog', () => {
     fireEvent.submit(add.closest('form') ?? document.querySelector('form')!);
     expect(onSubmit).not.toHaveBeenCalled();
   });
+
+  it('says one status: what holds the checkout, not also the change it refused', () => {
+    const router = createSpecFlowRouter(createMemoryHistory({ initialEntries: ['/'] }));
+    const dialog = (busy?: { sessionId: string; work: string }) => (
+      <RouterContextProvider router={router}>
+        <LocalizationProvider instance={createSpecFlowI18n('en')}>
+          <NewNoteDialog
+            open
+            tasks={[]}
+            busy={busy}
+            pending={false}
+            error={new Error('refused')}
+            onSubmit={() => undefined}
+            onOpenChange={() => undefined}
+          />
+        </LocalizationProvider>
+      </RouterContextProvider>
+    );
+    const { rerender } = render(dialog());
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+
+    rerender(dialog({ sessionId: 'session-1', work: 'Tidy the sign-in error copy' }));
+    expect(screen.getByText(/Tidy the sign-in error copy/)).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });

@@ -18,6 +18,7 @@ import {
   readHeadCommit,
   withPathspecFile,
 } from '../../version-control/commits/git-adapter';
+import { refCommit } from '../../version-control/git/ref-commit';
 import type { MergeEvidence } from './evidence';
 import { isBinaryContent } from './markers';
 import type { ConflictEntry, ConflictKind } from './model';
@@ -71,12 +72,7 @@ export async function rerereResolvedPaths(root: string): Promise<string[]> {
 }
 
 /** The commit `ref` names, or `undefined`. */
-export async function resolveCommit(root: string, ref: string): Promise<string | undefined> {
-  const result = await executeGit(root, ['rev-parse', '--verify', '--quiet', ref + '^{commit}']);
-  const sha = result.stdout.trim();
-
-  return result.exitCode === 0 && OBJECT_ID.test(sha) ? sha : undefined;
-}
+export const resolveCommit = refCommit;
 
 export async function isAncestor(
   root: string,

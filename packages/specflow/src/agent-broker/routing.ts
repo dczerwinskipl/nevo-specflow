@@ -65,6 +65,9 @@ export const REFUSED: ReadonlySet<string> = new Set([
   // edits, builds and tests; it never updates, continues, aborts or recovers).
   'specs branch abort',
   'specs branch continue',
+  'specs branch fetch',
+  'specs branch pull',
+  'specs branch push',
   'specs branch recover',
   'specs branch status',
   'specs branch update',

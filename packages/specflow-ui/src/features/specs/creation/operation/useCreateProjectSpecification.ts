@@ -215,6 +215,11 @@ export function useCreateProjectSpecification(
         return;
       }
 
+      // The form names the base without settings from the options: read them as they are now.
+      if (outcome.failure.kind === 'base-config-missing') {
+        void cache.invalidateQueries({ queryKey: projectCreationKeys.createOptions });
+      }
+
       if (outcome.announce) {
         announce(t(`create.announce.${outcome.announce}`));
       }

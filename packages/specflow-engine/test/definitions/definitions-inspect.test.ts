@@ -43,7 +43,7 @@ describe('listProjectDefinitions', () => {
     expect(listing.rootPresent).toBe(true);
     expect(listing.problems).toEqual([]);
     expect(listing.hasErrors).toBe(false);
-    expect(listing.definitions.filter((item) => item.kind === 'document-type')).toHaveLength(9);
+    expect(listing.definitions.filter((item) => item.kind === 'document-type')).toHaveLength(11);
     expect(listing.definitions.find((item) => item.id === 'feature')).toMatchObject({
       kind: 'specification-archetype',
       title: 'Feature',
@@ -51,7 +51,13 @@ describe('listProjectDefinitions', () => {
       source: 'specification-archetype/feature.yaml',
     });
     const only = await listProjectDefinitions(engine, { kind: 'specification-archetype' });
-    expect(only.definitions.map((item) => item.id)).toEqual(['architecture', 'feature', 'minimal']);
+    expect(only.definitions.map((item) => item.id)).toEqual([
+      'architecture',
+      'feature',
+      'minimal',
+      'new-product',
+      'visual-identity',
+    ]);
     await expect(listProjectDefinitions(engine, { kind: 'nope' })).rejects.toThrow(
       /not a definition kind/u,
     );

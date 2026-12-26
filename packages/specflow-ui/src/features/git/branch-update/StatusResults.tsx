@@ -87,10 +87,13 @@ function Aborted({ report }: { readonly report: BranchUpdateAbortReport }) {
 export function EndedNote({
   ended,
   integration,
+  pushHint,
   onDismiss,
 }: {
   readonly ended: BranchUpdateEnded;
   readonly integration: string;
+  /** Say to push with Git: only where the screen does not offer it. */
+  readonly pushHint: boolean;
   readonly onDismiss: () => void;
 }) {
   const { t } = useTranslation();
@@ -104,7 +107,11 @@ export function EndedNote({
               <Icon name="circle-check" size="sm" className="text-status-success" />
               {t('git.branchUpdate.completed', { integration })}
             </p>
-            <p className="text-body-sm text-content-secondary">{t('git.branchUpdate.pushHint')}</p>
+            {pushHint ? (
+              <p className="text-body-sm text-content-secondary">
+                {t('git.branchUpdate.pushHint')}
+              </p>
+            ) : null}
           </>
         ) : (
           <Aborted report={ended.report} />

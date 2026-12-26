@@ -700,7 +700,14 @@ describe('GET /api/settings', () => {
       expect(git).toEqual({ status: 'unavailable', reason: 'not-served' });
       expect(
         definitions.status === 'available' && definitions.specificationTypes.map(({ id }) => id),
-      ).toEqual(['architecture', 'feature', 'minimal', 'cross-module']);
+      ).toEqual([
+        'architecture',
+        'feature',
+        'minimal',
+        'new-product',
+        'visual-identity',
+        'cross-module',
+      ]);
     });
   });
 });

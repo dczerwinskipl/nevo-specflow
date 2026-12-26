@@ -76,12 +76,11 @@ describe('createSpecificationScaffold', () => {
           version: archetype.version,
           requirements: archetype.requirements,
         });
-        expect(manifest.documents.map((item) => item.type)).toEqual([
-          'overview',
-          ...optionalDocumentIds.map(
-            (id) => catalogue.findTemplate(archetype.id, id)!.documentType,
-          ),
-        ]);
+        expect(manifest.documents.map((item) => item.type)).toEqual(
+          archetype.templates
+            .filter(({ id, include }) => include !== 'optional' || optionalDocumentIds.includes(id))
+            .map(({ documentType }) => documentType),
+        );
         expect(manifest.folders).toEqual(['notes/a', 'research']);
         expect(scaffold.documentIds).toEqual(manifest.documents.map((item) => item.id));
         expect(manifest).toMatchObject({

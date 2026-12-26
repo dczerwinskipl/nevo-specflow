@@ -16,6 +16,10 @@ describe('startedFromBranch', () => {
     expect(startedFromBranch('develop', undefined)).toBe('develop');
   });
 
+  it('is the plain branch name for a branch of a remote', () => {
+    expect(startedFromBranch('refs/remotes/origin/release/x', 'develop')).toBe('release/x');
+  });
+
   it('is nothing for a commit or a tag', () => {
     expect(startedFromBranch('a'.repeat(40), 'develop')).toBeUndefined();
     expect(startedFromBranch('refs/tags/v1.0', 'develop')).toBeUndefined();

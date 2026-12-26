@@ -13,7 +13,10 @@ import {
   readProjectGitPolicy,
 } from '../../../version-control/worktrees/config';
 import {
-  DEFAULT_BASE_REF,
+  defaultBaseRef,
+  requireProjectRemote,
+} from '../../../version-control/worktrees/default-base';
+import {
   DEFAULT_BRANCH_PATTERN,
   expandBranchPattern,
   type GitWorktreePolicy,
@@ -131,7 +134,6 @@ const UNREADABLE_POLICY: GitWorktreePolicy = {
   enabled: false,
   branchPattern: DEFAULT_BRANCH_PATTERN,
   buildOutput: [],
-  baseRef: DEFAULT_BASE_REF,
   commits: { protectedBranches: [] },
 };
 
@@ -278,6 +280,10 @@ async function inspectCreateOptionsInRequest(
   const inspectConfig = async (ref: string): Promise<DefaultBaseConfig> => {
     let commit: string;
     try {
+      if (ref === policy.baseRef) {
+        await requireProjectRemote(engine.context.project.homeRoot, policy, ref);
+      }
+
       commit = await git.resolveCommit(ref);
     } catch (error) {
       if (error instanceof GitCapabilityError && error.code === 'BASE_REF_NOT_FOUND') {
@@ -325,8 +331,11 @@ async function inspectCreateOptionsInRequest(
     });
   }
 
-  const defaultBaseConfig =
-    gitEnabled && gitReachable ? await inspectConfig(policy.baseRef) : undefined;
+  const readsGit = gitEnabled && gitReachable;
+  const defaultBase =
+    policy.baseRef ??
+    (readsGit ? await defaultBaseRef(engine.context.project.homeRoot, policy) : 'HEAD');
+  const defaultBaseConfig = readsGit ? await inspectConfig(defaultBase) : undefined;
 
   // A concurrent rebind/registration invalidates the whole snapshot.
   if ((await engine.readRegistry()).revision !== registry.revision) {
@@ -350,7 +359,7 @@ async function inspectCreateOptionsInRequest(
                 ...(branchPatternIsProtected(policy) ? { branchProtected: true as const } : {}),
               }
             : { status: 'unavailable', reason: 'git-unavailable' },
-    defaultBaseRef: policy.baseRef,
+    defaultBaseRef: defaultBase,
     ...(defaultBaseConfig ? { defaultBaseConfig } : {}),
     branchPattern: policy.branchPattern,
     worktreesRoot: worktreesRoot.value,

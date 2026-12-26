@@ -4,6 +4,7 @@ import { parse as parseYaml, YAMLParseError } from 'yaml';
 
 import type { ResolvedProjectHome } from '../../project/home/home';
 import { GitCapabilityError } from '../../git/errors';
+import { defaultBaseRef } from './default-base';
 import { parseGitWorktreePolicy, resolveWorktreesRoot, type GitWorktreePolicy } from './policy';
 
 /** Reads only home-owned committed and local configuration. */
@@ -56,6 +57,8 @@ export async function readProjectGitPolicy(
 /** The Git settings of the Project Home as a reader shows them, with what each file sets. */
 export interface ProjectGitSettings {
   readonly policy: GitWorktreePolicy;
+  /** The ref new worktrees start from when no file sets `git.worktrees.baseRef`. */
+  readonly defaultBaseRef: string;
   /** The absolute folder new worktrees go to; absent when the configured one is refused. */
   readonly worktreesRoot?: string;
   /** The `git` value of each configuration file, valid for its file; absent where there is none. */
@@ -72,12 +75,29 @@ export async function readProjectGitSettings(
 
   return {
     policy,
+    defaultBaseRef: policy.enabled ? await readableDefaultBase(context, policy) : 'HEAD',
     ...(worktreesRoot === undefined ? {} : { worktreesRoot }),
     documents: {
       project: isRecord(project) ? project.git : undefined,
       local: isRecord(local) ? local.git : undefined,
     },
   };
+}
+
+/** The settings stay readable where Git is not: Create then says what is wrong. */
+async function readableDefaultBase(
+  context: ResolvedProjectHome,
+  policy: GitWorktreePolicy,
+): Promise<string> {
+  try {
+    return await defaultBaseRef(context.project.homeRoot, policy);
+  } catch (error) {
+    if (error instanceof GitCapabilityError) {
+      return 'HEAD';
+    }
+
+    throw error;
+  }
 }
 
 /** A folder inside the repository is refused when a worktree is created, not by the policy. */

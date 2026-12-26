@@ -36,7 +36,12 @@ import {
   targetUnchangeable,
 } from './model/workspaceOverrides';
 import { BaseConfigDetails } from './BaseConfigDetails';
-import { noUsableBaseConfig, preferredBaseRef, selectedBaseConfig } from './model/baseConfig';
+import {
+  effectiveBaseName,
+  noUsableBaseConfig,
+  preferredBaseRef,
+  selectedBaseConfig,
+} from './model/baseConfig';
 import { primaryWorkspace, targetStatus } from './model/workspaceTiles';
 import {
   generatedBranchProblem,
@@ -374,6 +379,7 @@ export function NewWorkspaceSettings({
                   </span>
                 ) : null}
                 <BaseConfigDetails
+                  base={effectiveBaseName(choice, options)}
                   config={selectedBaseConfig(choice, options)}
                   {...(noUsableBases ? { noUsableBases } : {})}
                 />

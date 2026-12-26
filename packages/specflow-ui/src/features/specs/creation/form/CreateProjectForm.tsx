@@ -29,6 +29,7 @@ import {
 } from './createProjectReadiness';
 import { startCreate } from '../operation/startCreate';
 import { useCreateLeaveGuard } from './useCreateLeaveGuard';
+import { useFreshRemoteBase } from '../options/useFreshRemoteBase';
 import { useCreateOptions } from '../options/useCreateOptions';
 import { ArchetypeSection, type ArchetypeCatalogueState } from '../options/ArchetypeSection';
 import { archetypeAvailabilityProblem } from '../../archetypeAvailability';
@@ -156,6 +157,7 @@ export function CreateProjectForm({
     refetchOnWindowFocus: false,
   });
   const { options: workspaceOptions } = createOptions;
+  useFreshRemoteBase(projectCreationKeys.createOptions);
   const place = useWorkspacePlace(
     createOptions,
     announce,

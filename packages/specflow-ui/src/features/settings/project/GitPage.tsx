@@ -1,5 +1,5 @@
 import type { GitSettings, Setting, Settings } from '@nevo/specflow-contracts/settings';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { Alert } from '@nevo/ui';
 import { Lines } from '../parts/Chips';
 import { PageIntro } from '../parts/PageIntro';
@@ -55,6 +55,18 @@ function Work({ git, files }: { git: AvailableGit; files: Settings['files'] }) {
               <span className="font-mono text-body-sm">{ref}</span>
             )
           }
+          // The value in use alone: among the levels the default is already called one.
+          {...(baseRef.source === 'default' && baseRef.value !== 'HEAD'
+            ? {
+                link: (ref: string) => (
+                  <Trans
+                    i18nKey="settings.git.startsFromDefault"
+                    values={{ ref }}
+                    components={{ code: <span className="font-mono text-body-sm" /> }}
+                  />
+                ),
+              }
+            : {})}
         />
       ) : null}
       {shown(integrationTargetBranch) ? (

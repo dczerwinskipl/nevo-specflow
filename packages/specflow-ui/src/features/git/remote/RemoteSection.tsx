@@ -1,0 +1,68 @@
+import { Button, Icon, Spinner } from '@nevo/ui';
+import { useTranslation } from 'react-i18next';
+import { useMessage } from '../../../i18n/message';
+import { GitNotice } from './GitNotice';
+import type { RemoteNotice } from './outcomes';
+import type { RemoteRow } from './remoteView';
+
+/**
+ * What waits between the branch and the remote, with its one action: Push or Pull. The heading is
+ * the screen's (`To push`, `To pull`); a branch in sync is this line alone.
+ */
+export function RemoteSection({
+  row,
+  running,
+  notice,
+  onAction,
+}: {
+  readonly row: RemoteRow;
+  /** The push or pull this screen sent, until the branch is read again. */
+  readonly running?: 'push' | 'pull' | undefined;
+  readonly notice?: RemoteNotice | undefined;
+  readonly onAction: (action: NonNullable<RemoteRow['action']>) => void;
+}) {
+  const { t } = useTranslation();
+  const say = useMessage();
+  if (row.kind === 'in-sync') {
+    return (
+      <div className="flex min-w-0 items-center gap-3">
+        <Icon name="circle-check" size="md" className="shrink-0 text-status-success" />
+        <span className="min-w-0 font-medium text-content-primary [overflow-wrap:anywhere]">
+          {say(row.text)}
+        </span>
+      </div>
+    );
+  }
+
+  const { action } = row;
+  const busy = running ?? (row.pushing ? 'push' : undefined);
+
+  return (
+    <div className="grid min-w-0 gap-2">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <span className="min-w-0 text-content-primary [overflow-wrap:anywhere]">
+          {say(row.text)}
+        </span>
+        {busy ? (
+          <span
+            className="flex items-center gap-2 text-body-sm text-content-secondary"
+            role="status"
+          >
+            <Spinner size="sm" />
+            {busy === 'push' ? t('git.remote.pushing') : t('git.remote.pulling')}
+          </span>
+        ) : action ? (
+          <Button variant="secondary" onClick={() => onAction(action)}>
+            {action === 'pull' ? t('git.remote.pull') : t('git.remote.push')}
+          </Button>
+        ) : null}
+      </div>
+      {row.reason && !busy ? (
+        <p className="text-body-sm text-content-secondary [overflow-wrap:anywhere]">
+          {say(row.reason)}
+        </p>
+      ) : null}
+      {notice && !busy ? <GitNotice {...notice} /> : null}
+    </div>
+  );
+}

@@ -22,4 +22,4 @@ export {
   type ApiTransport,
   type ApiTransportContext,
 } from './transport';
-export { useApiErrorMessage } from './useApiErrorMessage';
+export { apiErrorMessage, useApiErrorMessage } from './useApiErrorMessage';

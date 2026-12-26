@@ -108,11 +108,17 @@ Spec, while future integration requires an eligible clean attached destination. 
 name gets neutral fallback copy and workspace ID, never an invented filesystem path or branch.
 
 For a new workspace, **Start from** is the source commit/ref; **Merge into** is a separate
-decision. The project's default `baseRef` can be `HEAD`, a full SHA or tag, not necessarily
-a local branch listed in `baseRefs[]`. Leaving a value untouched omits its request override;
+decision. The project's default `baseRef` can be a branch of the remote (`origin/main`), `HEAD`,
+a full SHA or tag, not necessarily a local branch listed in `baseRefs[]`. Leaving a value untouched omits its request override;
 explicit user selection sends it. A custom merge destination pins a verified registered
 workspace's checked-out branch and incarnation. Explicitly selecting primary differs from
 following the configured default if primary currently uses another branch.
+
+With a Git remote and no configured base, **Start from** shows the integration branch on the remote
+(`origin/main`), and the branch picker lists it before the local branches. The form fetches in the
+background when it opens and when its window gets focus back (at most once a minute) and reads the
+options again after a fetch. It does not wait for the fetch, and without a connection it keeps the
+last fetched state. Create fetches again by itself.
 
 **Committed configuration of the starting point.** Before submit, every offered starting branch
 reports whether its commit contains a regular `.nevo/config.yaml`, valid YAML and a `runtime`
@@ -155,6 +161,8 @@ or a SHA); otherwise it prefers the usable integration branch, then the first us
 If none is usable, the configured default stays visible with the blocking explanation. An automatic
 alternative is sent as an explicit `target.baseRef` override, so the displayed source and the source
 Create uses always agree. Change prefills this preferred value and Restore default returns to it.
+A base without the file is named with what to do: "origin/main has no .nevo/config.yaml. Push it, or
+start from a local branch."
 This check concerns only the starting commit of a **new workspace**; adding a Specification to an
 existing/current checkout is unaffected. The Engine repeats the same check at admission, and
 `GIT_BASE_CONFIG_MISSING` retains its dedicated post-submit explanation for a changed base.

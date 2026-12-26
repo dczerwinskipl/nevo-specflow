@@ -80,8 +80,8 @@ describe('definitions install', () => {
     const first = cli.json();
     expect(first.projectHome).toBe(root);
     // Every shipped seed: document types, archetypes, template, agent archetypes, workflows, task types.
-    expect(first.written).toHaveLength(24);
-    expect(first.commit?.paths).toHaveLength(24);
+    expect(first.written).toHaveLength(31);
+    expect(first.commit?.paths).toHaveLength(31);
     expect(git(root, 'rev-list', '--count', parent + '..HEAD')).toBe('1');
     expect(git(root, 'status', '--porcelain', '--untracked-files=all')).toBe('');
 
@@ -185,6 +185,8 @@ describe('definitions list, show and validate', () => {
       'architecture',
       'feature',
       'minimal',
+      'new-product',
+      'visual-identity',
     ]);
 
     const human = command(root);

@@ -1,21 +1,24 @@
-import { useContext, useState } from 'react';
+import { useContext, useState, type ReactNode } from 'react';
 import { Button, InlineNote, Spinner } from '@nevo/ui';
 import type { BranchUpdateBlocker } from '@nevo/specflow-contracts/specs';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DisclosureToggle, TextAction } from '../../../shared/actions';
 import { MergeInProgress } from './MergeInProgress';
-import { Actions, Note, ReadOnly } from './StatusParts';
+import { Actions, CommitLines, Note, ReadOnly } from './StatusParts';
 import { Refused } from './StatusResults';
-import type { BranchStatusActions, BranchStatusView } from './statusView';
+import type { BranchStatusActions, BranchStatusRemote, BranchStatusView } from './statusView';
 
 /** A precondition that does not hold: the screen's own words where it has them, else the Engine's. */
-function BlockerLines({
+export function BlockerLines({
   blockers,
   actions,
 }: {
   readonly blockers: readonly BranchUpdateBlocker[];
-  readonly actions: BranchStatusActions;
+  readonly actions: Pick<
+    BranchStatusActions,
+    'onViewChanges' | 'onOpenSession' | 'onOpenDocuments'
+  >;
 }) {
   const { t } = useTranslation();
 
@@ -128,17 +131,7 @@ function BehindDetails({
           actions.incoming === undefined ? (
             <Spinner size="sm" />
           ) : (
-            <ul
-              className="grid gap-0.5 text-body-sm text-content-secondary"
-              data-branch-update-incoming=""
-            >
-              {actions.incoming.map((commit) => (
-                <li key={commit.sha} className="flex min-w-0 gap-2">
-                  <span className="shrink-0 font-mono text-content-muted">{commit.shortSha}</span>
-                  <span className="min-w-0 [overflow-wrap:anywhere]">{commit.subject}</span>
-                </li>
-              ))}
-            </ul>
+            <CommitLines commits={actions.incoming} data-branch-update-incoming="" />
           )
         ) : null}
       </div>
@@ -176,31 +169,45 @@ function BehindDetails({
  * ended, the update itself follows in the same section, never as a second one.
  */
 export function BranchStatus({
+  heading,
   view,
   counts,
   integration,
+  local = true,
   actions,
   comparisons,
+  remote,
+  secondary = false,
   readOnly = false,
 }: {
+  readonly heading?: ReactNode;
   readonly view: BranchStatusView;
   /** Ahead and behind, when a preview read them; absent while an update opened elsewhere runs. */
   readonly counts: { readonly ahead: number; readonly behind: number } | undefined;
   readonly integration: string;
+  /** `integration` is a local branch, not one read from the remote. */
+  readonly local?: boolean;
   readonly actions: BranchStatusActions;
   /** The comparisons the branch offers now (#428 B4); absent: none. */
   readonly comparisons?: BranchComparisons | undefined;
+  readonly remote?: BranchStatusRemote | undefined;
+  /** Another action of the screen comes first (Pull and merge): Update branch is not the primary. */
+  readonly secondary?: boolean;
   /** Without `spec.update-branch`: the status is shown, every action is replaced by why. */
   readonly readOnly?: boolean;
 }) {
   return (
     <ReadOnly.Provider value={readOnly}>
       <BranchStatusBody
+        heading={heading}
         view={view}
         counts={counts}
         integration={integration}
+        local={local}
         actions={actions}
         comparisons={comparisons}
+        remote={remote}
+        secondary={secondary}
       />
     </ReadOnly.Provider>
   );
@@ -216,54 +223,99 @@ export interface BranchComparisons {
   readonly onViewIncomingChanges?: (() => void) | undefined;
 }
 
+/**
+ * The section's text with Update branch at the end of the column, centred on the text alone: what a
+ * disclosure opens is a row of its own. Where the button would wrap the text, it follows it.
+ */
+const TEXT_AND_ACTION = 'grid items-center @xl:grid-cols-[minmax(0,1fr)_auto] @xl:gap-x-8';
+
 function BranchStatusBody({
+  heading,
   view,
   counts,
   integration,
+  local,
   actions,
   comparisons,
+  remote,
+  secondary,
 }: {
+  readonly heading: ReactNode;
   readonly view: BranchStatusView;
   readonly counts: { readonly ahead: number; readonly behind: number } | undefined;
   readonly integration: string;
+  readonly local: boolean;
   readonly actions: BranchStatusActions;
   readonly comparisons: BranchComparisons | undefined;
+  readonly remote: BranchStatusRemote | undefined;
+  readonly secondary: boolean;
 }) {
   const { t } = useTranslation();
   const readOnly = useContext(ReadOnly);
   if (view.kind === 'loading') {
     return (
-      <div className="flex items-center gap-2 text-body-sm text-content-secondary">
-        <Spinner size="sm" />
-        {t('git.branchUpdate.checking')}
-      </div>
+      <>
+        {heading}
+        <div className="flex items-center gap-2 text-body-sm text-content-secondary">
+          <Spinner size="sm" />
+          {t('git.branchUpdate.checking')}
+        </div>
+      </>
     );
   }
 
   if (view.kind === 'refused') {
-    return <Refused view={view} integration={integration} />;
+    return (
+      <div className="grid gap-3">
+        {heading}
+        <Refused view={view} integration={integration} />
+        {view.reason === 'missing-ref' ? (
+          <>
+            {remote?.comparison(undefined)}
+            {remote?.notices}
+            {remote?.noticeDetails}
+          </>
+        ) : null}
+      </div>
+    );
   }
 
   const blocked = view.kind === 'behind' && view.blockers.length > 0;
   const merging = view.kind === 'merge' || view.kind === 'recovery' || view.kind === 'working';
-  const line =
-    view.kind === 'behind'
-      ? `${t('git.branchUpdate.comparedLocalShort', { integration })} · ${t('git.branchUpdate.bothSides', { count: view.bothSides })}`
-      : merging
-        ? t('git.branchUpdate.merging', { integration })
+  const line = merging
+    ? t('git.branchUpdate.merging', { integration })
+    : // The remote's own line says when it was fetched; until it is read, this is its beginning.
+      !local
+      ? t('git.remote.comparedOnly', { ref: integration })
+      : view.kind === 'behind'
+        ? `${t('git.branchUpdate.comparedLocalShort', { integration })} · ${t('git.branchUpdate.bothSides', { count: view.bothSides })}`
         : view.kind === 'up-to-date'
           ? `${t('git.branchUpdate.upToDate', { integration })} · ${t('git.branchUpdate.comparedLocalShort', { integration })}`
           : t('git.branchUpdate.comparedLocalShort', { integration });
 
   return (
     <div className="grid gap-3" data-branch-status={view.kind}>
-      <div className="grid gap-1">
-        {/* Update branch stays beside the counts it acts on, however wide the column is. */}
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-          {counts ? <Counts ahead={counts.ahead} behind={counts.behind} /> : null}
+      <div className="@container min-w-0">
+        <div className={TEXT_AND_ACTION}>
+          <div className="grid min-w-0 gap-3">
+            {heading}
+            <div className="grid min-w-0 gap-2">
+              {counts ? <Counts ahead={counts.ahead} behind={counts.behind} /> : null}
+              {remote && !merging ? (
+                remote.comparison({ name: integration, local })
+              ) : (
+                <p className="text-body-sm text-content-secondary">{line}</p>
+              )}
+              {merging ? null : remote?.notices}
+            </div>
+          </div>
+          {!merging && remote?.noticeDetails ? (
+            <div className="mt-1 min-w-0 @xl:col-span-full">{remote.noticeDetails}</div>
+          ) : null}
           {view.kind === 'behind' && !readOnly ? (
             <Button
-              variant={blocked ? 'secondary' : 'primary'}
+              className="mt-4 justify-self-start @xl:col-start-2 @xl:row-start-1 @xl:mt-0"
+              variant={blocked || secondary ? 'secondary' : 'primary'}
               disabled={blocked}
               onClick={actions.onUpdate}
             >
@@ -271,7 +323,6 @@ function BranchStatusBody({
             </Button>
           ) : null}
         </div>
-        <p className="text-body-sm text-content-secondary">{line}</p>
       </div>
       {comparisons?.onViewBranchChanges || comparisons?.onViewIncomingChanges ? (
         // Two separate diffs from the merge base, never one (#428 B4): reads, kept read-only too.

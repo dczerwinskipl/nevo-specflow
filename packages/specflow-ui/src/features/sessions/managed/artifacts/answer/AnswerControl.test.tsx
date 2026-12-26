@@ -89,6 +89,32 @@ it('sends exactly the text on screen, once it was there long enough to be read',
   );
 });
 
+it('says that a press was too early, and sends only the next one', async () => {
+  const show = renderControl();
+  const line = () => screen.queryByText('Press again to send.');
+  const status = screen.getByRole('status');
+  wait(300);
+  expect(line()).toBeNull();
+  await press();
+  expect(line()).toBe(status);
+  // Not later by itself.
+  wait(5_000);
+  expect(send).not.toHaveBeenCalled();
+
+  show('Up to 12 hours before.');
+  expect(line()).toBeNull();
+  show(short);
+  expect(line()).toBeNull();
+  wait(300);
+  await press();
+  expect(line()).toBeTruthy();
+  // The line does not start the time again.
+  wait(400);
+  await press();
+  expect(send).toHaveBeenCalledOnce();
+  expect(line()).toBeNull();
+});
+
 it.each([
   ['a scroll', () => window.dispatchEvent(new Event('scroll'))],
   // Nothing says so: another proposal above, a notice, the layout.
@@ -126,6 +152,7 @@ it('shows a long text page by page before it can be sent', async () => {
     // The other press of a double one.
     await more();
     expect(text.scrollTop).toBe(scrolled);
+    expect(screen.queryByText('Press again to send.')).toBeNull();
   }
 
   wait(800);

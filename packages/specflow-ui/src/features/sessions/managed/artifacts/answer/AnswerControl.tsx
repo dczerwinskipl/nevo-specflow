@@ -118,6 +118,12 @@ export function AnswerControl({
   const [state, setState] = useState<'idle' | 'sending' | 'refused' | 'unconfirmed'>('idle');
   /** The text whose end was on screen. */
   const [readText, setReadText] = useState<string>();
+  /** The text whose button was pressed too early, until it is sent or changes. */
+  const [earlyText, setEarlyText] = useState<string>();
+  if (earlyText !== undefined && earlyText !== text) {
+    setEarlyText(undefined);
+  }
+
   const whole = useRef<HTMLParagraphElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const end = useRef<HTMLDivElement>(null);
@@ -142,6 +148,9 @@ export function AnswerControl({
 
   const press = async (event: MouseEvent) => {
     if (!stoodStill(event)) {
+      // Said for the answer alone: who reads on presses again anyway.
+      setEarlyText(more ? undefined : text);
+
       return;
     }
 
@@ -155,6 +164,7 @@ export function AnswerControl({
       return;
     }
 
+    setEarlyText(undefined);
     setState('sending');
     // The button goes; the place where the result is said stays.
     end.current?.focus({ preventScroll: true });
@@ -225,8 +235,8 @@ export function AnswerControl({
           className={cn(
             'grid gap-1.5 outline-none',
             !isSent && 'min-h-control-height-default content-center justify-items-start',
-            // As wide for each name of the button, so the text beside it does not wrap anew.
-            docked && 'sm:min-w-36 sm:justify-items-end',
+            // As wide for each name of the button and the line beside it, so the text does not wrap anew.
+            docked && 'sm:min-w-70 sm:justify-items-end',
           )}
         >
           {state === 'sending' ? (
@@ -240,15 +250,30 @@ export function AnswerControl({
           ) : sending === 'working' ? (
             <Fact icon={Clock}>{t('managedSession.artifacts.answer.working', { agent })}</Fact>
           ) : (
-            <Button
-              ref={button}
-              variant={sending === 'ready' && !more ? 'primary' : 'secondary'}
-              disabled={sending !== 'ready'}
-              aria-describedby={textId}
-              onClick={(event) => void press(event)}
-            >
-              {t(`managedSession.artifacts.answer.${more ? 'more' : 'send'}`)}
-            </Button>
+            <div className={cn('flex items-center gap-3', docked && 'sm:flex-row-reverse')}>
+              <Button
+                ref={button}
+                className="shrink-0"
+                variant={sending === 'ready' && !more ? 'primary' : 'secondary'}
+                disabled={sending !== 'ready'}
+                aria-describedby={textId}
+                onClick={(event) => void press(event)}
+              >
+                {t(`managedSession.artifacts.answer.${more ? 'more' : 'send'}`)}
+              </Button>
+              {/* Beside the button and no higher than it: a button that moves would wait again. */}
+              <p
+                role={state === 'idle' ? 'status' : undefined}
+                className={cn(
+                  'text-body-sm text-content-muted',
+                  docked && 'sm:max-w-32 sm:text-end',
+                )}
+              >
+                {earlyText === text && sending === 'ready' && !more
+                  ? t('managedSession.artifacts.answer.pressAgain')
+                  : null}
+              </p>
+            </div>
           )}
           {reason && (
             <p className="text-body-sm text-content-muted">

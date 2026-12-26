@@ -2103,6 +2103,7 @@
         "sent": "Sent at {{time}}. Change your choice to send again.",
         "working": "{{agent}} is working. You can send when it finishes.",
         "more": "Show more",
+        "pressAgain": "Press again to send.",
         "refused": "Not sent. The reason is above the message box.",
         "unconfirmed": "It is not known whether the answer arrived. Check it above the message box.",
         "blocked": "You cannot send now. The reason is above the message box.",

@@ -824,7 +824,8 @@ a menu: open in a new window, copy link, download.
 **Send answer** stand under it, before its row, without a frame of their own. They belong to the
 application, so nothing in the frame can send, and a press sends exactly the text on screen. A press does
 nothing within 600 ms after the text changed or the button moved in the window, whatever moved it: a scroll,
-the proposal, or something above it. What the person presses in the proposal keeps its place when the answer
+the proposal, or something above it. Such an early press shows "Press again to send." beside the button, which
+keeps its place, until the answer is sent or changes. What the person presses in the proposal keeps its place when the answer
 under it appears or changes, as long as the conversation is long enough to hold it. The answer is an ordinary message
 of the person: its first line links to the version answered and the rest is the text. The draft in the
 Composer stays, and the conversation goes to its end. In the message the text comes first, then the link

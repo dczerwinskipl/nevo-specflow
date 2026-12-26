@@ -2103,6 +2103,7 @@
         "sent": "Wysłano o {{time}}. Zmień wybór, aby wysłać ponownie.",
         "working": "{{agent}} pracuje. Wyślesz, gdy skończy.",
         "more": "Pokaż dalej",
+        "pressAgain": "Naciśnij jeszcze raz, aby wysłać.",
         "refused": "Nie wysłano. Powód jest nad polem wiadomości.",
         "unconfirmed": "Nie wiadomo, czy odpowiedź dotarła. Sprawdź to nad polem wiadomości.",
         "blocked": "Teraz nie można wysłać. Powód jest nad polem wiadomości.",

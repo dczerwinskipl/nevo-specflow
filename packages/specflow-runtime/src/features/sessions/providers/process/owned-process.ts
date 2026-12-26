@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { isAbsolute, extname } from 'node:path';
-import { ProviderFrameLimitError, readProviderLines } from './framing';
+import { ProviderFrameLimitError, readProviderLines, type ShortenLine } from './framing';
 import { createDiagnosticStore, type DiagnosticStore } from './diagnostics';
 import { terminateOwnedProcess, waitForOwnExit, type ProcessDisposition } from './termination';
 import type { InvocationScope, CleanupIssue } from './scope';
@@ -50,6 +50,8 @@ export async function launchOwnedProcess(options: {
   diagnosticStreams?: readonly ('stdout' | 'stderr')[];
   secrets?: readonly string[];
   maxFrameBytes?: number;
+  /** Brings a line over the frame limit back under it; without it such a line is refused. */
+  shortenLine?: ShortenLine;
   /**
    * Durably records the native-stop evidence of the started process before the launch returns
    * (on Windows before any provider code runs). A failure stops the process and fails the launch.
@@ -408,9 +410,14 @@ export async function launchOwnedProcess(options: {
       }
 
       try {
-        yield* readProviderLines(source(), options.maxFrameBytes, () => {
-          endedMidLine = true;
-        });
+        yield* readProviderLines(
+          source(),
+          options.maxFrameBytes,
+          () => {
+            endedMidLine = true;
+          },
+          options.shortenLine,
+        );
       } catch (error) {
         if (error instanceof ProviderFrameLimitError) {
           throw new ProviderProcessError(

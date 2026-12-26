@@ -16,6 +16,7 @@ import {
 import { claudeArtifactTool, claudeReadTools } from './modes';
 import { nativeDecimal } from '../decimal';
 import { nativeToolOperation, type NativeToolOperations } from '../tool-operations';
+import { claudeToolOutput } from './tool-results';
 import { claudeToolError, claudeToolFailureReason, claudeToolSubject, firstLine } from './subjects';
 
 /** Claude Code's own tool names. Glob finds files by pattern and Grep searches file contents. */
@@ -695,8 +696,7 @@ export function createClaudeProtocol(
           throw new ClaudeProtocolError();
         }
 
-        const output =
-          typeof block.content === 'string' ? block.content : JSON.stringify(block.content ?? []);
+        const output = claudeToolOutput(block.content);
         // An error alone proves nothing: a command that ran and failed is an error result too.
         if (
           tool.refused &&

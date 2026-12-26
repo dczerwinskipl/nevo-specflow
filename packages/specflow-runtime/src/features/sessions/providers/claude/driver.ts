@@ -39,6 +39,7 @@ import {
   claudeVersion,
 } from './discovery';
 import { claudeMode, claudeModes } from './modes';
+import { shortenClaudeToolResult } from './tool-results';
 import { createProviderAuthentication } from '../authentication';
 import { claudeRegistryPolicy } from './registry';
 import { claudeLimitHasRoom } from './protocol';
@@ -964,6 +965,7 @@ export function createClaudeDriver(
               ),
               environment: withRuntimeEntries(environment, invocation.runtimeEnvironment?.values),
               signal: operationSignal,
+              shortenLine: shortenClaudeToolResult,
               secrets: [...installation.secrets, ...(invocation.runtimeEnvironment?.secrets ?? [])],
               ...(invocation.recordProcess ? { record: invocation.recordProcess } : {}),
             });

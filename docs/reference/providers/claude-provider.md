@@ -226,6 +226,22 @@ Turn goes on. Only Claude's own refusal is accepted: that error, or an error res
 mean the tool ran: SpecFlow stops the process and names the tool. A Bash call that asks for background or unsandboxed execution is refused
 when the Turn has Bash.
 
+### Large tool results
+
+Claude writes the file a tool returned twice in the line of its result: in `message` and in
+`tool_use_result`. A picture or a PDF is base64 in both, and an edited file is in `tool_use_result`
+with its whole earlier content. Measured with 2.1.355: 1.3 MB for a picture (Claude re-encodes it, so
+the size of the file says little), 21 MB for a PDF of 8 MB, 1.6 MB for one edit of a file of that
+size. Such a line does not end the Turn. From a `user` frame over the 1 MiB frame limit the adapter
+drops `tool_use_result` and all but the start of each long base64 run
+([framing](../../architecture/ai/provider-process-ownership.md#streams-and-framing)). It never
+shortens another frame: SpecFlow answers a control request with the input that request carries.
+
+The Session keeps of a picture or a PDF in a tool result, of any size, only its type and media type
+(`"data":"[not kept]"`), never the content.
+
+### Strict frames
+
 Frames SpecFlow acts on stay strict: a malformed
 init, tool call or result, permission request, user echo or result, invalid JSON, a broken stream,
 and background work (`system/task_started`, `task_progress`, `task_notification`) end the Turn.

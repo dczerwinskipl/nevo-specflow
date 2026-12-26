@@ -128,6 +128,25 @@ describe('the agent attempt in the history', () => {
     );
   });
 
+  it("names the artifact of an answer by its title, without the link's address", () => {
+    const history = takenOverAttemptHistory();
+    const agent = history.items[1]!.agent!;
+    (agent as { events: unknown[] }).events = [
+      ...agent.events,
+      {
+        kind: 'owner-message',
+        at: '2026-11-13T12:20:00Z',
+        turn: 2,
+        note: 'Answer to: [Waiting list \\[draft\\]](artifact:00000000-0000-4000-8000-000000000001@1)\n\nNotify: by e-mail',
+      },
+    ];
+    renderAttempt(history);
+
+    expect(document.querySelector('[data-agent-owner-notes] li')?.textContent).toMatch(
+      /^Your note for the agent: Answer to: Waiting list \[draft\]\nNotify: by e-mail · /,
+    );
+  });
+
   it('names a committed attempt in one row with its short commit id', () => {
     renderAttempt(finishedAttemptHistory({ state: 'committed', sha: '05f9d80' + '0'.repeat(33) }));
 

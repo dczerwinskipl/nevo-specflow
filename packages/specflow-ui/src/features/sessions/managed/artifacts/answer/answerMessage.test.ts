@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { answerMessage, parseAnswerMessage } from './answerMessage';
+import { answerMessage, parseAnswerMessage, plainMessageText } from './answerMessage';
 
 const shown = {
   artifactId: '00000000-0000-4000-8000-000000000001',
@@ -16,6 +16,12 @@ it('links to the version in the first line and keeps the text as it is', () => {
   expect(parseAnswerMessage(message)).toEqual({ ...shown, text });
 });
 
+it('quotes an answer with the title in plain words and the text as it is', () => {
+  expect(plainMessageText(answerMessage('Odpowiedź na', shown, text))).toBe(
+    `Odpowiedź na: ${shown.title}\n${text}`,
+  );
+});
+
 it.each([
   'Zwykła wiadomość',
   'Zobacz: [plik](docs/readme.md)\n\ni popraw.',
@@ -23,4 +29,5 @@ it.each([
   `Odpowiedź na: [Zasady](artifact:${shown.artifactId}@2)`,
 ])('leaves another message alone: %s', (message) => {
   expect(parseAnswerMessage(message)).toBeUndefined();
+  expect(plainMessageText(message)).toBe(message);
 });

@@ -4,6 +4,8 @@ export { SessionRecoveryNotice } from './recovery/SessionRecoveryNotice';
 export { SessionProviderIcon } from './shared/SessionProviderIcon';
 export { sessionTitleOf } from './shared/agentStepTitle';
 export { artifactPagePath } from './managed/artifacts/html/htmlActions';
+// An owner's message quoted outside its Session (the history, messages the agent never got).
+export { plainMessageText } from './managed/artifacts/answer/answerMessage';
 export { createManagedSessionsApi, type ManagedSessionsApi } from './managed/api';
 export { SessionReadyEmptyState } from './managed/empty/SessionReadyEmptyState';
 export { SessionNamingStatus } from './managed/naming/SessionNamingStatus';

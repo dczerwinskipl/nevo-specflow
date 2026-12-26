@@ -28,3 +28,16 @@ export function parseAnswerMessage(message: string): AnswerMessage | undefined {
 
   return version && { ...version, title: title!.replace(/\\(.)/g, '$1'), text: text! };
 }
+
+/**
+ * A message of the person quoted as plain text (a history line, a list): an answer names its
+ * artifact by title, without the link; any other message is returned as it is.
+ */
+export function plainMessageText(message: string): string {
+  const answer = parseAnswerMessage(message);
+
+  // Up to the link is the "Answer to: " it was sent with.
+  return answer
+    ? `${message.slice(0, message.indexOf('['))}${answer.title}\n${answer.text}`
+    : message;
+}

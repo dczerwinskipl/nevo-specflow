@@ -66,7 +66,7 @@ export const FirstPush: Story = {
     const dialog = within(await within(document.body).findByRole('dialog'));
     await expect(dialog.getByText('Publish the branch to github.com?')).toBeVisible();
     await expect(await within(document.body).findByRole('dialog')).toHaveAccessibleDescription(
-      'feature/nevo-3-single-sign-on is not on origin yet. The push sends 5 commits.',
+      'feature/nevo-3-single-sign-on is not on origin yet. The push sends 5\u00a0commits.',
     );
     await userEvent.click(dialog.getByRole('button', { name: 'Show commits' }));
     await expect(dialog.getByText('feat(identity): enterprise SAML sign-in')).toBeVisible();

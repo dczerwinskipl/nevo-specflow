@@ -9,6 +9,7 @@ import {
   chosenCopies,
   classifyWorktree,
   isDecided,
+  withChoice,
   type StatusPath,
   type WorktreeFacts,
 } from './classify';
@@ -122,6 +123,15 @@ describe('the decision about asked files', () => {
     expect(isDecided(later, remove([]))).toBe(false);
     expect(isDecided(later, { worktree: 'keep' })).toBe(true);
     expect(isDecided(classify({}), undefined)).toBe(true);
+  });
+
+  it('can be changed until the deletion has begun', () => {
+    const cleanup = { folder: 'one', files: remove([]) };
+
+    expect(withChoice(cleanup, { worktree: 'keep' }).files).toEqual({ worktree: 'keep' });
+    expect(withChoice(cleanup, undefined)).toBe(cleanup);
+    const settled = { ...cleanup, settled: true } as const;
+    expect(withChoice(settled, { worktree: 'keep' })).toBe(settled);
   });
 
   it('can only keep a worktree with another repository or with too many asked files', () => {

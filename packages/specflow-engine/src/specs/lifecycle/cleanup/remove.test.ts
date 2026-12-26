@@ -209,16 +209,12 @@ describe('removing the folder of a closed worktree', () => {
 });
 
 describe('leaving the worktree', () => {
-  const restore = (port: RemovalPort, settled: boolean) =>
-    restoreWorktreeFolder({ folder: FOLDER, renamed: RENAMED, settled }, port);
-
-  it('puts a renamed folder back, but not one that may be partly deleted', async () => {
+  it('puts a renamed folder back', async () => {
     const renamed = disk(RENAMED);
-    expect(await restore(renamed.port, false)).toBeUndefined();
-    expect(renamed.state.at).toBe(FOLDER);
 
-    const settled = disk(RENAMED);
-    expect(await restore(settled.port, true)).toBeUndefined();
-    expect(settled.state.at).toBe(RENAMED);
+    expect(
+      await restoreWorktreeFolder({ folder: FOLDER, renamed: RENAMED }, renamed.port),
+    ).toBeUndefined();
+    expect(renamed.state.at).toBe(FOLDER);
   });
 });

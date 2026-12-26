@@ -68,10 +68,10 @@ export async function removeWorktreeFolder(
 
 /** Puts a folder back that an interrupted call renamed; the worktree stays. */
 export async function restoreWorktreeFolder(
-  { folder, renamed, settled }: Omit<Removal, 'files'>,
+  { folder, renamed }: Pick<Removal, 'folder' | 'renamed'>,
   port: Pick<RemovalPort, 'exists' | 'isWorktree' | 'rename'>,
 ): Promise<RemovalStop | undefined> {
-  if (settled || !(await port.exists(renamed)) || (await port.exists(folder))) {
+  if (!(await port.exists(renamed)) || (await port.exists(folder))) {
     return undefined;
   }
 

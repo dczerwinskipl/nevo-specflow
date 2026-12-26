@@ -6,7 +6,13 @@ import {
 } from '../../../project/workspace/local-config-copy';
 import { LOCAL_CONFIG_RELATIVE_PATH } from '../../../project/git-checkout';
 import { WORKSPACE_IDENTITY_RELATIVE_PATH } from '../../../project/workspace/identity';
-import type { AskedFile, AskedFileKind, CloseFilesChoice, KeepOnlyReason } from './model';
+import type {
+  AskedFile,
+  AskedFileKind,
+  CloseCleanup,
+  CloseFilesChoice,
+  KeepOnlyReason,
+} from './model';
 
 /** The folder whose content only SpecFlow and its agents write; Git ignores it as a whole. */
 export const LOCAL_FOLDER = '.nevo/local/';
@@ -133,6 +139,14 @@ export function isDecided(
     (choice?.seen === contents.seen &&
       choice.delete.every((path) => contents.ask.some((file) => file.path === path)))
   );
+}
+
+/** `cleanup` with a new decision. Once the folder may be partly deleted, the recorded one stays. */
+export function withChoice(
+  cleanup: CloseCleanup,
+  choice: CloseFilesChoice | undefined,
+): CloseCleanup {
+  return choice && cleanup.settled !== true ? { ...cleanup, files: choice } : cleanup;
 }
 
 /** The asked files a decided choice keeps: all it does not name for deletion. */

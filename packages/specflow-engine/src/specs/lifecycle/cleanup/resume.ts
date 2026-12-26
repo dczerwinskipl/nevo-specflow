@@ -20,7 +20,7 @@ import {
   type GitClosePlan,
 } from '../model';
 import { retireLifecycleWorkspace } from '../registry-lifecycle';
-import { chosenCopies } from './classify';
+import { chosenCopies, withChoice } from './classify';
 import { classifyOptions } from './decision';
 import { codeOf } from './files';
 import { exists, inspectWorktree } from './inspect';
@@ -57,7 +57,7 @@ export type FinishedClose =
  * Removes the worktree of a Close that is merged and bound to its target, or leaves it, as the owner
  * chose. The Close is done at this point, so nothing here fails it: what stops the removal is
  * recorded and returned, and the same call continues later, in any process. `files` replaces the
- * recorded decision.
+ * recorded decision until the deletion of the folder has begun.
  */
 export async function cleanUpClosedWorktree(
   engine: SpecFlowEngine,
@@ -132,7 +132,7 @@ function begin(
   return checkpoint(engine, journal, {
     ...journal,
     stage: 'disposal-initiated',
-    cleanup: { ...cleanup, ...(files ? { files } : {}), attempt: randomUUID() },
+    cleanup: { ...withChoice(cleanup, files), attempt: randomUUID() },
   });
 }
 
@@ -198,7 +198,7 @@ async function leaveWorktree(
     return { reason: 'files-in-use' };
   }
 
-  const stop = await restoreWorktreeFolder({ ...folders, settled: isSettled(journal) }, port);
+  const stop = await restoreWorktreeFolder(folders, port);
   if (!stop) {
     await retire(engine, plan);
   }
@@ -218,7 +218,11 @@ async function removeWorktree(
   const folders = foldersOf(journal);
   const stop =
     (await removeWorktreeFolder(
-      { ...folders, files: journal.cleanup?.files, settled: isSettled(journal) },
+      {
+        ...folders,
+        files: journal.cleanup?.files,
+        settled: journal.cleanup?.settled === true,
+      },
       removalPort(engine, journal),
     )) ?? (await unregisterFromGit(engine, folders));
   if (!stop) {
@@ -226,10 +230,6 @@ async function removeWorktree(
   }
 
   return stop;
-}
-
-function isSettled(journal: CloseJournal): boolean {
-  return journal.cleanup?.settled === true;
 }
 
 function removalPort(engine: SpecFlowEngine, journal: CloseJournal): RemovalPort {

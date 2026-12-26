@@ -208,5 +208,23 @@ describe('structured input CLI diagnostics (#469)', () => {
     expect(child.status).toBe(2);
     expect(child.stdout).toBe('');
     expect(await readdir(workDir)).toEqual(['bad-tasks.yaml']);
+
+    // Options that exclude each other, refused by Commander and by the action of a command.
+    for (const [args, message] of [
+      [
+        ['specs', 'close', 'spec-1', '--yes', '--keep-worktree', '--copy-files'],
+        "error: option '--keep-worktree' cannot be used with option '--copy-files'\n",
+      ],
+      [
+        ['definitions', 'install', 'document-type/note', '--add-missing'],
+        'error: Name definitions or use --add-missing, not both.\n',
+      ],
+    ] as const) {
+      const refused = spawnSync(process.execPath, [outfile, ...args], {
+        cwd: workDir,
+        encoding: 'utf8',
+      });
+      expect(refused).toMatchObject({ status: 2, stdout: '', stderr: message });
+    }
   });
 });

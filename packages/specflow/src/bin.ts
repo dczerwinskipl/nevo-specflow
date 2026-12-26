@@ -4,7 +4,7 @@
 import process from 'node:process';
 
 import { backgroundExecArgv } from '@nevo/specflow-docs/cli';
-import { CommanderError } from 'commander';
+import { CommanderError, InvalidArgumentError } from 'commander';
 
 import { ClackProjectSetupUi, ProjectSetupCancelledError } from './init/clack-setup-ui';
 import { ReportedFailure, commanderExitCode } from './exit-code';
@@ -48,6 +48,11 @@ async function main(argv: string[]): Promise<number> {
     return 0;
   } catch (err) {
     if (err instanceof CommanderError) {
+      // Commander printed what it found itself; this one comes from the action of a command.
+      if (err instanceof InvalidArgumentError) {
+        process.stderr.write(`error: ${err.message}\n`);
+      }
+
       return commanderExitCode(err);
     }
 

@@ -203,13 +203,6 @@ export async function prepareDivergentCloseCandidate(
     throw conflict('Pinned Git ancestry changed before isolated merge.');
   }
 
-  if (proof.projectConfigChanged) {
-    throw new CloseOperationError(
-      'CLOSE_PREFLIGHT',
-      'Project-wide Git configuration changes require separate integration authority.',
-    );
-  }
-
   const directories = await scratchDirectories(engine);
   const root = join(directories.root, operationId);
   await requireAbsentScratch(root);
@@ -361,139 +354,34 @@ export async function requireRecordedDivergentCandidate(
   }
 }
 
-/** A known conflicted merge is NEVER an integrated or completed Close. */
-export async function verifyDivergentCloseConflict(
-  engine: SpecFlowEngine,
-  operationId: string,
-): Promise<CloseJournal> {
-  const journal = await readCloseJournal(engine.context, operationId);
-  if (
-    journal?.stage !== 'integration-scratch-conflict' ||
-    !journal.integration ||
-    !journal.scratch?.conflictPaths ||
-    !journal.scratch.conflictIndexHash
-  ) {
-    throw recovery('No durable known-conflict evidence exists.');
-  }
-
-  try {
-    await verifyScratchOwner(engine, journal.scratch, operationId);
-    await verifyIsolatedMergeConflict({
-      scratchRoot: journal.scratch.root,
-      expectedGitCommonDir: engine.context.project.gitCommonDir,
-      targetCommit: journal.integration.targetCommit,
-      sourceCommit: journal.integration.sourceCommit,
-      conflictPaths: journal.scratch.conflictPaths,
-      conflictIndexHash: journal.scratch.conflictIndexHash,
-    });
-  } catch {
-    throw recovery('Scratch conflict owner, merge inputs or staged conflict were modified.');
-  }
-
-  return journal;
-}
-
 /**
- * Safe retained-scratch conflict disposition, without falsely completing a
- * Worktree Close or freeing source/target Git ownership. This is the Engine
- * handoff for a future human/agent conflict-resolution UI; no agent is run.
- *
- * Linked Specification archival cannot be marked completed here: T14 owns
- * the post-archive source commit and T15 owns canonical archival/binding.
+ * Removes the scratch checkout of a Close that ended before its publication. The owner marker proves
+ * the checkout is this operation's; Git still refuses to remove one with other files in it.
  */
-export interface DivergentCloseNeedsResolution {
-  readonly status: 'requires-resolution';
-  readonly disposition: 'retained-scratch';
-  readonly operationId: string;
-  readonly sourceCommit: string;
-  readonly targetCommit: string;
-  readonly mergeBaseCommit: string;
-  readonly scratchRoot: string;
-  readonly scratchInstanceId: string;
-  readonly conflictPaths: readonly string[];
-  readonly conflictIndexHash: string;
-  readonly resourcesRemainReserved: true;
-}
-
-export async function inspectDivergentCloseResolution(
+export async function discardIntegrationScratch(
   engine: SpecFlowEngine,
-  operationId: string,
-): Promise<DivergentCloseNeedsResolution> {
-  const journal = await verifyDivergentCloseConflict(engine, operationId);
-  const proof = await inspectCloseGitIntegration(engine, operationId);
-  if (
-    proof.relationship !== 'divergent' ||
-    proof.sourceCommit !== journal.integration?.sourceCommit ||
-    proof.targetCommit !== journal.integration?.targetCommit ||
-    proof.mergeBaseCommit !== journal.integration?.mergeBaseCommit ||
-    proof.sourceTree !== journal.integration?.sourceTree ||
-    proof.targetTree !== journal.integration?.targetTree
-  ) {
-    throw recovery('Known conflict has changed source or primary Git evidence.');
+  journal: CloseJournal,
+): Promise<void> {
+  const { scratch } = journal;
+  if (!scratch) {
+    return;
   }
 
-  const scratch = journal.scratch;
-  const integration = journal.integration;
-  if (!scratch?.conflictPaths || !scratch.conflictIndexHash || !integration) {
-    throw recovery('Known conflict is missing durable evidence.');
+  await verifyScratchOwner(engine, scratch, journal.plan.operationId);
+  if (scratch.conflictPaths) {
+    const { hooks } = await scratchDirectories(engine);
+    const aborted = await executeGitMutation(scratch.root, [
+      '-c',
+      'core.hooksPath=' + hooks,
+      'merge',
+      '--abort',
+    ]);
+    if (aborted.exitCode !== 0) {
+      throw recovery('Git cannot abort the merge in the scratch checkout.');
+    }
   }
 
-  return {
-    status: 'requires-resolution',
-    disposition: 'retained-scratch',
-    operationId,
-    sourceCommit: integration.sourceCommit,
-    targetCommit: integration.targetCommit,
-    mergeBaseCommit: integration.mergeBaseCommit,
-    scratchRoot: scratch.root,
-    scratchInstanceId: scratch.instanceId,
-    conflictPaths: scratch.conflictPaths,
-    conflictIndexHash: scratch.conflictIndexHash,
-    resourcesRemainReserved: true,
-  };
-}
-
-/**
- * A KNOWN conflict after the archive commit settles the Specification Close
- * without integrating it. The source remains canonical in its original linked
- * checkout, and the Engine retains scratch ownership for future recovery.
- * Never classify an uncertain merge or a missing scratch as settled.
- */
-export async function settleArchivedLinkedConflict(
-  engine: SpecFlowEngine,
-  operationId: string,
-): Promise<CloseJournal> {
-  const record = await readCloseJournal(engine.context, operationId);
-  if (
-    record?.stage !== 'integration-scratch-conflict' ||
-    record.plan.kind !== 'specification-close' ||
-    !record.archive?.committedHead ||
-    !record.scratch?.conflictPaths?.length
-  ) {
-    throw conflict('A verified post-archive linked merge conflict is required.');
-  }
-
-  await inspectDivergentCloseResolution(engine, operationId);
-  const registry = await readWorkspaceRegistry(engine.context);
-  const binding = registry.specBindings.find((x) => x.specId === record.plan.specId);
-  if (
-    registry.revision !== record.plan.registryRevision ||
-    binding?.workspaceId !== record.plan.source.workspaceId ||
-    binding.generation !== record.plan.bindingGeneration
-  ) {
-    throw recovery('Canonical archived linked binding was changed during conflict handling.');
-  }
-
-  const archived = await readWorkspaceSpecification(record.plan.source.root, record.plan.specId);
-  if (archived.location !== 'archive') {
-    throw recovery('Cannot settle conflict without a canonical archived source.');
-  }
-
-  return publishScratchStage(engine, record, {
-    ...record,
-    stage: 'archived-linked-awaiting-integration',
-    outcome: 'archived-linked-awaiting-integration',
-  });
+  await removeScratchCheckout(engine, scratch.root);
 }
 
 /**
@@ -545,8 +433,15 @@ export async function removeVerifiedIntegrationScratch(
   }
 
   await walk('');
-  // Git knows this checkout and its physical incarnation was just verified.
-  // A nonzero result is uncertain: preserve journal ownership, never retry.
+  await removeScratchCheckout(engine, root);
+  await proveIntegrationScratchAbsent(engine, journal);
+}
+
+/**
+ * Git knows this checkout and its physical incarnation was just verified. A nonzero result is
+ * uncertain and is never retried.
+ */
+async function removeScratchCheckout(engine: SpecFlowEngine, root: string): Promise<void> {
   try {
     const result = await executeGitMutation(engine.context.project.homeRoot, [
       'worktree',
@@ -560,8 +455,6 @@ export async function removeVerifiedIntegrationScratch(
   } catch {
     throw recovery('Scratch removal outcome is uncertain; inspect Git without replay.');
   }
-
-  await proveIntegrationScratchAbsent(engine, journal);
 }
 
 /** Pure post-effect proof, safe even after scratch metadata disappears. */

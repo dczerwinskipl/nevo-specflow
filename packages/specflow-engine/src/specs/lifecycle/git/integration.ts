@@ -1,6 +1,5 @@
 import type { SpecFlowEngine } from '../../../application';
 import { GitCapabilityError } from '../../../git/errors';
-import { executeGit } from '../../../git/process';
 import { inspectRegisteredWorkspace } from '../../../project/workspace/registry/registry';
 import {
   inspectGitIntegrationEvidence,
@@ -13,7 +12,6 @@ import { CloseOperationError, type CloseWorkspaceEvidence } from '../model';
 
 export interface GitIntegrationInspection extends GitIntegrationEvidence {
   readonly operationId: string;
-  readonly projectConfigChanged: boolean;
 }
 
 function conflict(message: string): CloseOperationError {
@@ -128,52 +126,10 @@ export async function inspectCloseGitIntegration(
     throw error;
   }
 
-  // An exclusive managed Spec Close integrates the COMPLETE source branch,
-  // including ordinary code changes. However, it must not silently publish
-  // committed edits to ANOTHER canonical Specification. Compare the source
-  // against its merge base, not source against target: target-only Spec edits
-  // belong to primary and must not be mistaken for source contamination.
-  const sourcePaths = await executeGit(plan.target.root, [
-    'diff',
-    '--no-ext-diff',
-    '--no-renames',
-    '--name-only',
-    '-z',
-    gitProof.mergeBaseCommit,
-    gitProof.sourceCommit,
-  ]);
-  if (sourcePaths.exitCode !== 0) {
-    throw conflict('Cannot prove Specification ownership of source branch changes.');
-  }
-
-  const ownedSlugs = (plan.occupants ?? [{ slug: plan.slug }]).map((x) => x.slug);
-  const foreignSpecPath = sourcePaths.stdout
-    .split('\0')
-    .filter(Boolean)
-    .find(
-      (path) =>
-        path.startsWith('specs/') &&
-        !ownedSlugs.some(
-          (slug) =>
-            path.startsWith('specs/active/' + slug + '/') ||
-            path.startsWith('specs/archive/' + slug + '/'),
-        ),
-    );
-  if (foreignSpecPath) {
-    throw new CloseOperationError(
-      'CLOSE_PREFLIGHT',
-      'Source branch changes another Specification: ' + foreignSpecPath,
-    );
-  }
-
   // No read-only proof grants mutation authority; pinned identities are
   // rechecked after the Git probes and before returning the evidence.
   await inspectPinned(plan.source);
   await inspectPinned(plan.target);
 
-  return {
-    ...gitProof,
-    operationId,
-    projectConfigChanged: gitProof.changedPaths.includes('.nevo/config.yaml'),
-  };
+  return { ...gitProof, operationId };
 }

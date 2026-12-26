@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import type { SpecFlowEngine } from '../../../application';
 import { withProjectControlLock } from '../../../project/control-lock';
-import { publishCloseJournal, readCloseJournal } from '../journal/store';
+import { deleteCloseJournal, publishCloseJournal, readCloseJournal } from '../journal/store';
 import { CloseOperationError, type CloseJournal, type CloseOperationErrorCode } from '../model';
 
 /**
@@ -45,5 +45,21 @@ export async function publishCloseCheckpoint(
     }
 
     return recorded;
+  });
+}
+
+/**
+ * Ends a Close that changed nothing by deleting its journal, and with it every claim. Compared like
+ * a checkpoint: a journal that another call moved on in the meantime stays.
+ */
+export async function withdrawClose(engine: SpecFlowEngine, expected: CloseJournal): Promise<void> {
+  const { operationId } = expected.plan;
+  await withProjectControlLock(engine.context, async () => {
+    const current = await readCloseJournal(engine.context, operationId);
+    if (!isDeepStrictEqual(current, expected)) {
+      throw new CloseOperationError('CLOSE_CONFLICT', 'Close journal changed before withdrawal.');
+    }
+
+    await deleteCloseJournal(engine.context, operationId);
   });
 }

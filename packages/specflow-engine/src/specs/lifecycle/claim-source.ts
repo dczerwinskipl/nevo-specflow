@@ -20,32 +20,7 @@ export const closeClaims: ClaimSource<CloseJournal> = {
         continue;
       }
 
-      if (record.stage === 'archived-linked-awaiting-integration') {
-        // A separate operator-reconciled checkpoint proves the scratch checkout
-        // was removed from the filesystem AND Git metadata before releasing admin.
-        if (record.scratchRetired === true) {
-          continue;
-        }
-
-        // Original source/target claims settle after a positively proven known
-        // conflict; retained scratch still owns Git worktree metadata. A NEW
-        // Worktree Close cannot race removal or reuse this scratch checkout.
-        const scratchClaims = [
-          'git-worktree-admin:' + record.projectId,
-          ...(record.scratch ? ['worktree-path:' + record.scratch.root.toLowerCase()] : []),
-        ];
-        if (overlaps(requested, scratchClaims)) {
-          throw new SharedResourceError(
-            'RESOURCE_CONFLICT',
-            'Retained conflicting scratch must be reconciled before another Git worktree lifecycle.',
-            { kind: 'close', operationId: record.plan.operationId },
-          );
-        }
-
-        continue;
-      }
-
-      if (record.stage === 'completed') {
+      if (record.stage === 'completed' || record.stage === 'archived-linked-awaiting-integration') {
         continue;
       }
 

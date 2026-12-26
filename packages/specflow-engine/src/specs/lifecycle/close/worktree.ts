@@ -1,17 +1,32 @@
 import type { SpecFlowEngine } from '../../../application';
 import { readWorkspaceSpecification } from '../../repository';
-import {
-  inspectDivergentCloseResolution,
-  type DivergentCloseNeedsResolution,
-} from '../git/scratch';
 import { readCloseJournal } from '../journal/store';
 import { CloseOperationError, type CloseJournal } from '../model';
 import { reserveCloseOperation } from '../reservation';
 import { advanceCloseIntegration } from './integration';
 import { requireQuietCheckoutBeforeClose } from '../checkout-quiescence';
+import { releaseRefusedClose } from './release';
 
-export type CloseWorktreeResult =
-  { readonly status: 'completed'; readonly journal: CloseJournal } | DivergentCloseNeedsResolution;
+export interface CloseWorktreeResult {
+  readonly status: 'completed';
+  readonly journal: CloseJournal;
+}
+
+/** Merges and removes the admitted worktree; a refusal releases the operation and is thrown. */
+async function integrateAdmitted(
+  engine: SpecFlowEngine,
+  admitted: CloseJournal,
+): Promise<CloseJournal> {
+  try {
+    await requireQuietCheckoutBeforeClose(engine, admitted);
+
+    return await advanceCloseIntegration(engine, admitted);
+  } catch (error) {
+    await releaseRefusedClose(engine, admitted.plan.operationId).catch(() => undefined);
+
+    throw error;
+  }
+}
 
 /**
  * T13 Engine application operation; owns the whole single-identity lifecycle.
@@ -30,13 +45,7 @@ export async function closeWorktree(
   },
 ): Promise<CloseWorktreeResult> {
   const admitted = await reserveCloseOperation(engine, { ...request, kind: 'worktree-close' });
-  await requireQuietCheckoutBeforeClose(engine, admitted.journal);
-  let journal = admitted.journal;
-  journal = await advanceCloseIntegration(engine, journal);
-  if (journal.stage === 'integration-scratch-conflict') {
-    return inspectDivergentCloseResolution(engine, request.operationId);
-  }
-
+  const journal = await integrateAdmitted(engine, admitted.journal);
   if (journal.stage !== 'completed') {
     throw new CloseOperationError(
       'CLOSE_RECOVERY_REQUIRED',
@@ -81,12 +90,7 @@ export async function closeWorkspace(
   request: { readonly operationId: string; readonly workspaceId: string },
 ): Promise<CloseWorktreeResult> {
   const admitted = await reserveCloseOperation(engine, { ...request, kind: 'workspace-close' });
-  await requireQuietCheckoutBeforeClose(engine, admitted.journal);
-  const journal = await advanceCloseIntegration(engine, admitted.journal);
-  if (journal.stage === 'integration-scratch-conflict') {
-    return inspectDivergentCloseResolution(engine, request.operationId);
-  }
-
+  const journal = await integrateAdmitted(engine, admitted.journal);
   if (
     journal.stage !== 'completed' ||
     !journal.plan.occupants?.length ||

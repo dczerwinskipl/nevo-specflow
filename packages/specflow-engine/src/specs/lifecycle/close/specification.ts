@@ -7,7 +7,6 @@ import { readWorkspaceRegistry } from '../../../project/workspace/registry/regis
 import { readWorkspaceSpecification } from '../../repository';
 import { archiveSpecificationWithCommit, inspectArchivePhysicalRecovery } from '../archive-effects';
 import { prepareCloseGitIntegration } from '../git/preparation';
-import { settleArchivedLinkedConflict } from '../git/scratch';
 import { readCloseJournal } from '../journal/store';
 import {
   CloseOperationError,
@@ -19,6 +18,7 @@ import { reserveCloseOperation } from '../reservation';
 import { pruneUncommitted } from '../../uncommitted';
 import { advanceCloseIntegration } from './integration';
 import { requireQuietCheckoutBeforeClose } from '../checkout-quiescence';
+import { releaseRefusedClose } from './release';
 import { finishCloseWithoutGit } from './without-git';
 
 export type CloseSpecificationResult =
@@ -103,9 +103,38 @@ async function settleArchiveWithoutIntegration(
   });
 }
 
+/** The archive commit and the optional integration of an admitted Close, from the stage it is in. */
+async function archiveAndIntegrate(
+  engine: SpecFlowEngine,
+  admitted: CloseJournal,
+): Promise<CloseJournal> {
+  const operationId = admitted.plan.operationId;
+  let journal = admitted;
+  await requireQuietCheckoutBeforeClose(engine, journal);
+  if (journal.stage === 'reserved') {
+    // The Specification exit gate (D07) admitted this Close in its reservation, under the lock.
+    journal = await archiveSpecificationWithCommit(engine, operationId);
+    // The archive commit took the uncommitted execution state along: its ledger entries now equal
+    // HEAD (absent at the active path) and go. Best effort; any later prune removes them too.
+    await pruneUncommitted(engine, { workspaceId: journal.plan.source.workspaceId }).catch(
+      () => undefined,
+    );
+  }
+
+  if (journal.stage === 'archive-committed') {
+    journal = needsIntegration(journal)
+      ? await prepareCloseGitIntegration(engine, operationId)
+      : await settleArchiveWithoutIntegration(engine, journal);
+  }
+
+  return advanceCloseIntegration(engine, journal);
+}
+
 /**
  * E2.T15: Engine owns the scoped archive commit and the optional linked
- * integration. Uncertain Git/archive effects are never automatically retried.
+ * integration. Uncertain Git/archive effects are never automatically retried. A Close refused before
+ * its archive commit is withdrawn and the refusal thrown; one refused after it, before the merge, is
+ * settled and answers `requires-resolution` ({@link releaseRefusedClose}).
  */
 export async function closeSpecification(
   engine: SpecFlowEngine,
@@ -133,31 +162,23 @@ export async function closeSpecification(
     ...request,
   });
   // The reservation decided the repository mode once (or replays the mode it pinned).
-  if (admission.journal.plan.gitOff) {
-    return { status: 'completed', journal: await finishCloseWithoutGit(engine, admission.journal) };
+  const gitOff = admission.journal.plan.gitOff === true;
+  let journal: CloseJournal;
+  try {
+    journal = gitOff
+      ? await finishCloseWithoutGit(engine, admission.journal)
+      : await archiveAndIntegrate(engine, admission.journal);
+  } catch (error) {
+    const settled = await releaseRefusedClose(engine, request.operationId).catch(() => undefined);
+    if (!settled) {
+      throw error;
+    }
+
+    journal = settled;
   }
 
-  let journal = admission.journal;
-  await requireQuietCheckoutBeforeClose(engine, journal);
-  if (journal.stage === 'reserved') {
-    // The Specification exit gate (D07) admitted this Close in its reservation, under the lock.
-    journal = await archiveSpecificationWithCommit(engine, request.operationId);
-    // The archive commit took the uncommitted execution state along: its ledger entries now equal
-    // HEAD (absent at the active path) and go. Best effort; any later prune removes them too.
-    await pruneUncommitted(engine, { workspaceId: journal.plan.source.workspaceId }).catch(
-      () => undefined,
-    );
-  }
-
-  if (journal.stage === 'archive-committed') {
-    journal = needsIntegration(journal)
-      ? await prepareCloseGitIntegration(engine, request.operationId)
-      : await settleArchiveWithoutIntegration(engine, journal);
-  }
-
-  journal = await advanceCloseIntegration(engine, journal);
-  if (journal.stage === 'integration-scratch-conflict') {
-    journal = await settleArchivedLinkedConflict(engine, request.operationId);
+  if (gitOff) {
+    return { status: 'completed', journal };
   }
 
   if (journal.stage === 'archived-linked-awaiting-integration') {
@@ -171,7 +192,6 @@ export async function closeSpecification(
     const registry = await readWorkspaceRegistry(engine.context);
     const binding = registry.specBindings.find((x) => x.specId === request.specId);
     if (
-      registry.revision !== journal.plan.registryRevision ||
       binding?.workspaceId !== journal.plan.source.workspaceId ||
       binding.generation !== journal.plan.bindingGeneration
     ) {

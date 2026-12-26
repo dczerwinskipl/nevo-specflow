@@ -2,7 +2,7 @@ import { lstat, mkdir, readdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { writeJsonAtomically } from '../../../project/fs/atomic-json';
-import { readFileWindowsSafe } from '../../../project/fs/windows-safe-fs';
+import { readFileWindowsSafe, unlinkWindowsSafe } from '../../../project/fs/windows-safe-fs';
 import type { ResolvedProjectHome } from '../../../project/home/home';
 import { CLOSE_JOURNAL_GUARD_BYTES } from '../limits';
 import { CLOSE_UUID, isCloseJournal } from './codec';
@@ -42,12 +42,11 @@ export async function listCloseJournals(
       throw invalid();
     }
 
+    // A Close withdrawn since the directory was read has no journal any more.
     const record = await readCloseJournal(context, entry.name.slice(0, -5));
-    if (!record) {
-      throw invalid();
+    if (record) {
+      records.push(record);
     }
-
-    records.push(record);
   }
 
   return records;
@@ -113,6 +112,14 @@ export async function publishCloseJournal(
 
   await requireRealDirectory(directory);
   await writeJsonAtomically(closeJournalPath(context, journal.plan.operationId), journal);
+}
+
+/** Mutations only while holding the Project Home control lock. */
+export async function deleteCloseJournal(
+  context: ResolvedProjectHome,
+  operationId: string,
+): Promise<void> {
+  await unlinkWindowsSafe(closeJournalPath(context, operationId));
 }
 
 async function requireRealDirectory(path: string): Promise<void> {

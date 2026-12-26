@@ -12,10 +12,8 @@ import {
   inspectArchivePhysicalRecovery,
   inspectCloseOperation,
   prepareCloseGitIntegration,
-  prepareDivergentCloseCandidate,
-  inspectDivergentCloseResolution,
-  settleArchivedLinkedConflict,
-  reconcileArchivedConflictScratch,
+  closeSpecification,
+  closeWorktree,
   publishCloseGitFastForward,
   requireVerifiedCloseIntegration,
   readWorkspaceSpecification,
@@ -38,6 +36,11 @@ vi.mock('../../src/git/mutation', async (original) => {
     },
   };
 });
+
+// As with a Git older than 2.38: a conflict is then found by the merge itself.
+vi.mock('../../src/specs/lifecycle/admission/merge-prediction', () => ({
+  predictMergeConflicts: () => Promise.resolve([]),
+}));
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -86,6 +89,41 @@ async function fixture(includeUnicodeFile = false) {
   });
 
   return { root, engine, spec, operationId };
+}
+
+/** A committed Specification in its own managed worktree. */
+async function linkedFixture() {
+  const root = await createGitTestProject(
+    'archive-conflict-Ż ',
+    'runtime: {}\ngit:\n  enabled: true\n',
+  );
+  roots.push(root);
+  const branch = git(root, 'symbolic-ref', '--short', 'HEAD');
+  await writeFile(
+    join(root, '.nevo/config.yaml'),
+    'runtime: {}\ngit:\n  enabled: true\n  integrationTargetBranch: ' + branch + '\n',
+  );
+  git(root, 'add', '.nevo/config.yaml');
+  commitStaged(root, 'configure');
+  const engine = await bootstrapProjectHome(root);
+  const spec = await createSpecificationForTesting(engine, {
+    operationId: randomUUID(),
+    title: 'Archived conflict source',
+    created: '2026-10-18',
+    archetype: { id: 'minimal', version: 1 },
+    target: { kind: 'new-worktree', baseRef: 'HEAD' },
+  });
+  roots.push(dirname(spec.workspaceRoot));
+  git(
+    spec.workspaceRoot,
+    'add',
+    '--',
+    spec.relativeManifestPath,
+    'specs/active/' + spec.slug + '/overview.md',
+  );
+  commitStaged(spec.workspaceRoot, 'canonical source');
+
+  return { root, engine, spec };
 }
 
 describe('E2.T14 physical archive and exact scoped Git commit', () => {
@@ -137,36 +175,8 @@ describe('E2.T14 physical archive and exact scoped Git commit', () => {
     expect((await inspectCloseOperation(engine, operationId))?.stage).toBe('archive-initiated');
   }, 120000);
 
-  it('settles a known post-archive conflict without losing linked canonical source or scratch ownership', async () => {
-    const root = await createGitTestProject(
-      'archive-conflict-Ż ',
-      'runtime: {}\ngit:\n  enabled: true\n',
-    );
-    roots.push(root);
-    const branch = git(root, 'symbolic-ref', '--short', 'HEAD');
-    await writeFile(
-      join(root, '.nevo/config.yaml'),
-      'runtime: {}\ngit:\n  enabled: true\n  integrationTargetBranch: ' + branch + '\n',
-    );
-    git(root, 'add', '.nevo/config.yaml');
-    commitStaged(root, 'configure');
-    const engine = await bootstrapProjectHome(root);
-    const spec = await createSpecificationForTesting(engine, {
-      operationId: randomUUID(),
-      title: 'Archived conflict source',
-      created: '2026-10-18',
-      archetype: { id: 'minimal', version: 1 },
-      target: { kind: 'new-worktree', baseRef: 'HEAD' },
-    });
-    roots.push(dirname(spec.workspaceRoot));
-    git(
-      spec.workspaceRoot,
-      'add',
-      '--',
-      spec.relativeManifestPath,
-      'specs/active/' + spec.slug + '/overview.md',
-    );
-    commitStaged(spec.workspaceRoot, 'canonical source');
+  it('settles a conflict found after the archive commit and releases the target', async () => {
+    const { root, engine, spec } = await linkedFixture();
     await writeFile(join(spec.workspaceRoot, 'conflicting.txt'), 'linked version\n');
     git(spec.workspaceRoot, 'add', 'conflicting.txt');
     commitStaged(spec.workspaceRoot, 'linked edit');
@@ -175,23 +185,13 @@ describe('E2.T14 physical archive and exact scoped Git commit', () => {
     commitStaged(root, 'primary edit');
     const primaryHead = git(root, 'rev-parse', 'HEAD');
     const operationId = randomUUID();
-    await reserveCloseOperation(engine, {
-      kind: 'specification-close',
-      operationId,
-      specId: spec.specId,
-      integrateToTargetBranch: true,
+    const closed = await closeSpecification(engine, { operationId, specId: spec.specId });
+    expect(closed).toMatchObject({
+      status: 'requires-resolution',
+      conflictPaths: ['conflicting.txt'],
+      journal: { outcome: 'archived-linked-awaiting-integration' },
     });
-    const archived = await archiveSpecificationWithCommit(engine, operationId);
-    await prepareCloseGitIntegration(engine, operationId);
-    const conflicted = await prepareDivergentCloseCandidate(engine, operationId);
-    expect(conflicted.stage).toBe('integration-scratch-conflict');
-    expect(conflicted.scratch?.conflictPaths).toEqual(['conflicting.txt']);
-    const resolution = await inspectDivergentCloseResolution(engine, operationId);
-    expect(resolution.status).toBe('requires-resolution');
-    const settled = await settleArchivedLinkedConflict(engine, operationId);
-    expect(settled.stage).toBe('archived-linked-awaiting-integration');
-    expect(settled.outcome).toBe('archived-linked-awaiting-integration');
-    expect(settled.archive?.committedHead).toBe(archived.archive?.committedHead);
+    expect(git(root, 'worktree', 'list', '--porcelain').match(/worktree /gu)).toHaveLength(2);
     expect(git(root, 'rev-parse', 'HEAD')).toBe(primaryHead);
     expect(git(root, 'status', '--porcelain')).toBe('');
     const registry = await engine.readRegistry();
@@ -201,71 +201,40 @@ describe('E2.T14 physical archive and exact scoped Git commit', () => {
     expect((await readWorkspaceSpecification(spec.workspaceRoot, spec.specId)).location).toBe(
       'archive',
     );
-    await expect(
-      reserveCloseOperation(engine, {
-        kind: 'worktree-close',
-        operationId: randomUUID(),
-        specId: spec.specId,
-      }),
-    ).rejects.toMatchObject({ code: 'CLOSE_CONFLICT' });
 
-    await expect(reconcileArchivedConflictScratch(engine, operationId, true)).rejects.toMatchObject(
-      {
-        code: 'CLOSE_RECOVERY_REQUIRED',
-      },
-    );
-    const scratchRoot = conflicted.scratch!.root;
-    git(scratchRoot, 'merge', '--abort');
-    git(root, 'worktree', 'remove', '--', scratchRoot);
-    await expect(
-      reconcileArchivedConflictScratch(engine, operationId, false),
-    ).rejects.toMatchObject({
-      code: 'CLOSE_RECOVERY_REQUIRED',
-    });
-    const released = await reconcileArchivedConflictScratch(engine, operationId, true);
-    expect(released.scratchRetired).toBe(true);
-    expect((await reconcileArchivedConflictScratch(engine, operationId, true)).scratchRetired).toBe(
-      true,
-    );
-    const retryId = randomUUID();
-    const result = await reserveCloseOperation(engine, {
+    // The Worktree Close that merges the archive later is admitted.
+    const next = await reserveCloseOperation(engine, {
       kind: 'worktree-close',
-      operationId: retryId,
+      operationId: randomUUID(),
       specId: spec.specId,
     });
-    expect(result.journal.stage).toBe('reserved');
+    expect(next.journal.stage).toBe('reserved');
+  }, 120000);
+
+  it('settles a Close refused between its archive commit and the merge', async () => {
+    const { root, engine, spec } = await linkedFixture();
+    const operationId = randomUUID();
+    await reserveCloseOperation(engine, {
+      kind: 'specification-close',
+      operationId,
+      specId: spec.specId,
+    });
+    await archiveSpecificationWithCommit(engine, operationId);
+    await writeFile(join(root, 'started-meanwhile.txt'), 'the target is not clean any more\n');
+
+    expect(await closeSpecification(engine, { operationId, specId: spec.specId })).toMatchObject({
+      status: 'requires-resolution',
+      conflictPaths: [],
+      journal: { outcome: 'archived-linked-awaiting-integration' },
+    });
+    await rm(join(root, 'started-meanwhile.txt'));
+    const merged = await closeWorktree(engine, { operationId: randomUUID(), specId: spec.specId });
+    expect(merged.status).toBe('completed');
+    expect((await readWorkspaceSpecification(root, spec.specId)).location).toBe('archive');
   }, 120000);
 
   it('integrates the POST-archive source commit for a managed linked Specification', async () => {
-    const root = await createGitTestProject(
-      'archive-linked-source-Ż ',
-      'runtime: {}\ngit:\n  enabled: true\n',
-    );
-    roots.push(root);
-    const branch = git(root, 'symbolic-ref', '--short', 'HEAD');
-    await writeFile(
-      join(root, '.nevo/config.yaml'),
-      'runtime: {}\ngit:\n  enabled: true\n  integrationTargetBranch: ' + branch + '\n',
-    );
-    git(root, 'add', '.nevo/config.yaml');
-    commitStaged(root, 'pin integration target');
-    const engine = await bootstrapProjectHome(root);
-    const spec = await createSpecificationForTesting(engine, {
-      operationId: randomUUID(),
-      title: 'Linked archival source',
-      created: '2026-10-18',
-      archetype: { id: 'minimal', version: 1 },
-      target: { kind: 'new-worktree', baseRef: 'HEAD' },
-    });
-    roots.push(dirname(spec.workspaceRoot));
-    git(
-      spec.workspaceRoot,
-      'add',
-      '--',
-      spec.relativeManifestPath,
-      'specs/active/' + spec.slug + '/overview.md',
-    );
-    commitStaged(spec.workspaceRoot, 'spec active');
+    const { root, engine, spec } = await linkedFixture();
     const original = git(spec.workspaceRoot, 'rev-parse', 'HEAD');
     const operationId = randomUUID();
     await reserveCloseOperation(engine, {

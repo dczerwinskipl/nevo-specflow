@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   bootstrapProjectHome,
@@ -13,16 +13,21 @@ import {
   prepareDivergentCloseCandidate,
   verifyDivergentCloseCandidate,
   publishDivergentCloseCandidate,
-  verifyDivergentCloseConflict,
-  inspectDivergentCloseResolution,
   publishCloseGitFastForward,
   reconcileCloseGitPublication,
   requireVerifiedCloseIntegration,
   proveAlreadyIntegratedClose,
   reserveCloseOperation,
   closeJournalPath,
+  closeWorktree,
 } from '../../src/testing';
+import { withdrawClose } from '../../src/specs/lifecycle/close/checkpoint';
 import { createGitTestProject, git, commitStaged } from '../support/git-project';
+
+// As with a Git older than 2.38: a conflict is then found by the merge itself.
+vi.mock('../../src/specs/lifecycle/admission/merge-prediction', () => ({
+  predictMergeConflicts: () => Promise.resolve([]),
+}));
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -91,10 +96,9 @@ async function reserve(engine: Awaited<ReturnType<typeof bootstrapProjectHome>>,
 }
 
 describe('E2.T11 — read-only pinned Git integration proof', () => {
-  it('LC31: refuses source commits changing inherited another Spec before any merge', async () => {
+  it('LC31: admits no Close whose branch changes another Specification', async () => {
     const { root, engine, spec } = await project(true);
     const foreignPath = 'specs/active/zeta-spec/overview.md';
-    const originalSource = git(spec.workspaceRoot, 'rev-parse', 'HEAD');
     await writeFile(
       join(spec.workspaceRoot, foreignPath),
       '# Other Spec changed by linked branch\n',
@@ -102,39 +106,15 @@ describe('E2.T11 — read-only pinned Git integration proof', () => {
     git(spec.workspaceRoot, 'add', '--', foreignPath);
     commitStaged(spec.workspaceRoot, 'edit unrelated inherited Specification');
     const primaryHead = git(root, 'rev-parse', 'HEAD');
-    // Git diff -z emits the owned alpha path BEFORE the foreign zeta path.
-    // A parser splitting on literal backslash-zero would incorrectly treat
-    // the combined output as owned because it starts with alpha.
-    expect(spec.slug).toBe('alpha-spec');
-    const changedPaths = git(
-      root,
-      'diff',
-      '--no-ext-diff',
-      '--no-renames',
-      '--name-only',
-      '-z',
-      git(root, 'merge-base', 'HEAD', git(spec.workspaceRoot, 'rev-parse', 'HEAD')),
-      git(spec.workspaceRoot, 'rev-parse', 'HEAD'),
-    )
-      .split('\0')
-      .filter(Boolean);
-    const ownedIndex = changedPaths.indexOf('specs/active/alpha-spec/overview.md');
-    const foreignIndex = changedPaths.indexOf(foreignPath);
-    expect(ownedIndex).toBeGreaterThanOrEqual(0);
-    expect(foreignIndex).toBeGreaterThan(ownedIndex);
-    const operationId = await reserve(engine, spec.specId);
-    const before = await inspectCloseOperation(engine, operationId);
-    await expect(prepareCloseGitIntegration(engine, operationId)).rejects.toMatchObject({
+    const operationId = randomUUID();
+    await expect(
+      reserveCloseOperation(engine, { kind: 'worktree-close', operationId, specId: spec.specId }),
+    ).rejects.toMatchObject({
       code: 'CLOSE_PREFLIGHT',
+      repository: [{ kind: 'other-specification-changes', paths: [foreignPath], count: 1 }],
     });
-    expect((await inspectCloseOperation(engine, operationId))?.stage).toBe('reserved');
-    expect(await inspectCloseOperation(engine, operationId)).toEqual(before);
+    expect(await inspectCloseOperation(engine, operationId)).toBeUndefined();
     expect(git(root, 'rev-parse', 'HEAD')).toBe(primaryHead);
-    expect(git(root, 'status', '--porcelain')).toBe('');
-    expect(git(spec.workspaceRoot, 'status', '--porcelain')).toBe('');
-    expect(git(spec.workspaceRoot, 'rev-parse', 'HEAD')).not.toBe(originalSource);
-    expect((await engine.readRegistry()).specBindings).toHaveLength(2);
-    expect(git(root, 'worktree', 'list', '--porcelain').match(/worktree /gu)).toHaveLength(2);
   }, 120000);
 
   it('LC31: target-only edits to another Spec do not falsely block source integration', async () => {
@@ -233,35 +213,6 @@ describe('E2.T11 — read-only pinned Git integration proof', () => {
     expect(git(root, 'status', '--porcelain')).toBe('');
   }, 120000);
 
-  it('preserves conflicted scratch with owner and index proof without touching primary', async () => {
-    const { root, engine, spec } = await project();
-    await writeFile(join(root, 'conflict-owner.txt'), 'target\n');
-    git(root, 'add', 'conflict-owner.txt');
-    commitStaged(root, 'target conflict');
-    await writeFile(join(spec.workspaceRoot, 'conflict-owner.txt'), 'source\n');
-    git(spec.workspaceRoot, 'add', 'conflict-owner.txt');
-    commitStaged(spec.workspaceRoot, 'source conflict');
-    const target = git(root, 'rev-parse', 'HEAD');
-    const id = await reserve(engine, spec.specId);
-    await prepareCloseGitIntegration(engine, id);
-    const conflict = await prepareDivergentCloseCandidate(engine, id);
-    expect(conflict.stage).toBe('integration-scratch-conflict');
-    expect(await verifyDivergentCloseConflict(engine, id)).toEqual(conflict);
-    const resolution = await inspectDivergentCloseResolution(engine, id);
-    expect(resolution).toMatchObject({
-      status: 'requires-resolution',
-      disposition: 'retained-scratch',
-      operationId: id,
-      conflictPaths: ['conflict-owner.txt'],
-      resourcesRemainReserved: true,
-    });
-    expect(git(root, 'rev-parse', 'HEAD')).toBe(target);
-    expect(git(root, 'status', '--porcelain')).toBe('');
-    await expect(publishDivergentCloseCandidate(engine, id)).rejects.toMatchObject({
-      code: 'CLOSE_CONFLICT',
-    });
-  }, 120000);
-
   it('prepares a real two-parent divergent merge in owned scratch without touching primary', async () => {
     const { root, engine, spec } = await project();
     await mkdir(join(spec.workspaceRoot, 'src'), { recursive: true });
@@ -303,7 +254,7 @@ describe('E2.T11 — read-only pinned Git integration proof', () => {
     });
   }, 120000);
 
-  it('preserves a real conflicting scratch index and does not release Close claims', async () => {
+  it('releases a Close whose merge conflicts: no scratch, no journal, no claim', async () => {
     const { root, engine, spec } = await project();
     await writeFile(join(root, 'shared-conflict.txt'), 'target version\n');
     git(root, 'add', 'shared-conflict.txt');
@@ -312,28 +263,26 @@ describe('E2.T11 — read-only pinned Git integration proof', () => {
     git(spec.workspaceRoot, 'add', 'shared-conflict.txt');
     commitStaged(spec.workspaceRoot, 'conflicting source');
     const targetHead = git(root, 'rev-parse', 'HEAD');
-    const sourceHead = git(spec.workspaceRoot, 'rev-parse', 'HEAD');
     const operationId = await reserve(engine, spec.specId);
-    await prepareCloseGitIntegration(engine, operationId);
-    const journal = await prepareDivergentCloseCandidate(engine, operationId);
-    expect(journal.stage).toBe('integration-scratch-conflict');
-    expect(journal.scratch?.conflictPaths).toEqual(['shared-conflict.txt']);
-    expect(journal.scratch?.conflictIndexHash).toMatch(/^[a-f0-9]{64}$/u);
-    expect(git(journal.scratch!.root, 'ls-files', '--unmerged')).toContain('shared-conflict.txt');
+    const reserved = await inspectCloseOperation(engine, operationId);
+    const prepared = await prepareCloseGitIntegration(engine, operationId);
+    // Another call moved the operation on: a withdrawal by the older state keeps it.
+    await expect(withdrawClose(engine, reserved!)).rejects.toMatchObject({
+      code: 'CLOSE_CONFLICT',
+    });
+    expect(await inspectCloseOperation(engine, operationId)).toEqual(prepared);
+
+    await expect(closeWorktree(engine, { operationId, specId: spec.specId })).rejects.toMatchObject(
+      {
+        code: 'CLOSE_PREFLIGHT',
+        repository: [{ kind: 'merge-conflict', paths: ['shared-conflict.txt'], count: 1 }],
+      },
+    );
+    expect(await inspectCloseOperation(engine, operationId)).toBeUndefined();
+    expect(git(root, 'worktree', 'list', '--porcelain').match(/worktree /gu)).toHaveLength(2);
     expect(git(root, 'rev-parse', 'HEAD')).toBe(targetHead);
     expect(git(root, 'status', '--porcelain')).toBe('');
-    expect(git(spec.workspaceRoot, 'rev-parse', 'HEAD')).toBe(sourceHead);
-    expect(git(spec.workspaceRoot, 'status', '--porcelain')).toBe('');
-    await expect(verifyDivergentCloseCandidate(engine, operationId)).rejects.toMatchObject({
-      code: 'CLOSE_RECOVERY_REQUIRED',
-    });
-    await expect(
-      reserveCloseOperation(engine, {
-        kind: 'worktree-close',
-        operationId: randomUUID(),
-        specId: spec.specId,
-      }),
-    ).rejects.toMatchObject({ code: 'CLOSE_CONFLICT' });
+    await reserve(engine, spec.specId);
   }, 120000);
 
   it('retains scratch intent without retry after a crash before Git worktree add', async () => {
@@ -612,24 +561,18 @@ describe('E2.T11 — read-only pinned Git integration proof', () => {
     );
   }, 90000);
 
-  it('refuses to publish a source that changes Project Home Git policy without authority', async () => {
-    const { root, engine, spec } = await project();
+  it('admits no Close whose branch changes the project configuration', async () => {
+    const { engine, spec } = await project();
     await writeFile(
       join(spec.workspaceRoot, '.nevo/config.yaml'),
-      'runtime: {}\\ngit:\\n  enabled: true\\n  integrationTargetBranch: other-branch\\n',
+      'runtime: {}\ngit:\n  enabled: true\n  integrationTargetBranch: other-branch\n',
     );
     git(spec.workspaceRoot, 'add', '.nevo/config.yaml');
     commitStaged(spec.workspaceRoot, 'change project policy');
-    const operationId = await reserve(engine, spec.specId);
-    await prepareCloseGitIntegration(engine, operationId);
-    const before = git(root, 'rev-parse', 'HEAD');
-    await expect(publishCloseGitFastForward(engine, operationId)).rejects.toMatchObject({
+    await expect(reserve(engine, spec.specId)).rejects.toMatchObject({
       code: 'CLOSE_PREFLIGHT',
+      repository: [{ kind: 'project-config-changed' }],
     });
-    expect(git(root, 'rev-parse', 'HEAD')).toBe(before);
-    expect((await inspectCloseOperation(engine, operationId))?.stage).toBe(
-      'integration-preparation-initiated',
-    );
   }, 90000);
 
   it('durably pins integration proof before Git publication without mutating either checkout', async () => {
@@ -707,8 +650,6 @@ describe('E2.T11 — read-only pinned Git integration proof', () => {
     expect(evidence.relationship).toBe('fast-forward');
     expect(evidence.targetCommit).toBe(oldHead);
     expect(evidence.sourceCommit).toBe(git(spec.workspaceRoot, 'rev-parse', 'HEAD'));
-    expect(evidence.changedPaths).toContain(spec.relativeManifestPath);
-    expect(evidence.projectConfigChanged).toBe(false);
     expect(git(root, 'rev-parse', 'HEAD')).toBe(oldHead);
     expect(git(root, 'status', '--porcelain')).toBe('');
   }, 90000);
@@ -720,7 +661,6 @@ describe('E2.T11 — read-only pinned Git integration proof', () => {
     const evidence = await inspectCloseGitIntegration(engine, operationId);
     expect(evidence.relationship).toBe('already-integrated');
     expect(evidence.sourceCommit).toBe(evidence.targetCommit);
-    expect(evidence.changedPaths).toEqual([]);
   }, 90000);
 
   it('recognizes already-integrated when target is a later descendant of source', async () => {
@@ -736,25 +676,6 @@ describe('E2.T11 — read-only pinned Git integration proof', () => {
     expect(evidence.sourceCommit).toBe(sourceHead);
     expect(evidence.targetCommit).toBe(targetHead);
     expect(evidence.targetCommit).not.toBe(evidence.sourceCommit);
-    expect(evidence.changedPaths).toContain('later-target-change.txt');
-    expect(git(root, 'status', '--porcelain')).toBe('');
-  }, 90000);
-
-  it('includes committed project policy changes in the full-branch diff', async () => {
-    const { root, engine, spec } = await project();
-    const sourceConfig = join(spec.workspaceRoot, '.nevo/config.yaml');
-    await writeFile(
-      sourceConfig,
-      'runtime: {}\\ngit:\\n  enabled: true\\n  integrationTargetBranch: other-branch\\n',
-    );
-    git(spec.workspaceRoot, 'add', '.nevo/config.yaml');
-    commitStaged(spec.workspaceRoot, 'change project git policy in source branch');
-    const primaryHead = git(root, 'rev-parse', 'HEAD');
-    const evidence = await inspectCloseGitIntegration(engine, await reserve(engine, spec.specId));
-    expect(evidence.relationship).toBe('fast-forward');
-    expect(evidence.changedPaths).toContain('.nevo/config.yaml');
-    expect(evidence.projectConfigChanged).toBe(true);
-    expect(git(root, 'rev-parse', 'HEAD')).toBe(primaryHead);
     expect(git(root, 'status', '--porcelain')).toBe('');
   }, 90000);
 
@@ -767,8 +688,6 @@ describe('E2.T11 — read-only pinned Git integration proof', () => {
     const targetHead = git(root, 'rev-parse', 'HEAD');
     const evidence = await inspectCloseGitIntegration(engine, operationId);
     expect(evidence.relationship).toBe('divergent');
-    expect(evidence.changedPaths).toContain('project-change.txt');
-    expect(evidence.changedPaths).toContain(spec.relativeManifestPath);
     expect(git(root, 'rev-parse', 'HEAD')).toBe(targetHead);
   }, 90000);
 

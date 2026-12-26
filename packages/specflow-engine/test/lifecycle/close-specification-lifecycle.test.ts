@@ -694,7 +694,7 @@ describe('E2.T15 Specification Close (real Git filesystem)', () => {
     expect(git(root, 'status', '--porcelain')).toBe('');
   }, 180000);
 
-  it('I03: divergent conflict retains all shared bindings, source and target unchanged', async () => {
+  it('I03: a predicted conflict refuses a Workspace Close before its reservation', async () => {
     const { root, engine, spec: a } = await fixture(true);
     const workspaceId = a.workspaceId;
     const b = await createSpecificationForTesting(engine, {
@@ -722,20 +722,17 @@ describe('E2.T15 Specification Close (real Git filesystem)', () => {
     const sourceHead = git(a.workspaceRoot, 'rev-parse', 'HEAD');
     const before = await engine.readRegistry();
     const operationId = randomUUID();
-    const result = await closeWorkspace(engine, { operationId, workspaceId });
-    expect(result.status).toBe('requires-resolution');
-    expect((await inspectCloseOperation(engine, operationId))?.stage).toBe(
-      'integration-scratch-conflict',
-    );
+    await expect(closeWorkspace(engine, { operationId, workspaceId })).rejects.toMatchObject({
+      code: 'CLOSE_PREFLIGHT',
+      repository: [{ kind: 'merge-conflict', paths: ['shared-conflict.txt'], count: 1 }],
+    });
+    expect(await inspectCloseOperation(engine, operationId)).toBeUndefined();
     expect(git(root, 'rev-parse', 'HEAD')).toBe(targetHead);
     expect(git(a.workspaceRoot, 'rev-parse', 'HEAD')).toBe(sourceHead);
     expect((await engine.readRegistry()).specBindings).toEqual(before.specBindings);
     expect((await engine.readRegistry()).revision).toBe(before.revision);
     expect((await readWorkspaceSpecification(a.workspaceRoot, a.specId)).location).toBe('active');
     expect((await readWorkspaceSpecification(a.workspaceRoot, b.specId)).location).toBe('active');
-    await expect(
-      closeWorkspace(engine, { operationId: randomUUID(), workspaceId }),
-    ).rejects.toMatchObject({ code: 'CLOSE_CONFLICT' });
   }, 180000);
 
   it('I03: prevents disposal when shared checkout incarnation changes after CAS', async () => {

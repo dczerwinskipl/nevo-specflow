@@ -40,12 +40,8 @@ export {
 export {
   prepareDivergentCloseCandidate,
   verifyDivergentCloseCandidate,
-  verifyDivergentCloseConflict,
-  inspectDivergentCloseResolution,
-  settleArchivedLinkedConflict,
   reconcileArchivedConflictScratch,
   disabledIntegrationHooksDirectory,
-  type DivergentCloseNeedsResolution,
 } from './git/scratch';
 export {
   archiveSpecificationWithCommit,

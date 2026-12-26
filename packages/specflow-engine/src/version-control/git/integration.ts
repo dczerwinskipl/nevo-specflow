@@ -19,8 +19,6 @@ export interface GitIntegrationEvidence {
   readonly mergeBaseCommit: string;
   readonly sourceTree: string;
   readonly targetTree: string;
-  /** Full branch path delta, not filtered to Specification files. */
-  readonly changedPaths: readonly string[];
 }
 
 const OBJECT_ID = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/iu;
@@ -57,7 +55,7 @@ async function isAncestor(root: string, ancestor: string, descendant: string): P
 }
 
 /**
- * Pure read-only Git port: inspect pinned commit ancestry/tree/diff without
+ * Pure read-only Git port: inspect pinned commit ancestry and trees without
  * knowing Close operations, Project Home, registry or Specification identity.
  */
 export async function inspectGitIntegrationEvidence(
@@ -68,7 +66,7 @@ export async function inspectGitIntegrationEvidence(
     throw conflict('Invalid pinned Git commit SHA.');
   }
 
-  const [sourceTree, targetTree, mergeBaseResult, changedResult] = await Promise.all([
+  const [sourceTree, targetTree, mergeBaseResult] = await Promise.all([
     requiredGitValue(
       root,
       ['rev-parse', '--verify', sourceCommit + '^{tree}'],
@@ -80,26 +78,12 @@ export async function inspectGitIntegrationEvidence(
       'Missing target tree.',
     ),
     executeGit(root, ['merge-base', '--all', targetCommit, sourceCommit]),
-    executeGit(root, [
-      'diff',
-      '--no-ext-diff',
-      '--no-renames',
-      '--name-only',
-      '-z',
-      targetCommit,
-      sourceCommit,
-    ]),
   ]);
   const bases = mergeBaseResult.stdout.trim().split(/\s+/u).filter(Boolean);
   if (mergeBaseResult.exitCode !== 0 || bases.length !== 1 || !OBJECT_ID.test(bases[0]!)) {
     throw conflict('Cannot prove a unique source/target merge base.');
   }
 
-  if (changedResult.exitCode !== 0) {
-    throw conflict('Cannot inspect the complete source-vs-target branch diff.');
-  }
-
-  const changedPaths = changedResult.stdout.split('\0').filter(Boolean);
   const relationship: GitRelationship =
     sourceCommit === targetCommit || (await isAncestor(root, sourceCommit, targetCommit))
       ? 'already-integrated'
@@ -114,7 +98,6 @@ export async function inspectGitIntegrationEvidence(
     mergeBaseCommit: bases[0]!,
     sourceTree,
     targetTree,
-    changedPaths,
   };
 }
 

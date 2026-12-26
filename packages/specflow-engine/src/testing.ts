@@ -136,14 +136,8 @@ export {
 // E2.T11 detached divergent candidate: internal only, no primary publication.
 export { prepareDivergentCloseCandidate, verifyDivergentCloseCandidate } from './specs/lifecycle';
 
-/** T11 internal divergent publication and verified conflict inspection. */
+/** T11 internal divergent publication. */
 export { publishDivergentCloseCandidate } from './specs/lifecycle';
-export { verifyDivergentCloseConflict } from './specs/lifecycle';
-
-export {
-  inspectDivergentCloseResolution,
-  type DivergentCloseNeedsResolution,
-} from './specs/lifecycle';
 
 /** T14 Engine-owned archive: no public CLI/HTTP close effect yet. */
 export {
@@ -162,9 +156,6 @@ export {
 
 /** E2.T13 Worktree Close use case (not a public transport endpoint). */
 export { closeWorktree, closeWorkspace, type CloseWorktreeResult } from './specs/lifecycle';
-
-/** Verified archived linked conflict: retains scratch metadata claim. */
-export { settleArchivedLinkedConflict } from './specs/lifecycle';
 
 /** Recovery inspection does not re-adopt a replaced linked checkout. */
 export { inspectPendingDisposal } from './specs/lifecycle';

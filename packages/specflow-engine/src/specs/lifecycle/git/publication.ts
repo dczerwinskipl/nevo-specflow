@@ -33,8 +33,8 @@ function recovery(message: string): CloseOperationError {
 /**
  * Before the publication intent is recorded: waits, bounded, until no other Git process (an agent's
  * Git command in another worktree, ADR 0028) holds a lock the fast-forward needs. When the wait
- * runs out the Close is refused with `CLOSE_CONFLICT` naming the lock; nothing was changed and the
- * journal stays before publication, so the same Close can be retried.
+ * runs out the Close is refused with `CLOSE_CONFLICT` naming the lock; the target was not changed, so
+ * the Close is released.
  */
 async function awaitPublicationLocks(target: { readonly root: string; readonly branch: string }) {
   try {
@@ -160,15 +160,6 @@ export async function publishCloseGitFastForward(
     proof.targetTree !== record.integration.targetTree
   ) {
     throw conflict('Git input evidence changed after durable preparation.');
-  }
-
-  // Project-wide Git integration authority is a separate T16 permission.
-  // Until present, never silently install changed Project Home policy.
-  if (proof.changedPaths.includes('.nevo/config.yaml')) {
-    throw new CloseOperationError(
-      'CLOSE_PREFLIGHT',
-      'Project Git configuration changed; separate integration authority is required.',
-    );
   }
 
   const target = record.plan.target;
@@ -678,13 +669,6 @@ export async function publishDivergentCloseCandidate(
     proof.targetTree !== original.targetTree
   ) {
     throw conflict('Git source or target changed after isolated candidate preparation.');
-  }
-
-  if (proof.projectConfigChanged) {
-    throw new CloseOperationError(
-      'CLOSE_PREFLIGHT',
-      'Project-wide Git configuration changed without separate authority.',
-    );
   }
 
   // From this point no exception authorizes a Git retry: the journal owns

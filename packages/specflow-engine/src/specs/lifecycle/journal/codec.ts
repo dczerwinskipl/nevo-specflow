@@ -40,13 +40,16 @@ export function isCloseJournal(
     return isGitOffCloseJournal(context, value, plan, operationId);
   }
 
-  const retainedConflict = value.stage === 'archived-linked-awaiting-integration';
-  if (value.scratchRetired !== undefined && (!retainedConflict || value.scratchRetired !== true)) {
+  const awaitingIntegration = value.stage === 'archived-linked-awaiting-integration';
+  if (
+    value.scratchRetired !== undefined &&
+    (!awaitingIntegration || value.scratchRetired !== true)
+  ) {
     return false;
   }
 
   if (
-    retainedConflict &&
+    awaitingIntegration &&
     (value.outcome !== 'archived-linked-awaiting-integration' ||
       plan.kind !== 'specification-close')
   ) {
@@ -90,7 +93,7 @@ export function isCloseJournal(
       return false;
     }
   } else if (
-    !retainedConflict &&
+    !awaitingIntegration &&
     (value.outcome !== undefined || value.reboundRevision !== undefined)
   ) {
     return false;
@@ -130,7 +133,7 @@ export function isCloseJournal(
     value.stage === 'integration-scratch-conflict' ||
     value.stage === 'integration-publish-initiated' ||
     value.stage === 'integration-verified' ||
-    retainedConflict ||
+    awaitingIntegration ||
     afterRebind
   ) {
     if (plan.kind === 'specification-close' && value.archive === undefined) {
@@ -144,11 +147,26 @@ export function isCloseJournal(
       return false;
     }
 
-    if (retainedConflict && (value.archive === undefined || value.reboundRevision !== undefined)) {
+    if (
+      awaitingIntegration &&
+      (value.archive === undefined || value.reboundRevision !== undefined)
+    ) {
       return false;
     }
 
-    if (!isIntegrationPreparation(value.integration, plan, String(value.stage), value.archive)) {
+    // An archive settled before its integration was prepared records none.
+    if (
+      !(awaitingIntegration && value.integration === undefined && value.scratch === undefined) &&
+      !isIntegrationPreparation(value.integration, plan, String(value.stage), value.archive)
+    ) {
+      return false;
+    }
+
+    if (
+      awaitingIntegration &&
+      isRecord(value.scratch) &&
+      (!isRecord(value.integration) || value.integration.relationship !== 'divergent')
+    ) {
       return false;
     }
 
@@ -596,15 +614,17 @@ function isIntegrationPreparation(
 
   const sha = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/iu;
   const published = value.publishedCommit;
-  if (stage === 'integration-preparation-initiated') {
+  if (
+    stage === 'integration-preparation-initiated' ||
+    stage === 'archived-linked-awaiting-integration'
+  ) {
     if (published !== undefined) {
       return false;
     }
   } else if (
     stage === 'integration-scratch-initiated' ||
     stage === 'integration-scratch-candidate' ||
-    stage === 'integration-scratch-conflict' ||
-    stage === 'archived-linked-awaiting-integration'
+    stage === 'integration-scratch-conflict'
   ) {
     if (value.relationship !== 'divergent' || published !== undefined) {
       return false;
@@ -675,9 +695,9 @@ function isIntegrationScratch(
     stage === 'integration-scratch-initiated' ||
     stage === 'integration-scratch-candidate' ||
     stage === 'integration-scratch-conflict' ||
-    stage === 'archived-linked-awaiting-integration' ||
-    (stage === 'integration-publish-initiated' && isRecord(value)) ||
-    ((stage === 'integration-verified' ||
+    ((stage === 'integration-publish-initiated' ||
+      stage === 'archived-linked-awaiting-integration' ||
+      stage === 'integration-verified' ||
       stage === 'binding-rebound' ||
       stage === 'disposal-initiated' ||
       stage === 'completed') &&

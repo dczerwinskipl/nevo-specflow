@@ -371,6 +371,10 @@ describe('Q00 Close journal current-format acceptance baseline', () => {
       ],
       ['retained linked conflict', archivedConflict],
       ['retired conflict scratch', { ...archivedConflict, scratchRetired: true }],
+      [
+        'archive settled before its integration was prepared',
+        { ...archivedConflict, integration: undefined, scratch: undefined },
+      ],
       // Existing Close codec does not reject extra top-level fields.
       [
         'unknown top-level property',
@@ -430,6 +434,7 @@ describe('Q00 Close journal current-format acceptance baseline', () => {
           scratch: { ...scratchConflict, root: '/forged' },
         }),
       ],
+      ['conflict scratch without its integration', { ...archivedConflict, integration: undefined }],
       ['wrong retained conflict outcome', { ...archivedConflict, outcome: 'archive-only-closed' }],
       ['unrecognized future stage', { ...record(primaryPlan, 'reserved'), stage: 'new-stage' }],
       // Declared in CloseStage, but the current store does not accept it.

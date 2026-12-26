@@ -109,12 +109,20 @@ describe('E2.T12–T13 linked Worktree Close lifecycle', () => {
       sessionIds: ['session-1'],
       message: 'An agent Session works in the worktree.',
     };
-    // Quiet when the Close starts; an agent begins before the removal (the second question).
-    const answers: CheckoutQuiescenceVerdict[] = [{ quiet: true }, busy];
+    const quiet: CheckoutQuiescenceVerdict = { quiet: true };
+    // An agent begins right after the reservation: nothing was changed, so nothing stays reserved.
+    const answers: CheckoutQuiescenceVerdict[] = [quiet, busy];
     const host = withCheckoutQuiescence(engine, () => Promise.resolve(answers.shift() ?? busy));
     await expect(closeWorktree(host, { operationId, specId: spec.specId })).rejects.toMatchObject({
       code: 'CLOSE_BLOCKED',
       blockers: [{ kind: 'session-turn-running', subjectIds: ['session-1'] }],
+    });
+    expect(await inspectCloseOperation(engine, operationId)).toBeUndefined();
+
+    // Quiet before and after the reservation; an agent begins before the removal.
+    answers.push(quiet, quiet, busy);
+    await expect(closeWorktree(host, { operationId, specId: spec.specId })).rejects.toMatchObject({
+      code: 'CLOSE_BLOCKED',
     });
     // Integrated and rebound, but the checkout is still there and no removal was recorded.
     expect((await inspectCloseOperation(engine, operationId))?.stage).toBe('binding-rebound');

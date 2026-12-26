@@ -124,17 +124,7 @@ export async function closeWorktreeOperation(
     readonly finishAfterExternalMerge?: boolean;
   },
 ): Promise<PublicCloseOperation> {
-  const result = await closeWorktree(engine, request);
-  if ('journal' in result) {
-    return projectCloseOperation(result.journal);
-  }
-
-  const journal = await inspectCloseOperation(engine, request.operationId);
-  if (!journal) {
-    throw new CloseOperationError('CLOSE_RECOVERY_REQUIRED', 'Close outcome journal is missing.');
-  }
-
-  return projectCloseOperation(journal);
+  return projectCloseOperation((await closeWorktree(engine, request)).journal);
 }
 
 export async function closeSpecificationOperation(
@@ -213,17 +203,7 @@ export async function closeWorkspaceOperation(
   engine: SpecFlowEngine,
   request: { readonly operationId: string; readonly workspaceId: string },
 ): Promise<PublicWorkspaceCloseOperation> {
-  const result = await closeWorkspace(engine, request);
-  if ('journal' in result) {
-    return projectWorkspaceCloseOperation(result.journal);
-  }
-
-  const journal = await inspectCloseOperation(engine, request.operationId);
-  if (!journal) {
-    throw new CloseOperationError('CLOSE_RECOVERY_REQUIRED', 'Workspace Close journal is missing.');
-  }
-
-  return projectWorkspaceCloseOperation(journal);
+  return projectWorkspaceCloseOperation((await closeWorkspace(engine, request)).journal);
 }
 
 export async function inspectPublicWorkspaceCloseOperation(

@@ -1,4 +1,5 @@
 import type { SpecFlowEngine } from '../../../application';
+import { mergeConflictRefusal } from '../admission/refusals';
 import { prepareCloseGitIntegration } from '../git/preparation';
 import {
   proveAlreadyIntegratedClose,
@@ -12,9 +13,9 @@ import { CloseOperationError, type CloseJournal } from '../model';
 import { disposeReboundWorktree, rebindVerifiedClose } from '../worktree-disposal';
 
 /**
- * Shared Close integration progression. The caller owns archive admission,
- * conflict disposition and terminal business verification; this function
- * owns only integration preparation/publication and verified rebind/disposal.
+ * Shared Close integration progression. The caller owns archive admission, the release of a
+ * refused operation and terminal business verification; this function owns only integration
+ * preparation/publication and verified rebind/disposal. A merge conflict is a refusal.
  *
  * An uncertain published Git effect is intentionally NOT replayed here.
  */
@@ -63,10 +64,12 @@ export async function advanceCloseIntegration(
     journal = await publishDivergentCloseCandidate(engine, operationId);
   }
 
-  // On scratch conflict, Worktree Close offers resolution; Specification
-  // Close persists retained archived conflict separately in its own use case.
+  // The preview predicts the conflict; this one was missed by it (a Git older than 2.38).
   if (journal.stage === 'integration-scratch-conflict') {
-    return journal;
+    throw mergeConflictRefusal(
+      journal.scratch?.conflictPaths ?? [],
+      journal.plan.targetBranch ?? 'the target branch',
+    );
   }
 
   if (journal.stage === 'integration-verified') {

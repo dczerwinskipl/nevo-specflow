@@ -319,11 +319,9 @@ describe('E2.I02 workspace-owned integration destination', () => {
     await writeFile(join(child.workspaceRoot, 'shared.txt'), 'changed by source\n');
     git(child.workspaceRoot, 'add', '--', 'shared.txt');
     commitStaged(child.workspaceRoot, 'source edit');
-    const result = await closeWorktree(engine, {
-      operationId: randomUUID(),
-      specId: child.specId,
-    });
-    expect(result.status).toBe('requires-resolution');
+    await expect(
+      closeWorktree(engine, { operationId: randomUUID(), specId: child.specId }),
+    ).rejects.toMatchObject({ repository: [{ kind: 'merge-conflict', paths: ['shared.txt'] }] });
     expect(git(feature.workspaceRoot, 'rev-parse', 'HEAD')).toBe(targetHead);
     expect(git(root, 'symbolic-ref', '--short', 'HEAD')).toBe('develop');
     const bound = (await engine.readRegistry()).specBindings.find(

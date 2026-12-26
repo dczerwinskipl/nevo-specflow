@@ -670,8 +670,8 @@ export async function previewForTarget(
         blocker(
           'on-integration-branch',
           `This Specification is on ${branch} itself.`,
-          'There is nothing to update it from.',
-          'Nothing to do.',
+          'An update merges the integration branch into another branch.',
+          'To bring in what the remote has, pull it: "nevo-specflow specs branch pull --integration".',
           { branch },
         ),
       );

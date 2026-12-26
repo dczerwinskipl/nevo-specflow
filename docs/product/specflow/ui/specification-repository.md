@@ -132,18 +132,19 @@ the local integration branch differs from the remote's, a line under it says so:
 The first push asks "Publish the branch to github.com?" and says what it sends:
 "feature/single-sign-on is not on origin yet. The push sends 5 commits." The number is the sum of
 the counts under To push; the commits are behind **Show commits**, closed at first. A push that
-failed says what stopped it in one line (the pre-push hook, the remote, no connection, no
-access), with Git's own text behind Details. The message goes with the next push, pull or fetch. A user without `spec.push-branch` or
-`spec.update-branch` sees the counts without the button. Nothing is shown for a detached HEAD or
-when the checkout is on the integration branch.
+failed says what stopped it in one line (the pre-push hook, the remote, no connection, no access),
+with Git's own text behind Details. The message goes with the next push, pull or fetch. A user
+without `spec.push-branch` or `spec.update-branch` sees the counts without the button. Nothing is
+shown for a detached HEAD or when the checkout is on the integration branch.
 
 **Diverged.** When both sides have commits of their own, a panel above the page's sections says "The
 branch and origin have diverged" and how many commits each side has. **Pull and merge** is the
 branch update with `origin/<branch>` as its source, so its conflicts, Continue and Abort are the
 ones below. Its confirmation, "Pull and merge?", is shorter: how many commits come from the remote,
-how many files changed on both sides, and that conflicts are resolved before the merge is finished. **Show changes** opens the remote's side in the Changes viewer. Update
-branch is not the primary action meanwhile. When the remote's side changed this Specification's own
-records, the panel says to merge with Git and offers no merge.
+how many files changed on both sides, and that conflicts are resolved before the merge is finished.
+**Show changes** opens the remote's side in the Changes viewer. Update branch is not the primary
+action meanwhile. When the remote's side changed this Specification's own records, the panel says to
+merge with Git and offers no merge.
 
 ## Branch status before an update
 

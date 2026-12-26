@@ -55,8 +55,9 @@ Both work after `pnpm install --frozen-lockfile`; no prior repository build is r
 4. Copy the Vite-built SpecFlow UI into `dist/ui`; `nevo-specflow start` serves that UI and the
    Runtime API from one local HTTP origin. Copy the Engine's default definition seeds
    (`packages/specflow-engine/definitions`) into `dist/definitions`, and the `koffi` FFI loader with
-   its Windows x64/arm64 native bindings into `dist/native/` (`packaging/windows-bindings.ts`), so
-   installation never downloads code. Missing UI output or definitions fail packaging.
+   its Windows x64/arm64 native bindings into `dist/native/` (`packaging/windows-bindings.ts`). The
+   files of `playwright-core` that drive an installed browser go there too, without a browser
+   (`packaging/browser-driver.ts`). So installation never downloads code. Missing UI output or definitions fail packaging.
 5. Generate `THIRD_PARTY_NOTICES.txt` from the CLI/Runtime bundle inputs plus the production
    dependency closure of the browser UI. Missing license information fails packaging.
 6. Stage a minimal package manifest with the real version, `bin`, `engines`, README, LICENSE,
@@ -87,6 +88,7 @@ package/dist/definitions/...
 package/dist/native/koffi/...
 package/dist/native/@koromix/koffi-win32-x64/...
 package/dist/native/@koromix/koffi-win32-arm64/...
+package/dist/native/playwright-core/...
 package/dist/ui/index.html
 package/dist/ui/assets/...
 package/package.json

@@ -148,7 +148,8 @@ model's list is rejected before dispatch.
 
 - `--safe-mode` and the explicit tool inventory above in every mode; `--restricted` is omitted
   only for `bypassPermissions`. All modes use strict MCP configuration with no server but, in a Turn,
-  SpecFlow's artifact tools over Claude's own control protocol; no setting sources, disabled hooks
+  SpecFlow's artifact tools over Claude's own control protocol (a call is answered while the output
+  is read on, one answer after another); no setting sources, disabled hooks
   and slash commands, with permission prompts over stdio where the native mode requests them.
 - Fixed settings: no Bash rule of SpecFlow's own (the native mode decides; no `Bash(...)` rule is
   ever forwarded, as allow or ask), only an attempt Turn's scoped read-tool `allow` rules, and

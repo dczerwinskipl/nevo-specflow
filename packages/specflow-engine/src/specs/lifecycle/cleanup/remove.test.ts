@@ -8,7 +8,7 @@ const RENAMED = 'work.closing';
 const EMPTY: WorktreeContents = { changed: [], remove: [], copy: [], ask: [], seen: 'none' };
 const NEW_FILE: WorktreeContents = {
   ...EMPTY,
-  ask: [{ path: 'new.md', kind: 'untracked' }],
+  ask: [{ path: 'new.md', kind: 'untracked', files: 1, bytes: 3 }],
   seen: 'one',
 };
 

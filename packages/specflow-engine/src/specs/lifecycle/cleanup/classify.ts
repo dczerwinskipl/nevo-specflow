@@ -12,6 +12,7 @@ import type {
   CloseCleanup,
   CloseFilesChoice,
   KeepOnlyReason,
+  MeasuredSize,
 } from './model';
 
 /** The folder whose content only SpecFlow and its agents write; Git ignores it as a whole. */
@@ -52,19 +53,26 @@ export interface ClassifyOptions {
 }
 
 /** What happens to each file of a worktree a Close removes, unchanged tracked files left out. */
-export interface WorktreeContents {
+export interface ClassifiedFiles {
   /** Changed tracked files and untracked files of the closing Specifications: nothing is removed. */
   readonly changed: readonly string[];
   readonly remove: readonly string[];
   /** Below {@link LOCAL_FOLDER}. */
   readonly copy: readonly string[];
   readonly ask: readonly AskedFile[];
-  /** Digest of `ask`: a decision is valid only for the files that were shown. */
-  readonly seen: string;
   readonly keepOnly?: KeepOnlyReason;
 }
 
-export function classifyWorktree(facts: WorktreeFacts, options: ClassifyOptions): WorktreeContents {
+export interface WorktreeContents extends ClassifiedFiles {
+  readonly ask: readonly (AskedFile & MeasuredSize)[];
+  /**
+   * Digest of `ask`: a decision is valid only for the files that were shown. The sizes are part of
+   * it, so a file added to a folder that was shown is noticed.
+   */
+  readonly seen: string;
+}
+
+export function classifyWorktree(facts: WorktreeFacts, options: ClassifyOptions): ClassifiedFiles {
   const changed = new Set<string>();
   const remove = new Set<string>();
   const copy = new Set<string>();
@@ -116,9 +124,12 @@ export function classifyWorktree(facts: WorktreeFacts, options: ClassifyOptions)
     remove: [...remove],
     copy: [...copy],
     ask: asked,
-    seen: digest(asked),
     ...(keepOnly ? { keepOnly } : {}),
   };
+}
+
+export function withSizes(files: ClassifiedFiles, ask: WorktreeContents['ask']): WorktreeContents {
+  return { ...files, ask, seen: digest(ask) };
 }
 
 /** Whether `choice` decides every asked file of `contents`. */
@@ -163,8 +174,10 @@ function lastSegment(path: string): string {
   return path.replace(/\/$/u, '').split('/').pop() ?? '';
 }
 
-function digest(files: readonly AskedFile[]): string {
-  return createHash('sha256')
-    .update(files.map((file) => file.kind + '\0' + file.path + '\0').join(''), 'utf8')
-    .digest('hex');
+function digest(files: WorktreeContents['ask']): string {
+  const lines = files.map(({ kind, path, files: count, bytes }) =>
+    [kind, path, count, bytes, ''].join('\0'),
+  );
+
+  return createHash('sha256').update(lines.join(''), 'utf8').digest('hex');
 }

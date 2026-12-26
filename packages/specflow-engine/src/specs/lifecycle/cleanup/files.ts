@@ -78,6 +78,23 @@ export async function measure(path: string, budget: FolderSize): Promise<Measure
   return partial ? { ...size, partial } : size;
 }
 
+/** Counting stops here, for all entries of one list together. */
+const MEASURED: FolderSize = { files: 10_000, bytes: Number.MAX_SAFE_INTEGER };
+
+/** `entries` of the folder `root` with their sizes. */
+export async function measureAll<T extends { readonly path: string }>(
+  root: string,
+  entries: readonly T[],
+): Promise<(T & MeasuredSize)[]> {
+  const budget = { ...MEASURED };
+  const measured: (T & MeasuredSize)[] = [];
+  for (const entry of entries) {
+    measured.push({ ...entry, ...(await measure(join(root, entry.path), budget)) });
+  }
+
+  return measured;
+}
+
 /** Runs `action` for every item, a bounded number at a time, until one returns `false` or fails. */
 export async function inParallel<T>(
   items: AsyncIterable<T> | Iterable<T>,

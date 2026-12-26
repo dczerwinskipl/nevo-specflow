@@ -10,6 +10,7 @@ import {
   classifyWorktree,
   isDecided,
   withChoice,
+  withSizes,
   type StatusPath,
   type WorktreeFacts,
 } from './classify';
@@ -25,6 +26,15 @@ const classify = (facts: Partial<WorktreeFacts>) =>
   );
 const status = (...entries: [string, string][]): StatusPath[] =>
   entries.map(([code, path]) => ({ status: code, path }));
+
+const measured = (facts: Partial<WorktreeFacts>, bytes = 1) => {
+  const files = classify(facts);
+
+  return withSizes(
+    files,
+    files.ask.map((file) => ({ ...file, files: 1, bytes })),
+  );
+};
 
 describe('files of a worktree a Close removes', () => {
   it.each([
@@ -105,7 +115,7 @@ describe('files of a worktree a Close removes', () => {
 });
 
 describe('the decision about asked files', () => {
-  const contents = classify({ status: status(['??', 'a.md'], ['??', 'b.md']) });
+  const contents = measured({ status: status(['??', 'a.md'], ['??', 'b.md']) });
   const remove = (paths: string[], seen = contents.seen) =>
     ({ worktree: 'remove', delete: paths, seen }) as const;
 
@@ -116,13 +126,15 @@ describe('the decision about asked files', () => {
   });
 
   it('is refused when it is missing, names another file or was made for another list', () => {
-    const later = classify({ status: status(['??', 'a.md'], ['??', 'b.md'], ['??', 'c.md']) });
+    const later = measured({ status: status(['??', 'a.md'], ['??', 'b.md'], ['??', 'c.md']) });
 
     expect(isDecided(contents, undefined)).toBe(false);
     expect(isDecided(contents, remove(['c.md']))).toBe(false);
     expect(isDecided(later, remove([]))).toBe(false);
     expect(isDecided(later, { worktree: 'keep' })).toBe(true);
-    expect(isDecided(classify({}), undefined)).toBe(true);
+    const grown = measured({ status: status(['??', 'a.md'], ['??', 'b.md']) }, 2);
+    expect(isDecided(grown, remove(['a.md']))).toBe(false);
+    expect(isDecided(measured({}), undefined)).toBe(true);
   });
 
   it('can be changed until the deletion has begun', () => {
@@ -135,8 +147,8 @@ describe('the decision about asked files', () => {
   });
 
   it('can only keep a worktree with another repository or with too many asked files', () => {
-    const nested = classify({ keepOnly: 'nested-repository' });
-    const many = classify({
+    const nested = measured({ keepOnly: 'nested-repository' });
+    const many = measured({
       status: status(
         ...Array.from({ length: ASKED_FILES_MAX + 1 }, (_, i): [string, string] => ['??', 'f' + i]),
       ),

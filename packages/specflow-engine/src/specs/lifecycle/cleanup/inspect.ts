@@ -6,13 +6,14 @@ import { LOCAL_CONFIG_RELATIVE_PATH } from '../../../project/git-checkout';
 import { inspectLocalConfigCopy } from '../../../project/workspace/local-config-copy';
 import {
   classifyWorktree,
+  withSizes,
   LOCAL_FOLDER,
   type ClassifyOptions,
   type StatusPath,
   type WorktreeContents,
   type WorktreeFacts,
 } from './classify';
-import { inParallel, isLink, isMissing, measure } from './files';
+import { inParallel, isLink, isMissing, measure, measureAll } from './files';
 import type { FolderSize } from './model';
 
 /** What the copies of one Close may take; above it the worktree can only be left where it is. */
@@ -89,7 +90,8 @@ export async function inspectWorktree(
     localConfig: tracked.localConfig ? 'tracked' : await inspectLocalConfigCopy(root),
     ...(keepOnly ? { keepOnly } : {}),
   };
-  const contents = classifyWorktree(facts, options);
+  const classified = classifyWorktree(facts, options);
+  const contents = withSizes(classified, await measureAll(root, classified.ask));
   const [commit, ref] = head.trim().split('\n');
 
   return {

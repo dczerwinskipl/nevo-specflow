@@ -11,7 +11,7 @@ import { createWikimediaCommons } from './wikimedia-commons';
 const CALL_LIMIT_MS = 24_000;
 /** The small photographs may take this much of it, so the sheet can still be drawn. */
 const THUMBNAILS_LIMIT_MS = 12_000;
-const THUMBNAILS_AT_ONCE = 4;
+const THUMBNAILS_AT_ONCE = 3;
 const THUMBNAIL_BYTES = 512 * 1024;
 const PHOTO_BYTES = 5 * 1024 * 1024;
 
@@ -39,10 +39,10 @@ export function createPhotos(options: {
   readonly pictures: Pick<PagePictures, 'take'>;
   readonly network?: PhotoNetwork;
   readonly limitMs?: number;
-  readonly pausesMs?: readonly number[];
+  readonly pauseMs?: number;
 }): Photos {
   const { pictures, network = createPhotoNetwork(), limitMs = CALL_LIMIT_MS } = options;
-  const commons = createWikimediaCommons(network, options.pausesMs);
+  const commons = createWikimediaCommons(network, options.pauseMs);
   function pexels(): PhotoSource | undefined {
     const { name, value } = options.key();
 

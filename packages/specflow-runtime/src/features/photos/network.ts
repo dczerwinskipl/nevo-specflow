@@ -194,6 +194,6 @@ export function jsonOf(data: Buffer): unknown {
 export const refusedBy = (source: string, status: number): PhotoRefusal =>
   new PhotoRefusal(
     status === 429
-      ? `${source} takes no more requests for now. Go on without photographs, and say so.`
+      ? `${source} takes no more requests for about a minute. Do something else first and try again then, or go on without photographs and say so.`
       : `${source} answered with an error (${String(status)}). Try again, or go on without photographs and say so.`,
   );

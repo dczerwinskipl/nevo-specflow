@@ -21,8 +21,12 @@ const ASKED = 30;
 const SMALLEST_WIDTH = 1200;
 /** The only widths the service makes: https://www.mediawiki.org/wiki/Common_thumbnail_sizes. */
 const WIDTHS = [330, 500, 960, 1280, 1920];
-/** How long to wait before asking again; the search is often too busy for a moment. */
-const PAUSES_MS: readonly number[] = [1_000, 3_000];
+/**
+ * The search is often too busy for a moment. The service wants at least this pause before the next
+ * try, and there is one try only: a client without contact data has 10 requests in a minute
+ * (https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits).
+ */
+const PAUSE_MS = 5_000;
 const FACTS = 'License|LicenseShortName|LicenseUrl|Artist|NonFree';
 
 /** Licences that allow anybody to use and change the photograph, also for money. */
@@ -77,7 +81,7 @@ const shapeOf = (width: number, height: number) => {
 };
 
 /** https://www.mediawiki.org/wiki/API:Imageinfo. Every file has a licence and an author of its own. */
-export function createWikimediaCommons(network: PhotoNetwork, pauses = PAUSES_MS): PhotoSource {
+export function createWikimediaCommons(network: PhotoNetwork, pauseMs = PAUSE_MS): PhotoSource {
   async function ask(
     parameters: Readonly<Record<string, string>>,
     thumbnail: number,
@@ -94,7 +98,7 @@ export function createWikimediaCommons(network: PhotoNetwork, pauses = PAUSES_MS
       iiextmetadatalanguage: 'en',
       ...parameters,
     });
-    for (const wait of [...pauses, undefined]) {
+    for (const wait of [pauseMs, undefined]) {
       const { status, data } = await network.get(`https://${HOST}/w/api.php?${search.toString()}`, {
         hosts: [HOST],
         maxBytes: ANSWER_BYTES,

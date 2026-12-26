@@ -231,7 +231,7 @@ PEXELS_API_KEY=...
 #### Photographs for agents
 
 Agents find photographs with `fetch_image`. Without a key they come from Wikimedia Commons, which has fewer
-photographs that suit a product. For photographs from Pexels:
+photographs that suit a product, takes only about 10 requests in a minute from SpecFlow and is at times too busy. For photographs from Pexels:
 
 1. Get a free key at <https://www.pexels.com/api/>.
 2. Write the line `PEXELS_API_KEY=<your key>` in `.nevo/local/.env` of the project.

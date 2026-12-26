@@ -81,7 +81,7 @@ const photos = createPhotos({
   key: () => ({ name: 'PEXELS_API_KEY', value: key }),
   pictures: { take },
   network: { get },
-  pausesMs: [1, 1],
+  pauseMs: 1,
 });
 const search = (asked: object = {}) =>
   photos.search({ query: 'hotel lobby', page: 1, ...asked }, signal);
@@ -190,7 +190,7 @@ describe('photographs from Pexels', () => {
   it('say what is wrong with the key and with too many requests, and never the key', async () => {
     for (const [status, reason] of [
       [401, 'refused the key in PEXELS_API_KEY'],
-      [429, 'no more requests for now'],
+      [429, 'no more requests for about a minute'],
       [500, 'an error (500)'],
     ] as const) {
       answers = () => ({ status });
@@ -290,16 +290,16 @@ describe('photographs from Wikimedia Commons', () => {
     expect(await refusal(search())).toContain('too busy');
   });
 
-  it('are asked for again when the service is too busy, which is never "none found"', async () => {
+  it('are asked for once more when the service is too busy, which is never "none found"', async () => {
     const busy = { json: { error: { code: 'cirrussearch-too-busy-error' } } };
     let calls = 0;
-    answers = () => (++calls < 3 ? busy : { json: { batchcomplete: true } });
+    answers = () => (++calls < 2 ? busy : { json: { batchcomplete: true } });
     expect((await search()).photos).toEqual([]);
-    expect(calls).toBe(3);
+    expect(calls).toBe(2);
 
     answers = () => busy;
     expect(await refusal(search())).toContain('too busy');
-    expect(get).toHaveBeenCalledTimes(6);
+    expect(get).toHaveBeenCalledTimes(4);
   });
 
   it('a photograph of Pexels needs the key again', async () => {

@@ -108,7 +108,10 @@ Open:
 
 - a page published from a `path` does not bring along the pictures it names by a relative address;
 - a document that is moved or deleted later leaves its photographs where they are;
-- the name of the key has no row on the Settings page.
+- the name of the key has no row on the Settings page;
+- Wikimedia allows 10 requests in a minute without contact data in the `User-Agent` and 200 with it
+  ([limits](https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits)). SpecFlow sends a generic name, so a page
+  with many photographs needs Pexels. The address of a product page there is a decision of the owner.
 
 ### The web
 

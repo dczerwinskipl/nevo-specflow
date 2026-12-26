@@ -96,6 +96,9 @@ export interface DocumentEditorSession {
   /** An image is shown at its actual size instead of fitted to the area. */
   actualSize: boolean;
   toggleActualSize: () => void;
+  /** HTML is shown as its source instead of the page it is. */
+  sourceShown: boolean;
+  toggleSource: () => void;
   /** Downloads the document's bytes (images and files that cannot be shown). */
   download: () => void;
   /** Opens the dialog with the document's full path (header overflow action). */
@@ -209,6 +212,8 @@ export function DocumentEditorProvider({
   const { announce, region } = useAnnouncer();
   // Images shown at their actual size (by document); fitted to the area otherwise.
   const [actualSizeOf, setActualSizeOf] = useState<readonly string[]>([]);
+  // HTML shown as its source (by document); as a page otherwise.
+  const [sourceOf, setSourceOf] = useState<readonly string[]>([]);
   // The document whose "Load the version on disk" question is open.
   const [loadDiskFor, setLoadDiskFor] = useState<string>();
   const anchorReader = useRef<(() => ScrollAnchor | undefined) | null>(null);
@@ -444,16 +449,18 @@ export function DocumentEditorProvider({
   }, []);
   // Resume replays the written save exactly (its text may no longer be the draft's).
   const resume = useCallback(() => void saveOwned(undefined, { resume: true }), [saveOwned]);
-  const toggleActualSize = useCallback(() => {
+  const toggleShown = useCallback((change: typeof setActualSizeOf) => {
     const { document: open } = shown.current;
     if (!open) {
       return;
     }
 
-    setActualSizeOf((ids) =>
+    change((ids) =>
       ids.includes(open.id) ? ids.filter((id) => id !== open.id) : [...ids, open.id],
     );
   }, []);
+  const toggleActualSize = useCallback(() => toggleShown(setActualSizeOf), [toggleShown]);
+  const toggleSource = useCallback(() => toggleShown(setSourceOf), [toggleShown]);
   const download = useCallback(() => {
     const { specId: openSpec, document: open } = shown.current;
     if (!open) {
@@ -524,6 +531,8 @@ export function DocumentEditorProvider({
       requestLoadDisk,
       actualSize: actualSizeOf.includes(document.id),
       toggleActualSize,
+      sourceShown: sourceOf.includes(document.id),
+      toggleSource,
       download,
       setDraft,
       toggleEditing,
@@ -568,6 +577,8 @@ export function DocumentEditorProvider({
     requestLoadDisk,
     actualSizeOf,
     toggleActualSize,
+    sourceOf,
+    toggleSource,
     download,
     setDraft,
     toggleEditing,

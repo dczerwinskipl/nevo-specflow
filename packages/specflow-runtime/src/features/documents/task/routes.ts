@@ -29,6 +29,15 @@ import {
   viewGuard,
 } from '../content/route-support';
 import {
+  FRAMED_RESPONSES,
+  FRAMED_ROUTE_CONFIG,
+  RAW_RESPONSES,
+  RAW_ROUTE_CONFIG,
+  RawQuerySchema,
+  sendFramedDocument,
+  sendRawDocument,
+} from '../content/served-bytes';
+import {
   CREATE_DOCUMENTS_BODY_LIMIT_BYTES,
   OPERATION_BODY_LIMIT_BYTES,
   SAVE_BODY_LIMIT_BYTES,
@@ -71,6 +80,15 @@ export const taskDocumentRoutes: FastifyPluginCallback<TaskDocumentRoutesOptions
     }
 
     return options.source;
+  };
+
+  const open = (specId: string, taskId: string, documentId: string) => {
+    const source = need();
+    if (!source.open) {
+      throw new DocumentError('SPEC_SOURCE_UNAVAILABLE', 'The document source is unavailable.');
+    }
+
+    return source.open(specId, taskId, documentId);
   };
 
   typed.get(
@@ -123,6 +141,50 @@ export const taskDocumentRoutes: FastifyPluginCallback<TaskDocumentRoutesOptions
       }
 
       return reply.code(200).send(content);
+    }),
+  );
+
+  typed.get(
+    '/api/specs/:specId/tasks/:taskId/documents/:documentId/raw',
+    {
+      preHandler: viewGuard(options.projectId),
+      config: RAW_ROUTE_CONFIG,
+      schema: {
+        tags: ['Documents'],
+        summary: 'Read the raw content of a Task document',
+        description:
+          'Stream the bytes of a Task document under spec.view, with the same content types, headers, download option and conditional answers as the raw content of a Specification document.',
+        params: TaskDocumentParamsSchema,
+        querystring: RawQuerySchema,
+        response: RAW_RESPONSES,
+      },
+    },
+    documentRoute(async (request, reply) => {
+      const { specId, taskId, documentId } = request.params;
+      const opened = await open(specId, taskId, documentId);
+
+      return sendRawDocument(request, reply, opened, request.query.download === '1');
+    }),
+  );
+
+  typed.get(
+    '/api/specs/:specId/tasks/:taskId/documents/:documentId/framed',
+    {
+      preHandler: viewGuard(options.projectId),
+      config: FRAMED_ROUTE_CONFIG,
+      schema: {
+        tags: ['Documents'],
+        summary: 'Read an HTML Task document for a frame',
+        description:
+          'Answer an .html document of a Task as the document of a sandboxed frame of the application, under spec.view, with the same isolation, limits and refusals as an HTML document of a Specification.',
+        params: TaskDocumentParamsSchema,
+        response: FRAMED_RESPONSES,
+      },
+    },
+    documentRoute((request, reply) => {
+      const { specId, taskId, documentId } = request.params;
+
+      return sendFramedDocument(request, reply, async () => open(specId, taskId, documentId));
     }),
   );
 

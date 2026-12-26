@@ -10,7 +10,7 @@ import {
   newDraft,
   resolveDocument,
   stateOfFile,
-  stateOfText,
+  stateOfContent,
   type PlanResult,
 } from './draft';
 import type { SaveAllEntry, SaveAllRequest, SaveRequest } from './request';
@@ -113,7 +113,7 @@ function planSaves(
 ): PlanResult {
   const draft = newDraft();
   for (const { target, content } of saves) {
-    const post = stateOfText(content);
+    const post = stateOfContent(content);
     draft.writes.push({ path: target.file.path, pre: stateOfFile(target.file), post, content });
     draft.documents.push({
       id: target.id,

@@ -35,9 +35,22 @@ document operations, request schemas, conditional reads, errors and commit resul
 - `GET /api/specs/{specId}/document-tree` lists registered and unclassified files.
 - `GET /api/specs/{specId}/documents/{documentId}` reads document metadata and text.
 - `GET /api/specs/{specId}/documents/{documentId}/raw` streams the content revision.
+- `GET /api/specs/{specId}/documents/{documentId}/framed` serves an `.html` document as a page for a
+  sandboxed frame of the application.
 - Task documents use the corresponding
-  `/api/specs/{specId}/tasks/{taskId}/document-tree` and `.../documents/{documentId}`
-  paths.
+  `/api/specs/{specId}/tasks/{taskId}/document-tree`, `.../documents/{documentId}`, `.../raw` and
+  `.../framed` paths.
+
+`raw` never lets a browser run a document: HTML is answered as `text/plain`. `framed` answers with the
+same isolation and headers as the content of an HTML artifact, whoever wrote the file
+([Sessions](sessions.md#artifacts)): opened outside a frame it is `403` with a plain text, any other
+document than HTML text is `404 DOCUMENT_NOT_FOUND`, and a file above the size of a text document is
+`413 DOCUMENT_TOO_LARGE`.
+
+`origin` (`ref`, `sessionId`), in both trees and in the document reads, says where the content of a document came
+from: the artifact version an agent handed over with its finish, and the Session that published that version. It is
+there only while the file still is that content; after any change of the file it is absent. It is absent too for
+a file too large for a content hash ([limits](../../architecture/runtime/document-limits.md)).
 
 A requested `revision` identifies exact content, not the most recent file if the
 requested revision is unavailable. Raw reads have explicit content and download
@@ -57,6 +70,8 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
   `GET /api/specs/{specId}/document-operations/{operationId}` inspects its outcome. The document
   tree says whether each is available now and why not (`documents[].actions`, for example
   `acceptInitial`; a Task's `document-tree` gives `documents[].actions.acceptInitial`).
+- A status may also read the action `put`: documents an agent's finish handed over, written by the
+  Engine. No route accepts it.
 - A document operation's failed commit is resolved with
   `POST .../document-operations/{operationId}/retry` or `.../abandon`, and one with
   `recoveryRequired` with `.../recover` (`{"mode": "resume" | "adopt" | "abandon"}`, as the CLI's

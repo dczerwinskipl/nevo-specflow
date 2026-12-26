@@ -135,6 +135,7 @@ describe('session artifacts store', () => {
 
     expect(await session.read('person', artifactId, 1)).toMatchObject({
       artifact: first,
+      sourceSessionId: session.sessionId,
       digest: digest('one'),
       versions: [{ version: 3 }, { version: 2 }, { version: 1 }],
     });
@@ -260,6 +261,15 @@ describe('session artifacts store', () => {
     }
 
     await expect(outsider.publish({ artifactId }, 'two')).rejects.toMatchObject(missing);
+
+    // Each version names the Session that published it, not the one that asks or the first one.
+    await reader.publish({ artifactId }, 'two');
+    expect(await source.read('agent', artifactId, 1)).toMatchObject({
+      sourceSessionId: source.sessionId,
+    });
+    expect(await source.read('agent', artifactId, 2)).toMatchObject({
+      sourceSessionId: reader.sessionId,
+    });
   });
 
   it('keeps an artifact until the last Session that refers to it is deleted', async () => {

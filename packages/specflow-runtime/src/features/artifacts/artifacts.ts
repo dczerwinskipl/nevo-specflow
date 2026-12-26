@@ -10,6 +10,7 @@ import {
   type StoredArtifactVersion,
   type TurnArtifacts,
 } from '../sessions';
+import type { HandedOverArtifacts } from '../agent-execution';
 import { createContentFiles } from './content-files';
 import { parsePublication, parseRead, publicationContent } from './publication';
 
@@ -20,7 +21,7 @@ export interface ArtifactWithContent extends StoredArtifactVersion {
 }
 
 /** The one application service of artifacts: agents use it through a Turn, people through a Session. */
-export interface Artifacts extends SessionArtifacts {
+export interface Artifacts extends SessionArtifacts, HandedOverArtifacts {
   /** What this Session published or shows, newest first. The caller authorized the Session. */
   list(sessionId: string): Promise<readonly ListedArtifact[]>;
   /** One of these artifacts; anything else is not found, whether or not it exists. */
@@ -157,6 +158,26 @@ export function createArtifacts(options: {
     sweep: () => queued(removeUnused),
     list: async (sessionId) =>
       store().call<ListedArtifact[]>({ op: 'artifacts', sessionId, reader: 'person' }),
+    async version(sessionId, artifactId, version) {
+      const { artifact, sourceSessionId, digest, stylesDigest } =
+        await store().call<StoredArtifactVersion>({
+          op: 'artifact',
+          sessionId,
+          reader: 'agent',
+          artifactId,
+          version,
+        });
+      const { type, title, mediaType } = artifact;
+
+      return {
+        type,
+        title,
+        mediaType,
+        sourceSessionId,
+        content: await content(digest),
+        ...(stylesDigest !== undefined ? { styles: await content(stylesDigest) } : {}),
+      };
+    },
     async read(sessionId, artifactId, version) {
       const stored = await store().call<StoredArtifactVersion>({
         op: 'artifact',

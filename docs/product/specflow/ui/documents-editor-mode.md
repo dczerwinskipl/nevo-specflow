@@ -91,6 +91,17 @@ matches a document wins, plain text being the fallback.
 - **Save and Discard** (markdown and plain text) exist only while the draft differs. Save is the
   `primary` action, always direct, and shows Saving while it commits.
 
+### HTML
+
+- **HTML** (`.html`). Views page and source; opens as the page, in the isolated frame an artifact
+  uses. One icon action, always direct, shows the source or the page again; Download is in the menu.
+  It cannot be edited here, is never dirty, and has no control for an answer.
+- The page fills the space under the header and the type line and scrolls inside, also on a phone: the
+  screen around it does not scroll. Elsewhere, for example in a review, the page is as tall as its content.
+- While a document handed over from an artifact still has that content, the type line of every kind says
+  "From an artifact, version 2." with **Show in the Session**, which opens that version in a new window,
+  so unsaved drafts stay.
+
 ### Images and binary previews
 
 - **Image.** One view, fitted to the area. The `display` group has a checked **Actual size** item

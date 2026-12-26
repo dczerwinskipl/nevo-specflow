@@ -135,6 +135,7 @@ export { CreateOperationError } from './specs/create';
 export { DocumentError } from './specs/documents';
 export {
   openSpecificationDocument,
+  openTaskDocument,
   readRegisteredDocumentSummaries,
   readSpecificationDocument,
   readSpecificationDocumentTree,

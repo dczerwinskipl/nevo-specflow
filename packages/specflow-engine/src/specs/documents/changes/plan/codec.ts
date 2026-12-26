@@ -1,4 +1,5 @@
 import { isDocumentAuthoringRecord } from '../../../document-authoring';
+import { isRecordedDocumentOrigin, originEntry } from '../../../document-origin';
 import { CATALOGUE_ID_PATTERN, DOCUMENT_ID_PATTERN } from '@nevo/specflow-contracts/documents';
 
 import { sha256Hex } from '../../../../hash';
@@ -148,6 +149,7 @@ function canonicalPlan(plan: DocumentChangePlan): Record<string, unknown> {
               ...(entry.baselineRevision !== undefined
                 ? { baselineRevision: entry.baselineRevision }
                 : {}),
+              ...originEntry(entry),
             })),
             folders: [...plan.registry.folders],
           },
@@ -575,10 +577,11 @@ function validateRegistry(value: unknown): PlannedRegistry {
       !isRecord(entry) ||
       !exactKeys(
         entry,
-        ['id', 'path', 'type', 'baselineRevision', 'authoring'],
-        ['baselineRevision', 'authoring'],
+        ['id', 'path', 'type', 'baselineRevision', 'authoring', 'origin'],
+        ['baselineRevision', 'authoring', 'origin'],
       ) ||
       (entry.authoring !== undefined && !isDocumentAuthoringRecord(entry.authoring)) ||
+      (entry.origin !== undefined && !isRecordedDocumentOrigin(entry.origin)) ||
       typeof entry.id !== 'string' ||
       !DOCUMENT_ID.test(entry.id) ||
       typeof entry.path !== 'string' ||
@@ -601,6 +604,7 @@ function validateRegistry(value: unknown): PlannedRegistry {
       path: entry.path,
       type: entry.type,
       ...(entry.baselineRevision !== undefined ? { baselineRevision: entry.baselineRevision } : {}),
+      ...(entry.origin !== undefined ? { origin: entry.origin } : {}),
     };
   });
 

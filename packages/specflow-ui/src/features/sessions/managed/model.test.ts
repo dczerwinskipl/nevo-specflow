@@ -4,7 +4,7 @@ import type {
   SessionSnapshot,
   SessionChange,
 } from '@nevo/specflow-contracts/sessions';
-import { applySessionEvent, mergeEntries, prependHistory } from './model';
+import { applySessionEvent, mergeEntries, prependHistory, withWaitingMessages } from './model';
 
 function entry(id: string, ordinal: number, revision = 1): ConversationEntry {
   return {
@@ -96,6 +96,37 @@ describe('bounded Session conversation reconciliation', () => {
     const next = applySessionEvent(running, renamed);
     expect(next.session).toMatchObject({ title: 'Renamed', capabilities: { cancel: true } });
     expect(next.activeTurn).toEqual(activeTurn);
+  });
+  it('keeps the messages waiting for the same open attempt until the conversation has them', () => {
+    const waiting = (ids: string[], more: object = {}, entries: ConversationEntry[] = []) =>
+      ({
+        ...snapshot,
+        entries,
+        session: {
+          sessionId: 'session',
+          agentAttempt: {
+            attemptId: 'attempt',
+            open: true,
+            messages: ids.map((messageId) => ({
+              messageId,
+              text: messageId,
+              sentAt: `2026-01-01T00:00:0${messageId}.000Z`,
+              state: 'queued',
+            })),
+            ...more,
+          },
+        },
+      }) as unknown as SessionSnapshot;
+    const kept = (next: SessionSnapshot) =>
+      withWaitingMessages(next, waiting(['1', '2'])).session.agentAttempt?.messages.map(
+        (message) => message.messageId,
+      );
+    expect(kept(waiting(['1']))).toEqual(['1', '2']);
+    expect(kept(waiting(['2', '3']))).toEqual(['1', '2', '3']);
+    expect(kept(waiting(['2'], {}, [entry('1', 9)]))).toEqual(['2']);
+    expect(kept(waiting([], { open: false }))).toEqual([]);
+    expect(kept(waiting([], { attemptId: 'next' }))).toEqual([]);
+    expect(kept(snapshot)).toBeUndefined();
   });
   it('keeps canonical order and resource isolation', () => {
     expect(mergeEntries([entry('second', 2)], [entry('first', 1)]).map((e) => e.id)).toEqual([

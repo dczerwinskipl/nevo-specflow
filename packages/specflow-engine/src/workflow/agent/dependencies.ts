@@ -38,6 +38,8 @@ import type { AgentPostActionRunner, FinalizeBoundary } from './finalize/ports';
 import { openDocumentWritesOf } from './finalize/open-writes';
 import { filesystemAgentAttemptJournal, type AgentAttemptJournalStore } from './journal/store';
 import type { AttemptSpecification } from './history/attempt';
+import { engineFinishDocuments } from './proposal/engine-documents';
+import type { FinishDocumentsPort } from './proposal/with-documents';
 
 /** What the agent attempt operations need besides the workflow operations themselves. */
 export interface AgentAttemptDependencies {
@@ -68,6 +70,8 @@ export interface AgentAttemptDependencies {
   readonly finalize: AgentFinalizeDependencies;
   /** What the attribution checks of an agent attempt read (B3, B6). */
   readonly boundary: AgentBoundaryDependencies;
+  /** Writes the documents a finish hands over (`proposal/with-documents.ts`). */
+  readonly finishDocuments: FinishDocumentsPort;
   /**
    * The uncommitted-changes ledger entries of a Specification in a checkout (lock-free): what an
    * attempt's history lists as the work SpecFlow wrote for it and has not committed.
@@ -227,6 +231,7 @@ export async function openAgentAttempts(
       facts: (workspaceId) => engineAttributionFacts(engine, workspaceId),
       whitespaceOnly: (workspaceId, paths) => engineWhitespaceOnlyPaths(engine, workspaceId, paths),
     },
+    finishDocuments: engineFinishDocuments(engine),
     async ledger(workspaceId, specId) {
       const record = await readLedgerRecord(engine.context, workspaceId, {
         kind: 'specification',

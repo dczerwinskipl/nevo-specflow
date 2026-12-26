@@ -208,6 +208,36 @@ carries (`changes`: `declared` or `detected`, `gitEnabled`) and informational `n
 (`whitespace-only`); it is applied only by the finalize, and another finish of the Turn replaces it
 until then. The CLI prints the list and the notices.
 
+**Artifacts handed over with a finish** ([ADR 0043](../decisions/0043-session-artifacts.md)). An entry of the
+finish's `artifacts` in the form `<artifact-id>@<version>=<path>[:<type>]` makes that version a document
+of the finish's own Specification or Task; any other entry is a reference the result keeps as text.
+An entry that names an artifact id with `=` behind it and does not have that form is refused
+(`WORKFLOW_INPUT_INVALID`), so a mistake never passes for a hand-over that happened. The path is relative to the subject's folder. A new document needs the type; an existing one keeps
+its type and gets the new content.
+
+- **Read** (`broker/handed-over.ts`). The Session comes from the capability, so an agent hands over only
+  what it may read: the artifacts of its Session and of its Specification. The Runtime checks the
+  file extension against the kind of the artifact and builds the file: HTML with its style file inside,
+  a Mermaid diagram as Markdown, a Markdown document and an image as they are.
+- **Write** (`proposeAgentFinishWithDocuments`). The Engine plans the documents, judges the whole finish
+  as if they were written, so a gate may be met by one of them, writes them as one document
+  operation, and records the proposal. A finish refused while it is planned or judged writes nothing, and the
+  refusal says so; a refused write says it when that is certain.
+- **Again.** Every finish compares its documents with what is on disk and writes the difference, as a new
+  operation: a repeat after a lost answer changes nothing (`unchanged`), and version 1 handed over after
+  version 2 comes back, also when its document was changed or deleted in between. A document write of the
+  same Turn that stopped half way is completed first.
+- **After it.** The documents are uncommitted files of the attempt, as any document the agent saves: the
+  attempt commit takes them, and they stay when the owner sends the step back or the proposal is
+  replaced. A document left uncommitted by a step that was sent back during its running Turn belongs to that
+  attempt, and so does the changed registry file. Another attempt's hand-over into that Specification or
+  Task, to any path, is therefore refused until the owner commits them. The step's result names the path
+  in the repository instead of the artifact, and the answer lists the documents (`documents`: path, type,
+  `outcome`, title and version of the artifact).
+- **Tasks.** A Task drafted before the finish may already name the file: as a process artifact
+  (`tasks create --context artifact:path:<path in the repository>`) it is awaited until the finish writes it.
+- The Engine knows no artifacts. It gets content and an `origin`, which it stores without reading its `ref`.
+
 **`workflow.previous`** (ADR 0036, `broker/previous.ts`) is the one brokered read: the command
 placement `brokered-read`, because only the Runtime holds the Session store. It reads the
 conversation of an interrupted attempt the Turn's attempt continues:
@@ -412,7 +442,8 @@ with their exact forms, from the same table (`AGENT_COMMANDS`), so it never name
 The brokered read `workflow previous` is not listed there: the `continuation` section names it,
 only when the scope admits it.
 Its "Finishing this step" section lists every result of the bound step (`--result` value, label,
-transition, target, feedback); the `workflow finish` form shows `--result (pass | fail)`, or no
+transition, target, feedback) and, for a step with `document` exit gates, the documents its finish
+requires (`StepContext.finish.documentGates`) and how to hand one over; the `workflow finish` form shows `--result (pass | fail)`, or no
 `--result` for a single-exit step. Its rules name the command size limit (7000 bytes; a longer Bash
 command is denied with its size, the limit and `--content-file` as the remedy), that `--path` is
 relative to the Specification folder, and that SpecFlow's own records (the Specification's

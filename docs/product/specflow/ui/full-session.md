@@ -382,8 +382,10 @@ RESULT                        Copy    the original output, verbatim, no gutter
     where the message would be, before and after the agent gets it.
   - A delivered message is the owner's own message in the conversation, where the agent got it
     (between its steps, or after the brief of a Continue). A message not delivered yet follows the
-    conversation in the same bubble, in the order sent; after a send it shows Queued until the
-    conversation shows it Delivered.
+    conversation in the same bubble, in the order sent. Sent to a working agent, it shows Queued
+    from the press of Send until the conversation shows it Delivered. A message that makes a stopped
+    agent continue is never Queued: it stands at the end of the conversation, before the messages
+    that wait, with no status, until the brief of the new Turn shows it as the owner's note.
   - When the attempt did not continue by itself with queued messages, one attention note under them
     says why (the workflow's sentence) and what to do.
   - Once the attempt ended (`open: false`), the messages it never delivered stay listed as Not
@@ -430,6 +432,13 @@ RESULT                        Copy    the original output, verbatim, no gutter
   model keeps the chosen effort when it offers it, else takes its own first one, shown at once.
   There is no **Default** effort here: a Turn that names none inherits the Session's. A provider
   without models or without the model override renders neither.
+- **While a message is being sent** (until the Runtime answers) it stands at the end of the
+  conversation in the person's own bubble, from the press on, with no mark of its own (only a message
+  to a working agent shows Queued, see **Agent attempt** above); the Runtime's
+  copy then takes its place, so it is there once and does not move (a brief that brings it comes in
+  above it). The Composer empties in the same moment, keeps the focus on the split layout and takes the next message; only Send waits. A Send
+  that fails takes its message out of the conversation and puts it back in front of what was typed
+  meanwhile. While its outcome is unknown the text is locked, because a retry sends the same request.
 - **Refused vs unknown outcome.** A definitely refused Send (any 4xx, including a start's 409
   `SESSION_RECOVERY_REQUIRED`: its admission is one transaction, so nothing was started) is
   released: draft and overrides stay for the user to adjust and resend. Only an answer that was lost
@@ -813,6 +822,40 @@ a menu: open in a new window, copy link, download.
   In Firefox an endless loop in a frame stops the whole page. The browser remembers it; a reload, a
   navigation or closing the page while a preview loads does not count. Previews that started together are
   all held, because the page cannot know which one it was.
+
+**Answering in a proposal.** When a proposal reports a choice, "Your answer" with the whole text and
+**Send answer** stand under it, before its row, without a frame of their own. They belong to the
+application, so nothing in the frame can send, and a press sends exactly the text on screen. A press does
+nothing within 600 ms after the text changed or the button moved in the window, whatever moved it: a scroll,
+the proposal, or something above it. Such an early press shows "Press again to send." beside the button, which
+keeps its place, until the answer is sent or changes. What the person presses in the proposal keeps its place when the answer
+under it appears or changes, as long as the conversation is long enough to hold it. The answer is an ordinary message
+of the person: its first line links to the version answered and the rest is the text. The draft in the
+Composer stays, and the conversation goes to its end. In the message the text comes first, then the link
+"Answer to: Title", which leads to that version, also in the note of a brief that made a stopped agent
+continue. It is there from the press on, as every sent message, and the Composer can be used meanwhile. One
+that fails leaves the conversation and stays only in the proposal. Sending follows the Composer:
+
+| State                                                  | In place of the button                                               |
+| ------------------------------------------------------ | -------------------------------------------------------------------- |
+| Sent, and nothing chosen since                         | "Sent at 14:44. Change your choice to send again.", without the text |
+| A Turn runs                                            | "Claude is working. You can send when it finishes."                  |
+| An open agent attempt, also while its agent works      | The button; the message shows Queued or Delivered                    |
+| The attempt is blocked, or a Send or Turn is uncertain | The button, inactive; the notice above the Composer says why         |
+| Archived, or no permission to write                    | No answer at all                                                     |
+
+A refused answer is not marked as sent, and the notice above the Composer says why. For a lost one the notice
+says that the answer to the proposal is meant, not the draft. Once a retry or **Check the Session** confirms
+it, the proposal says "Sent"; if it did not arrive, the button is back. "Sent" follows what the Session took
+in this view, for every place that shows the version; the choice lasts as long as the content in the frame.
+After a reload the proposal starts anew.
+
+The full preview over the Session has its own choice, with the answer at its lower edge. A long text scrolls
+there, and until its end was on screen the button is **Show more** and goes on by one page. The preview covers
+the notices, so one line under the button says that the reason is above the message box, or that it is not
+known whether the answer arrived. After sending, the preview closes. Closing it without sending drops the
+choice made in it, also one that was lost and did not arrive. The panel and the preview in its own window take
+no answers.
 
 **Full preview.** A panel over the application, and the whole screen of a phone: the name, the versions,
 phone or desktop width, light or dark for the content alone, and the menu of the row with **Show in the

@@ -303,6 +303,25 @@ export function resumedSnapshot(withNote = false): SessionSnapshot {
   ]);
 }
 
+/**
+ * What the Runtime adds to `attemptStoppedSnapshot()` when the owner's `note` makes the attempt
+ * continue: the brief with the note, then the message that waited, delivered with it.
+ */
+export function continuedWith(note: string): {
+  readonly turnId: string;
+  readonly entries: ConversationEntry[];
+} {
+  ordinal = 100;
+
+  return {
+    turnId: secondTurn,
+    entries: [
+      entry(secondTurn, 'request', brief, { origin: origin(true, note) }),
+      entry(secondTurn, 'request', waitingHint, { id: ids(9901), delivery: 'delivered' }),
+    ],
+  };
+}
+
 export function questionSnapshot(): SessionSnapshot {
   ordinal = 0;
   const entries = [

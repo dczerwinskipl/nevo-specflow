@@ -237,6 +237,8 @@ function pathsNeedingContentHash(
       return document(request.documentId);
     case 'save-all':
       return request.documents.flatMap((entry) => document(entry.documentId));
+    case 'put':
+      return request.documents.map((entry) => entry.path);
     case 'create':
     case 'folder':
       return [];

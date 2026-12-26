@@ -10,6 +10,7 @@ import {
 } from '../../managedSession.storyHelpers.stories-support';
 import { scrollOwnerSettled } from '../../managedSession.scrollPosition.stories-support';
 import {
+  answeringSessionApi,
   htmlFixtures,
   htmlReference,
   htmlSessionApi,
@@ -43,7 +44,7 @@ type Story = StoryObj<typeof meta>;
 
 const desktop = { globals: WIDE_VIEWPORT, tags: ['contract'] };
 const phone = { globals: NARROW_VIEWPORT, tags: ['contract'] };
-const { picker, rooms, broken, leaving } = htmlFixtures;
+const { picker, rooms, broken, leaving, rules } = htmlFixtures;
 
 const session = (owner: string, ...turns: Parameters<typeof htmlSnapshot>[0]) => ({
   owner: `html-${owner}`,
@@ -77,6 +78,19 @@ const tall = session('tall', [
   ],
 ]);
 
+const asked = htmlSnapshot([
+  [
+    'Jakie zasady przekładania trzeba jeszcze ustalić?',
+    [
+      'Trzy zasady trzeba jeszcze ustalić. W każdej zaznaczona jest odpowiedź, którą polecam.',
+      htmlReference(rules),
+      'Gdy wyślesz odpowiedź, dodam te zasady do ekranu.',
+    ],
+  ],
+]);
+const answering = answeringSessionApi(asked);
+const answeringOnPhone = answeringSessionApi(asked);
+
 const frameOf = (within: ParentNode, title: string) =>
   waitFor(async () => {
     const frame = within.querySelector<HTMLIFrameElement>(`iframe[title="${title}"]`);
@@ -93,6 +107,28 @@ const deliver = (frame: HTMLIFrameElement, data: unknown, from: Partial<MessageE
   );
 const twoPaints = () =>
   new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+/**
+ * The frame in view has reported its own size for the last time. On a slow start that report would
+ * otherwise come after an invented one, and take it back.
+ */
+const reported = async (frame: HTMLIFrameElement) => {
+  await new Promise<void>((resolve) => {
+    const listen = (event: MessageEvent<unknown>) => {
+      if (
+        event.source === frame.contentWindow &&
+        (event.data as { type?: unknown }).type === 'told'
+      ) {
+        window.removeEventListener('message', listen);
+        resolve();
+      }
+    };
+
+    window.addEventListener('message', listen);
+    frame.contentWindow!.postMessage({ type: 'ask' }, '*');
+  });
+  await twoPaints();
+};
+
 const preview = () => document.querySelector<HTMLElement>('[data-artifact-preview]');
 const scrollerOf = (canvasElement: HTMLElement) =>
   canvasElement.querySelector<HTMLElement>('[data-session-scroller]')!;
@@ -105,6 +141,7 @@ export const InAnAnswer: Story = {
     await settleViewport();
     const frame = await frameOf(canvasElement, 'Wybór godziny');
     await expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-forms');
+    await reported(frame);
     const box = () => frame.parentElement!.getBoundingClientRect().height;
     const before = box();
     const size = { type: 'size', height: 900, width: 100 };
@@ -205,19 +242,23 @@ export const GrowsAwayFromTheReader: Story = {
     const read = await within(canvasElement).findByText('Sala 20 ma okna na dziedziniec.');
     const scroller = scrollerOf(canvasElement);
     await scrollOwnerSettled(scroller);
-    void fireEvent.wheel(scroller);
+    void fireEvent.wheel(scroller, { deltaY: -100 });
     scroller.scrollTop = 0;
     const frame = await frameOf(canvasElement, 'Wybór godziny');
+    await reported(frame);
     const box = frame.parentElement!;
     frame.focus();
     const grow = async (height: number) => {
       deliver(frame, { type: 'size', height, width: 100 });
-      await waitFor(() => expect(box.offsetHeight).toBe(height));
+      // A busy machine was measured to hold the page itself for over a second.
+      await waitFor(() => expect(box.offsetHeight).toBe(height), { timeout: 5_000 });
       await twoPaints();
     };
 
     void fireEvent.wheel(scroller);
     read.scrollIntoView({ block: 'center' });
+    // The scroll is handled before the frame grows.
+    await twoPaints();
     await scrollOwnerSettled(scroller);
     await expect(box.getBoundingClientRect().bottom).toBeLessThan(0);
     const before = read.getBoundingClientRect().top;
@@ -226,6 +267,7 @@ export const GrowsAwayFromTheReader: Story = {
 
     void fireEvent.wheel(scroller);
     scroller.scrollTop = scroller.scrollHeight;
+    await twoPaints();
     await scrollOwnerSettled(scroller);
     await grow(box.offsetHeight + 300);
     await expect(
@@ -245,7 +287,7 @@ export const TallProposalPhone: Story = {
     // The arrow to the end takes a press only on itself: "Show all" may stand level with it.
     const scroller = scrollerOf(canvasElement);
     await scrollOwnerSettled(scroller);
-    void fireEvent.wheel(scroller);
+    void fireEvent.wheel(scroller, { deltaY: -100 });
     scroller.scrollTop = 0;
     const arrow = await waitFor(() => {
       const button = canvasElement.querySelector('[data-return-to-latest]');
@@ -340,7 +382,7 @@ export const BesideAndFullPreview: Story = {
     await userEvent.click(
       canvas.getAllByRole('button', { name: 'Otwórz obok rozmowy: Wybór godziny' })[0]!,
     );
-    const stage = () => canvasElement.querySelector<HTMLElement>('[data-artifact-stage]');
+    const stage = () => canvasElement.querySelector<HTMLElement>('[data-html-stage]');
     await waitFor(() => expect(stage()).not.toBeNull());
     await frameOf(stage()!, 'Wybór godziny');
 
@@ -365,5 +407,81 @@ export const BesideAndFullPreview: Story = {
     await expect(
       within(stage()!.closest('[data-workspace-surface]')!).getByText('Wersja 2'),
     ).toBeVisible();
+  },
+};
+
+const answerIn = (root: HTMLElement) => root.querySelector<HTMLElement>('[data-artifact-answer]')!;
+/** Presses the button once the answer was there long enough to be read. */
+const sendAnswer = async (root: HTMLElement) => {
+  await new Promise((resolve) => setTimeout(resolve, 700));
+  await userEvent.click(within(answerIn(root)).getByRole('button', { name: 'Wyślij odpowiedź' }));
+};
+
+const recommended =
+  'Wizytę można przełożyć do 24 godzin przed terminem, najwyżej 2 razy. Gdy lekarz nie ma wolnych terminów, pokaż terminy innych lekarzy tej specjalności.';
+
+/** What the person chooses in a proposal stands under it, and is sent as their message from there. */
+export const Answer: Story = {
+  ...desktop,
+  args: { owner: 'html-answer', api: answering.api },
+  play: async ({ canvasElement }) => {
+    await settleViewport();
+    const frame = await frameOf(canvasElement, 'Zasady przekładania wizyty');
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(recommended)).toBeVisible();
+    const editor = canvasElement.querySelector<HTMLTextAreaElement>('#managed-message')!;
+    await userEvent.type(editor, 'Mam jeszcze pytanie');
+
+    // Withdrawn, and chosen again: several in one paint count as the last one. What the person
+    // presses in the proposal stays under the pointer.
+    deliver(frame, { type: 'answer', text: '' });
+    await waitFor(() => expect(answerIn(canvasElement)).toBeNull());
+    await scrollOwnerSettled(scrollerOf(canvasElement));
+    frame.focus();
+    const top = frame.getBoundingClientRect().top;
+    deliver(frame, { type: 'answer', text: 'Pierwsza.' });
+    deliver(frame, { type: 'answer', text: 'Najwyżej raz.\n\nBez wyjątków.' });
+    await twoPaints();
+    await expect(answerIn(canvasElement)).toHaveTextContent('Najwyżej raz. Bez wyjątków.');
+    await expect(Math.abs(frame.getBoundingClientRect().top - top)).toBeLessThan(1);
+
+    await sendAnswer(canvasElement);
+    await expect(answering.sent).toEqual([
+      `Odpowiedź na: ${htmlReference(rules).slice(1)}\n\nNajwyżej raz.\n\nBez wyjątków.`,
+    ]);
+    await waitFor(() =>
+      expect(answerIn(canvasElement)).toHaveTextContent(
+        /^Wysłano o .+ Zmień wybór, aby wysłać ponownie\.$/,
+      ),
+    );
+    await expect(editor.value).toBe('Mam jeszcze pytanie');
+    await expect(
+      await canvas.findByRole('button', { name: 'Odpowiedź na: Zasady przekładania wizyty' }),
+    ).toBeVisible();
+  },
+};
+
+/** The full preview holds what was chosen in it; sending from there leads to the message. */
+export const AnswerInTheFullPreviewPhone: Story = {
+  ...phone,
+  args: { owner: 'html-answer-phone', api: answeringOnPhone.api },
+  play: async ({ canvasElement }) => {
+    await settleViewport(390, 844);
+    await frameOf(canvasElement, 'Zasady przekładania wizyty');
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Otwórz podgląd: Zasady przekładania wizyty' }),
+    );
+    await frameOf(preview()!, 'Zasady przekładania wizyty');
+    await within(preview()!).findByText(recommended);
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+    await sendAnswer(preview()!);
+    await waitFor(() => expect(preview()).toBeNull());
+    await expect(answeringOnPhone.sent).toHaveLength(1);
+    const link = await canvas.findByRole('button', {
+      name: 'Odpowiedź na: Zasady przekładania wizyty',
+    });
+    await waitFor(() => expect(link.getBoundingClientRect().bottom).toBeLessThan(844));
+    await expect(link.getBoundingClientRect().top).toBeGreaterThan(0);
   },
 };

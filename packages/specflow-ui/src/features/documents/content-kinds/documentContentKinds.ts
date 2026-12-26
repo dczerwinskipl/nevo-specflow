@@ -1,22 +1,24 @@
+import { Code2 } from 'lucide-react';
 import type { ContentKind } from '@nevo/specflow-contracts/documents';
 import type { TFunction } from 'i18next';
 import type { WorkspaceHeaderAction } from '@nevo/ui';
-import { hasTextDraft, kindIdOf } from './kindId';
+import { hasTextDraft, isHtmlPage, kindIdOf } from './kindId';
 import type { DocumentEditorSession } from '../editor/DocumentEditorProvider';
 
 /**
  * Content kinds of the Documents workspace. A kind declares the views its documents have and the
  * header actions of each view; the tab host knows none of it. Text documents (markdown, plain text)
- * have a draft and Save; images and other files are viewed only: no draft, never dirty.
+ * have a draft and Save; HTML, images and other files are viewed only: no draft, never dirty.
  *
  * - `preview` / `edit`: rendered markdown and its editable source;
- * - `source`: plain text that cannot be changed here, shown as read-only text;
+ * - `source`: text that cannot be changed here, shown as read-only text;
+ * - `page`: HTML as a page, in an isolated frame;
  * - `image`: the image from the raw route (never inline SVG markup);
  * - `file`: a file that cannot be shown (binary, or text above the read limit) with Download.
  */
-export type DocumentView = 'preview' | 'edit' | 'source' | 'image' | 'file';
+export type DocumentView = 'preview' | 'edit' | 'source' | 'page' | 'image' | 'file';
 
-export type DocumentKindId = 'markdown' | 'text' | 'image' | 'file';
+export type DocumentKindId = 'markdown' | 'text' | 'html' | 'image' | 'file';
 
 export interface DocumentActionContext {
   session: DocumentEditorSession;
@@ -159,6 +161,28 @@ function downloadAction(
   };
 }
 
+/** HTML: the page it is, or its source, with one icon action that names the other. Never dirty. */
+const html: DocumentContentKind = {
+  id: 'html',
+  matches: isHtmlPage,
+  text: false,
+  views: ['page', 'source'],
+  readOnlyViews: ['page', 'source'],
+  defaultView: 'page',
+  actions: (view, context) => [
+    {
+      id: 'document-source',
+      label: context.t(`documents.actions.${view === 'source' ? 'preview' : 'showSource'}`),
+      icon: view === 'source' ? 'eye' : Code2,
+      presentation: 'icon',
+      group: 'actions',
+      direct: 'always',
+      onPress: context.session.toggleSource,
+    },
+    downloadAction(context, false),
+  ],
+};
+
 /** An image: fitted to the area or at its actual size, and Download. Never dirty. */
 const image: DocumentContentKind = {
   id: 'image',
@@ -192,7 +216,13 @@ const file: DocumentContentKind = {
 };
 
 /** Most specific first; plain text is the fallback of every text document. */
-export const documentContentKinds: readonly DocumentContentKind[] = [image, file, text, markdown];
+export const documentContentKinds: readonly DocumentContentKind[] = [
+  image,
+  file,
+  text,
+  html,
+  markdown,
+];
 
 export function documentKindOf(document: DocumentKindInput | undefined): DocumentContentKind {
   const input = document ?? { path: '', content: '' };
@@ -200,14 +230,16 @@ export function documentKindOf(document: DocumentKindInput | undefined): Documen
   return documentContentKinds.find((kind) => kind.matches(input)) ?? text;
 }
 
-/** The view on screen: the draft's mode, limited to the views the kind has (read-only ones when read-only). */
+/** The view on screen: the source asked for, else the draft's mode, limited to the views the kind has (read-only ones when read-only). */
 export function documentViewOf(
   kind: DocumentContentKind,
-  draft: { editing: boolean },
+  { draft, sourceShown }: { draft: { editing: boolean }; sourceShown: boolean },
   readOnly = false,
 ): DocumentView {
   const views = readOnly ? kind.readOnlyViews : kind.views;
-  const wanted: DocumentView = draft.editing ? 'edit' : kind.defaultView;
+  const wanted: DocumentView =
+    // Asked for while the document was HTML; a renamed one may have no such view.
+    sourceShown && views.includes('source') ? 'source' : draft.editing ? 'edit' : kind.defaultView;
 
   return views.includes(wanted) ? wanted : (views[0] ?? kind.defaultView);
 }

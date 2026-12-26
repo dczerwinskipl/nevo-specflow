@@ -278,7 +278,8 @@ describe('create', () => {
       (payload) => payload.sha256 === first.plan.paths.at(-1)!.post!.sha256,
     )!;
     expect(
-      parseSpecificationManifestText(manifestPayload.content, TEST_SLUG, 'active').documents,
+      parseSpecificationManifestText(String(manifestPayload.content), TEST_SLUG, 'active')
+        .documents,
     ).toEqual(registry.documents);
     // The unclassified file is reported too, under the id derived from its path.
     expect(first.plan.documents.map((document) => document.id)).toEqual([
@@ -446,6 +447,118 @@ describe('create', () => {
         folders: [],
       }).code,
     ).toBe('DOCUMENT_TOO_LARGE');
+  });
+});
+
+describe('put', () => {
+  const ORIGIN = {
+    ref: 'artifact:10000000-0000-4000-8000-000000000001@2',
+    sessionId: '20000000-0000-4000-8000-000000000001',
+  };
+  const HTML = Buffer.from('<h1>Mock</h1>');
+  const revision = sha256Hex(HTML);
+  const put = (path: string, more: { type?: string; content?: Uint8Array } = {}) =>
+    ({
+      action: 'put',
+      documents: [{ path, content: HTML, origin: ORIGIN, ...more }],
+    }) satisfies DocumentChangeRequest;
+
+  it('creates and registers a free path with the origin of its content', () => {
+    const bytes = Buffer.from([0x89, 0x50, 0xff, 0x00]);
+    const { plan: result, payloads } = plan(snapshotWithBehaviour(), {
+      action: 'put',
+      documents: [
+        ...put('mocks/a.html', { type: 'ux-mock' }).documents,
+        ...put('mocks/a.png', { type: 'ux-mock', content: bytes }).documents,
+      ],
+    });
+    expect(result.paths.map(({ path, pre }) => [path, pre])).toEqual([
+      [DIR + 'mocks/a.html', null],
+      [DIR + 'mocks/a.png', null],
+      [DIR + 'specification.yaml', expect.anything()],
+    ]);
+    const [, , html, image] = result.registry!.documents;
+    expect(html).toMatchObject({
+      id: result.allocatedIds[0],
+      type: 'ux-mock',
+      origin: { ...ORIGIN, revision },
+      authoring: { state: 'draft' },
+    });
+    expect(image).not.toHaveProperty('authoring');
+    expect(payloads[1]).toEqual({ sha256: sha256Hex(bytes), content: bytes });
+    const manifest = parseSpecificationManifestText(
+      String(payloads.at(-1)!.content),
+      TEST_SLUG,
+      'active',
+    );
+    expect(manifest.documents).toEqual(result.registry!.documents);
+  });
+
+  it('replaces a registered document in place, and changes nothing the second time', () => {
+    const { plan: result } = plan(snapshotWithBehaviour(), put('behaviour.md'));
+    expect(result.paths[0]).toMatchObject({
+      path: DIR + 'behaviour.md',
+      pre: { sha256: sha256Hex('# Behaviour\n') },
+      post: { sha256: revision },
+    });
+    expect(result.allocatedIds).toEqual([]);
+    const replaced = { ...BEHAVIOUR, origin: { ...ORIGIN, revision } };
+    expect(result.registry!.documents[1]).toEqual(replaced);
+
+    const after = buildSnapshot({
+      documents: [replaced],
+      files: [
+        { path: 'overview.md', content: '# Overview\n' },
+        { path: 'behaviour.md', content: HTML.toString() },
+      ],
+    });
+    const again = plan(after, put('behaviour.md')).plan;
+    expect(again.paths).toEqual([]);
+    expect(again.documents).toEqual([
+      { id: 'behaviour', path: 'behaviour.md', type: 'behaviour', ...result.paths[0]!.post },
+    ]);
+
+    // The origin stays with the document wherever the registry takes it.
+    const target = { kind: 'document', documentId: 'behaviour' } as const;
+    const moved = plan(after, {
+      action: 'rename',
+      target,
+      name: 'mock.html',
+      expectedRevision: revision,
+    }).plan;
+    expect(moved.registry!.documents[1]).toEqual({ ...replaced, path: 'mock.html' });
+  });
+
+  it('refuses what it may not write', () => {
+    const snapshot = snapshotWithBehaviour({ files: [{ path: 'loose.html', content: 'x' }] });
+    const at = (...args: Parameters<typeof put>) => {
+      const { code, message } = refusal(snapshot, put(...args));
+
+      return [code, message];
+    };
+
+    expect(at('new.html')).toEqual([
+      'DOCUMENT_TYPE_INVALID',
+      expect.stringContaining('is a new document and needs a type: "…=new.html:<type>"'),
+    ]);
+    expect(at('behaviour.md', { type: 'ux-mock' })).toEqual([
+      'DOCUMENT_TYPE_INVALID',
+      '"behaviour.md" is a document of type "behaviour". Leave the type out to replace it.',
+    ]);
+    expect(at('loose.html', { type: 'ux-mock' })[0]).toBe('DOCUMENT_PATH_CONFLICT');
+    expect(at('Behaviour.md', { type: 'ux-mock' })[0]).toBe('DOCUMENT_PATH_CONFLICT');
+    expect(at('overview.md')[0]).toBe('DOCUMENT_PROTECTED');
+    expect(at('mock.html', { type: 'overview' })[0]).toBe('DOCUMENT_OPERATION_INVALID');
+    expect(at('../mock.html', { type: 'ux-mock' })[0]).toBe('DOCUMENT_PATH_INVALID');
+    const large = Buffer.alloc(1024 * 1024 + 1, 'a');
+    expect(at('mock.html', { type: 'ux-mock', content: large })[0]).toBe('DOCUMENT_TOO_LARGE');
+    plan(snapshot, put('mock.png', { type: 'ux-mock', content: large }));
+    expect(
+      refusal(snapshot, {
+        action: 'put',
+        documents: [...put('a.html').documents, ...put('A.html').documents],
+      }).code,
+    ).toBe('DOCUMENT_OPERATION_INVALID');
   });
 });
 

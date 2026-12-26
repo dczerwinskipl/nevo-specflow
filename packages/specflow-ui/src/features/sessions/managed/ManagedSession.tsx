@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
   type CSSProperties,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ArrowDown, Plus, Send, Square, X } from 'lucide-react';
@@ -64,6 +65,9 @@ import { createWorkInspector } from './WorkInspector';
 import { StepBriefMessage, createStepBriefStack } from './brief/StepBrief';
 import { createWorkspaceFileStack } from './workspaceFiles/WorkspaceFileStack';
 import type { WorkspaceFileReference } from './workspaceFiles/fileReferences';
+import { AnswerRequest } from './artifacts/answer/AnswerRequest';
+import { AnswerSenderProvider, useSendsAnswers } from './artifacts/answer/answerSender';
+import { parseAnswerMessage } from './artifacts/answer/answerMessage';
 import { revealArtifact } from './artifacts/artifactBlock';
 import type { ShownArtifact } from './artifacts/artifactsPanel';
 import { useArtifactStepOnSplit } from './artifacts/artifactsStack';
@@ -133,6 +137,12 @@ function browserStorage() {
 /** The tone of a SpecFlow notice of each severity. */
 const noticeTones = { error: 'danger', warning: 'attention', info: 'info' } as const;
 
+const renderAnswer = (message: string) => {
+  const answer = parseAnswerMessage(message);
+
+  return answer ? <AnswerRequest answer={answer} /> : message;
+};
+
 /**
  * One conversation entry, rendered per its semantic role (full-session.md "Conversation").
  * V10 rule: do not prefix every entry with a repeated "Ty"/"Asystent" speaker label — the kind
@@ -167,6 +177,8 @@ function EntryRow({
   const handleCopy = () => textRef.current?.copy() ?? Promise.resolve(false);
 
   if (entry.kind === 'request') {
+    const answered = !!parseAnswerMessage(entry.text.text);
+
     return (
       <article data-entry-id={entry.id} className="group/message relative grid min-w-0 justify-end">
         {srLabel}
@@ -187,6 +199,8 @@ function EntryRow({
               // The owner's own words render like the agent's (headings, lists, code), a code
               // block or table scrolling inside the bubble.
               markdown
+              // What the person answered in a proposal shows as they saw it there.
+              {...(answered ? { render: renderAnswer } : {})}
               onGrow={onGrow}
             />
           </div>
@@ -437,12 +451,12 @@ function ManagedSessionConversation({
       composerEdited();
     }
   }, [composerEdited, state.draft]);
-  // Every commit that changes what the conversation renders (entries, the live Turn, the
-  // older-history spinner or its failure above the entries) re-applies the scroll position in that
+  // Every commit that changes what the conversation renders (entries, a sent message, the live Turn,
+  // the older-history spinner or its failure above the entries) re-applies the scroll position in that
   // same commit, before paint: following stays pinned to the bottom, reading keeps its entry.
   useLayoutEffect(() => {
     layoutChanged();
-  }, [layoutChanged, state.snapshot, state.historyBusy, state.historyError]);
+  }, [layoutChanged, state.snapshot, state.outgoing, state.historyBusy, state.historyError]);
   // Scroll-triggered auto-loading of older history, instead of a manual "Load older messages"
   // button: `maybeLoadOlder` (declared below, a hoisted function declaration) is called both from
   // the scroll listener below (interactive scroll) and from this effect, which re-checks after
@@ -609,6 +623,8 @@ function ManagedSessionConversation({
   const agentAttempt = snapshot?.session.agentAttempt?.open
     ? snapshot.session.agentAttempt
     : undefined;
+  const agentName =
+    snapshot?.session.providerTitle ?? provider?.title ?? snapshot?.session.providerId ?? '';
   const agentWorking = !!agentAttempt && !!snapshot?.activeTurn;
   const taskChanges = snapshot?.session.agentAttempt?.taskChanges;
   const answers = taskChangeAnswers(taskChanges);
@@ -616,17 +632,20 @@ function ManagedSessionConversation({
   // continues it (typing stays possible; a kept request is still retried).
   const attemptBlocked =
     !!agentAttempt && !snapshot?.activeTurn && !state.pending ? state.attemptBlocked : undefined;
-  const canSend =
-    !!snapshot &&
+  const free =
     !state.commandBusy &&
     // The workflow step notice's Resume agent is being sent: the Composer waits for it.
     !state.attemptHeld &&
-    attemptBlocked === undefined &&
-    (!!state.pending ||
-      (agentAttempt
-        ? !!snapshot.session.capabilities.message
-        : snapshot.session.capabilities.start && !pairUnsupported)) &&
-    (!!state.pending || !!state.draft.trim());
+    attemptBlocked === undefined;
+  /** The Session takes a new message, whatever it says. */
+  const takesMessage =
+    !!snapshot &&
+    free &&
+    !state.pending &&
+    (agentAttempt
+      ? !!snapshot.session.capabilities.message
+      : snapshot.session.capabilities.start && !pairUnsupported);
+  const canSend = (!!snapshot && free && !!state.pending) || (takesMessage && !!state.draft.trim());
   // The composer shows one adaptive Send/Stop action, not two simultaneous
   // buttons: Stop only while a Turn is actually running and cancellable, Send/Retry otherwise.
   // While the attempt's agent works, a typed message turns it into Send (as in Claude Code);
@@ -745,6 +764,14 @@ function ManagedSessionConversation({
   );
   // A Send in flight (not a Stop or another command): the Composer says so at once.
   const sending = state.commandBusy && !!state.pending && !canCancel;
+  // Each sent message shows where its copy will: among the messages waiting for a working agent, or
+  // at the end of the conversation, also when it makes a stopped agent continue (the brief and this
+  // message come before the messages that waited).
+  const sentWaiting = snapshot?.session.agentAttempt
+    ? state.outgoing.filter((message) => message.queued)
+    : [];
+  const sentToSession = state.outgoing.filter((message) => !sentWaiting.includes(message));
+  const isEmpty = !snapshot?.entries.length && !state.outgoing.length;
   // The same action in every state; only what it does is named: with the attempt's agent stopped,
   // a message continues the attempt.
   const sendActionLabelKey = canCancel
@@ -764,15 +791,54 @@ function ManagedSessionConversation({
     // were delivered. They remain visible, with `managedSession.attach.note` under them, until the
     // user removes them.
     const { detached } = state;
-    const sent = feed.send(workModeDefault);
+    // Rendered at once: what follows needs the message in the conversation and the Composer, which
+    // a retry finds locked, back in use.
+    const sent = flushSync(() => feed.send(workModeDefault));
     // Who writes goes back to the end: that is where the message and its answer come.
     conversationScroll.followLatest();
     feed.setAway(false);
+    if (isSplit) {
+      // The pressed button is gone while the message is being sent.
+      editorRef.current?.focus({ preventScroll: true });
+    }
+
     if (detached) {
       // The end is not loaded; once the message is there, it is read with it.
       void sent.then(() => feed.latest());
     }
   };
+
+  useSendsAnswers({
+    sending:
+      !snapshot || archived || viewOnly
+        ? undefined
+        : snapshot.activeTurn && !unknownTurn && !agentAttempt
+          ? 'working'
+          : takesMessage && !state.pendingUnreadable
+            ? 'ready'
+            : 'blocked',
+    agent: agentName,
+    answers: state.answers,
+    send: async (message) => {
+      const { detached } = state;
+      const outcome = await feed.send(workModeDefault, message);
+      // A refusal is said above the Composer, and the person stays at the proposal.
+      if (outcome === 'sent') {
+        if (!supportsSplit) {
+          // On a phone the panel's screens lie over the conversation.
+          await navigation.close();
+        }
+
+        conversationScroll.followLatest();
+        feed.setAway(false);
+        if (detached) {
+          feed.latest();
+        }
+      }
+
+      return outcome;
+    },
+  });
 
   // A Work block opens its Turn's Work history. From the split width (`supportsSplit`, 840px) it
   // is the Turn's own root tab (`openTab` with the Turn as instance), the very tab Context's "Work
@@ -882,7 +948,7 @@ function ManagedSessionConversation({
                     'mx-auto grid w-full max-w-content-standard flex-1 grid-cols-[minmax(0,1fr)] gap-4 px-5 py-5',
                     // Empty: the ready empty state centres in that height; otherwise messages
                     // stack from the top instead of stretching their rows across it.
-                    snapshot.entries.length ? 'content-start' : 'grid-rows-[1fr]',
+                    isEmpty ? 'grid-rows-[1fr]' : 'content-start',
                   )}
                   // What is brought into view here stays above the Composer (`scroll-margin-bottom`).
                   // Not the scroller's `scroll-padding`: the sticky Composer is inside it, so typing
@@ -906,7 +972,7 @@ function ManagedSessionConversation({
                       </Button>
                     </Alert>
                   )}
-                  {!snapshot.entries.length && (
+                  {isEmpty && (
                     <SessionReadyEmptyState
                       providerId={snapshot.session.providerId}
                       providerTitle={
@@ -1029,9 +1095,19 @@ function ManagedSessionConversation({
                         );
                     }
                   })}
+                  {sentToSession.map(({ entry }) => (
+                    <EntryRow
+                      key={entry.id}
+                      entry={entry}
+                      api={api}
+                      sessionId={sessionId}
+                      onGrow={layoutChanged}
+                    />
+                  ))}
                   {snapshot.session.agentAttempt ? (
                     <UndeliveredAttemptMessages
                       attempt={snapshot.session.agentAttempt}
+                      outgoing={sentWaiting}
                       delivered={new Set(snapshot.entries.map((entry) => entry.id))}
                       working={!!snapshot.activeTurn}
                       agent={
@@ -1196,9 +1272,20 @@ function ManagedSessionConversation({
                             // check re-reads the Session and either confirms it or frees the draft.
                             <Alert
                               tone="attention"
-                              title={t('managedSession.sendFailure.unconfirmed')}
+                              title={t(
+                                // The draft beside it is another message.
+                                parseAnswerMessage(state.pending.message)
+                                  ? 'managedSession.artifacts.answer.unconfirmedNotice'
+                                  : 'managedSession.sendFailure.unconfirmed',
+                              )}
                             >
-                              <p>{t('managedSession.unconfirmedCheckBody')}</p>
+                              <p>
+                                {t(
+                                  parseAnswerMessage(state.pending.message)
+                                    ? 'managedSession.artifacts.answer.unconfirmedCheckBody'
+                                    : 'managedSession.unconfirmedCheckBody',
+                                )}
+                              </p>
                               <Button
                                 size="sm"
                                 disabled={state.commandBusy}
@@ -1371,19 +1458,16 @@ function ManagedSessionConversation({
                                   agentWorking && !unknownTurn
                                     ? 'managedSession.composerPlaceholderWorking'
                                     : 'managedSession.composerPlaceholder',
-                                  {
-                                    agent:
-                                      snapshot.session.providerTitle ??
-                                      provider?.title ??
-                                      snapshot.session.providerId,
-                                  },
+                                  { agent: agentName },
                                 )
                               }
                               className="placeholder:text-content-muted"
                               value={state.draft}
                               onChange={(event) => feed.setDraft(event.target.value)}
                               disabled={
-                                !!state.pending || snapshot.session.readiness === 'unavailable'
+                                // The next message can be written while one is being sent.
+                                (!!state.pending && !state.sending) ||
+                                snapshot.session.readiness === 'unavailable'
                               }
                             />
                             <MessageComposer.Toolbar>
@@ -1494,7 +1578,7 @@ function ManagedSessionConversation({
                                 />
                                 {sending ? (
                                   // Shown at once, whatever the Runtime takes to answer: the
-                                  // message stays in the read-only editor until it is accepted.
+                                  // next one can be written, and waits for this one to be accepted.
                                   <span className="inline-flex size-control-height-compact items-center justify-center">
                                     <Spinner size="sm" label={t('managedSession.sending')} />
                                   </span>
@@ -2058,80 +2142,82 @@ export function ManagedSession({
         ready={!!snapshot}
         subscribe={feed.subscribeArtifacts}
       >
-        <ArtifactPreviewProvider reveal={reveal}>
-          <AppWorkspace scroll="workspace" fit="available" split="dynamic" labels={labels}>
-            <AppWorkspace.Primary
-              header={
-                <WorkspaceHeader
-                  // The Session icon says what the page is (interaction-model.md "Page identity"); the
-                  // agent is named once, by the transcript's speaker line.
-                  icon={productIcons.session.item}
-                  title={
-                    namingPending
-                      ? t('sessionNaming.provisionalTitle')
-                      : (sessionTitle ?? t('managedSession.title'))
-                  }
-                  subtitle={headerSubtitle}
-                  status={
-                    isWaitingOnProvider ? (
-                      <Spinner size="sm" />
-                    ) : namingPending ? (
-                      <SessionNamingStatus />
-                    ) : undefined
-                  }
-                  actions={headerActions}
-                  labels={{ moreActions: t('common.moreActions') }}
-                />
-              }
-            >
-              <ManagedSessionConversation
-                api={api}
-                sessionId={sessionId}
-                feed={feed}
-                scrollPosition={scrollPosition}
-                navigation={navigation}
-                workStack={workStack}
-                briefStack={briefStack}
-                fileStack={fileStack}
-                provider={provider}
-                selectedModelId={selectedModelId}
-                selectedEffort={selectedEffort}
-                started={fallback.pending}
-                unarchive={sessionActions.unarchive}
-                composerFocusRequested={composerFocusRequested}
-                onComposerFocused={onComposerFocused}
-                reviewChanges={
-                  onReviewChanges && reviewSpecification && workspaceNow?.reviewable
-                    ? () => onReviewChanges(reviewSpecification)
-                    : undefined
+        <AnswerSenderProvider>
+          <ArtifactPreviewProvider reveal={reveal}>
+            <AppWorkspace scroll="workspace" fit="available" split="dynamic" labels={labels}>
+              <AppWorkspace.Primary
+                header={
+                  <WorkspaceHeader
+                    // The Session icon says what the page is (interaction-model.md "Page identity"); the
+                    // agent is named once, by the transcript's speaker line.
+                    icon={productIcons.session.item}
+                    title={
+                      namingPending
+                        ? t('sessionNaming.provisionalTitle')
+                        : (sessionTitle ?? t('managedSession.title'))
+                    }
+                    subtitle={headerSubtitle}
+                    status={
+                      isWaitingOnProvider ? (
+                        <Spinner size="sm" />
+                      ) : namingPending ? (
+                        <SessionNamingStatus />
+                      ) : undefined
+                    }
+                    actions={headerActions}
+                    labels={{ moreActions: t('common.moreActions') }}
+                  />
                 }
-                workspaceChanges={workspaceNow?.count}
-                {...(workflowSpecification ? { workflowSpecification } : {})}
-              />
-              {sessionActions.dialogs}
-            </AppWorkspace.Primary>
-            {/* Context is the default split-capable Secondary (full-session.md "Secondary tabs"):
+              >
+                <ManagedSessionConversation
+                  api={api}
+                  sessionId={sessionId}
+                  feed={feed}
+                  scrollPosition={scrollPosition}
+                  navigation={navigation}
+                  workStack={workStack}
+                  briefStack={briefStack}
+                  fileStack={fileStack}
+                  provider={provider}
+                  selectedModelId={selectedModelId}
+                  selectedEffort={selectedEffort}
+                  started={fallback.pending}
+                  unarchive={sessionActions.unarchive}
+                  composerFocusRequested={composerFocusRequested}
+                  onComposerFocused={onComposerFocused}
+                  reviewChanges={
+                    onReviewChanges && reviewSpecification && workspaceNow?.reviewable
+                      ? () => onReviewChanges(reviewSpecification)
+                      : undefined
+                  }
+                  workspaceChanges={workspaceNow?.count}
+                  {...(workflowSpecification ? { workflowSpecification } : {})}
+                />
+                {sessionActions.dialogs}
+              </AppWorkspace.Primary>
+              {/* Context is the default split-capable Secondary (full-session.md "Secondary tabs"):
           open by default, stays closed once the user explicitly closes it, and is restored
           by the Primary "Context" action — on narrow layouts it opens the Context Secondary stack;
           on split-capable layouts it reappears whenever Context is closed, so there is always a
           way back in regardless of `supportsSplit` (§24.2). */}
-            <AppWorkspace.Secondary
-              open={contextOpen}
-              onOpenChange={setContextOpen}
-              header={<WorkspaceHeader title={t('sessions.context.title')} headingLevel={2} />}
-            >
-              <SessionContext
-                sessionId={sessionId}
-                value={contextValue}
-                onOpenSpecification={onOpenSpecification}
-                onOpenDocuments={onOpenDocuments}
-                onOpenDocumentation={openDocumentation}
-                workStack={workStack}
-                {...(workflowContext ? { workflow: workflowContext } : {})}
-              />
-            </AppWorkspace.Secondary>
-          </AppWorkspace>
-        </ArtifactPreviewProvider>
+              <AppWorkspace.Secondary
+                open={contextOpen}
+                onOpenChange={setContextOpen}
+                header={<WorkspaceHeader title={t('sessions.context.title')} headingLevel={2} />}
+              >
+                <SessionContext
+                  sessionId={sessionId}
+                  value={contextValue}
+                  onOpenSpecification={onOpenSpecification}
+                  onOpenDocuments={onOpenDocuments}
+                  onOpenDocumentation={openDocumentation}
+                  workStack={workStack}
+                  {...(workflowContext ? { workflow: workflowContext } : {})}
+                />
+              </AppWorkspace.Secondary>
+            </AppWorkspace>
+          </ArtifactPreviewProvider>
+        </AnswerSenderProvider>
       </SessionArtifactsProvider>
     </SessionContextSourceProvider>
   );

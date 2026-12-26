@@ -4,7 +4,7 @@ import type { OpenSecondaryStack } from '../../extensions/sessionWorkflowNotices
 import { ContextSection } from '../context/ContextSectionFrame';
 import { ArtifactRow } from './ArtifactRow';
 import { useOpenArtifact } from './artifactsStack';
-import { ArtifactsNotRead, useListRetry } from './ReadFailed';
+import { ArtifactsNotRead, useListRetry } from './ArtifactsNotRead';
 import { useSessionArtifacts } from './sessionArtifacts';
 
 const newest = 3;

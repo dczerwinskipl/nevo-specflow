@@ -309,6 +309,83 @@ describe('the CLI under an agent capability', () => {
     ]);
   });
 
+  it('says what the finish did with the document of each artifact', async () => {
+    const answer = proposed([]);
+    if (!answer.ok || answer.value.operation !== 'workflow.finish') {
+      throw new Error('Not a finish.');
+    }
+
+    const h = harness(AGENT, () => answer);
+    answer.value.result.documents = [
+      {
+        path: 'mocks/reschedule.html',
+        type: 'ux',
+        outcome: 'created',
+        artifact: { title: 'Reschedule a visit', version: 2 },
+      },
+      {
+        path: 'flow.md',
+        type: 'ux',
+        outcome: 'replaced',
+        artifact: { title: 'Visit flow', version: 3 },
+      },
+      {
+        path: 'visit.png',
+        type: 'ux',
+        outcome: 'unchanged',
+        artifact: { title: 'Visit', version: 1 },
+      },
+    ];
+    const reference = `${SPEC}@2=mocks/reschedule.html:ux`;
+    await run(
+      h,
+      'workflow',
+      'finish',
+      SPEC,
+      '--step',
+      'ux',
+      '--attempt',
+      '1',
+      '--artifact',
+      reference,
+    );
+
+    expect(h.sent[0]?.operation).toMatchObject({ artifacts: [reference] });
+    expect(h.out.slice(1, 4)).toEqual([
+      'Wrote mocks/reschedule.html (ux) from Reschedule a visit, version 2.',
+      'Replaced flow.md (ux) with Visit flow, version 3.',
+      'visit.png (ux) already has the content of Visit, version 1.',
+    ]);
+  });
+
+  it.each([
+    `artifact:${SPEC}@2=mocks/reschedule.html:ux`,
+    // A mistake in it does not turn it into text.
+    `${SPEC}@latest=mocks/reschedule.html:UX`,
+  ])(
+    'refuses to hand %s over outside an agent Turn, before the project is opened',
+    async (reference) => {
+      const h = harness({});
+      await expect(
+        run(
+          h,
+          'workflow',
+          'finish',
+          SPEC,
+          '--step',
+          'ux',
+          '--attempt',
+          '1',
+          '--artifact',
+          reference,
+        ),
+      ).rejects.toThrow(ReportedFailure);
+
+      expect(h.sent).toEqual([]);
+      expect(h.err.join('\n')).toContain('Only an agent hands an artifact over, in its Turn.');
+    },
+  );
+
   it('refuses --changed together with --no-changes before sending anything', async () => {
     const h = harness(AGENT, () => proposed([]));
     h.program.exitOverride();

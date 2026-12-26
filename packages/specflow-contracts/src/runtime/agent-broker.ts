@@ -23,6 +23,11 @@ import {
   RetargetAgentNoteInputSchema,
   EscalateAgentNoteInputSchema,
 } from '../documents/agent-note-files';
+import {
+  ArtifactLimits,
+  ArtifactTitleSchema,
+  ArtifactVersionNumberSchema,
+} from '../sessions/artifacts';
 import { AddAgentNoteResultSchema, ChangeAgentNoteResultSchema } from '../notes/agent-note';
 import {
   AGENT_TASK_CHANGE_MAX_BYTES,
@@ -585,7 +590,8 @@ export const AgentBrokerResultSchema = Type.Union([
    * refuse it (`whitespace-only`: files whose change is only whitespace or line endings, in `paths`;
    * `notes-unaccounted`: open notes given to the Task that nothing was said about yet, named in the
    * message; `notes-left-open`: the result completes the Specification with notes open, which its
-   * workflow allows, and the message says how many).
+   * workflow allows, and the message says how many). `documents` are the documents the finish wrote
+   * from the artifacts it handed over; absent when it handed none.
    */
   Type.Object(
     {
@@ -621,6 +627,32 @@ export const AgentBrokerResultSchema = Type.Union([
               gitEnabled: Type.Boolean(),
             },
             { additionalProperties: false },
+          ),
+          documents: Type.Optional(
+            Type.Array(
+              Type.Object(
+                {
+                  /** Relative to the folder of the step's subject (Specification or Task). */
+                  path: Type.String({ minLength: 1 }),
+                  type: Type.String({ minLength: 1 }),
+                  /**
+                   * What this finish did: `unchanged` when the document had the content already, as
+                   * after a finish whose answer was lost.
+                   */
+                  outcome: Type.Union([
+                    Type.Literal('created'),
+                    Type.Literal('replaced'),
+                    Type.Literal('unchanged'),
+                  ]),
+                  artifact: Type.Object(
+                    { title: ArtifactTitleSchema, version: ArtifactVersionNumberSchema },
+                    { additionalProperties: false },
+                  ),
+                },
+                { additionalProperties: false },
+              ),
+              { maxItems: ArtifactLimits.handedOver },
+            ),
           ),
           notices: Type.Array(
             Type.Object(

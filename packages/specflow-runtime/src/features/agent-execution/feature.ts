@@ -50,6 +50,7 @@ import { createBrokerServer } from './broker/server';
 import { createAgentStepEngine } from './step-execution/engine-port';
 import { redactFirstStepNotStarted } from './step-execution/checkout-hold';
 import { sessionStepAttempts } from './step-execution/session-titles';
+import type { HandedOverArtifacts } from './broker/handed-over';
 import { createEngineBrokerWorkflow } from './broker/workflow';
 import { createBrokerPrevious } from './broker/previous';
 import { createCapabilityRegistry } from './capability/registry';
@@ -71,6 +72,8 @@ export interface AgentExecutionFeatureOptions {
   projectDocument?: () => OpenWorkflowOptions['projectDocument'];
   /** The managed Session coordinator, read at request time (absent while Sessions are off). */
   coordinator?: () => SessionCoordinator | undefined;
+  /** The artifacts a finish may hand over, read at request time (absent while Sessions are off). */
+  artifacts?: () => HandedOverArtifacts | undefined;
   /** Resolves Session scope identities for `sessionTurn` checkout-hold authorization (#257). */
   sessionOwners?: () => SessionReferenceOwner | undefined;
   projectId?: ProjectIdSource;
@@ -144,6 +147,7 @@ export function createAgentExecutionFeature(
             ...(scope.taskId !== undefined ? { taskId: scope.taskId } : {}),
             ...(scope.attempt ? { attemptId: scope.attempt.attemptId } : {}),
           }),
+        artifacts: () => options.artifacts?.(),
         // An ad-hoc note's commit is its document operation's. None recorded (Git off, or the
         // record expired) reports none; a corrupt record surfaces as the refusal it is.
         noteCommit: async (specId, noteId) => {

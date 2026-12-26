@@ -46,6 +46,8 @@ export interface ReferringSession extends SessionIdentity {
 }
 export interface StoredArtifactVersion {
   artifact: ArtifactVersion;
+  /** The Session that published this version; it may be deleted by now. */
+  sourceSessionId: string;
   digest: string;
   stylesDigest?: string;
   /** Every version, newest first. */
@@ -58,7 +60,7 @@ const sameName = (a: string, b: string) =>
   a.trim().normalize('NFC').toLowerCase() === b.trim().normalize('NFC').toLowerCase();
 
 const VERSION_COLUMNS =
-  'a.id,a.type,a.title,v.version,v.digest,v.styles,v.bytes,v.media_type,v.created AS published';
+  'a.id,a.type,a.title,v.version,v.digest,v.styles,v.bytes,v.media_type,v.created AS published,v.session AS publisher';
 const LATEST =
   'JOIN artifact_versions v ON v.artifact=a.id AND v.version=(SELECT max(version) FROM artifact_versions WHERE artifact=a.id)';
 /** `?1` is the Session; the agent also reaches the artifacts of its home Specification. */
@@ -274,6 +276,7 @@ export function createSessionArtifacts({ get, all, run }: StoreDatabase) {
 
       return {
         artifact: versionOf(row),
+        sourceSessionId: String(row.publisher),
         digest: String(row.digest),
         ...(row.styles != null ? { stylesDigest: String(row.styles) } : {}),
         versions: all(

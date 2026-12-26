@@ -1,29 +1,20 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@nevo/ui';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createSpecFlowI18n, LocalizationProvider } from '../../../../../i18n';
-import type { SessionArtifactsApi } from '../api';
-import { SessionArtifactsProvider } from '../sessionArtifacts';
-import { ArtifactFrame } from './ArtifactFrame';
-
-const api = { contentUrl: () => 'about:blank' } as unknown as SessionArtifactsApi;
+import { createSpecFlowI18n, LocalizationProvider } from '../../i18n';
+import { AgentHtmlFrame } from './AgentHtmlFrame';
 
 function startFrame() {
   render(
     <LocalizationProvider instance={createSpecFlowI18n('en')}>
-      <QueryClientProvider client={new QueryClient()}>
-        <ThemeProvider>
-          <SessionArtifactsProvider sessionId="session" owner="owner" api={api} ready={false}>
-            <ArtifactFrame
-              shown={{ artifactId: 'artifact', version: 1, title: 'Picker' }}
-              view="inline"
-              theme="light"
-            />
-          </SessionArtifactsProvider>
-        </ThemeProvider>
-      </QueryClientProvider>
+      <ThemeProvider>
+        <AgentHtmlFrame
+          shown={{ src: 'about:blank', address: 'artifact:picker@1', title: 'Picker' }}
+          view="inline"
+          theme="light"
+        />
+      </ThemeProvider>
     </LocalizationProvider>,
   );
 

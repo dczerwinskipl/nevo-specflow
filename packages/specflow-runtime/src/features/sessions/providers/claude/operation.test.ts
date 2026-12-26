@@ -222,6 +222,7 @@ describe('artifacts of a Claude Turn', () => {
     publish: vi.fn<TurnArtifacts['publish']>(() => Promise.resolve(artifact)),
     list: vi.fn<TurnArtifacts['list']>(),
     read: vi.fn<TurnArtifacts['read']>(),
+    view: vi.fn<TurnArtifacts['view']>(),
   });
   let ordinal = 0;
   const message = (method: string, params?: object, server = 'specflow-artifacts') => {
@@ -308,6 +309,62 @@ describe('artifacts of a Claude Turn', () => {
     expect(f.facts.at(-1)).toMatchObject({ kind: 'outcome', outcome: 'completed' });
     expect(JSON.stringify(f.facts)).toContain(`artifact:${artifact.artifactId}@1`);
     expect(JSON.stringify(f.facts)).not.toContain(input.content);
+  });
+
+  it('goes on while it looks at a page, and answers two looks with large pictures', async () => {
+    const artifacts = port();
+    const looks: ReturnType<typeof Promise.withResolvers<void>>[] = [];
+    artifacts.view.mockImplementation(async () => {
+      const look = Promise.withResolvers<void>();
+      looks.push(look);
+      await look.promise;
+
+      return {
+        artifact,
+        width: 1440,
+        height: 900,
+        theme: 'light',
+        parts: { from: 1, to: 1, of: 1 },
+        report: '',
+        // As much as one answer may carry.
+        pictures: [{ data: Buffer.alloc(600 * 1024), mediaType: 'image/png' }],
+      };
+    });
+    const f = fixture('stopped', { invocation: { artifacts } });
+    f.push(
+      message('initialize', {
+        protocolVersion: '2025-11-25',
+        capabilities: {},
+        clientInfo: { name: 'claude-code', version: '1' },
+      }),
+    );
+    f.push(message('notifications/initialized'));
+    await f.ready();
+    const look = () => message('tools/call', { name: 'view_artifact', arguments: {} });
+    const [first, second, third] = [look(), look(), publication()];
+    for (const frame of [first, second, third]) {
+      f.push(frame);
+    }
+
+    await vi.waitFor(() => expect(answers(f).at(-1)?.id).toBe(third.request_id));
+    looks[1]!.resolve();
+    looks[0]!.resolve();
+    await vi.waitFor(() => expect(answers(f)).toHaveLength(5));
+    expect(
+      answers(f)
+        .slice(3)
+        .map(({ id }) => id)
+        .sort(),
+    ).toEqual([first.request_id, second.request_id].sort());
+
+    // One that is still open when the Turn ends is answered to nobody.
+    f.push(look());
+    await vi.waitFor(() => expect(looks).toHaveLength(3));
+    f.result();
+    await f.operation.done;
+    looks[2]!.resolve();
+    expect(f.facts.at(-1)).toMatchObject({ kind: 'outcome', outcome: 'completed' });
+    expect(answers(f)).toHaveLength(5);
   });
 
   it.each([

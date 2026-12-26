@@ -258,6 +258,23 @@ export function createClaudeOperation(
     }
   }
 
+  let artifactAnswers = Promise.resolve();
+  /** One after another: two answers with pictures at once would exceed the budget of `send`. */
+  function sendArtifactAnswer(frame: Record<string, unknown>, response: unknown): Promise<void> {
+    const sent = artifactAnswers.then(async () => {
+      // Nobody waits for the answer of a call that outlived its Turn.
+      if (!closed) {
+        await send({
+          type: 'control_response',
+          response: { subtype: 'success', request_id: identifier(frame.request_id), response },
+        });
+      }
+    });
+    artifactAnswers = sent.catch(() => undefined);
+
+    return sent;
+  }
+
   const publish: EmitFact = async (fact) => {
     if (fact.kind === 'outcome') {
       pendingOutcome = fact;
@@ -442,21 +459,11 @@ export function createClaudeOperation(
         // Claude connects the artifact server while it starts, before it answers its handshake or
         // reports system/init. Only a call of a tool waits for both checks below.
         const artifactMessage = artifacts && claudeArtifactMessage(frame);
-        const answerArtifacts = async () => {
-          if (!repeated(frame, line)) {
-            await send({
-              type: 'control_response',
-              response: {
-                subtype: 'success',
-                request_id: identifier(frame.request_id),
-                response: await artifacts!.answer(artifactMessage),
-              },
-            });
-          }
-        };
-
         if (artifactMessage && artifactMessage.method !== 'tools/call') {
-          await answerArtifacts();
+          if (!repeated(frame, line)) {
+            await sendArtifactAnswer(frame, await artifacts!.answer(artifactMessage));
+          }
+
           continue;
         }
 
@@ -468,7 +475,16 @@ export function createClaudeOperation(
         // before admitting any host interaction, including permission requests.
         options.verifyFrame?.(frame);
         if (artifactMessage) {
-          await answerArtifacts();
+          if (!repeated(frame, line)) {
+            // A look at a page takes seconds: meanwhile Claude goes on, and a Stop is read.
+            void artifacts!
+              .answer(artifactMessage)
+              .then((answer) => sendArtifactAnswer(frame, answer))
+              .catch(() => {
+                internal.abort('artifact-answer-failed');
+              });
+          }
+
           continue;
         }
 

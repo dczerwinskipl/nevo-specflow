@@ -253,7 +253,7 @@ it.each(['model', 'effort'] as const)(
 
 it('launches a Turn with its artifact tools and accepts exactly them', async () => {
   const f = fixture();
-  const names = ['publish_artifact', 'list_artifacts', 'read_artifact'].map(
+  const names = ['publish_artifact', 'list_artifacts', 'read_artifact', 'view_artifact'].map(
     (tool) => `mcp__specflow-artifacts__${tool}`,
   );
   const session_id = randomUUID();
@@ -332,7 +332,7 @@ it('launches a Turn with its artifact tools and accepts exactly them', async () 
       },
       providerContext: { nativeSessionId: session_id, resume: false, scope: 'account' },
       beforeDispatch: () => Promise.resolve(),
-      artifacts: { publish: vi.fn(), list: vi.fn(), read: vi.fn() },
+      artifacts: { publish: vi.fn(), list: vi.fn(), read: vi.fn(), view: vi.fn() },
     },
     (fact) => {
       facts.push(fact);

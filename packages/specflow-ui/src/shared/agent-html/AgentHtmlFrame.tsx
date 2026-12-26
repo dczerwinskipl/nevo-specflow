@@ -5,12 +5,12 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { InlineNote, cn, useTheme } from '@nevo/ui';
 import {
   ARTIFACT_FRAME_SANDBOX,
-  artifactAddress,
   artifactFrameName,
   parseArtifactFrameMessage,
   type ArtifactFrameMessage,
@@ -18,12 +18,19 @@ import {
   type ArtifactFrameThemeMessage,
   type ArtifactFrameView,
 } from '@nevo/specflow-contracts/sessions';
-import { TextAction } from '../../../../../shared/actions/TextAction';
-import { ArtifactLoading } from '../ArtifactContent';
-import type { ShownArtifact } from '../artifactsPanel';
-import { ReadFailed } from '../ReadFailed';
-import { useSessionArtifacts } from '../sessionArtifacts';
+import { TextAction } from '../actions/TextAction';
+import { ReadFailed } from '../unreadable/ReadFailed';
+import { AgentHtmlLoading } from './AgentHtmlLoading';
 import { frozeThePage, watchStart } from './frozenFrames';
+
+/** HTML an agent wrote, wherever it is stored. */
+export interface AgentHtml {
+  /** Answers it as the document of an isolated frame. */
+  readonly src: string;
+  /** Names this content among all others: one that froze the page is remembered by it. */
+  readonly address: string;
+  readonly title: string;
+}
 
 export type FrameSize = Pick<Extract<ArtifactFrameMessage, { type: 'size' }>, 'height' | 'width'>;
 /** The first problem of the content: a claim of untrusted text, so it is only ever shown. */
@@ -40,7 +47,7 @@ const UNANSWERED_MS = 20_000;
 const FIRST_HEIGHT = 600;
 
 interface FrameProps {
-  shown: ShownArtifact;
+  shown: AgentHtml;
   view: ArtifactFrameView;
   theme: ArtifactFrameTheme;
   onSize?: ((size: FrameSize) => void) | undefined;
@@ -76,7 +83,6 @@ function StartedFrame({
   onShown: () => void;
   onFailed: () => void;
 }) {
-  const artifacts = useSessionArtifacts()!;
   const { resolvedTheme } = useTheme();
   const frame = useRef<HTMLIFrameElement>(null);
   // The content reads it before its first paint; what changes later is a message.
@@ -90,7 +96,7 @@ function StartedFrame({
   const pressEscape = useEffectEvent(() => onEscape?.());
   const fail = useEffectEvent(() => onFailed());
 
-  const address = artifactAddress(shown.artifactId, shown.version);
+  const { address } = shown;
   // In the commit that adds the frame, so before its first script and its `load`.
   useLayoutEffect(() => {
     const node = frame.current!;
@@ -203,7 +209,7 @@ function StartedFrame({
       <iframe
         ref={frame}
         title={shown.title}
-        src={artifacts.api.contentUrl(artifacts.sessionId, shown.artifactId, shown.version)}
+        src={shown.src}
         name={name}
         sandbox={ARTIFACT_FRAME_SANDBOX}
         allow=""
@@ -224,12 +230,12 @@ function StartedFrame({
 }
 
 /**
- * The one presentation of an HTML artifact, isolated from the application: in an answer, beside the
- * conversation, in the full preview and at its own address. What the content sends is untrusted; it
+ * The one presentation of HTML an agent wrote, isolated from the application: an artifact in its
+ * Session, and a document. What the content sends is untrusted; it
  * can change the size of its frame, show a line that it does not work, close a preview, and propose an
  * answer that only the person sends.
  */
-export function ArtifactFrame({
+export function AgentHtmlFrame({
   onStopped,
   ...props
 }: FrameProps & {
@@ -240,7 +246,7 @@ export function ArtifactFrame({
   const { shown, view } = props;
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<'held' | 'loading' | 'shown' | 'failed'>(() =>
-    frozeThePage(artifactAddress(shown.artifactId, shown.version)) ? 'held' : 'loading',
+    frozeThePage(shown.address) ? 'held' : 'loading',
   );
   const stopped = state === 'held' || state === 'failed';
   const tellStopped = useEffectEvent(() => onStopped?.());
@@ -253,14 +259,14 @@ export function ArtifactFrame({
   const line =
     state === 'held' ? (
       <p className="py-1 text-body-sm text-content-muted">
-        {t('managedSession.artifacts.frame.froze')}{' '}
+        {t('agentHtml.froze')}{' '}
         <TextAction className="text-body-sm" onClick={() => setState('loading')}>
-          {t('managedSession.artifacts.frame.runAnyway')}
+          {t('agentHtml.runAnyway')}
         </TextAction>
       </p>
     ) : state === 'failed' || (state === 'loading' && attempt > 0) ? (
       <ReadFailed
-        text={t('managedSession.artifacts.frame.failed')}
+        text={t('agentHtml.failed')}
         retrying={state === 'loading'}
         onRetry={() => {
           if (state === 'failed') {
@@ -270,7 +276,7 @@ export function ArtifactFrame({
         }}
       />
     ) : state === 'loading' ? (
-      <ArtifactLoading />
+      <AgentHtmlLoading />
     ) : null;
 
   return (
@@ -298,26 +304,19 @@ export function ArtifactFrame({
 export function FrameProblemNote({
   problem,
   className,
-  onTellAgent,
+  children,
 }: {
   problem: FrameProblem;
   className?: string;
-  /** Prepares a message; the person sends it. */
-  onTellAgent?: (() => void) | undefined;
+  /** What can be done about it. */
+  children?: ReactNode;
 }) {
   const { t } = useTranslation();
 
   return (
     <InlineNote tone="attention" className={className}>
-      {t(`managedSession.artifacts.frame.${problem.reason}Problem`)}
-      {onTellAgent && (
-        <>
-          {' '}
-          <TextAction className="text-body-sm" onClick={onTellAgent}>
-            {t('managedSession.artifacts.frame.tellAgent')}
-          </TextAction>
-        </>
-      )}
+      {t(`agentHtml.${problem.reason}Problem`)}
+      {children && <> {children}</>}
     </InlineNote>
   );
 }

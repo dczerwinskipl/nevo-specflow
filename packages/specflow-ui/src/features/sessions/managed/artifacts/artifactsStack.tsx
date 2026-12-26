@@ -26,7 +26,7 @@ import { useArtifactsPanel, type ShownArtifact } from './artifactsPanel';
 import { HtmlStage } from './html/HtmlStage';
 import { useHtmlActions } from './html/htmlActions';
 import { useArtifactPreview } from './html/previewContext';
-import { ArtifactsNotRead, useListRetry } from './ReadFailed';
+import { ArtifactsNotRead, useListRetry } from './ArtifactsNotRead';
 import { useArtifactVersion, useLatestVersion, useSessionArtifacts } from './sessionArtifacts';
 import { VersionLine } from './VersionLine';
 

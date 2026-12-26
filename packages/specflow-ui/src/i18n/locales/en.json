@@ -2065,7 +2065,6 @@
       "showVersion": "Show version {{version}}",
       "fromSession": "from session “{{title}}”",
       "openBesideNamed": "Open beside the conversation: {{title}}",
-      "loading": "Loading preview…",
       "unavailable": "The artifact “{{title}}” is not available.",
       "unavailableUntitled": "This artifact is not available.",
       "failed": "Couldn’t load the artifact “{{title}}”.",
@@ -2107,11 +2106,6 @@
         "to": "Answer to"
       },
       "frame": {
-        "failed": "Couldn’t show the preview.",
-        "froze": "The page stopped responding while this preview was starting.",
-        "runAnyway": "Run anyway",
-        "scriptProblem": "A script in this preview reported an error, so parts of it may not work.",
-        "blockedProblem": "The preview tried to load a script from the network, so parts of it may not work.",
         "tellAgent": "Tell the agent",
         "scriptMessage": "The preview “{{title}}”, version {{version}}, has a script error: {{detail}}",
         "blockedMessage": "The preview “{{title}}”, version {{version}}, tries to load a script from the network, which is blocked: {{detail}}"
@@ -4882,6 +4876,14 @@
       "blocking_few": "Blocking specification · {{count}} tasks",
       "blocking_many": "Blocking specification · {{count}} tasks"
     }
+  },
+  "agentHtml": {
+    "loading": "Loading preview…",
+    "failed": "Couldn’t show the preview.",
+    "froze": "The page stopped responding while this preview was starting.",
+    "runAnyway": "Run anyway",
+    "scriptProblem": "A script in this preview reported an error, so parts of it may not work.",
+    "blockedProblem": "The preview tried to load a script from the network, so parts of it may not work."
   },
   "documentReading": {
     "outline": {

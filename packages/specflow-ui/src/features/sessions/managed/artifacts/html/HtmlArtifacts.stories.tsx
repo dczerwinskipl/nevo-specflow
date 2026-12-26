@@ -378,7 +378,7 @@ export const BesideAndFullPreview: Story = {
     await userEvent.click(
       canvas.getAllByRole('button', { name: 'Otwórz obok rozmowy: Wybór godziny' })[0]!,
     );
-    const stage = () => canvasElement.querySelector<HTMLElement>('[data-artifact-stage]');
+    const stage = () => canvasElement.querySelector<HTMLElement>('[data-html-stage]');
     await waitFor(() => expect(stage()).not.toBeNull());
     await frameOf(stage()!, 'Wybór godziny');
 

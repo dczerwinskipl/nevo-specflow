@@ -1,11 +1,16 @@
 import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '@nevo/ui';
-import { DisclosureToggle } from '../../../../../shared/actions/TextAction';
+import { DisclosureToggle, TextAction } from '../../../../../shared/actions/TextAction';
+import {
+  AgentHtmlFrame,
+  FrameProblemNote,
+  type FrameProblem,
+} from '../../../../../shared/agent-html/AgentHtmlFrame';
 import { useConversationPlace } from '../../conversation/conversationPlace';
 import { AnswerControl } from '../answer/AnswerControl';
 import type { ShownArtifact } from '../artifactsPanel';
-import { ArtifactFrame, FrameProblemNote, type FrameProblem } from './ArtifactFrame';
+import { useAgentHtml } from './useAgentHtml';
 
 /**
  * A proposal clearly taller than the window is cut to a share of it, until the person opens it or acts
@@ -104,6 +109,7 @@ export function InlineHtml({
   const { t } = useTranslation();
   const { resolvedTheme } = useTheme();
   const place = useConversationPlace();
+  const html = useAgentHtml(shown);
   const [node, setNode] = useState<HTMLDivElement | null>(null);
   const near = useNear(node, place?.scroller ?? null);
   const [height, setHeight] = useState<number>();
@@ -171,8 +177,8 @@ export function InlineHtml({
         data-artifact-clipped={clipped || undefined}
       >
         {near && (
-          <ArtifactFrame
-            shown={shown}
+          <AgentHtmlFrame
+            shown={html}
             view="inline"
             theme={resolvedTheme}
             onSize={(size) => resize(size.height)}
@@ -192,14 +198,19 @@ export function InlineHtml({
         )}
       </div>
       {problem && (
-        <FrameProblemNote
-          problem={problem}
-          className="mt-3"
-          onTellAgent={
-            write &&
-            (() => write(t(`managedSession.artifacts.frame.${problem.reason}Message`, named)))
-          }
-        />
+        <FrameProblemNote problem={problem} className="mt-3">
+          {write && (
+            <TextAction
+              className="text-body-sm"
+              // Prepares a message; the person sends it.
+              onClick={() =>
+                write(t(`managedSession.artifacts.frame.${problem.reason}Message`, named))
+              }
+            >
+              {t('managedSession.artifacts.frame.tellAgent')}
+            </TextAction>
+          )}
+        </FrameProblemNote>
       )}
       <AnswerControl shown={shown} text={height === undefined ? undefined : answer} />
       {children(

@@ -1506,6 +1506,16 @@ export function createSessionCoordinator(
 
       return { turnId: result.turnId, interactionId };
     },
+    /**
+     * The agent attempt of the Session changed outside its Turn's own events: open pages read it again.
+     * `asks`: its agent now waits for the owner in this Turn. It only informs, so it never fails.
+     */
+    async attemptChanged(sessionId: string, asks?: SessionTurn): Promise<void> {
+      await call({ op: 'announce', sessionId }).catch(() => undefined);
+      if (asks) {
+        turns.asks(asks);
+      }
+    },
     async rename(actor: string, sessionId: string, input: RenameSession) {
       accepting();
 

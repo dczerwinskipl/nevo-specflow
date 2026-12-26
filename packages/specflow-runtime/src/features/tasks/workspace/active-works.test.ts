@@ -53,6 +53,39 @@ const confirmation = (taskId: string): AttentionItem => ({
 });
 
 describe('activeWorksOf', () => {
+  it.each(['working', 'ended'] as const)(
+    'waits for the owner once while the agent asks for a change of its Task (its Turn: %s)',
+    (state) => {
+      const { works, attention } = activeWorksOf({
+        attempts: [attempt('a')],
+        attention: [],
+        turns: new Map([
+          [
+            'a',
+            turn({
+              turn: state,
+              taskChangeAt: '2026-12-01T10:07:00.000Z',
+              ...(state === 'ended'
+                ? { endedAt: '2026-12-01T10:08:00.000Z', end: { cause: 'no-result' as const } }
+                : {}),
+            }),
+          ],
+        ]),
+      });
+
+      expect(works).toMatchObject([
+        {
+          state: 'waiting-for-owner',
+          needsOwner: true,
+          sessionId: 'session-a',
+          activityAt: '2026-12-01T10:07:00.000Z',
+        },
+      ]);
+      // The Session's own item names it; not a stopped agent as well.
+      expect(attention).toEqual([]);
+    },
+  );
+
   it('reads a running Turn as working, since the Turn started', () => {
     const { works, attention } = activeWorksOf({
       attempts: [attempt('a')],

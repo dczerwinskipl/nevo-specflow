@@ -245,10 +245,10 @@ Every message says what the agent can do and never carries the capability or an 
 
 Derived by the Engine (`workflow/agent/scope/`), enforced by the broker:
 
-| Turn                                         | Writes                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ad-hoc` (an associated Session, no attempt) | `documents.create`, `documents.save`, `documents.classify`, `documents.accept-initial`, `documents.authoring` of the home Specification; `tasks.create` (a draft, with its whole scope); `notes.add`, `notes.resolve`, `notes.reject`, `notes.reopen`, `notes.retarget`, `notes.escalate`                                                                                                                                                                                           |
-| `attempt`                                    | documents of the subject (a Task subject: its Task's documents only); `tasks.create`, `tasks.edit`, `tasks.remove` and the documents of the step's Task drafts only when the step declares `produces: tasks`; `workflow.finish` of the bound attempt; `notes.add`, `notes.resolve`, `notes.reject`, `notes.reopen`, `notes.retarget`, `notes.escalate` (a Task subject: notes about its Task); the read `workflow.previous` only when the step's archetype has `sessionPolicy: any` |
+| Turn                                         | Writes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ad-hoc` (an associated Session, no attempt) | `documents.create`, `documents.save`, `documents.classify`, `documents.accept-initial`, `documents.authoring` of the home Specification; `tasks.create` (a draft, with its whole scope); `notes.add`, `notes.resolve`, `notes.reject`, `notes.reopen`, `notes.retarget`, `notes.escalate`                                                                                                                                                                                                                                                                 |
+| `attempt`                                    | documents of the subject (a Task subject: its Task's documents only); `tasks.create`, `tasks.edit`, `tasks.remove` and the documents of the step's Task drafts only when the step declares `produces: tasks`; `tasks.propose-change` (a Task subject whose `task.md` is read-only); `workflow.finish` of the bound attempt; `notes.add`, `notes.resolve`, `notes.reject`, `notes.reopen`, `notes.retarget`, `notes.escalate` (a Task subject: notes about its Task); the read `workflow.previous` only when the step's archetype has `sessionPolicy: any` |
 
 **Task scope** ([ADR 0026](../decisions/0026-agent-step-execution.md#scope-of-an-attempt), issue
 360). A Task subject's attempt may change its Task's main document `task.md` (the Task's scope, the
@@ -742,17 +742,18 @@ Session starts an ordinary ad-hoc Turn.
 All are owner routes (`spec.manage`) or the offline CLI's `local:<os-user>`; an agent Turn cannot
 call them (the CLI refuses them inside a Turn, and the broker has no such operation).
 
-| Action                   | Route / CLI                                                                  | Effect                                                                                                                                                                                                        |
-| ------------------------ | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Run with agent, Continue | `POST .../workflow/agent-execution` (no CLI)                                 | A new attempt of `expected.step`, or a new Turn of the active agent attempt (`expected.attempt`) in its own Session.                                                                                          |
-| Check                    | `GET .../workflow/agent-execution/check`                                     | The agent option with every reason a start would refuse with, baseline included.                                                                                                                              |
-| Stop                     | `POST .../workflow/agent-execution/stop`                                     | Cancels the Turn; the claim stays held until the process is proven stopped, then the finalize records `turn-ended`.                                                                                           |
-| Return                   | `POST .../workflow/return`, `workflow return`                                | No Turn may run: returns now. A Turn may still run: records the request (`return-requested`) and stops the Turn; the finalize applies it.                                                                     |
-| Take over                | `POST .../workflow/agent-execution/take-over`, `workflow take-over`          | Once the last Turn's claim is settled: the attempt ends `taken-over`, the owner's attempt starts. Commits nothing. While it may run: `WORKFLOW_SPECIFICATION_BUSY`.                                           |
-| Interrupt                | `POST .../workflow/agent-execution/interrupt`, `workflow interrupt`          | Once the last Turn is settled: the attempt ends `interrupted`, the run rests ready at the step, its work is committed as work in progress; see [interrupt](../workflow/workflow-agent-attempts.md#interrupt). |
-| Interrupt check          | `GET .../workflow/agent-execution/interrupt/check?step&attempt`              | Whether the interrupt runs now (the checkout read; the paths it commits and its digest, or the refusal with its paths) and the next attempt's agent option (`successor`).                                     |
-| Confirm, Reject          | `POST .../workflow/confirmation/confirm\|reject`, `workflow confirm\|reject` | Decide a result that waits (`awaiting-confirmation`); with Git on, both only once the attempt commit ran; see [owner confirmation](../workflow/workflow-agent-attempts.md#owner-confirmation).                |
-| Retry commit             | `POST .../workflow/attempt-commit/retry`, `workflow retry-commit`            | Runs a failed or pending attempt commit (not while it runs); for a confirmed attempt whose commit ran, the confirmation's owner commit.                                                                       |
+| Action                      | Route / CLI                                                                  | Effect                                                                                                                                                                                                        |
+| --------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Run with agent, Continue    | `POST .../workflow/agent-execution` (no CLI)                                 | A new attempt of `expected.step`, or a new Turn of the active agent attempt (`expected.attempt`) in its own Session.                                                                                          |
+| Check                       | `GET .../workflow/agent-execution/check`                                     | The agent option with every reason a start would refuse with, baseline included.                                                                                                                              |
+| Stop                        | `POST .../workflow/agent-execution/stop`                                     | Cancels the Turn; the claim stays held until the process is proven stopped, then the finalize records `turn-ended`.                                                                                           |
+| Return                      | `POST .../workflow/return`, `workflow return`                                | No Turn may run: returns now. A Turn may still run: records the request (`return-requested`) and stops the Turn; the finalize applies it.                                                                     |
+| Allow or deny a Task change | `POST .../workflow/agent-execution/task-changes/answer` (no CLI)             | The answer to [a change of its Task](#a-change-of-its-own-task) the agent asked for. `GET .../task-changes` reads it with both texts (`spec.view`).                                                           |
+| Take over                   | `POST .../workflow/agent-execution/take-over`, `workflow take-over`          | Once the last Turn's claim is settled: the attempt ends `taken-over`, the owner's attempt starts. Commits nothing. While it may run: `WORKFLOW_SPECIFICATION_BUSY`.                                           |
+| Interrupt                   | `POST .../workflow/agent-execution/interrupt`, `workflow interrupt`          | Once the last Turn is settled: the attempt ends `interrupted`, the run rests ready at the step, its work is committed as work in progress; see [interrupt](../workflow/workflow-agent-attempts.md#interrupt). |
+| Interrupt check             | `GET .../workflow/agent-execution/interrupt/check?step&attempt`              | Whether the interrupt runs now (the checkout read; the paths it commits and its digest, or the refusal with its paths) and the next attempt's agent option (`successor`).                                     |
+| Confirm, Reject             | `POST .../workflow/confirmation/confirm\|reject`, `workflow confirm\|reject` | Decide a result that waits (`awaiting-confirmation`); with Git on, both only once the attempt commit ran; see [owner confirmation](../workflow/workflow-agent-attempts.md#owner-confirmation).                |
+| Retry commit                | `POST .../workflow/attempt-commit/retry`, `workflow retry-commit`            | Runs a failed or pending attempt commit (not while it runs); for a confirmed attempt whose commit ran, the confirmation's owner commit.                                                                       |
 
 The projection's `agentAttempt` (Session, Turn state `working|stopping|unknown|ended|session-missing|unrecorded`,
 proposal, `continue`, `returnRequest`, `takeOver`, `interrupt`, `work`) and `GET .../workflow/history` (each agent
@@ -801,6 +802,30 @@ claim's Session), even on the Specification's own projection, so owner writes th
 block show BUSY before they are submitted. The claim names only the Session, not the Specification
 the Turn works on (a checkout may be shared), so `subject` is the Specification read and clients
 name only the Session, never that subject as the Turn's work.
+
+### A change of its own Task
+
+`tasks propose-change` ([ADR 0026](../decisions/0026-agent-step-execution.md), D24) keeps the proposed `task.md`
+in the attempt's journal (`workflow/agent/task-change/`). The open one is `agentAttempt.taskChange` of the
+projection. A Session read lists all of them (`agentAttempt.taskChanges`), and `capabilities.taskChange` says
+whether the caller may answer.
+
+The answer (`answerTaskChange`) records the owner's message together with the change and says how it goes on
+(`delivery`):
+
+| The agent's Turn                                | `delivery`    |
+| ----------------------------------------------- | ------------- |
+| runs and takes messages                         | `delivered`   |
+| runs, but takes none or is ending               | `queued`      |
+| ended by the agent, without a result            | `continued`   |
+| was stopped or interrupted, or cannot go on now | `on-continue` |
+
+While the change is open the agent waits for the owner, whether its Turn runs or ended: the Task's active work
+is `waiting-for-owner` since `proposedAt`, automation says `agent-asks`, and the Session's `readiness` is
+`requiresAttention`, with a `session-input` item. All of this is read from the journal and never stored, so the
+filters of the Sessions list, which use the stored readiness, do not find such a Session. A new change and an
+answer are announced as a `session` change of the Session's stream (`attemptChanged`), and a new one as
+`session.turn-asks`. A Session read carries the changes of its latest attempt only.
 
 ## Provider permissions (D20)
 

@@ -434,6 +434,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
           title: (stored: string | undefined, origin: AgentStepOrigin) =>
             shownSessionTitle(stored, agentStepTitle(origin)),
         },
+        ...(agentExecution ? { taskChangeWaits: agentExecution.taskChangeWaits } : {}),
       }
     : {};
   // The Specifications feature keeps Create's first-step results; bound once it is composed below.

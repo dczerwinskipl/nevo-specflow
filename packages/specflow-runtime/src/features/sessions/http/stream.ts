@@ -8,7 +8,7 @@ import { createStreamWakeup } from './wakeup';
 import { authorizeSession, authorizedIdentity } from './authorization';
 import { effectiveEvent } from './projection';
 import type { AgentTurnAdmission } from '../effects/engine';
-import type { AgentStepOf } from './agent-step';
+import { withAgentAttempt, type AgentStepOf } from './agent-step';
 import { telemetryAccess } from './telemetry';
 
 /**
@@ -199,10 +199,7 @@ export function createSessionStreams<RawServer extends RawServerBase>(
                 );
               }
 
-              const attempt = await agentAttempt;
-              if (attempt) {
-                projected.session.agentAttempt = attempt;
-              }
+              withAgentAttempt(projected.session, await agentAttempt, request, identity);
             }
 
             const frame =

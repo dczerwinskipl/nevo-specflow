@@ -5,7 +5,9 @@ import type {
   CheckoutHold,
   RecommendationFacts,
   WorkflowSubject,
+  AgentOwnerMessage,
 } from '@nevo/specflow-engine';
+import { taskChangeOf } from '@nevo/specflow-engine';
 import { describe, expect, it, vi } from 'vitest';
 
 import { renderBriefSections, type BriefSection } from '../brief/render';
@@ -435,6 +437,42 @@ function fakes(
 
       return Promise.resolve();
     },
+    answerTaskChange({ proposalId, answer, live: into }) {
+      const journal = attempt!.journal;
+      const record = journal.taskChanges!.find((change) => change.proposalId === proposalId)!;
+      const sent = journal.ownerMessages?.find((entry) => entry.messageId === record.messageId);
+      if (sent) {
+        return Promise.resolve({
+          change: taskChangeOf(journal, record),
+          message: sent,
+          created: false,
+        });
+      }
+
+      const message: AgentOwnerMessage = {
+        messageId: `answer-${proposalId}`,
+        text: `The owner said ${answer}.`,
+        sentAt: 's',
+        ...(into
+          ? { state: 'sent' as const, invocationId: into.invocationId }
+          : { state: 'queued' as const }),
+      };
+      const answered = {
+        ...record,
+        state: answer === 'allow' ? ('allowed' as const) : ('denied' as const),
+        messageId: message.messageId,
+      };
+      attempt = {
+        ...attempt!,
+        journal: {
+          ...journal,
+          taskChanges: [answered],
+          ownerMessages: [...(journal.ownerMessages ?? []), message],
+        },
+      };
+
+      return Promise.resolve({ change: taskChangeOf(journal, answered), message, created: true });
+    },
     recordContinueRefusal({ reason, message }) {
       attempt = {
         ...attempt!,
@@ -621,6 +659,11 @@ function fakes(
     acceptsTurnInput: () => options.noLiveInput !== true,
     hasEntry: (_sessionId, entryId) => Promise.resolve(entries.has(entryId)),
     homeSpecOf: () => Promise.resolve(home.specId),
+    attemptChanged(sessionId) {
+      calls.push(`session.attemptChanged ${sessionId}`);
+
+      return Promise.resolve();
+    },
     deliver(_sessionId, turnId, message, read) {
       calls.push(`session.deliver ${turnId}`);
       if (input.refused) {
@@ -2097,6 +2140,146 @@ describe('requestOriginOf', () => {
       },
     });
   });
+});
+
+describe('the change of its Task an agent asks the owner for (ADR 0026 D24)', () => {
+  const START = '00000000-0000-4000-8000-0000000000e1';
+  const sessionId = derivedId(START, 'session');
+  const proposalId = '00000000-0000-4000-8000-0000000000c1';
+
+  /** An agent at work that asked the owner to change its Task. */
+  async function asked(options: Parameters<typeof fakes>[0] = {}) {
+    const f = fakes({ running: true, ...options });
+    await f.execution.startAgentStepExecution(request(START));
+    f.editJournal((journal) => ({
+      ...journal,
+      taskChanges: [
+        {
+          proposalId,
+          invocationId: journal.turns[0]!.invocationId,
+          reason: 'It names a removed table.',
+          before: 'old',
+          baseRevision: 'r1',
+          after: 'new',
+          proposedAt: 'p',
+          state: 'open',
+        },
+      ],
+    }));
+
+    return f;
+  }
+
+  const answer = (f: Awaited<ReturnType<typeof asked>>, given: 'allow' | 'deny' = 'allow') =>
+    f.execution.answerTaskChange({
+      subject,
+      principal: 'owner',
+      actor: { class: 'human', details: { actorId: 'owner', trust: 'local' } },
+      attemptId: ATTEMPT,
+      proposalId,
+      answer: given,
+    });
+  const continues = (f: Awaited<ReturnType<typeof asked>>) =>
+    f.calls.filter((call) => call === 'engine.start continue').length;
+
+  it('is read with its texts, and shown in the workflow and the Session while it is open', async () => {
+    const f = await asked();
+    const change = { proposalId, reason: 'It names a removed table.', state: 'open' };
+
+    expect(await f.execution.taskChange(subject, { attemptId: ATTEMPT, proposalId })).toMatchObject(
+      {
+        change,
+        before: 'old',
+        after: 'new',
+      },
+    );
+    await expect(
+      f.execution.taskChange(
+        { kind: 'task', specId: SPEC, taskId: 'other' },
+        { attemptId: ATTEMPT, proposalId },
+      ),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_SUBJECT_NOT_FOUND' });
+    expect((await f.execution.decorate(subject, active)).agentAttempt?.taskChange).toMatchObject(
+      change,
+    );
+    await answer(f, 'deny');
+    expect((await f.execution.decorate(subject, active)).agentAttempt?.taskChange).toBeUndefined();
+    f.closeAttempt();
+    expect(await f.execution.attemptMessaging(subject, sessionId, ATTEMPT)).toMatchObject({
+      open: false,
+      taskChanges: [{ proposalId, state: 'denied' }],
+    });
+  });
+
+  it('tells an agent at work in its running Turn, once', async () => {
+    const f = await asked();
+
+    expect(await f.execution.turnActivity(subject, { waiting: true })).toMatchObject({
+      turn: 'working',
+      waitingForOwner: true,
+    });
+    expect(await answer(f)).toMatchObject({ change: { state: 'allowed' }, delivery: 'delivered' });
+    expect(f.calls).toContain(`session.attemptChanged ${sessionId}`);
+    expect(await answer(f)).toMatchObject({ change: { state: 'allowed' }, delivery: 'delivered' });
+    expect(f.delivered.map((entry) => entry.text)).toEqual(['The owner said allow.']);
+    expect(continues(f)).toBe(0);
+  });
+
+  it.each([{ noLiveInput: true }, { closing: true }])(
+    'waits for the end of a Turn that does not take it, then continues (%o)',
+    async ({ noLiveInput, closing }) => {
+      const f = await asked(noLiveInput ? { noLiveInput } : {});
+      f.input.refused = closing === true;
+
+      expect(await answer(f)).toMatchObject({ delivery: 'queued' });
+      expect(continues(f)).toBe(0);
+      await f.endTurn();
+      expect(continues(f)).toBe(1);
+      expect(f.messages.at(-1)).toContain('The owner said allow.');
+    },
+  );
+
+  it('continues an agent that ended its Turn for the answer; until then it waits for the owner', async () => {
+    const f = await asked({ turnEnding: { outcome: 'completed' } });
+    await f.endTurn();
+    const activity = () => f.execution.turnActivity(subject, { waiting: true });
+
+    expect(await activity()).toMatchObject({
+      turn: 'ended',
+      waitingForOwner: true,
+      taskChangeAt: 'p',
+    });
+    f.live.running = true;
+    expect(await answer(f, 'deny')).toMatchObject({
+      change: { state: 'denied' },
+      delivery: 'continued',
+    });
+    expect(continues(f)).toBe(1);
+    expect(f.messages.at(-1)).toContain('The owner said deny.');
+    expect(await activity()).not.toHaveProperty('waitingForOwner');
+    expect(await activity()).not.toHaveProperty('taskChangeAt');
+  });
+
+  it.each([
+    ['stopped by the owner', { outcome: 'cancelled', stopRequested: true }],
+    ['ended with its process', { outcome: 'interrupted' }],
+  ] as const)(
+    'leaves an agent %s to Continue, which carries the answer',
+    async (_case, turnEnding) => {
+      const f = await asked({ turnEnding });
+      await f.endTurn(true);
+
+      expect(await answer(f)).toMatchObject({ delivery: 'on-continue' });
+      expect(await f.execution.turnActivity(subject, { waiting: true })).not.toHaveProperty(
+        'waitingForOwner',
+      );
+      expect(continues(f)).toBe(0);
+      await f.execution.startAgentStepExecution(
+        request('00000000-0000-4000-8000-0000000000e2', { attempt: 1 }),
+      );
+      expect(f.messages.at(-1)).toContain('The owner said allow.');
+    },
+  );
 });
 
 describe("the owner's messages in the Session of an open agent attempt", () => {

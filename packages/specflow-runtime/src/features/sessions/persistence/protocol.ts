@@ -310,6 +310,8 @@ export type StoreCommand =
   | { op: 'archive'; actor: string; sessionId: string; input: ArchiveSession }
   | { op: 'unarchive'; actor: string; sessionId: string; input: ArchiveSession }
   | { op: 'delete'; sessionId: string }
+  /** Says that what a Session read composes beside the store (its agent attempt) changed. */
+  | { op: 'announce'; sessionId: string }
   | { op: 'telemetry'; sessionId: string; expectedScope?: string }
   | { op: 'telemetry-source'; sessionId: string }
   | { op: 'telemetry-migrate' }

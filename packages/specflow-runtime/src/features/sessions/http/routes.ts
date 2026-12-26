@@ -52,6 +52,7 @@ import { registerProviderLimitsRoute, registerTelemetryRoutes } from './telemetr
 import { registerSessionManagementRoutes } from './management';
 import {
   agentStepReader,
+  withAgentAttempt,
   stepAttemptsReader,
   type AgentStepOrigins,
   type SessionStepAttempts,
@@ -303,9 +304,7 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
                   .attemptMessaging(identity.specId, identity.sessionId)
                   .catch(() => undefined)
               : undefined;
-          if (attempt) {
-            snapshot.session.agentAttempt = attempt;
-          }
+          withAgentAttempt(snapshot.session, attempt, request, identity);
 
           return readableBy(snapshot, request, identity);
         },

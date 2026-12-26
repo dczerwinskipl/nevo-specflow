@@ -211,6 +211,55 @@ describe('agent step execution routes', () => {
     await app.close();
   });
 
+  it('shows a Task change its agent asked for to a viewer, and takes the answer only with Manage', async () => {
+    const proposalId = randomUUID();
+    const attemptId = randomUUID();
+    const change = {
+      proposalId,
+      taskId: 't1',
+      reason: 'It names a removed table.',
+      proposedAt: '2026-12-26T10:00:00.000Z',
+      state: 'allowed' as const,
+    };
+    const answers: unknown[] = [];
+    const execution = {
+      taskChange: () => Promise.resolve({ change, before: 'old', after: 'new' }),
+      answerTaskChange: (request: unknown) => {
+        answers.push(request);
+
+        return Promise.resolve({ change, delivery: 'continued' as const });
+      },
+    };
+    const url = `/api/specs/${SPEC}/tasks/t1/workflow/agent-execution/task-changes`;
+    const send = (app: ReturnType<typeof appWith>) =>
+      app.inject({
+        method: 'POST',
+        url: `${url}/answer`,
+        payload: { attemptId, proposalId, answer: 'allow' },
+      });
+
+    const reading = appWith(execution, viewer);
+    const read = await reading.inject({ url, query: { attemptId, proposalId } });
+    expect(read.json()).toEqual({ change, before: 'old', after: 'new' });
+    expect((await send(reading)).statusCode).toBe(403);
+    expect(answers).toEqual([]);
+    await reading.close();
+
+    const managing = appWith(execution);
+    const answered = await send(managing);
+    expect(answered.json()).toEqual({ change, delivery: 'continued' });
+    expect(answers).toMatchObject([
+      {
+        subject: { kind: 'task', specId: SPEC, taskId: 't1' },
+        actor: { class: 'human' },
+        attemptId,
+        proposalId,
+        answer: 'allow',
+      },
+    ]);
+    await managing.close();
+  });
+
   it('needs Manage, and passes the subject and the expected position', async () => {
     const calls: unknown[] = [];
     const result = {

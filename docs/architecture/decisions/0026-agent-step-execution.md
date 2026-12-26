@@ -40,7 +40,8 @@ finish), the owner decision of 2026-11-26 (the provider's work mode decides shel
 D20) and the owner decision of 2026-11-27 (the owner talks to an open attempt from its Session,
 D23, superseding the rule of this PR that refused an owner message during an open attempt), and the
 owner decisions of 2026-12-02 (the agent profile as a mandatory reference and the layers of what an
-agent works with, D13; one meaning for owner messages, D23). D15 is amended by
+agent works with, D13; one meaning for owner messages, D23), and the owner decision of 2026-12-26 (an
+agent asks to change its own Task, D24). D15 is amended by
 [ADR 0035](0035-held-suspension-of-an-agent-attempt.md) for escalating finishes with uncommitted
 work only.
 Builds on [ADR 0023](0023-neutral-workflow-coordinator-and-manual-execution.md) (executors
@@ -148,7 +149,8 @@ an archetype or a profile.
 (other and new Task documents, notes, the finish) are unchanged. The Engine's Task document write
 refuses it (`DOCUMENT_PROTECTED`, cause `task-scope-read-only`); the broker refuses it earlier
 (`AGENT_SCOPE_REFUSED`, reason `task-scope-read-only`), `scope.describe` answers `taskScope`, and the
-brief says it ([agent step execution](../runtime/agent-step-execution.md#scope)).
+brief says it ([agent step execution](../runtime/agent-step-execution.md#scope)). Such an attempt may ask
+the owner for a change of the text (D24).
 
 **Rework of the step's drafts** (owner decision 2026-11-25). A later attempt of a step that produces
 Tasks (after a review requested changes) may edit and delete the step's current Task drafts from any
@@ -768,6 +770,32 @@ rules below and named the states.
   an instruction. The origin and the order stay visible, and documents, tool
   output and every other text that is not the owner's stay fenced as data.
 - **Take over stays a separate, explicit action** (D19).
+
+### D24 — An agent asks the owner to change its own Task (owner decision 2026-12-26)
+
+An agent whose Task text is wrong used to write a decision request or fail its step, for a change that was
+often a formality. Now it asks for permission, as it does for a command, and works on after the answer.
+
+- **What it asks.** `tasks propose-change` names its own Task, the whole new `task.md`, the revision it read
+  and why. Only an attempt of a Task whose step does not declare `taskScope: edit` has the command. It changes
+  nothing: the proposal is kept in the attempt's journal (`taskChanges`), at most one open. A newer one replaces
+  it. A change of another Task is still a note or a decision request.
+- **Who answers.** A person with `spec.manage`, by **Allow** or **Deny**. The command itself is on the
+  allowlist, because it only asks. No work mode, allowlist, Session right or automation answers it.
+- **What is written.** One Engine operation writes exactly the proposed text, and only over the text it was
+  proposed for. If the text changed meanwhile, nothing is written and the change is `outdated`. An answer for an
+  attempt that ended is refused. The text is the work of the agent's Turn, so the attempt commit (D15) takes it.
+  With automatic commits off it holds nobody up afterwards.
+- **How the agent goes on.** The answer reaches it as a message of the owner (D23). A running Turn takes it, or
+  it is queued to the end of that Turn. A Turn that the agent ended itself is continued in the same Session.
+  After a Turn that was stopped or interrupted (by a restart too) the answer waits for the owner's Continue.
+- **No waiting command.** The brief tells the agent to end its Turn after it asked. A command that waits for
+  the owner does not work with every provider: Claude lets a command run 10 minutes at most, Antigravity moves
+  it to the background after 30 seconds, and Codex polls it in its own way.
+- **Until the answer** the agent counts as asking the owner, also after its Turn ended, so automation waits
+  ([ADR 0042](0042-automation-of-a-specification.md)).
+- **No answer.** When the agent finishes first, the proposed text stays as an ordinary note of the
+  Specification. When the attempt ends another way, the change is `closed`.
 
 ### D22 — Create can start the first step with an agent (supersedes dogfood D5)
 

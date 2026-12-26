@@ -435,7 +435,17 @@ describe('agent broker dispatch', () => {
   });
 
   describe('a later attempt of a step that produces Tasks', () => {
-    function attemptFixture(refuseDraft?: Error) {
+    const drafting = deriveAgentScope({
+      kind: 'attempt',
+      specId: 'S1',
+      attemptId: '00000000-0000-4000-8000-000000000002',
+      step: 'breakdown',
+      attempt: 2,
+      producesTasks: true,
+      taskScopeEditable: false,
+    });
+
+    function attemptFixture(refuseDraft?: Error, scope = drafting) {
       const registry = createCapabilityRegistry();
       const save = vi.fn((_spec: string, documentId: string, input: { operationId: string }) =>
         Promise.resolve({
@@ -473,7 +483,11 @@ describe('agent broker dispatch', () => {
         Promise.resolve({ noteId, eventId, kind: 'recorded' as const, state: noteState }),
       );
       const propose = vi.fn(() => Promise.reject(new Error('unused')));
+      const proposeTaskChange = vi.fn((_binding: unknown, proposalId: string) =>
+        Promise.resolve({ kind: 'recorded' as const, proposalId }),
+      );
       const workflow: BrokerWorkflow = {
+        proposeTaskChange,
         createTask: vi.fn(() => Promise.reject(new Error('unused'))),
         editTask: vi.fn(() => Promise.reject(new Error('unused'))),
         removeTask,
@@ -497,15 +511,7 @@ describe('agent broker dispatch', () => {
         turnId: 'turn-b',
         specId: 'S1',
         workspace: '/work/one',
-        scope: deriveAgentScope({
-          kind: 'attempt',
-          specId: 'S1',
-          attemptId: '00000000-0000-4000-8000-000000000002',
-          step: 'breakdown',
-          attempt: 2,
-          producesTasks: true,
-          taskScopeEditable: false,
-        }),
+        scope,
         actor: {
           class: 'agent',
           details: { provider: 'claude', model: 'm1', sessionId: 'session-b' },
@@ -528,6 +534,7 @@ describe('agent broker dispatch', () => {
         addNote,
         changeNote,
         propose,
+        proposeTaskChange,
         dispatcher,
         request,
       };
@@ -602,6 +609,45 @@ describe('agent broker dispatch', () => {
         taskId: 'api',
         expectedRevision: 'r1',
       });
+    });
+
+    it("proposes a change of the attempt's own Task, and of no other (ADR 0026 D24)", async () => {
+      const f = attemptFixture(
+        undefined,
+        deriveAgentScope({
+          kind: 'attempt',
+          specId: 'S1',
+          taskId: 'api',
+          attemptId: '00000000-0000-4000-8000-000000000002',
+          step: 'implement',
+          attempt: 2,
+          producesTasks: false,
+          taskScopeEditable: false,
+        }),
+      );
+      const input = {
+        taskId: 'api',
+        content: '# API\n',
+        expectedRevision: 'r1',
+        reason: 'It names a removed table.',
+      };
+      const change = { name: 'tasks.propose-change', specId: 'S1', ...input };
+      const proposalId = brokerOperationId('inv-b', 'request-0002');
+      expect(await f.dispatcher.handle(f.request(change))).toEqual({
+        ok: true,
+        value: { operation: change.name, result: { kind: 'recorded', proposalId } },
+      });
+      expect(f.proposeTaskChange).toHaveBeenCalledWith(
+        expect.objectContaining({ invocationId: 'inv-b' }),
+        proposalId,
+        input,
+      );
+
+      expect(await f.dispatcher.handle(f.request({ ...change, taskId: 'web' }))).toMatchObject({
+        ok: false,
+        error: { code: 'AGENT_SCOPE_REFUSED' },
+      });
+      expect(f.proposeTaskChange).toHaveBeenCalledTimes(1);
     });
 
     it("adds an agent note as the bound attempt's, with the request's derived id (ADR 0031)", async () => {
@@ -902,6 +948,7 @@ describe('agent broker dispatch', () => {
           operate: unused,
         },
         workflow: {
+          proposeTaskChange: unused,
           createTask: unused,
           editTask: unused,
           removeTask: unused,

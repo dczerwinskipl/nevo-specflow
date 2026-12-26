@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import {
   admitWorkspaceExecution,
   BranchUpdateError,
+  commitLeftDecisions,
   flushDocumentCommits,
   inspectWorkspaceExecution,
   recordBranchUpdateResolverAgentInLock,
@@ -24,11 +25,13 @@ import { SessionError } from '../errors';
 vi.mock('@nevo/specflow-engine', async (original) => ({
   ...(await original<typeof import('@nevo/specflow-engine')>()),
   admitWorkspaceExecution: vi.fn(),
+  commitLeftDecisions: vi.fn(),
   flushDocumentCommits: vi.fn(),
   inspectWorkspaceExecution: vi.fn(),
   recordBranchUpdateResolverAgentInLock: vi.fn(),
 }));
 const admit = vi.mocked(admitWorkspaceExecution);
+const commitLeft = vi.mocked(commitLeftDecisions);
 const flush = vi.mocked(flushDocumentCommits);
 const inspect = vi.mocked(inspectWorkspaceExecution);
 const recordAgent = vi.mocked(recordBranchUpdateResolverAgentInLock);
@@ -39,6 +42,7 @@ afterEach(async () => {
   await runtime?.close();
   runtime = undefined;
   admit.mockReset();
+  commitLeft.mockReset();
   flush.mockReset();
   inspect.mockReset();
   recordAgent.mockReset();
@@ -155,6 +159,8 @@ it('goes on with the finalize of an attempt whose claim is settled, and answers 
     source: 'native-result',
   });
   expect(settleAgentAttempt).toHaveBeenCalledExactlyOnceWith(intent, receipt);
+  // Then what the owner decided meanwhile is committed; a refusal of that never holds the Turn.
+  expect(commitLeft).toHaveBeenCalledExactlyOnceWith(engine, 'workspace');
 
   // Still busy: asked again later. Anything else does not take the settlement back, but is logged.
   settleAgentAttempt.mockRejectedValueOnce(busy());

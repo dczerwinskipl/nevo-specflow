@@ -131,6 +131,50 @@ async function readAuth(path: string) {
   return { value, tokens, stat, userId };
 }
 
+/** The last write of each private login file in this Runtime; the next one waits for it. */
+const loginWrites = new Map<string, Promise<void>>();
+
+/**
+ * Makes `content` the private login at `path`, one caller at a time: Windows refuses to replace a file
+ * that another call replaces or reads at the same moment. The same content is not written again.
+ */
+async function writePrivateLogin(path: string, content: string): Promise<void> {
+  const write = (loginWrites.get(path) ?? Promise.resolve())
+    .catch(() => undefined)
+    .then(async () => {
+      try {
+        await regularCodexFile(path, AUTH_BYTES);
+        if ((await readFile(path, 'utf8')) === content) {
+          return;
+        }
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+          throw error;
+        }
+      }
+
+      const temporary = join(dirname(path), 'auth-' + randomUUID() + '.tmp');
+      let created = false;
+      try {
+        await writeFile(temporary, content, { flag: 'wx', mode: 0o600 });
+        created = true;
+        await rename(temporary, path);
+      } finally {
+        if (created) {
+          await rm(temporary, { force: true });
+        }
+      }
+    });
+  loginWrites.set(path, write);
+  try {
+    await write;
+  } finally {
+    if (loginWrites.get(path) === write) {
+      loginWrites.delete(path);
+    }
+  }
+}
+
 /** A private native home separates auth/history from user/project configuration.
  * Production places homeRoot in the OS user's application state, outside workspace.
  * The original CLI is the sole refresh authority. Managed invocations use its
@@ -181,19 +225,10 @@ export async function prepareCodexCredentials(
   const home = join(canonicalHomeRoot, accountScope);
   await mkdir(home, { recursive: true, mode: 0o700 });
   await physicalDirectory(home);
-  const authPath = join(home, 'auth.json');
-  try {
-    await regularCodexFile(authPath, AUTH_BYTES);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-      throw error;
-    }
-  }
-
-  {
-    const path = join(home, 'auth-' + randomUUID() + '.tmp');
+  await writePrivateLogin(
+    join(home, 'auth.json'),
     // Copy credential fields only, never native config, hooks, plugins or skills.
-    const body = {
+    JSON.stringify({
       auth_mode: 'chatgpt',
       OPENAI_API_KEY: null,
       tokens: {
@@ -206,18 +241,8 @@ export async function prepareCodexCredentials(
       ...(source.value.last_refresh === undefined
         ? {}
         : { last_refresh: source.value.last_refresh }),
-    };
-    let created = false;
-    try {
-      await writeFile(path, JSON.stringify(body), { flag: 'wx', mode: 0o600 });
-      created = true;
-      await rename(path, authPath);
-    } finally {
-      if (created) {
-        await rm(path, { force: true });
-      }
-    }
-  }
+    }),
+  );
 
   for (const name of [
     'config.toml',

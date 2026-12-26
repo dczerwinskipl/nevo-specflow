@@ -142,6 +142,8 @@ function services(source: ControlCenterSource) {
       startAgentExecution: never,
       closePreview: never,
       stopAgentExecution: never,
+      taskChange: never,
+      answerTaskChange: never,
       findings: source.findings ? () => Promise.resolve(source.findings!()) : never,
       decideFinding: never,
       answerFinding: never,

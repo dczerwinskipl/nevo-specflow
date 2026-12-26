@@ -270,7 +270,8 @@ export function taskWorkCommands(
     case 'stopping':
       return session(t('workflowExecution.nowGrammar.openSession'));
     case 'waiting-for-owner':
-      return [...session(t('workflowExecution.nowGrammar.answerQuestion')), stop];
+      // A question, a permission or a change of the Task: which one, its Session says.
+      return [...session(t('workflowExecution.nowGrammar.openSession')), stop];
     case 'awaiting-confirmation':
       return [onTask('review', t('workflowExecution.nowGrammar.reviewResult'))];
     case 'stopped': {

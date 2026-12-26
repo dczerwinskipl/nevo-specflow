@@ -1,8 +1,9 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, CheckboxField, TextArea, Typography } from '@nevo/ui';
+import { Button, CheckboxField, TextArea } from '@nevo/ui';
 import type { Interaction } from '@nevo/specflow-contracts/sessions';
 import type { RespondAnswer } from './feed';
+import { InteractionCard } from './InteractionCard';
 
 type Question = Extract<Interaction, { kind: 'question' }>;
 
@@ -23,14 +24,7 @@ export function InteractionPrompt({
     onRespond({ kind: 'question', answer: { optionIds, ...(text ? { text } : {}) } });
 
   return (
-    <section
-      aria-label={t('managedSession.responseRequired')}
-      data-interaction-prompt="true"
-      className="scrollbar-subtle grid max-h-[40dvh] gap-3 overflow-y-auto rounded-control border border-border-subtle p-4"
-    >
-      <Typography as="h2" variant="title-sm">
-        {t('managedSession.responseRequired')}
-      </Typography>
+    <InteractionCard>
       <p id={promptId} className="whitespace-pre-wrap break-words text-body-sm">
         {interaction.prompt}
       </p>
@@ -144,7 +138,7 @@ export function InteractionPrompt({
           )}
         </>
       )}
-    </section>
+    </InteractionCard>
   );
 }
 

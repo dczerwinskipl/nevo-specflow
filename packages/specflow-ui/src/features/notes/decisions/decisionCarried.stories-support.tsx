@@ -183,6 +183,22 @@ const states = {
     automation: OFF,
     hold: taskHeld,
   },
+  /** An agent works, and the owner may still decide in place, … */
+  'decide-while-working': {
+    carrier: automation,
+    scenario: 'automationDecision',
+    automation: RUNNING,
+    hold: taskHeld,
+    whileAgentWorks: true,
+  },
+  /** … or change the decision that no agent can carry out. */
+  'change-while-working': {
+    carrier: owner('no-step'),
+    scenario: 'automationDecision',
+    automation: RUNNING,
+    hold: taskHeld,
+    whileAgentWorks: true,
+  },
   /** The result of a step waits for the owner first. */
   'awaiting-confirmation': {
     carrier: owner('awaiting-confirmation', { step: 'breakdown', title: 'Breakdown' }),
@@ -239,6 +255,7 @@ const states = {
     readonly automation: AutomationFixture;
     readonly hold?: WorkflowActionProjection['checkoutHold'];
     readonly position?: Parameters<typeof atStep>[0];
+    readonly whileAgentWorks?: boolean;
     /** The workspace was read before the decision. */
     readonly behind?: boolean;
   }
@@ -247,6 +264,7 @@ const states = {
 export type CarriedState = keyof typeof states;
 export const carriedStates = Object.keys(states) as readonly CarriedState[];
 const undecided: readonly CarriedState[] = [
+  'decide-while-working',
   'given-back',
   'recommends-stay',
   'recommends-long',
@@ -279,6 +297,7 @@ function noteOf(state: CarriedState, locale: Locale): AgentNoteEntry {
       ...base.state,
       decision: {
         ...base.state.decision,
+        ...('whileAgentWorks' in states[state] ? { whileAgentWorks: true as const } : {}),
         escalation: { ...asked, reason: text.reason, recommendation: 'none' },
         ...(current ? { current: { ...current, instruction: text.instruction } } : {}),
       },

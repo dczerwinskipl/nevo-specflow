@@ -181,8 +181,8 @@ dashboard configuration). The Overview renders what the reads deliver.
   title is never cut and the line stays one line where it fits.
 
   **Row commands** are the existing operations, by the attempt's state: working — Open session, Stop
-  agent (in the row's ⋯ menu); stopping — Open session; waiting for your answer — Answer the question
-  (the Session), Stop agent (⋯); ready for your confirmation — Review result (the Task, where Confirm and
+  agent (in the row's ⋯ menu); stopping — Open session; waiting for your answer — Open session
+  (the question, permission or change of the Task is there), Stop agent (⋯); ready for your confirmation — Review result (the Task, where Confirm and
   Reject are); stopped — Resume agent (continues the current attempt and opens its Session), or
   Switch agent… while its provider is held or the limit
   that stopped it still reads 100%, which opens the Switch agent dialog here; Switch agent… or

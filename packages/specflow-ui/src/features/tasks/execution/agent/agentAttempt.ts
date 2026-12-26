@@ -99,10 +99,24 @@ export async function checkContinueAgain(commands: {
 }
 
 /**
+ * The change of its Task the agent waits for the owner to allow, also once its Turn ended. Not while
+ * its result is being applied, which ends the attempt, nor while the state of its Turn has to be
+ * settled first.
+ */
+export function openTaskChangeOf(view: AgentAttemptView): AgentAttemptView['taskChange'] {
+  const { state } = view.turn;
+
+  return view.proposal?.state !== 'pending' && (state === 'working' || state === 'ended')
+    ? view.taskChange
+    : undefined;
+}
+
+/**
  * The active agent attempt the owner can continue, as the Now block offers it: its agent stopped
  * (Continue) or its Turn never got its Session (Retry start). Nothing while the agent works, is
  * stopping or may still run, or while a Return waits for it. Continue may still be refused
- * (`continueRefusal`) or wait for a proposal being applied (`stage.proposal`).
+ * (`continueRefusal`) or wait for a proposal being applied (`stage.proposal`). Nothing while the agent
+ * asks to change its Task: the answer continues it.
  */
 export interface ContinuableAttempt {
   readonly view: AgentAttemptView;
@@ -116,6 +130,10 @@ export function continuableAttemptOf(
 ): ContinuableAttempt | undefined {
   const { position, agentAttempt: view } = projection;
   if (!view || position.kind !== 'active' || view.returnRequest?.state === 'requested') {
+    return undefined;
+  }
+
+  if (openTaskChangeOf(view)) {
     return undefined;
   }
 

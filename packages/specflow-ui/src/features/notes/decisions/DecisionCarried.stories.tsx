@@ -108,6 +108,19 @@ export const ChooseAgent: Story = { args: { state: 'no-agent' } };
 export const NotCarriedOut: Story = { args: { state: 'not-carried-out' } };
 /** The owner starts the agent, but another one works in the checkout. */
 export const Held: Story = { args: { state: 'held' } };
+/** An agent works, but this decision can change now: it is in Needs you. */
+export const ChangeWhileWorking: Story = {
+  tags: ['contract'],
+  args: { state: 'change-while-working' },
+  play: async ({ canvasElement, args }) => {
+    if (args.locale === 'pl') {
+      return;
+    }
+
+    const row = await rowIn(canvasElement, 'needs-you');
+    await expect(row.getByRole('button', { name: /^Change decision/ })).toBeEnabled();
+  },
+};
 /** The owner confirms a result first: the decision waits in Next. */
 export const AwaitingConfirmation: Story = {
   tags: ['contract'],
@@ -162,6 +175,23 @@ export const NoteHeld: Story = {
       await expectPlanned(canvasElement);
     }
   },
+};
+/** An agent works: the owner may decide in place, and a return waits for the agent. */
+export const NoteDecideWhileWorking: Story = {
+  tags: ['contract'],
+  args: { state: 'decide-while-working', screen: 'note' },
+  play: async ({ canvasElement, args }) => {
+    if (args.locale === 'pl') {
+      return;
+    }
+
+    const dialog = await openDecide(canvasElement);
+    await expect(dialog.getByRole('radio', { name: /^Don’t go back/ })).toBeChecked();
+    await expect(dialog.getAllByRole('radio').at(-1)).toBeDisabled();
+  },
+};
+export const NoteChangeWhileWorking: Story = {
+  args: { state: 'change-while-working', screen: 'note' },
 };
 /** The step asks for the confirmation, not the decision: its note is under Planned. */
 export const NoteAwaitingConfirmation: Story = {

@@ -8,6 +8,7 @@ export {
   briefReason,
   carrierNoteText,
   carrierRowText,
+  decidingHeld,
   ownerMoveOf,
   startsAskingAgent,
 } from './decisionCarrier';

@@ -4,6 +4,7 @@ import type { DecisionFacts } from '@nevo/specflow-contracts/workflow';
 import {
   briefReason,
   carrierRowText,
+  decidingHeld,
   ownerMoveOf,
   startsAskingAgent,
   useAgentNotes,
@@ -20,12 +21,16 @@ import type { RowCommand } from './TaskWorkRow';
 type DecidedRequest = DecisionFacts['requests'][number];
 
 /** In Needs you only what the owner can do something about now. */
-function groupOf({ carrier }: DecidedRequest, held: boolean): DecisionInNow['group'] {
+function groupOf(
+  { carrier }: DecidedRequest,
+  held: boolean,
+  decideHeld: boolean,
+): DecisionInNow['group'] {
   if (carrier.kind === 'session') {
     return carrier.state === 'asks' ? 'needs-you' : 'in-progress';
   }
 
-  const move = ownerMoveOf(carrier, held);
+  const move = ownerMoveOf(carrier, held, decideHeld);
 
   return move === 'start' || move === 'change' ? 'needs-you' : 'next';
 }
@@ -75,7 +80,7 @@ export function useDecisionsInNow({
   readonly attention: readonly AttentionEntry[];
   /** When the workspace, which `attention` comes from, was read. */
   readonly readAt: number;
-  /** An agent works in the checkout: no other starts, and no decision can change. */
+  /** An agent works in the checkout: no other starts, and a decision can change only where its note says so. */
   readonly held: boolean;
   readonly noteHref?: ((noteId: string) => string) | undefined;
   readonly onOpenNote?: ((noteId: string, action?: NoteAction) => void) | undefined;
@@ -95,12 +100,19 @@ export function useDecisionsInNow({
   const waiting = attention.some(({ item }) => item.code === 'decision-required');
   const forOwner = requests.some(({ carrier }) => carrier.kind === 'owner');
   const left = useLeftRequests(requests, readAt);
-  const notes = useAgentNotes(specId, waiting || forOwner || left.length > 0);
+  // While an agent works, its note says whether a decision can change.
+  const notes = useAgentNotes(
+    specId,
+    waiting || forOwner || left.length > 0 || (held && requests.length > 0),
+  );
   const entryOf = (noteId: string) => notes.entries.find((entry) => entry.note.id === noteId);
+
+  const decideHeldOf = (noteId: string) => decidingHeld(entryOf(noteId)?.state.decision, held);
 
   const commandsOf = (request: DecidedRequest): readonly RowCommand[] => {
     const { noteId, title, decisionId, carrier } = request;
-    const move = ownerMoveOf(carrier, held);
+    const decideHeld = decideHeldOf(noteId);
+    const move = ownerMoveOf(carrier, held, decideHeld);
     const inNote = (
       id: string,
       action: NoteAction,
@@ -115,7 +127,7 @@ export function useDecisionsInNow({
               onPress: () => onOpenNote(noteId, action),
               act: false,
               inMenu,
-              ...(held
+              ...((action === 'decide' ? decideHeld : held)
                 ? { disabled: true, hint: t('agentNotes.decision.carrier.whenFinished') }
                 : {}),
             },
@@ -251,7 +263,7 @@ export function useDecisionsInNow({
 
       return {
         key: `decision:${noteId}`,
-        group: groupOf(request, held),
+        group: groupOf(request, held, decideHeldOf(noteId)),
         title,
         carrier,
         text: carrierRowText(t, { carrier, held }),

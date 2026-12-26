@@ -2,6 +2,8 @@
 export { RepositoryBlock, type RepositoryPullRequest } from './repository/RepositoryBlock';
 export { CommitPanel } from './commit/CommitPanel';
 export { CheckoutRepository } from './repository/CheckoutRepository';
+/** One file's difference, from its patch. */
+export { DiffPane } from './changes/diff/DiffPane';
 /** The Changes viewer of a commit (#418): the viewer, its Secondary stack and their inputs. */
 export { ChangesViewer, type ChangesViewerProps } from './changes/ChangesViewer';
 export { changesStack, type ChangesStackParams } from './changes/changesStack';

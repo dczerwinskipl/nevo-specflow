@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 import type { SecondaryStackDefinition } from '@nevo/ui';
-import type { SessionStepAttempt } from '@nevo/specflow-contracts/sessions';
+import type { AgentTaskChange, SessionStepAttempt } from '@nevo/specflow-contracts/sessions';
 import { defineUiExtensionPoint, type UiContribution } from '../../../app/ui-modules/contracts';
 
 /** Why the Composer currently holds another attempt command (`composerBusy`). */
@@ -34,9 +34,20 @@ export interface SessionWorkflowNoticeContext {
   readonly attempts: readonly SessionStepAttempt[];
   /**
    * Reads `attempts` again: an attempt the Session's last read did not know as ended yet (its
-   * finishing Turn is then known). Cheap to call; call it once per need, not on every render.
+   * finishing Turn is then known), and `taskChanges`. Cheap to call; call it once per need, not on
+   * every render. Settles once they are read, also when the read failed.
    */
-  readonly refreshAttempts: () => void;
+  readonly refreshAttempts: () => Promise<void>;
+  /** The changes of its own Task the Session's agent attempt proposed to the owner. */
+  readonly taskChanges?: {
+    readonly attemptId: string;
+    /** Oldest first, at most one of them open. */
+    readonly changes: readonly AgentTaskChange[];
+    /** The caller may allow or deny the open one: a right of the Specification, not of the Session. */
+    readonly canAnswer: boolean;
+    /** The owner answered and the agent stopped before it got the answer. */
+    readonly answerWaits: boolean;
+  };
   /** The Turn running in the Session now: the Session itself shows that work. */
   readonly runningTurnId?: string;
   /** A message written in the Composer continues the Session's open agent attempt. */

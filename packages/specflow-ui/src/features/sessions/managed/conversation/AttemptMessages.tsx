@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Check, CircleAlert, Clock } from 'lucide-react';
 import { InlineNote, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, cn } from '@nevo/ui';
 import type { SessionSnapshot } from '@nevo/specflow-contracts/sessions';
+import { TaskChangeAnswer, taskChangeAnswers } from './TaskChangeAnswer';
 
 type AgentAttempt = NonNullable<SessionSnapshot['session']['agentAttempt']>;
 
@@ -54,7 +55,8 @@ export function AttemptMessageStatus({
  * will be (Not delivered, the attempt ended), after the conversation, in the order sent: the same
  * bubble as a delivered message, with its state. A message the conversation already shows delivered
  * (its entry is the message's id) is not repeated. While the attempt did not continue with them, the
- * reason and what to do are said once, under them.
+ * reason and what to do are said once, under them. The owner's answer to a proposed change of the Task
+ * reads as that answer, not as the message that carries it.
  */
 export function UndeliveredAttemptMessages({
   attempt,
@@ -74,6 +76,7 @@ export function UndeliveredAttemptMessages({
     return null;
   }
 
+  const answers = taskChangeAnswers(attempt.taskChanges);
   const queuedHelp = !working
     ? t('managedSession.attemptMessage.help.queuedStopped', { agent })
     : attempt.input === 'live'
@@ -82,32 +85,38 @@ export function UndeliveredAttemptMessages({
 
   return (
     <div className="grid min-w-0 gap-4" data-attempt-undelivered="">
-      {messages.map((message) => (
-        <article
-          key={message.messageId}
-          data-entry-id={message.messageId}
-          className="grid min-w-0 justify-items-end gap-1"
-        >
-          <span className="sr-only">{t('managedSession.entry.request')}</span>
-          <div
-            className={cn(
-              'max-w-content-standard rounded-composite bg-surface-primary px-4 py-3 whitespace-pre-wrap [overflow-wrap:anywhere]',
-              // Not given to the agent: the same bubble, quieter.
-              'opacity-80',
-            )}
+      {messages.map((message) => {
+        const answer = answers.get(message.messageId);
+
+        return answer ? (
+          <TaskChangeAnswer key={message.messageId} messageId={message.messageId} state={answer} />
+        ) : (
+          <article
+            key={message.messageId}
+            data-entry-id={message.messageId}
+            className="grid min-w-0 justify-items-end gap-1"
           >
-            {message.text}
-          </div>
-          <AttemptMessageStatus
-            state={message.state}
-            help={
-              message.state === 'queued'
-                ? queuedHelp
-                : t('managedSession.attemptMessage.help.notDelivered')
-            }
-          />
-        </article>
-      ))}
+            <span className="sr-only">{t('managedSession.entry.request')}</span>
+            <div
+              className={cn(
+                'max-w-content-standard rounded-composite bg-surface-primary px-4 py-3 whitespace-pre-wrap [overflow-wrap:anywhere]',
+                // Not given to the agent: the same bubble, quieter.
+                'opacity-80',
+              )}
+            >
+              {message.text}
+            </div>
+            <AttemptMessageStatus
+              state={message.state}
+              help={
+                message.state === 'queued'
+                  ? queuedHelp
+                  : t('managedSession.attemptMessage.help.notDelivered')
+              }
+            />
+          </article>
+        );
+      })}
       {attempt.open && attempt.continueRefusal ? (
         <InlineNote tone="attention" data-attempt-continue-refused="">
           {/* A refused resume (ADR 0036) has its own words; any other reason, the Runtime's. */}

@@ -4,6 +4,9 @@ import type {
   AgentStepExecutionCheck,
   AgentStepExecutionRequest,
   AgentStepExecutionResult,
+  AgentTaskChangeDetails,
+  AnswerAgentTaskChangeRequest,
+  AnswerAgentTaskChangeResult,
   AnswerFindingRequest,
   AnswerFindingResult,
   ConfirmWorkflowRequest,
@@ -100,6 +103,17 @@ export interface WorkflowExecutionApi {
     subject: WorkflowSubjectRef,
     input: StopAgentStepExecutionRequest,
   ): Promise<StopAgentStepExecutionResult>;
+  /** The change of its own Task an attempt proposed, with both texts (`GET .../agent-execution/task-changes`). */
+  taskChange(
+    subject: WorkflowSubjectRef,
+    change: { readonly attemptId: string; readonly proposalId: string },
+    signal?: AbortSignal,
+  ): Promise<AgentTaskChangeDetails>;
+  /** The owner allows or denies it (`POST .../task-changes/answer`); the same answer again is replayed. */
+  answerTaskChange(
+    subject: WorkflowSubjectRef,
+    input: AnswerAgentTaskChangeRequest,
+  ): Promise<AnswerAgentTaskChangeResult>;
   /** Retry the failed commit of a finished agent attempt (`POST .../workflow/attempt-commit/retry`). */
   retryAttemptCommit(
     subject: WorkflowSubjectRef,
@@ -238,6 +252,16 @@ export function createRuntimeWorkflowExecutionApi(transport: ApiTransport): Work
     stopAgentExecution: (subject, input) =>
       transport.post(`${workflowBase(subject)}/agent-execution/stop`, input, {
         operation: 'workflow.agent-execution-stop',
+      }),
+    taskChange: (subject, { attemptId, proposalId }, signal) =>
+      transport.get(`${workflowBase(subject)}/agent-execution/task-changes`, {
+        signal,
+        params: { attemptId, proposalId },
+        operation: 'workflow.task-change',
+      }),
+    answerTaskChange: (subject, input) =>
+      transport.post(`${workflowBase(subject)}/agent-execution/task-changes/answer`, input, {
+        operation: 'workflow.task-change-answer',
       }),
     retryAttemptCommit: (subject, input) =>
       transport.post(`${workflowBase(subject)}/attempt-commit/retry`, input, {

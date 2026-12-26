@@ -915,6 +915,8 @@ function services(
           )
         : never(),
     stopAgentExecution: never,
+    taskChange: never,
+    answerTaskChange: never,
     findings: never,
     decideFinding: never,
     answerFinding: never,

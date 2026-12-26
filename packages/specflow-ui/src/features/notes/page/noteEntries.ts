@@ -1,7 +1,7 @@
 import type { AgentNoteEntry, AgentNoteEvent } from '@nevo/specflow-contracts/documents';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { checkoutBusyOf, escalatedAt } from '../decisions/decisionRequests';
-import { ownerMoveOf } from '../read-model';
+import { decidingHeld, ownerMoveOf } from '../read-model';
 
 /**
  * What the Notes page, the Overview preview and the Task screen derive from the list read (ADR 0032).
@@ -35,7 +35,7 @@ export type NoteNext = (typeof NEXT)[number];
 export interface NotesSituation {
   /** Its run ended: its open notes are left open, not work still to come. */
   readonly specEnded: boolean;
-  /** An agent works in its checkout: the owner can neither start another one nor change a decision. */
+  /** An agent works in its checkout: the owner cannot start another one, nor change a note. */
   readonly held: boolean;
 }
 
@@ -63,7 +63,7 @@ export function noteNext({ state }: AgentNoteEntry, { specEnded, held }: NotesSi
 
   if (
     state.attention?.reason === 'decision-not-carried-out' &&
-    ownerMoveOf(state.decision?.carrier, held) === 'wait'
+    ownerMoveOf(state.decision?.carrier, held, decidingHeld(state.decision, held)) === 'wait'
   ) {
     return 'executing';
   }

@@ -153,6 +153,22 @@ export const WaitingForOwner: Story = {
   },
 };
 
+/** Its Turn ended while it asks to change its Task: it waits, and nothing says that it stopped. */
+export const TaskChange: Story = {
+  args: { scenario: 'attempt-task-change' },
+  play: async ({ canvasElement, args }) => {
+    if (args.locale === 'pl') {
+      return;
+    }
+
+    const now = await findNow(canvasElement);
+    await expect(await within(now).findByText(/asks to change its task/i, {}, wait)).toBeVisible();
+    await expect(actionsOf(now)).toEqual(['Open session']);
+    await expect(within(now).queryByText(/stopped/i)).toBeNull();
+    await expect(within(now).queryByRole('button', { name: 'Resume agent' })).toBeNull();
+  },
+};
+
 export const Stopping: Story = {
   args: { scenario: 'attempt-stopping' },
   play: async ({ canvasElement }) => {

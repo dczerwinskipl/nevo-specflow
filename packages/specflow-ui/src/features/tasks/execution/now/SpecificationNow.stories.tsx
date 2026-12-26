@@ -54,9 +54,7 @@ export const ThreeParallel: Story = {
     await expect(within(inProgress).getByRole('button', { name: 'Stop agent' })).toBeVisible();
     // One primary: the first Needs you row's first command.
     await waitFor(() =>
-      expect(filled(canvasElement).map((button) => button.textContent)).toEqual([
-        'Answer the question',
-      ]),
+      expect(filled(canvasElement).map((button) => button.textContent)).toEqual(['Open session']),
     );
   },
 };

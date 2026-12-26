@@ -406,9 +406,12 @@ export function createSessionFeed(
     source: SessionSnapshot['session'],
   ): SessionSnapshot['session'] {
     const { agentAttempt: _agent, stepAttempts: _steps, ...rest } = session;
+    const { taskChange: _taskChange, ...capabilities } = session.capabilities;
+    const { taskChange } = source.capabilities;
 
     return {
       ...rest,
+      capabilities: { ...capabilities, ...(taskChange === undefined ? {} : { taskChange }) },
       ...(source.agentAttempt ? { agentAttempt: source.agentAttempt } : {}),
       ...(source.stepAttempts ? { stepAttempts: source.stepAttempts } : {}),
     };
@@ -873,7 +876,7 @@ export function createSessionFeed(
      * Reads the Session's agent attempts again (`stepAttempts`, `agentAttempt`): a view that needs
      * the Turn that finished an attempt the last read did not know as ended yet.
      */
-    refreshAttempts: () => void refreshAttempt(),
+    refreshAttempts: refreshAttempt,
     refreshCheckoutLock: () => void refreshCheckoutLock(),
     /**
      * Another view sends a command on the Session's agent attempt: the Composer sends nothing until

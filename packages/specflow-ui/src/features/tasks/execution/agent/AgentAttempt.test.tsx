@@ -99,6 +99,8 @@ function renderNow(
       checkAgentExecution: vi.fn(never),
       startAgentExecution: vi.fn(never),
       stopAgentExecution: vi.fn(never),
+      taskChange: vi.fn(never),
+      answerTaskChange: vi.fn(never),
       findings: vi.fn(never),
       decideFinding: vi.fn(never),
       answerFinding: vi.fn(never),
@@ -255,6 +257,16 @@ describe('an agent working on a step', () => {
     expect(rowMenu(container)).toEqual(['Stop agent']);
     // The agent waits for the owner: nothing runs, so no in-progress mark.
     expect(container.querySelector('[data-now-active]')).toBeNull();
+  });
+
+  it('waits for the answer to a change of its Task, also once its Turn ended', () => {
+    const { container } = renderNow('task-change');
+
+    expect(rowState(container)).toBe('waiting-for-owner');
+    expect(screen.getByText(/it asks to change its Task/)).toBeTruthy();
+    expect(actions(container)).toEqual(['Open session']);
+    expect(rowMenu(container)).toEqual([]);
+    expect(screen.queryByText(/stopped/i)).toBeNull();
   });
 
   it('says it is stopping, and never says stopped, until the process is proven ended', () => {

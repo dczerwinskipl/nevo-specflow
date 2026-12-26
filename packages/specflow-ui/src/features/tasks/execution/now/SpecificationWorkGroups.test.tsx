@@ -249,7 +249,7 @@ describe('SpecificationWorkGroups', () => {
         .map((button) => button.textContent || button.getAttribute('aria-label'));
 
     // Stop agent is the row's ⋯ operation (owner, 2026-12-11).
-    expect(names('T-1')).toEqual(['Answer the question', 'More for Task T-1']);
+    expect(names('T-1')).toEqual(['Open session', 'More for Task T-1']);
     expect(names('T-2')).toEqual(['Review result']);
     // A stopped row: SplitButton with Switch agent… and Take over…, and ⋯ with Open session.
     expect(names('T-3')).toEqual([

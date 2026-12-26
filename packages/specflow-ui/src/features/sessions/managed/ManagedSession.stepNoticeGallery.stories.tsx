@@ -496,7 +496,7 @@ function VariantFrame({ variant }: { readonly variant: Variant }) {
         finishedTurnId: 'turn-2',
       },
     ],
-    refreshAttempts: () => undefined,
+    refreshAttempts: () => Promise.resolve(),
     messageContinuesAttempt: variant.composer?.messageContinuesAttempt ?? false,
     composerBusy: variant.composer?.busy !== undefined,
     ...(variant.composer?.busy ? { composerBusyReason: variant.composer.busy } : {}),

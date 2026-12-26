@@ -100,6 +100,7 @@ import { transcriptItems, withAttemptEnds } from './conversation/transcriptItems
 import { TurnOutcomeEvent } from './conversation/TurnOutcomeEvent';
 import { AgentIdentity } from './conversation/AgentIdentity';
 import { ComposerNotice } from './conversation/ComposerNotice';
+import { TaskChangeAnswer, taskChangeAnswers } from './conversation/TaskChangeAnswer';
 import {
   SessionWorkflowHistoryEntries,
   SessionWorkflowNotices,
@@ -609,6 +610,8 @@ function ManagedSessionConversation({
     ? snapshot.session.agentAttempt
     : undefined;
   const agentWorking = !!agentAttempt && !!snapshot?.activeTurn;
+  const taskChanges = snapshot?.session.agentAttempt?.taskChanges;
+  const answers = taskChangeAnswers(taskChanges);
   // The workflow step notice says the stopped attempt cannot be resumed now: no new message
   // continues it (typing stays possible; a kept request is still retried).
   const attemptBlocked =
@@ -687,6 +690,21 @@ function ManagedSessionConversation({
           },
           attempts: snapshot.session.stepAttempts ?? [],
           refreshAttempts: feed.refreshAttempts,
+          ...(snapshot.session.agentAttempt && taskChanges?.length
+            ? {
+                taskChanges: {
+                  attemptId: snapshot.session.agentAttempt.attemptId,
+                  changes: taskChanges,
+                  canAnswer: !!snapshot.session.capabilities.taskChange,
+                  answerWaits:
+                    !!agentAttempt &&
+                    !snapshot.activeTurn &&
+                    agentAttempt.messages.some(
+                      (message) => message.state === 'queued' && answers.has(message.messageId),
+                    ),
+                },
+              }
+            : {}),
           ...(snapshot.activeTurn ? { runningTurnId: snapshot.activeTurn.turnId } : {}),
           messageContinuesAttempt:
             !!agentAttempt &&
@@ -908,6 +926,17 @@ function ManagedSessionConversation({
                     workflowNotice ? (snapshot.session.stepAttempts ?? []) : [],
                     snapshot.entries,
                   ).map((item) => {
+                    const answer = 'entry' in item ? answers.get(item.entry.id) : undefined;
+                    if (answer && 'entry' in item) {
+                      return (
+                        <TaskChangeAnswer
+                          key={item.entry.id}
+                          messageId={item.entry.id}
+                          state={answer}
+                        />
+                      );
+                    }
+
                     switch (item.type) {
                       case 'attempt-end':
                         // What the workflow says of an ended step attempt, flat at the end of the
@@ -1868,9 +1897,12 @@ export function ManagedSession({
         ? t('managedSession.sessionActions.archivedSubtitle')
         : unknownTurn
           ? t('managedSession.turnUnknown')
-          : liveInConversation
-            ? t(`managedSession.${snapshot.session.readiness}`)
-            : (snapshot.currentActivity?.label ?? t(`managedSession.${snapshot.session.readiness}`))
+          : snapshot.session.agentAttempt?.taskChanges?.some(({ state }) => state === 'open')
+            ? t('managedSession.requiresAttention')
+            : liveInConversation
+              ? t(`managedSession.${snapshot.session.readiness}`)
+              : (snapshot.currentActivity?.label ??
+                t(`managedSession.${snapshot.session.readiness}`))
     : fallback.subtitle;
   const isWaitingOnProvider =
     !!snapshot &&

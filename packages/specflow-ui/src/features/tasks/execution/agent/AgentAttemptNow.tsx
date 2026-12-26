@@ -23,6 +23,7 @@ import { SessionLink } from '../../../sessions';
 import { useCheckContinueAgain } from './useCheckContinueAgain';
 import {
   agentStageOf,
+  openTaskChangeOf,
   continuableAttemptOf,
   continueRefusal,
   needsPolling,
@@ -966,6 +967,30 @@ function useAgentAttemptNowParts({
       ),
       actions: false,
       dialogs: suspension.dialog,
+      keepsMenu: true,
+      showHandoff: true,
+    };
+  }
+
+  // The agent asks to change its Task: it waits for the answer in its Session, also once its Turn
+  // ended, so nothing here says that it stopped.
+  const taskChange = openTaskChangeOf(view);
+  if (taskChange && !(failed && stage.stage === 'working')) {
+    return {
+      executor: row('waiting-for-owner', taskChange.proposedAt, view, {
+        ...(stage.stage === 'working' ? { stop: stopOf(view.attemptId) } : {}),
+        primary: !stale,
+      }),
+      note: (
+        <InlineNote tone="attention" role="status">
+          <span className={STRONG}>
+            {t('workflowExecution.agentAttempt.waiting.title.taskChange')}
+          </span>{' '}
+          {t('workflowExecution.agentAttempt.waiting.body')}
+        </InlineNote>
+      ),
+      actions: false,
+      dialogs: null,
       keepsMenu: true,
       showHandoff: true,
     };

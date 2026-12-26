@@ -43,29 +43,38 @@ function RootRouteContent() {
   return <Outlet />;
 }
 
+/** Leaves for the sign-in, or says that the Runtime does not answer, before a page of the product. */
+export async function requireAppAccess({
+  context,
+  location,
+}: {
+  context: SpecFlowRouterContext;
+  location: { pathname: string; searchStr: string; hash: string };
+}): Promise<void> {
+  const returnTo = safeReturnTo(`${location.pathname}${location.searchStr}${location.hash}`);
+  const decision = await resolveAppAccess(context.auth, returnTo);
+
+  if (decision.kind === 'runtime-unavailable') {
+    redirect({
+      to: '/runtime-unavailable',
+      search: { returnTo: decision.returnTo },
+      throw: true,
+    });
+  }
+
+  if (decision.kind === 'login') {
+    redirect({
+      to: '/login',
+      search: { returnTo: decision.returnTo },
+      throw: true,
+    });
+  }
+}
+
 export const appRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: '_app',
-  beforeLoad: async ({ context, location }) => {
-    const returnTo = safeReturnTo(`${location.pathname}${location.searchStr}${location.hash}`);
-    const decision = await resolveAppAccess(context.auth, returnTo);
-
-    if (decision.kind === 'runtime-unavailable') {
-      redirect({
-        to: '/runtime-unavailable',
-        search: { returnTo: decision.returnTo },
-        throw: true,
-      });
-    }
-
-    if (decision.kind === 'login') {
-      redirect({
-        to: '/login',
-        search: { returnTo: decision.returnTo },
-        throw: true,
-      });
-    }
-  },
+  beforeLoad: requireAppAccess,
   component: AppRouteLayout,
 });
 

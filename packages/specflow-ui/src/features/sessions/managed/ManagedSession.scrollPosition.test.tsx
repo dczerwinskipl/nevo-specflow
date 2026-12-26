@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AppShell, AppWorkspaceProvider } from '@nevo/ui';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
+import { NotificationProvider } from '../../../shared/notifications/notifications';
 import { installWorkspaceWidth } from '../../../test-support/workspaceWidth.test-support';
 import { ManagedSession } from './ManagedSession';
 import { fixtureSessionId } from './managedSession.stories-support';
@@ -148,9 +149,11 @@ async function renderLongConversation() {
         client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
       >
         <AppShell navigation={<div>Navigation</div>}>
-          <AppWorkspaceProvider>
-            <ManagedSession sessionId={fixtureSessionId} owner="scroll-owner" api={live.api} />
-          </AppWorkspaceProvider>
+          <NotificationProvider>
+            <AppWorkspaceProvider>
+              <ManagedSession sessionId={fixtureSessionId} owner="scroll-owner" api={live.api} />
+            </AppWorkspaceProvider>
+          </NotificationProvider>
         </AppShell>
       </QueryClientProvider>
     </LocalizationProvider>,

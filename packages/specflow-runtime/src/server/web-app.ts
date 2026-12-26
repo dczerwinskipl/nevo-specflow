@@ -14,6 +14,11 @@ export interface RuntimeWebApp {
 const HASHED_ASSET_PATH = /^\/assets\/(?:[^/]+\/)*[^/]+-[A-Za-z0-9_-]{8,}\.[^/]+$/u;
 const HASHED_ASSET_CACHE = 'public, max-age=31536000, immutable';
 const REVALIDATE = 'no-cache';
+/**
+ * `frame-src` keeps the frame of an HTML artifact from navigating itself to another host, which could
+ * carry data out. `frame-ancestors` also stops an artifact from loading the application.
+ */
+const PAGE_POLICY = "frame-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'";
 
 export function registerRuntimeWebApp<RawServer extends RawServerBase>(
   app: FastifyInstance<RawServer>,
@@ -47,6 +52,10 @@ export function registerRuntimeWebApp<RawServer extends RawServerBase>(
       'Cache-Control',
       asset && HASHED_ASSET_PATH.test(pathname) ? HASHED_ASSET_CACHE : REVALIDATE,
     );
+
+    if (selected.contentType.startsWith('text/html')) {
+      reply.header('Content-Security-Policy', PAGE_POLICY);
+    }
 
     // The plugin does not add Vary for every uncompressed reply (e.g. missing
     // Accept-Encoding or a small body). Caches must still distinguish variants.

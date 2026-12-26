@@ -51,7 +51,11 @@ async function open(specId?: string) {
   return {
     sessionId,
     turn,
-    publish: (publication: Partial<ArtifactPublication>, content: string, invocationId?: string) =>
+    publish: (
+      publication: Partial<ArtifactPublication>,
+      content: string,
+      { invocationId, styles }: { invocationId?: string; styles?: string } = {},
+    ) =>
       store.call<ArtifactVersion>({
         op: 'publish-artifact',
         sessionId,
@@ -62,6 +66,7 @@ async function open(specId?: string) {
           digest: digest(content),
           bytes: content.length,
           mediaType: publication.type === 'markdown' ? 'text/markdown' : 'text/vnd.mermaid',
+          ...(styles !== undefined ? { stylesDigest: digest(styles) } : {}),
         },
       }),
     list: (reader: 'agent' | 'person') =>
@@ -143,6 +148,26 @@ describe('session artifacts store', () => {
     ]);
   });
 
+  it('keeps the styles of the version before until another file is given', async () => {
+    const session = await open();
+    const type = 'html';
+    const first = await session.publish({ type, title: 'Form' }, 'one', { styles: 'red' });
+    const { artifactId } = first;
+    const stylesOf = async (version: number) =>
+      (await session.read('agent', artifactId, version)).stylesDigest;
+
+    expect(await session.publish({ type, artifactId }, 'one')).toEqual(first);
+    await session.publish({ type, artifactId }, 'two');
+    expect(await stylesOf(2)).toBe(digest('red'));
+    // The same content with another file is another version.
+    const third = await session.publish({ type, artifactId }, 'two', { styles: 'blue' });
+    expect([third.version, await stylesOf(3)]).toEqual([3, digest('blue')]);
+    // The sweep keeps the files of styles too.
+    expect((await store.call<string[]>({ op: 'artifact-digests' })).sort()).toEqual(
+      ['one', 'two', 'red', 'blue'].map(digest).sort(),
+    );
+  });
+
   it('announces what changes the list of a Session, in that Session, and nothing else', async () => {
     const source = await open('spec-a');
     const reader = await open('spec-a');
@@ -180,7 +205,9 @@ describe('session artifacts store', () => {
 
   it('publishes only for the running Turn, up to its limit', async () => {
     const session = await open();
-    await expect(session.publish({ title: 'Flow' }, 'one', randomUUID())).rejects.toMatchObject({
+    await expect(
+      session.publish({ title: 'Flow' }, 'one', { invocationId: randomUUID() }),
+    ).rejects.toMatchObject({
       code: 'TURN_CONFLICT',
     });
     const { artifactId } = await session.publish({ title: 'Flow' }, '1');

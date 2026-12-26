@@ -29,8 +29,21 @@ export const zoomStep = 1.25;
 /** One pan step of the arrow keys, in screen pixels. */
 export const panStep = 48;
 
+/** The scale at which the whole drawing is in the box, never larger than its natural size. */
+export function wholeScale(content: Size, box: Size): number {
+  if (content.width <= 0 || content.height <= 0 || box.width <= 0) {
+    return 1;
+  }
+
+  return Math.min(
+    1,
+    box.width / content.width,
+    box.height <= 0 ? Infinity : box.height / content.height,
+  );
+}
+
 /**
- * The scale a diagram opens at (and returns to on Fit): readable first, then as much as fits.
+ * The scale a diagram opens at: readable first, then as much as fits.
  * - `inline` (in the document): its natural size when it fits the column (never larger), else
  *   fitted to the column but never below `minimumReadableScale` (the rest pans).
  * - `window` (full screen): the whole drawing fitted to the box, never larger than natural size
@@ -47,25 +60,22 @@ export function fitScale(content: Size, box: Size, mode: 'inline' | 'window'): n
       : Math.max(box.width / content.width, minimumReadableScale);
   }
 
-  const whole =
-    box.height <= 0
-      ? Math.min(1, box.width / content.width)
-      : Math.min(1, box.width / content.width, box.height / content.height);
-
-  return Math.max(whole, minimumReadableScale);
+  return Math.max(wholeScale(content, box), minimumReadableScale);
 }
 
 export interface DiagramGeometry {
   readonly content: Size;
   readonly box: Size;
-  /** The scale the diagram opens at and returns to on reset; also the smallest zoom. */
+  /** The scale the diagram opens at. */
   readonly fit: number;
+  /** The smallest zoom and what Fit shows, when it is not the opening one (full screen). */
+  readonly whole?: number;
 }
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-export function scaleRange(fit: number): { min: number; max: number } {
-  return { min: fit, max: Math.max(maximumScale, fit) };
+export function scaleRange({ fit, whole = fit }: DiagramGeometry): { min: number; max: number } {
+  return { min: Math.min(whole, fit), max: Math.max(maximumScale, fit) };
 }
 
 /** One axis: content smaller than the box is centred; larger content may not leave a gap. */
@@ -75,7 +85,7 @@ function clampOffset(offset: number, content: number, box: number): number {
 
 /** The view inside the zoom range and the pan bounds. */
 export function clampView(view: DiagramView, geometry: DiagramGeometry): DiagramView {
-  const { min, max } = scaleRange(geometry.fit);
+  const { min, max } = scaleRange(geometry);
   const scale = clamp(view.scale, min, max);
 
   return {
@@ -90,6 +100,11 @@ export function fitView(geometry: DiagramGeometry): DiagramView {
   return clampView({ scale: geometry.fit, x: 0, y: 0 }, geometry);
 }
 
+/** What Fit shows: the smallest zoom, so full screen the whole drawing and inline the opening view. */
+export function wholeView(geometry: DiagramGeometry): DiagramView {
+  return clampView({ scale: scaleRange(geometry).min, x: 0, y: 0 }, geometry);
+}
+
 /** Zooms by `factor` keeping `point` (box coordinates) on the same spot of the drawing. */
 export function zoomAt(
   view: DiagramView,
@@ -97,7 +112,7 @@ export function zoomAt(
   point: Point,
   geometry: DiagramGeometry,
 ): DiagramView {
-  const { min, max } = scaleRange(geometry.fit);
+  const { min, max } = scaleRange(geometry);
   const scale = clamp(view.scale * factor, min, max);
   const ratio = scale / view.scale;
 
@@ -123,13 +138,13 @@ export function boxCentre(geometry: DiagramGeometry): Point {
 
 /**
  * The keyboard of a focused diagram: `+`/`-` zoom about the centre, the arrows move the view
- * (the drawing moves the other way), `0` resets. `undefined` for any other key.
+ * (the drawing moves the other way), `0` is Fit. `undefined` for any other key.
  */
 export function viewForKey(
   key: string,
   view: DiagramView,
   geometry: DiagramGeometry,
-): DiagramView | 'reset' | undefined {
+): DiagramView | 'fit' | undefined {
   switch (key) {
     case '+':
     case '=':
@@ -138,7 +153,7 @@ export function viewForKey(
     case '_':
       return zoomAt(view, 1 / zoomStep, boxCentre(geometry), geometry);
     case '0':
-      return 'reset';
+      return 'fit';
     case 'ArrowLeft':
       return panBy(view, panStep, 0, geometry);
     case 'ArrowRight':

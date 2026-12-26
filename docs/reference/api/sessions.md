@@ -84,7 +84,7 @@ ToolAction semantics, see
 
 ## Artifacts
 
-An artifact is a diagram, an image or a document an agent published in a Turn. It has numbered
+An artifact is HTML, a diagram, an image or a document an agent published in a Turn. It has numbered
 versions that never change. A Session shows what its agent published and what an answer of it refers to
 (`![Title](artifact:<artifactId>@<version>)` on a line of its own).
 
@@ -93,16 +93,27 @@ versions that never change. A Session shows what its agent published and what an
 | `GET /api/sessions/{sessionId}/artifacts`                                         | The artifacts of the Session by their latest version, newest first, at most 200 |
 | `GET /api/sessions/{sessionId}/artifacts/{artifactId}/versions/{version}`         | One version, the times of all versions, and `text` for Mermaid and Markdown     |
 | `GET /api/sessions/{sessionId}/artifacts/{artifactId}/versions/{version}/content` | The bytes of the version; an image has no `text` and is read here               |
+| `GET /api/sessions/{sessionId}/artifacts/{artifactId}/versions/{version}/export`  | An HTML version as a file to download; any other type answers `404`             |
 
 - Every route needs `session.view` of the Session in the path. That is enough for every artifact the
   Session shows, and for no other: one it does not show gets the same `404 SESSION_RESOURCE_NOT_FOUND`
   as one that does not exist.
 - `sourceSession` (the Session that published the artifact first) and `otherSessions.title` are of
   Sessions the caller may view too. `otherSessions.count` counts all other Sessions that show it.
-- Content has a media type of a fixed list, `X-Content-Type-Options: nosniff`, a
+- Content of any other type than HTML has a media type of a fixed list, `X-Content-Type-Options: nosniff`, a
   `Content-Security-Policy` with `sandbox` and no script, and `Cross-Origin-Resource-Policy:
 same-origin`. Its `ETag` is the digest of the bytes, with `Cache-Control: private, no-cache`, so
   each read is authorized again and may answer `304`.
+- HTML has no `text` either. Its content is one document for a sandboxed frame of the application: a
+  short script of the Runtime, the style file and the content, with
+  `Content-Security-Policy: sandbox allow-scripts allow-forms; default-src 'none'; …`,
+  `Connection-Allowlist: ()`, `Referrer-Policy: no-referrer` and `Vary: Accept-Encoding, Sec-Fetch-Dest`.
+  A request whose `Sec-Fetch-Dest` is present and not `iframe` gets `403` with the plain text "Open this
+  preview in SpecFlow.". Over plain HTTP a browser sends no such header; the script then stops a page that
+  has no parent. Its messages to the application are in `@nevo/specflow-contracts/sessions`
+  (`parseArtifactFrameMessage`), and none starts an operation.
+- An export is an attachment that works without SpecFlow. A file has no headers, so it isolates the
+  content less ([ADR 0043](../../architecture/decisions/0043-session-artifacts.md)).
 - The event `artifacts` (`{artifactId}`) says to read the list again: the Session published a version
   or an answer began to show an artifact. A new version published in another Session sends no event
   here.

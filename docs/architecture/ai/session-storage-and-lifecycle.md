@@ -128,7 +128,8 @@ are standalone. Schema version 4 adds the indexed `provider` column. Schema vers
 `session_associations`, with `sessions_activity(project, activity_at, created_seq)` and
 `session_associations_activity(spec, activity_at, created_seq)` for the `activity` list order
 ([activity order](session-association-and-list.md#activity-order)); the 4 -> 5 migration starts
-each Session at its `updated_at`. Versions 0-5 are accepted; a later version is refused.
+each Session at its `updated_at`. Schema version 6 adds `styles` to `artifact_versions`
+([Artifacts](#artifacts)). Versions 0-6 are accepted; a later version is refused.
 
 **Brief delivery registry** (`brief_deliveries`, `persistence/brief-deliveries.ts`; created with
 the other tables, no version bump): for agent step execution's incremental brief, per Session and
@@ -362,20 +363,21 @@ and close because the Session no longer resolves. There is no tombstone.
 ## Artifacts
 
 What agents publish in a Session ([ADR 0043](../decisions/0043-session-artifacts.md)) is in three tables
-of the same database (`persistence/artifacts.ts`; created with the other tables, no version bump):
+of the same database (`persistence/artifacts.ts`; schema version 6 added the digest of the styles):
 
-| Table                 | Holds                                                                                                                                                                   |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `artifacts`           | id, type, title and the Specification of the publishing Session, if it had one                                                                                          |
-| `artifact_versions`   | the numbered versions, never changed: digest, size and media type of the content, and the Session, Turn, provider and model that published it, kept as facts afterwards |
-| `artifact_references` | which Session published or shows which artifact                                                                                                                         |
+| Table                 | Holds                                                                                                                                                                                                         |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `artifacts`           | id, type, title and the Specification of the publishing Session, if it had one                                                                                                                                |
+| `artifact_versions`   | the numbered versions, never changed: digest, size and media type of the content, the digest of the style file of HTML, and the Session, Turn, provider and model that published it, kept as facts afterwards |
+| `artifact_references` | which Session published or shows which artifact                                                                                                                                                               |
 
 Only the references are Session-owned. They alone keep an artifact, so it outlives the Session that
 published it while another Session shows it. The reference of an answer is written in the transaction
 of the text that contains the address, for a version that exists and that the agent may read.
 
 The content is not in the database. A version names a file by its SHA-256 digest in `artifacts/`,
-beside the database; equal content is one file. The file is written first and the row after it, so a
+beside the database, and a second one for the style file of HTML; equal content is one file. A next
+version names the style file of the version before unless it brings another. The file is written first and the row after it, so a
 crash can leave an unused file but never a version without content. One sweep removes the files no
 version names: when the Runtime starts, after a Session was deleted, and after a publication was
 refused. It runs in one queue with publishing, so it never takes the file of a publication under way.

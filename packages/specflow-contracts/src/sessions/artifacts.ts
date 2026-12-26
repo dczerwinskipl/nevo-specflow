@@ -5,7 +5,7 @@ const closed = { additionalProperties: false } as const;
 
 /** Bounds of what an agent publishes. A refusal names the limit it hit. */
 export const ArtifactLimits = {
-  /** Mermaid, Markdown and SVG. */
+  /** HTML, a style file, Mermaid, Markdown and SVG, each. */
   textBytes: 256 * 1024,
   /** PNG, JPEG, GIF and WebP. */
   imageBytes: 10 * 1024 * 1024,
@@ -16,6 +16,7 @@ export const ArtifactLimits = {
 } as const;
 
 export const ArtifactTypeSchema = Type.Union([
+  Type.Literal('html'),
   Type.Literal('image'),
   Type.Literal('mermaid'),
   Type.Literal('markdown'),
@@ -26,6 +27,7 @@ export const ArtifactMediaTypeSchema = Type.Union([
   Type.Literal('image/gif'),
   Type.Literal('image/webp'),
   Type.Literal('image/svg+xml'),
+  Type.Literal('text/html'),
   Type.Literal('text/vnd.mermaid'),
   Type.Literal('text/markdown'),
 ]);
@@ -47,13 +49,20 @@ export const PublishArtifactSchema = Type.Object(
     content: Type.Optional(Type.String({ minLength: 1 })),
     /** A file of the Turn's checkout. */
     path: Type.Optional(Type.String({ minLength: 1, maxLength: 4096 })),
+    /** A `.css` file of the Turn's checkout, only with `html`; the next version keeps it. */
+    styles: Type.Optional(Type.String({ minLength: 1, maxLength: 4096 })),
     /** Publishes the next version of this artifact. */
     artifactId: Type.Optional(ArtifactIdSchema),
   },
   closed,
 );
 export const ReadArtifactSchema = Type.Object(
-  { id: ArtifactIdSchema, version: Type.Optional(ArtifactVersionNumberSchema) },
+  {
+    id: ArtifactIdSchema,
+    version: Type.Optional(ArtifactVersionNumberSchema),
+    /** The byte of a long text to read from; the start without it. */
+    offset: Type.Optional(Type.Integer({ minimum: 0 })),
+  },
   closed,
 );
 
@@ -107,7 +116,8 @@ export const SessionArtifactListSchema = Type.Object(
 );
 /**
  * `200` of `GET /api/sessions/:sessionId/artifacts/:artifactId/versions/:version`. The bytes of an
- * image are at `.../versions/:version/content`.
+ * image and the document of `html`, for a frame only, are at `.../versions/:version/content`; the
+ * file a person downloads of `html` is at `.../versions/:version/export`.
  */
 export const SessionArtifactVersionReadSchema = Type.Object(
   {
@@ -117,7 +127,7 @@ export const SessionArtifactVersionReadSchema = Type.Object(
       Type.Object({ version: ArtifactVersionNumberSchema, createdAt: Type.String() }, closed),
       { minItems: 1 },
     ),
-    /** The content of `mermaid` and `markdown`; absent for an image. */
+    /** The content of `mermaid` and `markdown`; absent for an image and for `html`. */
     text: Type.Optional(Type.String()),
   },
   closed,

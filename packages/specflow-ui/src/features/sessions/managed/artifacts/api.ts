@@ -14,8 +14,10 @@ export interface SessionArtifactsApi {
     version: number,
     signal?: AbortSignal,
   ): Promise<SessionArtifactVersionRead>;
-  /** The address of an image's bytes. */
+  /** The address of an image's bytes, or of the document that only `ArtifactFrame` may load. */
   contentUrl(sessionId: string, artifactId: string, version: number): string;
+  /** The address of an HTML artifact as a file to download. */
+  exportUrl(sessionId: string, artifactId: string, version: number): string;
 }
 
 export function createSessionArtifactsApi(
@@ -36,5 +38,7 @@ export function createSessionArtifactsApi(
       }),
     contentUrl: (sessionId, artifactId, version) =>
       `${versionPath(sessionId, artifactId, version)}/content`,
+    exportUrl: (sessionId, artifactId, version) =>
+      `${versionPath(sessionId, artifactId, version)}/export`,
   };
 }

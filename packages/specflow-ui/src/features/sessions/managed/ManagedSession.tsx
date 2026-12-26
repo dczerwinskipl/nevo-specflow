@@ -52,6 +52,7 @@ import {
   useConversationScroll,
   type ConversationScrollPosition,
 } from './conversation/useConversationScroll';
+import { ConversationPlaceContext, type ConversationPlace } from './conversation/conversationPlace';
 import { ComposerModePicker } from './ComposerPresetPicker';
 import {
   modeRunsModel,
@@ -63,6 +64,10 @@ import { createWorkInspector } from './WorkInspector';
 import { StepBriefMessage, createStepBriefStack } from './brief/StepBrief';
 import { createWorkspaceFileStack } from './workspaceFiles/WorkspaceFileStack';
 import type { WorkspaceFileReference } from './workspaceFiles/fileReferences';
+import { revealArtifact } from './artifacts/artifactBlock';
+import type { ShownArtifact } from './artifacts/artifactsPanel';
+import { useArtifactStepOnSplit } from './artifacts/artifactsStack';
+import { ArtifactPreviewProvider, useShowInConversation } from './artifacts/html/previewContext';
 import { SessionArtifactsProvider } from './artifacts/sessionArtifacts';
 import { SessionContext, sessionContextStack } from './context/SessionContext';
 import { SessionContextSourceProvider } from './context/sessionContextValue';
@@ -321,6 +326,7 @@ function ManagedSessionConversation({
   // Secondary). `localScroll` decides who owns scrolling and how the composer is positioned;
   // `isSplit` the density/Enter behaviour of the narrower stacked presentation.
   const { supportsSplit } = useWorkspaceCapabilities();
+  useArtifactStepOnSplit();
   const workspaceLayout = useWorkspaceLayout();
   const isSplit = workspaceLayout.mode === 'split';
   const localScroll = workspaceLayout.primaryScrollOwner === 'local';
@@ -703,6 +709,22 @@ function ManagedSessionConversation({
       onComposerFocused();
     }
   }, [composerFocusRequested, archived, onComposerFocused]);
+  const { resizeAround } = conversationScroll;
+  const canWrite = !!snapshot && !archived && !viewOnly;
+  const conversationPlace = useMemo<ConversationPlace>(
+    () => ({
+      scroller,
+      resizeAround,
+      write: canWrite
+        ? (text) => {
+            const { draft } = feed.getSnapshot();
+            feed.setDraft(draft.trim() ? `${draft.trimEnd()}\n\n${text}` : text);
+            editorRef.current?.focus({ preventScroll: true });
+          }
+        : undefined,
+    }),
+    [scroller, resizeAround, canWrite, feed],
+  );
   // A Send in flight (not a Stop or another command): the Composer says so at once.
   const sending = state.commandBusy && !!state.pending && !canCancel;
   // The same action in every state; only what it does is named: with the attempt's agent stopped,
@@ -723,7 +745,15 @@ function ManagedSessionConversation({
     // documents the upload contract as a known gap), so clearing the chips on Send would imply they
     // were delivered. They remain visible, with `managedSession.attach.note` under them, until the
     // user removes them.
-    void feed.send(workModeDefault);
+    const { detached } = state;
+    const sent = feed.send(workModeDefault);
+    // Who writes goes back to the end: that is where the message and its answer come.
+    conversationScroll.followLatest();
+    feed.setAway(false);
+    if (detached) {
+      // The end is not loaded; once the message is there, it is read with it.
+      void sent.then(() => feed.latest());
+    }
   };
 
   // A Work block opens its Turn's Work history. From the split width (`supportsSplit`, 840px) it
@@ -822,7 +852,7 @@ function ManagedSessionConversation({
                   from `useWorkspacePrimaryScroll()`) owns it instead. */}
           {(() => {
             const conversationBody = (
-              <>
+              <ConversationPlaceContext.Provider value={conversationPlace}>
                 <div
                   ref={setEntriesNode}
                   className={cn(
@@ -997,7 +1027,8 @@ function ManagedSessionConversation({
                       'z-20',
                       localScroll
                         ? 'sticky self-center'
-                        : 'fixed inset-x-0 flex justify-center px-4',
+                        : // Only the arrow takes a press, not the row it stands in.
+                          'pointer-events-none fixed inset-x-0 flex justify-center px-4 *:pointer-events-auto',
                     )}
                     style={{ bottom: `calc(${composerHeight}px + 0.5rem)` }}
                   >
@@ -1477,7 +1508,7 @@ function ManagedSessionConversation({
                     </div>
                   </div>
                 </div>
-              </>
+              </ConversationPlaceContext.Provider>
             );
 
             return localScroll ? (
@@ -1561,7 +1592,10 @@ export function ManagedSession({
   workspaceChanges,
   workflowSpecification,
   namingPending = false,
+  revealed,
 }: {
+  /** The artifact whose answer the Session is opened at (the link of the artifact's own window). */
+  revealed?: Pick<ShownArtifact, 'artifactId' | 'version'> | undefined;
   /**
    * The Specification the Session belongs to (the route reads its association). A Session made for
    * one of its workflow steps (`session.agentStep`) shows that step's notices above the Composer
@@ -1659,6 +1693,18 @@ export function ManagedSession({
     }),
     [api, sessionId, owner],
   );
+  const { close: closeSecondary } = useSecondaryNavigation();
+  const reveal = useCallback(
+    async (artifact: Pick<ShownArtifact, 'artifactId' | 'version'>) => {
+      if (!supportsSplit) {
+        // On a phone the panel's screens lie over the conversation.
+        await closeSecondary();
+      }
+
+      return revealArtifact(feed, artifact);
+    },
+    [feed, supportsSplit, closeSecondary],
+  );
   // Read again here (the same `feed`, so always consistent with `ManagedSessionConversation`'s own
   // read of it): only the header above needs it in this component, everything else now lives in
   // that child — see its own doc comment for why the split exists at all.
@@ -1681,6 +1727,15 @@ export function ManagedSession({
   const briefStack = useMemo(() => createStepBriefStack(api), [api]);
   const fileStack = useMemo(() => createWorkspaceFileStack(api), [api]);
   const snapshot = state.snapshot;
+  const opened = !!snapshot;
+  const showInConversation = useShowInConversation(reveal);
+  useEffect(() => {
+    if (opened && revealed) {
+      void showInConversation(revealed);
+    }
+    // Once per visit: what follows is the person's own reading.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opened]);
   const workspaceNow = useWorkspaceChangesAfterTurn(snapshot, workspaceChanges);
   // Started here and not loaded yet: the start values stand in for the snapshot's.
   const fallback = useStartedSessionFallback({
@@ -1971,78 +2026,80 @@ export function ManagedSession({
         ready={!!snapshot}
         subscribe={feed.subscribeArtifacts}
       >
-        <AppWorkspace scroll="workspace" fit="available" split="dynamic" labels={labels}>
-          <AppWorkspace.Primary
-            header={
-              <WorkspaceHeader
-                // The Session icon says what the page is (interaction-model.md "Page identity"); the
-                // agent is named once, by the transcript's speaker line.
-                icon={productIcons.session.item}
-                title={
-                  namingPending
-                    ? t('sessionNaming.provisionalTitle')
-                    : (sessionTitle ?? t('managedSession.title'))
-                }
-                subtitle={headerSubtitle}
-                status={
-                  isWaitingOnProvider ? (
-                    <Spinner size="sm" />
-                  ) : namingPending ? (
-                    <SessionNamingStatus />
-                  ) : undefined
-                }
-                actions={headerActions}
-                labels={{ moreActions: t('common.moreActions') }}
-              />
-            }
-          >
-            <ManagedSessionConversation
-              api={api}
-              sessionId={sessionId}
-              feed={feed}
-              scrollPosition={scrollPosition}
-              navigation={navigation}
-              workStack={workStack}
-              briefStack={briefStack}
-              fileStack={fileStack}
-              provider={provider}
-              selectedModelId={selectedModelId}
-              selectedEffort={selectedEffort}
-              started={fallback.pending}
-              unarchive={sessionActions.unarchive}
-              composerFocusRequested={composerFocusRequested}
-              onComposerFocused={onComposerFocused}
-              reviewChanges={
-                onReviewChanges && reviewSpecification && workspaceNow?.reviewable
-                  ? () => onReviewChanges(reviewSpecification)
-                  : undefined
+        <ArtifactPreviewProvider reveal={reveal}>
+          <AppWorkspace scroll="workspace" fit="available" split="dynamic" labels={labels}>
+            <AppWorkspace.Primary
+              header={
+                <WorkspaceHeader
+                  // The Session icon says what the page is (interaction-model.md "Page identity"); the
+                  // agent is named once, by the transcript's speaker line.
+                  icon={productIcons.session.item}
+                  title={
+                    namingPending
+                      ? t('sessionNaming.provisionalTitle')
+                      : (sessionTitle ?? t('managedSession.title'))
+                  }
+                  subtitle={headerSubtitle}
+                  status={
+                    isWaitingOnProvider ? (
+                      <Spinner size="sm" />
+                    ) : namingPending ? (
+                      <SessionNamingStatus />
+                    ) : undefined
+                  }
+                  actions={headerActions}
+                  labels={{ moreActions: t('common.moreActions') }}
+                />
               }
-              workspaceChanges={workspaceNow?.count}
-              {...(workflowSpecification ? { workflowSpecification } : {})}
-            />
-            {sessionActions.dialogs}
-          </AppWorkspace.Primary>
-          {/* Context is the default split-capable Secondary (full-session.md "Secondary tabs"):
+            >
+              <ManagedSessionConversation
+                api={api}
+                sessionId={sessionId}
+                feed={feed}
+                scrollPosition={scrollPosition}
+                navigation={navigation}
+                workStack={workStack}
+                briefStack={briefStack}
+                fileStack={fileStack}
+                provider={provider}
+                selectedModelId={selectedModelId}
+                selectedEffort={selectedEffort}
+                started={fallback.pending}
+                unarchive={sessionActions.unarchive}
+                composerFocusRequested={composerFocusRequested}
+                onComposerFocused={onComposerFocused}
+                reviewChanges={
+                  onReviewChanges && reviewSpecification && workspaceNow?.reviewable
+                    ? () => onReviewChanges(reviewSpecification)
+                    : undefined
+                }
+                workspaceChanges={workspaceNow?.count}
+                {...(workflowSpecification ? { workflowSpecification } : {})}
+              />
+              {sessionActions.dialogs}
+            </AppWorkspace.Primary>
+            {/* Context is the default split-capable Secondary (full-session.md "Secondary tabs"):
           open by default, stays closed once the user explicitly closes it, and is restored
           by the Primary "Context" action — on narrow layouts it opens the Context Secondary stack;
           on split-capable layouts it reappears whenever Context is closed, so there is always a
           way back in regardless of `supportsSplit` (§24.2). */}
-          <AppWorkspace.Secondary
-            open={contextOpen}
-            onOpenChange={setContextOpen}
-            header={<WorkspaceHeader title={t('sessions.context.title')} headingLevel={2} />}
-          >
-            <SessionContext
-              sessionId={sessionId}
-              value={contextValue}
-              onOpenSpecification={onOpenSpecification}
-              onOpenDocuments={onOpenDocuments}
-              onOpenDocumentation={openDocumentation}
-              workStack={workStack}
-              {...(workflowContext ? { workflow: workflowContext } : {})}
-            />
-          </AppWorkspace.Secondary>
-        </AppWorkspace>
+            <AppWorkspace.Secondary
+              open={contextOpen}
+              onOpenChange={setContextOpen}
+              header={<WorkspaceHeader title={t('sessions.context.title')} headingLevel={2} />}
+            >
+              <SessionContext
+                sessionId={sessionId}
+                value={contextValue}
+                onOpenSpecification={onOpenSpecification}
+                onOpenDocuments={onOpenDocuments}
+                onOpenDocumentation={openDocumentation}
+                workStack={workStack}
+                {...(workflowContext ? { workflow: workflowContext } : {})}
+              />
+            </AppWorkspace.Secondary>
+          </AppWorkspace>
+        </ArtifactPreviewProvider>
       </SessionArtifactsProvider>
     </SessionContextSourceProvider>
   );

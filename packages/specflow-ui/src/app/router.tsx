@@ -28,7 +28,10 @@ import { taskAppRoutes, specificationTaskRoute } from '../features/tasks/routes'
 import { documentsAppRoutes } from '../features/documents/routes';
 import { notesAppRoutes } from '../features/notes/routes';
 import { sessionsAppRoutes } from '../features/sessions/routes';
-import { managedSessionAppRoutes } from '../features/sessions/managed/routes';
+import {
+  managedSessionAppRoutes,
+  managedSessionRootRoutes,
+} from '../features/sessions/managed/routes';
 import { gitAppRoutes } from '../features/git/routes';
 import { docsAppRoutes } from '../features/docs/routes';
 import { settingsAppRoutes } from '../features/settings/routes';
@@ -68,6 +71,7 @@ export const uiPlaygroundRoute = createRoute({
 export const routeTree = rootRoute.addChildren([
   ...authRoutes,
   ...specsRootRoutes,
+  ...managedSessionRootRoutes,
   appRoute.addChildren([
     ...managedSessionAppRoutes,
     ...specsAppRoutes,

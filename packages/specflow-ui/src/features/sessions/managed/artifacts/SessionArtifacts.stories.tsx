@@ -367,6 +367,45 @@ export const PhoneSteps: Story = {
   },
 };
 
+const withoutNewer = (() => {
+  const snapshot = artifactsSnapshot();
+  snapshot.entries = snapshot.entries.slice(0, 2);
+
+  return artifactsSessionApi(artifactFixtures, snapshot);
+})();
+
+/** Opened as a step on a narrow window that then gets wide: the one Artifacts tab shows it. */
+export const StepOnWiderWindow: Story = {
+  ...phone,
+  args: { api: withoutNewer, owner: 'artifacts-wider-story' },
+  play: async ({ canvasElement }) => {
+    await settleViewport(820, 1180);
+    await shownArtifacts(canvasElement);
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Pokaż wersję 2' }));
+    const panel = () => activePanel(canvasElement);
+    // The panel itself is another element at another width.
+    const heading = (name: string) =>
+      waitFor(() => expect(panel().getByRole('heading', { name })).toBeVisible());
+    await heading('Ekran rezerwacji sali');
+
+    await settleViewport(1180, 820);
+    const oneTab = () =>
+      waitFor(() => expect(panel().getAllByRole('tab', { name: /Artefakty/ })).toHaveLength(1));
+    await oneTab();
+    await heading('Ekran rezerwacji sali');
+    await expect(panel().getByRole('button', { name: 'Wróć do: Artefakty' })).toBeVisible();
+
+    await userEvent.click(
+      within(canvasElement).getByRole('button', {
+        name: 'Otwórz obok rozmowy: Przebieg rezerwacji',
+      }),
+    );
+    await heading('Przebieg rezerwacji');
+    await oneTab();
+    await conversationAtRest(canvasElement);
+  },
+};
+
 const live = (() => {
   const snapshot = artifactsSnapshot();
   snapshot.entries = snapshot.entries.slice(0, 2);

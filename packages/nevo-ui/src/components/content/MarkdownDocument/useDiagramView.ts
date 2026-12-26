@@ -16,6 +16,8 @@ import {
   panBy,
   scaleRange,
   viewForKey,
+  wholeScale,
+  wholeView,
   zoomAt,
   zoomStep,
   type DiagramGeometry,
@@ -33,9 +35,18 @@ const dragThreshold = 4;
 const sameView = (a: DiagramView, b: DiagramView) =>
   Math.abs(a.scale - b.scale) < 1e-4 && Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5;
 
+/** The user's view inside the present box. */
+const shownView = (user: DiagramView | 'whole' | null, geometry: DiagramGeometry): DiagramView =>
+  user === null
+    ? fitView(geometry)
+    : user === 'whole'
+      ? wholeView(geometry)
+      : clampView(user, geometry);
+
 /**
  * Zoom and pan of one drawing in its viewport. The view is the opening one until the user zooms
- * or pans (so it follows a resize); Fit returns to it. Ctrl/Cmd + wheel and pinch zoom; a pointer
+ * or pans (so it follows a resize). Fit returns to it inline; full screen it shows the whole
+ * drawing, however small, and also follows a resize (a turned phone). Ctrl/Cmd + wheel and pinch zoom; a pointer
  * drag or two fingers pan. Inline, plain wheel and one-finger touch are left to the page; full
  * screen (`window`), where there is no page to scroll, one finger pans the drawing too.
  * `onTap`: a finger tapped the drawing, not a link in it.
@@ -43,8 +54,8 @@ const sameView = (a: DiagramView, b: DiagramView) =>
 export function useDiagramView(content: Size, mode: 'inline' | 'window', onTap?: () => void) {
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const [measured, setMeasured] = useState<Size>({ width: 0, height: 0 });
-  /** The user's view; `null` while the diagram shows its fitted view. */
-  const [userView, setUserView] = useState<DiagramView | null>(null);
+  /** The user's view; `null` while the diagram shows its opening view, `whole` after Fit. */
+  const [userView, setUserView] = useState<DiagramView | 'whole' | null>(null);
 
   useLayoutEffect(() => {
     if (!viewport) {
@@ -88,10 +99,10 @@ export function useDiagramView(content: Size, mode: 'inline' | 'window', onTap?:
     content,
     box: mode === 'inline' ? { width: inner.width, height: content.height * fit } : inner,
     fit,
+    ...(mode === 'window' ? { whole: wholeScale(content, inner) } : {}),
   };
-  const opening = fitView(geometry);
-  const view = userView ? clampView(userView, geometry) : opening;
-  const range = scaleRange(fit);
+  const view = shownView(userView, geometry);
+  const range = scaleRange(geometry);
 
   // The gesture listeners read the latest geometry; it is refreshed after every render.
   const geometryRef = useRef(geometry);
@@ -102,14 +113,18 @@ export function useDiagramView(content: Size, mode: 'inline' | 'window', onTap?:
   const update = useCallback((next: (current: DiagramView, g: DiagramGeometry) => DiagramView) => {
     setUserView((previous) => {
       const g = geometryRef.current;
-      const result = next(previous ? clampView(previous, g) : fitView(g), g);
+      const result = next(shownView(previous, g), g);
 
-      // Back at the fitted view: follow the box again.
-      return sameView(result, fitView(g)) ? null : result;
+      // Back at a view that follows the box.
+      return sameView(result, fitView(g))
+        ? null
+        : sameView(result, wholeView(g))
+          ? 'whole'
+          : result;
     });
   }, []);
 
-  const reset = useCallback(() => setUserView(null), []);
+  const showFit = useCallback(() => update((_, g) => wholeView(g)), [update]);
   const zoomIn = useCallback(
     () => update((current, g) => zoomAt(current, zoomStep, boxCentre(g), g)),
     [update],
@@ -284,14 +299,14 @@ export function useDiagramView(content: Size, mode: 'inline' | 'window', onTap?:
     // An arrow that cannot move the view (the fitted drawing) keeps scrolling the page.
     if (
       next === undefined ||
-      (event.key.startsWith('Arrow') && next !== 'reset' && sameView(next, view))
+      (event.key.startsWith('Arrow') && next !== 'fit' && sameView(next, view))
     ) {
       return;
     }
 
     event.preventDefault();
-    if (next === 'reset') {
-      reset();
+    if (next === 'fit') {
+      showFit();
     } else {
       update(() => next);
     }
@@ -305,12 +320,12 @@ export function useDiagramView(content: Size, mode: 'inline' | 'window', onTap?:
     pannable:
       content.width * view.scale > geometry.box.width + 0.5 ||
       content.height * view.scale > geometry.box.height + 0.5,
-    fitted: userView === null,
+    fitted: sameView(view, wholeView(geometry)),
     canZoomIn: view.scale < range.max - 1e-4,
     canZoomOut: view.scale > range.min + 1e-4,
     zoomIn,
     zoomOut,
-    reset,
+    showFit,
     viewportRef: setViewport,
     viewportProps: {
       onClick,

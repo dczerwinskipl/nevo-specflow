@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AppShell, AppWorkspaceProvider, useSecondaryNavigation } from '@nevo/ui';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
+import { NotificationProvider } from '../../../shared/notifications/notifications';
 import { installWorkspaceWidth } from '../../../test-support/workspaceWidth.test-support';
 import type { ManagedSessionsApi } from './api';
 import { ManagedSession } from './ManagedSession';
@@ -61,10 +62,12 @@ function renderSession(api: ManagedSessionsApi, initialWidth: number) {
         client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
       >
         <AppShell navigation={<div>Navigation</div>}>
-          <AppWorkspaceProvider>
-            <TabProbe />
-            <ManagedSession sessionId={fixtureSessionId} owner="owner-1" api={api} />
-          </AppWorkspaceProvider>
+          <NotificationProvider>
+            <AppWorkspaceProvider>
+              <TabProbe />
+              <ManagedSession sessionId={fixtureSessionId} owner="owner-1" api={api} />
+            </AppWorkspaceProvider>
+          </NotificationProvider>
         </AppShell>
       </QueryClientProvider>
     </LocalizationProvider>,

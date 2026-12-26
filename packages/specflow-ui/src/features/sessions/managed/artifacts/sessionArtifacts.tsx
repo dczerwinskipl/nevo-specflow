@@ -43,7 +43,8 @@ export function SessionArtifactsProvider({
   owner: string;
   api: SessionArtifactsApi | undefined;
   ready: boolean;
-  subscribe: (listener: () => void) => () => void;
+  /** Absent outside the conversation: the list is then read again when the person comes back. */
+  subscribe?: (listener: () => void) => () => void;
   children: ReactNode;
 }) {
   const queryClient = useQueryClient();
@@ -52,9 +53,10 @@ export function SessionArtifactsProvider({
     queryKey,
     queryFn: ({ signal }) => api!.list(sessionId, signal),
     enabled: !!api && ready,
+    refetchOnWindowFocus: !subscribe,
   });
   useEffect(
-    () => subscribe(() => void queryClient.invalidateQueries({ queryKey })),
+    () => subscribe?.(() => void queryClient.invalidateQueries({ queryKey })),
     [subscribe, queryClient, queryKey],
   );
   // Every answer reads this context, so a re-read that changes nothing must not change it.

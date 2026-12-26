@@ -305,6 +305,12 @@ describe('push and pull', () => {
     git(work, 'switch', 'elsewhere');
     git(work, 'branch', '-D', 'main');
     expect(await pull()).toEqual({ moved: false, reason: 'no-local-branch' });
+
+    // A remote without the integration branch: the local one is all there is.
+    git(work, 'branch', 'main');
+    git(bare, 'update-ref', '-d', 'refs/heads/main');
+    expect(await pull()).toEqual({ moved: false, reason: 'not-on-remote' });
+    expect(await inspectCreateOptions(engine)).toMatchObject({ defaultBaseRef: 'HEAD' });
   }, 60_000);
 });
 

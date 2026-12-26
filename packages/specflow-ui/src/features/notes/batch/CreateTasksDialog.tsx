@@ -17,6 +17,7 @@ import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 import { anotherAgentHelps, StartFailure } from '../../tasks/execution/decisions/StartFailure';
 import { RunDecisionDialog } from '../../tasks/execution/decisions/RunDecisionDialog';
 import {
+  AgentChoiceNeededError,
   TasksStepGoneError,
   useCreateTasks,
   type TasksStep,
@@ -53,7 +54,7 @@ export function CreateTasksDialog({
   const [guidance, setGuidance] = useState('');
   /** Only another agent can start: the owner chooses one. */
   const [choosing, setChoosing] = useState(false);
-  const { create, returned, starting, reset } = useCreateTasks(specId);
+  const { create, locked, starting, reset } = useCreateTasks(specId);
   const open = notes.length > 0 && step !== undefined;
   const count = notes.length;
   const title = t('agentNotes.batch.createTasks.title', { count });
@@ -73,7 +74,7 @@ export function CreateTasksDialog({
         {
           onSuccess: close,
           onError: (error) => {
-            if (anotherAgentHelps(error)) {
+            if (error instanceof AgentChoiceNeededError || anotherAgentHelps(error)) {
               setChoosing(true);
             }
           },
@@ -128,8 +129,7 @@ export function CreateTasksDialog({
                   rows={3}
                   value={guidance}
                   maxLength={GUIDANCE_MAX_LENGTH}
-                  // Sent with the return already: changing it now would reach nobody.
-                  readOnly={returned}
+                  readOnly={locked}
                   onChange={(event) => setGuidance(event.target.value)}
                 />
               </Field>
@@ -154,7 +154,7 @@ export function CreateTasksDialog({
         specId={specId}
         title={open && choosing ? title : undefined}
         pending={create.isPending}
-        error={create.error}
+        error={create.error instanceof AgentChoiceNeededError ? null : create.error}
         onStart={send}
         onClose={close}
       />

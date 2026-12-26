@@ -6,7 +6,12 @@ import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { HttpClientError } from '@nevo/http-client';
 import { ApiError } from '../../../../api';
-import { TasksStepGoneError, tasksStepOf, useCreateTasks } from './useCreateTasks';
+import {
+  AgentChoiceNeededError,
+  TasksStepGoneError,
+  tasksStepOf,
+  useCreateTasks,
+} from './useCreateTasks';
 
 const services = vi.hoisted(() => ({
   specificationActions: vi.fn(),
@@ -60,7 +65,10 @@ beforeEach(() => {
   });
   services.checkAgentExecution.mockResolvedValue({
     position: { step: 'plan' },
-    agent: { kind: 'available', session: { preferred: { kind: 'reuse', sessionId: 'planner' } } },
+    agent: {
+      kind: 'available',
+      session: { preferred: { kind: 'reuse', sessionId: 'planner' }, reuse: [] },
+    },
   });
   services.startAgentExecution.mockResolvedValue({ sessionId: 'session-1' });
 });
@@ -88,14 +96,14 @@ it('starts no agent when the return is refused', async () => {
   const result = hook();
   await run(result);
   expect(services.startAgentExecution).not.toHaveBeenCalled();
-  expect(result.current.returned).toBe(false);
+  expect(result.current.locked).toBe(false);
 });
 
 it('never returns twice, and repeats a start whose answer was lost as the same request', async () => {
   services.startAgentExecution.mockRejectedValueOnce(refused('unknown'));
   const result = hook();
   await run(result);
-  expect(result.current.returned).toBe(true);
+  expect(result.current.locked).toBe(true);
   // The start was made after all: the run is no longer ready at the step.
   services.specificationActions.mockResolvedValue(working);
   await run(result);
@@ -152,6 +160,45 @@ it('does not return again after a refused start, and starts the agent the owner 
   expect((second as { requestId: string }).requestId).not.toBe(
     (first as { requestId: string }).requestId,
   );
+});
+
+it.each([
+  ['has no agent', { kind: 'available', providerRequired: true }],
+  ['has no model', { kind: 'available', modelRequired: true }],
+  [
+    'cannot continue its Session',
+    {
+      kind: 'available',
+      session: {
+        preferred: { kind: 'reuse', sessionId: 'planner' },
+        reuse: [{ sessionId: 'planner', available: false }],
+      },
+    },
+  ],
+])('asks for an agent when the step %s, and returns once', async (_name, agent) => {
+  services.checkAgentExecution.mockResolvedValue({ position: { step: 'plan' }, agent });
+  const result = hook();
+  await run(result);
+  expect(services.startAgentExecution).not.toHaveBeenCalled();
+  await waitFor(() => expect(result.current.create.error).toBeInstanceOf(AgentChoiceNeededError));
+  await act(() =>
+    result.current.create.mutateAsync({ ...request, agent: { provider: 'other', model: 'm' } }),
+  );
+  expect(services.returnTo).toHaveBeenCalledOnce();
+  expect(services.startAgentExecution).toHaveBeenCalledOnce();
+});
+
+it('repeats a lost start of a chosen agent as it was', async () => {
+  services.specificationActions.mockResolvedValue(at('plan'));
+  services.startAgentExecution.mockRejectedValueOnce(refused('unknown'));
+  const chosen = { ...request, agent: { provider: 'other', model: 'm' } };
+  const result = hook();
+  await act(() => result.current.create.mutateAsync(chosen).catch(() => undefined));
+  await waitFor(() => expect(result.current.locked).toBe(true));
+  services.specificationActions.mockResolvedValue(working);
+  await act(() => result.current.create.mutateAsync(chosen));
+  const [first, second] = services.startAgentExecution.mock.calls;
+  expect(second).toEqual(first);
 });
 
 it('offers the declared step that drafts Tasks, except while an agent or a result would be cut off', () => {

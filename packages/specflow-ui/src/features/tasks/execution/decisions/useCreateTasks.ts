@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type {
+  AgentOption,
   AgentStepExecutionRequest,
   WorkflowActionProjection,
 } from '@nevo/specflow-contracts/workflow';
@@ -51,9 +52,29 @@ export function tasksStepOf(
 /** Creating Tasks is no longer possible as the dialog said; nothing was started. */
 export class TasksStepGoneError extends Error {}
 
+/** The step has no agent of its own that can start now: the owner chooses one. Nothing was started. */
+export class AgentChoiceNeededError extends Error {}
+
 type Agent = Pick<AgentStepExecutionRequest, 'provider' | 'model' | 'effort'>;
 type Retained = Record<string, unknown> & { requestId: string };
 type StartBody = Omit<AgentStepExecutionRequest, 'requestId'>;
+
+/** The Session a start without a choice of the owner works in, when its agent can start in it. */
+function defaultSession(option: AgentOption): AgentStepExecutionRequest['session'] {
+  if (option.kind === 'unavailable') {
+    // The start says why it is refused.
+    return { kind: 'fresh' };
+  }
+
+  const preferred = option.session?.preferred ?? { kind: 'fresh' as const };
+  const usable =
+    preferred.kind === 'reuse'
+      ? option.session?.reuse.find((entry) => entry.sessionId === preferred.sessionId)
+          ?.available !== false
+      : !option.providerRequired && !option.modelRequired;
+
+  return usable ? preferred : undefined;
+}
 
 const waitsAt = ({ position }: WorkflowActionProjection, step: string) =>
   position.kind === 'ready' && position.next?.step.id === step;
@@ -75,6 +96,7 @@ export function useCreateTasks(specId: string) {
   const [sent] = useState<{
     current: RequestAttempt<Retained> | null;
     body?: StartBody;
+    agent?: Agent | undefined;
     returned?: boolean;
   }>(() => ({ current: null }));
 
@@ -116,18 +138,22 @@ export function useCreateTasks(specId: string) {
       readonly agent?: Agent;
     }) => {
       // A start whose answer was lost is sent again as it was.
-      if (sent.current === null || agent || !sent.body) {
+      const same = JSON.stringify(agent) === JSON.stringify(sent.agent);
+      if (sent.current === null || !same || !sent.body) {
         setStarting(false);
         const message = await prepare(step, reason);
         setStarting(true);
-        const option = agent
-          ? undefined
-          : (await workflowExecutionApi.checkAgentExecution({ specId })).agent;
+        const session = agent
+          ? { kind: 'fresh' as const }
+          : defaultSession((await workflowExecutionApi.checkAgentExecution({ specId })).agent);
+        if (!session) {
+          throw new AgentChoiceNeededError();
+        }
+
+        sent.agent = agent;
         sent.body = {
           expected: { step },
-          session: (option?.kind === 'available' ? option.session?.preferred : undefined) ?? {
-            kind: 'fresh',
-          },
+          session,
           ...agent,
           ...(message !== undefined ? { message } : {}),
         };
@@ -150,11 +176,13 @@ export function useCreateTasks(specId: string) {
 
   return {
     create,
-    returned,
+    /** What the agent is told was sent already: changing it now would reach nobody. */
+    locked: returned || (starting && create.isError && writeOutcomeUnknown(create.error)),
     starting,
     reset: () => {
       sent.current = null;
       delete sent.body;
+      delete sent.agent;
       delete sent.returned;
       setReturned(false);
       setStarting(false);

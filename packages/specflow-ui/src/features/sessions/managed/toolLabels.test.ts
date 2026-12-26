@@ -55,6 +55,29 @@ describe('Work history labels', () => {
     expect(workItemTitle(t, tool('Read', 'read'))).toBe('Read file');
   });
 
+  it('says whether the web was searched or a page was read, when the tool tells', () => {
+    const tool = (text: string, subject: string): WorkSummary => ({
+      ...base,
+      title: { text, complete: true },
+      operation: 'web',
+      subject,
+    });
+    const page = 'https://nodejs.org/en';
+
+    expect(workItemTitle(t, tool('WebSearch', 'Node.js LTS'))).toBe(
+      'Searched the web · Node.js LTS',
+    );
+    expect(workItemTitle(t, tool('search_web', 'Node.js LTS'))).toBe(
+      'Searched the web · Node.js LTS',
+    );
+    expect(workItemTitle(t, tool('WebFetch', page))).toBe(`Read web page · ${page}`);
+    // Codex reports both as one tool.
+    expect(workItemTitle(t, tool('Web search', page))).toBe(`Used the web · ${page}`);
+    expect(workItemTitle(createSpecFlowI18n('pl').t, tool('WebFetch', page))).toBe(
+      `Odczytano stronę internetową · ${page}`,
+    );
+  });
+
   it('heads a permission with what the person decided, that it waits, or that it was answered', () => {
     const permission: WorkSummary = {
       ...base,

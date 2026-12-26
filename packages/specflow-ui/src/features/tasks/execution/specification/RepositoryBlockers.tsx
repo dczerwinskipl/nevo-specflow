@@ -183,11 +183,14 @@ function SimpleBlocker({
   archived,
   targetBranch,
   pull,
+  onPulled,
 }: {
   readonly blocker: RepositoryBlocker;
   readonly archived: boolean;
   readonly targetBranch?: string;
   readonly pull?: IntegrationPull | undefined;
+  /** Given where the footer does not offer the pull. */
+  readonly onPulled?: () => void;
 }) {
   const { t } = useTranslation();
   const named = targetBranch !== undefined;
@@ -278,10 +281,18 @@ function SimpleBlocker({
             title={t('workflowExecution.close.repository.behindUpstream.title', {
               branch: blocker.branch,
             })}
-            detail={
-              pull
-                ? t('workflowExecution.close.repository.behindUpstream.pull')
-                : t('workflowExecution.close.repository.behindUpstream.line')
+            detail={t('workflowExecution.close.repository.behindUpstream.line')}
+            action={
+              pull && onPulled ? (
+                <TextAction
+                  className="text-body-sm"
+                  disabled={pull.pending}
+                  aria-busy={pull.pending || undefined}
+                  onClick={() => pull.send(onPulled)}
+                >
+                  {pull.pending ? t('git.remote.pulling') : t('git.remote.pull')}
+                </TextAction>
+              ) : undefined
             }
           />
           {pull?.notice}
@@ -334,14 +345,19 @@ export function RepositoryBlockers({
   readonly specTitle: string;
   /** The integration branch, to name it; without it the texts say "the integration branch". */
   readonly targetBranch?: string;
-  /** Offered beside them, for a local integration branch that is out of date. */
+  /**
+   * For a local integration branch that is out of date: offered at its row, or in the footer when
+   * nothing else is in the way ({@link RepositoryActions}).
+   */
   readonly pull?: IntegrationPull | undefined;
-  /** An agent attempt's failed commit was made: the Close is checked again. */
+  /** A failed commit was made, or the integration branch pulled: the Close is checked again. */
   readonly onRetried: () => void;
 }) {
+  const shown = shownBlockers(repository);
+
   return (
-    <div className="grid min-w-0 gap-5" aria-live="polite">
-      {shownBlockers(repository).map((blocker, index) => {
+    <div className="grid min-w-0 gap-5">
+      {shown.map((blocker, index) => {
         const key = `${blocker.kind}-${index}`;
         switch (blocker.kind) {
           case 'uncommitted-changes':
@@ -367,6 +383,7 @@ export function RepositoryBlockers({
                 blocker={blocker}
                 archived={archived}
                 pull={pull}
+                {...(shown.length > 1 ? { onPulled: onRetried } : {})}
                 {...(targetBranch !== undefined ? { targetBranch } : {})}
               />
             );

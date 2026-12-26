@@ -275,6 +275,29 @@ describe('the integration branch on the remote', () => {
     expect(closePreview).toHaveBeenCalledTimes(2);
   });
 
+  it('is pulled at its row when something else is in the way too', async () => {
+    const calls: { name: string; input?: unknown }[] = [];
+    const both = refusal('CLOSE_PREFLIGHT', 422);
+    (both.cause as { data: Record<string, unknown> }).data.repository = [
+      { kind: 'merge-conflict', paths: ['src/a.ts'], count: 1 },
+      { kind: 'target-behind-upstream', branch: 'main', upstream: 'origin/main' },
+    ];
+    const closePreview = vi
+      .fn<WorkflowExecutionApi['closePreview']>()
+      .mockRejectedValueOnce(both)
+      .mockResolvedValue(planned());
+    const dialog = renderDialog({
+      closePreview,
+      branchRemoteApi: fakeBranchRemoteApi(localMain(), { calls }),
+    });
+
+    // The footer keeps the way on from the conflict.
+    expect(await within(dialog).findByRole('button', { name: 'Update branch' })).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Pull' }));
+    expect(await within(dialog).findByText('Ready to close')).toBeTruthy();
+    expect(calls.at(-1)).toEqual({ name: 'pullIntegration', input: { branch: 'main' } });
+  });
+
   it('says why a pull moved nothing, and does not check again', async () => {
     const closePreview = vi.fn(() => Promise.reject(behind));
     const remote = fakeBranchRemoteApi(localMain());
@@ -318,7 +341,7 @@ describe('the integration branch on the remote', () => {
     });
 
     expect(await within(dialog).findByText('Local main is out of date')).toBeTruthy();
-    expect(within(dialog).getByText('Run git pull.')).toBeTruthy();
+    expect(within(dialog).getByText('Pull the changes before closing.')).toBeTruthy();
     expect(within(dialog).queryByRole('button', { name: 'Pull' })).toBeNull();
   });
 });
@@ -395,7 +418,8 @@ describe('agent work whose commit failed', () => {
     const list = await within(dialog).findByRole('list', { name: 'Failed document commits' });
     const rows = within(list).getAllByRole('listitem');
     // A refusal the check made, not a check that failed.
-    expect(within(dialog).getByText('Cannot close yet')).toBeTruthy();
+    expect(within(dialog).getByText('A document commit failed')).toBeTruthy();
+    expect(within(dialog).getByText('Retry or resolve it in Documents.')).toBeTruthy();
     expect(rows.map((row) => row.textContent)).toEqual([
       expect.stringMatching(/^2 changes of this specification/),
       expect.stringMatching(/^1 change of Passkeys spike in the same checkout/),
@@ -435,7 +459,9 @@ describe('agent work whose commit failed', () => {
     });
     const dialog = renderDialog({ closePreview: vi.fn(() => Promise.reject(hold)) });
 
-    expect(await within(dialog).findByText('Files in its checkout are not committed')).toBeTruthy();
+    expect(
+      await within(dialog).findByText('Files in this checkout are not committed'),
+    ).toBeTruthy();
     expect(within(dialog).queryByText(/nother specification has uncommitted changes/)).toBeNull();
     const group = within(dialog).getByRole('region', { name: 'passkeys · 2' });
     expect(
@@ -544,22 +570,91 @@ describe('an agent that still works', () => {
       vi.useRealTimers();
     }
   });
+
+  it('never resets a Close that has started with an answer that comes late', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const late = Promise.withResolvers<{ blockers: [] }>();
+      const closePreview = vi
+        .fn<WorkflowExecutionApi['closePreview']>()
+        .mockRejectedValueOnce(working('CLOSE_BLOCKED', []))
+        .mockResolvedValue(planned());
+      const closeOccupancy = vi.fn(() => late.promise);
+      const dialog = renderDialog({ closePreview, closeOccupancy });
+      await within(dialog).findByText('An agent is still working');
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(closeOccupancy).toHaveBeenCalledOnce();
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Check again' }));
+      fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
+      await within(dialog).findByRole('button', { name: 'Closing…' });
+      late.resolve({ blockers: [] });
+      await vi.advanceTimersByTimeAsync(100);
+
+      expect(within(dialog).getByRole('button', { name: 'Closing…' })).toBeTruthy();
+      expect(closePreview).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('is the status when it stops the removal of the worktree, until it has finished', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const inUse = cleanupPending({ reason: 'files-in-use' });
+      const resumeClose = vi.fn(() => Promise.reject(working('CLOSE_BLOCKED', ['session-1'])));
+      const dialog = renderDialog({
+        closePreview: vi.fn(() => Promise.resolve(planned())),
+        close: vi.fn(() => Promise.resolve(inUse)),
+        closeOccupancy: vi
+          .fn<WorkflowExecutionApi['closeOccupancy']>()
+          .mockResolvedValueOnce(occupied(['session-1']))
+          .mockResolvedValue({ blockers: [] }),
+        resumeClose,
+        sessions: session('active'),
+      });
+      fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
+      fireEvent.click(await within(dialog).findByRole('button', { name: 'Try removing again' }));
+
+      expect(await within(dialog).findByText('An agent is still working')).toBeTruthy();
+      expect(within(dialog).queryByText('Another program is using the worktree')).toBeNull();
+      expect(within(dialog).getByRole('button', { name: 'Try again' })).toBeTruthy();
+      await vi.advanceTimersByTimeAsync(8_000);
+
+      // Back to what is left; the removal waits for the person.
+      expect(await within(dialog).findByText('Another program is using the worktree')).toBeTruthy();
+      expect(resumeClose).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('CloseSpecificationDialog', () => {
   it.each([
     ['pending', {}, 'The merge is not finished', 'Finish merging commit 9f3c2a1 into main in Git,'],
-    ['done', {}, 'The merge cannot be confirmed', 'Check branch main and commit 9f3c2a1 in Git,'],
+    [
+      'done',
+      {},
+      'The branch is merged, but the main folder has changed',
+      'Switch it to main, stash its changes and try again.',
+    ],
+    [
+      undefined,
+      {},
+      'The merge cannot be confirmed',
+      'Check branch main and commit 9f3c2a1 in Git,',
+    ],
     [
       'done',
       { laterCommits: true },
-      'The merge is there, but main has later commits',
+      'The branch is merged, but main has later commits',
       'Keep them on another branch, then set main to commit 9f3c2a1 and try again.',
     ],
     [
       'pending',
       { laterCommits: true },
-      'The merge is there, but main has later commits',
+      'The branch is merged, but main has later commits',
       'Keep them on another branch, then set main to commit 9f3c2a1 and try again.',
     ],
   ] as const)(
@@ -574,7 +669,7 @@ describe('CloseSpecificationDialog', () => {
           ...later,
         },
       });
-      const stopped = { ...interruptedClose, status: 'recovery-required' as const, mergeState };
+      const stopped = { ...interruptedClose, ...(mergeState ? { mergeState } : {}) };
       const resumeClose = vi.fn(() => Promise.reject(unproven));
       const dialog = renderDialog({
         closePreview: vi.fn(() => Promise.resolve(planned())),
@@ -586,16 +681,49 @@ describe('CloseSpecificationDialog', () => {
 
       expect(await within(dialog).findByText(title)).toBeTruthy();
       expect(within(dialog).getByText(line, { exact: false })).toBeTruthy();
-      expect(within(dialog).getByRole('button', { name: 'Copy commit id' })).toBeTruthy();
-      fireEvent.click(
-        within(dialog).getByRole('button', {
+      // Only where the line names the commit.
+      expect(within(dialog).queryAllByRole('button', { name: 'Copy commit id' })).toHaveLength(
+        line.includes('9f3c2a1') ? 1 : 0,
+      );
+      // The title keeps naming the operation.
+      expect(
+        within(dialog).getByRole('heading', {
           name: mergeState === 'done' ? 'Remove the worktree' : 'Finish closing',
         }),
-      );
+      ).toBeTruthy();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Try again' }));
       await waitFor(() => expect(resumeClose).toHaveBeenCalledWith(SPEC, stopped, undefined));
       expect(await within(dialog).findByText(title)).toBeTruthy();
     },
   );
+
+  it('names the command that inspects a Close only with the id of its operation', async () => {
+    const recovery = refusal('CLOSE_RECOVERY_REQUIRED', 503);
+    const sent = renderDialog({
+      closePreview: vi.fn(() => Promise.resolve(planned())),
+      close: vi.fn(() => Promise.reject(recovery)),
+    });
+    fireEvent.click(await within(sent).findByRole('button', { name: 'Close specification' }));
+    expect(await within(sent).findByText('nevo-specflow specs close-inspect op-1')).toBeTruthy();
+    expect(within(sent).getByRole('button', { name: 'Copy command' })).toBeTruthy();
+    cleanup();
+
+    const unknown = renderDialog({ closePreview: vi.fn(() => Promise.reject(recovery)) });
+    expect(await within(unknown).findByText('The Close stopped part way.')).toBeTruthy();
+    expect(within(unknown).queryByText(/close-inspect/)).toBeNull();
+  });
+
+  it('says a state that changes by itself in the region that announced the check', async () => {
+    const answered = Promise.withResolvers<ReturnType<typeof planned>>();
+    const dialog = renderDialog({ closePreview: vi.fn(() => answered.promise) });
+    const checking = await within(dialog).findByText('Checking whether it can close…');
+    const region = checking.closest('[aria-live]');
+    expect(region).not.toBeNull();
+    answered.resolve(planned());
+
+    const ready = await within(dialog).findByText('Ready to close');
+    expect(ready.closest('[aria-live]')).toBe(region);
+  });
 
   it('names uncommitted files before any press, then checks again to ready', async () => {
     const closePreview = vi
@@ -688,7 +816,7 @@ describe('CloseSpecificationDialog', () => {
     expect(within(dialog).getByText('The Specification is closed.')).toBeTruthy();
     expect(onClosed).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Try removing again' }));
-    expect(await within(dialog).findByText(/Another program is still using it/)).toBeTruthy();
+    expect(await within(dialog).findByText(/It is still in use/)).toBeTruthy();
     expect(resumeClose).toHaveBeenLastCalledWith(SPEC, inUse, undefined);
 
     // The program is gone, and a file appeared meanwhile.
@@ -709,12 +837,12 @@ describe('CloseSpecificationDialog', () => {
 
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
 
-    expect((await within(dialog).findByRole('alert')).textContent).toContain('Not closed');
+    expect(await within(dialog).findByText('Not closed')).toBeTruthy();
     expect(within(dialog).queryByRole('button', { name: 'Close specification' })).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Check again' }));
 
     expect(await within(dialog).findByRole('button', { name: 'Close specification' })).toBeTruthy();
-    expect(within(dialog).queryByRole('alert')).toBeNull();
+    expect(within(dialog).queryByText('Not closed')).toBeNull();
     await waitFor(() => expect(closePreview).toHaveBeenCalledTimes(2));
   });
 
@@ -759,9 +887,11 @@ describe('CloseSpecificationDialog', () => {
       closePreview: vi.fn(() => Promise.reject(refusal('CLOSE_SECURED_WORK_UNREADABLE', 503))),
     });
 
-    expect((await within(dialog).findByRole('alert')).textContent).toContain(
-      "The agents' discarded work of this specification cannot be read",
-    );
+    expect(
+      await within(dialog).findByText(
+        /^The agents' discarded work of this specification cannot be read/,
+      ),
+    ).toBeTruthy();
     expect(within(dialog).queryByRole('button', { name: 'Close specification' })).toBeNull();
     expect(within(dialog).getByRole('button', { name: 'Check again' })).toBeTruthy();
   });
@@ -955,7 +1085,6 @@ describe('CloseSpecificationDialog', () => {
         'Another specification has uncommitted changes in this checkout',
       ),
     ).toBeTruthy();
-    expect(within(dialog).queryByRole('alert')).toBeNull();
     // Check again is the primary action, Dismiss secondary.
     expect(within(dialog).getByRole('button', { name: 'Check again' })).toBeTruthy();
     // This specification is named, not linked.

@@ -946,15 +946,17 @@ describe('manual workflow execution', () => {
     );
     const dialog = screen.getByRole('dialog');
 
-    expect((await within(dialog).findByRole('alert')).textContent).toContain(
-      'Saved documents in this checkout are still being committed. Wait a moment',
-    );
+    expect(
+      await within(dialog).findByText(
+        /^Saved documents in this checkout are still being committed\. Wait a moment/,
+      ),
+    ).toBeTruthy();
     expect(closePreview).toHaveBeenCalledTimes(3);
     expect(within(dialog).queryByText('Saving document commits…')).toBeNull();
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Check again' }));
     await waitFor(() => expect(closePreview).toHaveBeenCalledTimes(6));
-    expect(await within(dialog).findByRole('alert')).toBeTruthy();
+    expect(await within(dialog).findByText('Could not check whether it can close')).toBeTruthy();
   });
 
   it('names which specification and which files hold the Close, and how to commit them', async () => {
@@ -1003,9 +1005,7 @@ describe('manual workflow execution', () => {
     expect(within(dialog).queryByRole('alert')).toBeNull();
     expect(within(dialog).queryByText(/Could not check/)).toBeNull();
     expect(
-      within(dialog).getByText(
-        "Saved documents in this checkout are not committed: automatic commits were off when they were saved. Commit them from that specification's Documents or with Git, then check again.",
-      ),
+      within(dialog).getByText("Commit them in that specification's Documents or with Git."),
     ).toBeTruthy();
     expect(within(dialog).getByRole('heading', { name: 'Passkeys · 10' })).toBeTruthy();
     expect(within(dialog).getByText('specs/active/passkeys/notes-0.md')).toBeTruthy();
@@ -1041,9 +1041,7 @@ describe('manual workflow execution', () => {
     );
     const dialog = screen.getByRole('dialog');
 
-    expect((await within(dialog).findByRole('status')).textContent).toContain(
-      'Checking whether Single sign-on can close…',
-    );
+    expect(await within(dialog).findByText('Checking whether it can close…')).toBeTruthy();
     // Only Cancel while checking: nothing to confirm yet.
     expect(within(dialog).queryByRole('button', { name: 'Close specification' })).toBeNull();
 

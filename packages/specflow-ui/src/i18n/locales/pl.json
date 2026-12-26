@@ -3472,21 +3472,21 @@
         "sharedWorktree": "Z tego worktree korzystają też inne specyfikacje, więc nie można go zintegrować tylko dla tej. Zamknij cały workspace albo zarchiwizuj tę specyfikację bez integracji z wiersza poleceń.",
         "conflict": "Projekt zmienił się podczas przygotowania zamknięcia. Sprawdź ponownie, aby odczytać go jeszcze raz.",
         "unavailable": "Nie można teraz odczytać plików specyfikacji. Sprawdź, czy jej katalog roboczy istnieje, i sprawdź ponownie.",
-        "recovery": "Zamykanie zatrzymało się w połowie. Sprawdź je poleceniem „nevo-specflow specs close-inspect”.",
+        "recovery": "Zamykanie zatrzymało się w połowie.",
         "gitConfig": "Sekcja git w .nevo/config.yaml jest nieprawidłowa lub niepełna. Popraw ją i sprawdź ponownie.",
         "git": "Git nie może teraz działać w folderze projektu. Sprawdź repozytorium, a potem sprawdź ponownie.",
         "documentsPending": "Zapisane dokumenty w tym katalogu roboczym wciąż są commitowane. Poczekaj chwilę i sprawdź ponownie.",
         "commitBlocked": "Git nie przyjmie teraz commita na tej gałęzi. Sprawdź ochronę gałęzi i stan repozytorium, a potem sprawdź ponownie.",
         "engine": "Zamykanie nie jest dostępne w tym Runtime.",
         "unknown": "Zamknięcie się nie rozpoczęło, a powodu nie można tu pokazać. Sprawdź ponownie; jeśli znów się nie uda, uruchom „nevo-specflow specs close <id specyfikacji> --preview” w folderze projektu.",
-        "documentsUncommitted": "Zapisane dokumenty w tym katalogu roboczym nie mają commita: automatyczne commity były wyłączone, gdy je zapisano. Zrób commit w Dokumentach tej specyfikacji albo w Git i sprawdź ponownie.",
-        "workflowStateUncommitted": "Zmiany zadań i kroków innej specyfikacji w tym katalogu roboczym nie mają jeszcze commita. Zrób ich commit w Git i sprawdź ponownie.",
-        "workflowStateUncommittedStep": "Zmiany zadań i kroków innej specyfikacji w tym katalogu roboczym nie mają jeszcze commita. Zrób ich commit w Git albo zakończ trwający tam krok (zakończenie robi ich commit) i sprawdź ponownie.",
-        "uncommittedAbandoned": "Zmiany w tym katalogu roboczym, których commit porzucono, nie mają commita. Zrób ich commit w Git i sprawdź ponownie.",
-        "uncommittedGit": "Pliki zapisane przez SpecFlow w tym katalogu roboczym nie mają commita. Zrób ich commit w Git i sprawdź ponownie.",
+        "documentsUncommitted": "Zrób ich commit w Dokumentach tej specyfikacji albo w Git.",
+        "workflowStateUncommitted": "Zrób ich commit w Git.",
+        "workflowStateUncommittedStep": "Zrób ich commit w Git albo zakończ trwający tam krok.",
+        "uncommittedAbandoned": "Zrób ich commit w Git.",
+        "uncommittedGit": "Zrób ich commit w Git.",
         "agentCommitFailed": "Agent skończył pracę, ale jej commit się nie udał. Ponów commit poniżej i sprawdź ponownie.",
-        "agentAndOthers": "Część plików w tym katalogu roboczym nie ma commita: praca agenta, której commit się nie udał, i pliki innych specyfikacji. Każda grupa poniżej mówi, jak zrobić commit jej plików; potem sprawdź ponownie.",
-        "documentsFailed": "Commit dokumentu się nie powiódł. Ponów go lub rozwiąż w Dokumentach, a potem sprawdź ponownie.",
+        "agentAndOthers": "Każda grupa poniżej mówi, jak zrobić commit jej plików.",
+        "documentsFailed": "Ponów go lub rozwiąż w Dokumentach.",
         "securedWorkUnreadable": "Nie można odczytać porzuconej pracy agentów tej specyfikacji, więc nie da się nazwać tego, co Zamknięcie by usunęło, i nic nie zostaje usunięte. Sprawdź repozytorium, a potem sprawdź ponownie.",
         "securedWorkChanged": "Porzucona praca agentów zmieniła się od tego sprawdzenia, więc Zamknięcie nie usunęłoby dokładnie tego, co zostało nazwane. Nic się nie zmieniło. Sprawdź ponownie, aby zobaczyć ją w obecnym stanie.",
         "setAsideWork": "Ta specyfikacja ma zmiany w stashu, a zamknięcie nigdy ich nie usuwa. Przywróć je albo usuń w ich zadaniu, potem sprawdź ponownie.",
@@ -3572,8 +3572,7 @@
         },
         "behindUpstream": {
           "title": "Lokalny {{branch}} jest nieaktualny",
-          "line": "Zrób git pull.",
-          "pull": "Pobierz zmiany przed zamknięciem."
+          "line": "Pobierz zmiany przed zamknięciem."
         },
         "severalMergeBases": {
           "title": "Ta gałąź i gałąź integracji były mergowane w obie strony",
@@ -3626,7 +3625,7 @@
       "documentsCheckingTitle": "Zapisywanie commitów dokumentów…",
       "documentsCheckingBody": "Zapisane dokumenty w tym katalogu roboczym wciąż są commitowane. Sprawdzenie powtórzy się samo, a zamknięcie będzie można rozpocząć, gdy commity się zakończą.",
       "checkAgain": "Sprawdź ponownie",
-      "checking": "Sprawdzanie, czy można zamknąć {{title}}…",
+      "checking": "Sprawdzanie, czy można zamknąć…",
       "checkingSlow": "Sprawdzanie repozytorium. Może to potrwać kilka sekund.",
       "checkFailed": "Nie udało się sprawdzić, czy można zamknąć specyfikację",
       "documentsMore": "+{{count}} kolejne",
@@ -3635,10 +3634,9 @@
       },
       "submitting": "Zamykanie…",
       "heldBy": {
-        "mixed": "Pliki w jej katalogu roboczym nie mają commita",
         "other": "Inna specyfikacja ma zmiany bez commita w tym katalogu roboczym",
-        "own": "Specyfikacja ma zmiany bez commita w swoim katalogu roboczym",
-        "checkout": "Pliki zapisane przez SpecFlow w tym katalogu roboczym nie mają commita"
+        "own": "Ta specyfikacja ma zmiany bez commita",
+        "checkout": "Pliki w tym katalogu roboczym nie mają commita"
       },
       "agentCommit": {
         "title": "Praca agenta, której commit się nie udał",
@@ -3710,7 +3708,7 @@
         "keepOnly": {
           "too-many-files": "Zostanie na dysku: ma za dużo plików spoza Gita.",
           "nested-repository": "Zostanie na dysku: zawiera inne repozytorium Git.",
-          "locked": "Zostanie na dysku: jest zablokowany w Gicie."
+          "locked": "Zostanie na dysku: jest zablokowany w Git."
         }
       },
       "files": {
@@ -3728,14 +3726,20 @@
         "inUse": "Worktree jest używany przez inny program",
         "onDisk": "Worktree został na dysku",
         "changed": "Worktree zmienił się po merge'u. SpecFlow go nie usunie.",
-        "stillInUse": "Nadal używa go inny program. Zamknij go i spróbuj ponownie.",
+        "stillInUse": "Nadal jest używany. Zamknij ten program i ponów usuwanie.",
         "keepOnly": {
           "too-many-files": "Ma za dużo plików spoza Gita.",
           "nested-repository": "Zawiera inne repozytorium Git.",
-          "locked": "Jest zablokowany w Gicie."
+          "locked": "Jest zablokowany w Git."
         },
         "tryRemoving": "Ponów usuwanie",
         "remove": "Usuń worktree",
+        "removeFailed": "Nie usunięto worktree",
+        "ready": "Worktree gotowy do usunięcia",
+        "changedTarget": {
+          "title": "Gałąź jest zmergowana, ale folder {{branch}} jest zmieniony",
+          "line": "Przełącz go na {{branch}}, zapisz zmiany w stashu i spróbuj ponownie."
+        },
         "noAnswer": "SpecFlow nie odpowiedział. Spróbuj ponownie.",
         "unfinishedMerge": {
           "title": "Merge nie został dokończony",
@@ -3746,7 +3750,7 @@
           "line": "Sprawdź w Git gałąź {{branch}} i commit {{commit}}, a potem spróbuj ponownie."
         },
         "laterCommits": {
-          "title": "Merge już jest, ale {{branch}} ma nowsze commity",
+          "title": "Gałąź jest zmergowana, ale {{branch}} ma nowsze commity",
           "line": "Zachowaj je na innej gałęzi, a potem ustaw {{branch}} na commicie {{commit}} i spróbuj ponownie."
         }
       },
@@ -3756,6 +3760,9 @@
         "finish": "Dokończ zamykanie"
       },
       "cannotClose": "Nie można jeszcze zamknąć",
+      "documentCommitFailed": "Commit dokumentu się nie powiódł",
+      "inspect": "Sprawdź je: <code>{{command}}</code>",
+      "tryAgain": "Spróbuj ponownie",
       "closedLine": "Specyfikacja jest zamknięta.",
       "ready": "Specyfikacja gotowa do zamknięcia",
       "agent": {
@@ -5225,7 +5232,7 @@
       "waitsConfirm": "Zatwierdzenie lub odrzucenie wymaga commita",
       "waitsRunAndClose": "Uruchomienie agenta i zamknięcie wymagają commita",
       "waitsClose": "Zamknięcie wymaga commita",
-      "incomplete": "SpecFlow nie potrafi rozróżnić tych plików. Zapisz je w commicie w Gicie.",
+      "incomplete": "SpecFlow nie potrafi rozróżnić tych plików. Zapisz je w commicie w Git.",
       "commit": "Commit",
       "failed": "Nie udało się odczytać repozytorium.",
       "viewChanges": "Zobacz zmiany",
@@ -5330,7 +5337,7 @@
       "blockerUncommitted_few": "{{count}} niezacommitowane pliki. Najpierw je zacommituj lub odłóż.",
       "blockerUncommitted_many": "{{count}} niezacommitowanych plików. Najpierw je zacommituj lub odłóż.",
       "blockerUncommitted_other": "{{count}} niezacommitowanego pliku. Najpierw je zacommituj lub odłóż.",
-      "blockerGitOperation": "Trwa rebase w Gicie. Dokończ go lub przerwij w Gicie.",
+      "blockerGitOperation": "Trwa rebase w Git. Dokończ go lub przerwij w Git.",
       "openChanges": "Otwórz zmiany",
       "openSession": "Otwórz sesję",
       "advanced": "Zaawansowane",
@@ -5419,7 +5426,7 @@
       "checkFailed": "Niespełnione",
       "outsideHeading": "Zmiany poza konfliktami",
       "outsideHint": "Dołącz je albo cofnij zmianę w edytorze.",
-      "indexChangedWhy": "Zostały dodane do indeksu w Gicie, więc nie można ich tu dołączyć. Usuń je z indeksu albo przerwij.",
+      "indexChangedWhy": "Zostały dodane do indeksu w Git, więc nie można ich tu dołączyć. Usuń je z indeksu albo przerwij.",
       "continueNeedsOutside": "Dołącz lub cofnij zmiany poza konfliktami, aby kontynuować.",
       "continueNeedsMarkers_one": "Rozwiąż pozostały {{count}} plik, aby kontynuować.",
       "continueNeedsMarkers_few": "Rozwiąż pozostałe {{count}} pliki, aby kontynuować.",
@@ -5712,8 +5719,8 @@
       "pullAfterAgent": "Pull po zakończeniu pracy agenta.",
       "pushAfterOperation": "Push po zakończeniu trwającej operacji.",
       "pullAfterOperation": "Pull po zakończeniu trwającej operacji.",
-      "protected": "Gałąź {{branch}} jest chroniona. Zrób push w Gicie.",
-      "pushTargetDiffers": "{{remote}} ma inny adres do pushu. Zrób push w Gicie.",
+      "protected": "Gałąź {{branch}} jest chroniona. Zrób push w Git.",
+      "pushTargetDiffers": "{{remote}} ma inny adres do pushu. Zrób push w Git.",
       "pushNeedsIntegration": "Żeby zrobić push, ustaw git.integrationTargetBranch.",
       "publishTitle": "Opublikować gałąź na {{host}}?",
       "publishText_one": "Gałęzi <code>{{branch}}</code> nie ma jeszcze na {{remote}}. Push wyśle {{count}} commit.",
@@ -5757,7 +5764,7 @@
       "mergeConflicts": "Jeśli wystąpią konflikty, rozwiążesz je przed zakończeniem.",
       "lastFetched": "Ostatnio pobrano {{time}}.",
       "showChanges": "Pokaż zmiany",
-      "recordsChanged": "Na {{ref}} zmieniły się zapisy tej specyfikacji. Połącz gałęzie w Gicie."
+      "recordsChanged": "Na {{ref}} zmieniły się zapisy tej specyfikacji. Połącz gałęzie w Git."
     }
   },
   "agentNotes": {

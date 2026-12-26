@@ -468,15 +468,15 @@ function heldBy(refusal: WorkflowRefusal | undefined): CloseDialogOutcome | unde
 }
 
 /**
- * Who holds the checkout, for the "cannot close yet" sentence: another Specification (`other`),
- * only the one being closed (`own`), or files of no named Specification (`checkout`).
+ * Who holds the checkout, for the status: another Specification (`other`), only the one being closed
+ * (`own`), or files of several kinds or of no named Specification (`checkout`).
  */
 export function uncommittedHolder(
   hold: UncommittedHoldDetails | undefined,
   specId: string,
-): 'other' | 'own' | 'checkout' | 'mixed' {
+): 'other' | 'own' | 'checkout' {
   if (hold && hold.owners.length > 0 && (hold.attempts?.length ?? 0) > 0) {
-    return 'mixed';
+    return 'checkout';
   }
 
   const specifications = (hold?.owners ?? []).flatMap((owner) =>

@@ -45,6 +45,35 @@ export function SessionLinks({
 }
 
 /**
+ * Whether the Overview's Sessions show all of `ids` working. `onEnd` once they did and no longer do;
+ * not when `ids` are gone.
+ */
+export function useSessionsEnd(
+  ids: readonly string[],
+  sessions: readonly SpecificationSession[],
+  onEnd: () => void,
+): boolean {
+  const named = ids.length > 0;
+  const working =
+    named &&
+    ids.every((id) => sessions.find((session) => session.id === id)?.navigationStatus === 'active');
+  const wasWorking = useRef(false);
+  const ended = useRef(onEnd);
+  ended.current = onEnd;
+  useEffect(() => {
+    if (named && wasWorking.current && !working) {
+      ended.current();
+    }
+
+    wasWorking.current = working;
+  }, [named, working]);
+
+  return working;
+}
+
+const NONE: readonly string[] = [];
+
+/**
  * An agent works in a checkout the Close needs, and `onFinished` once it does not: then the dialog
  * checks again, and never starts the Close. The Overview behind the dialog reads its Sessions every
  * 10 s; a Session it shows as working is followed there. Any other one (of another Specification, of
@@ -74,31 +103,24 @@ export function AgentWorking({
   const { t } = useTranslation();
   const { workflowExecutionApi } = useAppServices();
   const [found, setFound] = useState<readonly string[]>([]);
-  const wasFollowed = useRef(false);
   const wasBusy = useRef(false);
-  const finished = useRef(onFinished);
-  finished.current = onFinished;
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const ids = sessionIds.length > 0 ? sessionIds : found;
-  const followed =
-    overviewRefreshes &&
-    sessionIds.length > 0 &&
-    sessionIds.every(
-      (id) => sessions.find((session) => session.id === id)?.navigationStatus === 'active',
-    );
-
-  useEffect(() => {
-    if (wasFollowed.current && !followed) {
-      finished.current();
-    }
-
-    wasFollowed.current = followed;
-  }, [followed]);
+  const followed = useSessionsEnd(overviewRefreshes ? sessionIds : NONE, sessions, onFinished);
 
   usePolling(!followed, async () => {
     // A read that fails says nothing; the next one tells.
     const occupancy = await workflowExecutionApi.closeOccupancy(specId).catch(() => undefined);
-    if (!occupancy) {
+    // An answer that comes after the dialog went on must not reset a Close that has started.
+    if (!occupancy || !mounted.current) {
       return;
     }
 
@@ -106,7 +128,7 @@ export function AgentWorking({
       wasBusy.current = true;
       setFound(occupancy.blockers.flatMap(({ subjectIds }) => subjectIds));
     } else if (onlyWorktree || wasBusy.current) {
-      finished.current();
+      onFinished();
     }
   });
 

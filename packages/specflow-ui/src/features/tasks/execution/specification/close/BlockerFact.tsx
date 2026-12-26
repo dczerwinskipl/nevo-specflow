@@ -11,6 +11,7 @@ export function BlockerFact({
   detail,
   paths = [],
   count = paths.length,
+  action,
   children,
 }: {
   readonly tone?: 'attention' | 'info';
@@ -19,6 +20,8 @@ export function BlockerFact({
   readonly paths?: readonly string[];
   /** All the files, when `paths` names only the first ones. */
   readonly count?: number;
+  /** What helps against it, for a blocker without files. */
+  readonly action?: ReactNode;
   /** More about the files, shown with them. */
   readonly children?: ReactNode;
 }) {
@@ -36,7 +39,9 @@ export function BlockerFact({
           <DisclosureToggle expanded={open} onClick={() => setOpen(!open)}>
             {t('workflowExecution.close.showFiles')}
           </DisclosureToggle>
-        ) : undefined
+        ) : (
+          action
+        )
       }
     >
       {open ? (

@@ -17,6 +17,7 @@ import {
   interruptedClose,
   notMergedClose,
   pendingClose,
+  quietWorktree,
 } from './close/close.stories-support';
 
 /*
@@ -98,7 +99,7 @@ export const Checking: Story = {
   args: { scenario: 'close-checking' },
   play: async ({ canvasElement }) => {
     const dialog = await openFromNow(canvasElement);
-    await expect(dialog.getByText('Checking whether Single sign-on can close…')).toBeVisible();
+    await expect(dialog.getByText('Checking whether it can close…')).toBeVisible();
     await expect(
       await dialog.findByText(
         'Checking the repository. This can take a few seconds.',
@@ -125,9 +126,7 @@ export const CheckFailed: Story = {
   args: { scenario: 'close-check-failed' },
   play: async ({ canvasElement }) => {
     const dialog = await openFromNow(canvasElement);
-    await expect(await dialog.findByRole('alert')).toHaveTextContent(
-      'Could not check whether it can close',
-    );
+    await expect(await dialog.findByText('Could not check whether it can close')).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Check again' })).toBeVisible();
   },
 };
@@ -140,7 +139,7 @@ export const DocumentCommitFailed: Story = {
   args: { scenario: 'close-commit-failed' },
   play: async ({ canvasElement }) => {
     const dialog = await openFromNow(canvasElement);
-    await expect(await dialog.findByRole('alert')).toHaveTextContent('Cannot close yet');
+    await expect(await dialog.findByText('A document commit failed')).toBeVisible();
     // This Specification's changes, another one's, and a manual commit with its CLI command.
     const list = within(await dialog.findByRole('list', { name: 'Failed document commits' }));
     await expect(list.getAllByRole('listitem')).toHaveLength(4);
@@ -300,13 +299,18 @@ export const BlockedTasks: Story = {
 
 /** What the branch itself makes the Close wait for: a line each, their files behind Show files. */
 export const BlockedByTheBranch: Story = {
-  args: { scenario: 'close-repository-branch' },
+  args: {
+    scenario: 'close-repository-branch',
+    overrideServices: withRemote(remoteScenarios['local-main-behind']()),
+  },
   play: async ({ canvasElement }) => {
     const dialog = await openFromNow(canvasElement);
     await expect(
       await dialog.findByText('The branch also changes another Specification'),
     ).toBeVisible();
     await expect(dialog.getByText('Local main is out of date')).toBeVisible();
+    // At its row: the footer leads to the update of the branch.
+    await expect(await dialog.findByRole('button', { name: 'Pull' })).toBeVisible();
     await userEvent.click(dialog.getAllByRole('button', { name: 'Show files' })[1]!);
     await expect(dialog.getByText('and 4 more')).toBeVisible();
   },
@@ -420,6 +424,23 @@ export const ClosedWorktreeOnDisk: Story = {
   },
 };
 
+/** The program still holds it after another attempt. */
+export const ClosedStillInUse: Story = {
+  args: {
+    scenario: 'close-integrates',
+    overrideServices: withClose({
+      close: () => Promise.resolve(pendingClose({ reason: 'files-in-use' })),
+      resumeClose: () => Promise.resolve(pendingClose({ reason: 'files-in-use' })),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const dialog = await openFromNow(canvasElement);
+    await userEvent.click(await dialog.findByRole('button', CONFIRM));
+    await userEvent.click(await dialog.findByRole('button', { name: 'Try removing again' }));
+    await expect(await dialog.findByText(/It is still in use/)).toBeVisible();
+  },
+};
+
 /** Something changed in the worktree after the merge: only Keep the worktree. */
 export const ClosedWorktreeChanged: Story = {
   args: answers(pendingClose({ reason: 'worktree-changed' })),
@@ -494,6 +515,26 @@ const agentTurn = {
   blockers: [{ kind: 'session-turn-running' as const, subjectIds: [SESSION_ID], message: '' }],
 };
 
+/** An agent stops the removal of the worktree: it is the status, until it has finished. */
+export const ClosedAgentWorking: Story = {
+  args: {
+    scenario: 'close-integrates',
+    overrideServices: withClose({
+      close: () => Promise.resolve(pendingClose({ reason: 'interrupted' })),
+      resumeClose: () =>
+        Promise.reject(refusal('CLOSE_BLOCKED', { reason: 'agent-working', ...agentTurn })),
+      closeOccupancy: () => Promise.resolve(agentTurn),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const dialog = await openFromNow(canvasElement);
+    await userEvent.click(await dialog.findByRole('button', CONFIRM));
+    await userEvent.click(await dialog.findByRole('button', { name: 'Remove the worktree' }));
+    await expect(await dialog.findByText('An agent is still working')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Try again' })).toBeVisible();
+  },
+};
+
 /** An agent works in the worktree: its Session is linked, and the check runs again when it ends. */
 export const AgentWorking: Story = {
   args: {
@@ -562,6 +603,59 @@ export const OverviewWorktreeLeft: Story = {
   args: archived({ ...interruptedClose, mergeState: 'done' }),
   play: async ({ canvasElement }) => {
     await expectNotice(canvasElement, 'Only the worktree is left to remove', 'Remove the worktree');
+  },
+};
+
+const removesWorktree = (api: Partial<WorkflowExecutionApi> = {}) => ({
+  ...archived({ ...notMergedClose, mergeState: 'done' }),
+  overrideServices: withClose({
+    pendingClose: () => Promise.resolve({ operation: { ...notMergedClose, mergeState: 'done' } }),
+    worktreeClosePreview: () =>
+      Promise.resolve({
+        operationId: '2b7f0c1e-93d4-4a55-8f0e-5c1d2e3f4a5b',
+        merge: {
+          status: 'integrates',
+          sourceBranch: 'nevo-1/sso',
+          targetBranch: 'main',
+          commitsAhead: 0,
+        },
+        worktree: quietWorktree,
+      }),
+    ...api,
+  }),
+});
+
+/** The branch is merged: the new Close only removes the worktree, and says so. */
+export const ReadyToRemove: Story = {
+  args: removesWorktree(),
+  play: async ({ canvasElement }) => {
+    const canvas = await expectNotice(
+      canvasElement,
+      'Only the worktree is left to remove',
+      'Remove the worktree',
+    );
+    await userEvent.click(canvas.getByRole('button', { name: 'Remove the worktree' }));
+    const dialog = within(await within(document.body).findByRole('dialog'));
+    await expect(await dialog.findByText('Ready to remove')).toBeVisible();
+  },
+};
+
+/** The removal stopped part way: never "Not merged", and the command that inspects it. */
+export const RemovalRefused: Story = {
+  args: removesWorktree({
+    closeWorktree: () => Promise.reject(refusal('CLOSE_RECOVERY_REQUIRED', { reason: 'recovery' })),
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = await expectNotice(
+      canvasElement,
+      'Only the worktree is left to remove',
+      'Remove the worktree',
+    );
+    await userEvent.click(canvas.getByRole('button', { name: 'Remove the worktree' }));
+    const dialog = within(await within(document.body).findByRole('dialog'));
+    await userEvent.click(await dialog.findByRole('button', { name: 'Remove the worktree' }));
+    await expect(await dialog.findByText('The worktree was not removed')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Copy command' })).toBeVisible();
   },
 };
 
@@ -662,14 +756,14 @@ export const OverviewMergeHasLaterCommits: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Remove the worktree' }));
     await expect(
       await canvas.findByRole('heading', {
-        name: 'The merge is there, but main has later commits',
+        name: 'The branch is merged, but main has later commits',
       }),
     ).toBeVisible();
   },
 };
 
-/** The target has the commit, and its checkout is changed. */
-export const OverviewMergeNotConfirmed: Story = {
+/** The target has the commit, and its folder is changed or on another branch. */
+export const OverviewMergedFolderChanged: Story = {
   args: unproven('done'),
   play: async ({ canvasElement }) => {
     const canvas = await expectNotice(
@@ -679,7 +773,9 @@ export const OverviewMergeNotConfirmed: Story = {
     );
     await userEvent.click(canvas.getByRole('button', { name: 'Remove the worktree' }));
     await expect(
-      await canvas.findByRole('heading', { name: 'The merge cannot be confirmed' }),
+      await canvas.findByRole('heading', {
+        name: 'The branch is merged, but the main folder has changed',
+      }),
     ).toBeVisible();
   },
 };
@@ -798,9 +894,9 @@ export const SecuredWorkUnreadable: Story = {
   args: { scenario: 'close-discarded-unreadable' },
   play: async ({ canvasElement }) => {
     const dialog = await openFromNow(canvasElement);
-    await expect(await dialog.findByRole('alert')).toHaveTextContent(
-      "The agents' discarded work of this specification cannot be read",
-    );
+    await expect(
+      await dialog.findByText(/The agents' discarded work of this specification cannot be read/),
+    ).toBeVisible();
     await expect(dialog.queryByRole('button', CONFIRM)).toBeNull();
     await expect(dialog.getByRole('button', { name: 'Check again' })).toBeVisible();
   },
@@ -872,7 +968,7 @@ export const BlockedByAgentWorkWhoseCommitFailed: Story = {
       dialog.getByRole('button', { name: 'Retry commit of Implementation' }),
     ).toBeEnabled();
     // Agent work and another specification's files: one summary above, each group its own way.
-    await expect(dialog.getByText('Files in its checkout are not committed')).toBeVisible();
+    await expect(dialog.getByText('Files in this checkout are not committed')).toBeVisible();
     await expect(dialog.queryByText(/nother specification has uncommitted changes/)).toBeNull();
     await expect(dialog.getByRole('heading', { name: 'Passkeys spike · 3' })).toBeVisible();
     await expect(

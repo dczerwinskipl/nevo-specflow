@@ -13,6 +13,7 @@ import { refusal } from '../../../authoring/authoring.test-support';
 import type { WorkflowExecutionApi } from '../../api';
 import { SPEC } from '../../projections.stories-support';
 import { interruptedClose, notMergedClose, pendingClose } from './close.stories-support';
+import type { SpecificationSession } from './AgentWorking';
 import { PendingCloseNotice } from './PendingCloseNotice';
 
 afterEach(cleanup);
@@ -20,7 +21,22 @@ afterEach(cleanup);
 const never = () => new Promise<never>(() => undefined);
 const closeWorktree = vi.fn(never);
 
-function renderNotice(operation: CloseResult, resumeClose: WorkflowExecutionApi['resumeClose']) {
+const mergedPreview: WorkflowExecutionApi['worktreeClosePreview'] = () =>
+  Promise.resolve({
+    operationId: 'op-2',
+    merge: {
+      status: 'integrates',
+      sourceBranch: 'nevo-1/sso',
+      targetBranch: 'main',
+      commitsAhead: 0,
+    },
+  });
+
+function renderNotice(
+  operation: CloseResult,
+  resumeClose: WorkflowExecutionApi['resumeClose'],
+  worktreeClosePreview = mergedPreview,
+) {
   stubLayoutApis();
   const defaults = createSpecFlowAppServices();
   const services = createSpecFlowAppServices({
@@ -28,30 +44,24 @@ function renderNotice(operation: CloseResult, resumeClose: WorkflowExecutionApi[
       ...defaults.workflowExecutionApi,
       pendingClose: () => Promise.resolve({ operation }),
       resumeClose,
-      worktreeClosePreview: () =>
-        Promise.resolve({
-          operationId: 'op-2',
-          merge: {
-            status: 'integrates',
-            sourceBranch: 'nevo-1/sso',
-            targetBranch: 'main',
-            commitsAhead: 0,
-          },
-        }),
+      worktreeClosePreview,
       closeWorktree,
     },
   });
   const queryClient = createSpecFlowQueryClient();
   queryClient.setQueryData(runtimeKeys.info, { dataMode: 'project' });
-  render(
+  const ui = (sessions: readonly SpecificationSession[]) => (
     <QueryClientProvider client={queryClient}>
       <TestServicesRouterContext services={services}>
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
-          <PendingCloseNotice specId={SPEC} specTitle="SSO sign-in" />
+          <PendingCloseNotice specId={SPEC} specTitle="SSO sign-in" sessions={sessions} />
         </LocalizationProvider>
       </TestServicesRouterContext>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const { rerender } = render(ui([]));
+
+  return { readSessions: (sessions: readonly SpecificationSession[]) => rerender(ui(sessions)) };
 }
 
 it.each(['in-progress', 'recovery-required'] as const)(
@@ -131,9 +141,47 @@ it('removes the worktree of a merged archive with a new Close, never by resuming
   fireEvent.click(screen.getByRole('button', { name: 'Remove the worktree' }));
 
   // The preview merges nothing: the target has the branch.
+  expect(await screen.findByText('Ready to remove')).toBeTruthy();
   expect(await screen.findByText('The branch is already in', { exact: false })).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Remove the worktree' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Remove the worktree' }));
   await waitFor(() => expect(closeWorktree).toHaveBeenCalledWith(SPEC, { operationId: 'op-2' }));
   expect(resumeClose).not.toHaveBeenCalled();
+});
+
+it('never says that a merged branch was not merged', async () => {
+  closeWorktree.mockImplementationOnce(() => Promise.reject(refusal('CLOSE_CONFLICT', 409)));
+  const preview = vi.fn(mergedPreview).mockRejectedValueOnce(refusal('GIT_OPERATION_FAILED', 503));
+  renderNotice({ ...notMergedClose, mergeState: 'done' }, vi.fn(), preview);
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove the worktree' }));
+
+  expect(await screen.findByText('Could not check whether it can close')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove the worktree' }));
+
+  expect(await screen.findByText('The worktree was not removed')).toBeTruthy();
+  expect(screen.queryByText('Not merged')).toBeNull();
+});
+
+it('drops the note about an agent once the Overview shows that it ended', async () => {
+  const working = refusal('CLOSE_BLOCKED', 409);
+  Object.assign((working.cause as { data: object }).data, {
+    reason: 'agent-working',
+    blockers: [{ kind: 'session-turn-running', subjectIds: ['session-1'], message: '' }],
+  });
+  const { readSessions } = renderNotice(inUse, () => Promise.reject(working));
+  const session = (navigationStatus: 'active' | 'quiet') => [
+    { id: 'session-1', title: 'Implementation of sign-in', navigationStatus },
+  ];
+  fireEvent.click(await screen.findByRole('button', { name: 'Try removing again' }));
+  expect(await screen.findByText(/An agent is still working/)).toBeTruthy();
+
+  // Read before the refusal, it may still show the Session at rest: the note stays.
+  readSessions(session('quiet'));
+  expect(screen.getByText(/An agent is still working/)).toBeTruthy();
+  readSessions(session('active'));
+  expect(screen.getByRole('button', { name: 'Implementation of sign-in' })).toBeTruthy();
+  readSessions(session('quiet'));
+  await waitFor(() => expect(screen.queryByText(/An agent is still working/)).toBeNull());
+  expect(screen.getByRole('button', { name: 'Try removing again' })).toBeTruthy();
 });

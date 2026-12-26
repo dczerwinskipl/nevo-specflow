@@ -7,7 +7,14 @@ import {
   CloseSpecificationDialog,
   type CloseSpecificationDialogProps,
 } from '../CloseSpecificationDialog';
-import { asksAboutFiles, CleanupActions, ContinueRefused, pendingStatus } from './CleanupPending';
+import { useSessionsEnd } from './AgentWorking';
+import {
+  asksAboutFiles,
+  CleanupActions,
+  ContinueRefused,
+  pendingStatus,
+  workingSessions,
+} from './CleanupPending';
 import { pendingStateOf, type PendingState } from './pendingState';
 import { useContinueClose, usePendingClose } from './usePendingClose';
 
@@ -90,6 +97,12 @@ function UnfinishedClose(subject: Subject) {
   const pending = usePendingClose(specId).data?.operation;
   const continued = useContinueClose(specId);
   const [merging, setMerging] = useState(false);
+  // The Overview reads its Sessions again anyway: once they show that the agent ended, so does the note.
+  useSessionsEnd(
+    workingSessions(continued.refusal),
+    subject.sessions ?? [],
+    continued.forgetRefusal,
+  );
   const asked = asksAboutFiles(continued.operation?.cleanup) ? continued.operation : undefined;
 
   if (!pending || pending.status === 'completed') {
@@ -98,7 +111,13 @@ function UnfinishedClose(subject: Subject) {
 
   const state = pendingStateOf(pending);
   const status = pendingStatus(t, pending, continued);
-  const note = <ContinueRefused refusal={continued.refusal} sessions={subject.sessions} />;
+  const note = (
+    <ContinueRefused
+      refusal={continued.refusal}
+      operationId={pending.operationId}
+      sessions={subject.sessions}
+    />
+  );
   // An archive whose merge was refused is finished by a new Close, which checks first.
   const plans = pending.status === 'requires-resolution';
 
@@ -118,9 +137,11 @@ function UnfinishedClose(subject: Subject) {
               aria-busy={continued.isPending || undefined}
               onClick={() => (plans ? setMerging(true) : continued.send(pending))}
             >
-              {state === 'worktree-left'
-                ? t('workflowExecution.close.pending.remove')
-                : t('workflowExecution.close.unfinished.finish')}
+              {continued.refusal?.unfinishedMerge
+                ? t('workflowExecution.close.tryAgain')
+                : state === 'worktree-left'
+                  ? t('workflowExecution.close.pending.remove')
+                  : t('workflowExecution.close.unfinished.finish')}
             </Button>
           }
         />

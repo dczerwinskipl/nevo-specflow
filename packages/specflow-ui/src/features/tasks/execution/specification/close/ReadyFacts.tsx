@@ -53,6 +53,10 @@ function effectOf(merge: CloseMerge, archives: boolean) {
   }
 }
 
+/** The target already has the branch of an archived Specification: only its worktree is left. */
+export const mergesNothing = (merge: CloseMerge) =>
+  effectOf(merge, false).key === 'workflowExecution.close.effect.merged';
+
 /** The Close is planned, and what it does. `archives`: false when the Specification is archived. */
 export function ReadyStatus({
   merge,
@@ -67,7 +71,11 @@ export function ReadyStatus({
   return (
     <Fact
       tone="success"
-      title={t('workflowExecution.close.ready')}
+      title={
+        !archives && mergesNothing(merge)
+          ? t('workflowExecution.close.pending.ready')
+          : t('workflowExecution.close.ready')
+      }
       detail={
         <Trans
           i18nKey={effect.key}

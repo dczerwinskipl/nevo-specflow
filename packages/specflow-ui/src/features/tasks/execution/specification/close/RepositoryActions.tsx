@@ -21,8 +21,8 @@ export const shownBlockers = (repository: readonly RepositoryBlocker[]) =>
     : repository;
 
 /**
- * The way on from what stops the branch: Pull for a local integration branch that is out of date,
- * Open repository for an update that is not finished, Update branch where only that helps, each with
+ * The way on from what stops the branch: Pull for a local integration branch that is out of date (at
+ * its row instead when something else stops it too), Open repository for an update that is not finished, Update branch where only that helps, each with
  * Check again beside it; else Check again.
  */
 export function RepositoryActions({
@@ -45,7 +45,7 @@ export function RepositoryActions({
   const finishesUpdate = updateUnfinished || mergeIsOpen(repository);
   const leads = onOpenRepository && (finishesUpdate || repository.some(isClearedByUpdate));
 
-  if (pull) {
+  if (pull && shownBlockers(repository).length === 1) {
     return (
       <>
         <Button

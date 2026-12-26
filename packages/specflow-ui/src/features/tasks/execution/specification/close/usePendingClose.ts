@@ -89,6 +89,10 @@ export interface ContinuedClose {
   readonly refusal?: WorkflowRefusal;
   readonly isPending: boolean;
   readonly send: (operation: CloseOperation, files?: CloseFilesChoice) => void;
+  /** The same request again. */
+  readonly retry: () => void;
+  /** What refused it is over; the last answer stays. */
+  readonly forgetRefusal: () => void;
   readonly reset: () => void;
 }
 
@@ -137,6 +141,8 @@ export function useContinueClose(specId: string, onCompleted?: () => void): Cont
     ...(resume.isError ? { refusal: workflowRefusalOf(resume.error) } : {}),
     isPending: resume.isPending,
     send: (operation, files) => resume.mutate({ operation, ...(files ? { files } : {}) }),
+    retry: () => resume.variables && resume.mutate(resume.variables),
+    forgetRefusal: resume.reset,
     reset: () => {
       setAnswer(undefined);
       resume.reset();

@@ -268,7 +268,7 @@ describe('closeDialogOutcome', () => {
       reasonKey: 'workflowExecution.close.refusal.workflowStateUncommitted',
       uncommitted: facts,
     });
-    // Who holds the checkout, for the "cannot close yet" sentence.
+    // Who holds the checkout, for the status.
     expect(uncommittedHolder(facts, 'this-spec')).toBe('other');
     expect(uncommittedHolder(facts, other.specId)).toBe('own');
     expect(

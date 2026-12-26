@@ -613,7 +613,7 @@ export const OverviewInterrupted: Story = {
 };
 
 /** The Runtime does not continue a Close whose merge it cannot prove; it names the commit. */
-const unproven = (mergeState: 'pending' | 'done') => {
+const unproven = (mergeState: 'pending' | 'done', later: { laterCommits?: true } = {}) => {
   const operation = { ...interruptedClose, mergeState };
 
   return {
@@ -627,6 +627,7 @@ const unproven = (mergeState: 'pending' | 'done') => {
             unfinishedMerge: {
               branch: 'main',
               commit: '9f3c2a1b7d4e5f60718293a4b5c6d7e8f9012345',
+              ...later,
             },
           }),
         ),
@@ -649,7 +650,25 @@ export const OverviewMergeNotFinished: Story = {
   },
 };
 
-/** The target has the commit, and its checkout is changed or ahead of it. */
+/** The target went on after the merge: its later commits are kept before the branch moves back. */
+export const OverviewMergeHasLaterCommits: Story = {
+  args: unproven('done', { laterCommits: true }),
+  play: async ({ canvasElement }) => {
+    const canvas = await expectNotice(
+      canvasElement,
+      'Only the worktree is left to remove',
+      'Remove the worktree',
+    );
+    await userEvent.click(canvas.getByRole('button', { name: 'Remove the worktree' }));
+    await expect(
+      await canvas.findByRole('heading', {
+        name: 'The merge is there, but main has later commits',
+      }),
+    ).toBeVisible();
+  },
+};
+
+/** The target has the commit, and its checkout is changed. */
 export const OverviewMergeNotConfirmed: Story = {
   args: unproven('done'),
   play: async ({ canvasElement }) => {

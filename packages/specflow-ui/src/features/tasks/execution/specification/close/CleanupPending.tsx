@@ -57,18 +57,23 @@ export interface PendingStatus {
 }
 
 /**
- * The merge the Runtime cannot prove. Only one that is `pending` is to be finished in Git; the target
- * may also have the commit, and be changed or ahead of it.
+ * The merge the Runtime cannot prove. With later commits on top of it, those are to be kept before the
+ * branch moves back. Else only one that is `pending` is to be finished in Git; the target may also have
+ * the commit, and be changed.
  */
 export function unprovenMerge(
   t: TFunction,
-  { branch, commit }: NonNullable<WorkflowRefusal['unfinishedMerge']>,
+  { branch, commit, laterCommits }: NonNullable<WorkflowRefusal['unfinishedMerge']>,
   mergeState?: CloseOperation['mergeState'],
 ): PendingStatus {
-  const key = mergeState === 'pending' ? 'unfinishedMerge' : 'unprovenMerge';
+  const key = laterCommits
+    ? 'laterCommits'
+    : mergeState === 'pending'
+      ? 'unfinishedMerge'
+      : 'unprovenMerge';
 
   return {
-    title: t(`workflowExecution.close.pending.${key}.title`),
+    title: t(`workflowExecution.close.pending.${key}.title`, { branch }),
     detail: (
       <>
         {t(`workflowExecution.close.pending.${key}.line`, {

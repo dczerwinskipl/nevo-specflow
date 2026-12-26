@@ -3742,6 +3742,10 @@
         "unprovenMerge": {
           "title": "The merge cannot be confirmed",
           "line": "Check branch {{branch}} and commit {{commit}} in Git, then try again."
+        },
+        "laterCommits": {
+          "title": "The merge is there, but {{branch}} has later commits",
+          "line": "Keep them on another branch, then set {{branch}} to commit {{commit}} and try again."
         }
       },
       "notMerged": "The branch is waiting to be merged",

@@ -3742,6 +3742,10 @@
         "unprovenMerge": {
           "title": "Nie można potwierdzić merge'a",
           "line": "Sprawdź w Git gałąź {{branch}} i commit {{commit}}, a potem spróbuj ponownie."
+        },
+        "laterCommits": {
+          "title": "Merge już jest, ale {{branch}} ma nowsze commity",
+          "line": "Zachowaj je na innej gałęzi, a potem ustaw {{branch}} na commicie {{commit}} i spróbuj ponownie."
         }
       },
       "notMerged": "Gałąź oczekuje na integrację",

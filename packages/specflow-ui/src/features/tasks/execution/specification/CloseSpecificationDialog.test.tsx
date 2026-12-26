@@ -548,15 +548,31 @@ describe('an agent that still works', () => {
 
 describe('CloseSpecificationDialog', () => {
   it.each([
-    ['pending', 'The merge is not finished', 'Finish merging commit 9f3c2a1 into main in Git,'],
-    ['done', 'The merge cannot be confirmed', 'Check branch main and commit 9f3c2a1 in Git,'],
+    ['pending', {}, 'The merge is not finished', 'Finish merging commit 9f3c2a1 into main in Git,'],
+    ['done', {}, 'The merge cannot be confirmed', 'Check branch main and commit 9f3c2a1 in Git,'],
+    [
+      'done',
+      { laterCommits: true },
+      'The merge is there, but main has later commits',
+      'Keep them on another branch, then set main to commit 9f3c2a1 and try again.',
+    ],
+    [
+      'pending',
+      { laterCommits: true },
+      'The merge is there, but main has later commits',
+      'Keep them on another branch, then set main to commit 9f3c2a1 and try again.',
+    ],
   ] as const)(
-    'names the commit of a merge that is not proven (%s)',
-    async (mergeState, title, line) => {
+    'names the commit of a merge that is not proven (%s, %o)',
+    async (mergeState, later, title, line) => {
       const unproven = refusal('CLOSE_RECOVERY_REQUIRED', 503);
       Object.assign((unproven.cause as { data: object }).data, {
         reason: 'recovery',
-        unfinishedMerge: { branch: 'main', commit: '9f3c2a1b7d4e5f60718293a4b5c6d7e8f9012345' },
+        unfinishedMerge: {
+          branch: 'main',
+          commit: '9f3c2a1b7d4e5f60718293a4b5c6d7e8f9012345',
+          ...later,
+        },
       });
       const stopped = { ...interruptedClose, status: 'recovery-required' as const, mergeState };
       const resumeClose = vi.fn(() => Promise.reject(unproven));

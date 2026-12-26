@@ -699,8 +699,10 @@ the archived Specification:
   Specification is archived. The branch needs an update.", and offers **Update branch**, never another
   merge.
 - A resume that cannot prove the merge (`CLOSE_RECOVERY_REQUIRED` with `unfinishedMerge`) replaces the
-  message: "The merge is not finished" while `mergeState` is `pending`, else "The merge cannot be
-  confirmed". The line names the branch and the short commit, with **Copy commit id**.
+  message. With `laterCommits` it is "The merge is there, but main has later commits", and the line says to
+  keep them on another branch before main goes back to the commit. Otherwise it is "The merge is not
+  finished" while `mergeState` is `pending`, else "The merge cannot be confirmed". The line names the
+  branch and the short commit, with **Copy commit id**.
 
 Leaving the dialog opens the Overview of the archived Specification. Its message is between the
 description and the sections, read from `GET .../close/pending`, so it is there after a reload: an

@@ -89,7 +89,7 @@ export interface SessionsFeatureConfig {
   webEnabled?: boolean;
 }
 
-export const DEFAULT_PHOTOS_KEY_ENV = 'PEXELS_API_KEY';
+export const DEFAULT_PHOTOS_KEY_ENV = 'PIXABAY_API_KEY';
 /** Three agents in three worktrees: parallel work without saturating a workstation by default. */
 export const DEFAULT_MAX_CONCURRENT_AGENTS = 3;
 const MAX_CONCURRENT_AGENTS_CEILING = 16;

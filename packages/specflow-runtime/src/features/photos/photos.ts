@@ -2,7 +2,7 @@ import type { PagePictures } from '../page-pictures';
 import { drawContactSheet } from './contact-sheet';
 import { imageFacts } from './image-facts';
 import { createPhotoNetwork, refusedBy, type PhotoNetwork } from './network';
-import { createPexels } from './pexels';
+import { createPixabay } from './pixabay';
 import { PhotoRefusal, type Photos } from './port';
 import type { PhotoSource } from './source';
 import { createWikimediaCommons } from './wikimedia-commons';
@@ -34,7 +34,7 @@ async function eachOf<T, R>(
 }
 
 export function createPhotos(options: {
-  /** The name of the variable with the Pexels key, and its value now; it is read for every call. */
+  /** The name of the variable with the Pixabay key, and its value now; it is read for every call. */
   readonly key: () => { readonly name: string; readonly value: string | undefined };
   readonly pictures: Pick<PagePictures, 'take'>;
   readonly network?: PhotoNetwork;
@@ -43,11 +43,8 @@ export function createPhotos(options: {
 }): Photos {
   const { pictures, network = createPhotoNetwork(), limitMs = CALL_LIMIT_MS } = options;
   const commons = createWikimediaCommons(network, options.pauseMs);
-  function pexels(): PhotoSource | undefined {
-    const { name, value } = options.key();
-
-    return value ? createPexels(network, value, name) : undefined;
-  }
+  const withKey = createPixabay(network, options.key);
+  const pixabay = (): PhotoSource | undefined => (options.key().value ? withKey : undefined);
 
   async function image(
     source: PhotoSource,
@@ -92,7 +89,7 @@ export function createPhotos(options: {
   return {
     search: (asked, signal) =>
       inTime(signal, async (stop) => {
-        const source = pexels() ?? commons;
+        const source = pixabay() ?? commons;
         const { photos, more, remarks } = await source.search(asked, stop);
         const found = {
           source: source.name,
@@ -131,10 +128,10 @@ export function createPhotos(options: {
     fetch: (id, width, signal) =>
       inTime(signal, async (stop) => {
         const [service, number = ''] = id.split(':');
-        const source = service === 'pexels' ? pexels() : commons;
+        const source = service === 'pixabay' ? pixabay() : commons;
         if (!source) {
           throw new PhotoRefusal(
-            `A photograph of Pexels needs its key in ${options.key().name}, which is not set any more. Search again.`,
+            `A photograph of Pixabay needs its key in ${options.key().name}, which is not set any more. Search again.`,
           );
         }
 

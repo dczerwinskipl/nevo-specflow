@@ -71,7 +71,7 @@ export interface GetOptions {
   readonly headers?: Readonly<Record<string, string>>;
 }
 export interface PhotoNetwork {
-  /** The status and the body of the last answer; the body only of a 200. */
+  /** The status and the body of the last answer; the body only of a 200, and of a 400 for its reason. */
   get(url: string, options: GetOptions): Promise<{ status: number; data: Buffer }>;
 }
 
@@ -130,7 +130,9 @@ export function createPhotoNetwork(send: Send = sendHttps): PhotoNetwork {
 
           return {
             status: answer.status,
-            data: answer.status === 200 ? await bodyOf(answer, maxBytes) : Buffer.alloc(0),
+            data: [200, 400].includes(answer.status)
+              ? await bodyOf(answer, maxBytes)
+              : Buffer.alloc(0),
           };
         }
 

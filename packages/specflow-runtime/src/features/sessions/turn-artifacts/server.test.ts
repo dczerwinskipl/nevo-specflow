@@ -193,14 +193,14 @@ describe('artifact tools', () => {
   it('answers a search with numbers and authors, and a photograph with its address', async () => {
     await connect();
     const credit = {
-      source: 'Pexels',
-      page: 'https://www.pexels.com/photo/1/',
+      source: 'Pixabay',
+      page: 'https://pixabay.com/photos/1/',
       author: 'Ann',
-      licence: 'Pexels License',
+      licence: 'Pixabay Content License',
     };
     port.fetchImage.mockResolvedValueOnce({
-      source: 'Pexels',
-      photos: [{ id: 'pexels:1', title: 'Lobby', width: 3000, height: 2000, credit }],
+      source: 'Pixabay',
+      photos: [{ id: 'pixabay:1', title: 'Lobby', width: 3000, height: 2000, credit }],
       sheet: { data: Buffer.from('sheet'), mediaType: 'image/jpeg' },
       more: true,
       remarks: ['A remark.'],
@@ -209,21 +209,21 @@ describe('artifact tools', () => {
     const found = await call('fetch_image', input);
     expect(port.fetchImage).toHaveBeenCalledWith(input, expect.any(AbortSignal));
     expect(found.content[0]!.text).toContain(
-      '1. pexels:1, 3000 x 2000, "Lobby", by Ann, Pexels License',
+      '1. pixabay:1, 3000 x 2000, "Lobby", by Ann, Pixabay Content License',
     );
     expect(found.content[0]!.text).toContain('A remark.');
     expect(found.content[1]).toMatchObject({ type: 'image', mimeType: 'image/jpeg' });
     expect(artifactToolSubject(input)).toBe('hotel lobby');
-    expect(artifactToolOutput('fetch_image', found.content)).toBe('1 photograph from Pexels.');
+    expect(artifactToolOutput('fetch_image', found.content)).toBe('1 photograph from Pixabay.');
 
     port.fetchImage.mockResolvedValueOnce({
       artifact: { ...artifact, type: 'image', mediaType: 'image/jpeg', credit },
       width: 1600,
       height: 1067,
     });
-    const fetched = await call('fetch_image', { photo: 'pexels:1' });
+    const fetched = await call('fetch_image', { photo: 'pixabay:1' });
     expect(fetched.content[1]!.text).toContain(`artifact:${artifact.artifactId}@2.`);
-    expect(fetched.content[1]!.text).toContain('by Ann, Pexels License');
+    expect(fetched.content[1]!.text).toContain('by Ann, Pixabay Content License');
     const kept = artifactToolOutput('fetch_image', fetched.content);
     expect(JSON.parse(kept)).toMatchObject({ width: 1600, height: 1067 });
     expect(artifactToolResultSubject(kept)).toBe('Plan [draft]');

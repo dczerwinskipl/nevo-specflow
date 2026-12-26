@@ -20,25 +20,24 @@ const jpeg = (width: number, height: number) => {
   ]);
 };
 
-/** As https://www.pexels.com/api/documentation writes a photograph. */
-const pexelsPhoto = (changes: object = {}) => ({
-  id: 2014422,
-  width: 3024,
-  height: 3024,
-  url: 'https://www.pexels.com/photo/brown-rocks-during-golden-hour-2014422/',
-  photographer: 'Joey Farina',
-  photographer_url: 'https://www.pexels.com/@joey',
-  photographer_id: 680589,
-  avg_color: '#978E82',
-  src: {
-    original: 'https://images.pexels.com/photos/2014422/pexels-photo-2014422.jpeg',
-    medium:
-      'https://images.pexels.com/photos/2014422/pexels-photo-2014422.jpeg?auto=compress&cs=tinysrgb&h=350',
-  },
-  liked: false,
-  alt: 'Brown Rocks During Golden Hour',
+/** As https://pixabay.com/api/docs/ writes a photograph, with the fields that are read. */
+const pixabayPhoto = (changes: object = {}) => ({
+  id: 195893,
+  pageURL: 'https://pixabay.com/photos/blossom-bloom-flower-195893/',
+  type: 'photo',
+  tags: 'blossom, bloom, flower',
+  webformatURL: 'https://pixabay.com/get/35bbf209e13e39d2_640.jpg',
+  webformatWidth: 640,
+  webformatHeight: 360,
+  largeImageURL: 'https://pixabay.com/get/ed6a99fd0a76647_1280.jpg',
+  imageWidth: 4000,
+  imageHeight: 2250,
+  user_id: 48777,
+  user: 'Josch13',
+  isAiGenerated: false,
   ...changes,
 });
+const isApi = ({ hostname, pathname }: URL) => hostname === 'pixabay.com' && pathname === '/api/';
 
 /** As the API of Wikimedia Commons answered on 2026-12-26, shortened. */
 const commonsPhoto = (pageid: number, facts: object = {}, info: object = {}) => ({
@@ -77,12 +76,7 @@ const get = vi.fn<PhotoNetwork['get']>((address) => {
   return Promise.resolve({ status, data: data ?? Buffer.from(JSON.stringify(json ?? {})) });
 });
 const take = vi.fn<PagePictures['take']>();
-const photos = createPhotos({
-  key: () => ({ name: 'PEXELS_API_KEY', value: key }),
-  pictures: { take },
-  network: { get },
-  pauseMs: 1,
-});
+let photos: ReturnType<typeof createPhotos>;
 const search = (asked: object = {}) =>
   photos.search({ query: 'hotel lobby', page: 1, ...asked }, signal);
 const refusal = (work: Promise<unknown>) =>
@@ -94,6 +88,12 @@ const refusal = (work: Promise<unknown>) =>
 beforeEach(() => {
   vi.clearAllMocks();
   key = undefined;
+  photos = createPhotos({
+    key: () => ({ name: 'PIXABAY_API_KEY', value: key }),
+    pictures: { take },
+    network: { get },
+    pauseMs: 1,
+  });
   take.mockResolvedValue({
     report: {
       height: 500,
@@ -110,91 +110,135 @@ beforeEach(() => {
   });
 });
 
-describe('photographs from Pexels', () => {
+describe('photographs from Pixabay', () => {
   beforeEach(() => {
     key = 'the-key';
   });
 
   it('are searched with the key, and shown on one numbered sheet', async () => {
-    answers = ({ hostname }) =>
-      hostname === 'api.pexels.com'
+    answers = (url) =>
+      isApi(url)
         ? {
-            json: { photos: [pexelsPhoto()], next_page: 'https://api.pexels.com/v1/search?page=2' },
+            json: {
+              total: 900,
+              totalHits: 500,
+              hits: [pixabayPhoto(), pixabayPhoto({ id: 2, isAiGenerated: true })],
+            },
           }
-        : { data: jpeg(350, 350) };
-    const found = await search({ orientation: 'square', color: 'ff0000' });
+        : { data: jpeg(340, 191) };
+    const found = await search({ orientation: 'portrait', color: 'Purple' });
     expect(found).toEqual({
-      source: 'Pexels',
+      source: 'Pixabay',
       photos: [
         {
-          id: 'pexels:2014422',
-          title: 'Brown Rocks During Golden Hour',
-          width: 3024,
-          height: 3024,
+          id: 'pixabay:195893',
+          title: 'blossom, bloom, flower',
+          width: 4000,
+          height: 2250,
           credit: {
-            source: 'Pexels',
-            page: 'https://www.pexels.com/photo/brown-rocks-during-golden-hour-2014422/',
-            author: 'Joey Farina',
-            licence: 'Pexels License',
-            licencePage: 'https://www.pexels.com/license/',
+            source: 'Pixabay',
+            page: 'https://pixabay.com/photos/blossom-bloom-flower-195893/',
+            author: 'Josch13',
+            licence: 'Pixabay Content License',
+            licencePage: 'https://pixabay.com/service/license-summary/',
           },
         },
       ],
       sheet: { data: Buffer.from('sheet'), mediaType: 'image/jpeg' },
       more: true,
-      remarks: [],
+      remarks: ['Left out because AI made them: 1.'],
     });
-    const [url, options] = get.mock.calls[0]!;
-    expect(Object.fromEntries(new URL(url).searchParams)).toEqual({
-      query: 'hotel lobby',
+    expect(Object.fromEntries(new URL(get.mock.calls[0]![0]).searchParams)).toEqual({
+      key: 'the-key',
+      q: 'hotel lobby',
       page: '1',
       per_page: '12',
-      orientation: 'square',
-      color: '#ff0000',
+      safesearch: 'true',
+      image_type: 'photo',
+      orientation: 'vertical',
+      colors: 'lilac',
     });
-    expect(options.headers).toEqual({ Authorization: 'the-key' });
-    // The key goes to the API alone, never to the host of the pictures.
-    expect(get.mock.calls[1]![1].headers).toBeUndefined();
+    // The key goes to the API alone, never along with a picture.
+    expect(get.mock.calls[1]![0]).toBe('https://pixabay.com/get/35bbf209e13e39d2_340.jpg');
     expect(take.mock.calls[0]![0].document.body).toContain('<b>1</b><img alt="" src="data:image/');
   });
 
-  it('are fetched in the wanted width, never a larger one than the original', async () => {
-    answers = ({ hostname }) =>
-      hostname === 'api.pexels.com'
-        ? { json: pexelsPhoto({ width: 1500 }) }
-        : { data: jpeg(1500, 1500) };
-    const photo = await photos.fetch('pexels:2014422', 1600, signal);
-    expect(photo).toMatchObject({ mediaType: 'image/jpeg', width: 1500, height: 1500 });
-    expect(get.mock.calls.map(([url]) => url)).toEqual([
-      'https://api.pexels.com/v1/photos/2014422',
-      'https://images.pexels.com/photos/2014422/pexels-photo-2014422.jpeg?auto=compress&cs=tinysrgb&w=1500',
+  it('say which filter the service does not have', async () => {
+    answers = () => ({ json: { totalHits: 0, hits: [] } });
+    const { remarks, more } = await search({ orientation: 'square', color: '#ff0000' });
+    expect(remarks).toEqual([
+      expect.stringContaining('square'),
+      expect.stringContaining('only these colours'),
     ]);
+    expect(more).toBe(false);
+    const asked = new URL(get.mock.calls[0]![0]).searchParams;
+    expect([asked.has('orientation'), asked.has('colors')]).toEqual([false, false]);
+  });
+
+  it('are fetched in the size that fits, the largest one only when the account has it', async () => {
+    const large = 'https://pixabay.com/get/ed6a99fd0a76647_1280.jpg';
+    const full = 'https://pixabay.com/get/ed6a99fd0a76647_1920.jpg';
+    for (const [width, changes, address] of [
+      [600, {}, 'https://pixabay.com/get/35bbf209e13e39d2_640.jpg'],
+      [1280, { fullHDURL: full }, large],
+      [1600, {}, large],
+      [1600, { fullHDURL: full }, full],
+    ] as const) {
+      answers = (url) =>
+        isApi(url) ? { json: { hits: [pixabayPhoto(changes)] } } : { data: jpeg(1280, 720) };
+      photos = createPhotos({
+        key: () => ({ name: 'KEY', value: key }),
+        pictures: { take },
+        network: { get },
+      });
+      expect(await photos.fetch('pixabay:195893', width, signal)).toMatchObject({
+        mediaType: 'image/jpeg',
+        width: 1280,
+        height: 720,
+      });
+      expect(get.mock.lastCall![0]).toBe(address);
+    }
+  });
+
+  it('are asked for once in a day', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      answers = () => ({ json: { totalHits: 0, hits: [] } });
+      await search();
+      await search();
+      expect(get).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
+      await search();
+      expect(get).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('without an author, or from another host, are no answer', async () => {
-    const photo = pexelsPhoto();
     answers = () => ({
       json: {
-        photos: [
-          pexelsPhoto({ photographer: ' ' }),
-          pexelsPhoto({ url: 'https://evil.test/' }),
-          pexelsPhoto({ src: { ...photo.src, medium: 'http://127.0.0.1/a.jpg' } }),
+        hits: [
+          pixabayPhoto({ user: ' ' }),
+          pixabayPhoto({ pageURL: 'https://evil.test/' }),
+          pixabayPhoto({ webformatURL: 'http://127.0.0.1/a.jpg' }),
           null,
         ],
       },
     });
     expect((await search()).photos).toEqual([]);
-    answers = () => ({ json: pexelsPhoto({ photographer: undefined }) });
-    expect(await refusal(photos.fetch('pexels:1', 1600, signal))).toContain('no author');
+    answers = () => ({ json: { hits: [pixabayPhoto({ user: undefined })] } });
+    expect(await refusal(photos.fetch('pixabay:1', 1600, signal))).toContain('with an author');
   });
 
   it('say what is wrong with the key and with too many requests, and never the key', async () => {
-    for (const [status, reason] of [
-      [401, 'refused the key in PEXELS_API_KEY'],
-      [429, 'no more requests for about a minute'],
-      [500, 'an error (500)'],
+    for (const [status, text, reason] of [
+      [400, '[ERROR 400] Invalid or missing API key', 'refused the key in PIXABAY_API_KEY'],
+      [400, '[ERROR 400] "page" is out of valid range.', 'no such page'],
+      [429, '', 'no more requests for about a minute'],
+      [500, '', 'an error (500)'],
     ] as const) {
-      answers = () => ({ status });
+      answers = () => ({ status, data: Buffer.from(text) });
       const message = await refusal(search());
       expect(message).toContain(reason);
       expect(message).not.toContain('the-key');
@@ -237,7 +281,7 @@ describe('photographs from Wikimedia Commons', () => {
       licence: 'CC BY-SA 4.0',
       licencePage: 'https://creativecommons.org/licenses/by-sa/4.0',
     });
-    expect(found).toMatchObject({ missingKey: 'PEXELS_API_KEY', more: true });
+    expect(found).toMatchObject({ missingKey: 'PIXABAY_API_KEY', more: true });
     expect(found.remarks).toEqual([expect.stringContaining('no search by colour')]);
     expect(new URL(get.mock.calls[0]![0]).searchParams.get('gsrsearch')).toBe(
       'incategory x  lobby  filemime:image/jpeg filew:>1200',
@@ -332,8 +376,8 @@ describe('photographs from Wikimedia Commons', () => {
     expect(get).toHaveBeenCalledTimes(4);
   });
 
-  it('a photograph of Pexels needs the key again', async () => {
-    expect(await refusal(photos.fetch('pexels:1', 1600, signal))).toContain('PEXELS_API_KEY');
+  it('a photograph of Pixabay needs the key again', async () => {
+    expect(await refusal(photos.fetch('pixabay:1', 1600, signal))).toContain('PIXABAY_API_KEY');
     expect(get).not.toHaveBeenCalled();
   });
 

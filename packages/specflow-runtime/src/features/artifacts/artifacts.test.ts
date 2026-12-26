@@ -242,10 +242,10 @@ describe('artifacts', () => {
     for (const [input, reason] of [
       [{}, 'exactly one of query and photo'],
       [{ query: '  ' }, 'exactly one of query and photo'],
-      [{ query: 'a', photo: 'pexels:1' }, 'only with width'],
+      [{ query: 'a', photo: 'pixabay:1' }, 'only with width'],
       [{ query: 'a', width: 800 }, 'width goes only with photo'],
       [{ photo: 'https://a.test/x.jpg' }, '/photo'],
-      [{ photo: 'pexels:1', width: 4000 }, '/width'],
+      [{ photo: 'pixabay:1', width: 4000 }, '/width'],
       [{ query: 'a', url: 'https://a.test/x.jpg' }, 'Invalid input'],
     ] as const) {
       await expect(agent.fetchImage!(input)).rejects.toThrow(reason);
@@ -268,7 +268,7 @@ describe('artifacts', () => {
   });
 
   it('bounds the photographs of a Turn', async () => {
-    photos.search.mockResolvedValue({ source: 'Pexels', photos: [], more: false, remarks: [] });
+    photos.search.mockResolvedValue({ source: 'Pixabay', photos: [], more: false, remarks: [] });
     const agent = turn();
     for (let asked = 0; asked < ArtifactLimits.photoSearchesPerTurn; asked += 1) {
       await agent.fetchImage!({ query: 'a' });

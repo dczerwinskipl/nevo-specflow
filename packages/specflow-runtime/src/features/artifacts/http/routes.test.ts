@@ -184,13 +184,13 @@ describe('artifact routes', () => {
   });
 
   const credit = {
-    source: 'Pexels',
-    page: 'https://www.pexels.com/photo/1/',
+    source: 'Pixabay',
+    page: 'https://pixabay.com/photos/1/',
     author: 'Ann',
-    licence: 'Pexels License',
+    licence: 'Pixabay Content License',
   };
   const photo = (bytes: string, changes: Partial<FetchedPhoto> = {}): FetchedPhoto => ({
-    id: 'pexels:1',
+    id: 'pixabay:1',
     title: 'Lobby',
     width: 800,
     height: 600,
@@ -205,14 +205,14 @@ describe('artifact routes', () => {
   it('shows photographs with their author in pages of the Session, as they were then', async () => {
     const mine = await open('Mine', 'S1');
     fetchPhoto.mockResolvedValueOnce(photo('small'));
-    const fetched = await mine.port.fetchImage!({ photo: 'pexels:1', width: 800 });
+    const fetched = await mine.port.fetchImage!({ photo: 'pixabay:1', width: 800 });
     if (!('artifact' in fetched)) {
       throw new Error('No photograph.');
     }
 
     const { artifact } = fetched;
     expect(artifact).toMatchObject({
-      title: 'Lobby (pexels 1)',
+      title: 'Lobby (pixabay 1)',
       type: 'image',
       version: 1,
       credit,
@@ -241,7 +241,7 @@ describe('artifact routes', () => {
 
     // The same photograph in another size is its next version; the page keeps the one it had.
     fetchPhoto.mockResolvedValueOnce(photo('large'));
-    expect(await mine.port.fetchImage!({ photo: 'pexels:1' })).toMatchObject({
+    expect(await mine.port.fetchImage!({ photo: 'pixabay:1' })).toMatchObject({
       artifact: { artifactId: artifact.artifactId, version: 2 },
     });
     expect((await get(at + '1/content')).body).toContain(dataOf('small'));
@@ -268,7 +268,7 @@ describe('artifact routes', () => {
   it('keeps the photographs of a page as long as the page, whatever happens to theirs', async () => {
     const source = await open('Photographs', 'S1');
     fetchPhoto.mockResolvedValueOnce(photo('lobby'));
-    const fetched = await source.port.fetchImage!({ photo: 'pexels:1' });
+    const fetched = await source.port.fetchImage!({ photo: 'pixabay:1' });
     const { artifactId } = 'artifact' in fetched ? fetched.artifact : { artifactId: '' };
     const mine = await open('Mine', 'S1');
     const page = await mine.publish({
@@ -293,7 +293,7 @@ describe('artifact routes', () => {
   it('refuses a page with too many or too large pictures, with the numbers', async () => {
     const mine = await open('Mine', 'S1');
     fetchPhoto.mockResolvedValueOnce(photo('x'.repeat(5 * 1024 * 1024)));
-    const fetched = await mine.port.fetchImage!({ photo: 'pexels:1' });
+    const fetched = await mine.port.fetchImage!({ photo: 'pixabay:1' });
     const { artifactId } = 'artifact' in fetched ? fetched.artifact : { artifactId: '' };
     const image = `<img src="artifact:${artifactId}">`;
     await expect(

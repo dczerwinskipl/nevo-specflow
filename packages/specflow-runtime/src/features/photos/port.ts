@@ -2,7 +2,7 @@ import type { ArtifactCredit, FetchImage } from '@nevo/specflow-contracts/sessio
 
 /** A photograph of a photo service, with everything an agent may know before it is fetched. */
 export interface FoundPhoto {
-  /** `pexels:<number>` or `commons:<number>`: the only thing an agent sends back. */
+  /** `pixabay:<number>` or `commons:<number>`: the only thing an agent sends back. */
   readonly id: string;
   /** One line that says what it shows. */
   readonly title: string;

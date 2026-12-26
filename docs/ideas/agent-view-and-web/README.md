@@ -94,8 +94,11 @@ that may use the web (rules under [the web](#the-web); [ADR 0043](../../architec
 | `query`, `orientation`, `color`, `page` | One contact sheet of up to 12 numbered photographs, with id, size, author, licence |
 | `photo`, `width` (320 to 1920)          | An image artifact, 1600 px wide without `width`, with source, author and licence   |
 
-- Pexels with a key, Wikimedia Commons without one. How to add the key is in
-  [configuration](../../architecture/runtime/configuration.md#keys-of-outside-services).
+- Pixabay with a key, Wikimedia Commons without one. How to add the key is in
+  [configuration](../../architecture/runtime/configuration.md#keys-of-outside-services). Pexels was planned, but it gives out no new keys
+  (2026-12-26), and Unsplash wants its pictures loaded from its own servers, which a page here cannot do.
+- Pixabay gives photographs up to 1280 px on the longer side; the 1920 px version only to an account it approved for full access. Its
+  terms ask that an answer is kept for 24 hours, so the Runtime remembers it. Pictures it marks as made by AI are left out. It searches by 14 named colours.
 - From Wikimedia Commons only public domain, CC0, CC BY and CC BY-SA, and only with a known author. It has
   no search by colour.
 - A page uses the photograph as `artifact:<id>@<version>` wherever an address of a picture stands; another width
@@ -114,7 +117,7 @@ Open:
 - the name of the key has no row on the Settings page;
 - Wikimedia allows 10 requests in a minute without contact data in the `User-Agent` and 200 with it
   ([limits](https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits)). SpecFlow sends a generic name, so a page
-  with many photographs needs Pexels. The address of a product page there is a decision of the owner.
+  with many photographs needs Pixabay. The address of a product page there is a decision of the owner.
 
 ### The web
 

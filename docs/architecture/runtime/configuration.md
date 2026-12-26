@@ -98,7 +98,7 @@ sessions:
   browser: # local only; default: an installed Chrome, Edge or Chromium
     executable: C:\Program Files\Google\Chrome\Application\chrome.exe
   photos:
-    apiKeyEnv: PEXELS_API_KEY # the name of the key, never the key; this is the default
+    apiKeyEnv: PIXABAY_API_KEY # the name of the key, never the key; this is the default
 
 git:
   enabled: true
@@ -213,13 +213,13 @@ By default, **local configuration overrides project configuration** per key (whi
 
 ### Keys of outside services
 
-Configuration names a key, in upper-case letters, digits and `_`, and never holds it: `sessions.photos.apiKeyEnv` (default `PEXELS_API_KEY`) and
+Configuration names a key, in upper-case letters, digits and `_`, and never holds it: `sessions.photos.apiKeyEnv` (default `PIXABAY_API_KEY`) and
 `apiKeyEnv` of `ai.embeddings` and `ai.reranking`. The Runtime looks for that name in its own environment
 and then in `.nevo/local/.env`:
 
 ```dotenv
 # .nevo/local/.env (ignored by Git)
-PEXELS_API_KEY=...
+PIXABAY_API_KEY=...
 ```
 
 - One `NAME=value` per line. Empty lines and lines that begin with `#` are skipped, and quotes around a value
@@ -234,11 +234,12 @@ PEXELS_API_KEY=...
 #### Photographs for agents
 
 Agents find photographs with `fetch_image`, wherever they may use the web (`sessions.web.enabled`). Without a key they come from Wikimedia Commons, which has fewer
-photographs that suit a product, takes only about 10 requests in a minute from SpecFlow and is at times too busy. For photographs from Pexels:
+photographs that suit a product, takes only about 10 requests in a minute from SpecFlow and is at times too busy. For photographs from Pixabay:
 
-1. Get a free key at <https://www.pexels.com/api/>.
-2. Write the line `PEXELS_API_KEY=<your key>` in `.nevo/local/.env` of the project.
-3. Ask an agent for a photograph. The answer of the tool says that it is from Pexels. A key that Pexels does
+1. Create a free account at <https://pixabay.com>. Signed in, open <https://pixabay.com/api/docs/>: the key is on that page, under
+   "Parameters".
+2. Write the line `PIXABAY_API_KEY=<your key>` in `.nevo/local/.env` of the project.
+3. Ask an agent for a photograph. The answer of the tool says that it is from Pixabay. A key that Pixabay does
    not accept is named in the answer too.
 
 ### Session providers: project and workstation

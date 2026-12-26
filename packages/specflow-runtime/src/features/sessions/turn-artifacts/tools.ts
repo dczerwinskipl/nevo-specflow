@@ -213,7 +213,8 @@ Use photographs where a real product would have them. For icons, charts and logo
         },
         photo: {
           type: 'string',
-          description: 'The id of one photograph of a search, such as pexels:1234 or commons:1234.',
+          description:
+            'The id of one photograph of a search, such as pixabay:1234 or commons:1234.',
         },
         width: {
           type: 'integer',

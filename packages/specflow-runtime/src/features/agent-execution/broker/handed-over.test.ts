@@ -95,12 +95,12 @@ describe('the artifacts a finish hands over', () => {
     const photo = {
       artifactId: '22222222-2222-4222-8222-222222222222',
       version: 1,
-      title: "Zoë's café *(evening)* (pexels 1)",
+      title: "Zoë's café *(evening)* (pixabay 1)",
       mediaType: 'image/jpeg' as const,
       data: Buffer.from('jpeg'),
       credit: {
-        source: 'Pexels',
-        page: 'https://www.pexels.com/photo/1/',
+        source: 'Pixabay',
+        page: 'https://pixabay.com/photos/1/',
         author: 'Ann [x](http://evil.test)',
         licence: 'CC BY 4.0',
         licencePage: 'https://creativecommons.org/licenses/by/4.0/',
@@ -136,7 +136,7 @@ describe('the artifacts a finish hands over', () => {
       return handedOver!.document;
     };
 
-    const file = 'zoe-s-cafe-evening-pexels-1-22222222.jpg';
+    const file = 'zoe-s-cafe-evening-pixabay-1-22222222.jpg';
     const document = await handOver('mocks/My page (1).html', false);
     const beside = 'My%20page%20%281%29-photos';
     expect(String(document.content)).toBe(
@@ -166,7 +166,7 @@ describe('the artifacts a finish hands over', () => {
         '',
         'File, author, licence and page.',
         '',
-        `- \`${file}\`: Ann \\[x\\](http://evil.test), [CC BY 4.0](<https://creativecommons.org/licenses/by/4.0/>), Pexels: <https://www.pexels.com/photo/1/>`,
+        `- \`${file}\`: Ann \\[x\\](http://evil.test), [CC BY 4.0](<https://creativecommons.org/licenses/by/4.0/>), Pixabay: <https://pixabay.com/photos/1/>`,
         '',
       ].join('\n'),
     );

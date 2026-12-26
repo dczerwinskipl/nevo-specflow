@@ -262,7 +262,7 @@ export function createArtifacts(options: {
           ...found,
           remarks: tell
             ? [
-                `Pexels usually has better photographs, but there is no key for it. The user can add one: a free key from https://www.pexels.com/api/ as the line ${missingKey}=<key> in .nevo/local/.env. Say so once in your answer, and never ask for the key itself.`,
+                `Pixabay usually has better photographs, but there is no key for it. The user can add one: a free account at https://pixabay.com shows a key at https://pixabay.com/api/docs/, which goes as the line ${missingKey}=<key> in .nevo/local/.env. Say so once in your answer, and never ask for the key itself.`,
                 ...remarks,
               ]
             : remarks,

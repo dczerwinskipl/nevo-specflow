@@ -26,23 +26,23 @@ it('takes values as they are written', () => {
 it('reads a key that is added, changed or removed while the Runtime runs', async () => {
   const file = join(root, '.nevo', 'local', '.env');
   const environment = localEnvironment(root, { SET: 'from the process', EMPTY: '' });
-  expect(environment.PEXELS_API_KEY).toBeUndefined();
-  await writeFile(file, 'PEXELS_API_KEY=first\nSET=from the file\nEMPTY=from the file');
-  expect(environment.PEXELS_API_KEY).toBe('first');
+  expect(environment.PIXABAY_API_KEY).toBeUndefined();
+  await writeFile(file, 'PIXABAY_API_KEY=first\nSET=from the file\nEMPTY=from the file');
+  expect(environment.PIXABAY_API_KEY).toBe('first');
   expect(environment.SET).toBe('from the process');
   expect(environment.EMPTY).toBe('');
-  await writeFile(file, 'PEXELS_API_KEY=second');
-  expect(environment.PEXELS_API_KEY).toBe('second');
+  await writeFile(file, 'PIXABAY_API_KEY=second');
+  expect(environment.PIXABAY_API_KEY).toBe('second');
   await rm(file);
-  expect(environment.PEXELS_API_KEY).toBeUndefined();
+  expect(environment.PIXABAY_API_KEY).toBeUndefined();
 });
 
 it('reaches no provider, neither from the file nor from the environment of the Runtime', async () => {
-  await writeFile(join(root, '.nevo', 'local', '.env'), 'PEXELS_API_KEY=secret');
+  await writeFile(join(root, '.nevo', 'local', '.env'), 'PIXABAY_API_KEY=secret');
   const environment = localEnvironment(root);
-  expect(environment.PEXELS_API_KEY).toBe('secret');
-  expect(process.env.PEXELS_API_KEY).toBeUndefined();
-  for (const host of [environment, { ...process.env, PEXELS_API_KEY: 'secret' }]) {
+  expect(environment.PIXABAY_API_KEY).toBe('secret');
+  expect(process.env.PIXABAY_API_KEY).toBeUndefined();
+  for (const host of [environment, { ...process.env, PIXABAY_API_KEY: 'secret' }]) {
     expect(JSON.stringify(projectProviderEnvironment({ host }))).not.toContain('secret');
   }
 });

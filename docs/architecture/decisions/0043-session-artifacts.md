@@ -109,7 +109,7 @@ tied to its own account or its own application.
     limits are in
     [pictures of pages for agents](../runtime/page-pictures.md).
 15. **Photographs come through the Runtime, and only with an author and a licence.** The agent gives words, and
-    then the id of a photograph, never an address. The Runtime asks Pexels when it has a key and Wikimedia
+    then the id of a photograph, never an address. The Runtime asks Pixabay when it has a key and Wikimedia
     Commons when it has none, at fixed hosts over https. It checks redirects, addresses, sizes and the type of
     the bytes. A request carries the words of the agent and a generic client name. A photograph becomes an image
     artifact whose version keeps source, page, author and licence as fields.

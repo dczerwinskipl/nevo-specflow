@@ -35,6 +35,8 @@ export interface OwnerChangeEvent {
   readonly phrase: string;
   /** Body lines of the commit. */
   readonly details?: readonly string[];
+  /** The change was made while an agent works in the checkout: it is committed after its Turn. */
+  readonly agentWorking?: true;
 }
 
 export interface StepFinishedEvent {
@@ -97,7 +99,8 @@ export type PostActionResult =
       readonly status: 'skipped';
       /**
        * Why the action does not apply (`git-disabled`, `auto-commit-on`, `nothing-to-commit`;
-       * `no-operation`: the change names no operation to commit, a replayed finish).
+       * `no-operation`: the change names no operation to commit, a replayed finish;
+       * `agent-working`: committed once the Turn that works in the checkout ended).
        */
       readonly reason: string;
     }

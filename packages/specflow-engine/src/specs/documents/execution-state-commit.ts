@@ -6,7 +6,7 @@ import { openVersionControl } from '../../version-control';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import { effectiveAutoCommit } from '../../version-control/worktrees/policy';
 import { resolveSpecification } from '../discovery';
-import { readLedgerRecord } from '../durable';
+import { listLedgerRecords, readLedgerRecord } from '../durable';
 import { pruneUncommitted } from '../uncommitted';
 import { NO_ATTEMPT_COMMIT_HOLDS } from '../uncommitted/attempts';
 import { DocumentError } from '../document-rules/errors';
@@ -52,8 +52,14 @@ export type ExecutionStateCommitOutcome =
    * nothing is committed, and nothing is swept in its name.
    */
   | { readonly kind: 'no-operation' }
-  /** Git is disabled, or auto-commit is on (the queue commits the workflow state by itself). */
-  | { readonly kind: 'not-applicable'; readonly reason: 'git-disabled' | 'auto-commit-on' };
+  /**
+   * Git is disabled, auto-commit is on (the queue commits the workflow state by itself), or an agent
+   * works in the checkout (`commitLeftDecisions` commits it after its Turn).
+   */
+  | {
+      readonly kind: 'not-applicable';
+      readonly reason: 'git-disabled' | 'auto-commit-on' | 'agent-working';
+    };
 
 /** What the commit of the execution state says: `phrase` in its subject, `details` in its body. */
 export interface ExecutionStateCommitChange {
@@ -72,6 +78,10 @@ export interface ExecutionStateCommitChange {
    * though the Specification run record is a shared file (`planOwnerCommit`).
    */
   readonly subject: { readonly taskId?: string | undefined };
+  /** An agent works in the checkout: nothing is committed now (`agent-working`). */
+  readonly agentWorking?: true;
+  /** Also with automatic commits on: what the queue never commits (`commitLeftDecisions`). */
+  readonly leftUncommitted?: true;
 }
 
 /** How often a commit planned on a ledger that changed before its admission is planned again. */
@@ -136,7 +146,11 @@ export async function commitExecutionState(
     return { kind: 'not-applicable', reason: 'git-disabled' };
   }
 
-  if (effectiveAutoCommit(policy, 'documents').auto) {
+  if (change.agentWorking) {
+    return { kind: 'not-applicable', reason: 'agent-working' };
+  }
+
+  if (effectiveAutoCommit(policy, 'documents').auto && change.leftUncommitted !== true) {
     return { kind: 'not-applicable', reason: 'auto-commit-on' };
   }
 
@@ -172,7 +186,7 @@ export async function commitExecutionState(
         ...new Set([
           ...change.operationIds,
           ...orphanNoteOperationsOf(ledger, directory, pending),
-          ...leftDecisionOperationsOf(ledger),
+          ...leftDecisionOperationsOf(ledger, directory),
         ]),
       ],
       subject: change.subject,
@@ -293,6 +307,42 @@ export async function commitExecutionState(
       if (attempt >= PLAN_ATTEMPTS || !isOperationsChanged(error)) {
         throw error;
       }
+    }
+  }
+}
+
+/**
+ * Commits the owner's decisions recorded in the checkout `workspaceId` while an agent worked there
+ * (ADR 0034), by itself and whatever the commit policy: after that Turn's own commit. One that is not
+ * made here goes with the owner's next commit (`leftDecisionOperationsOf`).
+ */
+export async function commitLeftDecisions(
+  engine: SpecFlowEngine,
+  workspaceId: string,
+): Promise<void> {
+  const { records } = await listLedgerRecords(engine.context, { workspaceId });
+  for (const { owner, entries } of records) {
+    if (owner.kind !== 'specification' || entries.length === 0) {
+      continue;
+    }
+
+    const found = await resolveSpecification(engine, owner.id);
+    if (found.status !== 'available' || found.workspaceId !== workspaceId) {
+      continue;
+    }
+
+    const directory = containerDirectory(found.specification.slug, { kind: 'specification' });
+    const operationIds = leftDecisionOperationsOf(
+      foldRunRecords(entries, directory).entries,
+      directory,
+    );
+    if (operationIds.length > 0) {
+      await commitExecutionState(engine, owner.id, {
+        phrase: 'record what the owner decided while an agent worked',
+        operationIds,
+        subject: {},
+        leftUncommitted: true,
+      });
     }
   }
 }

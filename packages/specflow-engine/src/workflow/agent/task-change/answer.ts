@@ -16,7 +16,8 @@ import {
   type AgentTaskChangeRecord,
 } from '../journal/model';
 import { currentTurnClaim } from '../owner/claim';
-import { taskChangeOf, type AgentTaskChange } from './model';
+import type { AgentTaskChange } from '../../operations/actions';
+import { taskChangeOf } from './model';
 import { taskTextRevision } from './propose';
 
 export interface AnswerTaskChangeInput {

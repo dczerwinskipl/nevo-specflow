@@ -243,19 +243,22 @@ export function orphanNoteOperationsOf(
 }
 
 /**
- * The operations of the owner's finding decisions (ADR 0040) whose own commit did not run (Git refused
- * it, a stop): every later owner's commit takes them along, so the record of an accepted risk never
- * depends on one commit. `entries` are folded (`foldRunRecords`): a decision that waits with its run is
+ * The operations of the owner's finding decisions (ADR 0040) and changes of agent notes whose own
+ * commit did not run (a decision made while an agent worked, Git refused it, a stop): every later
+ * owner's commit takes them along, so the record of an accepted risk never depends on one commit. `entries` are folded (`foldRunRecords`): a decision that waits with its run is
  * not among them. One an agent's Turn wrote, or whose operation wrote anything else, never qualifies.
  */
-export function leftDecisionOperationsOf(entries: readonly LedgerEntry[]): string[] {
+export function leftDecisionOperationsOf(
+  entries: readonly LedgerEntry[],
+  directory: string,
+): string[] {
   const paths = new Map<string, number>();
   for (const id of entries.flatMap((entry) => entry.operationIds)) {
     paths.set(id, (paths.get(id) ?? 0) + 1);
   }
 
   return entries.flatMap((entry) =>
-    isFindingDecisionPath(entry.path) &&
+    (isFindingDecisionPath(entry.path) || isAgentNotePathOf(directory, entry.path)) &&
     ledgerAuthorsOf(entry).executions.length === 0 &&
     entry.operationIds.every((id) => paths.get(id) === 1)
       ? entry.operationIds
@@ -293,7 +296,7 @@ export function startCommitPathsOf({
     ...new Set([
       ...startOperationsOf(input.entries, input.directory, input.subject),
       ...orphanNoteOperationsOf(input.entries, input.directory, input.pending),
-      ...leftDecisionOperationsOf(input.entries),
+      ...leftDecisionOperationsOf(input.entries, input.directory),
     ]),
   ];
   if (operationIds.length === 0) {

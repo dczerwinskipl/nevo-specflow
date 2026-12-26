@@ -44,6 +44,12 @@ export interface WorkflowDependencies {
    * post actions), so the host proves what it verifies once for all of it. Runs `work` as is when absent.
    */
   readonly operation?: <T>(work: () => Promise<T>) => Promise<T>;
+  /**
+   * The store of an owner's decision made while the agent Turn `invocationId` works in the
+   * Specification's checkout (ADR 0034): admitted beside that running Turn alone, never as its work, and
+   * left uncommitted until the Turn ended. Absent: such a decision is refused like any change.
+   */
+  readonly storeBesideAgent?: (invocationId: string) => WorkflowStore;
   /** What automation does with the decisions of a Specification (`DecisionReader`). */
   readonly decisionAutomation?: DecisionReader['decisionAutomation'];
   /** Close/Abandon availability for the action projection; `openWorkflow` provides it. */

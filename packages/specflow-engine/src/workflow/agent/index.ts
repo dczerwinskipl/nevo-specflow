@@ -114,7 +114,8 @@ export {
   type AnswerTaskChangeInput,
   type AnswerTaskChangeResult,
 } from './task-change/answer';
-export { taskChangeOf, taskChangesOf, type AgentTaskChange } from './task-change/model';
+export { taskChangeOf, taskChangesOf } from './task-change/model';
+export type { AgentTaskChange } from '../operations/actions';
 export { openTaskChangeOf } from './journal/model';
 export {
   proposeAgentFinish,
@@ -166,6 +167,7 @@ export {
 export {
   readAgentSessionAttempts,
   readAgentSessionOrigins,
+  readAgentTaskChangeWaits,
   type AgentSessionAttempt,
   type AgentSessionOrigin,
 } from './history/sessions';

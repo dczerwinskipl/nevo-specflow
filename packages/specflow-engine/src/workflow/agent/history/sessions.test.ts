@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import type { WorkflowDependencies } from '../../operations/loaded-execution';
 import type { AgentAttemptJournal } from '../journal/model';
-import { readAgentSessionAttempts, readAgentSessionOrigins } from './sessions';
+import {
+  readAgentSessionAttempts,
+  readAgentSessionOrigins,
+  readAgentTaskChangeWaits,
+} from './sessions';
 
 const agent = (sessionId: string) => ({
   class: 'agent',
@@ -182,6 +186,31 @@ describe('the agent attempts that worked in a Session', () => {
     expect(attempts.map((attempt) => attempt.attemptId)).toEqual(['a-impl-3', 'a-review']);
     // The open Review has no journal to read; the older attempt is never read.
     expect(reads).toEqual(['a-impl-3']);
+  });
+
+  it('names the Session whose open attempt waits for the answer to a Task change', async () => {
+    const reads: string[] = [];
+    const waits = (state: string) =>
+      readAgentTaskChangeWaits(
+        reusedWorkflow(),
+        {
+          read(attemptId) {
+            reads.push(attemptId);
+
+            return Promise.resolve({
+              operationId: attemptId,
+              turns: [],
+              taskChanges: [{ state, proposedAt: '2026-11-21T13:05:00Z' }],
+            } as unknown as AgentAttemptJournal);
+          },
+        },
+        'SPEC-1',
+      );
+
+    expect(await waits('open')).toEqual(new Map([['s-task', '2026-11-21T13:05:00Z']]));
+    expect(await waits('denied')).toEqual(new Map());
+    // The attempts that ended ask nobody: their journals are not read.
+    expect(new Set(reads)).toEqual(new Set(['a-review']));
   });
 
   it('leaves the Turn out when the journal cannot be read, and never takes another attempt’s', async () => {

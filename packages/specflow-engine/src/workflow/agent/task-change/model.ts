@@ -1,17 +1,9 @@
+import type { AgentTaskChange } from '../../operations/actions';
 import {
   isAttemptResolved,
   type AgentAttemptJournal,
   type AgentTaskChangeRecord,
 } from '../journal/model';
-
-/** A proposed change without its texts, as the contract's `AgentTaskChange` carries it. */
-export interface AgentTaskChange extends Omit<
-  AgentTaskChangeRecord,
-  'invocationId' | 'before' | 'baseRevision' | 'after' | 'actor'
-> {
-  readonly taskId: string;
-  readonly turnId?: string;
-}
 
 /** One proposed change as every reader is told of it, without its texts. */
 export function taskChangeOf(

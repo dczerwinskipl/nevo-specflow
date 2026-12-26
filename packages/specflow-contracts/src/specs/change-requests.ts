@@ -106,10 +106,11 @@ export const CiSummarySchema = Type.Object(
     /** Of `total`, the ones that passed or were skipped. */
     passed: Count,
     total: Count,
-    /** The first start of the checks that count. */
-    startedAt: Type.Optional(Type.String()),
-    /** Their last end; absent while the result is `running`. */
-    endedAt: Type.Optional(Type.String()),
+    /**
+     * How long CI ran, as of `readAt`: the time in which at least one check ran. A check repeated
+     * hours later adds only its own time. Absent when no check says when it ran.
+     */
+    seconds: Type.Optional(Count),
   },
   closed,
 );
@@ -172,6 +173,7 @@ export const ChangeRequestCheckSchema = Type.Object(
     ] as const),
     /** Its log, or its page at the service that reports it. */
     url: Type.Optional(Type.String()),
+    /** Absent for a check that has not started. */
     startedAt: Type.Optional(Type.String()),
     endedAt: Type.Optional(Type.String()),
     /** Only for a failed check; absent: the log is all there is. */
@@ -190,6 +192,7 @@ export const CiSkipHintSchema = Type.Object(
   {
     /** The file name in `.github/workflows/`. */
     workflow: Type.String(),
+    /** How long the checks of this workflow ran. */
     seconds: Count,
     required: Type.Boolean(),
   },
@@ -200,7 +203,7 @@ export type CiSkipHint = Static<typeof CiSkipHintSchema>;
 const read = {
   status: Type.Literal('available'),
   provider: HostingProviderSchema,
-  /** When the host last answered; absent: it never did. */
+  /** When what is shown was read; absent: nothing was read yet. */
   readAt: Type.Optional(Type.String()),
   failure: Type.Optional(HostingFailureSchema),
 };

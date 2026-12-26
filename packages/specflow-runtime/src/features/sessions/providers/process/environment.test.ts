@@ -8,6 +8,9 @@ describe('provider environment projection', () => {
         PATH: '/bin',
         HOME: '/home/owner',
         DATABASE_URL: 'server-secret',
+        // Tokens of the Git host: the program's own variable and one named in `git.hosting.tokenEnv`.
+        GH_TOKEN: 'server-secret',
+        COMPANY_GITHUB_TOKEN: 'server-secret',
         NODE_OPTIONS: '--import=evil',
         AWS_WEB_IDENTITY_TOKEN_FILE: '/auth/token',
         AWS_ROLE_ARN: 'role',

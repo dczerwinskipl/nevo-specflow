@@ -1,0 +1,150 @@
+import type { Static, TSchema } from 'typebox';
+import { Value } from 'typebox/value';
+
+import type { HostingReadFailure, HostingRequest, HostingResult } from '../port';
+import { ErrorsSchema, type AnswerErrors } from './answers';
+
+const TIMEOUT_MS = 10_000;
+const ANSWER_MAX_BYTES = 16 * 1024 * 1024;
+/** GitHub's advice for a limit that names no time. */
+const DEFAULT_WAIT_MS = 60_000;
+/** Its limits are counted by the hour, so a longer wait is a wrong answer. */
+const MAX_WAIT_MS = 60 * 60_000;
+
+export interface GitHubAnswer<T> {
+  readonly data: T;
+  /** Parts GitHub left out of `data`. */
+  readonly errors: AnswerErrors;
+}
+
+/** The GraphQL address of a host: GitHub.com, GHE.com with its own domain, or an own server. */
+export function gitHubApi(host: string): string {
+  if (host === 'github.com') {
+    return 'https://api.github.com/graphql';
+  }
+
+  return host.endsWith('.ghe.com') ? `https://api.${host}/graphql` : `https://${host}/api/graphql`;
+}
+
+/**
+ * Sends one query. The token goes to the API address of `repository.host` and nowhere else: a
+ * redirect is a failure and is not followed. A failure is only a kind, never a text of GitHub or of
+ * an exception (an invalid header is quoted in one).
+ */
+export async function askGitHub<T extends TSchema>(
+  { repository, token }: HostingRequest,
+  query: string,
+  variables: Readonly<Record<string, string | number | null>>,
+  schema: T,
+  now: () => number = Date.now,
+): Promise<HostingResult<GitHubAnswer<Static<T>>>> {
+  let response: Response;
+  let text: string | undefined;
+  try {
+    response = await fetch(gitHubApi(repository.host), {
+      method: 'POST',
+      redirect: 'manual',
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        'User-Agent': 'nevo-specflow',
+      },
+      body: JSON.stringify({ query, variables }),
+    });
+    text = await boundedText(response);
+  } catch (error) {
+    return failed({
+      kind: error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'unreachable',
+    });
+  }
+
+  const answer = parse(text);
+  const errors = Value.Check(ErrorsSchema, answer?.errors) ? answer.errors : [];
+  if (isLimited(response, [...errors, { message: textOf(answer?.message) }])) {
+    return failed({ kind: 'rate-limited', retryAt: retryAt(response.headers, now()) });
+  }
+
+  if (response.status !== 200) {
+    return failed({ kind: kindOfStatus(response.status) });
+  }
+
+  const data: unknown = answer?.data;
+  if (Value.Check(schema, data)) {
+    return { ok: true, value: { data, errors } };
+  }
+
+  return failed({ kind: errors.some(({ type }) => type === 'FORBIDDEN') ? 'forbidden' : 'other' });
+}
+
+const failed = (failure: HostingReadFailure) => ({ ok: false, failure }) as const;
+
+function kindOfStatus(status: number): HostingReadFailure['kind'] {
+  switch (status) {
+    case 401:
+      return 'auth';
+    case 403:
+      return 'forbidden';
+    case 404:
+      return 'not-found';
+    default:
+      return status >= 500 ? 'unreachable' : 'other';
+  }
+}
+
+/** GitHub says it with 403, 429 or a 200 that carries an error, and not always in a header. */
+function isLimited({ status, headers }: Response, errors: AnswerErrors): boolean {
+  if (status === 429 || (status === 403 && headers.has('retry-after'))) {
+    return true;
+  }
+
+  return (
+    (status === 403 && headers.get('x-ratelimit-remaining') === '0') ||
+    errors.some(
+      ({ type, message }) =>
+        type === 'RATE_LIMITED' || type === 'RATE_LIMIT' || /rate limit/iu.test(message ?? ''),
+    )
+  );
+}
+
+function retryAt(headers: Headers, now: number): number {
+  const after = Number(headers.get('retry-after') ?? Number.NaN) * 1000;
+  const reset =
+    headers.get('x-ratelimit-remaining') === '0'
+      ? Number(headers.get('x-ratelimit-reset') ?? Number.NaN) * 1000 - now
+      : Number.NaN;
+  const wait = [after, reset].find((value) => Number.isFinite(value) && value > 0);
+
+  return now + Math.min(wait ?? DEFAULT_WAIT_MS, MAX_WAIT_MS);
+}
+
+const textOf = (value: unknown) => (typeof value === 'string' ? value : undefined);
+
+function parse(
+  text: string | undefined,
+): { data?: unknown; errors?: unknown; message?: unknown } | undefined {
+  try {
+    const value = JSON.parse(text ?? '') as unknown;
+
+    return typeof value === 'object' && value !== null ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The body, or `undefined` past the limit: a server of a configured host is not trusted to end. */
+async function boundedText(response: Response): Promise<string | undefined> {
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
+  for await (const chunk of response.body ?? []) {
+    bytes += (chunk as Uint8Array).length;
+    if (bytes > ANSWER_MAX_BYTES) {
+      return undefined;
+    }
+
+    chunks.push(chunk as Uint8Array);
+  }
+
+  return Buffer.concat(chunks).toString('utf8');
+}

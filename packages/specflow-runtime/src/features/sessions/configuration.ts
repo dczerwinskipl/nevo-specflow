@@ -73,8 +73,14 @@ export interface SessionsFeatureConfig {
    * Absent: an installed Chrome, Edge or Chromium.
    */
   browserExecutable?: string;
+  /**
+   * The environment variable that holds the key of the photo service (`sessions.photos.apiKeyEnv`,
+   * default {@link DEFAULT_PHOTOS_KEY_ENV}). The key itself is never in a configuration file.
+   */
+  photosKeyEnv?: string;
 }
 
+export const DEFAULT_PHOTOS_KEY_ENV = 'PEXELS_API_KEY';
 /** Three agents in three worktrees: parallel work without saturating a workstation by default. */
 export const DEFAULT_MAX_CONCURRENT_AGENTS = 3;
 const MAX_CONCURRENT_AGENTS_CEILING = 16;
@@ -91,7 +97,7 @@ const LOCAL_FILE = '.nevo/local/config.yaml';
 
 /**
  * Product defaults -> Project config (`.nevo/config.yaml`) -> Local config (`.nevo/local/config.yaml`).
- * Local overrides project for `enabled`, `maxConcurrentAgents`, `agentInstructions`, and
+ * Local overrides project for `enabled`, `maxConcurrentAgents`, `agentInstructions`, `photos`, and
  * per-provider `enabled` / `defaultModeId`. `browser`, `executable` and `logErrorOutput` are workstation-local only. Legacy project
  * `providers.<id>.allowed` is
  * accepted as an alias for `enabled` during migration.
@@ -104,6 +110,7 @@ export function parseSessionsFeatureConfig(
     maxConcurrentAgents,
     agentInstructions,
     browserExecutable,
+    photosKeyEnv,
     providers,
     withheld,
   } = resolveSessionsConfiguration(documents);
@@ -116,6 +123,7 @@ export function parseSessionsFeatureConfig(
     maxConcurrentAgents,
     ...(agentInstructions === undefined ? {} : { agentInstructions }),
     ...(browserExecutable === undefined ? {} : { browserExecutable }),
+    ...(photosKeyEnv === undefined ? {} : { photosKeyEnv }),
   };
 }
 
@@ -124,6 +132,7 @@ export interface ResolvedSessionsConfiguration {
   readonly maxConcurrentAgents: number;
   readonly agentInstructions?: string;
   readonly browserExecutable?: string;
+  readonly photosKeyEnv?: string;
   readonly providers: Required<SessionsFeatureConfig['providers']>;
   readonly withheld: readonly WithheldSessionProvider[];
 }
@@ -142,6 +151,7 @@ export function resolveSessionsConfiguration(
   const maxConcurrentAgents =
     local.maxConcurrentAgents ?? project.maxConcurrentAgents ?? DEFAULT_MAX_CONCURRENT_AGENTS;
   const agentInstructions = local.agentInstructions ?? project.agentInstructions;
+  const photosKeyEnv = local.photosKeyEnv ?? project.photosKeyEnv;
 
   const effectiveEnabled = (providerId: SessionProviderId): boolean =>
     local.providers[providerId]?.enabled ?? project.providers[providerId]?.enabled ?? false;
@@ -185,6 +195,7 @@ export function resolveSessionsConfiguration(
     ...(local.browserExecutable === undefined
       ? {}
       : { browserExecutable: local.browserExecutable }),
+    ...(photosKeyEnv === undefined ? {} : { photosKeyEnv }),
   };
 }
 
@@ -201,6 +212,7 @@ interface ParsedSessionsLayer {
   readonly maxConcurrentAgents?: number;
   readonly agentInstructions?: string;
   readonly browserExecutable?: string;
+  readonly photosKeyEnv?: string;
   readonly providers: Partial<Record<SessionProviderId, ParsedProviderLayer>>;
 }
 
@@ -212,7 +224,14 @@ function parseLayer(value: unknown, source: 'project' | 'local'): ParsedSessions
   const sessions = record(value, 'sessions');
   onlyKeys(
     sessions,
-    new Set(['enabled', 'providers', 'maxConcurrentAgents', 'agentInstructions', 'browser']),
+    new Set([
+      'enabled',
+      'providers',
+      'maxConcurrentAgents',
+      'agentInstructions',
+      'browser',
+      'photos',
+    ]),
     'sessions',
   );
   const enabled = boolean(sessions.enabled, 'sessions.enabled');
@@ -245,6 +264,7 @@ function parseLayer(value: unknown, source: 'project' | 'local'): ParsedSessions
   }
 
   const browserExecutable = browserPath(sessions.browser);
+  const photosKeyEnv = photosKeyVariable(sessions.photos);
   const providers: Partial<Record<SessionProviderId, ParsedProviderLayer>> = {};
   for (const [providerId, entry] of providerEntries(sessions.providers)) {
     const path = `sessions.providers.${providerId}`;
@@ -343,6 +363,7 @@ function parseLayer(value: unknown, source: 'project' | 'local'): ParsedSessions
     ...(maxConcurrentAgents === undefined ? {} : { maxConcurrentAgents }),
     ...(agentInstructions === undefined ? {} : { agentInstructions }),
     ...(browserExecutable === undefined ? {} : { browserExecutable }),
+    ...(photosKeyEnv === undefined ? {} : { photosKeyEnv }),
     providers,
   };
 }
@@ -356,6 +377,26 @@ function browserPath(value: unknown): string | undefined {
   onlyKeys(browser, new Set(['executable']), 'sessions.browser');
 
   return executablePath(browser.executable, 'sessions.browser.executable');
+}
+
+function photosKeyVariable(value: unknown): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  const { apiKeyEnv, ...others } = record(value, 'sessions.photos');
+  onlyKeys(others, new Set(), 'sessions.photos');
+  if (
+    apiKeyEnv !== undefined &&
+    (typeof apiKeyEnv !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]{0,99}$/u.test(apiKeyEnv))
+  ) {
+    // The value may be the key itself, so it is not repeated.
+    throw new RuntimeConfigError(
+      'sessions.photos.apiKeyEnv must be the name of an environment variable, not the key.',
+    );
+  }
+
+  return apiKeyEnv;
 }
 
 function executablePath(value: unknown, path: string): string | undefined {

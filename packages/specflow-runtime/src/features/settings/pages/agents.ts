@@ -29,6 +29,7 @@ const EXECUTION_SHAPE = {
     maxConcurrentAgents: 'text',
     agentInstructions: 'text',
     browser: { executable: 'text' },
+    photos: { apiKeyEnv: 'text' },
     providers: 'elsewhere',
   },
 } as const;

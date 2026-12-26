@@ -88,6 +88,7 @@ function harness(
   workspaces: Map<string, WorkspaceResolution>,
   home: string,
   trustedReranking?: DocsConfiguration['reranking'],
+  env: Record<string, string> = {},
 ) {
   const baseUrls: string[] = [];
   const searchEmbeds: string[] = [];
@@ -129,9 +130,14 @@ function harness(
       return Promise.resolve(workspaces.get(id) ?? { status: 'not-registered' });
     },
     projectHome: () => home,
-    trustedEmbeddings: { protocol: 'openai-compatible', baseUrl: TRUSTED, model: 'm' },
+    trustedEmbeddings: {
+      protocol: 'openai-compatible',
+      baseUrl: TRUSTED,
+      model: 'm',
+      ...('NEEDS_KEY' in env ? { apiKeyEnv: 'KEY' } : {}),
+    },
     ...(trustedReranking === undefined ? {} : { trustedReranking }),
-    env: {},
+    env,
     createProvider,
     log: silent,
     slot: createRefreshSlot(),
@@ -242,6 +248,36 @@ describe('workspace documentation instances', () => {
       expect(new Set(h.baseUrls)).toEqual(new Set([TRUSTED]));
     } finally {
       h.open();
+      await h.corpora.close();
+    }
+  });
+
+  it('searches semantically as soon as the key is there', async () => {
+    const home = checkout('keyed');
+    const env: Record<string, string> = { NEEDS_KEY: '' };
+    const h = harness(
+      new Map([['home', { status: 'available', root: home, projectHome: true } as const]]),
+      home,
+      undefined,
+      env,
+    );
+    const mode = async () => {
+      const search = await h.docs.search('home', {
+        query: 'widget',
+        limit: 5,
+        includeProposals: false,
+        snippets: false,
+      });
+
+      return search.kind === 'ok' ? search.value.result.mode : search.kind;
+    };
+
+    try {
+      h.open();
+      expect(await mode()).toBe('lexical');
+      env.KEY = 'secret';
+      expect(await mode()).toBe('hybrid');
+    } finally {
       await h.corpora.close();
     }
   });

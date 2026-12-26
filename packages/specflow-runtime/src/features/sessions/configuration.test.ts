@@ -261,6 +261,23 @@ describe('Session configuration: product defaults, project config, and local ove
     }
   });
 
+  it('names the variable with the key of the photo service, never the key', () => {
+    const photos = (apiKeyEnv: unknown) => ({ photos: { apiKeyEnv } });
+    const project = { ...enableAll, ...photos('TEAM_KEY') };
+    expect(parseSessionsFeatureConfig({ project }).photosKeyEnv).toBe('TEAM_KEY');
+    expect(parseSessionsFeatureConfig({ project, local: photos('MINE') }).photosKeyEnv).toBe(
+      'MINE',
+    );
+    expect(parseSessionsFeatureConfig({ project: enableAll })).not.toHaveProperty('photosKeyEnv');
+    const key = 'abc-123-secret';
+    const parse = () => parseSessionsFeatureConfig({ project: enableAll, local: photos(key) });
+    expect(parse).toThrow('the name of an environment variable, not the key');
+    expect(parse).not.toThrow(key);
+    expect(() =>
+      parseSessionsFeatureConfig({ project: { ...enableAll, photos: { apiKey: 'x' } } }),
+    ).toThrow('sessions.photos');
+  });
+
   it('takes the logging of Codex error output from the local config only', () => {
     const codex = (logErrorOutput: unknown) => ({ providers: { codex: { logErrorOutput } } });
     const project = { enabled: true, providers: { codex: { enabled: true } } };

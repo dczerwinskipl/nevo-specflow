@@ -4,6 +4,7 @@ import type {
   CloseMerge,
   CloseRefusalBlocker,
   CloseRefusalReason,
+  CloseResult,
   RepositoryBlocker,
 } from '@nevo/specflow-contracts/specs';
 import type { CloseOperation } from '../api';
@@ -13,7 +14,8 @@ import { workflowRefusalKey, type WorkflowRefusal } from '../refusal';
  * The one outcome the Close dialog presents (never two at once; "ready" never while a check is
  * pending, failed or blocking, or after a refusal):
  * - `blocked`: what holds the Close (workflow, running Sessions, repository preconditions); the
- *   repository ones are checked again on request;
+ *   repository ones are checked again on request. Also an update of the branch that is not finished
+ *   (`branchUpdate`), which goes on in Repository;
  * - `checking`: the preview runs the repository checks (also after "Check again"), or
  *   (`documents`) waits for saved documents that are still being committed and is read again
  *   ({@link waitsForDocumentCommits}); nothing can be confirmed;
@@ -27,7 +29,7 @@ import { workflowRefusalKey, type WorkflowRefusal } from '../refusal';
  * - `cleanup-pending`: the Close is done and its worktree is still on disk (a success, never an
  *   error): why, and the way on;
  * - `not-merged`: the Specification is archived and its branch is not merged; what refused the merge
- *   when the answer says it;
+ *   when the answer says it: the `repository` blockers, else the reason;
  * - `unfinished`: the Close stopped on its way and is continued;
  * - `closing`: the confirmed Close runs (the planned facts stay on screen, read-only);
  * - `ready`: the preview planned the Close and what it merges; the confirm sends it. The files of the
@@ -41,6 +43,7 @@ export type CloseDialogOutcome =
       readonly kind: 'blocked';
       readonly blockers: readonly CloseRefusalBlocker[];
       readonly repository: readonly RepositoryBlocker[];
+      readonly branchUpdate?: true;
     }
   | { readonly kind: 'checking'; readonly waitingFor?: 'documents' }
   | {
@@ -69,7 +72,7 @@ export type CloseDialogOutcome =
   | {
       readonly kind: 'not-merged';
       readonly repository: readonly RepositoryBlocker[];
-      readonly conflictPaths: readonly string[];
+      readonly reasonKey?: CloseRefusalKey;
     }
   | { readonly kind: 'unfinished'; readonly operation: CloseOperation }
   | { readonly kind: 'closing'; readonly merge: CloseMerge }
@@ -111,6 +114,9 @@ export function readsRecordedClose(refusal: WorkflowRefusal | undefined): boolea
 const changedFiles = (refusal: WorkflowRefusal | undefined) =>
   refusal?.code === 'CLOSE_FILES_NEED_DECISION' && refusal.worktree !== undefined;
 
+/** As many as a `merge-conflict` blocker names. */
+const CONFLICT_PATHS_SHOWN = 10;
+
 function settledAs(operation: CloseOperation): CloseDialogOutcome {
   if (operation.status === 'completed') {
     return { kind: 'closed' };
@@ -121,12 +127,36 @@ function settledAs(operation: CloseOperation): CloseDialogOutcome {
   }
 
   return operation.kind !== 'workspace-close' && operation.reason === 'archived-not-merged'
-    ? {
-        kind: 'not-merged',
-        repository: operation.refusal?.repository ?? [],
-        conflictPaths: operation.conflictPaths ?? [],
-      }
+    ? { kind: 'not-merged', ...mergeRefusedBy(operation) }
     : { kind: 'unfinished', operation };
+}
+
+function mergeRefusedBy({ refusal, conflictPaths = [] }: CloseResult): {
+  readonly repository: readonly RepositoryBlocker[];
+  readonly reasonKey?: CloseRefusalKey;
+} {
+  if (refusal?.repository?.length) {
+    return { repository: refusal.repository };
+  }
+
+  if (conflictPaths.length > 0) {
+    return {
+      repository: [
+        {
+          kind: 'merge-conflict',
+          paths: conflictPaths.slice(0, CONFLICT_PATHS_SHOWN),
+          count: conflictPaths.length,
+        },
+      ],
+    };
+  }
+
+  return {
+    repository: [],
+    ...(refusal
+      ? { reasonKey: closeRefusalKey({ code: refusal.code, closeReason: refusal.reason }) }
+      : {}),
+  };
 }
 
 /** What the recorded Close says when an answer is missing; undefined when it says nothing. */
@@ -150,6 +180,10 @@ function recordedAs(
 function blockedBy(refusal: WorkflowRefusal | undefined): CloseDialogOutcome | undefined {
   if (!refusal) {
     return undefined;
+  }
+
+  if (refusal.heldBy === 'branch-update') {
+    return { kind: 'blocked', blockers: [], repository: [], branchUpdate: true };
   }
 
   const blockers = refusal.code === 'CLOSE_BLOCKED' ? refusal.blockers : [];
@@ -290,6 +324,8 @@ export type CloseRefusalKey =
       | 'agentWorking'
       | 'heldByOperation'
       | 'operationPending'
+      | 'otherClosePending'
+      | 'forbidden'
       | 'filesNeedDecision'
       | 'notMerged'
       | 'nothingClosed'
@@ -413,13 +449,28 @@ export function uncommittedHolder(
     : 'checkout';
 }
 
+const NO_FACTS: WorkflowRefusal = {
+  gates: [],
+  blockers: [],
+  repository: [],
+  draftConflicts: [],
+  openTasks: [],
+  undecidedTasks: [],
+  outcomeUnknown: false,
+};
+
 /**
  * The one sentence that explains a refused Close preview or Close by its stable code; a refusal the
  * workflow vocabulary does not know is never "the workflow did not change".
  */
-export function closeRefusalKey(refusal: WorkflowRefusal): CloseRefusalKey {
+export function closeRefusalKey(facts: Partial<WorkflowRefusal>): CloseRefusalKey {
+  const refusal = { ...NO_FACTS, ...facts };
   if (refusal.outcomeUnknown) {
     return workflowRefusalKey(refusal);
+  }
+
+  if (refusal.forbidden) {
+    return 'workflowExecution.close.refusal.forbidden';
   }
 
   switch (refusal.code) {
@@ -436,7 +487,10 @@ export function closeRefusalKey(refusal: WorkflowRefusal): CloseRefusalKey {
       return 'workflowExecution.close.refusal.setAsideWork';
     // Also an operation or an agent that uses the checkout, which its reason tells.
     case 'CLOSE_CONFLICT':
-      return BY_REASON[refusal.closeReason ?? 'changed-meanwhile'];
+      // An earlier Close of the same Specification is `CLOSE_OPERATION_PENDING`.
+      return refusal.heldBy === 'close'
+        ? 'workflowExecution.close.refusal.otherClosePending'
+        : BY_REASON[refusal.closeReason ?? 'changed-meanwhile'];
     case 'REGISTRY_CONFLICT':
     case 'SPEC_CONFLICT':
       return 'workflowExecution.close.refusal.conflict';

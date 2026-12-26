@@ -52,25 +52,41 @@ interface Subject {
   readonly specId: string;
   readonly specTitle: string;
   readonly specKey?: string;
+  /** The branch it is merged into, for the texts that name it. */
+  readonly integrationBranch?: string;
+  /** Opens its Repository, where the branch is updated. */
+  readonly onOpenRepository?: () => void;
 }
 
 /**
  * On the Overview of an archived Specification whose Close is not finished: the worktree is still on
- * disk, or the branch is not merged. Try again removes the worktree, or opens the dialog that asks
- * about its files. Nothing without such a Close or without a repository (the demo), and nothing for a
+ * disk, the branch is not merged, or the Close stopped on its way. Try again removes the worktree;
+ * Choose files opens the dialog that asks about them. Nothing without such a Close or without a repository (the demo), and nothing for a
  * person who cannot close.
  */
 export function PendingCloseNotice(subject: Subject) {
   return useRuntimeMode() === 'project' ? <UnfinishedClose {...subject} /> : null;
 }
 
-function UnfinishedClose({ specId, specTitle, specKey }: Subject) {
+function UnfinishedClose({
+  specId,
+  specTitle,
+  specKey,
+  integrationBranch,
+  onOpenRepository,
+}: Subject) {
   const { t } = useTranslation();
   const pending = usePendingClose(specId).data?.operation;
   const continued = useContinueClose(specId);
   const [merging, setMerging] = useState(false);
   const asked = asksAboutFiles(continued.operation?.cleanup) ? continued.operation : undefined;
-  const subject = { specId, specTitle, ...(specKey !== undefined ? { specKey } : {}) };
+  const subject = {
+    specId,
+    specTitle,
+    ...(specKey !== undefined ? { specKey } : {}),
+    ...(integrationBranch !== undefined ? { integrationBranch } : {}),
+    ...(onOpenRepository ? { onOpenRepository } : {}),
+  };
 
   if (pending?.status === 'cleanup-pending' && pending.cleanup) {
     const { reason, worktree, files } = pending.cleanup;
@@ -98,7 +114,11 @@ function UnfinishedClose({ specId, specTitle, specKey }: Subject) {
     );
   }
 
-  if (pending && 'reason' in pending && pending.reason === 'archived-not-merged') {
+  if (!pending || pending.status === 'completed') {
+    return null;
+  }
+
+  if ('reason' in pending && pending.reason === 'archived-not-merged') {
     return (
       <>
         <Band
@@ -120,5 +140,21 @@ function UnfinishedClose({ specId, specTitle, specKey }: Subject) {
     );
   }
 
-  return null;
+  // Stopped on its way: it holds the branch and the worktree until it is finished.
+  return (
+    <Band
+      icon={<Icon name="circle-alert" size="sm" aria-hidden="true" />}
+      title={t('workflowExecution.close.unfinished.title')}
+      note={<ContinueRefused continued={continued} />}
+      actions={
+        <Button
+          disabled={continued.isPending}
+          aria-busy={continued.isPending || undefined}
+          onClick={() => continued.send(pending)}
+        >
+          {t('workflowExecution.close.unfinished.finish')}
+        </Button>
+      }
+    />
+  );
 }

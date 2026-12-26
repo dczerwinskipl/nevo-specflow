@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { CheckboxField, InlineNote, RadioGroup, RadioGroupOption, Typography } from '@nevo/ui';
 import type { WorktreeFiles } from '@nevo/specflow-contracts/specs';
 import { MONO } from '../CloseGroup';
@@ -30,7 +30,7 @@ export function WorktreeFilesChoice({
   }
 
   return (
-    <section className="grid min-w-0 gap-3 pb-1" aria-labelledby={titleId} data-close-files="">
+    <section className="grid min-w-0 gap-3" aria-labelledby={titleId} data-close-files="">
       <div className="grid gap-1">
         <Typography as="h3" id={titleId} variant="label-md">
           {t('workflowExecution.close.files.title')}
@@ -45,7 +45,21 @@ export function WorktreeFilesChoice({
         disabled={disabled}
         onValueChange={(value) => choice.setKeeps(value === 'keep')}
       >
-        <RadioGroupOption value="copy" label={t('workflowExecution.close.files.copy')} />
+        <RadioGroupOption
+          value="copy"
+          label={t('workflowExecution.close.files.copy')}
+          {...(choice.keeps
+            ? {}
+            : {
+                description: (
+                  <Trans
+                    i18nKey="workflowExecution.close.files.copyTo"
+                    values={{ path: `${files.copy.destination}/files` }}
+                    components={{ code: <span className={MONO} /> }}
+                  />
+                ),
+              })}
+        />
         {choice.keeps ? null : (
           <div className="grid min-w-0 gap-2 pb-1 pl-6.5">
             <ul className={LONG_LIST}>

@@ -41,6 +41,10 @@ export interface WorkflowRefusal {
   readonly repository: readonly RepositoryBlocker[];
   /** A refused Close: what the person can do about it (`reason`), whatever its code. */
   readonly closeReason?: CloseRefusalReason;
+  /** `CLOSE_CONFLICT`: what uses the checkout or the branch the Close needs (`heldBy`). */
+  readonly heldBy?: NonNullable<CloseError['heldBy']>['kind'];
+  /** The person may not do this (403). */
+  readonly forbidden?: true;
   /** `CLOSE_FILES_NEED_DECISION`: the files of the worktree as they are now (`worktree`). */
   readonly worktree?: WorktreeFiles;
   /** `DOCUMENT_COMMITS_PENDING`: why document commits hold the checkout (`details.cause`). */
@@ -129,6 +133,8 @@ export function workflowRefusalOf(error: unknown): WorkflowRefusal {
       ? (body.repository as readonly RepositoryBlocker[])
       : [],
     ...(typeof close?.reason === 'string' ? { closeReason: close.reason } : {}),
+    ...(typeof close?.heldBy === 'object' ? { heldBy: close.heldBy.kind } : {}),
+    ...(isApiError(error) && error.kind === 'forbidden' ? { forbidden: true as const } : {}),
     ...(typeof close?.worktree === 'object' ? { worktree: close.worktree } : {}),
     ...(typeof documentCause === 'string' ? { documentCause } : {}),
     ...(typeof documentDetails?.uncommitted === 'object' && documentDetails.uncommitted !== null

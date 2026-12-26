@@ -172,6 +172,16 @@ function ProjectSpecificationWorkflow({
                 search: { collection: id === specId ? collection : 'current' },
               })
             }
+            {...(workspace?.checkout?.integrationBranch
+              ? { integrationBranch: workspace.checkout.integrationBranch.branch }
+              : {})}
+            onOpenRepository={(archived) =>
+              void navigate({
+                to: '/specs/$specId/repository',
+                params: { specId },
+                search: { collection: archived ? 'archive' : collection },
+              })
+            }
             onOpenSpecification={(id) =>
               void navigate({
                 to: '/specs/$specId',

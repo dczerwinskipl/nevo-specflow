@@ -35,13 +35,18 @@ import {
 } from './closeDialogOutcome';
 import { FailedCommitHolds } from './FailedCommitHolds';
 import { RepositoryBlockers, UncommittedOwners } from './RepositoryBlockers';
-import { CleanupActions, cleanupReason, ContinueRefused } from './close/CleanupPending';
+import {
+  asksAboutFiles,
+  CleanupActions,
+  cleanupReason,
+  ContinueRefused,
+} from './close/CleanupPending';
 import { closeKeys, invalidateAfterClose } from './close/closeQueries';
 import { Fact } from './close/Fact';
-import { FilesBehindLink } from './close/FilesBehindLink';
 import { NotDeliveredTasks, ReadyFacts } from './close/ReadyFacts';
+import { RepositoryActions } from './close/RepositoryActions';
 import { SecuredWorkDeleted, SetAsideBlockers } from './close/SecuredWork';
-import { useContinueClose, useRecordedClose } from './close/usePendingClose';
+import { useContinueClose, useIsArchived, useRecordedClose } from './close/usePendingClose';
 import { useWorktreeChoice } from './close/useWorktreeChoice';
 import { WorktreeFilesChoice } from './close/WorktreeFilesChoice';
 
@@ -61,6 +66,8 @@ export interface CloseSpecificationDialogProps {
   readonly kind?: CloseResult['kind'];
   /** Opens on a Close that is not finished instead of planning one. */
   readonly unfinished?: CloseOperation;
+  /** The branch it is merged into, for the texts that name it. */
+  readonly integrationBranch?: string;
   /** An archived Specification has none. */
   readonly projection?: WorkflowActionProjection;
   /**
@@ -84,6 +91,8 @@ export interface CloseSpecificationDialogProps {
   readonly onOpenDocuments?: (specId: string) => void;
   /** Opens another Specification's Overview (an owner of files that hold the Close). */
   readonly onOpenSpecification?: (specId: string) => void;
+  /** Opens Repository, where the branch is updated; `archived` once the Specification is archived. */
+  readonly onOpenRepository?: (archived: boolean) => void;
   /** The Close is done and nothing is left of it. */
   readonly onClosed?: () => void;
   /** Dismissed while the archived Specification still has something to finish; its Overview says what. */
@@ -105,6 +114,12 @@ export function CloseSpecificationDialog(props: CloseSpecificationDialogProps) {
 }
 
 const NO_TASKS: ReadonlyMap<string, BlockerTask> = new Map();
+/**
+ * The hit area of a control on the last line reaches below it (44 px on touch, 24 px otherwise). The
+ * padding holds it, so the body does not count as cut off and draw the footer's separator; the
+ * margin takes most of that space back.
+ */
+const BODY = 'grid min-w-0 gap-5 -mb-1 pb-1 pointer-coarse:-mb-1.5 pointer-coarse:pb-3.5';
 const nothing = () => undefined;
 
 function OpenCloseDialog({
@@ -114,6 +129,7 @@ function OpenCloseDialog({
   specKey,
   kind: initialKind = 'specification-close',
   unfinished,
+  integrationBranch,
   projection,
   tasks = NO_TASKS,
   documents = [],
@@ -123,6 +139,7 @@ function OpenCloseDialog({
   onOpenTask = nothing,
   onOpenSpecification,
   onOpenDocuments,
+  onOpenRepository,
   onClosed,
   onArchived,
   documentCommitRecheck = DOCUMENT_COMMIT_RECHECK,
@@ -306,14 +323,39 @@ function OpenCloseDialog({
   const position = projection?.position;
   const abandonment =
     position?.kind === 'terminal' && position.abandonment ? position.abandonment : undefined;
+  const archivedMeanwhile = useIsArchived(specId, {
+    enabled: outcome.kind === 'unfinished' && onArchived !== undefined,
+  });
+  const archived =
+    merging ||
+    outcome.kind === 'cleanup-pending' ||
+    outcome.kind === 'not-merged' ||
+    (outcome.kind === 'unfinished' && archivedMeanwhile);
   const dismiss = () => {
     onOpenChange(false);
     if (outcome.kind === 'closed') {
       onClosed?.();
-    } else if (outcome.kind === 'cleanup-pending' || outcome.kind === 'not-merged') {
+    } else if (archived) {
       onArchived?.();
     }
   };
+
+  // Repository is where the person goes, not the Overview a dismissed dialog leads to.
+  const openRepository = onOpenRepository && {
+    onOpenRepository: () => {
+      onOpenChange(false);
+      onOpenRepository(archived);
+    },
+  };
+  /** Merges the branch of the archived Specification: a Worktree Close, which checks first. */
+  const planMerge = () => {
+    close.reset();
+    continued.reset();
+    setSubject({ kind: 'worktree-close' });
+  };
+
+  const merge = preview.data?.merge;
+  const targetBranch = merge?.status === 'integrates' ? merge.targetBranch : integrationBranch;
 
   const go = (action: () => void) => () => {
     dismiss();
@@ -364,26 +406,17 @@ function OpenCloseDialog({
 
     switch (outcome.kind) {
       case 'blocked': {
-        const { blockers, repository } = outcome;
+        const { blockers, repository, branchUpdate } = outcome;
         // The projection's blockers end elsewhere; what the check found is checked again here.
         const recheck = workflowBlockers === undefined;
         const onlyAgents =
           blockers.length > 0 && blockers.every(({ kind: of }) => of === 'session-turn-running');
-        const dismissButton = (
-          <Button
-            data-initial-focus=""
-            variant={recheck ? 'secondary' : 'primary'}
-            onClick={dismiss}
-          >
-            {t('workflowExecution.exit.dismiss')}
-          </Button>
-        );
 
         return {
           // A refusal names workflow blockers or repository preconditions, never both.
           description: onlyAgents
             ? t('workflowExecution.close.refusal.agentWorking')
-            : repository.length > 0
+            : repository.length > 0 || branchUpdate
               ? merging
                 ? t('workflowExecution.close.merge.blocked')
                 : t('workflowExecution.close.cannotCloseYet', { title: specTitle })
@@ -415,7 +448,13 @@ function OpenCloseDialog({
                   repository={repository}
                   specTitle={specTitle}
                   onRetried={checkAgain}
+                  {...(targetBranch !== undefined ? { targetBranch } : {})}
                 />
+              ) : null}
+              {branchUpdate ? (
+                <Typography as="p" variant="body-md">
+                  {t('workflowExecution.close.refusal.branchUpdate')}
+                </Typography>
               ) : null}
               {/* Abandoning needs a Close too, which meets the same repository checks. */}
               {onAbandonInstead && blockers.length > 0 ? (
@@ -428,21 +467,29 @@ function OpenCloseDialog({
               ) : null}
             </>
           ),
-          footer: recheck ? (
+          footer: !recheck ? (
+            <Button data-initial-focus="" onClick={dismiss}>
+              {t('workflowExecution.exit.dismiss')}
+            </Button>
+          ) : merging &&
+            repository.length > 0 &&
+            repository.every(({ kind: of }) => of === 'already-merged') ? (
             <>
-              {dismissButton}
-              {merging && repository.every(({ kind: of }) => of === 'already-merged') ? (
-                <Button
-                  onClick={() => setSubject({ kind: 'worktree-close', mergedElsewhere: true })}
-                >
-                  {t('workflowExecution.close.unfinished.finish')}
-                </Button>
-              ) : (
-                <Button onClick={checkAgain}>{t('workflowExecution.close.checkAgain')}</Button>
-              )}
+              <Button data-initial-focus="" variant="secondary" onClick={dismiss}>
+                {t('workflowExecution.exit.dismiss')}
+              </Button>
+              <Button onClick={() => setSubject({ kind: 'worktree-close', mergedElsewhere: true })}>
+                {t('workflowExecution.close.unfinished.finish')}
+              </Button>
             </>
           ) : (
-            dismissButton
+            <RepositoryActions
+              repository={repository}
+              updateUnfinished={branchUpdate === true}
+              onDismiss={dismiss}
+              onCheckAgain={checkAgain}
+              {...openRepository}
+            />
           ),
         };
       }
@@ -547,15 +594,9 @@ function OpenCloseDialog({
         const { operation, cleanup } = outcome;
 
         return {
-          title: (
-            <span className="flex items-start gap-2">
-              <span className="flex h-[1lh] shrink-0 items-center">
-                <Icon name="circle-alert" aria-hidden="true" className="text-status-attention" />
-              </span>
-              {t('workflowExecution.close.pending.title')}
-            </span>
-          ),
-          description: cleanupReason(t, cleanup, continued),
+          title: <AttentionTitle>{t('workflowExecution.close.pending.title')}</AttentionTitle>,
+          // The files to choose say why themselves.
+          ...(asksAboutFiles(cleanup) ? {} : { description: cleanupReason(t, cleanup, continued) }),
           ...(cleanup.files || continued.refusal
             ? {
                 body: (
@@ -586,37 +627,38 @@ function OpenCloseDialog({
 
       case 'not-merged':
         return {
-          description: t('workflowExecution.close.notMerged.archived'),
+          title: (
+            <AttentionTitle>{t('workflowExecution.close.notMerged.archivedTitle')}</AttentionTitle>
+          ),
           body:
             outcome.repository.length > 0 ? (
               <RepositoryBlockers
                 repository={outcome.repository}
                 specTitle={specTitle}
-                onRetried={nothing}
+                onRetried={planMerge}
+                {...(targetBranch !== undefined ? { targetBranch } : {})}
               />
-            ) : outcome.conflictPaths.length > 0 ? (
-              <FilesBehindLink
-                text={t('workflowExecution.close.repository.conflict')}
-                paths={outcome.conflictPaths}
-                count={outcome.conflictPaths.length}
-              />
+            ) : outcome.reasonKey ? (
+              <Typography as="p" variant="body-md">
+                {t(outcome.reasonKey)}
+              </Typography>
             ) : undefined,
-          footer: (
-            <>
-              <Button data-initial-focus="" variant="secondary" onClick={dismiss}>
-                {t('workflowExecution.exit.dismiss')}
-              </Button>
-              <Button
-                onClick={() => {
-                  close.reset();
-                  continued.reset();
-                  setSubject({ kind: 'worktree-close' });
-                }}
-              >
-                {t('workflowExecution.close.merge.action')}
-              </Button>
-            </>
-          ),
+          footer:
+            outcome.repository.length > 0 || outcome.reasonKey ? (
+              <RepositoryActions
+                repository={outcome.repository}
+                onDismiss={dismiss}
+                onCheckAgain={planMerge}
+                {...openRepository}
+              />
+            ) : (
+              <>
+                <Button data-initial-focus="" variant="secondary" onClick={dismiss}>
+                  {t('workflowExecution.exit.dismiss')}
+                </Button>
+                <Button onClick={planMerge}>{t('workflowExecution.close.merge.action')}</Button>
+              </>
+            ),
         };
       case 'unfinished': {
         const { operation } = outcome;
@@ -716,7 +758,13 @@ function OpenCloseDialog({
   })();
 
   return (
-    <Dialog open onOpenChange={(open) => !open && dismiss()}>
+    // A request that runs is waited for: its answer is what the dialog is for.
+    <Dialog
+      open
+      onOpenChange={(open) =>
+        !open && outcome.kind !== 'closing' && !continued.isPending ? dismiss() : undefined
+      }
+    >
       <DialogContent
         closeLabel={t('common.close')}
         onOpenAutoFocus={focusInitial}
@@ -729,10 +777,22 @@ function OpenCloseDialog({
             <DialogDescription aria-live="polite">{view.description}</DialogDescription>
           ) : null}
         </DialogHeader>
-        {view.body ? <DialogBody className="grid min-w-0 gap-5">{view.body}</DialogBody> : null}
+        {view.body ? <DialogBody className={BODY}>{view.body}</DialogBody> : null}
         <DialogFooter>{view.footer}</DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** The Close did something and left something to do: attention, never an error. */
+function AttentionTitle({ children }: { readonly children: ReactNode }) {
+  return (
+    <span className="flex items-start gap-2">
+      <span className="flex h-[1lh] shrink-0 items-center">
+        <Icon name="circle-alert" aria-hidden="true" className="text-status-attention" />
+      </span>
+      {children}
+    </span>
   );
 }
 

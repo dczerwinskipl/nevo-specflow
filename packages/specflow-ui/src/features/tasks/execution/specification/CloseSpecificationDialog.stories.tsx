@@ -6,7 +6,12 @@ import type { SpecFlowServicesOptions } from '../../../../services';
 import type { CloseOperation, WorkflowExecutionApi } from '../api';
 import { WorkflowExecutionFixture } from '../ProjectWorkflowExecution.stories-support';
 import { SPEC } from '../projections.stories-support';
-import { askingWorktree, notMergedClose, pendingClose } from './close/close.stories-support';
+import {
+  askingWorktree,
+  interruptedClose,
+  notMergedClose,
+  pendingClose,
+} from './close/close.stories-support';
 
 /*
  * The Close dialog over the routed Specification Overview, one story per outcome: the dialog is
@@ -49,7 +54,7 @@ async function openFromMenu(canvasElement: HTMLElement) {
 }
 
 /** The confirm of a planned Close. */
-const CONFIRM = { name: 'Close Specification' };
+const CONFIRM = { name: 'Close specification' };
 
 /** The archived Specification's Overview, with a Close that is not finished. */
 const archived = (operation: CloseOperation, answer?: CloseOperation) => ({
@@ -378,8 +383,8 @@ export const ClosedWorktreeChanged: Story = {
   },
 };
 
-/** Archived, and the merge was refused: what stops it, and Merge the branch. */
-export const ArchivedNotMerged: Story = {
+/** Archived, and the branch conflicts: Update branch leads to Repository, never another merge. */
+export const ArchivedConflict: Story = {
   args: answers({
     ...notMergedClose,
     refusal: {
@@ -392,7 +397,23 @@ export const ArchivedNotMerged: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await openFromNow(canvasElement);
     await userEvent.click(await dialog.findByRole('button', CONFIRM));
-    await expect(await dialog.findByRole('button', { name: 'Merge the branch' })).toBeVisible();
+    await expect(await dialog.findByRole('button', { name: 'Update branch' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Check again' })).toBeVisible();
+    await expect(dialog.queryByRole('button', { name: 'Merge the branch' })).toBeNull();
+  },
+};
+
+/** Archived and not merged for a reason that is not in the repository: check again. */
+export const ArchivedAgentWorking: Story = {
+  args: answers({
+    ...notMergedClose,
+    refusal: { code: 'CLOSE_CONFLICT', reason: 'agent-working', message: '' },
+  }),
+  play: async ({ canvasElement }) => {
+    const dialog = await openFromNow(canvasElement);
+    await userEvent.click(await dialog.findByRole('button', CONFIRM));
+    await expect(await dialog.findByText('An agent is still working.')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Check again' })).toBeVisible();
   },
 };
 
@@ -411,7 +432,7 @@ export const OverviewWorktreeOnDisk: Story = {
   },
 };
 
-/** Try again finds files nobody decided about: the same choice, in a dialog. */
+/** Choose files lists the files nobody decided about: the same choice, in a dialog. */
 export const OverviewAsksAboutFiles: Story = {
   args: archived(
     pendingClose({ reason: 'files-need-decision' }),
@@ -420,11 +441,22 @@ export const OverviewAsksAboutFiles: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(
-      await canvas.findByRole('button', { name: 'Try again' }, { timeout: 10000 }),
+      await canvas.findByRole('button', { name: 'Choose files' }, { timeout: 10000 }),
     );
     const dialog = within(await within(document.body).findByRole('dialog'));
     await expect(dialog.getAllByRole('checkbox')).toHaveLength(2);
     await expect(dialog.getByRole('button', { name: 'Remove the worktree' })).toBeVisible();
+  },
+};
+
+/** Archived, and the Close stopped on its way: it is finished from here. */
+export const OverviewInterrupted: Story = {
+  args: archived(interruptedClose),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findByRole('button', { name: 'Finish closing' }, { timeout: 10000 }),
+    ).toBeVisible();
   },
 };
 

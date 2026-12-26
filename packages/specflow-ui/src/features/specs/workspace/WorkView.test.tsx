@@ -278,13 +278,17 @@ describe('Specification Overview without Tasks', () => {
     };
   }
 
-  function renderEmpty(data: SpecificationWorkspaceData, openNewSession = vi.fn()) {
+  function renderEmpty(
+    data: SpecificationWorkspaceData,
+    openNewSession = vi.fn(),
+    archived = false,
+  ) {
     contentWidth = 1200;
     const view = render(
       <TestProviders>
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
           <WorkspaceProvider runtime={createFakeWorkspaceRuntime({ openNewSession })}>
-            <WorkView data={data} />
+            <WorkView data={data} archived={archived} />
           </WorkspaceProvider>
         </LocalizationProvider>
       </TestProviders>,
@@ -329,6 +333,12 @@ describe('Specification Overview without Tasks', () => {
 
     expect(container.querySelector('#preparation-heading')).toBeNull();
     expect(container.querySelector('#resume-heading')).not.toBeNull();
+  });
+
+  it('prepares nothing in an archived Specification', () => {
+    const { container } = renderEmpty(emptySpecification(), vi.fn(), true);
+
+    expect(container.querySelector('#preparation-heading')).toBeNull();
   });
 
   it('keeps only identity in the full-width header and puts description in Main', () => {

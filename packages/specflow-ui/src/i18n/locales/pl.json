@@ -3490,7 +3490,10 @@
         "setAsideWork": "Ta specyfikacja ma zmiany w stashu, a zamknięcie nigdy ich nie usuwa. Przywróć je albo usuń w ich zadaniu, potem sprawdź ponownie.",
         "agentWorking": "Agent jeszcze pracuje.",
         "heldByOperation": "Inna operacja używa gałęzi albo jej worktree. Spróbuj ponownie, gdy się skończy.",
-        "operationPending": "Poprzednie zamykanie nie zostało dokończone.",
+        "operationPending": "Poprzednie zamykanie nie zostało dokończone. Sprawdź ponownie.",
+        "otherClosePending": "Zamykanie innej specyfikacji nie zostało dokończone. Najpierw je dokończ.",
+        "branchUpdate": "Aktualizacja gałęzi nie jest dokończona.",
+        "forbidden": "Nie masz uprawnień do tej operacji.",
         "filesNeedDecision": "W worktree są pliki spoza Gita. Sprawdź ponownie, aby je zobaczyć.",
         "notMerged": "Gałąź docelowa nie ma wszystkich zmian z tej gałęzi. Najpierw je zmerguj.",
         "nothingClosed": "Nic nie zostało zamknięte. Sprawdź ponownie."
@@ -3550,6 +3553,12 @@
         "behindUpstream": "Lokalny {{branch}} jest nieaktualny. Zrób git pull.",
         "severalMergeBases": "Ta gałąź i gałąź integracji były mergowane w obie strony. Zaktualizuj gałąź.",
         "alreadyMerged": "Gałąź jest już w gałęzi integracji.",
+        "named": {
+          "projectConfig": "Gałąź zmienia .nevo/config.yaml. Zmerguj najpierw tę zmianę do {{branch}}.",
+          "conflict": "Konflikt z {{branch}}. Zaktualizuj gałąź.",
+          "severalMergeBases": "Ta gałąź i {{branch}} były mergowane w obie strony. Zaktualizuj gałąź.",
+          "alreadyMerged": "Gałąź jest już w {{branch}}."
+        },
         "folder": {
           "archive-exists": "W archiwum jest już folder o tej nazwie. Przenieś go.",
           "ignored-files": "Git ignoruje plik specyfikacji. Zrób jego commit albo przenieś go poza jej folder.",
@@ -3658,6 +3667,7 @@
         "title": "Pliki spoza Gita",
         "changed": "Pliki się zmieniły. Sprawdź listę.",
         "copy": "Skopiuj zaznaczone i usuń worktree",
+        "copyTo": "Do <code>{{path}}</code>",
         "deselected": "Niezaznaczone pliki zostaną usunięte.",
         "keep": "Zostaw worktree",
         "keepConsequence": "SpecFlow przestanie nim zarządzać.",
@@ -3679,12 +3689,13 @@
           "locked": "Jest zablokowany w Gicie."
         },
         "tryAgain": "Spróbuj ponownie",
+        "chooseFiles": "Wybierz pliki",
         "remove": "Usuń worktree",
         "noAnswer": "SpecFlow nie odpowiedział. Spróbuj ponownie."
       },
       "notMerged": {
         "title": "Gałąź nie jest zmergowana",
-        "archived": "Specyfikacja jest w archiwum. Jej gałąź nie jest zmergowana."
+        "archivedTitle": "Zarchiwizowana. Gałąź nie jest zmergowana"
       },
       "unfinished": {
         "title": "Zamykanie zostało przerwane.",

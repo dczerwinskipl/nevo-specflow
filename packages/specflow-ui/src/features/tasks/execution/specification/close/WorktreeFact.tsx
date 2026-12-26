@@ -17,6 +17,9 @@ export function WorktreeFact({
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  // The choice below names the folder of the copied files; the notes go next to them, which the list
+  // says.
+  const asks = files.ask.count > 0;
   const listed = !keeps && files.remove.count + files.copy.count > 0;
 
   return (
@@ -31,7 +34,7 @@ export function WorktreeFact({
           </>
         ) : keeps ? (
           t('workflowExecution.close.worktree.stays')
-        ) : files.copy.count > 0 ? (
+        ) : files.copy.count > 0 && !asks ? (
           <Trans
             i18nKey="workflowExecution.close.worktree.removedWithNotes"
             values={{ path: files.copy.destination }}
@@ -49,7 +52,7 @@ export function WorktreeFact({
         ) : undefined
       }
     >
-      {listed && open ? <WorktreeFileLists files={files} /> : null}
+      {listed && open ? <WorktreeFileLists files={files} namesDestination={asks} /> : null}
     </Fact>
   );
 }

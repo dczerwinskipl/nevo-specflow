@@ -26,6 +26,14 @@ export const notMergedClose: CloseResult = {
   outcome: 'archived-linked-awaiting-integration',
 };
 
+/** Archived, and the Close stopped before the merge was done. */
+export const interruptedClose: CloseResult = {
+  operationId: '6f1c1f43-6c4e-4c5c-9f60-1d3f3a9a1b20',
+  specId: SPEC,
+  kind: 'specification-close',
+  status: 'recovery-required',
+};
+
 const quiet: WorktreeFiles = {
   remove: { entries: ['node_modules/', 'apps/portal/dist/', '.turbo/'], count: 3 },
   copy: {

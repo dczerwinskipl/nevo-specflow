@@ -42,7 +42,8 @@ export function ContinueRefused({ continued }: { readonly continued: ContinuedCl
 
 /**
  * Keep the worktree and Try again; a worktree that changed after the merge, or that can only be
- * kept, has no Try again. With files to decide about, one action that says what was chosen.
+ * kept, has no Try again. Files nobody decided about are listed by the same request, so it then says
+ * Choose files. With files to decide about, one action that says what was chosen.
  */
 export function CleanupActions({
   operation,
@@ -91,7 +92,9 @@ export function CleanupActions({
           aria-busy={busy || undefined}
           onClick={() => continued.send(operation)}
         >
-          {t('workflowExecution.close.pending.tryAgain')}
+          {cleanup.reason === 'files-need-decision'
+            ? t('workflowExecution.close.pending.chooseFiles')
+            : t('workflowExecution.close.pending.tryAgain')}
         </Button>
       )}
     </>

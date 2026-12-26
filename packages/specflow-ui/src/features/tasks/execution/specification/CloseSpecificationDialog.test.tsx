@@ -14,7 +14,12 @@ import { refusal } from '../../authoring/authoring.test-support';
 import type { WorkflowExecutionApi } from '../api';
 import { SPEC, specificationWorkflowProjection } from '../projections.stories-support';
 import type { BlockerTask } from './BlockerGroups';
-import { askingWorktree, changedWorktree, pendingClose } from './close/close.stories-support';
+import {
+  askingWorktree,
+  changedWorktree,
+  notMergedClose,
+  pendingClose,
+} from './close/close.stories-support';
 import {
   CloseSpecificationDialog,
   type CloseSpecificationDialogProps,
@@ -64,6 +69,9 @@ function renderDialog({
   resumeClose = vi.fn(never),
   onClosed = vi.fn(),
   onArchived = vi.fn(),
+  onOpenChange = vi.fn(),
+  onOpenRepository = vi.fn(),
+  worktreeClosePreview = vi.fn(never),
 }: {
   readonly closePreview: WorkflowExecutionApi['closePreview'];
   readonly close?: WorkflowExecutionApi['close'];
@@ -78,6 +86,9 @@ function renderDialog({
   readonly resumeClose?: WorkflowExecutionApi['resumeClose'];
   readonly onClosed?: () => void;
   readonly onArchived?: () => void;
+  readonly onOpenChange?: (open: boolean) => void;
+  readonly onOpenRepository?: (archived: boolean) => void;
+  readonly worktreeClosePreview?: WorkflowExecutionApi['worktreeClosePreview'];
 }) {
   stubLayoutApis();
   const workflowExecutionApi: WorkflowExecutionApi = {
@@ -108,7 +119,7 @@ function renderDialog({
     rejectResult: vi.fn(never),
     closeOccupancy: vi.fn(() => Promise.resolve({ blockers: [] })),
     close,
-    worktreeClosePreview: vi.fn(never),
+    worktreeClosePreview,
     closeWorktree: vi.fn(never),
     pendingClose: vi.fn(never),
     closeOperation: vi.fn(never),
@@ -127,7 +138,7 @@ function renderDialog({
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
           <CloseSpecificationDialog
             open
-            onOpenChange={vi.fn()}
+            onOpenChange={onOpenChange}
             specId={SPEC}
             specTitle="SSO sign-in"
             projection={projection}
@@ -141,6 +152,7 @@ function renderDialog({
             {...(onOpenDocuments ? { onOpenDocuments } : {})}
             onClosed={onClosed}
             onArchived={onArchived}
+            onOpenRepository={onOpenRepository}
           />
         </LocalizationProvider>
       </TestServicesRouterContext>
@@ -215,7 +227,7 @@ describe('agent work whose commit failed', () => {
         { step: 'implement', attempt: 2 },
       ),
     );
-    expect(await within(dialog).findByRole('button', { name: 'Close Specification' })).toBeTruthy();
+    expect(await within(dialog).findByRole('button', { name: 'Close specification' })).toBeTruthy();
     expect(closePreview).toHaveBeenCalledTimes(2);
   });
 
@@ -339,7 +351,7 @@ describe('CloseSpecificationDialog', () => {
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Check again' }));
 
-    expect(await within(dialog).findByRole('button', { name: 'Close Specification' })).toBeTruthy();
+    expect(await within(dialog).findByRole('button', { name: 'Close specification' })).toBeTruthy();
     expect(closePreview).toHaveBeenCalledTimes(2);
   });
 
@@ -356,7 +368,7 @@ describe('CloseSpecificationDialog', () => {
     });
     const warning = 'Files you did not select will be deleted.';
     const submit = () =>
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Close Specification' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Close specification' }));
 
     const seed = await within(dialog).findByRole('checkbox', { name: 'tools/local-seed.json' });
     expect(seed.getAttribute('aria-checked')).toBe('true');
@@ -402,7 +414,7 @@ describe('CloseSpecificationDialog', () => {
       resumeClose,
       onClosed,
     });
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Close Specification' }));
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
 
     expect(
       await within(dialog).findByRole('heading', { name: 'Closed. The worktree is still on disk' }),
@@ -428,13 +440,13 @@ describe('CloseSpecificationDialog', () => {
     const close = vi.fn(() => Promise.reject(refusal('CLOSE_CONFLICT', 409)));
     const dialog = renderDialog({ closePreview, close });
 
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Close Specification' }));
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
 
     expect((await within(dialog).findByRole('alert')).textContent).toContain('Not closed');
-    expect(within(dialog).queryByRole('button', { name: 'Close Specification' })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Close specification' })).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Check again' }));
 
-    expect(await within(dialog).findByRole('button', { name: 'Close Specification' })).toBeTruthy();
+    expect(await within(dialog).findByRole('button', { name: 'Close specification' })).toBeTruthy();
     expect(within(dialog).queryByRole('alert')).toBeNull();
     await waitFor(() => expect(closePreview).toHaveBeenCalledTimes(2));
   });
@@ -466,7 +478,7 @@ describe('CloseSpecificationDialog', () => {
         'Close deletes the discarded work of 1 agent attempt for good: t-04: Implementation attempt 2 (3 files).',
       ),
     ).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Close Specification' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close specification' }));
     await waitFor(() =>
       expect(close).toHaveBeenCalledWith(SPEC, {
         operationId: 'op-1',
@@ -483,14 +495,14 @@ describe('CloseSpecificationDialog', () => {
     expect((await within(dialog).findByRole('alert')).textContent).toContain(
       "The agents' discarded work of this specification cannot be read",
     );
-    expect(within(dialog).queryByRole('button', { name: 'Close Specification' })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Close specification' })).toBeNull();
     expect(within(dialog).getByRole('button', { name: 'Check again' })).toBeTruthy();
   });
 
   it('says what it merges, or why it merges nothing', async () => {
     const effect = async (merge: CloseMerge) => {
       const dialog = renderDialog({ closePreview: vi.fn(() => Promise.resolve(planned(merge))) });
-      await within(dialog).findByRole('button', { name: 'Close Specification' });
+      await within(dialog).findByRole('button', { name: 'Close specification' });
       const text = dialog.querySelector('[data-close-fact="circle-check"]')?.textContent;
       cleanup();
 
@@ -511,16 +523,79 @@ describe('CloseSpecificationDialog', () => {
     );
   });
 
-  it('shows the running Close busy, with Cancel off', async () => {
-    const dialog = renderDialog({ closePreview: vi.fn(() => Promise.resolve(planned())) });
+  it('leads a conflict after the archive to Repository, never to another merge', async () => {
+    const conflict: RepositoryBlocker = { kind: 'merge-conflict', paths: ['src/a.ts'], count: 1 };
+    const onOpenRepository = vi.fn();
+    const onArchived = vi.fn();
+    const stillConflicts = refusal('CLOSE_PREFLIGHT', 422);
+    (stillConflicts.cause as { data: Record<string, unknown> }).data.repository = [conflict];
+    const dialog = renderDialog({
+      closePreview: vi.fn(() => Promise.resolve(planned())),
+      close: vi.fn(() =>
+        Promise.resolve({
+          ...notMergedClose,
+          refusal: {
+            code: 'CLOSE_PREFLIGHT',
+            reason: 'repository' as const,
+            message: '',
+            repository: [conflict],
+          },
+        }),
+      ),
+      worktreeClosePreview: vi.fn(() => Promise.reject(stillConflicts)),
+      onOpenRepository,
+      onArchived,
+    });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
 
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Close Specification' }));
+    expect(
+      await within(dialog).findByRole('heading', { name: 'Archived. The branch is not merged' }),
+    ).toBeTruthy();
+    expect(
+      within(dialog).getByText('Conflicts with release/2026.11. Update the branch.'),
+    ).toBeTruthy();
+    expect(within(dialog).queryByRole('button', { name: 'Merge the branch' })).toBeNull();
+
+    // Checked again, it still conflicts: the same way on.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Check again' }));
+    expect(await within(dialog).findByText('The branch cannot be merged yet.')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Update branch' }));
+    expect(onOpenRepository).toHaveBeenCalledWith(true);
+    expect(onArchived).not.toHaveBeenCalled();
+  });
+
+  it('leads an update of the branch that waits in conflicts to Repository', async () => {
+    const openMerge = refusal('CLOSE_PREFLIGHT', 422);
+    (openMerge.cause as { data: Record<string, unknown> }).data.repository = [
+      { kind: 'git-operation-in-progress', checkout: 'specification' },
+    ] satisfies RepositoryBlocker[];
+    const onOpenRepository = vi.fn();
+    const dialog = renderDialog({
+      closePreview: vi.fn(() => Promise.reject(openMerge)),
+      onOpenRepository,
+    });
+
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Open repository' }));
+    expect(onOpenRepository).toHaveBeenCalledWith(false);
+  });
+
+  it('shows the running Close busy, with Cancel off, and does not close the dialog', async () => {
+    const onOpenChange = vi.fn();
+    const dialog = renderDialog({
+      closePreview: vi.fn(() => Promise.resolve(planned())),
+      onOpenChange,
+    });
+
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
 
     const busy = await within(dialog).findByRole<HTMLButtonElement>('button', { name: 'Closing…' });
     expect(busy.getAttribute('aria-busy')).toBe('true');
     expect(within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Cancel' }).disabled).toBe(
       true,
     );
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 
   it('names what is not delivered and the documents nobody wrote, only when there are any', async () => {
@@ -555,7 +630,7 @@ describe('CloseSpecificationDialog', () => {
       closePreview: vi.fn(() => Promise.resolve(planned())),
       documents: [doc('overview', 'authored')],
     });
-    await within(none).findByRole('button', { name: 'Close Specification' });
+    await within(none).findByRole('button', { name: 'Close specification' });
     expect(within(none).queryByText('Documents with initial content only')).toBeNull();
     expect(within(none).queryByText('Cancelled, not delivered')).toBeNull();
   });

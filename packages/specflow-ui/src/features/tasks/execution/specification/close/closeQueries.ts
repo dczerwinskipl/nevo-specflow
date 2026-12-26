@@ -9,6 +9,8 @@ export const closeKeys = {
   /** What became of a Close whose answer was lost, or that another one waits for. */
   recorded: (specId: string, operationId: string | undefined) =>
     ['close-recorded', specId, operationId] as const,
+  /** Whether the Specification is in the archive. */
+  archived: (specId: string) => ['close-archived', specId] as const,
 };
 
 /**

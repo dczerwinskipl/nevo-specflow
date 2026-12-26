@@ -1,4 +1,4 @@
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { Typography } from '@nevo/ui';
 import type { WorktreeFiles } from '@nevo/specflow-contracts/specs';
 import { formatFileSize } from '../../../../../shared/file-size/formatFileSize';
@@ -21,10 +21,12 @@ export function FileSize({ bytes, partial }: { readonly bytes: number; readonly 
 
 function FileList({
   title,
+  destination,
   entries,
   count,
 }: {
   readonly title: string;
+  readonly destination?: string;
   readonly entries: readonly {
     readonly path: string;
     readonly bytes?: number;
@@ -43,6 +45,15 @@ function FileList({
       <Typography as="h3" variant="label-sm">
         {title}
       </Typography>
+      {destination === undefined ? null : (
+        <Typography as="p" variant="body-sm" className="text-content-secondary">
+          <Trans
+            i18nKey="workflowExecution.close.files.copyTo"
+            values={{ path: destination }}
+            components={{ code: <span className={MONO} /> }}
+          />
+        </Typography>
+      )}
       {/* Focusable, so a list longer than its box scrolls from the keyboard. */}
       <ul className={LONG_LIST} tabIndex={0} aria-label={title}>
         {entries.map(({ path, bytes, partial }) => (
@@ -67,7 +78,14 @@ function FileList({
 }
 
 /** What happens to the files nobody has to decide about: build output is deleted, notes are copied. */
-export function WorktreeFileLists({ files }: { readonly files: WorktreeFiles }) {
+export function WorktreeFileLists({
+  files,
+  namesDestination,
+}: {
+  readonly files: WorktreeFiles;
+  /** Where the notes are copied to, when the fact above does not say it. */
+  readonly namesDestination: boolean;
+}) {
   const { t } = useTranslation();
 
   return (
@@ -79,6 +97,7 @@ export function WorktreeFileLists({ files }: { readonly files: WorktreeFiles }) 
       />
       <FileList
         title={t('workflowExecution.close.worktree.copied')}
+        {...(namesDestination ? { destination: files.copy.destination } : {})}
         entries={files.copy.entries}
         count={files.copy.count}
       />

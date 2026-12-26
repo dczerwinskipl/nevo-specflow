@@ -171,8 +171,21 @@ function CheckoutPath({ workspaceId }: { readonly workspaceId: string }) {
   );
 }
 
-function SimpleBlocker({ blocker }: { readonly blocker: RepositoryBlocker }) {
+function SimpleBlocker({
+  blocker,
+  targetBranch,
+}: {
+  readonly blocker: RepositoryBlocker;
+  readonly targetBranch?: string;
+}) {
   const { t } = useTranslation();
+  const aboutTarget = (
+    key: 'projectConfig' | 'conflict' | 'severalMergeBases' | 'alreadyMerged',
+  ) =>
+    targetBranch === undefined
+      ? t(`workflowExecution.close.repository.${key}`)
+      : t(`workflowExecution.close.repository.named.${key}`, { branch: targetBranch });
+
   switch (blocker.kind) {
     case 'integration-target-branch':
       return (
@@ -213,13 +226,13 @@ function SimpleBlocker({ blocker }: { readonly blocker: RepositoryBlocker }) {
     case 'merge-conflict':
       return (
         <FilesBehindLink
-          text={t('workflowExecution.close.repository.conflict')}
+          text={aboutTarget('conflict')}
           paths={blocker.paths}
           count={blocker.count}
         />
       );
     case 'project-config-changed':
-      return <FilesBehindLink text={t('workflowExecution.close.repository.projectConfig')} />;
+      return <FilesBehindLink text={aboutTarget('projectConfig')} />;
     case 'specification-folder':
       return (
         <FilesBehindLink
@@ -234,9 +247,9 @@ function SimpleBlocker({ blocker }: { readonly blocker: RepositoryBlocker }) {
         />
       );
     case 'several-merge-bases':
-      return <FilesBehindLink text={t('workflowExecution.close.repository.severalMergeBases')} />;
+      return <FilesBehindLink text={aboutTarget('severalMergeBases')} />;
     case 'already-merged':
-      return <FilesBehindLink text={t('workflowExecution.close.repository.alreadyMerged')} />;
+      return <FilesBehindLink text={aboutTarget('alreadyMerged')} />;
     // Rendered by {@link RepositoryBlockers}.
     case 'uncommitted-changes':
     case 'integration-target-missing':
@@ -252,10 +265,13 @@ function SimpleBlocker({ blocker }: { readonly blocker: RepositoryBlocker }) {
 export function RepositoryBlockers({
   repository,
   specTitle,
+  targetBranch,
   onRetried,
 }: {
   readonly repository: readonly RepositoryBlocker[];
   readonly specTitle: string;
+  /** The integration branch, to name it; without it the texts say "the integration branch". */
+  readonly targetBranch?: string;
   /** An agent attempt's failed commit was made: the Close is checked again. */
   readonly onRetried: () => void;
 }) {
@@ -277,7 +293,13 @@ export function RepositoryBlockers({
           case 'integration-target-missing':
             return <IntegrationBranchChoice key={key} blocker={blocker} specTitle={specTitle} />;
           default:
-            return <SimpleBlocker key={key} blocker={blocker} />;
+            return (
+              <SimpleBlocker
+                key={key}
+                blocker={blocker}
+                {...(targetBranch !== undefined ? { targetBranch } : {})}
+              />
+            );
         }
       })}
     </div>

@@ -3432,7 +3432,7 @@
     "close": {
       "action": "Close specification",
       "noRepository": "Close specification: needs a repository, so not in the demo",
-      "title": "Close Specification",
+      "title": "Close specification",
       "blocked": "{{title}} cannot close yet: {{reasons}}.",
       "abandonPrompt": "Not going to finish this work?",
       "abandonInstead": "Abandon instead",
@@ -3490,7 +3490,10 @@
         "setAsideWork": "This specification has stashed changes, and Close never deletes them. Restore or drop them from their task, then check again.",
         "agentWorking": "An agent is still working.",
         "heldByOperation": "Another operation is using the branch or its worktree. Try again when it ends.",
-        "operationPending": "An earlier Close is not finished.",
+        "operationPending": "An earlier Close is not finished. Check again.",
+        "otherClosePending": "Another Specification's Close is not finished. Finish it first.",
+        "branchUpdate": "The branch update is not finished.",
+        "forbidden": "You do not have permission to do this.",
         "filesNeedDecision": "The worktree has files that are not in Git. Check again to see them.",
         "notMerged": "The target branch does not have all changes of this branch. Merge them first.",
         "nothingClosed": "Nothing was closed. Check again."
@@ -3550,6 +3553,12 @@
         "behindUpstream": "Local {{branch}} is out of date. Run git pull.",
         "severalMergeBases": "This branch and the integration branch were merged into each other. Update the branch.",
         "alreadyMerged": "The branch is already in the integration branch.",
+        "named": {
+          "projectConfig": "The branch changes .nevo/config.yaml. Merge that change into {{branch}} first.",
+          "conflict": "Conflicts with {{branch}}. Update the branch.",
+          "severalMergeBases": "This branch and {{branch}} were merged into each other. Update the branch.",
+          "alreadyMerged": "The branch is already in {{branch}}."
+        },
         "folder": {
           "archive-exists": "The archive already has a folder with this name. Move it.",
           "ignored-files": "Git ignores a file of the Specification. Commit it or move it out.",
@@ -3646,8 +3655,8 @@
         "isRemoved": "Will be removed.",
         "removedWithNotes": "Will be removed. Agent notes: <code>{{path}}</code>",
         "stays": "Stays on disk.",
-        "removed": "Deleted",
-        "copied": "Copied",
+        "removed": "To be deleted",
+        "copied": "To be copied",
         "keepOnly": {
           "too-many-files": "Stays on disk: too many files are not in Git.",
           "nested-repository": "Stays on disk: it contains another Git repository.",
@@ -3658,6 +3667,7 @@
         "title": "Files not in Git",
         "changed": "The files changed. Check the list.",
         "copy": "Copy selected and remove the worktree",
+        "copyTo": "To <code>{{path}}</code>",
         "deselected": "Files you did not select will be deleted.",
         "keep": "Keep the worktree",
         "keepConsequence": "SpecFlow will stop managing it.",
@@ -3679,12 +3689,13 @@
           "locked": "It is locked in Git."
         },
         "tryAgain": "Try again",
+        "chooseFiles": "Choose files",
         "remove": "Remove the worktree",
         "noAnswer": "SpecFlow did not answer. Try again."
       },
       "notMerged": {
         "title": "The branch is not merged",
-        "archived": "The Specification is archived. Its branch is not merged."
+        "archivedTitle": "Archived. The branch is not merged"
       },
       "unfinished": {
         "title": "Closing was interrupted.",

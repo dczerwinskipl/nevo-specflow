@@ -327,6 +327,8 @@ describe('closeDialogOutcome', () => {
       ...extra,
     });
     const cleanup = { reason: 'files-in-use' as const, worktree: 'nevo-1' };
+    const notMerged = (extra: Partial<CloseResult>) =>
+      operation({ status: 'requires-resolution', reason: 'archived-not-merged', ...extra });
     const left = operation({ status: 'cleanup-pending', cleanup });
     const lost: CloseDialogFacts['close'] = {
       status: 'error',
@@ -336,6 +338,10 @@ describe('closeDialogOutcome', () => {
       status: 'error',
       refusal: refusal('CLOSE_OPERATION_PENDING', { closeReason: 'operation-pending' }),
     };
+    const refused = (extra: Partial<WorkflowRefusal>): CloseDialogFacts['preview'] => ({
+      status: 'error',
+      refusal: refusal('CLOSE_CONFLICT', extra),
+    });
     const answered = (result: CloseResult): CloseDialogFacts => ({
       preview: planned,
       close: { status: 'success', result },
@@ -363,9 +369,7 @@ describe('closeDialogOutcome', () => {
       [
         'archived and not merged, with what refused the merge',
         answered(
-          operation({
-            status: 'requires-resolution',
-            reason: 'archived-not-merged',
+          notMerged({
             refusal: {
               code: 'CLOSE_PREFLIGHT',
               reason: 'repository',
@@ -375,6 +379,25 @@ describe('closeDialogOutcome', () => {
           }),
         ),
         { kind: 'not-merged', repository: [untracked] },
+      ],
+      [
+        'archived and not merged, by the reason when there is no list',
+        answered(
+          notMerged({ refusal: { code: 'CLOSE_CONFLICT', reason: 'agent-working', message: '' } }),
+        ),
+        {
+          kind: 'not-merged',
+          repository: [],
+          reasonKey: 'workflowExecution.close.refusal.agentWorking',
+        },
+      ],
+      [
+        'archived and not merged, with the files that conflict',
+        answered(notMerged({ conflictPaths: ['src/a.ts'] })),
+        {
+          kind: 'not-merged',
+          repository: [{ kind: 'merge-conflict', paths: ['src/a.ts'], count: 1 }],
+        },
       ],
       [
         'stopped on its way',
@@ -435,6 +458,24 @@ describe('closeDialogOutcome', () => {
           },
         },
         { kind: 'not-closed', reasonKey: 'workflowExecution.close.refusal.agentWorking' },
+      ],
+      [
+        'the Close of another Specification in the way',
+        { preview: refused({ closeReason: 'held-by-operation', heldBy: 'close' }), close: idle },
+        { kind: 'cannot-start', reasonKey: 'workflowExecution.close.refusal.otherClosePending' },
+      ],
+      [
+        'an update of the branch that is not finished',
+        {
+          preview: refused({ closeReason: 'held-by-operation', heldBy: 'branch-update' }),
+          close: idle,
+        },
+        { kind: 'blocked', branchUpdate: true },
+      ],
+      [
+        'a person who may not close',
+        { preview: refused({ forbidden: true }), close: idle },
+        { kind: 'cannot-start', reasonKey: 'workflowExecution.close.refusal.forbidden' },
       ],
     ];
 

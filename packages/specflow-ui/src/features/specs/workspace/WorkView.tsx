@@ -96,8 +96,8 @@ export function WorkView({ specId, data, archived = false, stale = false }: Work
   const { twoColumns, secondaryReady, setRoot, setSentinel, setSecondary } =
     useMainSecondaryLayout(hasSecondary);
   // No Tasks and no Session to continue: the preparation block explains (and, when the start is
-  // offered, opens) the way to Tasks.
-  const preparationShown = data.isEmpty === true && !data.resumeSession;
+  // offered, opens) the way to Tasks. An archived Specification has nothing to prepare.
+  const preparationShown = !archived && data.isEmpty === true && !data.resumeSession;
   const nowShown = useSpecificationNowVisible();
   const nowBlock = nowShown || preparationShown;
   // Without a workflow's Now the preparation block renders, and it owns the start of a Session.
@@ -209,6 +209,10 @@ export function WorkView({ specId, data, archived = false, stale = false }: Work
         specId={id}
         specTitle={data.title}
         {...(data.key ? { specKey: data.key } : {})}
+        {...(data.checkout?.integrationBranch
+          ? { integrationBranch: data.checkout.integrationBranch.branch }
+          : {})}
+        onOpenRepository={runtime.openRepository}
       />
     </div>
   ) : null;

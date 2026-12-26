@@ -58,6 +58,25 @@ export function useRecordedClose(
   });
 }
 
+/** Whether a Close that stopped on its way has already archived the Specification. */
+export function useIsArchived(specId: string, { enabled }: { readonly enabled: boolean }): boolean {
+  const { specsOverviewApi } = useAppServices();
+  const archived = useQuery({
+    queryKey: closeKeys.archived(specId),
+    queryFn: async ({ signal }) => {
+      const { items } = await specsOverviewApi.getOverview('archive', signal);
+
+      return items.some(({ id }) => id === specId);
+    },
+    enabled,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+
+  return archived.data ?? false;
+}
+
 export interface ContinuedClose {
   /** The last answer; it stays while the next request runs. */
   readonly operation?: CloseOperation;

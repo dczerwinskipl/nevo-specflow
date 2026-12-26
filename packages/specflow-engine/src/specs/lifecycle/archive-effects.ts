@@ -245,6 +245,40 @@ export async function moveToArchive(
   await assertArchivedFiles(root, move);
 }
 
+/**
+ * {@link moveToArchive} of a Close whose journal records the intent. When the folder provably did not
+ * move, mostly because a program has a file in it open, the journal returns to `reserved`: only the
+ * call that made the move can know that, and the Close is then released like any other refusal.
+ */
+export async function moveReservedToArchive(
+  engine: SpecFlowEngine,
+  journals: { readonly reserved: CloseJournal; readonly initiated: CloseJournal },
+  move: CloseArchiveMove,
+  archivedManifest: string,
+  afterArchiveMove?: () => Promise<void>,
+): Promise<void> {
+  const { root } = journals.reserved.plan.source;
+  try {
+    await moveToArchive(root, move, archivedManifest, afterArchiveMove);
+  } catch (error) {
+    const state = await inspectArchiveMove(root, move).catch(() => undefined);
+    if (state !== 'source-unmoved') {
+      throw error;
+    }
+
+    await publish(engine, journals.initiated, journals.reserved);
+    if (error instanceof CloseOperationError) {
+      throw error;
+    }
+
+    const code = (error as NodeJS.ErrnoException).code;
+
+    throw invalid(
+      `The Specification folder could not be moved to the archive${code ? ` (${code})` : ''}. Close the programs that use its files, then try again.`,
+    );
+  }
+}
+
 /** Where an interrupted archive move stopped, proved against its pinned inventory. */
 export type ArchiveMoveState =
   'source-unmoved' | 'moved-original-manifest' | 'moved-archived-manifest';
@@ -402,7 +436,13 @@ export async function archiveSpecificationWithCommit(
   });
   // Test-only crash point; journal remains reserved and immutable after error.
   await afterArchiveIntent?.();
-  await moveToArchive(source.root, archive, archivedManifest, afterArchiveMove);
+  await moveReservedToArchive(
+    engine,
+    { reserved: record, initiated },
+    archive,
+    archivedManifest,
+    afterArchiveMove,
+  );
   await publish(engine, initiated, {
     ...initiated,
     stage: 'archive-commit-initiated',

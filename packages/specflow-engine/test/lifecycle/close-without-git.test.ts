@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { access, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
 
 import { previewPublicCloseOperation } from '../../src';
@@ -20,6 +20,18 @@ import {
 import { isCloseJournal } from '../../src/specs/lifecycle/journal/codec';
 import type { SpecificationExitBlocker } from '../../src/specs/lifecycle';
 import { createGitTestProject, git } from '../support/git-project';
+
+/** The archive folder a program keeps from being moved, as Windows does for an open file. */
+const held = vi.hoisted(() => ({ archive: false }));
+vi.mock('../../src/project/fs/windows-safe-fs', async (original) => {
+  const actual = await original<typeof import('../../src/project/fs/windows-safe-fs')>();
+  const renameWindowsSafe: typeof actual.renameWindowsSafe = (from, to, options) =>
+    held.archive && options?.directory
+      ? Promise.reject(Object.assign(new Error('operation not permitted'), { code: 'EPERM' }))
+      : actual.renameWindowsSafe(from, to, options);
+
+  return { ...actual, renameWindowsSafe };
+});
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -110,6 +122,21 @@ describe('Specification Close with Git off', () => {
     for (const [label, value] of forged) {
       expect(isCloseJournal(engine.context, value, operationId), label).toBe(false);
     }
+  }, 120000);
+
+  it('releases a Close whose Specification folder cannot be moved', async () => {
+    const { root, engine, spec } = await fixture();
+    const request = { operationId: randomUUID(), specId: spec.specId };
+    held.archive = true;
+    await expect(closeSpecification(engine, request)).rejects.toMatchObject({
+      code: 'CLOSE_PREFLIGHT',
+      message: expect.stringContaining('EPERM') as string,
+    });
+    held.archive = false;
+    expect(await inspectCloseOperation(engine, request.operationId)).toBeUndefined();
+
+    expect((await closeSpecification(engine, request)).status).toBe('completed');
+    expect(await archivedManifest(root, spec.slug)).not.toHaveProperty('status');
   }, 120000);
 
   it('keeps the workflow gate, refuses integration and worktree Close, and fails closed on an unreadable policy', async () => {

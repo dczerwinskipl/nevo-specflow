@@ -69,6 +69,8 @@ contracts keep `archetype`.
 - **Every setting the product supports has a place**, also when this project does not use it. A
   setting nobody set that only matters to a feature that is off may be left out until the feature is
   on; with Git off, that includes the whole commits section.
+- **Starting point**: without a configured one, `origin/main (default)` in a project with a Git remote,
+  the current commit of the project folder without one.
 - **Secrets never reach the browser.** The Runtime replaces them, in the YAML as well. Settings says
   whether a client secret or an API key variable is there, never what it holds. A value the Runtime
   hid because it may hold a secret (an address with credentials) says **Hidden**, why, and that it is

@@ -7764,10 +7764,12 @@
       "file": "docs/product/specflow/ui/specification-repository.md",
       "read_when": [
         "changing the Repository page of a Specification at /specs/:specId/repository",
+        "changing fetch, push, pull or the diverged panel on the Repository page",
         "changing the branch update flow, its conflicts, dialogs, recovery or the branch commit history"
       ],
-      "summary": "The Repository page of one Specification: its sections (Repository & checkout, Branch status, Working tree, Pull requests) in one column or two from 1 040 px, View branch changes and View incoming changes, the branch commit history behind the header's history control, and the branch update flow shown in Branch status: the preview and its blockers, Update branch and Update from start point, conflicts with Resolve with agent or Resolve locally, the Engine's checks and the owner's review, Continue, Abort, Stop agent & abort, recovery and the result.",
+      "summary": "The Repository page of one Specification: its sections (Repository & checkout, Branch status, Remote, Working tree, Pull requests) in one column or two from 1 040 px, View branch changes and View incoming changes, the branch commit history behind the header's history control, the project's Git remote (fetch, push, pull, a branch that diverged), and the branch update flow shown in Branch status: the preview and its blockers, Update branch and Update from start point, conflicts with Resolve with agent or Resolve locally, the Engine's checks and the owner's review, Continue, Abort, Stop agent & abort, recovery and the result.",
       "related": [
+        "adr.0044-git-remote",
         "adr.0038-specification-branch-update",
         "reference.cli.specflow-specification-commands",
         "product.specflow.ui.specification-overview",
@@ -7781,6 +7783,10 @@
       "tags": [
         "repository",
         "git",
+        "remote",
+        "fetch",
+        "push",
+        "pull",
         "branch-update",
         "merge",
         "conflicts",

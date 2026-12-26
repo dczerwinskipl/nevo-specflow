@@ -5,19 +5,35 @@ title: Specification Repository page and branch update
 status: current
 scope: specflow
 areas: [ui]
-tags: [repository, git, branch-update, merge, conflicts, resolver, start-point, commit-history]
+tags:
+  [
+    repository,
+    git,
+    remote,
+    fetch,
+    push,
+    pull,
+    branch-update,
+    merge,
+    conflicts,
+    resolver,
+    start-point,
+    commit-history,
+  ]
 read_when:
   - changing the Repository page of a Specification at /specs/:specId/repository
+  - changing fetch, push, pull or the diverged panel on the Repository page
   - changing the branch update flow, its conflicts, dialogs, recovery or the branch commit history
 summary: >
   The Repository page of one Specification: its sections (Repository & checkout, Branch status,
-  Working tree, Pull requests) in one column or two from 1 040 px, View branch changes and View
-  incoming changes, the branch commit history behind the header's history control, and
-  the branch update flow
+  Remote, Working tree, Pull requests) in one column or two from 1 040 px, View branch changes and
+  View incoming changes, the branch commit history behind the header's history control, the
+  project's Git remote (fetch, push, pull, a branch that diverged), and the branch update flow
   shown in Branch status: the preview and its blockers, Update branch and Update from start point,
   conflicts with Resolve with agent or Resolve locally, the Engine's checks and the owner's review,
   Continue, Abort, Stop agent & abort, recovery and the result.
 related:
+  - adr.0044-git-remote
   - adr.0038-specification-branch-update
   - reference.cli.specflow-specification-commands
   - product.specflow.ui.specification-overview
@@ -29,7 +45,8 @@ related:
 
 `/specs/:specId/repository` (page title **Repository**) shows the Git facts of a Specification's
 checkout and is where the owner updates its branch from the integration branch. The rules of the
-operation itself are in [ADR 0038](../../../architecture/decisions/0038-specification-branch-update.md);
+operation itself are in [ADR 0038](../../../architecture/decisions/0038-specification-branch-update.md),
+those of the Git remote in [ADR 0044](../../../architecture/decisions/0044-git-remote.md);
 this page describes what the screen shows and offers.
 
 The page is reached from the Specification's navigation (**Repository**) and from the Overview's
@@ -44,19 +61,20 @@ available (no repository projection), the page offers no View changes or Open ch
 
 One flat panel of sections with headings and separators, not cards:
 
-| Section               | Shows                                                                                                                                            |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Repository & checkout | The repository, the checkout (dedicated worktree or the main folder), the current branch and the integration branch.                             |
-| Branch status         | Ahead and behind with Update branch right after them, the comparison line ("Compared with local `main`"), the comparisons and the branch update. |
-| Working tree          | Clean, uncommitted changes (with View changes) or a merge in progress.                                                                           |
-| Pull requests         | Linked pull requests, with neutral icons; no remote state is read (#419). Only where a source knows pull requests.                               |
+| Section               | Shows                                                                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Repository & checkout | The repository, the checkout (dedicated worktree or the main folder), the current branch, the integration branch and the Git remote. |
+| Branch status         | Ahead and behind with Update branch right after them, the comparison line, the comparisons and the branch update.                    |
+| Remote                | Only with a Git remote: what to push or to pull, with Push or Pull. "In sync with origin" alone when nothing waits.                  |
+| Working tree          | Clean, uncommitted changes (with View changes) or a merge in progress.                                                               |
+| Pull requests         | Linked pull requests, with neutral icons; no remote state is read (#419). Only where a source knows pull requests.                   |
 
 From 1 040 px of content width the page takes two columns, as the Overview does (the same
 Main and Secondary arrangement): Repository & checkout is a band across both, its facts on one row;
-Branch status is in Main; Working tree and Pull requests are in the 320 px Secondary. Below that
+Branch status is in Main; Remote, Working tree and Pull requests are in the 320 px Secondary. Below that
 width, back to one column at 1 024 px so a crossing never flickers, the sections keep one reading
 column, and a phone (375 px) shows them as before. The DOM order is the same in both arrangements:
-Repository & checkout, Branch status, Working tree, Pull requests. The page has no width cap in two
+Repository & checkout, Branch status, Remote, Working tree, Pull requests. The page has no width cap in two
 columns; in one column it keeps its narrow reading width.
 
 The commit history is not part of the page: the header's
@@ -71,7 +89,8 @@ read live with Git (the branch update preview, else the checkout's Git state) an
 until one answers; neither the registration nor an open update's recorded branch stands in for it.
 **Specification branch** is the branch Create made for the worktree, as registered, named only
 when it differs from the current branch. **Integration branch** is the one the branch status
-compares with, else the configured one.
+compares with, else the configured one. **Remote** is the remote's name and host (`origin ·
+github.com`), left out without a remote.
 
 A fact without a source is left out rather than shown as unknown. In project mode the repository's
 name has none, so the checkout line (Dedicated worktree or Main folder) stands alone as the title;
@@ -81,17 +100,63 @@ requests. A Runtime with a repository projection (the demo) shows them as before
 Facts always match the operation: while an update is open the Working tree says Merge in progress
 and Branch status shows the update instead of the preview.
 
+## Git remote
+
+Without a remote the page looks as if this section did not exist. With one, a state that needs
+nothing takes one short line.
+
+**Refresh.** The page fetches when it opens and when its window gets focus back, at most once a
+minute and never on an interval or under an open dialog. **Fetch** fetches at once. Update branch,
+Update from start point and Pull and merge fetch when their dialog opens; the dialog waits with
+"Fetching from origin…". A fetch that fails keeps the last state and says why in one neutral line
+("Cannot reach origin.") with Fetch; what Git printed is behind **Details**.
+
+**Comparison line** under the counts: "Against origin/main · fetched 2 minutes ago" and Fetch. When
+the local integration branch differs from the remote's, a line under it says so: only behind, with
+**Pull** for a user who may integrate; with commits of its own, the fact alone.
+
+**To push** and **To pull** are the branch against the branch of the same name on the remote:
+
+| State                 | Says                                               | Action                   |
+| --------------------- | -------------------------------------------------- | ------------------------ |
+| In sync               | "In sync with origin", without a heading           | none                     |
+| To push               | "3 with code, 2 with records"                      | Push                     |
+| Not on the remote yet | The same counts                                    | Push, which asks first   |
+| To pull               | "2 new commits on origin"                          | Pull (fast-forward only) |
+| An agent works        | The counts and "Push when the agent has finished." | none                     |
+| A push runs           | The counts and "Pushing…"                          | none                     |
+| A push cannot be sent | The counts and why, with what to do                | none                     |
+
+The first push asks "Publish the branch to github.com?" and lists the commits it makes visible. A
+push that failed says what stopped it in one line (the pre-push hook, the remote, no connection, no
+access), with Git's own text behind Details. A user without `spec.push-branch` or
+`spec.update-branch` sees the counts without the button. Nothing is shown for a detached HEAD or
+when the checkout is on the integration branch.
+
+**Diverged.** When both sides have commits of their own, a panel above the page's sections says "The
+branch and origin have diverged" and how many commits each side has. **Pull and merge** is the
+branch update with `origin/<branch>` as its source, so its confirmation, conflicts, Continue and
+Abort are the ones below. **Show changes** opens the remote's side in the Changes viewer. Update
+branch is not the primary action meanwhile. When the remote's side changed this Specification's own
+records, the panel says to merge with Git and offers no merge.
+
 ## Branch status before an update
 
-- **Up to date**: "Up to date with `main`"; no update action.
-- **Behind**: the number of new commits, the files changed on both sides, View incoming commits,
-  and **Update branch**. SpecFlow compares with the local integration branch and never fetches.
+`main` below is the branch the update really merges, by its name: `origin/main` where the remote has
+the integration branch, the local `main` where it does not. An open update keeps the source it
+started with, so one that Pull and merge opened reads `origin/<branch>`.
+
+- **Up to date**: "Up to date with `main`" (with a remote, the comparison line alone); no update
+  action.
+- **Behind**: the number of new commits, View incoming commits, and **Update branch**. The files
+  changed on both sides are named here without a remote, and in the confirmation always.
 - **Blockers** replace nothing: Update branch stays visible, disabled, with one line per blocker
   saying what to do (uncommitted files, a Git operation in progress, an agent working in the
   checkout, failed document commits), with Open changes, Open session or Open documents where it
   helps. Queued document saves are named and committed first.
 - **Not configured**: no integration branch is set, with the fix (`git.integrationTargetBranch`)
-  and the local candidates; or there is no local branch of that name ("SpecFlow doesn't fetch").
+  and the local candidates; or neither the remote nor the repository has that branch ("Fetch it, or
+  create it locally.").
 - **Read only**: without `spec.update-branch` the status is shown and every action is replaced by
   why.
 
@@ -194,8 +259,8 @@ named as such, and Check again records it without changing the checkout.
 
 ## Result
 
-A completed update says "Updated with `main`. Push the branch to update its pull request." with
-the number of conflicts resolved; an aborted one says what was restored. The result can be
+A completed update says "Updated with `main`."; without a remote on the page also "Push the branch
+to update its pull request." An aborted one says what was restored. The result can be
 dismissed and clears once a new update or a branch change follows.
 
 ## Commit history

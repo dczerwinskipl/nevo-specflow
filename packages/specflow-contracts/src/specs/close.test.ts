@@ -19,6 +19,8 @@ describe('Close refusal contract', () => {
     const refusal = {
       code: 'CLOSE_PREFLIGHT',
       error: 'CLOSE_PREFLIGHT',
+      reason: 'repository',
+      message: 'The repository is not ready.',
       repository: [
         {
           kind: 'uncommitted-changes',
@@ -89,6 +91,8 @@ describe('Close refusal contract', () => {
       Value.Check(CloseErrorSchema, {
         code: 'CLOSE_PREFLIGHT',
         error: 'CLOSE_PREFLIGHT',
+        reason: 'repository',
+        message: 'The repository is not ready.',
         repository: [value],
       });
 

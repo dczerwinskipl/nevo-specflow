@@ -11,45 +11,46 @@ import {
 import { prepareDivergentCloseCandidate } from '../git/scratch';
 import { CloseOperationError, type CloseJournal } from '../model';
 import { rebindVerifiedClose } from './rebind';
+import type { HeldClose } from './release';
 
 /**
  * Shared Close integration progression. The caller owns archive admission, the release of a
  * refused operation and the removal of the worktree; this function owns only integration
  * preparation/publication and the verified rebind. A merge conflict is a refusal.
  *
- * An uncertain published Git effect is intentionally NOT replayed here.
+ * An uncertain published Git effect is intentionally NOT replayed here. `held` follows every finished
+ * step, also when a later one fails.
  */
 export async function advanceCloseIntegration(
   engine: SpecFlowEngine,
-  initial: CloseJournal,
+  held: HeldClose,
 ): Promise<CloseJournal> {
-  let journal = initial;
-  const operationId = journal.plan.operationId;
+  const { operationId } = held.journal.plan;
 
   if (
-    journal.stage === 'reserved' &&
-    (journal.plan.kind === 'worktree-close' || journal.plan.kind === 'workspace-close')
+    held.journal.stage === 'reserved' &&
+    (held.journal.plan.kind === 'worktree-close' || held.journal.plan.kind === 'workspace-close')
   ) {
-    journal = await prepareCloseGitIntegration(engine, operationId);
+    held.journal = await prepareCloseGitIntegration(engine, operationId);
   }
 
-  if (journal.stage === 'integration-preparation-initiated') {
+  if (held.journal.stage === 'integration-preparation-initiated') {
     // Finish after external merge (#157) is person-initiated, never inferred from
     // `relationship === 'divergent'`: it proves content-equivalence instead of switching on the
     // true, ancestry-derived relationship, so a real merge the person actually wants is never
     // silently skipped.
-    if (journal.plan.finishAfterExternalMerge === true) {
-      journal = await proveExternallyMergedClose(engine, operationId);
+    if (held.journal.plan.finishAfterExternalMerge === true) {
+      held.journal = await proveExternallyMergedClose(engine, operationId);
     } else {
-      switch (journal.integration?.relationship) {
+      switch (held.journal.integration?.relationship) {
         case 'already-integrated':
-          journal = await proveAlreadyIntegratedClose(engine, operationId);
+          held.journal = await proveAlreadyIntegratedClose(engine, operationId);
           break;
         case 'fast-forward':
-          journal = await publishCloseGitFastForward(engine, operationId);
+          held.journal = await publishCloseGitFastForward(engine, operationId);
           break;
         case 'divergent':
-          journal = await prepareDivergentCloseCandidate(engine, operationId);
+          held.journal = await prepareDivergentCloseCandidate(engine, operationId);
           break;
         default:
           throw new CloseOperationError(
@@ -60,22 +61,22 @@ export async function advanceCloseIntegration(
     }
   }
 
-  if (journal.stage === 'integration-scratch-candidate') {
-    journal = await publishDivergentCloseCandidate(engine, operationId);
+  if (held.journal.stage === 'integration-scratch-candidate') {
+    held.journal = await publishDivergentCloseCandidate(engine, operationId);
   }
 
   // The preview predicts the conflict; this one was missed by it (a Git older than 2.38).
-  if (journal.stage === 'integration-scratch-conflict') {
+  if (held.journal.stage === 'integration-scratch-conflict') {
     throw mergeConflictRefusal(
-      journal.scratch?.conflictPaths ?? [],
-      journal.plan.targetBranch ?? 'the target branch',
+      held.journal.scratch?.conflictPaths ?? [],
+      held.journal.plan.targetBranch ?? 'the target branch',
     );
   }
 
-  if (journal.stage === 'integration-verified') {
+  if (held.journal.stage === 'integration-verified') {
     await requireVerifiedCloseIntegration(engine, operationId);
-    journal = await rebindVerifiedClose(engine, operationId);
+    held.journal = await rebindVerifiedClose(engine, operationId);
   }
 
-  return journal;
+  return held.journal;
 }

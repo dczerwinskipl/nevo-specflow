@@ -5,7 +5,7 @@ import { CloseOperationError, isCleanupPending, type CloseJournal } from '../mod
 import { reserveCloseOperation } from '../reservation';
 import { advanceCloseIntegration } from './integration';
 import { requireQuietCheckoutBeforeClose } from '../checkout-quiescence';
-import { releaseRefusedClose } from './release';
+import { releaseRefusedClose, type HeldClose } from './release';
 
 /** Merges the admitted worktree and removes it; a refusal releases the operation and is thrown. */
 async function finishAdmitted(
@@ -14,12 +14,13 @@ async function finishAdmitted(
   files: CloseFilesChoice | undefined,
 ): Promise<FinishedClose> {
   const { operationId } = admitted.plan;
+  const held: HeldClose = { journal: admitted };
   let journal: CloseJournal;
   try {
     await requireQuietCheckoutBeforeClose(engine, admitted);
-    journal = await advanceCloseIntegration(engine, admitted);
+    journal = await advanceCloseIntegration(engine, held);
   } catch (error) {
-    await releaseRefusedClose(engine, operationId).catch(() => undefined);
+    await releaseRefusedClose(engine, held).catch(() => undefined);
 
     throw error;
   }

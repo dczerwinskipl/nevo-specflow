@@ -2,9 +2,13 @@ import type { SpecFlowEngine } from '../../../application';
 import { readWorkspaceRegistry } from '../../../project/workspace/registry/registry';
 import { readWorkspaceSpecification } from '../../repository';
 import { discardIntegrationScratch } from '../git/scratch';
-import { readCloseJournal } from '../journal/store';
 import { CloseOperationError, type CloseJournal } from '../model';
 import { publishCloseCheckpoint, withdrawClose } from './checkpoint';
+
+/** The journal as this call last read or wrote it. */
+export interface HeldClose {
+  journal: CloseJournal;
+}
 
 /**
  * Releases what a Close holds after it was refused, by the stage it stopped in. A Close that changed
@@ -13,18 +17,16 @@ import { publishCloseCheckpoint, withdrawClose } from './checkpoint';
  * `archived-linked-awaiting-integration`: a Worktree Close merges it. In every other stage the
  * effect of a Git command or of the archive move is not known, so the operation keeps its claims.
  *
- * The journal goes first: another call with the same operation ID then fails at its next checkpoint,
- * and a scratch checkout that cannot be removed does not keep the target branch reserved.
+ * Only the journal this call last held is released. When another call with the same operation ID moved
+ * it on, the Close is that call's, and this one fails without an effect.
+ *
+ * The journal goes first: another call that still holds it then fails at its next checkpoint, and a
+ * scratch checkout that cannot be removed does not keep the target branch reserved.
  */
 export async function releaseRefusedClose(
   engine: SpecFlowEngine,
-  operationId: string,
+  { journal }: HeldClose,
 ): Promise<CloseJournal | undefined> {
-  const journal = await readCloseJournal(engine.context, operationId);
-  if (!journal) {
-    return undefined;
-  }
-
   switch (journal.stage) {
     case 'archive-committed':
       return awaitsIntegration(journal) ? settleArchivedClose(engine, journal) : undefined;

@@ -145,6 +145,29 @@ describe('E2.T12–T13 linked Worktree Close lifecycle', () => {
     expect(git(root, 'worktree', 'list', '--porcelain').match(/worktree /gu)).toHaveLength(1);
   }, 150000);
 
+  it('leaves a Close that another call with the same operation ID has moved on', async () => {
+    const { engine, spec } = await fixture();
+    const operationId = randomUUID();
+    let asked = 0;
+    // The second question is asked after the reservation: the other call continues it here.
+    const host = withCheckoutQuiescence(engine, async () => {
+      asked += 1;
+      if (asked === 2) {
+        await prepareCloseGitIntegration(engine, operationId);
+
+        return { quiet: false, sessionIds: ['session-1'], message: 'An agent works there.' };
+      }
+
+      return { quiet: true };
+    });
+    await expect(closeWorktree(host, { operationId, specId: spec.specId })).rejects.toMatchObject({
+      code: 'CLOSE_BLOCKED',
+    });
+    expect((await inspectCloseOperation(engine, operationId))?.stage).toBe(
+      'integration-preparation-initiated',
+    );
+  }, 150000);
+
   it('LC02: Worktree Close then primary Spec Close without second merge', async () => {
     const { root, engine, spec } = await fixture();
     const initial = git(root, 'rev-parse', 'HEAD');

@@ -21,7 +21,7 @@ import { reserveCloseOperation } from '../reservation';
 import { pruneUncommitted } from '../../uncommitted';
 import { advanceCloseIntegration } from './integration';
 import { requireQuietCheckoutBeforeClose } from '../checkout-quiescence';
-import { releaseRefusedClose } from './release';
+import { releaseRefusedClose, type HeldClose } from './release';
 import { finishCloseWithoutGit } from './without-git';
 
 export type CloseSpecificationResult =
@@ -107,30 +107,26 @@ async function settleArchiveWithoutIntegration(
 }
 
 /** The archive commit and the optional integration of an admitted Close, from the stage it is in. */
-async function archiveAndIntegrate(
-  engine: SpecFlowEngine,
-  admitted: CloseJournal,
-): Promise<CloseJournal> {
-  const operationId = admitted.plan.operationId;
-  let journal = admitted;
-  await requireQuietCheckoutBeforeClose(engine, journal);
-  if (journal.stage === 'reserved') {
+async function archiveAndIntegrate(engine: SpecFlowEngine, held: HeldClose): Promise<CloseJournal> {
+  const { operationId } = held.journal.plan;
+  await requireQuietCheckoutBeforeClose(engine, held.journal);
+  if (held.journal.stage === 'reserved') {
     // The Specification exit gate (D07) admitted this Close in its reservation, under the lock.
-    journal = await archiveSpecificationWithCommit(engine, operationId);
+    held.journal = await archiveSpecificationWithCommit(engine, operationId);
     // The archive commit took the uncommitted execution state along: its ledger entries now equal
     // HEAD (absent at the active path) and go. Best effort; any later prune removes them too.
-    await pruneUncommitted(engine, { workspaceId: journal.plan.source.workspaceId }).catch(
+    await pruneUncommitted(engine, { workspaceId: held.journal.plan.source.workspaceId }).catch(
       () => undefined,
     );
   }
 
-  if (journal.stage === 'archive-committed') {
-    journal = needsIntegration(journal)
+  if (held.journal.stage === 'archive-committed') {
+    held.journal = needsIntegration(held.journal)
       ? await prepareCloseGitIntegration(engine, operationId)
-      : await settleArchiveWithoutIntegration(engine, journal);
+      : await settleArchiveWithoutIntegration(engine, held.journal);
   }
 
-  return advanceCloseIntegration(engine, journal);
+  return advanceCloseIntegration(engine, held);
 }
 
 /**
@@ -167,13 +163,14 @@ export async function closeSpecification(
   });
   // The reservation decided the repository mode once (or replays the mode it pinned).
   const gitOff = admission.journal.plan.gitOff === true;
+  const held: HeldClose = { journal: admission.journal };
   let journal: CloseJournal;
   try {
     journal = gitOff
       ? await finishCloseWithoutGit(engine, admission.journal)
-      : await archiveAndIntegrate(engine, admission.journal);
+      : await archiveAndIntegrate(engine, held);
   } catch (error) {
-    const settled = await releaseRefusedClose(engine, request.operationId).catch(() => undefined);
+    const settled = await releaseRefusedClose(engine, held).catch(() => undefined);
     if (!settled) {
       throw error;
     }

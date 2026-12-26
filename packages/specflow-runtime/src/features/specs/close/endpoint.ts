@@ -233,7 +233,7 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
         );
 
         return reply.code(200).send({
-          blockers: await viewableBlockers(blockers, request.authz, options.viewableSessions),
+          blockers: await viewableBlockers(blockers, request, options.viewableSessions),
         });
       }),
   );

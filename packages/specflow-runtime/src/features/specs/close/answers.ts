@@ -86,7 +86,7 @@ export async function answerClose<Reply extends CloseReply>(
     reply.code(refusal.status).send({
       ...body,
       ...(blockers
-        ? { blockers: await viewableBlockers(blockers, request.authz, viewableSessions) }
+        ? { blockers: await viewableBlockers(blockers, request, viewableSessions) }
         : {}),
     });
   }

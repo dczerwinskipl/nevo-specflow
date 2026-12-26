@@ -156,6 +156,10 @@ describe('Close preview routes', () => {
       }),
     ).toEqual([shown, shown]);
     expect(await named({})).toEqual([none, none]);
+    expect(await named({ viewableSessions: () => Promise.reject(new Error('store')) })).toEqual([
+      none,
+      none,
+    ]);
   });
 
   it('answer a missing integration branch with its candidates, none chosen (422 CLOSE_PREFLIGHT)', async () => {

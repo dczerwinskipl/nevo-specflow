@@ -57,7 +57,7 @@ export const Viewer: Story = {
   args: { remote: 'viewer', scenario: 'read-only' },
 };
 
-/** The first push names what becomes visible to others before it is sent. */
+/** The first push says how many commits it sends; which ones is behind Show commits. */
 export const FirstPush: Story = {
   tags: ['contract'],
   args: { remote: 'first-push' },
@@ -65,6 +65,10 @@ export const FirstPush: Story = {
     await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Push' }));
     const dialog = within(await within(document.body).findByRole('dialog'));
     await expect(dialog.getByText('Publish the branch to github.com?')).toBeVisible();
+    await expect(await within(document.body).findByRole('dialog')).toHaveAccessibleDescription(
+      'feature/nevo-3-single-sign-on is not on origin yet. The push sends 5 commits.',
+    );
+    await userEvent.click(dialog.getByRole('button', { name: 'Show commits' }));
     await expect(dialog.getByText('feat(identity): enterprise SAML sign-in')).toBeVisible();
   },
 };

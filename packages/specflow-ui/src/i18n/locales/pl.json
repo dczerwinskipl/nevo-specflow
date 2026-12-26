@@ -3726,6 +3726,7 @@
       "checkOutcome": "Sprawdź wynik",
       "continue": "Wznów agenta",
       "continueWithoutAnswer": "Wznów bez odpowiedzi",
+      "messageWaits": "Wznów agenta, aby przekazać mu Twoją wiadomość.",
       "retryStart": "Spróbuj uruchomić ponownie",
       "line": {
         "working": "Agent pracuje od {{since}}"
@@ -3860,6 +3861,7 @@
         "changed_many": "Od zatrzymania zmieniło się {{count}} plików.",
         "changed_other": "Od zatrzymania zmieniło się {{count}} pliku.",
         "gone": "Jego sesja już nie istnieje.",
+        "messageKept": "Nie wysłano Twojej wiadomości.",
         "details": "Szczegóły blokady"
       },
       "composerBlocked": "Wznowienie zablokowane — powód wyżej.",
@@ -4451,7 +4453,6 @@
       "loading": "Wczytywanie zmiany…",
       "unread": "Nie udało się wczytać zmiany.",
       "whoAnswers": "Odpowiedź wymaga uprawnienia do zarządzania tą specyfikacją.",
-      "onContinue": "Wznów agenta, aby przekazać mu odpowiedź.",
       "closed": "Agent zakończył pracę przed odpowiedzią na prośbę o zmianę zadania.",
       "openNote": "Otwórz notatkę",
       "failed": {

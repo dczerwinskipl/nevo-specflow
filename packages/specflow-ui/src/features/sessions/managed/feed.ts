@@ -11,7 +11,8 @@ import { isApiError, type ApiErrorKind } from '../../../api';
 import { writeOutcomeUnknown } from '../../../shared/http/apiErrorCode';
 import { sendRetained, type RequestAttempt } from '../../../shared/operations/retainedRequest';
 import { parseAnswerMessage } from './artifacts/answer/answerMessage';
-import { refusalReason, sessionErrorCode, type ManagedSessionsApi } from './api';
+import type { AgentUnavailableOption } from '@nevo/specflow-contracts/workflow';
+import { refusalReason, refusedAgent, sessionErrorCode, type ManagedSessionsApi } from './api';
 import {
   applySessionEvent,
   conversationWindow,
@@ -67,6 +68,8 @@ export interface FeedState {
    * the Runtime's refusal code (a definite refusal: the request is released, the draft kept).
    */
   sendFailure?: string;
+  /** Why the agent could not continue its attempt with that Send, when the refusal says it. */
+  sendRefusal?: AgentUnavailableOption;
   /** The last answer the Runtime took for each artifact version, by its address, in this view. */
   answers: Readonly<Record<string, SentAnswer>>;
   /** The reader has scrolled away from the bottom (drives the "Jump to latest" pill). */
@@ -324,6 +327,7 @@ export function createSessionFeed(
     if (!next.commandError && next.sendFailure !== undefined) {
       next = { ...next };
       delete next.sendFailure;
+      delete next.sendRefusal;
     }
 
     state = withArrived(next);
@@ -839,6 +843,10 @@ export function createSessionFeed(
             ? reason
             : (code ?? 'refused')
           : 'unconfirmed';
+        const refusal = released ? refusedAgent(error) : undefined;
+        if (refusal) {
+          next.sendRefusal = refusal;
+        }
       }
 
       notify(next);
@@ -1109,6 +1117,12 @@ export function createSessionFeed(
           notify({ ...state, answerExpected: answersExpected.size > 0 });
         }
       };
+    },
+    /** Another view had the refusal of the last Send checked again, or the agent went on. */
+    dismissSendRefusal: () => {
+      if (state.sendRefusal) {
+        notify({ ...state, commandError: false });
+      }
     },
     disconnect() {
       generation++;

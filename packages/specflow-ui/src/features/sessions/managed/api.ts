@@ -35,6 +35,7 @@ import type {
   WorkspaceFileContent,
   WorkspaceFileErrorCode,
 } from '@nevo/specflow-contracts/workspaces';
+import type { AgentUnavailableOption } from '@nevo/specflow-contracts/workflow';
 import { createSessionArtifactsApi, type SessionArtifactsApi } from './artifacts/api';
 import {
   createApiTransport,
@@ -171,6 +172,16 @@ export function refusalReason(error: unknown): string | undefined {
   const source = isApiError(error) ? error.cause : error;
 
   return isHttpClientError(source) ? readServerReason(source.data) : undefined;
+}
+
+/** Why the agent cannot continue its attempt, when the refusal of a message says it (`details.agent`). */
+export function refusedAgent(error: unknown): AgentUnavailableOption | undefined {
+  const source = isApiError(error) ? error.cause : error;
+  const body = isHttpClientError(source)
+    ? (source.data as { readonly details?: { readonly agent?: AgentUnavailableOption } } | null)
+    : undefined;
+
+  return body?.details?.agent;
 }
 
 /** Whether the Runtime refused a start because its agent is held now: nothing was started. */

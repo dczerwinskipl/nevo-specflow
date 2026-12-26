@@ -461,6 +461,16 @@ describe('an agent that stopped', () => {
     await waitFor(() => expect(start).toHaveBeenCalledOnce());
   });
 
+  it('asks for no answer while the agent has not got what the owner already gave', () => {
+    const { container } = renderNow('message-waits');
+
+    expect(container.querySelector('[data-now-executor="waiting-for-owner"]')).toBeNull();
+    expect(screen.getByText('Resume the agent to pass on your message.')).toBeTruthy();
+    expect(screen.queryByText('Ended without a result.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Resume agent' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Answer in the session' })).toBeNull();
+  });
+
   it('opens nothing when the owner closed the Continue dialog while the Continue was sent', async () => {
     let answer: (result: typeof continued) => void = () => undefined;
     const start = vi.fn(() => new Promise<typeof continued>((resolve) => (answer = resolve)));

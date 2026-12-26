@@ -526,6 +526,8 @@ export interface AgentAttemptView {
   };
   /** The change of its Task the agent waits for the owner to allow or deny (ADR 0026 D24). */
   readonly taskChange?: AgentTaskChange;
+  /** The Turn ended before the agent got a message of the owner: Continue passes it on. */
+  readonly ownerMessageWaits?: true;
   /** Whether Continue can start now. */
   readonly continue: AgentOption;
   /**

@@ -2339,6 +2339,12 @@ describe('the change of its Task an agent asks the owner for (ADR 0026 D24)', ()
 
     expect(await answer(f)).toMatchObject({ delivery: 'on-continue' });
     expect(read).toEqual(['working', 'ended']);
+    // The owner has answered: the attempt waits for Continue, not for an answer.
+    expect((await f.execution.decorate(subject, active)).agentAttempt).toMatchObject({
+      turn: { end: { cause: 'no-result' } },
+      ownerMessageWaits: true,
+    });
+    expect(await f.execution.turnActivity(subject)).not.toHaveProperty('end');
   });
 
   it('says again how the agent stands when passing the answer on fails', async () => {
@@ -2707,6 +2713,9 @@ describe("the owner's messages in the Session of an open agent attempt", () => {
         message: expect.stringContaining('Commit or undo them') as unknown,
       },
     });
+    expect((await f.execution.decorate(subject, active)).agentAttempt?.ownerMessageWaits).toBe(
+      true,
+    );
   });
 
   it('lists what the ended attempt never delivered as not delivered, and takes no message for it', async () => {

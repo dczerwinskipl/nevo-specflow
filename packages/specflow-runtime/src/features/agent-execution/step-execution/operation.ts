@@ -1108,6 +1108,14 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     };
   }
 
+  /** Whether the Turn ended and the agent has not got a message of the owner: Continue passes it on. */
+  async function ownerMessageWaits(
+    journal: AgentAttemptJournal,
+    state: AgentAttemptView['turn']['state'],
+  ): Promise<boolean> {
+    return state === 'ended' && (await notDeliveredOf(journal)).length > 0;
+  }
+
   /** The pending question or permission of the attempt's working Turn, if its Session has one. */
   async function ownerWait(
     active: ActiveAgentAttempt,
@@ -1218,6 +1226,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       },
       turns: journal.turns.length,
       ...(taskChange ? { taskChange: taskChangeOf(journal, taskChange) } : {}),
+      ...((await ownerMessageWaits(journal, shown)) ? { ownerMessageWaits: true as const } : {}),
       ...(proposal
         ? {
             proposal: {
@@ -1438,13 +1447,15 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       (asks !== undefined || (await ownerWait(active, state)) !== undefined);
 
     const { proposal, returnRequest } = active.journal;
-    // The refused result of an earlier Turn, or a return, is what the owner has to know then, not
-    // that the last Turn ended without another result: that alone would read as a wait for an answer.
-    // Before the Turn is finalized its end stays, since without both it would read as never sent.
+    // The refused result of an earlier Turn, a return, or a message the agent has not got is what the
+    // owner has to know then, not that the last Turn ended without a result: that alone reads as a
+    // wait for an answer. Before the Turn is finalized its end stays, since without both it would read as never sent.
     const superseded =
       end?.cause === 'no-result' &&
       turn.finalizedAt !== undefined &&
-      (proposal !== undefined || (returnRequest && returnRequest.state !== 'applied'));
+      (proposal !== undefined ||
+        (returnRequest !== undefined && returnRequest.state !== 'applied') ||
+        (await ownerMessageWaits(active.journal, shown)));
 
     return {
       step: active.step,
@@ -1606,7 +1617,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     return projection;
   }
 
-  /** The ended attempt's owner messages never delivered (a recorded delivery excluded). */
+  /** The attempt's owner messages the agent never got (a recorded delivery excluded). */
   async function notDeliveredOf(journal: AgentAttemptJournal | undefined): Promise<string[]> {
     const sessions = dependencies.sessions();
     const sessionId = journal?.actor.details.sessionId ?? '';

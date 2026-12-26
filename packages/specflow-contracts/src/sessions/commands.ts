@@ -1,4 +1,5 @@
 import { Type, type Static } from 'typebox';
+import { AgentUnavailableOptionSchema } from '../workflow/projection';
 import {
   InteractionIdSchema,
   SessionIdSchema,
@@ -142,6 +143,8 @@ export const SessionErrorSchema = Type.Object(
           turnId: Type.Optional(TurnIdSchema),
           reason: Type.Optional(Type.String()),
           capability: Type.Optional(Type.String()),
+          /** Reason `agent-attempt-refused`: why the agent cannot continue its attempt now, when known. */
+          agent: Type.Optional(AgentUnavailableOptionSchema),
         },
         closed,
       ),

@@ -73,14 +73,16 @@ export function answeredContinueRefusal(error: unknown): UnavailableAgent | unde
 
 /**
  * Why Continue is refused, as the Now block and the agent's Session show it: the projection's
- * reason, else the one a refused Continue answered with. A shown refusal disables Continue.
+ * reason, else the one a refused Continue, or a message that would have continued the attempt
+ * (`messageRefusal`), was answered with. A shown refusal disables Continue.
  */
 export function shownContinueRefusal(
   view: AgentAttemptView,
   continueError: unknown,
+  messageRefusal?: UnavailableAgent,
 ): { readonly shown?: UnavailableAgent; readonly answered?: UnavailableAgent } {
   const answered = answeredContinueRefusal(continueError);
-  const shown = continueRefusal(view) ?? answered;
+  const shown = continueRefusal(view) ?? answered ?? messageRefusal;
 
   return { ...(shown ? { shown } : {}), ...(answered ? { answered } : {}) };
 }
@@ -152,7 +154,8 @@ export function continuableAttemptOf(
 /**
  * The agent ended its Turn without proposing a result and nothing went wrong: the step waits for the
  * owner's answer, given as a message in its Session. The Session's record alone says so (`no-result`),
- * never the text of the agent's last message. Not while Continue is refused (`refused`, as shown:
+ * never the text of the agent's last message. Not while the agent has not got what the owner already
+ * wrote (Continue passes it on), while Continue is refused (`refused`, as shown:
  * `shownContinueRefusal`), nor after a return the workflow refused: those say what to do themselves.
  */
 export function waitsForAnswer(
@@ -163,6 +166,7 @@ export function waitsForAnswer(
     stage.stage === 'stopped' &&
     stage.proposal === undefined &&
     view.turn.end?.cause === 'no-result' &&
+    view.ownerMessageWaits !== true &&
     view.returnRequest === undefined &&
     refused === undefined
   );

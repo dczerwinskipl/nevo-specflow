@@ -3726,6 +3726,7 @@
       "checkOutcome": "Check outcome",
       "continue": "Resume agent",
       "continueWithoutAnswer": "Resume without an answer",
+      "messageWaits": "Resume the agent to pass on your message.",
       "retryStart": "Retry start",
       "line": {
         "working": "Agent working since {{since}}"
@@ -3860,6 +3861,7 @@
         "changed_many": "{{count}} files changed since it stopped.",
         "changed_other": "{{count}} files changed since it stopped.",
         "gone": "Its session no longer exists.",
+        "messageKept": "Your message was not sent.",
         "details": "Blocker details"
       },
       "composerBlocked": "Resume is blocked — see above.",
@@ -4451,7 +4453,6 @@
       "loading": "Loading the change…",
       "unread": "The change could not be loaded.",
       "whoAnswers": "Answering needs permission to manage this specification.",
-      "onContinue": "Resume the agent to pass on your answer.",
       "closed": "The agent ended its work before you answered the request to change the Task.",
       "openNote": "Open note",
       "failed": {

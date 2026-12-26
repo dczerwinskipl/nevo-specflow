@@ -10479,6 +10479,799 @@
               },
               "capability": {
                 "type": "string"
+              },
+              "agent": {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "reason"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "unavailable"
+                    ]
+                  },
+                  "reason": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "not-an-executor"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "archetype-missing"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "provider-not-chosen"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "model-missing"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "session-unavailable"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "provider-not-ready"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "dirty-baseline"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "baseline-changed"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "owner-work-uncommitted"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "owner-state-uncommitted"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "checkout-busy"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "agent-limit"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "profile-missing"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "demo"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "recommendation-changed"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "attempt-commit-pending"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "attempt-commit-failed"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "held-suspension"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "interrupted"
+                        ]
+                      }
+                    ]
+                  },
+                  "detail": {
+                    "type": "string"
+                  },
+                  "cause": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "sessions-disabled"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "provider-not-enabled"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "provider-limit"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "agent-unavailable"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "attempt-working"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "attempt-outcome-unknown"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "holder-outcome-unknown"
+                        ]
+                      }
+                    ]
+                  },
+                  "checking": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  },
+                  "until": {
+                    "type": "string"
+                  },
+                  "paths": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 1000
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "holder": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "subject",
+                          "sessionId"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "agent-working"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "agent-outcome-unknown"
+                                ]
+                              }
+                            ]
+                          },
+                          "subject": {
+                            "type": "object",
+                            "required": [
+                              "specId",
+                              "title"
+                            ],
+                            "properties": {
+                              "specId": {
+                                "$ref": "#/components/schemas/SpecId"
+                              },
+                              "taskId": {
+                                "$ref": "#/components/schemas/TaskId"
+                              },
+                              "title": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "sessionId": {
+                            "type": "string"
+                          },
+                          "sessionTurn": {
+                            "type": "boolean",
+                            "enum": [
+                              true
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "redacted"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "agent-working"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "agent-outcome-unknown"
+                                ]
+                              }
+                            ]
+                          },
+                          "redacted": {
+                            "type": "boolean",
+                            "enum": [
+                              true
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "leftBy": {
+                    "type": "object",
+                    "required": [
+                      "ended",
+                      "subject",
+                      "sessionId"
+                    ],
+                    "properties": {
+                      "ended": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "stopped"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "taken-over"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "interrupted"
+                            ]
+                          }
+                        ]
+                      },
+                      "subject": {
+                        "type": "object",
+                        "required": [
+                          "specId",
+                          "title"
+                        ],
+                        "properties": {
+                          "specId": {
+                            "$ref": "#/components/schemas/SpecId"
+                          },
+                          "taskId": {
+                            "$ref": "#/components/schemas/TaskId"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "sessionId": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "launch": {
+                    "type": "object",
+                    "required": [
+                      "archetype",
+                      "provider",
+                      "model"
+                    ],
+                    "properties": {
+                      "archetype": {
+                        "type": "string"
+                      },
+                      "provider": {
+                        "type": "string"
+                      },
+                      "model": {
+                        "type": "string"
+                      },
+                      "effort": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "session": {
+                    "type": "object",
+                    "required": [
+                      "preferred",
+                      "canStartFresh",
+                      "canReuseCurrent",
+                      "reuse"
+                    ],
+                    "properties": {
+                      "preferred": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "kind"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "fresh"
+                                ]
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "kind",
+                              "sessionId"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "reuse"
+                                ]
+                              },
+                              "sessionId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "canStartFresh": {
+                        "type": "boolean"
+                      },
+                      "canReuseCurrent": {
+                        "type": "boolean"
+                      },
+                      "reuse": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "sessionId",
+                            "source",
+                            "origin",
+                            "available",
+                            "launch"
+                          ],
+                          "properties": {
+                            "sessionId": {
+                              "type": "string"
+                            },
+                            "source": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "current"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "earlier"
+                                  ]
+                                }
+                              ]
+                            },
+                            "origin": {
+                              "type": "object",
+                              "required": [
+                                "step",
+                                "stepTitle",
+                                "attempt",
+                                "at"
+                              ],
+                              "properties": {
+                                "step": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200
+                                },
+                                "stepTitle": {
+                                  "type": "string"
+                                },
+                                "attempt": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                },
+                                "at": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "available": {
+                              "type": "boolean"
+                            },
+                            "reason": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "session-policy"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "session-missing"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "session-archived"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "session-busy"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "session-outcome-unknown"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "provider-not-ready"
+                                  ]
+                                }
+                              ]
+                            },
+                            "detail": {
+                              "type": "string"
+                            },
+                            "cause": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "provider-limit"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "agent-unavailable"
+                                  ]
+                                }
+                              ]
+                            },
+                            "until": {
+                              "type": "string"
+                            },
+                            "launch": {
+                              "type": "object",
+                              "required": [
+                                "archetype",
+                                "provider",
+                                "model"
+                              ],
+                              "properties": {
+                                "archetype": {
+                                  "type": "string"
+                                },
+                                "provider": {
+                                  "type": "string"
+                                },
+                                "model": {
+                                  "type": "string"
+                                },
+                                "effort": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "workMode": {
+                              "type": "object",
+                              "required": [
+                                "providerModeId",
+                                "title"
+                              ],
+                              "properties": {
+                                "providerModeId": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "context": {
+                              "type": "object",
+                              "required": [
+                                "occupiedTokens",
+                                "capacityTokens"
+                              ],
+                              "properties": {
+                                "occupiedTokens": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "capacityTokens": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "maxItems": 1000
+                      },
+                      "omitted": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    }
+                  },
+                  "recommendation": {
+                    "type": "object",
+                    "required": [
+                      "state",
+                      "excluded"
+                    ],
+                    "properties": {
+                      "state": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "recommended"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "default"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "none"
+                            ]
+                          }
+                        ]
+                      },
+                      "reason": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "other-than-author"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "repeated-finding"
+                            ]
+                          }
+                        ]
+                      },
+                      "raisedEffort": {
+                        "type": "boolean",
+                        "enum": [
+                          true
+                        ]
+                      },
+                      "cause": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "none-suitable"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "limits-used-up"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "none-available"
+                            ]
+                          }
+                        ]
+                      },
+                      "excluded": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "provider",
+                            "reason"
+                          ],
+                          "properties": {
+                            "provider": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "author"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "limit-used-up"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "limit-near"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "provider-limit"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "not-ready"
+                                  ]
+                                }
+                              ]
+                            },
+                            "until": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "maxItems": 1000
+                      },
+                      "insteadOfSession": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "stoppedProviders": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "provider"
+                      ],
+                      "properties": {
+                        "provider": {
+                          "type": "string"
+                        },
+                        "until": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "maxItems": 1000
+                  },
+                  "roleAgents": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "archetype",
+                        "provider",
+                        "model"
+                      ],
+                      "properties": {
+                        "archetype": {
+                          "type": "string"
+                        },
+                        "provider": {
+                          "type": "string"
+                        },
+                        "model": {
+                          "type": "string"
+                        },
+                        "effort": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "maxItems": 1000
+                  },
+                  "providerRequired": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  },
+                  "modelRequired": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  }
+                }
               }
             },
             "additionalProperties": false
@@ -26791,6 +27584,12 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "ownerMessageWaits": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
               },
               "proposal": {
                 "type": "object",

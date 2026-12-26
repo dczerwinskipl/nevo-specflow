@@ -521,7 +521,11 @@ describe('agent brief', () => {
       const row = '`tasks propose-change` with the whole new text';
       const { routing } = step(undefined, { transitions: [go, back] });
       expect(routing).not.toContain(row);
-      expect(step('T1', { transitions: [go, back] }).routing).toContain(row);
+      const task = step('T1', { transitions: [go, back] }).routing;
+      expect(task).toContain(row);
+      expect(task).toContain(
+        'A change you proposed with `tasks propose-change` needs no question.',
+      );
     });
 
     it('sends an approval the owner gives with the result to the feedback, not to a decision request', () => {

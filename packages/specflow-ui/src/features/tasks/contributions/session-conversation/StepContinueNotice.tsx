@@ -1,16 +1,17 @@
-import { useEffect, type ReactNode } from 'react';
+import { useCallback, useEffect, type ReactNode } from 'react';
 import { ArrowLeftRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button, InlineNote } from '@nevo/ui';
 import type {
+  AgentAttemptView,
   AgentStepExecutionResult,
   WorkflowActionProjection,
 } from '@nevo/specflow-contracts/workflow';
 import type { ComposerBusyReason, SessionWorkflowNoticeContext } from '../../../sessions';
 import type { WorkflowSubjectRef } from '../../execution/api';
-import { workflowRefusalOf } from '../../execution/refusal';
 import { WorkflowRefusalAlert } from '../../execution/WorkflowRefusalAlert';
 import {
+  answeredContinueRefusal,
   continuableAttemptOf,
   needsPolling,
   ownRefusal,
@@ -78,7 +79,8 @@ export function StepContinueNotice({
   holdComposer,
   blockComposer,
   expectAnswer,
-  taskChanges,
+  messageRefusal,
+  dismissMessageRefusal,
 }: SessionWorkflowNoticeContext & {
   /** Switch agent…: its dialog is the parent notice's, which outlives this stopped state. */
   readonly openSwitch: (request: SwitchRequest) => void;
@@ -117,21 +119,28 @@ export function StepContinueNotice({
   const commands = useAgentAttemptCommands(subject, undefined, continueIntent, holdComposer);
   // A Turn started here (this Resume, or a message from the Composer): an earlier answer's refusal
   // or failure belongs to the past and must not come back when the agent stops again.
-  const checkAgain = useCheckContinueAgain(commands);
+  const { reset: resetContinue, isPending: continuePending } = commands.continueAttempt;
+  const forgetRefusal = useCallback(() => {
+    resetContinue();
+    dismissMessageRefusal();
+  }, [resetContinue, dismissMessageRefusal]);
+  const checkAgain = useCheckContinueAgain({
+    refresh: commands.refresh,
+    continueAttempt: { reset: forgetRefusal },
+  });
   // A suspension the agent proposed here waits for the owner's decision (#328), as in the Now block.
   const suspension = useHeldSuspension({ subject, projection, commands });
-  const { reset: resetContinue, isPending: continuePending } = commands.continueAttempt;
   useEffect(() => {
     if (runningTurnId !== undefined && !continuePending) {
-      resetContinue();
+      forgetRefusal();
     }
-  }, [runningTurnId, continuePending, resetContinue]);
+  }, [runningTurnId, continuePending, forgetRefusal]);
   // As in the Now block: this Session's attempt is read again while it changes by itself (only
   // while no Turn runs here: a Turn starting or ending reads it above), and a Continue refused only
   // while the provider was being checked gives way to the next read.
-  const continueChecking =
-    commands.continueAttempt.isError &&
-    providerChecking(workflowRefusalOf(commands.continueAttempt.error).agent);
+  const continueChecking = providerChecking(
+    answeredContinueRefusal(commands.continueAttempt.error) ?? messageRefusal,
+  );
   const ownAttempt =
     current &&
     runningTurnId === undefined &&
@@ -140,7 +149,7 @@ export function StepContinueNotice({
   usePolling(ownAttempt && (needsPolling(projection) || continueChecking), async () => {
     await commands.refresh();
     if (continueChecking) {
-      commands.continueAttempt.reset();
+      forgetRefusal();
     }
   });
   // A stopped agent here waits for the owner, and where the step goes on in another Session ends
@@ -150,10 +159,12 @@ export function StepContinueNotice({
   // the Composer keeps the draft and says why in its empty field.
   const resumable = ownAttempt ? continuableAttemptOf(projection) : undefined;
   // Only while the blocked notice is shown: a result being applied shows no notice at all.
+  const refusedNow = (attemptView: AgentAttemptView) =>
+    shownContinueRefusal(attemptView, commands.continueAttempt.error, messageRefusal);
   const resumeBlocked =
     resumable !== undefined &&
     !(resumable.stage.stage === 'stopped' && resumable.stage.proposal?.state === 'pending') &&
-    shownContinueRefusal(resumable.view, commands.continueAttempt.error).shown !== undefined;
+    refusedNow(resumable.view).shown !== undefined;
   const blockedReason = t('workflowExecution.sessionNotice.composerBlocked');
   useEffect(
     () => (resumeBlocked ? blockComposer(blockedReason) : undefined),
@@ -161,16 +172,10 @@ export function StepContinueNotice({
   );
 
   // The agent ended its Turn without a result: the owner answers in the Composer, whose own send
-  // keeps the notice as it is. Not while the answer to its Task's change has not reached it: that
-  // one is passed on by Resume agent.
-  const answerUnheard = canManage && taskChanges?.answerWaits === true;
+  // keeps the notice as it is.
   const waits =
     resumable !== undefined &&
-    waitsForAnswer(
-      resumable,
-      shownContinueRefusal(resumable.view, commands.continueAttempt.error).shown,
-    ) &&
-    !answerUnheard &&
+    waitsForAnswer(resumable, refusedNow(resumable.view).shown) &&
     (!canManage || messageContinuesAttempt || composerBusy);
   useEffect(
     () => (waits && canManage ? expectAnswer() : undefined),
@@ -287,7 +292,7 @@ export function StepContinueNotice({
 
   const { attempt } = continuable;
   const missing = continuable.stage.stage === 'session-missing';
-  const { shown, answered } = shownContinueRefusal(view, commands.continueAttempt.error);
+  const { shown, answered } = refusedNow(view);
   // Still held by the limit it stopped at: the notice of the stop says why and until when.
   const limitHold = missing ? undefined : ownLimitHold(view.turn.end, shown);
   const refusal = limitHold ? undefined : shown;
@@ -348,7 +353,10 @@ export function StepContinueNotice({
     return card({
       mark: 'blocking',
       result: t('workflowExecution.sessionNotice.blocked.title'),
-      lines: [continueRefusedSummary(t, refusal, stepTitle)],
+      lines: [
+        continueRefusedSummary(t, refusal, stepTitle),
+        ...(messageRefusal ? [t('workflowExecution.sessionNotice.blocked.messageKept')] : []),
+      ],
       // A viewer gets the rows and the ⋯, no empty band where the actions would be.
       actions: canManage ? (
         <>
@@ -403,7 +411,8 @@ export function StepContinueNotice({
         { attempt },
       );
 
-  // The owner answered the agent's change of its Task, and the agent stopped before it heard that.
+  // The agent stopped before it got what the owner wrote or answered: Resume agent passes it on.
+  const messageWaits = canManage && view.ownerMessageWaits === true;
   const composerWaiting =
     canManage && composerBusy && !continuing
       ? t(COMPOSER_WAITING_KEY[composerBusyReason ?? 'sending'])
@@ -510,11 +519,11 @@ export function StepContinueNotice({
     lines: [
       ...(stopped?.reset ? [stopped.reset] : []),
       ...(composerWaiting ? [composerWaiting] : []),
-      ...(answerUnheard ? [t('workflowExecution.taskChange.onContinue')] : []),
+      ...(messageWaits ? [t('workflowExecution.agentAttempt.messageWaits')] : []),
       ...(canManage &&
       !missing &&
       messageContinuesAttempt &&
-      !answerUnheard &&
+      !messageWaits &&
       !composerWaiting &&
       !limitBlocks &&
       !switchFirst

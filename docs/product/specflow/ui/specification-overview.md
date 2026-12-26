@@ -169,8 +169,10 @@ dashboard configuration). The Overview renders what the reads deliver.
   picker's limits reading; Resume agent then waits in the ⋯ with "Usage limit · 14:20", disabled only
   in the first case). An agent that ended its Turn without a result (`stop.cause` `no-result`) did not
   fail: its row, here, on the Tasks page and in the Tasks summary, reads "Waiting for your answer"
-  with only when the Turn ended and no reason line, unless the Runtime starts no agent of its
-  provider now. A person's own attempt (started in person or taken over, issue
+  with only when the Turn ended and no reason line. While the Runtime starts no agent of its
+  provider, the Now row alone reads "Agent stopped", with Switch agent…: the Task lists do not read
+  the providers. When the agent has not got a message of the owner, every row reads "Agent stopped".
+  A person's own attempt (started in person or taken over, issue
   #252) is In progress, the person mark in the active tone without motion, "You're working on it"
   ("Ann is working on it" for someone else), never counted as needing you.
 

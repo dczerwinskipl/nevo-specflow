@@ -396,7 +396,8 @@ RESULT                        Copy    the original output, verbatim, no gutter
     delivered, and the Composer is the Session's own.
   - A message to an attempt that ended meanwhile is refused (`agent-attempt-closed`), and so is one
     whose continuation the attempt refuses now (`agent-attempt-refused`); the alert says nothing was
-    sent, and the draft is kept.
+    sent, and the draft is kept. When the refusal names why the agent cannot continue and the workflow
+    step notice shows it, that notice alone says it.
   - While the agent's Turn outcome is unknown, nothing can be sent to the attempt (owner decision
     2026-12-02, ADR 0026 D23): Send is off, the [unknown outcome alert](#unknown-turn-outcome) says
     to check the outcome first, and the placeholder is the plain **Message Claude Code…**. The

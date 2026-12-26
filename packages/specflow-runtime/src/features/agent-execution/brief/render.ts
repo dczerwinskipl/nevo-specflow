@@ -554,8 +554,16 @@ function renderRouting(context: StepContext, scope: AgentWriteScope, automated: 
     '| You have | Do this | Then |',
     '| --- | --- | --- |',
     ...rows.map((row) => `| ${row.join(' | ')} |`),
-    // Nobody reads the last message of an automated Task: its rows say what to do instead.
-    ...(scope.taskId === undefined || !automated ? ['', WAITING_FOR_ANSWER] : []),
+    // An automated Task leaves its questions as decision requests; where it does wait for the owner,
+    // its rows say how.
+    ...(scope.taskId === undefined || !automated
+      ? [
+          '',
+          scope.operations.includes('tasks.propose-change')
+            ? `${WAITING_FOR_ANSWER} A change you proposed with \`tasks propose-change\` needs no question.`
+            : WAITING_FOR_ANSWER,
+        ]
+      : []),
   ];
 }
 

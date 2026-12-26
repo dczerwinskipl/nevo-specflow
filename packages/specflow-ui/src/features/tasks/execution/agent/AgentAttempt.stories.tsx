@@ -370,6 +370,11 @@ export const WaitsForAnswer: Story = {
   args: { scenario: 'attempt-no-result', locale: 'pl' },
 };
 
+/** The same, but the agent has not got what the owner already wrote: Resume agent leads. */
+export const MessageWaits: Story = {
+  args: { scenario: 'attempt-message-waits', locale: 'pl' },
+};
+
 /**
  * Stopped by the provider's usage limit (#249): the note says why, from the Session's record of the
  * Turn, and when the limit resets; Resume agent stays as Continue's own check allows it.

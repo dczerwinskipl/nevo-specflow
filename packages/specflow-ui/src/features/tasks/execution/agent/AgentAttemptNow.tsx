@@ -1033,13 +1033,17 @@ function useAgentAttemptNowParts({
       <InlineNote tone="info" icon="loader">
         {t('workflowExecution.agentAttempt.applying', { result })}
       </InlineNote>
-    ) : refusal || waits ? null : (
+    ) : refusal || waits ? null : view.ownerMessageWaits && view.turn.end?.cause === 'no-result' ? (
+      // The agent ended its Turn itself before it got what the owner wrote or answered.
+      <InlineNote tone="info">{t('workflowExecution.agentAttempt.messageWaits')}</InlineNote>
+    ) : (
       <InlineNote tone="attention">
         {/* Why it stopped, from the Session's record of its Turn; the generic line without one. */}
         <span className={STRONG}>
           {stopped ? stopped.text : t('workflowExecution.agentAttempt.noResult.title')}
         </span>
         {stopped?.reset ? ` ${stopped.reset}` : null}
+        {view.ownerMessageWaits ? ` ${t('workflowExecution.agentAttempt.messageWaits')}` : null}
       </InlineNote>
     );
     const continuing = commands.continueAttempt.isPending;
@@ -1230,9 +1234,9 @@ function useAgentAttemptNowParts({
     ].filter((command): command is RowCommand => command !== undefined);
 
     return {
-      // One button: Answer in the session while it waits for that; else Resume agent, or Switch agent… while resuming is blocked; the other legal
-      // decisions and the Session in the row's `⋯`. While the result is applied, the row is the
-      // working agent's: Open session.
+      // One button: Answer in the session while it waits for that; else Resume agent, or Switch
+      // agent… while resuming is blocked; the other legal decisions and the Session in the row's
+      // `⋯`. While the result is applied, the row is the working agent's: Open session.
       executor: waits
         ? row('waiting-for-owner', rowAt, view, {
             commands: rowCommands,

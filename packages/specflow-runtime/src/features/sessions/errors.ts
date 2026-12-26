@@ -1,12 +1,22 @@
 import type { SessionErrorCode } from '@nevo/specflow-contracts/sessions';
+import type { AgentOption } from '@nevo/specflow-contracts/workflow';
+
+interface SessionErrorDetails {
+  turnId?: string;
+  reason?: string;
+  field?: string;
+  capability?: string;
+  /** Why the agent cannot continue its attempt now (reason `agent-attempt-refused`). */
+  agent?: Extract<AgentOption, { kind: 'unavailable' }>;
+}
 
 export class SessionError extends Error {
   readonly code: SessionErrorCode;
-  readonly details?: { turnId?: string; reason?: string; field?: string; capability?: string };
+  readonly details?: SessionErrorDetails;
   constructor(
     code: SessionErrorCode,
     message: string,
-    details?: { turnId?: string; reason?: string; field?: string; capability?: string },
+    details?: SessionErrorDetails,
     /** The underlying failure, for the Runtime's log only (never sent to a client). */
     options?: { readonly cause?: unknown },
   ) {

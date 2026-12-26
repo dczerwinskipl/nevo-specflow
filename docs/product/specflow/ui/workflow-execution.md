@@ -983,7 +983,10 @@ Every other subject in the same checkout shows one note above its own content in
   such end is treated alike, in every step. The button is **Answer in the session**; the ⋯ holds
   **Resume without an answer** (at once, without the note dialog: a note would be the answer),
   **Switch agent…** and **Take over…**. The kept-work line below stays. Without a way to open the
-  Session, or while resuming is refused, the block reads as for any other stop.
+  Session, or while resuming is refused, the block reads as for any other stop. When the agent has not
+  got what the owner already wrote or answered (`ownerMessageWaits`), nobody waits for an answer: the
+  row reads "Agent stopped", **Resume agent** leads, and the note says only "Resume the agent to pass on
+  your message."
 - **Stopped for another reason, without a proposal**: the row reads "Stopped, needs your decision" (yellow,
   "stopped … ago"); an attention note that leads with why the agent stopped, from the attempt's
   `turn.end` (the Session's structured record of the Turn, never its error text), in one short
@@ -1081,7 +1084,7 @@ view. Allow appears once the difference is read; when it cannot be read, **Retry
 and Deny still works. Without the right to answer the card says which permission that needs. A refused
 or lost answer is one sentence above the buttons, and the Session is read again. The header says
 "Response required". When the agent stopped before it heard the answer, the notice is back with
-"Resume the agent to pass on your answer." When the step ended before an answer, the attempt's record
+"Resume the agent to pass on your message." When the step ended before an answer, the attempt's record
 says so and links the note left in its place. A change replaced by a newer one is not shown.
 
 - **The agent waits for an answer** (it ended its Turn without a result, as in
@@ -1092,8 +1095,13 @@ says so and links the note left in its place. A change replaced by a newer one i
   Composer is the action. The Composer's empty field reads "Reply to the agent…" and its button is
   the ordinary **Send**; the message continues the same attempt. The note's ⋯ holds **Resume without
   an answer**, **Switch agent…** and the routes. While the answer is sent or a command runs, a second
-  line says so and Resume without an answer waits. When the owner answered a change of the agent's
-  Task and the agent has not heard it, the card below stays, since resuming passes that answer on.
+  line says so and Resume without an answer waits. When the agent has not got a message of the owner
+  or the answer to a change of its Task (`ownerMessageWaits`), the card below stays, since **Resume
+  agent** passes it on.
+- **The answer is refused** (files changed since the agent stopped, or another reason the agent cannot
+  continue): the notice becomes the card of a refused Resume, with the same reason, details, Check
+  again and Switch agent…, and the line "Your message was not sent." The Composer keeps the text and
+  shows no alert of its own. After **Check again** the same answer can be sent.
 - **The agent can be resumed** (the projection's active attempt works in this Session, no Turn runs
   in it, any other end): "Implementation · Attempt 2 · Interrupted" (or "· Result not accepted", or "· Did not
   start"), where the attempt's `turn.end` names why it stopped in a few words instead of

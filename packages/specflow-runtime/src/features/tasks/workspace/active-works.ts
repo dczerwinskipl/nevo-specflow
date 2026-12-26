@@ -56,8 +56,8 @@ export interface AgentTurnActivity {
   readonly endedAt?: string;
   /**
    * Why the ended Turn ended, from its Session's record (`AgentAttemptView.turn.end`). `no-result`:
-   * the agent ended its Turn itself and waits for the owner's answer. Absent when a refused result or
-   * a return of the attempt is what the owner has to know instead.
+   * the agent ended its Turn itself and waits for the owner's answer. Absent when a refused result, a
+   * return of the attempt or a message the agent has not got is what the owner has to know instead.
    */
   readonly end?: AgentTurnEnd;
   /** When the agent asked for a change of its Task the owner has not answered (ADR 0026 D24). */

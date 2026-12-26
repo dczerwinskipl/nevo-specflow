@@ -133,6 +133,8 @@ function renderNotice(
     /** The step's projection is never answered (it is still being read). */
     readonly projectionPending?: boolean;
     readonly taskChanges?: SessionWorkflowNoticeContext['taskChanges'];
+    /** The Composer's last message was refused with this. */
+    readonly messageRefusal?: SessionWorkflowNoticeContext['messageRefusal'];
   } = {},
 ) {
   const attempts = options.attempts ?? [sessionAttempt()];
@@ -149,6 +151,7 @@ function renderNotice(
   const blockComposer = vi.fn((_reason: string) => unblock);
   const answered = vi.fn();
   const expectAnswer = vi.fn(() => answered);
+  const dismissMessageRefusal = vi.fn();
   const defaults = createSpecFlowAppServices();
   // A result waiting for the owner: its committed attempt and its Task's documents (the preview).
   const confirming = projection.position.kind === 'awaiting-confirmation';
@@ -196,6 +199,8 @@ function renderNotice(
     holdComposer,
     blockComposer,
     expectAnswer,
+    ...(options.messageRefusal ? { messageRefusal: options.messageRefusal } : {}),
+    dismissMessageRefusal,
   });
   const tree = (runningTurnId: string | undefined) => (
     <QueryClientProvider client={client}>
@@ -249,6 +254,7 @@ function renderNotice(
     blockComposer,
     unblock,
     expectAnswer,
+    dismissMessageRefusal,
     answered,
     refreshAttempts,
     /** The notice above the Composer alone. */
@@ -334,7 +340,6 @@ function sessionAttempt(overrides: Partial<SessionStepAttempt> = {}): SessionSte
 const asked = (
   state: AgentTaskChange['state'],
   facts: Partial<AgentTaskChange> = {},
-  answerWaits = false,
 ): NonNullable<SessionWorkflowNoticeContext['taskChanges']> => ({
   attemptId: ATTEMPT_ID,
   changes: [
@@ -348,7 +353,6 @@ const asked = (
     },
   ],
   canAnswer: true,
-  answerWaits,
 });
 
 const resume = () => screen.queryByRole('button', { name: 'Resume agent' });
@@ -433,14 +437,37 @@ describe('the Session of a step whose agent ended its Turn without a result', ()
     expect(expectAnswer).not.toHaveBeenCalled();
   });
 
-  it('keeps the way to pass on the answer to a change of its Task', async () => {
-    const { expectAnswer } = renderNotice(attempt('no-result'), {
-      taskChanges: asked('allowed', {}, true),
-    });
+  it('asks for no answer while the agent has not got what the owner wrote: resuming passes it on', async () => {
+    const { expectAnswer } = renderNotice(attempt('message-waits'));
 
     expect(await screen.findByRole('button', { name: 'Resume agent' })).toBeTruthy();
+    expect(screen.getByText('Resume the agent to pass on your message.')).toBeTruthy();
     expect(screen.queryByText(WAITS)).toBeNull();
     expect(expectAnswer).not.toHaveBeenCalled();
+  });
+
+  it('says why at once when the answer was refused, as for a refused Resume', async () => {
+    const { container, expectAnswer, blockComposer, dismissMessageRefusal } = renderNotice(
+      attempt('no-result'),
+      {
+        messageRefusal: {
+          kind: 'unavailable',
+          reason: 'baseline-changed',
+          paths: ['docs/notes.md', 'src/session.ts'],
+          count: 2,
+        },
+      },
+    );
+
+    expect(await screen.findByText('2 files changed since it stopped.')).toBeTruthy();
+    expect(screen.getByText('Your message was not sent.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Switch agent…' })).toBeTruthy();
+    expect(container.querySelector('[data-step-notice="answer"]')).toBeNull();
+    expect(expectAnswer).not.toHaveBeenCalled();
+    expect(blockComposer).toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    await waitFor(() => expect(dismissMessageRefusal).toHaveBeenCalledOnce());
   });
 
   it.each([
@@ -2465,12 +2492,16 @@ describe('a change of its Task the agent asks for', () => {
   });
 
   it('leaves Resume agent to pass on an answer the agent did not hear', async () => {
-    renderNotice(attempt('stopped'), {
-      attempts: [],
-      taskChanges: asked('allowed', { messageId: 'm-1' }, true),
-    });
+    const projection = attempt('stopped');
+    renderNotice(
+      {
+        ...projection,
+        agentAttempt: { ...projection.agentAttempt!, ownerMessageWaits: true },
+      },
+      { attempts: [], taskChanges: asked('allowed', { messageId: 'm-1' }) },
+    );
 
-    expect(await screen.findByText('Resume the agent to pass on your answer.')).toBeTruthy();
+    expect(await screen.findByText('Resume the agent to pass on your message.')).toBeTruthy();
     expect(resume()).toBeTruthy();
     expect(heading()).toBeNull();
     expect(screen.queryByText(/with a message/)).toBeNull();

@@ -520,7 +520,9 @@ and that a `notes` gate counts the note where the step declares one. The owner's
 Under the table, except in a Task that automation runs, one paragraph says how the agent waits for an
 answer: it ends its Turn without finishing the step, says so in its last message and puts its questions at
 the very end of it. The owner sees that end above the Composer, and the answer is the next message of the
-same attempt.
+same attempt. A change proposed with `tasks propose-change` needs no question. Once the Turn ended with a
+message of the owner undelivered, the attempt view says so (`ownerMessageWaits`): Continue passes it on, and
+no surface asks for an answer.
 
 **Findings.** Two sections (`brief/findings.ts`, ADR 0040). `findings` lists the open
 [findings](../workflow/workflow-findings.md), blocking first, each with its last answer (its author, attempt and

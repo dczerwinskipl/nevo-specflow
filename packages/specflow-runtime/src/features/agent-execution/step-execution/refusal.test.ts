@@ -2,7 +2,8 @@ import { AttributionRefusalError } from '@nevo/specflow-engine';
 import { describe, expect, it } from 'vitest';
 
 import { SessionError } from '../../sessions';
-import { firstStepRefusal } from './refusal';
+import { AgentUnavailableError } from '../../workflow';
+import { attemptMessageRefusal, firstStepRefusal } from './refusal';
 
 describe('a refused Turn as the agent option that explains it', () => {
   it('tells another agent in the checkout from the project limit of agents at once', () => {
@@ -52,5 +53,29 @@ describe('a refused Turn as the agent option that explains it', () => {
       agent: { kind: 'unavailable', reason: 'owner-state-uncommitted', paths: [run], count: 1 },
       detail: 'Commit these files from Repository.',
     });
+  });
+});
+
+describe('a message the attempt cannot take now', () => {
+  it('names why the agent cannot continue, so the Session says it at once', () => {
+    const option = {
+      kind: 'unavailable',
+      reason: 'baseline-changed',
+      paths: ['docs/notes.md'],
+      count: 1,
+    } as const;
+
+    expect(
+      attemptMessageRefusal(new AgentUnavailableError(option, 'Files changed.')),
+    ).toMatchObject({
+      code: 'TURN_CONFLICT',
+      message: 'Files changed.',
+      details: { reason: 'agent-attempt-refused', agent: option },
+    });
+  });
+
+  it('leaves a refusal of the Session itself, and a defect, as they are', () => {
+    expect(attemptMessageRefusal(new SessionError('TURN_CONFLICT', 'Busy.'))).toBeUndefined();
+    expect(attemptMessageRefusal(new Error('defect'))).toBeUndefined();
   });
 });

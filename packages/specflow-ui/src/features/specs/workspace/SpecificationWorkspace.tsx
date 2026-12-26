@@ -1,3 +1,4 @@
+import type { NoteAction } from '../../../app/navigation/noteAction';
 import { RefreshStatus } from '../../../app/loading/RefreshStatus';
 import { ApplicationLocationIdentity } from '../../../app/navigation/ApplicationLocation';
 import { WorkspaceRouteLeaveGuard } from '../../../app/navigation/WorkspaceRouteLeaveGuard';
@@ -85,7 +86,7 @@ export interface SpecificationWorkspaceProps {
   readonly data: SpecificationWorkspaceData;
   readonly onOpenDocuments?: () => void;
   /** Opens the Notes page on the open notes, or on one note (an unmet `notes` gate in NOW). */
-  readonly onOpenNotes?: (noteId?: string) => void;
+  readonly onOpenNotes?: (noteId?: string, action?: NoteAction) => void;
   readonly onOpenSessions?: () => void;
   readonly onOpenRepository?: () => void;
   readonly onOpenChanges?: (source?: 'base' | 'uncommitted' | 'mr') => void;

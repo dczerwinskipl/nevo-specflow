@@ -32,7 +32,7 @@ describe('decision requests', () => {
   it('lists a request waiting for the owner first, a decided one after the notes to review', () => {
     const ordered = orderNotes(
       [implementedNote, openNote, decidedDecisionNote, ownerDecisionNote].map(withAttention),
-      false,
+      { specEnded: false, held: false },
     );
 
     expect(ordered.map((entry) => entry.note.id)).toEqual([

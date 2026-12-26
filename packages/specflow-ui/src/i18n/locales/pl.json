@@ -5742,7 +5742,7 @@
           "notCarriedOut": "Zdecydowano · agent jej nie wykonał",
           "chooseAgent": "Zdecydowano · wybierz agenta",
           "held": "Zdecydowano · uruchomisz agenta, gdy obecny skończy pracę",
-          "awaitingConfirmation": "Zdecydowano · po zatwierdzeniu wyniku kroku {{step}}",
+          "awaitingConfirmation": "Zdecydowano · po potwierdzeniu wyniku kroku {{step}}",
           "personWorking": "Zdecydowano · po zakończeniu kroku {{step}}",
           "noStep": "Zdecydowano · żaden agent nie może tego wykonać",
           "givenBack": "Agent oddał decyzję · {{reason}}",

@@ -1,23 +1,11 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
-import type {
-  AgentNoteCounts,
-  AgentNoteEntry,
-  AgentNoteListResponse,
-} from '@nevo/specflow-contracts/notes';
+import type { AgentNoteEntry, AgentNoteListResponse } from '@nevo/specflow-contracts/notes';
 import { useAppServices } from '../../../app/useAppServices';
 
 export const agentNotesKey = (specId: string) => ['notes', 'list', specId] as const;
 
 const NO_ENTRIES: readonly AgentNoteEntry[] = [];
 const NO_FILES: NonNullable<AgentNoteListResponse['unreadable']> = [];
-const NO_COUNTS: AgentNoteCounts = {
-  open: 0,
-  done: 0,
-  rejected: 0,
-  outside: 0,
-  attention: 0,
-  planned: 0,
-};
 
 /**
  * Reads a Specification's notes again where they are shown: the open Overview's and the open Notes
@@ -34,9 +22,9 @@ export function invalidateAgentNotes(queryClient: QueryClient, specId: string) {
 }
 
 /**
- * Every agent note of a Specification with its state and history (one list read, all statuses),
- * and the counts by effective status. The Notes page and the Overview preview share it: the page
- * filters and orders it, the preview picks three. Agents record and change notes during their
+ * Every agent note of a Specification with its state and history (one list read, all statuses). Its
+ * counts are not used here: they cannot know that an agent works in the checkout (`viewCounts` does).
+ * The Notes page and the Overview preview share it: the page filters and orders it, the preview picks three. Agents record and change notes during their
  * Turns, so the list is read again when the window regains focus and with the refresh of the open
  * Overview or Notes page (every 10 s while visible); the query itself has no interval.
  */
@@ -53,7 +41,6 @@ export function useAgentNotes(specId: string, enabled = true) {
   return {
     ...query,
     entries: query.data?.notes ?? NO_ENTRIES,
-    counts: query.data?.counts ?? NO_COUNTS,
     /** The note files that do not read back: their notes are in neither. */
     unreadable: query.data?.unreadable ?? NO_FILES,
   };

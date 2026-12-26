@@ -1,3 +1,4 @@
+import type { NoteAction } from '../../app/navigation/noteAction';
 import { LoadingPresentation } from '../../app/loading/LoadingPresentation';
 import { useWorkspaceLabels } from '../../app/navigation/useWorkspaceLabels';
 import {
@@ -31,7 +32,7 @@ export interface SpecificationSurfaceProps {
   readonly collection?: 'current' | 'archive';
   readonly onOpenDocuments?: () => void;
   /** Opens the Notes page on the open notes, or on the note `noteId`. */
-  readonly onOpenNotes?: (noteId?: string) => void;
+  readonly onOpenNotes?: (noteId?: string, action?: NoteAction) => void;
   readonly onOpenSessions?: () => void;
   readonly onOpenRepository?: () => void;
   readonly onOpenChanges?: (source?: 'base' | 'uncommitted' | 'mr') => void;

@@ -33,7 +33,11 @@ const attentionOf = (code: string): AttentionEntry =>
 
 function inNow(
   carrier: DecisionCarrier | undefined,
-  { attention = [], held = false }: { attention?: AttentionEntry[]; held?: boolean } = {},
+  {
+    attention = [],
+    held = false,
+    onOpenNote = vi.fn(),
+  }: { attention?: AttentionEntry[]; held?: boolean; onOpenNote?: () => void } = {},
 ) {
   const requests = carrier ? [{ noteId: id, title, decisionId: 'decision-1', carrier }] : [];
 
@@ -45,7 +49,7 @@ function inNow(
         attention,
         held,
         noteHref: (noteId) => `/notes/${noteId}`,
-        onOpenNote: vi.fn(),
+        onOpenNote,
       }),
     {
       wrapper: ({ children }: { children: ReactNode }) => (
@@ -98,6 +102,18 @@ it.each([
     expect(row?.commands.map((command) => command.id)).toEqual(commands);
   },
 );
+
+it('opens the note with the dialog the action names', () => {
+  list.mockResolvedValue(agentNoteListOf([decidedDecisionNote]));
+  const onOpenNote = vi.fn();
+  const [row] = inNow({ kind: 'owner', reason: 'no-step' }, { onOpenNote }).current.rows;
+  row?.commands.forEach((command) => command.onPress());
+
+  expect(onOpenNote.mock.calls).toEqual([
+    [id, 'decide'],
+    [id, 'resolve'],
+  ]);
+});
 
 it('waits in Next, without a start, while another agent works', () => {
   list.mockResolvedValue(agentNoteListOf([decidedDecisionNote]));

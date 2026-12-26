@@ -20,6 +20,7 @@ import {
   ApplicationLocationIdentity,
   applicationLocationHeader,
 } from '../../../app/navigation/ApplicationLocation';
+import type { NoteAction } from '../../../app/navigation/noteAction';
 import { useWorkspaceLabels } from '../../../app/navigation/useWorkspaceLabels';
 import { LoadingPresentation } from '../../../app/loading/LoadingPresentation';
 import { TreePane } from '../../../shared/document-tree/TreePaneLayout';
@@ -94,6 +95,8 @@ export interface NotesPageProps {
   readonly busy?: CheckoutBusy;
   /** Why a decision cannot return now (a result waits for confirmation, an agent's attempt is open). */
   readonly returnBlock?: ReturnBlock;
+  /** The dialog the page opens with, on the note in the address (a decision's action in Now). */
+  readonly opening?: NoteAction;
 }
 
 /**
@@ -131,6 +134,7 @@ function NotesWorkspace({
   decisions,
   busy,
   returnBlock,
+  opening,
 }: NotesPageProps) {
   const { t } = useTranslation();
   const title = t('specification.viewNotes');
@@ -138,8 +142,9 @@ function NotesWorkspace({
   const { supportsSplit, measured } = useWorkspaceCapabilities();
   const text = useNoteText(names);
   const [term, setTerm] = useState('');
-  const counts = viewCounts(entries, specEnded);
-  const groups = groupNotes(entries, view, { term, specEnded });
+  const situation = { specEnded, held: busy !== undefined };
+  const counts = viewCounts(entries, situation);
+  const groups = groupNotes(entries, view, { term, ...situation });
   const listed = groups.flatMap((group) => group.entries);
   // Split layouts always show a note: the one in the address (whatever the view, so a note just
   // planned stays shown), else the list's first (as Documents opens its start document). Stacked
@@ -150,10 +155,13 @@ function NotesWorkspace({
       (supportsSplit ? listed[0] : undefined));
   // Decided by an attempt the owner interrupted (ADR 0036): rows and details say what backs it.
   const interrupted = useInterruptedResolutions(specId, entries);
-  const [request, setRequest] = useState<{
-    kind: Exclude<NoteActionKind, 'plan' | 'postpone' | 'bring-back'> | 'decide' | 'escalate';
-    noteId: string;
-  }>();
+  const [request, setRequest] = useState<
+    | {
+        kind: Exclude<NoteActionKind, 'plan' | 'postpone' | 'bring-back'> | 'decide' | 'escalate';
+        noteId: string;
+      }
+    | undefined
+  >(opening && noteId ? { kind: opening, noteId } : undefined);
   // Give to Task or Postpone, for the note of the details.
   const [planning, setPlanning] = useState<{
     kind: 'plan' | 'postpone';
@@ -550,7 +558,7 @@ function NotesWorkspace({
                   text={text}
                   specId={specId}
                   specEnded={specEnded}
-                  held={busy !== undefined}
+                  held={situation.held}
                   {...(supportsSplit && shown ? { shownId: shown.note.id } : {})}
                   interrupted={interrupted}
                   {...(several.active ? { selection: several } : {})}

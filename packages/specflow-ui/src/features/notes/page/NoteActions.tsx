@@ -25,7 +25,7 @@ export function NoteActions({
   readonly onDecisionAction?: (kind: DecisionActionKind) => void;
 }) {
   const { t } = useTranslation();
-  const next = noteNext(entry, false);
+  const next = noteNext(entry, { specEnded: false, held: disabled });
   const decision = entry.state.decision !== undefined;
   const button = (kind: NoteActionKind, variant: 'primary' | 'secondary' | 'ghost') => (
     <Button

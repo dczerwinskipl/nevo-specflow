@@ -67,7 +67,7 @@ that fails keeps the notes shown; only a first read that fails shows the error.
   an ended Specification nothing needs attention, so All is the default.
 - **Search** looks through the titles of all notes, whatever the view is.
 - The list is in titled groups that collapse: under Needs attention **Waiting for you** (a request to
-  decide, a decision whose agent the owner starts, an agent that asks about one), **Came back** (every note to look at again, one changed in two places included) and **New**; under
+  decide, a decision whose agent the owner can start now, an agent that asks about one), **Came back** (every note to look at again, one changed in two places included) and **New**; under
   Planned **Your decisions, not carried out yet**, **Agents work on** (an agent of its Task started
   after the note was given to it, and that part is not done), **Waiting in a Task** and **Postponed**; under All the two views, then **Done**, **Outside this Specification**, **Rejected**
   and, on an ended Specification, **Left open**. Decision requests are oldest first, other notes
@@ -251,9 +251,10 @@ a conflict, and who carries the decision out, `carrier`) and the Specification's
 graph.
 
 - **List.** Requests that wait for the owner are the first group of Needs attention, oldest first. A
-  decided request that an agent will carry out is under Planned, in **Your decisions, not carried out
-  yet**. One whose agent the owner starts or has to answer, or with two decisions that disagree, stays in Needs
-  attention.
+  decided request the owner can do nothing about now is under Planned, in **Your decisions, not carried out
+  yet**: an agent will carry it out, a step ends first, or another agent works in the checkout. One whose
+  agent the owner can start now or has to answer, or with two decisions that disagree, stays in Needs
+  attention. The counts in the filter, on the Overview and on a Task follow the same rule.
 - **Details.** The kind is followed by **Decision request**; the status badge is the phase, or
   **In progress** while an agent carries the decision out and **Waiting for you** while it asks. A
   **Decision** section before the observation: **To decide** (the escalation's reason), while it waits
@@ -337,7 +338,8 @@ how long, **Open session**) or **Needs you** (an agent asks: **Open session**; o
 one: **Run with agent**). A row the owner can do nothing about yet (a result to confirm, a person on the
 step, another agent at work) is in **Next** and says what it waits for; the result to confirm is in the
 step's own block. When no agent can carry the decision out, its row stays in Needs you with **Change
-decision**. Otherwise that is in the row's menu; it opens the note. The question of a Session that carries a
+decision**. Otherwise that is in the row's menu. **Change decision** and **Resolve** open the note
+with their dialog; a reload or Back shows the note alone. The question of a Session that carries a
 decision out has no second row. The requests
 that wait for the decision share one row in Needs you: **Waits for your decision** (`· N more`) titled
 by the oldest, with **Decide** (opens it; the row opens it too). When an agent gave that one back, the

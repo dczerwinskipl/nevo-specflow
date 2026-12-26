@@ -33,6 +33,16 @@ const openDecide = async (canvasElement: HTMLElement) => {
   return within(await within(canvasElement.ownerDocument.body).findByRole('dialog'));
 };
 
+/** Its note is under Planned, and the filter counts it there. */
+const expectPlanned = async (canvasElement: HTMLElement) => {
+  const page = within(canvasElement.ownerDocument.body);
+  await userEvent.click(await page.findByRole('button', { name: /^Filter/ }, wait));
+  await page.findByRole('menuitemradio', { name: 'Needs attention · 1' });
+  await userEvent.click(await page.findByRole('menuitemradio', { name: 'Planned · 1' }));
+  const group = '[data-note-group="executing"]';
+  await waitFor(() => expect(canvasElement.querySelector(group)).toHaveTextContent(question));
+};
+
 /** Automation is on: the decision is the next work, and nothing asks the owner. */
 export const Next: Story = {
   tags: ['contract'],
@@ -105,6 +115,20 @@ export const NoStep: Story = {
     await expect(row.getByRole('button', { name: /^Change decision/ })).toBeVisible();
   },
 };
+/** An action of the row opens the note with its dialog, once. */
+export const ChangeFromRow: Story = {
+  tags: ['contract'],
+  args: { state: 'no-step' },
+  play: async ({ canvasElement }) => {
+    const row = await rowIn(canvasElement, 'needs-you');
+    await userEvent.click(row.getByRole('button', { name: /^Change decision/ }));
+    const page = within(canvasElement.ownerDocument.body);
+    const dialog = await page.findByRole('dialog', {}, wait);
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(page.queryByRole('dialog')).toBeNull());
+    await expect(within(canvasElement).getByRole('heading', { name: question })).toBeVisible();
+  },
+};
 /** The agent gave the decision back: its reason, shortened, in the row. */
 export const GivenBack: Story = { args: { state: 'given-back' } };
 
@@ -114,7 +138,16 @@ export const NoteAsks: Story = { args: { state: 'asks', screen: 'note' } };
 export const NoteStart: Story = { args: { state: 'start', screen: 'note' } };
 export const NoteChooseAgent: Story = { args: { state: 'no-agent', screen: 'note' } };
 export const NoteNotCarriedOut: Story = { args: { state: 'not-carried-out', screen: 'note' } };
-export const NoteHeld: Story = { args: { state: 'held', screen: 'note' } };
+/** Another agent works in the checkout: the owner can do nothing about it yet. */
+export const NoteHeld: Story = {
+  tags: ['contract'],
+  args: { state: 'held', screen: 'note' },
+  play: async ({ canvasElement, args }) => {
+    if (args.locale !== 'pl') {
+      await expectPlanned(canvasElement);
+    }
+  },
+};
 /** The step asks for the confirmation, not the decision: its note is under Planned. */
 export const NoteAwaitingConfirmation: Story = {
   tags: ['contract'],
@@ -124,12 +157,7 @@ export const NoteAwaitingConfirmation: Story = {
       return;
     }
 
-    const page = within(canvasElement.ownerDocument.body);
-    await userEvent.click(await page.findByRole('button', { name: /^Filter/ }, wait));
-    await page.findByRole('menuitemradio', { name: 'Needs attention · 1' });
-    await userEvent.click(await page.findByRole('menuitemradio', { name: 'Planned · 1' }));
-    const group = '[data-note-group="executing"]';
-    await waitFor(() => expect(canvasElement.querySelector(group)).toHaveTextContent(question));
+    await expectPlanned(canvasElement);
   },
 };
 export const NotePersonWorking: Story = { args: { state: 'person-working', screen: 'note' } };

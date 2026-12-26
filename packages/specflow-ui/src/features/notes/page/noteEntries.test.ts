@@ -31,6 +31,9 @@ import {
   workingNote,
 } from './noteEntries.stories-support';
 
+const NOW = { specEnded: false, held: false };
+const HELD = { specEnded: false, held: true };
+const ENDED = { specEnded: true, held: false };
 const entries = everyGroupEntries.map(withAttention);
 const ids = (listed: readonly AgentNoteEntry[]) => listed.map((entry) => entry.note.id);
 const sizes = (groups: readonly NoteGroup[]) =>
@@ -38,24 +41,24 @@ const sizes = (groups: readonly NoteGroup[]) =>
 
 describe('note entries', () => {
   it('groups each view by what happens next, the owner’s decisions first', () => {
-    expect(sizes(groupNotes(entries, 'attention', { specEnded: false }))).toEqual([
+    expect(sizes(groupNotes(entries, 'attention', NOW))).toEqual([
       ['decide', 1],
       ['came-back', 4],
       ['new', 2],
     ]);
-    expect(sizes(groupNotes(entries, 'planned', { specEnded: false }))).toEqual([
+    expect(sizes(groupNotes(entries, 'planned', NOW))).toEqual([
       ['working', 1],
       ['waiting', 2],
       ['postponed', 1],
     ]);
-    expect(sizes(groupNotes(entries, 'all', { specEnded: false }))).toEqual([
+    expect(sizes(groupNotes(entries, 'all', NOW))).toEqual([
       ['attention', 7],
       ['planned', 4],
       ['done', 2],
       ['outside', 1],
       ['rejected', 1],
     ]);
-    expect(viewCounts(entries, false)).toEqual({ attention: 7, planned: 4, all: 15 });
+    expect(viewCounts(entries, NOW)).toEqual({ attention: 7, planned: 4, all: 15 });
   });
 
   it('lists a decision whose agent asks with what waits for the owner', () => {
@@ -69,18 +72,15 @@ describe('note entries', () => {
         startedAt: '2026-12-25T10:00:00.000Z',
       });
 
-    expect([noteNext(by('asks'), false), viewOf(by('asks'), false)]).toEqual([
-      'decide',
-      'attention',
-    ]);
-    expect([noteNext(by('working'), false), viewOf(by('working'), false)]).toEqual([
+    expect([noteNext(by('asks'), NOW), viewOf(by('asks'), NOW)]).toEqual(['decide', 'attention']);
+    expect([noteNext(by('working'), NOW), viewOf(by('working'), NOW)]).toEqual([
       'executing',
       'planned',
     ]);
   });
 
   it('keeps every note the owner looks at again apart from the new ones', () => {
-    const cameBack = groupNotes(entries, 'attention', { specEnded: false }).find(
+    const cameBack = groupNotes(entries, 'attention', NOW).find(
       (group) => group.id === 'came-back',
     )!;
     expect(ids(cameBack.entries).sort()).toEqual(
@@ -89,9 +89,9 @@ describe('note entries', () => {
   });
 
   it('says an agent works on a note only while a started Task has not done its part', () => {
-    expect(noteNext(workingNote, false)).toBe('working');
+    expect(noteNext(workingNote, NOW)).toBe('working');
     // T-02 has done its part; no agent of T-05 has started since the note was given to it.
-    expect(noteNext(plannedNote, false)).toBe('waiting');
+    expect(noteNext(plannedNote, NOW)).toBe('waiting');
     const partDone: AgentNoteEntry = {
       ...plannedNote,
       state: {
@@ -104,32 +104,61 @@ describe('note entries', () => {
         },
       },
     };
-    expect(noteNext(partDone, false)).toBe('waiting');
+    expect(noteNext(partDone, NOW)).toBe('waiting');
   });
 
   it('lists a decision a step carries out as planned', () => {
-    expect(viewOf(withAttention(decidedDecisionNote), false)).toBe('planned');
+    expect(viewOf(withAttention(decidedDecisionNote), NOW)).toBe('planned');
+  });
+
+  it.each([
+    'automation-off',
+    'automation-paused',
+    'not-carried-out',
+    'no-agent',
+    'no-step',
+  ] as const)('plans a decision left to the owner (%s) while another agent works', (reason) => {
+    const left = withAttention(carriedBy(decidedDecisionNote, { kind: 'owner', reason }));
+    const notes = [withAttention(openNote), left];
+
+    expect(viewOf(left, NOW)).toBe('attention');
+    expect(viewCounts(notes, NOW)).toEqual({ attention: 2, planned: 0, all: 2 });
+    expect(ids(previewNotes(notes, NOW))[0]).toBe(left.note.id);
+
+    expect(sizes(groupNotes(notes, 'planned', HELD))).toEqual([['executing', 1]]);
+    expect(viewCounts(notes, HELD)).toEqual({ attention: 1, planned: 1, all: 2 });
+    expect(ids(previewNotes(notes, HELD))[0]).toBe(openNote.note.id);
+    expect(allSelectable(notes)).toEqual(new Set([openNote.note.id]));
+  });
+
+  it('keeps what still waits for the decision or an answer with the owner while an agent works', () => {
+    const request = withAttention(
+      carriedBy(ownerDecisionNote, { kind: 'owner', reason: 'automation-off' }),
+    );
+
+    expect(noteNext(request, HELD)).toBe('decide');
+    expect(viewCounts(entries, HELD)).toEqual(viewCounts(entries, NOW));
   });
 
   it('searches the titles of every note, whatever the view', () => {
-    const found = groupNotes(entries, 'planned', { term: ' TOKENS in local ', specEnded: false });
+    const found = groupNotes(entries, 'planned', { term: ' TOKENS in local ', ...NOW });
     expect(found.map((group) => [group.id, ids(group.entries)])).toEqual([
       ['rejected', [rejectedNote.note.id]],
     ]);
   });
 
   it('calls the open notes of an ended Specification left open, needing nothing', () => {
-    expect(viewCounts(entries, true)).toMatchObject({ attention: 0, planned: 0 });
-    expect(groupNotes(entries, 'all', { specEnded: true })[0]!.id).toBe('left-open');
+    expect(viewCounts(entries, ENDED)).toMatchObject({ attention: 0, planned: 0 });
+    expect(groupNotes(entries, 'all', ENDED)[0]!.id).toBe('left-open');
   });
 
   it('previews at most three: the owner’s part first, the latest recorded in each', () => {
-    expect(ids(previewNotes(entries, false))[0]).toBe(ownerDecisionNote.note.id);
-    expect(previewNotes(entries, false)).toHaveLength(3);
-    expect(ids(previewNotes([taskCreatedNote, withAttention(openNote)], false))[0]).toBe(
+    expect(ids(previewNotes(entries, NOW))[0]).toBe(ownerDecisionNote.note.id);
+    expect(previewNotes(entries, NOW)).toHaveLength(3);
+    expect(ids(previewNotes([taskCreatedNote, withAttention(openNote)], NOW))[0]).toBe(
       openNote.note.id,
     );
-    expect(previewNotes(closedNoteEntries, false)).toHaveLength(3);
+    expect(previewNotes(closedNoteEntries, NOW)).toHaveLength(3);
   });
 
   it('ticks open notes only, and leaves a decision request out of a change', () => {

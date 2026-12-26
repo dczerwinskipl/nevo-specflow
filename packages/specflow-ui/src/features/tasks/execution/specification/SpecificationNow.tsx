@@ -7,6 +7,7 @@ import type {
   RecentResult,
   TaskOverview,
 } from '@nevo/specflow-contracts/specs/workspace';
+import type { NoteAction } from '../../../../app/navigation/noteAction';
 import { useSpecificationWorkspace, type TaskProgressData } from '../../../specs/read-model';
 import { TextAction } from '../../../../shared/actions';
 import { useCheckoutGitState } from '../../../git/read-model';
@@ -89,7 +90,7 @@ export interface SpecificationNowProps {
   /** Opens the Specification's own review findings ("View findings"). */
   readonly onOpenFindings: (named?: NamedFindings) => void;
   /** Opens the Notes page on the open notes (an unmet `notes` gate's fix), or on one of them. */
-  readonly onOpenNotes?: (noteId?: string) => void;
+  readonly onOpenNotes?: (noteId?: string, action?: NoteAction) => void;
   /** A note's address, so an unmet `notes` gate links each note it names. */
   readonly noteHref?: (noteId: string) => string;
   /** Opens the Repository page (automation's "Review changes"). */

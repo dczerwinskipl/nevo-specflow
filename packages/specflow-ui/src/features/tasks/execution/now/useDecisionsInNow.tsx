@@ -8,6 +8,7 @@ import {
   startsAskingAgent,
   useAgentNotes,
 } from '../../../notes/read-model';
+import type { NoteAction } from '../../../../app/navigation/noteAction';
 import { useOpenSession } from '../agent/useOpenSession';
 import { StartFailure } from '../decisions/StartFailure';
 import { useCarryOutDecision } from '../decisions/useCarryOutDecision';
@@ -47,7 +48,7 @@ export function useDecisionsInNow({
   /** An agent works in the checkout: no other starts, and no decision can change. */
   readonly held: boolean;
   readonly noteHref?: ((noteId: string) => string) | undefined;
-  readonly onOpenNote?: ((noteId: string) => void) | undefined;
+  readonly onOpenNote?: ((noteId: string, action?: NoteAction) => void) | undefined;
 }): {
   readonly rows: readonly DecisionInNow[];
   /** The other rows: without a second one for a decided request. */
@@ -69,13 +70,18 @@ export function useDecisionsInNow({
   const commandsOf = (request: DecidedRequest): readonly RowCommand[] => {
     const { noteId, title, decisionId, carrier } = request;
     const move = ownerMoveOf(carrier, held);
-    const inNote = (id: string, label: string, inMenu: boolean): RowCommand[] =>
+    const inNote = (
+      id: string,
+      action: NoteAction,
+      label: string,
+      inMenu: boolean,
+    ): RowCommand[] =>
       onOpenNote
         ? [
             {
               id,
               label,
-              onPress: () => onOpenNote(noteId),
+              onPress: () => onOpenNote(noteId, action),
               act: false,
               inMenu,
               ...(held
@@ -84,7 +90,12 @@ export function useDecisionsInNow({
             },
           ]
         : [];
-    const change = inNote('change', t('agentNotes.decision.changeDecision'), move !== 'change');
+    const change = inNote(
+      'change',
+      'decide',
+      t('agentNotes.decision.changeDecision'),
+      move !== 'change',
+    );
     const sessionOf = (sessionId: string | undefined, inMenu: boolean): RowCommand[] =>
       openSession && sessionId
         ? [
@@ -104,7 +115,7 @@ export function useDecisionsInNow({
     // The Session of the agent that ended without carrying the decision out.
     const ended = carrier.kind === 'owner' ? sessionOf(carrier.sessionId, true) : [];
     if (move === 'change') {
-      return [...change, ...inNote('resolve', t('agentNotes.actions.resolve'), true)];
+      return [...change, ...inNote('resolve', 'resolve', t('agentNotes.actions.resolve'), true)];
     }
 
     if (move !== 'start') {

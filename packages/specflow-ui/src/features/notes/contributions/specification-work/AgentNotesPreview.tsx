@@ -4,9 +4,8 @@ import { InformationList, TooltipProvider } from '@nevo/ui';
 import { useApplicationCollection } from '../../../../app/navigation/ApplicationLocation';
 import { productIcons } from '../../../../shared/product-icons';
 import { WorkspaceSection } from '../../../../shared/workspace-section';
-import { checkoutBusyOf } from '../../decisions/decisionRequests';
 import { NoteRow } from '../../page/NoteRow';
-import { previewNotes, viewOf } from '../../page/noteEntries';
+import { previewNotes, situationOf, viewCounts, viewOf } from '../../page/noteEntries';
 import { useNoteText, type NoteNames } from '../../page/useNoteText';
 import { attentionCount } from '../attentionCount';
 import { useAgentNotes } from '../../read-model';
@@ -32,14 +31,14 @@ export function AgentNotesPreview({
   const navigate = useNavigate();
   const collection = useApplicationCollection();
   const text = useNoteText(names);
-  const { entries, counts } = useAgentNotes(specId);
-  const actions = useSpecificationActions(specId).data;
-  const specEnded = actions?.position.kind === 'terminal';
+  const { entries } = useAgentNotes(specId);
+  const situation = situationOf(useSpecificationActions(specId).data);
   if (entries.length === 0) {
     return null;
   }
 
   const title = t('agentNotes.title');
+  const needed = viewCounts(entries, situation).attention;
 
   return (
     <WorkspaceSection aria-labelledby="agent-notes-heading" data-agent-notes-preview="">
@@ -48,33 +47,32 @@ export function AgentNotesPreview({
         headingTag="h2"
         title={title}
         icon={productIcons.note.collection}
-        count={attentionCount(t, counts.attention, entries.length)}
+        count={attentionCount(t, needed, entries.length)}
         viewAll={{
           label: t('agentNotes.preview.all'),
           onPress: () =>
             void navigate({
               to: '/specs/$specId/notes',
               params: { specId },
-              search: { collection, ...(counts.attention > 0 ? {} : { show: 'all' as const }) },
+              search: { collection, ...(needed > 0 ? {} : { show: 'all' as const }) },
             }),
         }}
       />
       <TooltipProvider delayDuration={300}>
         <InformationList aria-labelledby="agent-notes-heading">
-          {previewNotes(entries, specEnded).map((entry) => (
+          {previewNotes(entries, situation).map((entry) => (
             <NoteRow
               key={entry.note.id}
               entry={entry}
               text={text}
               specId={specId}
-              specEnded={specEnded}
-              held={checkoutBusyOf(actions) !== undefined}
+              {...situation}
               clampTitle
               onOpen={(noteId) =>
                 void navigate({
                   to: '/specs/$specId/notes/$noteId',
                   params: { specId, noteId },
-                  search: { collection, show: viewOf(entry, specEnded) },
+                  search: { collection, show: viewOf(entry, situation) },
                 })
               }
             />

@@ -191,7 +191,9 @@ export function NoteDetails({
   const taskLink = (taskId: string, storedTitle?: string) => (
     <NoteTaskLink specId={specId} taskId={taskId} title={text.taskName(taskId, storedTitle)} />
   );
-  const next = noteNext(entry, specEnded);
+  const writesHeld = busy !== undefined;
+  const situation = { specEnded, held: writesHeld };
+  const next = noteNext(entry, situation);
   // A closed note names the Task it is about; an open one names the Tasks it is given to instead.
   const about = next === 'done' || next === 'rejected' ? state.target.taskId : undefined;
   const cameBack = specEnded ? undefined : state.attention?.reason;
@@ -249,7 +251,6 @@ export function NoteDetails({
   // What the badge says of it: nothing on a note the Specification ended with.
   const unsure = phase || next === 'left-open' ? undefined : interrupted;
   const decided = decisionEvents(entry);
-  const writesHeld = busy !== undefined;
   // Who carries out the decision in force, as the Runtime says it.
   const carrier = phase === 'awaiting-execution' ? decision?.carrier : undefined;
   const move = ownerMoveOf(carrier, writesHeld);
@@ -393,14 +394,14 @@ export function NoteDetails({
                 {t('agentNotes.decision.marker')}
               </span>
             ) : null}
-            <Badge tone={unsure ? 'attention' : nextTone[move === 'wait' ? 'executing' : next]}>
+            <Badge tone={unsure ? 'attention' : nextTone[next]}>
               {phase && phase !== 'settled'
                 ? t(
                     `agentNotes.decision.phase.${carrier?.kind === 'session' ? carrier.state : phase}`,
                   )
                 : unsure
-                  ? interruptedStatus(t, text.status(entry, specEnded), unsure)
-                  : text.status(entry, specEnded)}
+                  ? interruptedStatus(t, text.status(entry, situation), unsure)
+                  : text.status(entry, situation)}
             </Badge>
             {menuInHeader ? <span className="ml-auto">{actionMenu('end')}</span> : null}
           </div>
@@ -596,7 +597,7 @@ export function NoteDetails({
         </Section>
       ) : null}
       {state.postponed && (next === 'postponed' || next === 'outside') ? (
-        <Section title={text.status(entry, specEnded)} as={sectionAs}>
+        <Section title={text.status(entry, situation)} as={sectionAs}>
           {state.postponed.reason ? <Reason text={state.postponed.reason} /> : null}
           <Typography as="p" variant="body-sm" className="text-content-muted">
             {t(`agentNotes.postponedHelp.${state.postponed.until}`)}

@@ -91,7 +91,7 @@ export function NoteRow({
       }
       dataAttributes={{
         'data-agent-note': note.id,
-        'data-note-next': noteNext(entry, specEnded),
+        'data-note-next': noteNext(entry, { specEnded, held }),
         'aria-current': selected ? 'true' : undefined,
         ...(interrupted ? { 'data-note-interrupted': interrupted.work } : {}),
       }}

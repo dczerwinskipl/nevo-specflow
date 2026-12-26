@@ -311,12 +311,13 @@ function SpecificationRouteScreen() {
           search: { collection },
         })
       }
-      onOpenNotes={(noteId) =>
+      onOpenNotes={(noteId, action) =>
         void (noteId !== undefined
           ? navigate({
               to: '/specs/$specId/notes/$noteId',
               params: { specId, noteId },
               search: { collection },
+              ...(action ? { state: { specflowNoteAction: action } } : {}),
             })
           : navigate({ to: '/specs/$specId/notes', params: { specId }, search: { collection } }))
       }

@@ -5,7 +5,7 @@ import { Icon } from '@nevo/ui';
 import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 import { useApplicationCollection } from '../../../app/navigation/ApplicationLocation';
 import { productIcons } from '../../../shared/product-icons';
-import { carrierRowText, ownerMoveOf, type InterruptedResolution } from '../read-model';
+import { carrierRowText, type InterruptedResolution } from '../read-model';
 import { interruptedStatus } from './interruptedMark';
 import { closingEvent, closingTask, noteNext } from './noteEntries';
 import type { NoteText } from './useNoteText';
@@ -85,7 +85,8 @@ export function NoteNextLine({
     ) : (
       <NoteTaskLink specId={specId} taskId={taskId} title={text.taskName(taskId, stored)} onRow />
     );
-  const next = noteNext(entry, specEnded);
+  const situation = { specEnded, held };
+  const next = noteNext(entry, situation);
   switch (next) {
     case 'decide':
     case 'came-back':
@@ -96,16 +97,10 @@ export function NoteNextLine({
         reason && reason !== 'decision-not-carried-out' && reason !== 'decision-agent-asks'
           ? t(`agentNotes.next.attention.${reason}`)
           : // Decided: the owner starts the agent, or answers it.
-            carrier && carrierRowText(t, { carrier, held });
+            carrier && carrierRowText(t, { carrier });
 
       return line ? (
-        <span
-          className={
-            next === 'decide' && ownerMoveOf(carrier, held) !== 'wait'
-              ? 'font-medium text-status-attention'
-              : undefined
-          }
-        >
+        <span className={next === 'decide' ? 'font-medium text-status-attention' : undefined}>
           {line}
         </span>
       ) : null;
@@ -120,7 +115,7 @@ export function NoteNextLine({
         <span className="grid gap-0.5">
           {interrupted ? (
             <span className="text-status-attention">
-              {interruptedStatus(t, text.status(entry, specEnded), interrupted)}
+              {interruptedStatus(t, text.status(entry, situation), interrupted)}
             </span>
           ) : null}
           {tasks.slice(0, ROW_TASKS).map((task) => {
@@ -159,7 +154,7 @@ export function NoteNextLine({
 
     case 'executing':
       return state.decision?.carrier
-        ? carrierRowText(t, { carrier: state.decision.carrier })
+        ? carrierRowText(t, { carrier: state.decision.carrier, held })
         : t('agentNotes.next.executing');
     case 'left-open':
       return t('agentNotes.next.left-open');
@@ -171,7 +166,7 @@ export function NoteNextLine({
       if (interrupted) {
         return (
           <span className="text-status-attention">
-            {interruptedStatus(t, text.status(entry, specEnded), interrupted)}
+            {interruptedStatus(t, text.status(entry, situation), interrupted)}
           </span>
         );
       }
@@ -189,7 +184,7 @@ export function NoteNextLine({
           {task ? taskName(task.taskId, task.taskTitle) : text.author(closing.author)}
         </span>
       ) : (
-        text.status(entry, specEnded)
+        text.status(entry, situation)
       );
     }
   }

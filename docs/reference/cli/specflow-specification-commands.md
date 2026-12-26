@@ -330,7 +330,8 @@ run. Every command accepts `--project-root <path>` and `--json`.
   Turn, `--artifact <artifact-id>@<version>=<path>[:<type>]` hands an artifact over: SpecFlow writes that version as
   a document of the finish's Specification or Task, and the answer lists the written files. The path is relative to its
   folder; a new document needs the type, and without one the registered document at that path gets the new
-  content. Outside a Turn this form is refused (`WORKFLOW_INPUT_INVALID`), because an artifact belongs to a Session.
+  content. The same form with a mistake in it is refused, never kept as a reference. Outside a Turn both are
+  refused (`WORKFLOW_INPUT_INVALID`), because an artifact belongs to a Session.
   See [agent step execution](../../architecture/runtime/agent-step-execution.md).
 - **Revisions and the pin.** `tasks edit|remove` name the `revision` that `tasks list|inspect --json` shows
   (`WORKFLOW_TASK_REVISION_CONFLICT` otherwise). `workflow actions` shows what a first Task start would pin;

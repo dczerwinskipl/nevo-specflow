@@ -211,7 +211,8 @@ until then. The CLI prints the list and the notices.
 **Artifacts handed over with a finish** ([ADR 0043](../decisions/0043-session-artifacts.md)). An entry of the
 finish's `artifacts` in the form `<artifact-id>@<version>=<path>[:<type>]` makes that version a document
 of the finish's own Specification or Task; any other entry is a reference the result keeps as text.
-The path is relative to the subject's folder. A new document needs the type; an existing one keeps
+An entry that names an artifact id with `=` behind it and does not have that form is refused
+(`WORKFLOW_INPUT_INVALID`), so a mistake never passes for a hand-over that happened. The path is relative to the subject's folder. A new document needs the type; an existing one keeps
 its type and gets the new content.
 
 - **Read** (`broker/handed-over.ts`). The Session comes from the capability, so an agent hands over only
@@ -221,11 +222,19 @@ its type and gets the new content.
 - **Write** (`proposeAgentFinishWithDocuments`). The Engine plans the documents, judges the whole finish
   as if they were written, so a gate may be met by one of them, writes them as one document
   operation, and records the proposal. A finish refused while it is planned or judged writes nothing, and the
-  refusal says so. The operation id is that of the request, so a retry writes nothing twice.
+  refusal says so; a refused write says it when that is certain.
+- **Again.** Every finish compares its documents with what is on disk and writes the difference, as a new
+  operation: a repeat after a lost answer changes nothing (`unchanged`), and version 1 handed over after
+  version 2 comes back, also when its document was changed or deleted in between. A document write of the
+  same Turn that stopped half way is completed first.
 - **After it.** The documents are uncommitted files of the attempt, as any document the agent saves: the
   attempt commit takes them, and they stay when the owner sends the step back or the proposal is
-  replaced. The step's result names the path in the repository instead of the artifact, and the answer lists
-  them (`documents`: path, type, `replaced`, title and version of the artifact).
+  replaced. A document left uncommitted by a step that was sent back during its running Turn belongs to that
+  attempt, so another attempt's hand-over to its path is refused until the owner commits it. The step's
+  result names the path in the repository instead of the artifact, and the answer lists the documents
+  (`documents`: path, type, `outcome`, title and version of the artifact).
+- **Tasks.** A Task drafted before the finish may already name the file: as a process artifact
+  (`tasks create --context artifact:path:<path in the repository>`) it is awaited until the finish writes it.
 - The Engine knows no artifacts. It gets content and an `origin`, which it stores without reading its `ref`.
 
 **`workflow.previous`** (ADR 0036, `broker/previous.ts`) is the one brokered read: the command

@@ -210,7 +210,7 @@ By default, **local configuration overrides project configuration** per key (whi
 
 ### Keys of outside services
 
-Configuration names a key and never holds it: `sessions.photos.apiKeyEnv` (default `PEXELS_API_KEY`) and
+Configuration names a key, in upper-case letters, digits and `_`, and never holds it: `sessions.photos.apiKeyEnv` (default `PEXELS_API_KEY`) and
 `apiKeyEnv` of `ai.embeddings` and `ai.reranking`. The Runtime looks for that name in its own environment
 and then in `.nevo/local/.env`:
 

@@ -10,6 +10,7 @@ export {
 } from './frontmatter/contract';
 export { validateDoc } from './frontmatter/validate';
 export { DEFAULT_DOCS_SETTINGS } from './config/docs-settings';
+export { ENV_VAR_NAME } from './config/ai-endpoint';
 export { parseDocsConfiguration, type DocsConfiguration } from './config/docs-configuration';
 export { loadDocsSettings, type DocsFileWithSource } from './config/load-docs-settings';
 export { SEARCH_DEFAULTS } from './embeddings/search-defaults';

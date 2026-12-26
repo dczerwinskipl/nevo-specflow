@@ -99,8 +99,8 @@ export interface WorkspaceCorpora {
 interface Entry {
   readonly root: string;
   readonly fingerprint: string;
-  /** The embedding key it was opened with: one set, changed or removed later opens another. */
-  readonly apiKey: string | undefined;
+  /** The embedding and reranking keys it was opened with: another one opens another instance. */
+  readonly keys: readonly (string | undefined)[];
   readonly instance: Promise<CorpusInstance>;
 }
 
@@ -166,7 +166,7 @@ export function createWorkspaceCorpora(options: WorkspaceCorporaOptions): Worksp
     corpus: DocsCorpus,
     configuration: DocsConfiguration,
     projectHome: boolean,
-    apiKey: string | undefined,
+    keys: Entry['keys'],
   ): Entry => {
     const previous = disposing.get(workspaceId) ?? Promise.resolve();
     const instance = previous.then(() =>
@@ -184,7 +184,7 @@ export function createWorkspaceCorpora(options: WorkspaceCorporaOptions): Worksp
       }),
     );
 
-    return { root, fingerprint, apiKey, instance };
+    return { root, fingerprint, keys, instance };
   };
 
   type Acquired =
@@ -231,12 +231,15 @@ export function createWorkspaceCorpora(options: WorkspaceCorporaOptions): Worksp
 
     // C10: only the checkout's `docs.search.semantic` decides, and only to turn it off.
     const embeddings = settings.docs.search.semantic ? options.trustedEmbeddings : undefined;
-    const apiKey =
-      embeddings?.apiKeyEnv === undefined ? undefined : options.env[embeddings.apiKeyEnv];
+    const keys = [embeddings, options.trustedReranking].map((endpoint) =>
+      endpoint?.apiKeyEnv === undefined ? undefined : options.env[endpoint.apiKeyEnv],
+    );
     let entry = entries.get(workspaceId);
     if (
       entry !== undefined &&
-      (entry.root !== root || entry.fingerprint !== settings.fingerprint || entry.apiKey !== apiKey)
+      (entry.root !== root ||
+        entry.fingerprint !== settings.fingerprint ||
+        entry.keys.some((key, index) => key !== keys[index]))
     ) {
       void evict(workspaceId);
       entry = undefined;
@@ -266,7 +269,7 @@ export function createWorkspaceCorpora(options: WorkspaceCorporaOptions): Worksp
         corpus,
         configuration,
         projectHome,
-        apiKey,
+        keys,
       );
       entries.set(workspaceId, entry);
       for (const oldest of entries.keys()) {

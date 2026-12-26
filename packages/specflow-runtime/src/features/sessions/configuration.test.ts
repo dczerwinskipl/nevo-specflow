@@ -269,10 +269,12 @@ describe('Session configuration: product defaults, project config, and local ove
       'MINE',
     );
     expect(parseSessionsFeatureConfig({ project: enableAll })).not.toHaveProperty('photosKeyEnv');
-    const key = 'abc-123-secret';
-    const parse = () => parseSessionsFeatureConfig({ project: enableAll, local: photos(key) });
-    expect(parse).toThrow('the name of an environment variable, not the key');
-    expect(parse).not.toThrow(key);
+    for (const key of ['abc-123-secret', 'aB3xYz9SecretKey']) {
+      const parse = () => parseSessionsFeatureConfig({ project: enableAll, local: photos(key) });
+      expect(parse).toThrow('the name of an environment variable, not the key');
+      expect(parse).not.toThrow(key);
+    }
+
     expect(() =>
       parseSessionsFeatureConfig({ project: { ...enableAll, photos: { apiKey: 'x' } } }),
     ).toThrow('sessions.photos');

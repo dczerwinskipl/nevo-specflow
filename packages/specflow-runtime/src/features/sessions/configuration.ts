@@ -1,5 +1,7 @@
 import { isAbsolute } from 'node:path';
 
+import { ENV_VAR_NAME } from '@nevo/specflow-docs';
+
 import { RuntimeConfigError } from '../../config/parsing/runtime-config-error';
 import { onlyKeys, record } from '../../config/parsing/value-parsers';
 
@@ -386,10 +388,7 @@ function photosKeyVariable(value: unknown): string | undefined {
 
   const { apiKeyEnv, ...others } = record(value, 'sessions.photos');
   onlyKeys(others, new Set(), 'sessions.photos');
-  if (
-    apiKeyEnv !== undefined &&
-    (typeof apiKeyEnv !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]{0,99}$/u.test(apiKeyEnv))
-  ) {
+  if (apiKeyEnv !== undefined && (typeof apiKeyEnv !== 'string' || !ENV_VAR_NAME.test(apiKeyEnv))) {
     // The value may be the key itself, so it is not repeated.
     throw new RuntimeConfigError(
       'sessions.photos.apiKeyEnv must be the name of an environment variable, not the key.',

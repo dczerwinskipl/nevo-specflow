@@ -282,6 +282,34 @@ describe('workspace documentation instances', () => {
     }
   });
 
+  it('opens again when only the reranking key changed', async () => {
+    const home = checkout('reranked');
+    const env: Record<string, string> = {};
+    const h = harness(
+      new Map([['home', { status: 'available', root: home, projectHome: true } as const]]),
+      home,
+      { baseUrl: 'http://trusted-reranker.test', minScore: 0.2, apiKeyEnv: 'RERANK_KEY' },
+      env,
+    );
+    const opened = async () => {
+      await h.docs.tree('home');
+
+      return vi.mocked(openDocsSearch).mock.calls.length;
+    };
+
+    try {
+      h.open();
+      const first = await opened();
+      expect(await opened()).toBe(first);
+      env.RERANK_KEY = 'secret';
+      expect(await opened()).toBe(first + 1);
+      env.RERANK_KEY = 'another';
+      expect(await opened()).toBe(first + 2);
+    } finally {
+      await h.corpora.close();
+    }
+  });
+
   it('runs one background refresh at a time, and a release waits for it and writes nothing after', async () => {
     const home = checkout('home2');
     const a = checkout('a2', { large: true });

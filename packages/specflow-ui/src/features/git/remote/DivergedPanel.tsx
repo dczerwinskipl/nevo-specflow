@@ -125,7 +125,7 @@ export function DivergedPanel({
             <Typography as="h2" variant="section-title" className="text-content-primary">
               {t('git.remote.divergedTitle', { remote })}
             </Typography>
-            <p className="text-content-secondary">
+            <p className="text-body-sm text-content-secondary">
               {t('git.remote.divergedCounts', {
                 incoming: t('git.remote.onlyOnRemote', { count: incoming.total, remote }),
                 outgoing: outgoing.code + outgoing.records,
@@ -156,7 +156,7 @@ export function DivergedPanel({
               </Button>
             ) : null}
             {showChanges ? (
-              <TextAction chevron="navigate" onClick={showChanges}>
+              <TextAction chevron="navigate" className="text-body-sm" onClick={showChanges}>
                 {t('git.remote.showChanges')}
               </TextAction>
             ) : null}

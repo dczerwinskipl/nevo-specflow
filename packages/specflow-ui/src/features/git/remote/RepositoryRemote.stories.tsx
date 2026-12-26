@@ -52,7 +52,10 @@ export const LocalMainBehind: Story = { tags: ['visual'], args: { remote: 'local
 export const LocalMainAhead: Story = { tags: ['visual'], args: { remote: 'local-main-ahead' } };
 
 /** Sees the state, may not change it. */
-export const Viewer: Story = { tags: ['visual'], args: { remote: 'viewer' } };
+export const Viewer: Story = {
+  tags: ['visual'],
+  args: { remote: 'viewer', scenario: 'read-only' },
+};
 
 /** The first push names what becomes visible to others before it is sent. */
 export const FirstPush: Story = {

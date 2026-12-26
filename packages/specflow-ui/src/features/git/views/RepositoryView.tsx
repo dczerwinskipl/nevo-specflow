@@ -204,11 +204,13 @@ export function RepositoryView({
               </div>
             </div>
             {/* Each value starts at its label: a wrapped branch name never moves its neighbour. As a
-              band across both columns the facts take one row. */}
+              band across both columns the facts take one row, the third over the side column. */}
             <dl
               className={cn(
-                'm-0 grid items-start gap-x-6 gap-y-3',
-                twoColumns ? 'grid-cols-3' : 'sm:grid-cols-2',
+                'm-0 grid items-start gap-y-3',
+                twoColumns
+                  ? 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_20rem] gap-x-12'
+                  : 'gap-x-6 sm:grid-cols-2',
               )}
             >
               <Fact label={t('git.panel.currentBranch')} value={branch ?? t('common.unknown')} />

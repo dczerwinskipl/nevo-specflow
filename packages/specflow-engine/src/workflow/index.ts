@@ -423,6 +423,8 @@ export type {
 export { INTERRUPTED_CHAIN_MAX } from './operations/prior-work';
 export {
   assertDecisionInForce,
+  commitDecisionTurn,
+  type DecisionTurnCommit,
   addAgentNote,
   changeAgentNote,
   changeAgentNotes,

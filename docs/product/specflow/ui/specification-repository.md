@@ -109,7 +109,9 @@ nothing takes one short line.
 minute and never on an interval or under an open dialog. **Fetch** fetches at once. Update branch,
 Update from start point and Pull and merge fetch when their dialog opens; the dialog waits with
 "Fetching from origin…". A fetch that fails keeps the last state and says why in one neutral line
-("Cannot reach origin.") with Fetch; what Git printed is behind **Details**.
+("Cannot reach origin.") with Fetch; what Git printed is behind **Details**. In a dialog the line
+adds how old the state is ("Cannot reach origin. Last fetched 3 hours ago.") and the action stays
+available.
 
 **Comparison line** under the counts: "Against origin/main · fetched 2 minutes ago" and Fetch. When
 the local integration branch differs from the remote's, a line under it says so: only behind, with
@@ -127,16 +129,19 @@ the local integration branch differs from the remote's, a line under it says so:
 | A push runs           | The counts and "Pushing…"                          | none                     |
 | A push cannot be sent | The counts and why, with what to do                | none                     |
 
-The first push asks "Publish the branch to github.com?" and lists the commits it makes visible. A
-push that failed says what stopped it in one line (the pre-push hook, the remote, no connection, no
-access), with Git's own text behind Details. A user without `spec.push-branch` or
+The first push asks "Publish the branch to github.com?" and says what it sends:
+"feature/single-sign-on is not on origin yet. The push sends 5 commits." The number is the sum of
+the counts under To push; the commits are behind **Show commits**, closed at first. A push that
+failed says what stopped it in one line (the pre-push hook, the remote, no connection, no
+access), with Git's own text behind Details. The message goes with the next push, pull or fetch. A user without `spec.push-branch` or
 `spec.update-branch` sees the counts without the button. Nothing is shown for a detached HEAD or
 when the checkout is on the integration branch.
 
 **Diverged.** When both sides have commits of their own, a panel above the page's sections says "The
 branch and origin have diverged" and how many commits each side has. **Pull and merge** is the
-branch update with `origin/<branch>` as its source, so its confirmation, conflicts, Continue and
-Abort are the ones below. **Show changes** opens the remote's side in the Changes viewer. Update
+branch update with `origin/<branch>` as its source, so its conflicts, Continue and Abort are the
+ones below. Its confirmation, "Pull and merge?", is shorter: how many commits come from the remote,
+how many files changed on both sides, and that conflicts are resolved before the merge is finished. **Show changes** opens the remote's side in the Changes viewer. Update
 branch is not the primary action meanwhile. When the remote's side changed this Specification's own
 records, the panel says to merge with Git and offers no merge.
 
@@ -146,6 +151,10 @@ records, the panel says to merge with Git and offers no merge.
 the integration branch, the local `main` where it does not. An open update keeps the source it
 started with, so one that Pull and merge opened reads `origin/<branch>`.
 
+Update branch stands at the end of the section's column, centred on the heading, the counts and the
+lines under them, in the same place in every state. In a column too narrow for both it follows the
+text, above the comparisons.
+
 - **Up to date**: "Up to date with `main`" (with a remote, the comparison line alone); no update
   action.
 - **Behind**: the number of new commits, View incoming commits, and **Update branch**. The files
@@ -153,7 +162,8 @@ started with, so one that Pull and merge opened reads `origin/<branch>`.
 - **Blockers** replace nothing: Update branch stays visible, disabled, with one line per blocker
   saying what to do (uncommitted files, a Git operation in progress, an agent working in the
   checkout, failed document commits), with Open changes, Open session or Open documents where it
-  helps. Queued document saves are named and committed first.
+  helps. A blocker that appears while the confirmation is open is named there too and disables its
+  action. Queued document saves are named and committed first.
 - **Not configured**: no integration branch is set, with the fix (`git.integrationTargetBranch`)
   and the local candidates; or neither the remote nor the repository has that branch ("Fetch it, or
   create it locally.").

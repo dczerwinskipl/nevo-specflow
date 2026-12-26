@@ -9,7 +9,8 @@ import type { CloseCleanup, CloseFilesChoice, KeepOnlyReason, WorktreeFiles } fr
 import { closedFolderName, specificationFolders } from './plan';
 import { describeWorktreeFiles } from './worktree-files';
 
-const KEEP_ONLY: Readonly<Record<KeepOnlyReason, string>> = {
+/** Why the Close cannot remove the worktree, for the person who closes. */
+export const KEEP_ONLY: Readonly<Record<KeepOnlyReason, string>> = {
   'too-many-files': 'The worktree has too many files to copy. Keep the worktree.',
   'nested-repository': 'The worktree contains another Git repository. Keep the worktree.',
   locked: 'The worktree is locked in Git. Unlock it or keep it.',

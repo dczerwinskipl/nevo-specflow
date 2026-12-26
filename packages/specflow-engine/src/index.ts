@@ -371,6 +371,7 @@ export {
 // Supported operation endpoints project the Engine's durable state to stable DTOs.
 export {
   CloseOperationError,
+  KEEP_ONLY,
   type CloseFilesChoice,
   type PendingCleanup,
   type WorktreeFiles,

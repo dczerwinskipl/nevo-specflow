@@ -6,6 +6,7 @@ import {
 } from '@nevo/specflow-engine';
 import { describe, expect, it, vi } from 'vitest';
 
+import { quotedPath } from './command-line';
 import { closeWithFiles, fileDecisionLines, worktreeFilesLines } from './files';
 import { closeRefusalLines } from './refusal';
 import { closeResultLines } from './result';
@@ -52,8 +53,20 @@ describe('The decision about the files of a worktree', () => {
     const close = asking();
     await closeWithFiles({ copyFiles: true }, close);
     expect(close).toHaveBeenLastCalledWith({ worktree: 'remove', delete: [], seen });
-    await closeWithFiles({ deleteFile: ['notes.txt'] }, close);
+    await closeWithFiles({ deleteFile: ['notes.txt'], seen }, close);
     expect(close).toHaveBeenLastCalledWith({ worktree: 'remove', delete: ['notes.txt'], seen });
+  });
+
+  it('deletes only from the list the person saw', async () => {
+    const close = asking();
+    await expect(closeWithFiles({ deleteFile: ['notes.txt'] }, close)).rejects.toThrow(
+      '--delete-file needs --seen.',
+    );
+    expect(close).not.toHaveBeenCalled();
+    await expect(
+      closeWithFiles({ deleteFile: ['notes.txt'], seen: 'b'.repeat(64) }, close),
+    ).rejects.toMatchObject({ message: 'The worktree has files.', worktree: files });
+    expect(close).toHaveBeenCalledTimes(1);
   });
 
   it('answers the list of a Close that is merged already', async () => {
@@ -64,25 +77,23 @@ describe('The decision about the files of a worktree', () => {
   });
 
   it('refuses a file that is not in the list', async () => {
-    const close = asking();
-    await expect(closeWithFiles({ deleteFile: ['note.txt'] }, close)).rejects.toMatchObject({
+    const close = vi.fn(() => Promise.reject(needsDecision()));
+    await expect(closeWithFiles({ deleteFile: ['note.txt'], seen }, close)).rejects.toMatchObject({
       message: 'Not in the list of files: note.txt',
       worktree: files,
     });
     expect(close).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the worktree, and not together with a decision to remove it', async () => {
+  it('keeps the worktree', async () => {
     const close = asking();
     await closeWithFiles({ keepWorktree: true }, close);
     expect(close.mock.calls).toEqual([[{ worktree: 'keep' }]]);
-    await expect(closeWithFiles({ keepWorktree: true, copyFiles: true }, close)).rejects.toThrow(
-      '--keep-worktree cannot be used with',
-    );
   });
 });
 
 describe('What the CLI prints about a worktree', () => {
+  const operation = { operationId: '1', specId: 'spec-1', kind: 'specification-close' } as const;
   const list = [
     '  notes.txt  12 B',
     '  data/  at least 10000 files, 3.0 GB  ignored by Git',
@@ -93,10 +104,10 @@ describe('What the CLI prints about a worktree', () => {
     expect(fileDecisionLines(files, again)).toEqual([
       ...list,
       `Copy them to .nevo/local/closed/sso and remove the worktree: ${again} --copy-files`,
-      `Delete some and copy the others: ${again} --delete-file <path>`,
+      `Delete some and copy the others: ${again} --delete-file <path> --seen ${seen}`,
       `Keep the worktree: ${again} --keep-worktree`,
     ]);
-    expect(fileDecisionLines({ ...files, keepOnly: 'locked' }, again)).toEqual([
+    expect(fileDecisionLines({ ...files, keepOnly: 'nested-repository' }, again)).toEqual([
       `Keep the worktree: ${again} --keep-worktree`,
     ]);
   });
@@ -111,11 +122,15 @@ describe('What the CLI prints about a worktree', () => {
   });
 
   it('says that a Close is done when only its worktree is left', () => {
-    const result = (reason: PendingCleanup['reason']) =>
+    const result = (reason: PendingCleanup['reason'], keepOnly?: WorktreeFiles['keepOnly']) =>
       closeResultLines('Close', {
-        operationId: '1',
+        ...operation,
         status: 'cleanup-pending',
-        cleanup: { reason, worktree: 'sso' },
+        cleanup: {
+          reason,
+          worktree: 'sso',
+          ...(keepOnly ? { files: { ...files, keepOnly } } : {}),
+        },
       });
     expect(result('files-in-use')).toEqual([
       'Closed. The worktree sso is still on disk.',
@@ -125,6 +140,43 @@ describe('What the CLI prints about a worktree', () => {
       'Operation ID: 1',
     ]);
     expect(result('worktree-changed')).not.toContain(`Try again: ${again}`);
+    expect(result('files-need-decision', 'locked')).toEqual([
+      'Closed. The worktree sso is still on disk.',
+      'The worktree is locked in Git. Unlock it or keep it.',
+      `Try again: ${again}`,
+      `Keep the worktree: ${again} --keep-worktree`,
+      'Operation ID: 1',
+    ]);
+  });
+
+  it('names the Worktree Close that merges an archive, with the project of the call', () => {
+    const archived = {
+      ...operation,
+      status: 'requires-resolution',
+      reason: 'archived-not-merged',
+    } as const;
+    const merge = 'Merge it: nevo-specflow specs worktree close spec-1 --yes';
+    expect(closeResultLines('Close', archived)).toEqual([
+      'Close: requires-resolution',
+      'Archived, not merged.',
+      merge,
+      'Operation ID: 1',
+    ]);
+    const refusal = {
+      code: 'CLOSE_PREFLIGHT',
+      reason: 'repository',
+      message: 'main has changes.',
+    } as const;
+    expect(closeResultLines('Close', { ...archived, refusal }, '/srv/app').slice(1, 3)).toEqual([
+      'Archived, not merged: main has changes.',
+      merge + ' --project-root /srv/app',
+    ]);
+  });
+
+  it('quotes a project folder only when it has to', () => {
+    expect(quotedPath('D:\\repos\\app\\', 'win32')).toBe('D:/repos/app/');
+    expect(quotedPath('D:\\my repos', 'win32')).toBe('"D:/my repos"');
+    expect(quotedPath("/home/a b's", 'linux')).toBe("'/home/a b'\\''s'");
   });
 
   it('names the earlier Close to finish, and keeps codes and diagnostics to the last line', () => {

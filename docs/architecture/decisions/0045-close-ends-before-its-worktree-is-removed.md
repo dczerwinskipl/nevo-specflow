@@ -46,7 +46,8 @@ delete.
 3. **Files that are not in Git.** Build output (`git.worktrees.buildOutput`) and SpecFlow's own state
    are deleted. The other files of `.nevo/local/` are copied to `.nevo/local/closed/` of the Project
    Home. Everything else is the person's decision, and a file is deleted only when they named it from
-   the list they were shown. When the list changed, they are asked again.
+   the list they were shown. The decision names that list by its digest, in the API and in the CLI. When
+   the list changed, they are asked again.
 4. **How it is removed.** The folder is renamed, listed again, copied from and then deleted. Git's own
    `worktree remove` is not used: it refuses untracked files or, forced, deletes them all.
 5. **Keeping the worktree.** The person can keep it on disk. SpecFlow ends its registration, because
@@ -54,7 +55,8 @@ delete.
 6. **Refusals before effects.** What the repository can tell is checked before anything is reserved:
    a predicted merge conflict, files of another Specification, a changed project configuration, a
    target behind its upstream. A refused operation without effects is deleted, and its id can be used
-   again. No scratch checkout is kept for a conflict.
+   again. No scratch checkout is kept for a conflict. A Specification Close refused after its archive
+   commit ends as archived and not merged, and a Worktree Close merges it.
 
 ## Consequences
 

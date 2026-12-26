@@ -174,21 +174,38 @@ export async function reportingRefusals<T>(
       throw error;
     }
 
-    const report = reportOf(error, typeof specId === 'function' ? specId() : specId);
-    const cause = error.details?.cause;
-    output.stderr(`${report.code}: ${report.message}${cause !== undefined ? ` (${cause})` : ''}`);
-    for (const line of report.uncommitted ? uncommittedChangesLines(report.uncommitted) : []) {
-      output.stderr(line);
-    }
-
-    if (report.hint !== undefined) {
-      output.stderr(`Hint: ${report.hint}`);
-    }
-
-    if (json) {
-      output.stdout(JSON.stringify({ error: report }));
-    }
-
-    throw new ReportedFailure(report.message, 1);
+    throw documentRefusalReported(output, json, error, {
+      specId: typeof specId === 'function' ? specId() : specId,
+    });
   }
+}
+
+/**
+ * Prints a refusal as {@link reportingRefusals} does, and returns the failure to throw. `reason`
+ * joins the `--json` report, for a command that gives one with every refusal.
+ */
+export function documentRefusalReported(
+  output: DocumentsOutput,
+  json: boolean | undefined,
+  error: DocumentError,
+  about: { readonly specId?: string | undefined; readonly reason?: string } = {},
+): ReportedFailure {
+  const report = reportOf(error, about.specId);
+  const cause = error.details?.cause;
+  output.stderr(`${report.code}: ${report.message}${cause !== undefined ? ` (${cause})` : ''}`);
+  for (const line of report.uncommitted ? uncommittedChangesLines(report.uncommitted) : []) {
+    output.stderr(line);
+  }
+
+  if (report.hint !== undefined) {
+    output.stderr(`Hint: ${report.hint}`);
+  }
+
+  if (json) {
+    output.stdout(
+      JSON.stringify({ error: { ...report, ...(about.reason ? { reason: about.reason } : {}) } }),
+    );
+  }
+
+  return new ReportedFailure(report.message, 1);
 }

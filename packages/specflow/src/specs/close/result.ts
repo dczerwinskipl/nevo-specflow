@@ -1,11 +1,12 @@
-import type {
-  PendingCleanup,
-  PublicCloseOperation,
-  PublicCloseStatus,
+import {
+  KEEP_ONLY,
+  type PendingCleanup,
+  type PublicCloseOperation,
+  type PublicWorkspaceCloseOperation,
 } from '@nevo/specflow-engine';
 
+import { resumeCommand, specsCommandLine } from './command-line';
 import { fileDecisionLines } from './files';
-import { resumeCommand } from './refusal';
 
 const REASONS: Record<PendingCleanup['reason'], string> = {
   'files-in-use': 'Another program is using it. Close it and try again.',
@@ -14,29 +15,40 @@ const REASONS: Record<PendingCleanup['reason'], string> = {
   interrupted: 'Removal was interrupted.',
 };
 
-/** What a Close did, for a person. */
+/** What a Close did, for a person. `projectRoot`: `--project-root` of this call. */
 export function closeResultLines(
   title: string,
-  result: {
-    readonly operationId: string;
-    readonly status: PublicCloseStatus;
-    readonly cleanup?: PendingCleanup;
-    readonly refusal?: PublicCloseOperation['refusal'];
-  },
+  result: PublicCloseOperation | PublicWorkspaceCloseOperation,
+  projectRoot?: string,
 ): string[] {
-  const { operationId, status, cleanup, refusal } = result;
+  const { operationId, status, cleanup } = result;
 
   return [
-    ...(cleanup ? cleanupLines(cleanup, resumeCommand(operationId)) : [`${title}: ${status}`]),
-    ...(refusal
-      ? ['Archived, not merged: ' + refusal.message, 'Try again: ' + resumeCommand(operationId)]
-      : []),
+    ...(cleanup
+      ? cleanupLines(cleanup, resumeCommand(operationId, projectRoot))
+      : [`${title}: ${status}`]),
+    ...(result.kind === 'workspace-close' ? [] : notMergedLines(result, projectRoot)),
     'Operation ID: ' + operationId,
   ];
 }
 
+function notMergedLines(
+  { reason, refusal, specId }: PublicCloseOperation,
+  projectRoot: string | undefined,
+): string[] {
+  return reason === 'archived-not-merged'
+    ? [
+        'Archived, not merged' + (refusal ? ': ' + refusal.message : '.'),
+        'Merge it: ' + specsCommandLine(projectRoot, 'worktree close', specId, '--yes'),
+      ]
+    : [];
+}
+
 function cleanupLines({ worktree, reason, files }: PendingCleanup, again: string): string[] {
-  const lines = [`Closed. The worktree ${worktree} is still on disk.`, REASONS[reason]];
+  const lines = [
+    `Closed. The worktree ${worktree} is still on disk.`,
+    files?.keepOnly ? KEEP_ONLY[files.keepOnly] : REASONS[reason],
+  ];
   if (files) {
     return [...lines, ...fileDecisionLines(files, again)];
   }

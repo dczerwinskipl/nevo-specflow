@@ -54,7 +54,7 @@ export {
 } from './archive-effects';
 export { rebindVerifiedClose } from './close/rebind';
 export { cleanUpClosedWorktree, type FinishedClose, type PendingCleanup } from './cleanup/resume';
-export { previewWorktreeFiles } from './cleanup/decision';
+export { KEEP_ONLY, previewWorktreeFiles } from './cleanup/decision';
 export type { CloseFilesChoice, WorktreeFiles } from './cleanup/model';
 export { withCheckoutQuiescence } from './checkout-quiescence';
 export type {

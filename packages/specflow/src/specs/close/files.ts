@@ -4,12 +4,13 @@ import {
   type PendingCleanup,
   type WorktreeFiles,
 } from '@nevo/specflow-engine';
-import { InvalidArgumentError, type Command } from 'commander';
+import { InvalidArgumentError, Option, type Command } from 'commander';
 
 /** The decision about the files of the worktree that a Close removes. */
 export interface CliFileOptions {
   readonly copyFiles?: boolean;
   readonly deleteFile?: readonly string[];
+  readonly seen?: string;
   readonly keepWorktree?: boolean;
 }
 
@@ -24,53 +25,73 @@ export function withFileOptions(command: Command): Command {
       'Delete this file with the worktree and copy the others (repeat for each)',
       (path: string, previous: string[] | undefined) => [...(previous ?? []), path],
     )
-    .option('--keep-worktree', 'Leave the worktree on disk; SpecFlow stops managing it');
+    .option('--seen <digest>', 'The list of files --delete-file is about, from the printed command')
+    .addOption(
+      new Option(
+        '--keep-worktree',
+        'Leave the worktree on disk; SpecFlow stops managing it',
+      ).conflicts(['copyFiles', 'deleteFile']),
+    );
 }
 
 /** The digest of no list, for a list that was not read yet. */
 const UNSEEN = '0'.repeat(64);
 
 /**
- * Runs `close` with the decision of `options`. The list of files is only known from the answer of the
- * Close, so the first call decides about a list nobody saw. The Close goes through when it has
- * nothing to ask about, else it answers with the list and is called again.
+ * Runs `close` with the decision of `options`. Files are deleted only from the list the person saw
+ * (`--seen`). To copy all of them no list is needed: the first call gets the current one, unless the
+ * Close has nothing to ask about.
  */
 export async function closeWithFiles<Result extends { readonly cleanup?: PendingCleanup }>(
-  options: CliFileOptions,
+  { copyFiles, deleteFile = [], keepWorktree, seen }: CliFileOptions,
   close: (files: CloseFilesChoice | undefined) => Promise<Result>,
 ): Promise<Result> {
-  const deleted = options.deleteFile ?? [];
-  if (options.keepWorktree) {
-    if (options.copyFiles || deleted.length > 0) {
-      throw new InvalidArgumentError(
-        '--keep-worktree cannot be used with --copy-files or --delete-file.',
-      );
-    }
-
+  if (keepWorktree) {
     return close({ worktree: 'keep' });
   }
 
-  if (!options.copyFiles && deleted.length === 0) {
+  if (!copyFiles && deleteFile.length === 0) {
     return close(undefined);
   }
 
-  const decide = (seen: string) => close({ worktree: 'remove', delete: deleted, seen });
-  let files: WorktreeFiles | undefined;
-  try {
-    const result = await decide(UNSEEN);
-    files = result.cleanup?.files;
-    if (!files) {
-      return result;
-    }
-  } catch (error) {
-    files = error instanceof CloseOperationError ? error.worktree : undefined;
-    if (!files) {
-      throw error;
-    }
+  if (deleteFile.length > 0 && seen === undefined) {
+    throw new InvalidArgumentError(
+      '--delete-file needs --seen. Run the command without --delete-file: it lists the files and prints both.',
+    );
   }
 
-  const asked = files.ask.entries.map((file) => file.path);
-  const unknown = deleted.filter((path) => !asked.includes(path));
+  const decide = (digest: string) =>
+    close({ worktree: 'remove', delete: deleteFile, seen: digest });
+  let answer: Result | undefined;
+  let files: WorktreeFiles | undefined;
+  let refusal: unknown;
+  try {
+    answer = await decide(seen ?? UNSEEN);
+    files = answer.cleanup?.files;
+  } catch (error) {
+    refusal = error;
+    files = error instanceof CloseOperationError ? error.worktree : undefined;
+  }
+
+  if (files && seen === undefined) {
+    return decide(files.ask.seen);
+  }
+
+  if (files && files.ask.seen === seen) {
+    assertListed(deleteFile, files);
+  }
+
+  if (answer) {
+    return answer;
+  }
+
+  throw refusal;
+}
+
+/** A path that is not in the list is the reason a decision about the current list was not taken. */
+function assertListed(paths: readonly string[], files: WorktreeFiles): void {
+  const asked = new Set(files.ask.entries.map((file) => file.path));
+  const unknown = paths.filter((path) => !asked.has(path));
   if (unknown.length > 0) {
     throw new CloseOperationError(
       'CLOSE_FILES_NEED_DECISION',
@@ -78,8 +99,6 @@ export async function closeWithFiles<Result extends { readonly cleanup?: Pending
       { explained: true, worktree: files },
     );
   }
-
-  return decide(files.ask.seen);
 }
 
 const KIND: Readonly<Record<WorktreeFiles['ask']['entries'][number]['kind'], string>> = {
@@ -94,13 +113,13 @@ const KIND: Readonly<Record<WorktreeFiles['ask']['entries'][number]['kind'], str
 export function fileDecisionLines(files: WorktreeFiles, again: string): string[] {
   const keep = 'Keep the worktree: ' + again + ' --keep-worktree';
   if (files.keepOnly) {
-    return [keep];
+    return files.keepOnly === 'locked' ? ['Try again: ' + again, keep] : [keep];
   }
 
   return [
     ...askedLines(files),
     `Copy them to ${files.copy.destination} and remove the worktree: ${again} --copy-files`,
-    `Delete some and copy the others: ${again} --delete-file <path>`,
+    `Delete some and copy the others: ${again} --delete-file <path> --seen ${files.ask.seen}`,
     keep,
   ];
 }

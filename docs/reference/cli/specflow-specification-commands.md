@@ -39,7 +39,7 @@ nevo-specflow specs workspace close <workspace-id> --preview
 nevo-specflow specs workspace close <workspace-id> --yes
 nevo-specflow specs workspace inspect <workspace-id> <operation-id>
 nevo-specflow specs close-inspect <operation-id>
-nevo-specflow specs close-resume <operation-id> [--copy-files | --delete-file <path>... | --keep-worktree]
+nevo-specflow specs close-resume <operation-id> [--copy-files | --delete-file <path>... --seen <digest> | --keep-worktree]
 nevo-specflow specs close-recover <operation-id> --preview
 nevo-specflow specs close-recover <operation-id> --confirmed-stopped
 nevo-specflow specs recover <operation-id> --confirmed-stopped [--confirmed-git-stopped]
@@ -96,13 +96,19 @@ Without an answer it lists the files, prints the commands that answer, and chang
 `specs worktree close`, `specs workspace close` and `specs close-resume` take:
 
 - `--copy-files`: copy all of them to `.nevo/local/closed/` and remove the worktree;
-- `--delete-file <path>`: delete this one and copy the others (repeat it for each). A path that is not in
-  the list is refused;
+- `--delete-file <path>` with `--seen <digest>`: delete this one and copy the others (repeat
+  `--delete-file` for each). `--seen` is the list the decision is about; the printed command has it. When
+  the files changed since, nothing is deleted and the new list is printed. A path that is not in the list
+  is refused;
 - `--keep-worktree`: leave the worktree on disk. SpecFlow stops managing it.
 
 `specs close-resume <operation-id>` continues a Close that stopped. A Close whose worktree could not be
 removed prints `Closed. The worktree <name> is still on disk.` with the reason and the commands to try
 again or keep it, and exits 0 (`status: "cleanup-pending"` in `--json`).
+
+A Specification Close that archived the Specification and could not merge its branch prints
+`Archived, not merged` and the Worktree Close that merges it (`reason: "archived-not-merged"` in `--json`).
+`specs close-resume` does not merge it.
 
 A refused Close prints on stderr what stops it, the files or work it is about, the command to continue
 with when there is one, and a last line `Details:` with the code. `--json` also prints

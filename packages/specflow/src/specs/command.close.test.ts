@@ -8,6 +8,7 @@ import {
 } from '@nevo/specflow-engine';
 import { describe, expect, it, vi } from 'vitest';
 
+import { quotedPath } from './close/command-line';
 import { createSpecsCommand } from './command';
 
 // Opening the project and the Close are replaced: the options and the output are under test.
@@ -56,7 +57,11 @@ describe('specs workspace close --preview', () => {
       'DOCUMENT_COMMITS_PENDING: Document commits are not finished. (commit-uncommitted)',
     );
     expect(JSON.parse(stdout[0]!)).toMatchObject({
-      error: { code: 'DOCUMENT_COMMITS_PENDING', details: { cause: 'commit-uncommitted' } },
+      error: {
+        code: 'DOCUMENT_COMMITS_PENDING',
+        reason: 'documents-pending',
+        details: { cause: 'commit-uncommitted' },
+      },
     });
   });
 });
@@ -184,12 +189,13 @@ describe('The decision about files in the Close commands', () => {
     );
     const asked = specsCommand();
     await expect(
-      asked.command.parseAsync(['close', SPEC, '--yes', '--secured-work', 'refs/a=1f'], {
-        from: 'user',
-      }),
+      asked.command.parseAsync(
+        ['close', SPEC, '--yes', '--secured-work', 'refs/a=1f', '--project-root', '/my app'],
+        { from: 'user' },
+      ),
     ).rejects.toThrow('Files.');
     expect(asked.stderr).toContain(
-      `Keep the worktree: nevo-specflow specs close ${SPEC} --secured-work refs/a=1f --yes --keep-worktree`,
+      `Keep the worktree: nevo-specflow specs close ${SPEC} --secured-work refs/a=1f --yes --project-root ${quotedPath('/my app')} --keep-worktree`,
     );
 
     const decided = specsCommand();
@@ -203,12 +209,15 @@ describe('The decision about files in the Close commands', () => {
     vi.mocked(resumeCloseOperation).mockResolvedValue(closed as never);
     const { command, stdout } = specsCommand();
     await command.parseAsync(
-      ['close-resume', WORKSPACE, '--delete-file', 'a.txt', '--delete-file', 'b.txt'],
+      [
+        ...['close-resume', WORKSPACE, '--seen', 'a'.repeat(64)],
+        ...['--delete-file', 'a.txt', '--delete-file', 'b.txt'],
+      ],
       { from: 'user' },
     );
     expect(vi.mocked(resumeCloseOperation).mock.lastCall?.slice(1)).toMatchObject([
       WORKSPACE,
-      { worktree: 'remove', delete: ['a.txt', 'b.txt'] },
+      { worktree: 'remove', delete: ['a.txt', 'b.txt'], seen: 'a'.repeat(64) },
     ]);
     expect(stdout).toEqual(['Close: completed', 'Operation ID: ' + WORKSPACE]);
   });

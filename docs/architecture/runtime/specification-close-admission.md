@@ -56,12 +56,18 @@ A refused Close that had no effect leaves nothing behind: its record is deleted,
 ## Continuing a Close
 
 - `GET /api/specs/{specId}/close/pending` names the Close of the Specification that is to be
-  finished: one that stopped on its way, or a closed one whose worktree is still on disk.
+  finished: one that stopped on its way, one whose archive is not merged, or a closed one whose
+  worktree is still on disk.
 - `POST .../close/operations/{operationId}/resume` (and the same below `worktree/close` and
   `workspaces/{workspaceId}/close`) continues it from where it stopped, with the mode it was
   reserved with. Only the decision about the files of the worktree (`files`) can be replaced, until
   the deletion of the folder has begun. After the rebind it does not depend on later commits of the
   target branch.
+- A Specification Close that is refused between its archive commit and the merge ends as
+  `requires-resolution` with `reason: "archived-not-merged"`. `resume` answers the same again. A
+  Worktree Close with a new operation ID merges the archive, and `pending` names the Close until then.
+- An operation that is read with `files-need-decision` does not have the list of files. A `resume`
+  without a decision answers it.
 - Both need the permissions of the Close they are about. `pending` also needs the permission to
   close the Specification.
 - A new Close of a Specification with one to be finished is refused `409 CLOSE_OPERATION_PENDING`,
@@ -182,7 +188,8 @@ the preview, and with `409 CLOSE_FILES_NEED_DECISION`):
 
 - `files` of the Close request holds the decision: `{worktree:"remove", delete, seen}` or
   `{worktree:"keep"}`. Every asked file that `delete` does not name is copied. `seen` is the digest of
-  the list that was shown; when the files changed since, the Close asks again.
+  the list that was shown; when the files changed since, the Close asks again. The CLI takes it from
+  the person (`--seen`) for every file it deletes.
 - A changed tracked file refuses with `uncommitted-changes`.
 - A worktree with more than 200 asked files, with another Git repository in it, or locked in Git can
   only be kept (`keepOnly`).

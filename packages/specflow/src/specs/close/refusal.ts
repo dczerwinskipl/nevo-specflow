@@ -1,5 +1,6 @@
 import {
   describeCloseRefusal,
+  DocumentError,
   type CloseRefusal,
   type CloseRepositoryBlocker,
 } from '@nevo/specflow-engine';
@@ -8,26 +9,26 @@ import {
   uncommittedChangesLines,
   uncommittedChangesReport,
 } from '../../documents/uncommitted-groups';
+import { documentRefusalReported } from '../../documents/report';
 import { ReportedFailure } from '../../exit-code';
 import { setAsideCloseLines } from '../../workflow/present';
+import { resumeCommand, specsCommandLine } from './command-line';
 import { fileDecisionLines } from './files';
 import { integrationTargetMissingLines } from './preview';
 
 /** The Close a refusal is about. */
 export interface RefusedClose {
   readonly specId?: string;
+  /** `--project-root` of this call. */
+  readonly projectRoot?: string | undefined;
   /** The command that repeats it, for a refusal the person answers with more options. */
   readonly again: string;
 }
 
-export const resumeCommand = (operationId: string) =>
-  'nevo-specflow specs close-resume ' + operationId;
-
 /**
  * Prints a refused Close: what stops it, what it names, and the command to continue with. Text goes
  * to stderr; `--json` also prints `{error}` on stdout. The command then fails as reported. Document
- * commits have a report of their own (`reportingRefusals`), and any other error is left to the
- * caller.
+ * commits are reported as in every other command. Any other error is left to the caller.
  */
 export async function reportingCloseRefusals<T>(
   output: { readonly stdout: (line: string) => void; readonly stderr: (line: string) => void },
@@ -39,8 +40,15 @@ export async function reportingCloseRefusals<T>(
     return await body();
   } catch (error) {
     const refusal = describeCloseRefusal(error);
-    if (!refusal || refusal.reason === 'documents-pending') {
+    if (!refusal) {
       throw error;
+    }
+
+    if (error instanceof DocumentError) {
+      throw documentRefusalReported(output, json, error, {
+        ...(close.specId === undefined ? {} : { specId: close.specId }),
+        reason: refusal.reason,
+      });
     }
 
     closeRefusalLines(refusal, close).forEach(output.stderr);
@@ -69,12 +77,17 @@ export function closeRefusalLines(refusal: CloseRefusal, close: RefusedClose): s
     // Without its title: the message says the same.
     ...setAsideCloseLines(refusal.setAsideWork ?? []).slice(1),
     ...(refusal.worktree ? fileDecisionLines(refusal.worktree, close.again) : []),
-    ...(heldBy?.kind === 'close' ? ['Finish it: ' + resumeCommand(heldBy.operationId)] : []),
+    ...(heldBy?.kind === 'close'
+      ? ['Finish it: ' + resumeCommand(heldBy.operationId, close.projectRoot)]
+      : []),
     'Details: ' + code + (detail === undefined ? '' : ': ' + detail),
   ];
 }
 
-function repositoryLines(blocker: CloseRepositoryBlocker, { specId }: RefusedClose): string[] {
+function repositoryLines(
+  blocker: CloseRepositoryBlocker,
+  { specId, projectRoot }: RefusedClose,
+): string[] {
   switch (blocker.kind) {
     case 'integration-target-missing':
       return integrationTargetMissingLines(blocker);
@@ -100,7 +113,13 @@ function repositoryLines(blocker: CloseRepositoryBlocker, { specId }: RefusedClo
       return specId === undefined
         ? []
         : [
-            `Finish it: nevo-specflow specs worktree close ${specId} --finish-after-external-merge --yes`,
+            'Finish it: ' +
+              specsCommandLine(
+                projectRoot,
+                'worktree close',
+                specId,
+                '--finish-after-external-merge --yes',
+              ),
           ];
     default:
       return [];

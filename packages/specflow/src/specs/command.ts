@@ -32,7 +32,7 @@ import { Command, InvalidArgumentError } from 'commander';
 import { createDocumentsCommand, type DocumentsCommandContext } from '../documents/command';
 import { createBranchCommand } from './branch';
 import { engineAt } from '../engine-at';
-import { reportingRefusals } from '../documents/report';
+import { resumeCommand, specsCommandLine } from './close/command-line';
 import {
   closeWithFiles,
   withFileOptions,
@@ -45,7 +45,7 @@ import {
   previewCloseForCli,
   withoutGitLines,
 } from './close/preview';
-import { reportingCloseRefusals, resumeCommand, type RefusedClose } from './close/refusal';
+import { reportingCloseRefusals, type RefusedClose } from './close/refusal';
 import { closeResultLines } from './close/result';
 import { runExecution } from '../execution-session';
 import { localOwner } from '../local-actor';
@@ -80,30 +80,32 @@ function summary(item: DiscoveredSpecification): Record<string, unknown> {
   };
 }
 
-/** Runs a Close or its preview; a refusal is printed, one by document commits with its hint. */
-async function refusedAsReported<T>(
+/** Runs a Close or its preview; a refusal is printed. */
+function refusedAsReported<T>(
   context: SpecsCommandContext,
   json: boolean | undefined,
   close: RefusedClose,
   body: () => Promise<T>,
 ): Promise<T> {
-  const refusalOutput = { stdout: context.stdout, stderr: stderrOf(context) };
-  let result: T | undefined;
-  await reportingRefusals(
-    refusalOutput,
+  return reportingCloseRefusals(
+    { stdout: context.stdout, stderr: stderrOf(context) },
     json,
-    async () => {
-      result = await reportingCloseRefusals(refusalOutput, json, close, body);
-    },
-    close.specId,
+    close,
+    body,
   );
-
-  return result as T;
 }
 
-/** The command that repeats a Close with the same options, but for the decision about files. */
-function closeCommand(...parts: (string | false | undefined)[]): string {
-  return ['nevo-specflow specs', ...parts, '--yes'].filter(Boolean).join(' ');
+/** The Close of this call; its command repeats it with the same options, but for the files. */
+function closeOf(
+  { projectRoot }: { readonly projectRoot?: string },
+  specId: string | undefined,
+  ...command: (string | false | undefined)[]
+): RefusedClose {
+  return {
+    ...(specId === undefined ? {} : { specId }),
+    projectRoot,
+    again: specsCommandLine(projectRoot, ...command, '--yes'),
+  };
 }
 
 function stderrOf(context: SpecsCommandContext): (line: string) => void {
@@ -268,14 +270,13 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
         specId,
         ...(options.finishAfterExternalMerge ? { finishAfterExternalMerge: true } : {}),
       };
-      const close = {
+      const close = closeOf(
+        options,
         specId,
-        again: closeCommand(
-          'worktree close',
-          specId,
-          options.finishAfterExternalMerge && '--finish-after-external-merge',
-        ),
-      };
+        'worktree close',
+        specId,
+        options.finishAfterExternalMerge && '--finish-after-external-merge',
+      );
       if (options.preview) {
         await refusedAsReported(context, options.json, close, async () =>
           outputPreview(
@@ -300,7 +301,9 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
       if (options.json) {
         output(context, result);
       } else {
-        closeResultLines('Worktree Close', result).forEach((line) => context.stdout(line));
+        closeResultLines('Worktree Close', result, options.projectRoot).forEach((line) =>
+          context.stdout(line),
+        );
       }
     });
 
@@ -319,7 +322,7 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
       const engine = await engineForClose(context.cwd, options.projectRoot);
       const operationId = options.operationId ?? randomUUID();
       const request = { workspaceId, operationId };
-      const close = { again: closeCommand('workspace close', workspaceId) };
+      const close = closeOf(options, undefined, 'workspace close', workspaceId);
       if (options.preview) {
         await refusedAsReported(context, options.json, close, async () =>
           outputPreview(
@@ -346,7 +349,9 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
       if (options.json) {
         output(context, result);
       } else {
-        closeResultLines('Workspace Close', result).forEach((line) => context.stdout(line));
+        closeResultLines('Workspace Close', result, options.projectRoot).forEach((line) =>
+          context.stdout(line),
+        );
         context.stdout('Affected Specifications: ' + result.occupantCount);
       }
     });
@@ -399,15 +404,14 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
           specId,
           ...(options.archiveOnly ? { integrateToTargetBranch: false } : {}),
         };
-        const close = {
+        const close = closeOf(
+          options,
           specId,
-          again: closeCommand(
-            'close',
-            specId,
-            options.archiveOnly && '--archive-only',
-            ...options.securedWork.map(({ ref, sha }) => `--secured-work ${ref}=${sha}`),
-          ),
-        };
+          'close',
+          specId,
+          options.archiveOnly && '--archive-only',
+          ...options.securedWork.map(({ ref, sha }) => `--secured-work ${ref}=${sha}`),
+        );
         if (options.preview) {
           await refusedAsReported(context, options.json, close, async () => {
             const plan = await previewCloseForCli(engine, request);
@@ -460,7 +464,9 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
         if (options.json) {
           output(context, result);
         } else {
-          closeResultLines('Specification Close', result).forEach((line) => context.stdout(line));
+          closeResultLines('Specification Close', result, options.projectRoot).forEach((line) =>
+            context.stdout(line),
+          );
           context.stdout('Outcome: ' + (result.outcome ?? result.status));
           if (result.outcome === 'archived-without-git') {
             context.stdout(ARCHIVED_WITHOUT_GIT);
@@ -560,14 +566,19 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
         const result = await refusedAsReported(
           context,
           options.json,
-          { again: resumeCommand(operationId) },
+          {
+            projectRoot: options.projectRoot,
+            again: resumeCommand(operationId, options.projectRoot),
+          },
           () =>
             closeWithFiles(options, (files) => resumeCloseOperation(engine, operationId, files)),
         );
         if (options.json) {
           output(context, result);
         } else {
-          closeResultLines('Close', result).forEach((line) => context.stdout(line));
+          closeResultLines('Close', result, options.projectRoot).forEach((line) =>
+            context.stdout(line),
+          );
         }
       },
     );

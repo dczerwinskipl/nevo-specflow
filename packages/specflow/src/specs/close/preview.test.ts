@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { CloseOperationError, DocumentError, type SpecFlowEngine } from '@nevo/specflow-engine';
-import { reportOf } from '../documents/report';
-import { uncommittedChangesLines } from '../documents/uncommitted-groups';
-import { ReportedFailure } from '../exit-code';
+import { reportOf } from '../../documents/report';
+import { uncommittedChangesLines } from '../../documents/uncommitted-groups';
+import { ReportedFailure } from '../../exit-code';
 import {
   ARCHIVED_WITHOUT_GIT,
   integrationTargetMissingLines,
   previewCloseForCli,
-  reportingRepositoryBlockers,
   withoutGitLines,
-} from './close-preview';
+} from './preview';
+import { reportingCloseRefusals } from './refusal';
 
 const specId = '00000000-0000-4000-8000-000000000001';
 const engine = {} as SpecFlowEngine;
@@ -20,6 +20,7 @@ const sessionBlocker = {
   message: 'An agent works there.',
 };
 const busy = () => Promise.resolve(sessionBlocker);
+const again = 'nevo-specflow specs close ' + specId + ' --yes';
 const quiet = () => Promise.resolve(undefined);
 
 describe('CLI Close preview', () => {
@@ -77,9 +78,10 @@ describe('CLI Close preview without an integration branch', () => {
     const stdout: string[] = [];
     const stderr: string[] = [];
     await expect(
-      reportingRepositoryBlockers(
+      reportingCloseRefusals(
         { stdout: (line) => stdout.push(line), stderr: (line) => stderr.push(line) },
         false,
+        { again },
         () =>
           Promise.reject(
             new CloseOperationError('CLOSE_PREFLIGHT', 'No target.', { repository: [blocker] }),
@@ -88,13 +90,14 @@ describe('CLI Close preview without an integration branch', () => {
     ).rejects.toBeInstanceOf(ReportedFailure);
     expect(stdout).toEqual([]);
     expect(stderr).toEqual([
-      'CLOSE_PREFLIGHT: No target.',
+      'No target.',
       "No integration branch is configured: git.integrationTargetBranch in .nevo/config.yaml names none. Closing merges this worktree's branch into the integration branch.",
       'Candidates (none is chosen for you):',
       "  release/2026.11: default branch of remote origin; this worktree's branch started from it; merges into release/2026.11",
       '  develop: checked out in the main folder; merges into develop',
       'Other local branches: hotfix and 2 more',
       'Choose the branch, set git.integrationTargetBranch in .nevo/config.yaml, then preview again.',
+      'Details: CLOSE_PREFLIGHT',
     ]);
   });
 
@@ -138,13 +141,16 @@ describe('CLI Close preview without an integration branch', () => {
     ]);
   });
 
-  it('leaves any other refusal to the caller', async () => {
-    const other = new CloseOperationError('CLOSE_PREFLIGHT', 'Dirty.');
+  it('leaves an error that is not a refusal to the caller', async () => {
+    const defect = new Error('A defect.');
     await expect(
-      reportingRepositoryBlockers({ stdout: () => undefined, stderr: () => undefined }, false, () =>
-        Promise.reject(other),
+      reportingCloseRefusals(
+        { stdout: () => undefined, stderr: () => undefined },
+        false,
+        { again },
+        () => Promise.reject(defect),
       ),
-    ).rejects.toBe(other);
+    ).rejects.toBe(defect);
   });
 });
 
@@ -166,11 +172,11 @@ describe('CLI Close preview with uncommitted changes', () => {
     const stdout: string[] = [];
     const stderr: string[] = [];
     await expect(
-      reportingRepositoryBlockers(
+      reportingCloseRefusals(
         { stdout: (line) => stdout.push(line), stderr: (line) => stderr.push(line) },
         json,
+        { specId: self, again },
         () => Promise.reject(error),
-        self,
       ),
     ).rejects.toBeInstanceOf(ReportedFailure);
 
@@ -183,7 +189,7 @@ describe('CLI Close preview with uncommitted changes', () => {
       true,
     );
     expect(stderr).toEqual([
-      'CLOSE_PREFLIGHT: Dirty.',
+      'Dirty.',
       'Uncommitted changes: 2. Closing starts from a committed checkout, and SpecFlow never discards work.',
       'Saved in SpecFlow, not committed yet: 1',
       '  ' + self + ' (this specification): 1',
@@ -194,6 +200,7 @@ describe('CLI Close preview with uncommitted changes', () => {
       'Changed outside SpecFlow: 1 (the specification checkout, workspace ws-1)',
       '  NOTES.md',
       '  Remedy: Commit them with Git in the specification checkout (workspace ws-1) or move them out of it. SpecFlow does not discard them: Git keeps no copy of uncommitted work.',
+      'Details: CLOSE_PREFLIGHT',
     ]);
     const { error } = JSON.parse(stdout[0] ?? '{}') as {
       error: { repository: unknown; uncommitted: { groups: { kind: string }[] } };

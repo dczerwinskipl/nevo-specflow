@@ -7,9 +7,6 @@ import {
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 
-import { ReportedFailure } from '../exit-code';
-import { uncommittedChangesLines, uncommittedChangesReport } from '../documents/uncommitted-groups';
-
 type PreviewRequest = Parameters<typeof previewPublicCloseOperation>[1];
 
 /** The human line of a Close that archives without Git (Git is off for the project). */
@@ -52,6 +49,7 @@ export async function previewCloseForCli(
     if (occupancy && error instanceof CloseOperationError && error.code === 'CLOSE_BLOCKED') {
       throw new CloseOperationError('CLOSE_BLOCKED', error.message, {
         blockers: [...error.blockers, occupancy],
+        explained: error.explained,
       });
     }
 
@@ -59,7 +57,10 @@ export async function previewCloseForCli(
   }
 
   if (occupancy) {
-    throw new CloseOperationError('CLOSE_BLOCKED', occupancy.message, { blockers: [occupancy] });
+    throw new CloseOperationError('CLOSE_BLOCKED', occupancy.message, {
+      blockers: [occupancy],
+      explained: true,
+    });
   }
 
   return plan;
@@ -133,58 +134,4 @@ export function integrationTargetMissingLines(blocker: MissingTarget): string[] 
   );
 
   return lines;
-}
-
-/**
- * A Close refused for repository blockers (`CLOSE_PREFLIGHT`): a missing integration branch prints
- * its candidates, uncommitted changes print the one "Uncommitted changes" report with a remedy per
- * kind (D16). Text goes to stderr; `--json` also prints `{error}` on stdout, with the grouped
- * report under `uncommitted` beside the raw `repository` blockers. The command fails as reported.
- * Any other error is left to the caller. `specId` is the Specification the Close is for.
- */
-export async function reportingRepositoryBlockers<T>(
-  output: { readonly stdout: (line: string) => void; readonly stderr: (line: string) => void },
-  json: boolean | undefined,
-  body: () => Promise<T>,
-  specId?: string,
-): Promise<T> {
-  try {
-    return await body();
-  } catch (error) {
-    if (!(error instanceof CloseOperationError)) {
-      throw error;
-    }
-
-    const missing = error.repository.find(
-      (blocker): blocker is MissingTarget => blocker.kind === 'integration-target-missing',
-    );
-    const uncommitted = uncommittedChangesReport({ blockers: error.repository }, specId);
-    if (!missing && !uncommitted) {
-      throw error;
-    }
-
-    output.stderr(error.code + ': ' + error.message);
-    for (const line of missing ? integrationTargetMissingLines(missing) : []) {
-      output.stderr(line);
-    }
-
-    for (const line of uncommitted ? uncommittedChangesLines(uncommitted) : []) {
-      output.stderr(line);
-    }
-
-    if (json) {
-      output.stdout(
-        JSON.stringify({
-          error: {
-            code: error.code,
-            message: error.message,
-            repository: error.repository,
-            ...(uncommitted ? { uncommitted } : {}),
-          },
-        }),
-      );
-    }
-
-    throw new ReportedFailure(error.message, 1);
-  }
 }

@@ -1,20 +1,24 @@
 import {
   CloseOperationError,
+  closeSpecificationOperation,
   DocumentError,
   previewPublicWorkspaceCloseOperation,
   previewPublicCloseOperation,
+  resumeCloseOperation,
 } from '@nevo/specflow-engine';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createSpecsCommand } from './command';
 
-// Opening the project and planning the Close are replaced: the preview's refusal output is under test.
+// Opening the project and the Close are replaced: the options and the output are under test.
 vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nevo/specflow-engine')>()),
   openSpecFlowEngine: vi.fn(() => Promise.resolve({})),
   withCheckoutQuiescence: vi.fn((engine: unknown) => engine),
   previewPublicWorkspaceCloseOperation: vi.fn(),
   previewPublicCloseOperation: vi.fn(),
+  closeSpecificationOperation: vi.fn(),
+  resumeCloseOperation: vi.fn(),
   closePreviewCheckoutBlocker: vi.fn(() => Promise.resolve(undefined)),
 }));
 vi.mock('@nevo/specflow-runtime', async (importOriginal) => ({
@@ -151,6 +155,61 @@ describe('specs close --preview', () => {
 
     await expect(
       command.parseAsync(['close', SPEC, '--preview'], { from: 'user' }),
-    ).rejects.toThrow("The agents' discarded work of this Specification cannot be read.");
+    ).rejects.toThrow('The discarded work of agents cannot be read.');
+  });
+});
+
+describe('The decision about files in the Close commands', () => {
+  const closed = { operationId: WORKSPACE, status: 'completed' };
+
+  it('asks once with the exact commands, and passes the choice on', async () => {
+    const files = {
+      remove: { entries: [], count: 0 },
+      copy: { entries: [], count: 0, destination: '.nevo/local/closed/sso' },
+      ask: {
+        entries: [{ path: 'notes.txt', kind: 'untracked' as const, files: 1, bytes: 12 }],
+        count: 1,
+        seen: 'a'.repeat(64),
+      },
+    };
+    vi.mocked(closeSpecificationOperation).mockImplementation((_engine, request) =>
+      request.files
+        ? Promise.resolve(closed as never)
+        : Promise.reject(
+            new CloseOperationError('CLOSE_FILES_NEED_DECISION', 'Files.', {
+              explained: true,
+              worktree: files,
+            }),
+          ),
+    );
+    const asked = specsCommand();
+    await expect(
+      asked.command.parseAsync(['close', SPEC, '--yes', '--secured-work', 'refs/a=1f'], {
+        from: 'user',
+      }),
+    ).rejects.toThrow('Files.');
+    expect(asked.stderr).toContain(
+      `Keep the worktree: nevo-specflow specs close ${SPEC} --secured-work refs/a=1f --yes --keep-worktree`,
+    );
+
+    const decided = specsCommand();
+    await decided.command.parseAsync(['close', SPEC, '--yes', '--keep-worktree'], { from: 'user' });
+    expect(vi.mocked(closeSpecificationOperation).mock.lastCall?.[1]).toMatchObject({
+      files: { worktree: 'keep' },
+    });
+  });
+
+  it('resumes a Close with every named file to delete', async () => {
+    vi.mocked(resumeCloseOperation).mockResolvedValue(closed as never);
+    const { command, stdout } = specsCommand();
+    await command.parseAsync(
+      ['close-resume', WORKSPACE, '--delete-file', 'a.txt', '--delete-file', 'b.txt'],
+      { from: 'user' },
+    );
+    expect(vi.mocked(resumeCloseOperation).mock.lastCall?.slice(1)).toMatchObject([
+      WORKSPACE,
+      { worktree: 'remove', delete: ['a.txt', 'b.txt'] },
+    ]);
+    expect(stdout).toEqual(['Close: completed', 'Operation ID: ' + WORKSPACE]);
   });
 });

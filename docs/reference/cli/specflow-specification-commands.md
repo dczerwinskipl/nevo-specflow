@@ -44,6 +44,7 @@ nevo-specflow specs close-recover <operation-id> --confirmed-stopped
 nevo-specflow specs close-reconcile-scratch <operation-id> --confirmed-git-stopped --yes
 nevo-specflow specs recover <operation-id> --confirmed-stopped [--confirmed-git-stopped]
 nevo-specflow specs branch status <spec-id> [--json]
+nevo-specflow specs branch fetch [--json]
 nevo-specflow specs branch update <spec-id> [--fingerprint <hash>] [--confirm] [--start-point --confirm-integrated <sha>] [--operation-id <uuid>]
 nevo-specflow specs branch continue <spec-id> [--include <path>]... [--accept <path>]... (--fingerprint <hash> | --confirm) [--operation-id <uuid>]
 nevo-specflow specs branch abort <spec-id> [--confirm] [--operation-id <uuid>]
@@ -66,6 +67,14 @@ markers to show it resolved: keep it as Git left it in the working tree with `--
 evidence; `--release` ends a `recovery-required` update without any Git effect, and
 `--confirmed-stopped` confirms that the process that ran it has stopped where that cannot be proven. Without `--operation-id` the commands act on the
 Specification's open update. An agent never runs `specs branch`: the broker refuses every one.
+
+`specs branch fetch` brings the remote-tracking branches of the project's Git remote up to date (the
+remote the integration branch tracks, else `origin`, else the only one). It changes no local branch,
+tag or file and never asks for credentials: sign in with Git first. A failed fetch prints its kind
+(`unreachable`, `auth`, `timeout`, `other`) with Git's message and exits 1. `status` also shows the
+branch and the local integration branch against that remote as of the last fetch, without using the
+network (`remoteState` with `--json`), see
+[ADR 0044](../../architecture/decisions/0044-git-remote.md).
 
 `specs close-reconcile-scratch` is the operator step after a Worktree Close archived the linked
 Specification but kept a conflicting integration scratch checkout: once the operator removed the

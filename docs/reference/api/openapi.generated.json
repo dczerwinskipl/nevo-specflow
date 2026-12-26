@@ -38448,10 +38448,14 @@
                         "capabilities": {
                           "type": "object",
                           "required": [
-                            "view"
+                            "view",
+                            "fetch"
                           ],
                           "properties": {
                             "view": {
+                              "type": "boolean"
+                            },
+                            "fetch": {
                               "type": "boolean"
                             }
                           },
@@ -38830,6 +38834,234 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/repository/fetch": {
+      "post": {
+        "operationId": "postRepositoryFetch",
+        "summary": "Fetch from the project's Git remote",
+        "tags": [
+          "Specifications"
+        ],
+        "description": "Brings the remote-tracking branches of the project's remote up to date and removes the ones the remote no longer has. Changes no local branch, tag or file, and never asks for credentials. Needs `repository.fetch` at the project scope `{projectId}`. With `ifOlderThanSeconds` a more recent attempt answers without a new one; a fetch that is already running is shared. A fetch that failed is 200 with `fetch.failure` (`unreachable`, `auth`, `timeout` or `other`, with what Git printed) and `fetch.at`, the time of the last one that succeeded. It can take up to a minute. Git off is 422 `BRANCH_UPDATE_GIT_OFF`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ifOlderThanSeconds": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 3600
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "remote"
+                      ],
+                      "properties": {
+                        "remote": {
+                          "type": "null"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "remote"
+                      ],
+                      "properties": {
+                        "remote": {
+                          "type": "object",
+                          "required": [
+                            "name"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "host": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "fetch": {
+                          "type": "object",
+                          "properties": {
+                            "at": {
+                              "type": "string"
+                            },
+                            "failure": {
+                              "type": "object",
+                              "required": [
+                                "kind",
+                                "detail"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "unreachable"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "auth"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "timeout"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "other"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "detail": {
+                                  "type": "string"
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid. A request that fails its schema validation or JSON parsing is answered in this shape too, with `error` `Bad Request` and `code` `FST_ERR_VALIDATION`, `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchUpdateError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchUpdateError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchUpdateError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchUpdateError"
                 }
               }
             }
@@ -72131,6 +72363,696 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BranchUpdateError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchUpdateError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchUpdateError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchUpdateError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/specs/{specId}/branch/remote": {
+      "get": {
+        "operationId": "getSpecsBySpecIdBranchRemote",
+        "summary": "Read a Specification's branch against the project's Git remote",
+        "tags": [
+          "Specifications"
+        ],
+        "description": "The project's remote (the one the integration branch tracks, else `origin`, else the only one; `remote: null` without one) with its last fetch, the local integration branch against the remote's, and the checkout's branch against the branch of the same name on the remote: `unpublished`, `in-sync`, `to-push`, `to-pull` or `diverged`, with the counts of both sides. The commits of each side (at most 20) are listed only for a caller with `repository.view` at the project scope `{projectId}`. A pure read of the refs as of the last fetch: it uses no network. Git off is 422 `BRANCH_UPDATE_GIT_OFF`; a Specification without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "remote"
+                      ],
+                      "properties": {
+                        "remote": {
+                          "type": "null"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "remote",
+                        "can"
+                      ],
+                      "properties": {
+                        "remote": {
+                          "type": "object",
+                          "required": [
+                            "name"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "host": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "fetch": {
+                          "type": "object",
+                          "properties": {
+                            "at": {
+                              "type": "string"
+                            },
+                            "failure": {
+                              "type": "object",
+                              "required": [
+                                "kind",
+                                "detail"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "unreachable"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "auth"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "timeout"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "other"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "detail": {
+                                  "type": "string"
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "integration": {
+                          "type": "object",
+                          "required": [
+                            "branch",
+                            "ref"
+                          ],
+                          "properties": {
+                            "branch": {
+                              "type": "string"
+                            },
+                            "ref": {
+                              "type": "string"
+                            },
+                            "local": {
+                              "type": "object",
+                              "required": [
+                                "ahead",
+                                "behind"
+                              ],
+                              "properties": {
+                                "ahead": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "behind": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "branch": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "head",
+                            "state",
+                            "outgoing",
+                            "incoming"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "head": {
+                              "type": "string"
+                            },
+                            "state": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "unpublished"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "in-sync"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "to-push"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "to-pull"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "diverged"
+                                  ]
+                                }
+                              ]
+                            },
+                            "outgoing": {
+                              "type": "object",
+                              "required": [
+                                "code",
+                                "records"
+                              ],
+                              "properties": {
+                                "code": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "records": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "commits": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "sha",
+                                      "shortSha",
+                                      "subject",
+                                      "author",
+                                      "authoredAt",
+                                      "parents",
+                                      "merge"
+                                    ],
+                                    "properties": {
+                                      "sha": {
+                                        "type": "string",
+                                        "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                                      },
+                                      "shortSha": {
+                                        "type": "string"
+                                      },
+                                      "subject": {
+                                        "type": "string"
+                                      },
+                                      "author": {
+                                        "type": "object",
+                                        "required": [
+                                          "name",
+                                          "email"
+                                        ],
+                                        "properties": {
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "email": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      "authoredAt": {
+                                        "type": "string"
+                                      },
+                                      "parents": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                                        }
+                                      },
+                                      "merge": {
+                                        "type": "boolean"
+                                      },
+                                      "specflow": {
+                                        "type": "object",
+                                        "required": [
+                                          "resolvers"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string"
+                                          },
+                                          "action": {
+                                            "type": "string"
+                                          },
+                                          "attempt": {
+                                            "type": "object",
+                                            "required": [
+                                              "attemptId"
+                                            ],
+                                            "properties": {
+                                              "attemptId": {
+                                                "type": "string"
+                                              },
+                                              "step": {
+                                                "type": "string"
+                                              },
+                                              "number": {
+                                                "type": "integer",
+                                                "minimum": 0
+                                              }
+                                            },
+                                            "additionalProperties": false
+                                          },
+                                          "task": {
+                                            "type": "object",
+                                            "required": [
+                                              "taskId"
+                                            ],
+                                            "properties": {
+                                              "taskId": {
+                                                "type": "string"
+                                              },
+                                              "specId": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "additionalProperties": false
+                                          },
+                                          "agent": {
+                                            "type": "object",
+                                            "properties": {
+                                              "provider": {
+                                                "type": "string"
+                                              },
+                                              "model": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "additionalProperties": false
+                                          },
+                                          "resolvers": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "required": [
+                                                "sessionId",
+                                                "agents"
+                                              ],
+                                              "properties": {
+                                                "sessionId": {
+                                                  "type": "string"
+                                                },
+                                                "agents": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "provider": {
+                                                        "type": "string"
+                                                      },
+                                                      "model": {
+                                                        "type": "string"
+                                                      }
+                                                    },
+                                                    "additionalProperties": false
+                                                  }
+                                                }
+                                              },
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "integration": {
+                                            "type": "object",
+                                            "required": [
+                                              "branch"
+                                            ],
+                                            "properties": {
+                                              "branch": {
+                                                "type": "string"
+                                              },
+                                              "commit": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "additionalProperties": false
+                                          },
+                                          "conflicts": {
+                                            "type": "integer",
+                                            "minimum": 0
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "maxItems": 20
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "incoming": {
+                              "type": "object",
+                              "required": [
+                                "total"
+                              ],
+                              "properties": {
+                                "total": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "commits": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "sha",
+                                      "shortSha",
+                                      "subject",
+                                      "author",
+                                      "authoredAt",
+                                      "parents",
+                                      "merge"
+                                    ],
+                                    "properties": {
+                                      "sha": {
+                                        "type": "string",
+                                        "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                                      },
+                                      "shortSha": {
+                                        "type": "string"
+                                      },
+                                      "subject": {
+                                        "type": "string"
+                                      },
+                                      "author": {
+                                        "type": "object",
+                                        "required": [
+                                          "name",
+                                          "email"
+                                        ],
+                                        "properties": {
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "email": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      "authoredAt": {
+                                        "type": "string"
+                                      },
+                                      "parents": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+                                        }
+                                      },
+                                      "merge": {
+                                        "type": "boolean"
+                                      },
+                                      "specflow": {
+                                        "type": "object",
+                                        "required": [
+                                          "resolvers"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string"
+                                          },
+                                          "action": {
+                                            "type": "string"
+                                          },
+                                          "attempt": {
+                                            "type": "object",
+                                            "required": [
+                                              "attemptId"
+                                            ],
+                                            "properties": {
+                                              "attemptId": {
+                                                "type": "string"
+                                              },
+                                              "step": {
+                                                "type": "string"
+                                              },
+                                              "number": {
+                                                "type": "integer",
+                                                "minimum": 0
+                                              }
+                                            },
+                                            "additionalProperties": false
+                                          },
+                                          "task": {
+                                            "type": "object",
+                                            "required": [
+                                              "taskId"
+                                            ],
+                                            "properties": {
+                                              "taskId": {
+                                                "type": "string"
+                                              },
+                                              "specId": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "additionalProperties": false
+                                          },
+                                          "agent": {
+                                            "type": "object",
+                                            "properties": {
+                                              "provider": {
+                                                "type": "string"
+                                              },
+                                              "model": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "additionalProperties": false
+                                          },
+                                          "resolvers": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "required": [
+                                                "sessionId",
+                                                "agents"
+                                              ],
+                                              "properties": {
+                                                "sessionId": {
+                                                  "type": "string"
+                                                },
+                                                "agents": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "provider": {
+                                                        "type": "string"
+                                                      },
+                                                      "model": {
+                                                        "type": "string"
+                                                      }
+                                                    },
+                                                    "additionalProperties": false
+                                                  }
+                                                }
+                                              },
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "integration": {
+                                            "type": "object",
+                                            "required": [
+                                              "branch"
+                                            ],
+                                            "properties": {
+                                              "branch": {
+                                                "type": "string"
+                                              },
+                                              "commit": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "additionalProperties": false
+                                          },
+                                          "conflicts": {
+                                            "type": "integer",
+                                            "minimum": 0
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "maxItems": 20
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "can": {
+                          "type": "object",
+                          "required": [
+                            "fetch"
+                          ],
+                          "properties": {
+                            "fetch": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid. A request that fails its schema validation is answered in this shape too, with `error` `Bad Request` and `code` `FST_ERR_VALIDATION`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchUpdateError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
                 }
               }
             }

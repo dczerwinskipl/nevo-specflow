@@ -19,7 +19,10 @@ describe('SpecFlow authorization contracts', () => {
       Integrate: 'project-git.integrate',
       CloseWorkspace: 'project-git.close-workspace',
     });
-    expect(RepositoryCapabilities.capabilities).toEqual({ View: 'repository.view' });
+    expect(RepositoryCapabilities.capabilities).toEqual({
+      View: 'repository.view',
+      Fetch: 'repository.fetch',
+    });
     expect(SessionCapabilities.capabilities).toEqual({
       Create: 'session.create',
       View: 'session.view',

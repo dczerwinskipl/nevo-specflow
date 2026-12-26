@@ -2976,6 +2976,7 @@
         "adr.0013-engine-owned-commits-and-protected-branches",
         "adr.0016-engine-owned-document-commits",
         "adr.0017-definitions-as-project-data",
+        "adr.0044-git-remote",
         "reference.configuration.specflow-git-worktrees",
         "architecture.runtime.configuration",
         "architecture.runtime.specification-documents",
@@ -3511,6 +3512,7 @@
         "adr.0027-locks-released-only-on-positive-evidence",
         "adr.0028-agent-executions-scoped-to-their-checkout",
         "adr.0037-discarded-work-snapshot",
+        "adr.0044-git-remote",
         "reference.cli.specflow-specification-commands",
         "product.specflow.ui.specification-repository"
       ],
@@ -3543,6 +3545,7 @@
       "related": [
         "adr.0029-owner-commit-of-checkout-files",
         "adr.0038-specification-branch-update",
+        "adr.0044-git-remote",
         "architecture.runtime.authorization",
         "reference.configuration.authorization",
         "reference.api.specification-documents",
@@ -3684,6 +3687,40 @@
         "html",
         "isolation",
         "csp"
+      ]
+    },
+    {
+      "id": "adr.0044-git-remote",
+      "type": "adr",
+      "title": "The Engine fetches, pushes and pulls through one remote port, and compares with the remote's integration branch",
+      "status": "current",
+      "file": "docs/architecture/decisions/0044-git-remote.md",
+      "read_when": [],
+      "summary": "Git over the network runs through one Engine port with its own process runner: no prompt, no stored credential, a timeout that ends the whole process tree, never under the control lock. Fetch moves only refs/remotes/<remote>/*. Branch update, the branch's history and the default base of Create use the remote's integration branch when it exists. A Specification branch is pushed to the same name, never with force, and pulled only by fast-forward; a diverged branch is merged by the branch update. No journal is kept for the network: the refs and the remote are the record.",
+      "related": [
+        "adr.0013-engine-owned-commits-and-protected-branches",
+        "adr.0018-engine-commit-policy-and-manual-commit",
+        "adr.0038-specification-branch-update",
+        "adr.0039-branch-commits-readable-with-repository-view",
+        "architecture.runtime.authorization",
+        "reference.cli.specflow-specification-commands"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime",
+        "cli",
+        "ui"
+      ],
+      "tags": [
+        "git",
+        "remote",
+        "fetch",
+        "push",
+        "pull",
+        "credentials",
+        "integration-branch",
+        "base-ref"
       ]
     },
     {

@@ -1,6 +1,7 @@
 import {
   BranchUpdateError,
   continueBranchUpdate,
+  fetchProjectRemote,
   readBranchUpdateStatus,
   readContinueReadiness,
   updateBranch,
@@ -14,6 +15,7 @@ import { createBranchCommand } from './branch';
 vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nevo/specflow-engine')>()),
   continueBranchUpdate: vi.fn(),
+  fetchProjectRemote: vi.fn(),
   readBranchUpdateStatus: vi.fn(),
   readContinueReadiness: vi.fn(),
   updateBranch: vi.fn(),
@@ -37,6 +39,28 @@ function command() {
 }
 
 describe('specs branch', () => {
+  it('prints a failed fetch with the time of the last good one, and exits non-zero', async () => {
+    vi.mocked(fetchProjectRemote).mockResolvedValue({
+      remote: { name: 'origin', host: 'example.org' },
+      fetch: {
+        at: '2026-12-26T12:00:00.000Z',
+        failure: { kind: 'auth', detail: 'fatal: no\nhint' },
+      },
+    });
+    const { branch, stdout } = command();
+    const failure = await branch
+      .parseAsync(['fetch'], { from: 'user' })
+      .catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ReportedFailure);
+    expect(stdout).toEqual([
+      'Remote: origin (example.org), fetched 2026-12-26T12:00:00.000Z',
+      'The last fetch failed (auth):',
+      '  fatal: no',
+      '  hint',
+    ]);
+  });
+
   it('updates against the current preview, with the start point and its confirmations', async () => {
     vi.mocked(readBranchUpdateStatus).mockResolvedValue({
       kind: 'preview',

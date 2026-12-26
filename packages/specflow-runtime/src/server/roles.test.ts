@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { DocsCapabilities } from '../features/docs';
-import { RepositoryCapabilities } from '../features/git';
 import { SessionCapabilities } from '../features/sessions';
 import { SpecCapabilities } from '../features/specs';
 import { WorkspaceCapabilities } from '../features/workspaces';
@@ -42,12 +41,13 @@ describe('built-in role capabilities', () => {
     expect(roles.developer).not.toContain(SessionCapabilities.capabilities.ViewProviderLimits);
   });
 
-  it('grants repository.view to developer and admin, never to viewer', () => {
+  it('grants the repository capabilities to developer and admin, never to viewer', () => {
     const roles = specFlowRoleCapabilities();
-    expect(RepositoryCapabilities.capabilities).toEqual({ View: 'repository.view' });
-    expect(roles.developer).toContain('repository.view');
-    expect(roles.admin).toContain('repository.view');
-    expect(roles.viewer).not.toContain('repository.view');
+    for (const capability of ['repository.view', 'repository.fetch'] as const) {
+      expect(roles.developer).toContain(capability);
+      expect(roles.admin).toContain(capability);
+      expect(roles.viewer).not.toContain(capability);
+    }
   });
 
   it('gives every role docs.view and workspace.view (no docs.search alias)', () => {

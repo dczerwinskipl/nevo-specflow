@@ -4,15 +4,19 @@ import {
   BranchUpdateError,
   abortBranchUpdate,
   continueBranchUpdate,
+  fetchProjectRemote,
+  readBranchRemoteState,
   readBranchUpdateStatus,
   readContinueReadiness,
   recoverBranchUpdate,
   updateBranch,
+  type BranchRemoteState,
   type BranchUpdateBlocker,
   type BranchUpdateOperationView,
   type BranchUpdatePreview,
   type BranchUpdateStatus,
   type ContinueReadiness,
+  type RepositoryRemoteState,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 import { Command } from 'commander';
@@ -137,6 +141,59 @@ function statusLines(status: BranchUpdateStatus): string[] {
   ];
 }
 
+/** The remote with its last fetch. */
+function remoteLines(state: RepositoryRemoteState): string[] {
+  if (state.remote === null) {
+    return ['Remote: none'];
+  }
+
+  const { remote, fetch } = state;
+
+  return [
+    `Remote: ${remote.name}${remote.host ? ` (${remote.host})` : ''}, ` +
+      (fetch?.at ? `fetched ${fetch.at}` : 'not fetched yet'),
+    ...(fetch?.failure
+      ? [
+          `The last fetch failed (${fetch.failure.kind}):`,
+          ...fetch.failure.detail.split('\n').map((line) => `  ${line}`),
+        ]
+      : []),
+  ];
+}
+
+const RELATIONS = {
+  unpublished: 'not on the remote yet',
+  'in-sync': 'in sync with the remote',
+  'to-push': 'ahead of the remote',
+  'to-pull': 'behind the remote',
+  diverged: 'diverged from the remote',
+} as const;
+
+function branchRemoteLines(state: BranchRemoteState): string[] {
+  const lines = remoteLines(state);
+  if (state.remote === null) {
+    return lines;
+  }
+
+  const { integration, branch } = state;
+  if (integration?.local) {
+    const { ahead, behind } = integration.local;
+    lines.push(
+      `Local ${integration.branch} against ${integration.ref}: ahead by ${String(ahead)}, behind by ${String(behind)}`,
+    );
+  }
+
+  if (branch) {
+    const { outgoing, incoming } = branch;
+    lines.push(
+      `${branch.name}: ${RELATIONS[branch.state]}; to push ${String(outgoing.code + outgoing.records)} commits ` +
+        `(${String(outgoing.code)} code, ${String(outgoing.records)} SpecFlow records), to pull ${String(incoming.total)}`,
+    );
+  }
+
+  return lines;
+}
+
 /** A branch update refusal printed with its code, reason and the details that name it. */
 async function reportingBranchRefusals(
   context: BranchCommandContext,
@@ -203,8 +260,8 @@ interface CommonOptions {
 }
 
 /**
- * `specs branch status|update|continue|abort|recover`: the owner's branch update of a
- * Specification (#264), offline through the Engine. Never available to an agent (the broker
+ * `specs branch status|fetch|update|continue|abort|recover`: the owner's branch of a Specification
+ * against its integration branch (#264) and the project's remote (ADR 0044), through the Engine. Never available to an agent (the broker
  * refuses every `specs branch` command): the owner concludes an update.
  */
 export function createBranchCommand(context: BranchCommandContext): Command {
@@ -224,7 +281,7 @@ export function createBranchCommand(context: BranchCommandContext): Command {
   branch
     .command('status')
     .description(
-      'Show the branch against its integration branch (blockers, consequences, fingerprint) or the open update',
+      'Show the branch against its integration branch (blockers, consequences, fingerprint) or the open update, and against the remote as of the last fetch',
     )
     .argument('<spec-id>', 'Canonical Specification UUID')
     .option('--project-root <path>', 'Require this verified Project Home root')
@@ -233,7 +290,28 @@ export function createBranchCommand(context: BranchCommandContext): Command {
       await reportingBranchRefusals(context, options.json, async () => {
         const engine = await engineAt(context.cwd, options.projectRoot);
         const status = await readBranchUpdateStatus(engine, specId);
-        print(options.json, status, () => statusLines(status));
+        const remoteState = await readBranchRemoteState(engine, specId, { commits: true });
+        print(options.json, { ...status, remoteState }, () => [
+          ...statusLines(status),
+          ...branchRemoteLines(remoteState),
+        ]);
+      });
+    });
+
+  branch
+    .command('fetch')
+    .description(
+      "Fetch the branches of the project's remote; changes no local branch and never asks for credentials",
+    )
+    .option('--project-root <path>', 'Require this verified Project Home root')
+    .option('--json', 'Output machine-readable result')
+    .action(async (options: CommonOptions) => {
+      await reportingBranchRefusals(context, options.json, async () => {
+        const state = await fetchProjectRemote(await engineAt(context.cwd, options.projectRoot));
+        print(options.json, state, () => remoteLines(state));
+        if (state.remote !== null && state.fetch?.failure) {
+          throw new ReportedFailure(`Fetching from ${state.remote.name} failed.`, 1);
+        }
       });
     });
 

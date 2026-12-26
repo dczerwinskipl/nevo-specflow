@@ -285,6 +285,8 @@ function fakes(
     runningAgents: () => Promise.resolve(options.slots?.claims ?? []),
     checkoutHold: () => Promise.resolve(options.hold),
     archetypeAllowlist: () => Promise.resolve(options.allowlist),
+    archetypeWebAccess: () => Promise.resolve(true),
+    webOffer: () => Promise.resolve(undefined),
     profileProblem: () => Promise.resolve(undefined),
     workspaceIdOf: () => Promise.resolve(WORKSPACE),
     baseline: (_subject, _workspaceId, expected) => {

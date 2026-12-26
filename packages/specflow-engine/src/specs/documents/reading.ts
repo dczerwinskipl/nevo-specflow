@@ -16,10 +16,13 @@ export {
 export {
   openSpecificationDocument,
   openTaskDocument,
+  readDocumentPictures,
+  type DocumentPicture,
   type OpenedDocument,
   type OpenedDocumentMetadata,
 } from './open';
 export type { DocumentReadOptions } from './read-options';
+export { readRegisteredFiles, type RegisteredFile, type RegisteredFiles } from './registered-files';
 export { readRegisteredDocumentSummaries, type RegisteredDocumentSummary } from './summaries';
 export { readSpecificationDocumentTree } from './tree-reader';
 /** The pure projection the tree reader applies to what it observed (no I/O). */

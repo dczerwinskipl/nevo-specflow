@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ArtifactLimits, type ArtifactVersion } from '@nevo/specflow-contracts/sessions';
 import { PictureRefusal, type PagePictures } from '../page-pictures';
+import { PhotoRefusal, type Photos } from '../photos';
 import { createArtifacts, type Artifacts } from './artifacts';
 
 const PNG = Buffer.concat([
@@ -27,6 +28,7 @@ let latest: object = {};
 let beforeRow: () => Promise<void> = () => Promise.resolve();
 let artifacts: Artifacts;
 const take = vi.fn<PagePictures['take']>();
+const photos = { search: vi.fn<Photos['search']>(), fetch: vi.fn<Photos['fetch']>() };
 
 /** The store of these tests keeps digests only: its own rules have their own test. */
 async function call(command: { op: string } & Record<string, unknown>): Promise<unknown> {
@@ -39,7 +41,12 @@ async function call(command: { op: string } & Record<string, unknown>): Promise<
   }
 
   if (command.op === 'artifact') {
-    return { artifact: { ...latest, artifactId }, digest: digests.at(-1), stylesDigest };
+    return {
+      artifact: { ...latest, artifactId },
+      digest: digests.at(-1),
+      stylesDigest,
+      pictures: [],
+    };
   }
 
   await beforeRow();
@@ -87,8 +94,11 @@ beforeEach(async () => {
     sessionStore: () => ({ call: <T>(command: object) => call(command as never) as Promise<T> }),
     directory,
     pictures: { take },
+    photos,
   });
   take.mockReset();
+  photos.search.mockReset();
+  photos.fetch.mockReset();
 });
 afterEach(() => rm(root, { recursive: true, force: true }));
 
@@ -177,7 +187,7 @@ describe('artifacts', () => {
     await rm(join(workspace, styles));
     const stored = await artifacts.read('session', artifactId);
     expect(String(await stored.content())).toBe(page);
-    expect(String(await stored.styles())).toBe('body{color:red}');
+    expect(String((await stored.html()).styles)).toBe('body{color:red}');
     // The agent reads the content alone, from where it asks, and learns of the style file.
     expect(await turn().read({ id: artifactId, offset: 8 })).toMatchObject({
       data: Buffer.from(page),
@@ -205,6 +215,68 @@ describe('artifacts', () => {
     expect(await refusal({ type, title, content: '<link rel=icon href="data:,">' })).toContain(
       'published',
     );
+  });
+
+  it('searches for photographs in the words of the agent alone, and says once how to add a key', async () => {
+    const found = {
+      source: 'Wikimedia Commons',
+      photos: [],
+      more: false,
+      remarks: ['A remark.'],
+      missingKey: 'PHOTO_KEY',
+    };
+    photos.search.mockResolvedValue(found);
+    const agent = turn();
+    const first = await agent.fetchImage!({ query: ' hotel \n lobby ', orientation: 'portrait' });
+    expect(photos.search.mock.calls[0]![0]).toEqual({
+      query: 'hotel lobby',
+      page: 1,
+      orientation: 'portrait',
+    });
+    expect(first).not.toHaveProperty('missingKey');
+    expect(first).toMatchObject({
+      remarks: [expect.stringMatching(/PHOTO_KEY=<key> in \.nevo\/local\/\.env/), 'A remark.'],
+    });
+    expect(await agent.fetchImage!({ query: 'pool' })).toMatchObject({ remarks: ['A remark.'] });
+
+    for (const [input, reason] of [
+      [{}, 'exactly one of query and photo'],
+      [{ query: '  ' }, 'exactly one of query and photo'],
+      [{ query: 'a', photo: 'pixabay:1' }, 'only with width'],
+      [{ query: 'a', width: 800 }, 'width goes only with photo'],
+      [{ photo: 'https://a.test/x.jpg' }, '/photo'],
+      [{ photo: 'pixabay:1', width: 4000 }, '/width'],
+      [{ query: 'a', url: 'https://a.test/x.jpg' }, 'Invalid input'],
+    ] as const) {
+      await expect(agent.fetchImage!(input)).rejects.toThrow(reason);
+    }
+
+    photos.search.mockRejectedValue(new PhotoRefusal('Too slow.'));
+    await expect(agent.fetchImage!({ query: 'a' })).rejects.toMatchObject({
+      code: 'CAPABILITY_UNSUPPORTED',
+      message: 'Too slow.',
+    });
+    // Without the web there is no such tool.
+    const offline = artifacts.forTurn({
+      sessionId: 'session',
+      turnId: 'turn',
+      invocationId: 'invocation',
+      webAllowed: false,
+      ended: running.signal,
+    });
+    expect(offline).not.toHaveProperty('fetchImage');
+  });
+
+  it('bounds the photographs of a Turn', async () => {
+    photos.search.mockResolvedValue({ source: 'Pixabay', photos: [], more: false, remarks: [] });
+    const agent = turn();
+    for (let asked = 0; asked < ArtifactLimits.photoSearchesPerTurn; asked += 1) {
+      await agent.fetchImage!({ query: 'a' });
+    }
+
+    await expect(agent.fetchImage!({ query: 'a' })).rejects.toMatchObject({
+      code: 'SESSION_PAYLOAD_TOO_LARGE',
+    });
   });
 
   it('reads a path only under the workspace file rules', async () => {

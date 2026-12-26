@@ -4,6 +4,8 @@ import type { FileHandle } from 'node:fs/promises';
 import type { Classification, ContentKind } from '@nevo/specflow-contracts/documents';
 
 import type { SpecFlowEngine } from '../../application';
+import { isContainerDocumentPath } from './changes/plan/container';
+import { classifyContent, extensionOf, kindForExtension } from './content-kinds';
 import { analyzeOpenFile } from './file-analysis';
 import { DocumentError } from '../document-rules/errors';
 import { RAW_CONTENT_MAX_BYTES } from './limits';
@@ -11,6 +13,7 @@ import {
   loadDocumentContainer,
   loadSpecification,
   locateDocument,
+  type DocumentContainerRef,
   type LoadedDocumentContainer,
 } from './loaded-specification';
 import { resolveReadOptions, type DocumentReadOptions } from './read-options';
@@ -76,6 +79,57 @@ export async function openTaskDocument(
   );
 
   return openDocumentOfLoaded(loaded, documentId, options);
+}
+
+/** An image of a Specification or Task, as a page beside it shows it. */
+export interface DocumentPicture {
+  readonly mediaType: string;
+  readonly data: Buffer;
+}
+
+/**
+ * The images of a Specification or Task at `paths`, relative to its folder. A path without one, or
+ * that does not name a regular image file inside the folder, is left out; so is one that does not fit
+ * any more into `maxBytes`, which is for all of them.
+ */
+export async function readDocumentPictures(
+  engine: SpecFlowEngine,
+  ref: DocumentContainerRef,
+  paths: readonly string[],
+  maxBytes: number,
+  options: DocumentReadOptions = {},
+): Promise<ReadonlyMap<string, DocumentPicture>> {
+  const { fs } = resolveReadOptions(options);
+  const loaded = await loadDocumentContainer(engine, ref, fs);
+  const pictures = new Map<string, DocumentPicture>();
+  let total = 0;
+  for (const path of new Set(paths)) {
+    if (
+      !isContainerDocumentPath(loaded.container, path) ||
+      kindForExtension(extensionOf(path)) !== 'image'
+    ) {
+      continue;
+    }
+
+    const outcome = await withOpenFile(fs, loaded.rootDir, path, async ({ handle, stat }) => {
+      if (total + Number(stat.size) > maxBytes) {
+        return undefined;
+      }
+
+      const data = await handle.readFile();
+      total += data.length;
+
+      return data;
+    });
+    if (outcome.state === 'opened' && outcome.value) {
+      pictures.set(path, {
+        mediaType: classifyContent(extensionOf(path), outcome.value).mediaType,
+        data: outcome.value,
+      });
+    }
+  }
+
+  return pictures;
 }
 
 /** The document `documentId` of an already loaded Specification or Task. */

@@ -4,7 +4,7 @@ import { ContextNavigationRow } from '../context/ContextNavigationRow';
 import { artifactIcon } from './artifactIcon';
 import { artifactTime } from './artifactTime';
 
-/** One artifact, one row: its name, its latest version and when that was published. */
+/** One artifact, one row: its name, its latest version, when that was published and who made a photograph. */
 export function ArtifactRow({
   artifact,
   onOpen,
@@ -28,6 +28,7 @@ export function ArtifactRow({
           ? [t('managedSession.artifacts.version', { version: artifact.version })]
           : []),
         artifactTime(t, artifact.createdAt, i18n.language),
+        ...(artifact.credit ? [artifact.credit.author, artifact.credit.licence] : []),
         ...(source ? [t('managedSession.artifacts.fromSession', { title: source })] : []),
       ].join(' · ')}
       onClick={onOpen}

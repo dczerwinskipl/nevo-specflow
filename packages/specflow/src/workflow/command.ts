@@ -250,6 +250,7 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
         }),
         subject: subjectOf(specId, options),
         projectConfigPath: engine.context.project.projectConfigPath,
+        localConfigPath: engine.context.project.localConfigPath,
       });
       if (options.json) {
         context.stdout(JSON.stringify({ text }));

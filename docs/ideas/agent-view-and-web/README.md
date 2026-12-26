@@ -33,8 +33,8 @@ related:
 
 # Agent view and web
 
-> **Status: accepted by the owner on 2026-12-26. PR 1 is built; the contract of PR 2 is still to be
-> written.** Owner decisions are marked **[owner]**.
+> **Status: accepted by the owner on 2026-12-26. PR 1 and PR 2 are built.** Owner decisions are marked
+> **[owner]**.
 
 ## Goal
 
@@ -84,13 +84,64 @@ Open:
 
 ## PR 2: photographs and the web
 
-Its contract is written after PR 1. Planned:
+### Photographs
 
-- `fetch_image`: Pexels with a key, Wikimedia Commons without one;
-- pictures in HTML as `artifact:<id>`;
-- the search and reading tools the providers already have;
-- the switches for a project and a role;
-- `.nevo/local/.env` for the key.
+Built. `fetch_image` is the fifth tool of `specflow-artifacts`, in every mode, for a Turn
+that may use the web (rules under [the web](#the-web); [ADR 0043](../../architecture/decisions/0043-session-artifacts.md), decisions 15 to 17).
+
+| Input                                   | Answer                                                                                                            |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `query`, `orientation`, `color`, `page` | One contact sheet of up to 12 numbered photographs, with id, size, author, licence                                |
+| `photo`, `width` (320 to 1920)          | An image artifact, 1600 px wide without `width` or as wide as the service has it, with source, author and licence |
+
+- Pixabay with a key, Wikimedia Commons without one. How to add the key is in
+  [configuration](../../architecture/runtime/configuration.md#keys-of-outside-services). Pexels was planned, but it gives out no new keys
+  (2026-12-26), and Unsplash wants its pictures loaded from its own servers, which a page here cannot do.
+- Pixabay gives photographs up to 1280 px on the longer side; the 1920 px version only to an account it approved for full access. Its
+  terms ask that an answer is kept for 24 hours, so the Runtime remembers it. Pictures it marks as made by AI are left out. It searches by 14 named colours.
+- From Wikimedia Commons only public domain, CC0, CC BY and CC BY-SA, and only with a known author. It has
+  no search by colour.
+- A page uses the photograph as `artifact:<id>@<version>` wherever an address of a picture stands; another width
+  is another version. Text of the page, `alt`, `title` and `download` stay as they are. 40 pictures and
+  16 MiB in one page; 30 searches and 30 photographs in a Turn.
+- Handed over with a finish, the photographs are files beside the page, with a `SOURCES.md`. A page edited in the
+  project keeps those it still names, or another page of the same Specification or Task shows. In a Task they count towards its 50 files and are not part of the context.
+
+Measured on 2026-12-26: a page with 15 photographs of 1600 px, up to 16 MiB together, is drawn by
+`view_artifact` in 2.4 to 4 s within the memory limits.
+
+Open:
+
+- a page published from a `path` does not bring along the pictures it names by a relative address;
+- a document that is moved or deleted later leaves its photographs where they are;
+- the name of the key has no row on the Settings page;
+- Wikimedia allows 10 requests in a minute without contact data in the `User-Agent` and 200 with it
+  ([limits](https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits)). SpecFlow sends a generic name, so a page
+  with many photographs needs Pixabay. The address of a product page there is a decision of the owner.
+
+### The web
+
+Built. Every agent may use the search and page tools its provider already has, in every mode and without a
+question for each call. The rules are in
+[execution authorities](../../architecture/ai/provider-boundary.md#execution-authorities).
+
+| Provider    | Search             | Pages                                                        |
+| ----------- | ------------------ | ------------------------------------------------------------ |
+| Claude Code | Anthropic's server | From this computer; the Runtime refuses all but public pages |
+| Codex       | OpenAI's server    | OpenAI's server                                              |
+| Antigravity | Google's server    | None: its tool would open them from this computer            |
+
+`sessions.web.enabled` switches the web off for the project or a workstation, `webAccess: false` in an
+agent archetype for a role. Both take the photographs away too. With the web off, Antigravity still offers its search to the agent, and the
+call is denied.
+
+Open:
+
+- neither switch has a row on the Settings page; only the preview of the file shows them;
+- a conversation that began before the rule for untrusted pages gets the web without the rule when it is
+  resumed (accepted);
+- a host name that changes its address between the check and Claude's request is not caught
+  ([details](../../reference/providers/claude-provider.md#the-web)).
 
 ## PR 3: default roles and flows
 

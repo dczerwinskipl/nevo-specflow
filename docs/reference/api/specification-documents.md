@@ -45,7 +45,8 @@ document operations, request schemas, conditional reads, errors and commit resul
 same isolation and headers as the content of an HTML artifact, whoever wrote the file
 ([Sessions](sessions.md#artifacts)): opened outside a frame it is `403` with a plain text, any other
 document than HTML text is `404 DOCUMENT_NOT_FOUND`, and a file above the size of a text document is
-`413 DOCUMENT_TOO_LARGE`.
+`413 DOCUMENT_TOO_LARGE`. Pictures that the document names by a relative address, and that are files of the
+same Specification or Task, are in the answer as data.
 
 `origin` (`ref`, `sessionId`), in both trees and in the document reads, says where the content of a document came
 from: the artifact version an agent handed over with its finish, and the Session that published that version. It is
@@ -71,7 +72,7 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
   tree says whether each is available now and why not (`documents[].actions`, for example
   `acceptInitial`; a Task's `document-tree` gives `documents[].actions.acceptInitial`).
 - A status may also read the action `put`: documents an agent's finish handed over, written by the
-  Engine. No route accepts it.
+  Engine together with the pictures they use. No route accepts it.
 - A document operation's failed commit is resolved with
   `POST .../document-operations/{operationId}/retry` or `.../abandon`, and one with
   `recoveryRequired` with `.../recover` (`{"mode": "resume" | "adopt" | "abandon"}`, as the CLI's

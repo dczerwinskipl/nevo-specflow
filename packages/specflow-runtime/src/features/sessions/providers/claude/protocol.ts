@@ -27,6 +27,8 @@ export const claudeToolOperations: NativeToolOperations = {
   Edit: 'edit',
   Write: 'write',
   Bash: 'command',
+  WebSearch: 'web',
+  WebFetch: 'web',
 };
 
 type ObjectValue = Record<string, unknown>;

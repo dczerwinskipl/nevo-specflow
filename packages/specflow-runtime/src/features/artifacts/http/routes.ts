@@ -167,7 +167,7 @@ export function registerArtifactRoutes(app: FastifyInstance, options: ArtifactRo
         tags: route.tags,
         summary: 'Read the content of one version of an artifact',
         description:
-          'Read the bytes of one version, for an image to show it. HTML is answered as the document of a sandboxed frame of the application: the script of the Runtime, the style file and the content, with a policy that isolates it. A request for HTML whose Sec-Fetch-Dest is anything but iframe gets 403 as plain text. The same access and the same 404 as the version itself. Cache-Control: private, no-cache with the digest as a strong ETag: every read is authorized again, and If-None-Match may then return 304.',
+          'Read the bytes of one version, for an image to show it. HTML is answered as the document of a sandboxed frame of the application: the script of the Runtime, the style file, the content and, as data in it, the image artifacts it refers to, with a policy that isolates it. A request for HTML whose Sec-Fetch-Dest is anything but iframe gets 403 as plain text. The same access and the same 404 as the version itself. Cache-Control: private, no-cache with the digest as a strong ETag: every read is authorized again, and If-None-Match may then return 304.',
         params: VersionParams,
         response: {
           200: Type.Any(),
@@ -178,12 +178,9 @@ export function registerArtifactRoutes(app: FastifyInstance, options: ArtifactRo
       preHandler: authorize,
     },
     async (request, reply) => {
-      const { artifact, digest, content, styles } = await stored(request);
+      const { artifact, digest, content, html } = await stored(request);
       if (artifact.type === 'html') {
-        return sendFramedHtml(request, reply, async () => ({
-          content: await content(),
-          styles: await styles(),
-        }));
+        return sendFramedHtml(request, reply, html);
       }
 
       const etag = `"${digest}"`;
@@ -238,14 +235,12 @@ export function registerArtifactRoutes(app: FastifyInstance, options: ArtifactRo
       preHandler: authorize,
     },
     async (request, reply) => {
-      const { artifact, content, styles } = await stored(request);
+      const { artifact, html } = await stored(request);
       if (artifact.type !== 'html') {
         throw new SessionError('SESSION_RESOURCE_NOT_FOUND', 'Only an HTML artifact is exported.');
       }
 
-      const html = { content: await content(), styles: await styles() };
-
-      return sendHtml(request, reply, exportedHtml(artifact.title, html));
+      return sendHtml(request, reply, exportedHtml(artifact.title, await html()));
     },
   );
 }

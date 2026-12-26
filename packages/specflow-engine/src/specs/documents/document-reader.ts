@@ -1,6 +1,6 @@
 import { sha256Hex } from '../../hash';
 import { authoringOf } from '../document-authoring';
-import { originOf } from '../document-origin';
+import { isBroughtFile, originOf } from '../document-origin';
 import type { DocumentContent } from '@nevo/specflow-contracts/documents';
 
 import type { SpecFlowEngine } from '../../application';
@@ -139,7 +139,8 @@ export interface TypedDocumentReading {
  * each file's text and whether it still holds only its initial content (the workflow gates,
  * `workflow/gates`). Read-only, no lock, no Git; a registered document without a file is
  * `present: false`, a binary or oversized one has no `text`, and one whose file cannot be read is
- * `unreadable` (one such document never fails the whole read). Only the container itself failing to
+ * `unreadable` (one such document never fails the whole read). A file another document brought along
+ * is no document of its own here. Only the container itself failing to
  * load (unknown, unavailable) is an error.
  */
 export async function readRegisteredDocumentsOfType(
@@ -152,7 +153,7 @@ export async function readRegisteredDocumentsOfType(
   const loaded = await loadDocumentContainer(engine, ref, fs);
   const readings: TypedDocumentReading[] = [];
   for (const entry of loaded.manifest.documents) {
-    if (entry.type !== documentType) {
+    if (entry.type !== documentType || isBroughtFile(entry)) {
       continue;
     }
 

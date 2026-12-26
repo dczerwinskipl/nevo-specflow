@@ -57,6 +57,8 @@ async function create(association?: AssociationWrite, requestId = randomUUID()) 
 
 function inspect<T>(read: (db: DatabaseSync) => T): T {
   const db = new DatabaseSync(join(directory, 'sessions.sqlite'));
+  // The store writes in the background too, so wait for it as its own connection does.
+  db.exec('PRAGMA busy_timeout=5000');
   try {
     return read(db);
   } finally {

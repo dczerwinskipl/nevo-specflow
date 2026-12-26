@@ -179,7 +179,8 @@ async function project() {
     implementer,
     (await readFile(implementer, 'utf8'))
       .replace(/^preferredProvider: .*$/mu, 'preferredProvider: controlled')
-      .replace(/^providers:$/mu, '$&\n  - provider: controlled\n    model: mock'),
+      // Its role has no web: no Turn of the Sessions below may get it back.
+      .replace(/^providers:$/mu, 'webAccess: false\n$&\n  - provider: controlled\n    model: mock'),
   );
   git(checkout, 'add', '-A');
   git(checkout, 'commit', '-qm', 'definitions');
@@ -270,6 +271,7 @@ async function runtime(
     openWorkflow: open,
     sessions: () => coordinator,
     agents: agentExecution.agentStepExecution,
+    archetypeOfStep: agentExecution.archetypeOfSession,
     automationOf: () => Promise.resolve({ state: automation.state, tasks: [] }),
     log: { warn: (error: unknown) => expect(error).toBeUndefined() },
   });
@@ -301,6 +303,8 @@ async function runtime(
     agentExecution.capabilities,
     undefined,
     events,
+    undefined,
+    { allowedFor: decisionSessions.webAccess },
   );
 
   return {
@@ -356,7 +360,8 @@ it('is given back by the agent the owner starts, then carried out by the one aut
 
   const first = await p.decide();
   expect((await note()).decision?.carrier).toEqual({ kind: 'owner', reason: 'automation-off' });
-  act = async (_invocation, send) => {
+  act = async (invocation, send) => {
+    expect(invocation.webAllowed).toBe(false);
     seen.document = await send({
       name: 'documents.create',
       specId,
@@ -474,6 +479,8 @@ it('is given back by the agent the owner starts, then carried out by the one aut
   );
   expect(invocations[0]?.request.message).toContain(`Decision ${second} of the owner`);
   expect(invocations[1]?.request.message).not.toContain(`Decision ${second}`);
+  // The Session of the decision its agent gave back, then the step of the Task.
+  expect(invocations.map(({ webAllowed }) => webAllowed)).toEqual([false, false]);
   expect(carriers).toMatchObject([{ kind: 'session', state: 'working', startedBy: 'automation' }]);
 
   expect(seen.draft).toMatchObject({ ok: true, value: { result: { taskId: 'export' } } });

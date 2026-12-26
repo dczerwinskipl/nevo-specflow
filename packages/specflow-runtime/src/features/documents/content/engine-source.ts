@@ -1,5 +1,7 @@
+import { ArtifactLimits } from '@nevo/specflow-contracts/sessions';
 import {
   openSpecificationDocument,
+  readDocumentPictures,
   readSpecificationDocument,
   readSpecificationDocumentTree,
   type SpecFlowEngine,
@@ -16,5 +18,12 @@ export function createEngineDocumentReadSource(engine: SpecFlowEngine): Document
       }),
     readTree: (specId) => readSpecificationDocumentTree(engine, specId),
     open: (specId, documentId) => openSpecificationDocument(engine, specId, documentId),
+    pictures: (specId, paths) =>
+      readDocumentPictures(
+        engine,
+        { kind: 'specification', specId },
+        paths,
+        ArtifactLimits.pictureBytes,
+      ),
   };
 }

@@ -1,4 +1,5 @@
 import type { SpecFlowEngine } from '../../application';
+import { isBroughtFile } from '../document-origin';
 import { mapBounded } from '../../concurrency';
 import { contentStateOf, type DocumentContentState } from './content-state';
 import { deriveDocumentTitle } from './document-title';
@@ -29,7 +30,8 @@ export interface RegisteredDocumentSummary {
 
 /**
  * Registered documents whose file exists, with their derived titles (the workspace `documents`
- * section). Unclassified and dangling entries are not part of it. Files that cannot be read safely
+ * section and the context of an agent). Unclassified and dangling entries are not part of it, and
+ * neither are the files another document brought along. Files that cannot be read safely
  * are left out rather than failing the section.
  */
 export async function readRegisteredDocumentSummaries(
@@ -58,7 +60,7 @@ async function summariesOfLoaded(
 ): Promise<readonly RegisteredDocumentSummary[]> {
   const resolved = resolveReadOptions(options);
   const rows = await mapBounded(
-    loaded.manifest.documents,
+    loaded.manifest.documents.filter((document) => !isBroughtFile(document)),
     ANALYSIS_CONCURRENCY,
     async (document): Promise<RegisteredDocumentSummary | undefined> => {
       const probe = await probeFile<SummaryMemoValue>(

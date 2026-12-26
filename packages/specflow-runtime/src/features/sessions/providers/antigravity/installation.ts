@@ -3,6 +3,7 @@ import { createReadStream } from 'node:fs';
 import { lstat, mkdir, readFile, readdir, realpath, rename, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { SessionError } from '../../errors';
+import { webContentRule } from '../../web-access/rule';
 import { projectProviderEnvironment } from '../process';
 import { inspectAntigravityAccount } from './credentials';
 
@@ -332,7 +333,7 @@ export async function prepareAntigravityProfile(
     await absent(join(directory, 'cache', 'antigravity-keyring-unavailable'));
   }
 
-  async function json(path: string, value: unknown) {
+  async function write(path: string, content: string) {
     try {
       const stat = await lstat(path);
       if (!stat.isFile() || stat.isSymbolicLink()) {
@@ -347,10 +348,14 @@ export async function prepareAntigravityProfile(
     // A sibling UUID name keeps atomic rename on the same volume without
     // appending the destination filename to an already long native HOME.
     const temporary = join(dirname(path), '.' + randomUUID().replaceAll('-', ''));
-    await writeFile(temporary, JSON.stringify(value), { flag: 'wx', mode: 0o600 });
+    await writeFile(temporary, content, { flag: 'wx', mode: 0o600 });
     await rename(temporary, path);
   }
 
+  const json = (path: string, value: unknown) => write(path, JSON.stringify(value));
+  // The rules every conversation of this private home gets: an agent sees no instructions of an MCP
+  // server until it opens their file.
+  await write(join(home, '.gemini', 'GEMINI.md'), webContentRule + '\n');
   await json(join(cli, 'settings.json'), {
     toolPermission: 'proceed-in-sandbox',
     allowNonWorkspaceAccess: options.unrestricted === true,

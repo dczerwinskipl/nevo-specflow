@@ -9,6 +9,7 @@ import {
   validateDocumentPath,
   validateFolderPath,
 } from '../../../document-rules';
+import { withoutBroughtBy } from '../../../document-origin';
 import { deriveFolders, foldPathKey, parentFolder } from '../../../document-rules/document-paths';
 import { samePhysicalPath } from '../../../document-rules/verified-file';
 import type { ManifestDocument } from '../../../model';
@@ -162,7 +163,7 @@ function planDocumentOperation(
   if (document.kind === 'registered') {
     draft.registry = {
       documents: registry.map((entry) =>
-        entry.id === id ? { ...entry, path: destination } : entry,
+        entry.id === id ? { ...withoutBroughtBy(entry), path: destination } : entry,
       ),
       folders: [...snapshot.manifest.folders],
     };
@@ -382,7 +383,11 @@ function planFolderOperation(
         throw documentChangeError('path-invalid', 'A moved path is not allowed.');
       }
 
-      registry.push({ ...entry, path: to });
+      const owner = entry.origin?.broughtBy;
+      const withOwner = snapshot.manifest.documents.some(
+        (candidate) => candidate.id === owner && under(candidate.path),
+      );
+      registry.push({ ...(withOwner ? entry : withoutBroughtBy(entry)), path: to });
     } else if (!draft.removedDocumentIds.includes(entry.id)) {
       draft.removedDocumentIds.push(entry.id);
     }

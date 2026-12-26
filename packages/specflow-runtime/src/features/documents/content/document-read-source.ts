@@ -1,5 +1,5 @@
 import type { DocumentContent, DocumentTree } from '@nevo/specflow-contracts/documents';
-import type { OpenedDocument } from '@nevo/specflow-engine';
+import type { DocumentPicture, OpenedDocument } from '@nevo/specflow-engine';
 
 /**
  * Read port of the documents feature. The Engine owns every document rule (paths, kinds, revisions,
@@ -15,4 +15,9 @@ export interface DocumentReadSource {
   readTree?(specId: string): Promise<DocumentTree>;
   /** Raw bytes: metadata and a stream of exactly `metadata.size` bytes. The caller must consume or destroy the stream. */
   open?(specId: string, documentId: string): Promise<OpenedDocument>;
+  /** The images at `paths`, relative to the folder of the Specification; others are left out. */
+  pictures?(
+    specId: string,
+    paths: readonly string[],
+  ): Promise<ReadonlyMap<string, DocumentPicture>>;
 }

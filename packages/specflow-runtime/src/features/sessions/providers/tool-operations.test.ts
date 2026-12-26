@@ -15,12 +15,14 @@ describe('native tool operation classification', () => {
       Edit: 'edit',
       Write: 'write',
       Bash: 'command',
+      WebSearch: 'web',
+      WebFetch: 'web',
     });
     expect(codexToolOperations).toEqual({
       commandExecution: 'command',
       fileChange: 'edit',
       mcpToolCall: 'other',
-      webSearch: 'other',
+      webSearch: 'web',
     });
     expect(antigravityToolOperations).toEqual({
       view_file: 'read',
@@ -34,6 +36,7 @@ describe('native tool operation classification', () => {
       multi_replace_file_content: 'edit',
       edit_file: 'edit',
       run_command: 'command',
+      search_web: 'web',
     });
   });
   it('maps every action-opening tool each adapter admits', () => {

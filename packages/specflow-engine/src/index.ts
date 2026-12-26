@@ -136,7 +136,9 @@ export { DocumentError } from './specs/documents';
 export {
   openSpecificationDocument,
   openTaskDocument,
+  readDocumentPictures,
   readRegisteredDocumentSummaries,
+  readRegisteredFiles,
   readSpecificationDocument,
   readSpecificationDocumentTree,
   readTaskDocument,
@@ -150,9 +152,12 @@ export {
   readDocumentOperationStatus,
   type DocumentChangeListingRow,
   type OperationStatusOptions,
+  type DocumentPicture,
   type OpenedDocument,
   type OpenedDocumentMetadata,
   type RegisteredDocumentSummary,
+  type RegisteredFile,
+  type RegisteredFiles,
 } from './specs/documents/reading';
 export {
   applyDocumentChange,

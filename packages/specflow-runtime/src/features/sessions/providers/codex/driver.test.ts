@@ -8,6 +8,7 @@ import { SessionError } from '../../errors';
 import { createCodexDriver } from './driver';
 import { codexArguments, disabledCodexFeatures } from './installation';
 import { ProviderUnavailableError } from '../unavailable';
+import { webContentRule } from '../../web-access/rule';
 import type { launchOwnedProcess } from '../process';
 
 function fixture(
@@ -240,6 +241,20 @@ it('keeps native execution restrictions and dotted Windows paths as literal argu
   expect(args).not.toContain('danger-full-access');
 });
 
+it.each(['read-only', 'workspace-write', 'unrestricted'] as const)(
+  'has the web in %s only in a Turn that may use it, and commands get no network by it',
+  (mode) => {
+    const args = (web?: boolean) =>
+      codexArguments('C:\\repo', false, { providerId: 'codex', mode }, undefined, web);
+    const others = (web?: boolean) => args(web).filter((arg) => !arg.startsWith('web_search='));
+
+    expect(args(true)).toContain('web_search="live"');
+    expect(args(false)).toContain('web_search="disabled"');
+    expect(args()).toContain('web_search="disabled"');
+    expect(others(true)).toEqual(others(false));
+  },
+);
+
 it('gives the process of a Turn its artifact tools, and their token to nothing it runs', async () => {
   const temporaryRoot = await mkdtemp(join(tmpdir(), 'nevo-codex-driver-'));
   const launch = vi.fn<typeof launchOwnedProcess>(() => Promise.reject(new Error('Not started.')));
@@ -270,6 +285,7 @@ it('gives the process of a Turn its artifact tools, and their token to nothing i
   expect(token).toBeTruthy();
   expect(secrets).toContain(token);
   expect(args.join()).not.toContain(token);
+  expect(args).toContain('web_search="live"');
 });
 
 it('maps unrestricted mode to danger-full-access and approval never without mutating workspace-write', () => {
@@ -535,17 +551,26 @@ it('runs thread/start and thread/resume in a separate Specification worktree wit
   expect(f.launch).toHaveBeenCalledWith(
     expect.objectContaining({
       cwd: worktree,
-      args: codexArguments(worktree, false, {
-        providerId: 'codex',
-        mode: 'workspace-write',
-        providerModeId: 'default',
-        modelId: 'native-model',
-        effort: 'low',
-      }),
+      args: codexArguments(
+        worktree,
+        false,
+        {
+          providerId: 'codex',
+          mode: 'workspace-write',
+          providerModeId: 'default',
+          modelId: 'native-model',
+          effort: 'low',
+        },
+        undefined,
+        true,
+      ),
     }),
   );
   const threadStart = f.sent.find((frame) => frame.method === 'thread/start');
-  expect(threadStart?.params).toMatchObject({ cwd: worktree });
+  expect(threadStart?.params).toMatchObject({
+    cwd: worktree,
+    developerInstructions: webContentRule,
+  });
   const turnStart = f.sent.find((frame) => frame.method === 'turn/start');
   expect(turnStart?.params).toMatchObject({ cwd: worktree });
 
@@ -556,7 +581,11 @@ it('runs thread/start and thread/resume in a separate Specification worktree wit
     outcome: 'completed',
   });
   const threadResume = f.sent.find((frame) => frame.method === 'thread/resume');
-  expect(threadResume?.params).toMatchObject({ threadId: 'worktree-thread', cwd: worktree });
+  expect(threadResume?.params).toMatchObject({
+    threadId: 'worktree-thread',
+    cwd: worktree,
+    developerInstructions: webContentRule,
+  });
 });
 
 it.each([

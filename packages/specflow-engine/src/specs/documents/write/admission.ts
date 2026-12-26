@@ -8,6 +8,7 @@ import { FileChangedDuringOpen, nodeVerifiedFs } from '../../document-rules/veri
 import { CASE_ONLY_RENAME_MESSAGE, documentChangeError } from '../changes/errors';
 import { planDocumentChange } from '../changes/plan';
 import { resolveDocument, type PlanResult } from '../changes/plan/draft';
+import { broughtFiles } from '../changes/plan/put';
 import type { DocumentChangeRequest, DocumentWriteRequest } from '../changes/plan/request';
 import { manifestPathOf } from '../changes/plan/model';
 import type { PlanningSnapshot } from '../changes/plan/snapshot';
@@ -238,7 +239,11 @@ function pathsNeedingContentHash(
     case 'save-all':
       return request.documents.flatMap((entry) => document(entry.documentId));
     case 'put':
-      return request.documents.map((entry) => entry.path);
+      return request.documents.flatMap(({ path, files }) => [
+        path,
+        ...(files ?? []).map((file) => file.path),
+        ...(files ? broughtFiles(snapshot, path).map((file) => file.path) : []),
+      ]);
     case 'create':
     case 'folder':
       return [];

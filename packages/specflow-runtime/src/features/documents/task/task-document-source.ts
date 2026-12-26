@@ -6,14 +6,17 @@ import type {
   SaveInput,
   SaveResult,
 } from '@nevo/specflow-contracts/documents';
+import { ArtifactLimits } from '@nevo/specflow-contracts/sessions';
 import type { TaskDocumentTree } from '@nevo/specflow-contracts/tasks';
 import {
   applyTaskDocumentChange,
   normalizeDocumentOperationInput,
   openTaskDocument,
+  readDocumentPictures,
   readTaskDocument,
   readTaskDocuments,
   type DocumentChangeResult,
+  type DocumentPicture,
   type DocumentWriteOptions,
   type OpenedDocument,
   type SpecFlowEngine,
@@ -36,6 +39,12 @@ export interface TaskDocumentSource {
   ): Promise<DocumentContent>;
   /** Raw bytes, as `DocumentReadSource.open`; absent in the demo, whose Tasks have only text. */
   open?(specId: string, taskId: string, documentId: string): Promise<OpenedDocument>;
+  /** The images at `paths`, relative to the Task folder, as `DocumentReadSource.pictures`. */
+  pictures?(
+    specId: string,
+    taskId: string,
+    paths: readonly string[],
+  ): Promise<ReadonlyMap<string, DocumentPicture>>;
   save(specId: string, taskId: string, documentId: string, input: SaveInput): Promise<SaveResult>;
   create(
     specId: string,
@@ -109,6 +118,13 @@ export function createEngineTaskDocumentSource(
         ...(revision !== undefined ? { revision } : {}),
       }),
     open: (specId, taskId, documentId) => openTaskDocument(engine, specId, taskId, documentId),
+    pictures: (specId, taskId, paths) =>
+      readDocumentPictures(
+        engine,
+        { kind: 'task', specId, taskId },
+        paths,
+        ArtifactLimits.pictureBytes,
+      ),
     async save(specId, taskId, documentId, input) {
       const result = await applyTaskDocumentChange(
         engine,

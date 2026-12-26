@@ -18,12 +18,27 @@ const files: Record<
 > = {
   mock: { path: 'mocks/reschedule.html', kind: 'text', bytes: HTML },
   notes: { path: 'notes.md', kind: 'text', bytes: Buffer.from('# Notes\n') },
+  photos: {
+    path: 'mocks/photos.html',
+    kind: 'text',
+    bytes: Buffer.from(
+      '<img src="photos-photos/a%20b.jpg"><img src="../../secret.png"><img src="/etc/x.png"><img src="gone.png">',
+    ),
+  },
   broken: { path: 'broken.html', kind: 'binary', bytes: Buffer.from([60, 0]) },
   huge: { path: 'huge.html', kind: 'text', bytes: HTML, size: TEXT_CONTENT_MAX_BYTES + 1 },
 };
 
 let app: FastifyInstance;
 let opened: Readable[] = [];
+const asked: unknown[] = [];
+const pictures = (...asks: unknown[]) => {
+  asked.push(asks);
+
+  return Promise.resolve(
+    new Map([['mocks/photos-photos/a b.jpg', { mediaType: 'image/jpeg', data: Buffer.from('a') }]]),
+  );
+};
 
 function open(specId: string, id: string): Promise<OpenedDocument> {
   const file = files[id];
@@ -60,9 +75,10 @@ beforeAll(async () => {
     },
     {
       documents: {
-        readSource: { read: () => Promise.reject(new Error('unused')), open },
+        readSource: { read: () => Promise.reject(new Error('unused')), open, pictures },
         taskDocuments: {
           open: (specId: string, _taskId: string, id: string) => open(specId, id),
+          pictures,
         } as unknown as TaskDocumentSource,
       },
     },
@@ -79,7 +95,7 @@ const get = (url: string, headers: Record<string, string> = {}) =>
 describe.each([
   ['Specification', '/documents/'],
   ['Task', '/tasks/build/documents/'],
-])('an HTML document of a %s in a frame', (_name, documents) => {
+])('an HTML document of a %s in a frame', (name, documents) => {
   const own = 'spec-1' + documents;
 
   it('is isolated exactly as an artifact is', async () => {
@@ -94,6 +110,21 @@ describe.each([
 
     const again = await get(own + 'mock/framed', { 'if-none-match': expected.headers.ETag! });
     expect(again.statusCode).toBe(304);
+  });
+
+  it('shows the images beside it, and asks for none outside its folder', async () => {
+    asked.length = 0;
+    const framed = await get(own + 'photos/framed', { 'sec-fetch-dest': 'iframe' });
+    expect(framed.body).toContain(
+      '<img src="data:image/jpeg;base64,YQ=="><img src="../../secret.png"><img src="/etc/x.png"><img src="gone.png">',
+    );
+    expect(asked).toEqual([
+      [
+        'spec-1',
+        ...(name === 'Task' ? ['build'] : []),
+        ['mocks/photos-photos/a b.jpg', 'mocks/gone.png'],
+      ],
+    ]);
   });
 
   it('is not opened outside a frame', async () => {

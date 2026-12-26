@@ -133,7 +133,7 @@ absolute `cd`, quoted here-documents); the command is parsed, not pattern-matche
 the owner (ADR 0026, D20). Edit and Write inside the worktree never reach the host in `acceptEdits`
 or `auto`: Claude's own check allows them (dogfood rounds 2 and 3: 0 of 472 owner prompts were file
 edits); Claude refuses file tools outside the worktree itself. SpecFlow installs no permission
-hook (`disableAllHooks: true`). A Bash command above
+hook (`disableAllHooks: true`) but the callback for [web pages](#the-web) in `dontAsk`. A Bash command above
 7000 bytes is denied with its size, the limit and `--content-file` as the remedy. Each mode is probed and can be unavailable
 independently. When native initialization reports `supportsAutoMode` (Claude 2.1.312 and later),
 `auto` offers only the models it marks; Claude would run any other model in `default`, so such a
@@ -146,7 +146,8 @@ model's list is rejected before dispatch.
 
 ## Launch profile
 
-- `--safe-mode` and the explicit tool inventory above in every mode; `--restricted` is omitted
+- `--safe-mode` and the explicit tool inventory above in every mode, with the two
+  [web tools](#the-web) where the Turn may use the web; `--restricted` is omitted
   only for `bypassPermissions`. All modes use strict MCP configuration with no server but, in a Turn,
   SpecFlow's artifact tools over Claude's own control protocol (a call is answered while the output
   is read on, one answer after another); no setting sources, disabled hooks
@@ -169,6 +170,33 @@ model's list is rejected before dispatch.
   or OS-level isolation boundary. The telemetry plugin can perform auxiliary network activity; the
   guarantee concerns restricted workspace effects, and native private transcript/cache writes
   needed for continuation are allowed.
+
+## The web
+
+A Turn that may use the web (`webAllowed`, see
+[execution authorities](../../architecture/ai/provider-boundary.md#execution-authorities)) also gets
+`WebSearch` and `WebFetch`, in every mode and without a question for a person. Without the web neither
+is in the tool inventory. An account or model for which Claude does not offer them still runs its Turn.
+
+- **WebSearch** runs on Anthropic's servers and is allowed by a native rule.
+- **WebFetch opens the page from this computer**, so the Runtime judges the address of every call before
+  it runs. A native `ask` rule brings the call to the host in every mode, `bypassPermissions` included.
+  `dontAsk` refuses whatever would ask, so there a `PreToolUse` callback on the control connection
+  brings it instead; it covers `WebFetch` alone, and hooks from settings stay disabled.
+- **Refused**, with a reason the agent reads: anything but a full `http` or `https` address without a
+  user name or password; loopback, private, link-local, shared (`100.64.0.0/10`), unspecified and other
+  special-purpose addresses in every notation; IPv6 outside the public range; the networks this computer
+  is in; `localhost`, names without a dot, `*.local`, `*.localhost`, `*.internal`, `*.lan` and
+  `*.home.arpa`; a name of which any address is one of these, or that does not resolve in 5 seconds; a
+  name whose variant with or without `www.` has such an address (one that does not resolve is no reason).
+- **Redirects** (measured with 2.1.355): Claude itself follows only one that keeps scheme, port and
+  host, or adds or removes `www.`. Any other target comes back to the agent as text, and opening it is
+  a new call that is judged again.
+- **What the check cannot see:** the request itself. The owner of a name can change its addresses between
+  the check and the request, so that it leads to a local service. WebFetch always uses TLS (it upgrades
+  `http`), so that local service would have to present a certificate this computer trusts for the
+  attacker's own name.
+- Claude sends the host name of each page to Anthropic before it opens it.
 
 ## Native context and dispatch
 

@@ -130,6 +130,8 @@ const sha256 = () => Type.String({ pattern: '^[0-9a-f]{64}$' });
 export const RecordedDocumentOriginSchema = closed({
   ...DocumentOriginSchema.properties,
   revision: sha256(),
+  /** The id of the document that brought this file along, such as the mock a photograph is in. */
+  broughtBy: Type.Optional(Type.String({ pattern: DOCUMENT_ID_PATTERN })),
 });
 export type RecordedDocumentOrigin = Static<typeof RecordedDocumentOriginSchema>;
 

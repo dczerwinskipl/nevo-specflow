@@ -28,6 +28,9 @@ async function setup(
   driver?: SessionDriver,
   wrapStore?: (store: SessionStore) => SessionStore,
   events?: EventPublisher<SessionEvents>,
+  web?: Parameters<typeof createSessionCoordinator>[12],
+  association?: { specId: string; taskIds: string[]; origin: 'user' | 'workflow' },
+  artifacts?: Parameters<typeof createSessionCoordinator>[11],
 ) {
   directory = await mkdtemp(join(tmpdir(), 'nevo-session-lifecycle-'));
   const store = await openSessionStore({ directory, projectId: 'project' });
@@ -43,16 +46,84 @@ async function setup(
     undefined,
     undefined,
     events,
+    artifacts,
+    web,
   );
 
-  return runtime.create('actor', {
-    requestId: randomUUID(),
-    providerId: driver?.describe().providerId ?? 'mock',
-    mode: 'read-only',
-  });
+  return runtime.create(
+    'actor',
+    {
+      requestId: randomUUID(),
+      providerId: driver?.describe().providerId ?? 'mock',
+      mode: 'read-only',
+    },
+    association,
+  );
 }
 
 describe('Session coordinator', () => {
+  it.each([
+    { project: undefined, role: undefined, allowed: true },
+    { project: true, role: true, allowed: true },
+    { project: true, role: false, allowed: false },
+    { project: false, role: undefined, allowed: false },
+    // A role never switches on what the project switched off.
+    { project: false, role: true, allowed: false },
+    // A role that cannot be read could have switched it off.
+    { project: true, role: 'unreadable', allowed: false },
+  ])(
+    'gives every Turn of a Session the web: $project, role $role: $allowed',
+    async ({ project, role, allowed }) => {
+      const mock = createMockDriver();
+      const seen: unknown[] = [];
+      const driver: SessionDriver = {
+        ...mock,
+        start(invocation, emit, signal) {
+          seen.push([invocation.webAllowed, invocation.artifacts?.fetchImage !== undefined]);
+
+          return mock.start(invocation, emit, signal);
+        },
+      };
+      const association = { specId: randomUUID(), taskIds: [], origin: 'user' as const };
+      const allowedFor = vi.fn(() =>
+        role === 'unreadable' ? Promise.reject(new Error('no')) : Promise.resolve(role !== false),
+      );
+      const { sessionId } = await setup(
+        undefined,
+        driver,
+        undefined,
+        undefined,
+        { ...(project === undefined ? {} : { enabled: project }), allowedFor },
+        role === undefined ? undefined : association,
+        {
+          forTurn: ({ webAllowed }) => ({
+            publish: vi.fn(),
+            list: vi.fn(),
+            read: vi.fn(),
+            view: vi.fn(),
+            ...(webAllowed === false ? {} : { fetchImage: vi.fn() }),
+          }),
+          sweep: () => Promise.resolve(),
+        },
+      );
+      for (const turns of [1, 2]) {
+        const { turnId } = await runtime!.start('actor', sessionId, {
+          requestId: randomUUID(),
+          message: 'Start',
+        });
+        await runtime!.turnEnded(turnId);
+        await waitFor(() => expect(seen).toEqual(Array(turns).fill([allowed, allowed])));
+      }
+
+      if (role !== undefined && project !== false) {
+        expect(allowedFor).toHaveBeenCalledWith({
+          sessionId,
+          specId: association.specId,
+          origin: 'user',
+        });
+      }
+    },
+  );
   it('says how full the context of a Session is, only when its provider reported both numbers', async () => {
     let value: object | undefined;
     const { sessionId } = await setup(undefined, undefined, (store) => ({

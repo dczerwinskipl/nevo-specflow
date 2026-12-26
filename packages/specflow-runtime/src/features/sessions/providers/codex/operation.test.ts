@@ -977,6 +977,19 @@ const artifactPort = () => ({
 });
 const artifactServer = { name: 'specflow-artifacts', tools: { publish_artifact: {} } };
 
+it('offers photographs only to a Turn that may use the web', async () => {
+  for (const port of [artifactPort(), { ...artifactPort(), fetchImage: vi.fn() }]) {
+    const f = fixture({ artifacts: port, servers: [artifactServer] });
+    await f.ready();
+    expect(f.launched[0]!.settings[0]!.includes('"fetch_image"')).toBe('fetchImage' in port);
+    f.push({
+      method: 'turn/completed',
+      params: { threadId: 'native-thread', turn: { id: 'native-turn', status: 'completed' } },
+    });
+    await f.operation.done;
+  }
+});
+
 it('serves the artifact tools to its own process while the Turn runs, also when Codex asks', async () => {
   const port = artifactPort();
   const f = fixture({ artifacts: port, servers: [artifactServer] });

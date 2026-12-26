@@ -19,6 +19,12 @@ import {
   type PlannedFinishDocuments,
 } from './with-documents';
 
+/** The written documents an agent named, without the files they bring along. */
+const handedOver = <T extends { readonly path: string }>(
+  named: readonly { readonly path: string }[],
+  written: readonly T[],
+): readonly T[] => written.filter(({ path }) => named.some((document) => document.path === path));
+
 /** The document writer of an opened Engine, as an agent's finish uses it. */
 export function engineFinishDocuments(engine: SpecFlowEngine): FinishDocumentsPort {
   return {
@@ -39,7 +45,7 @@ export function engineFinishDocuments(engine: SpecFlowEngine): FinishDocumentsPo
 
       return {
         directory: plan.directory,
-        documents: plan.documents.map(
+        documents: handedOver(documents, plan.documents).map(
           ({ id, path, sha256 }): PlannedFinishDocuments['documents'][number] => {
             const bytes = content.get(path)!;
             const entry = registry.find((document) => document.id === id)!;
@@ -76,7 +82,7 @@ export function engineFinishDocuments(engine: SpecFlowEngine): FinishDocumentsPo
             : await applyDocumentChange(engine, specId, operationId, request, options);
         const directory = containerDirectory(result.slug, scope);
 
-        return result.documents.map(({ id, path, type }) => {
+        return handedOver(documents, result.documents).map(({ id, path, type }) => {
           const existing = result.changedPaths.includes(`${directory}/${path}`)
             ? 'replaced'
             : 'unchanged';

@@ -28,6 +28,7 @@ import { commandPathsInsideWorkspace } from '../claude/command-paths';
 import type { launchOwnedProcess } from '../process';
 import { ProviderProcessError } from '../process';
 import { artifactServerName } from '../../turn-artifacts/tools';
+import { webContentRule } from '../../web-access/rule';
 import { createCodexRpc, CodexRpcError, rpcObject, type RpcId, type RpcMessage } from './rpc';
 import {
   initializeCodex,
@@ -511,11 +512,15 @@ export function createCodexOperation(
 
       const models = await codexModels(peer, operationSignal);
       const mode = codexMode(invocation.selection);
-      const settings = codexThreadSettings(
-        options.workspace,
-        invocation.selection.modelId,
-        invocation.selection,
-      );
+      const settings = {
+        ...codexThreadSettings(
+          options.workspace,
+          invocation.selection.modelId,
+          invocation.selection,
+        ),
+        // Codex shows its model no instructions of an MCP server.
+        developerInstructions: webContentRule,
+      };
       const response = context.resume
         ? await resumeCodexThread(
             () =>

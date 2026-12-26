@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { expect, it, vi } from 'vitest';
@@ -86,6 +86,26 @@ it('never copies refresh authority and reloads externally renewed access tokens'
     const updated = JSON.parse(await readFile(privateAuth, 'utf8')) as typeof copied;
     expect(updated.tokens).toMatchObject({ access_token: 'new-login', refresh_token: '' });
     expect(JSON.parse(await readFile(auth, 'utf8'))).toEqual(login('account-one', 'new-login'));
+  });
+});
+it('writes the private login once for the same login, and for callers at the same moment', async () => {
+  await fixture(async (_root, user, homeRoot, auth) => {
+    const atOnce = () =>
+      Promise.all(Array.from({ length: 8 }, () => prepareCodexCredentials(user, homeRoot)));
+    await writeFile(auth, JSON.stringify(login()));
+    const home = (await atOnce())[0]!.home;
+    const written = await stat(join(home, 'auth.json'));
+    await atOnce();
+    expect((await stat(join(home, 'auth.json'))).ino).toBe(written.ino);
+
+    for (let round = 0; round < 10; round += 1) {
+      const token = `renewed-${String(round)}`;
+      await writeFile(auth, JSON.stringify(login('account-one', token)));
+      await atOnce();
+      expect(await readFile(join(home, 'auth.json'), 'utf8')).toContain(token);
+    }
+
+    expect(await readdir(home)).toEqual(['auth.json']);
   });
 });
 it('requires external login renewal for an expired access token and keeps the same account after renewal', async () => {

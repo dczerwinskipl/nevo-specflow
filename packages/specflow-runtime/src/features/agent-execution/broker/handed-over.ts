@@ -4,13 +4,14 @@ import {
   artifactAddress,
   namesArtifactHandOver,
   parseArtifactHandOver,
+  type ArtifactCredit,
   type ArtifactHandOver,
   type ArtifactMediaType,
   type ArtifactType,
 } from '@nevo/specflow-contracts/sessions';
-import { WorkflowError, type FinishDocument } from '@nevo/specflow-engine';
+import { WorkflowError, type FinishDocument, type RegisteredFiles } from '@nevo/specflow-engine';
 
-import { htmlFile } from '../../agent-html';
+import { pageWithPictures, sourcesBeside } from './page-with-pictures';
 import { SessionError } from '../../sessions/errors';
 
 /** One artifact version as a finish hands it over. */
@@ -18,17 +19,41 @@ export interface HandedOverVersion {
   readonly type: ArtifactType;
   readonly title: string;
   readonly mediaType: ArtifactMediaType;
+  /** Who made a photograph of a photo service. */
+  readonly credit?: ArtifactCredit;
   /** The Session that published this version. */
   readonly sourceSessionId: string;
   readonly content: Buffer;
   /** The style file of `html`. */
   readonly styles?: Buffer;
+  /** What an `html` version shows as `artifact:<id>`. */
+  readonly pictures?: readonly HandedOverPicture[];
+}
+export interface HandedOverPicture {
+  /** As the page writes it. */
+  readonly reference: string;
+  readonly artifactId: string;
+  readonly version: number;
+  readonly title: string;
+  readonly mediaType: ArtifactMediaType;
+  readonly data: Buffer;
+  readonly credit?: ArtifactCredit;
 }
 
 /** The artifacts the agent of a Session may use; the artifacts feature implements it. */
 export interface HandedOverArtifacts {
   /** Refuses with `SESSION_RESOURCE_NOT_FOUND` what the Session's agent may not read. */
   version(sessionId: string, artifactId: string, version: number): Promise<HandedOverVersion>;
+}
+
+/** The Specification or Task the documents go to. */
+export interface HandOverTarget {
+  /** The folder of a Task has no folders in it: files stand beside their page, named after it. */
+  readonly toTask: boolean;
+  /** The documents that are there now. */
+  readonly files?: () => Promise<RegisteredFiles>;
+  /** The HTML of the pages of the same finish by their paths. */
+  readonly pages?: ReadonlyMap<string, string>;
 }
 
 /** A document a finish hands over, with the artifact version it is made from. */
@@ -60,6 +85,7 @@ export async function handedOverDocuments(
   artifacts: HandedOverArtifacts | undefined,
   sessionId: string,
   references: readonly string[],
+  target: HandOverTarget = { toTask: false },
 ): Promise<HandedOver[]> {
   const named = references.flatMap((reference) => {
     const handOver = parseArtifactHandOver(reference);
@@ -80,20 +106,54 @@ export async function handedOverDocuments(
   }
 
   assertBounds(named);
+  const read: { readonly named: (typeof named)[number]; readonly artifact: HandedOverVersion }[] =
+    [];
+  for (const each of named) {
+    const artifact = await versionOf(artifacts, sessionId, each);
+    assertExtension(artifact, each.path);
+    read.push({ named: each, artifact });
+  }
+
+  const pages = new Map(
+    read.flatMap(({ named: { path }, artifact: { type, content } }) =>
+      type === 'html' ? [[path, content.toString('utf8')] as const] : [],
+    ),
+  );
   const documents: HandedOver[] = [];
-  for (const { reference, artifactId, version, path, type } of named) {
-    const artifact = await versionOf(artifacts, sessionId, { artifactId, version });
-    assertExtension(artifact, path);
+  for (const { named: each, artifact } of read) {
+    const { reference, artifactId, version, path, type } = each;
+    const origin = {
+      ref: artifactAddress(artifactId, version),
+      sessionId: artifact.sourceSessionId,
+    };
+    const { content, files, uses } =
+      artifact.type === 'html'
+        ? await pageWithPictures(artifact, path, { ...target, pages })
+        : {
+            content: fileOf(artifact),
+            files:
+              artifact.type === 'image'
+                ? await sourcesBeside(path, artifact.credit, target)
+                : undefined,
+            uses: undefined,
+          };
     documents.push({
       document: {
         reference,
         path,
         ...(type !== undefined ? { type } : {}),
-        content: fileOf(artifact),
-        origin: {
-          ref: artifactAddress(artifactId, version),
-          sessionId: artifact.sourceSessionId,
-        },
+        content,
+        origin,
+        // Also without any, so those of an earlier hand-over go.
+        ...(files
+          ? {
+              files: files.map(({ ref = origin.ref, ...file }) => ({
+                ...file,
+                origin: { ...origin, ref },
+              })),
+            }
+          : {}),
+        ...(uses?.length ? { uses } : {}),
       },
       artifact: { title: artifact.title, version },
     });
@@ -166,12 +226,11 @@ function assertExtension(artifact: HandedOverVersion, path: string): void {
 }
 
 /** The bytes of the file: a diagram becomes Markdown, as only that draws one in the project. */
-function fileOf({ type, content, styles }: HandedOverVersion): Buffer {
+function fileOf({ type, content }: HandedOverVersion): Buffer {
   switch (type) {
-    case 'html':
-      return htmlFile({ content, styles });
     case 'mermaid':
       return fenced(content.toString('utf8'));
+    case 'html':
     case 'markdown':
     case 'image':
       return content;

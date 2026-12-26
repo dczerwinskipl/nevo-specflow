@@ -21,12 +21,14 @@ export interface PreserveRequest {
 /**
  * Copies what is kept of a worktree and proves every copy by its hash; it throws unless all of it is
  * at the destination. An existing file is never replaced: the same content counts as copied, so a
- * repeated run changes nothing, and another content gets a name with the start of the operation ID.
+ * repeated run changes nothing and returns true, and another content gets a name with the start of
+ * the operation ID.
  * A link is not followed; its target is written to a `<name>.link.txt` file.
  */
-export async function preserveFiles(request: PreserveRequest): Promise<void> {
+export async function preserveFiles(request: PreserveRequest): Promise<boolean> {
   const { root, destination, operationId } = request;
   const suffix = operationId.slice(0, 8);
+  let known = true;
   const places = [
     ...request.copy.map((path) => ({ path, target: path.slice(LOCAL_FOLDER.length) })),
     ...request.chosen.map((path) => ({ path, target: 'files/' + path })),
@@ -36,13 +38,16 @@ export async function preserveFiles(request: PreserveRequest): Promise<void> {
     await inParallel(walk(source), async (file) => {
       const from = join(source, file.path);
       const to = join(destination, target, file.path);
-      if (file.link) {
-        await keep(await linkNote(from), to + '.link.txt', suffix);
-      } else {
-        await keep({ hash: await hashFile(from), write: (as) => copyFile(from, as) }, to, suffix);
+      const written = file.link
+        ? await keep(await linkNote(from), to + '.link.txt', suffix)
+        : await keep({ hash: await hashFile(from), write: (as) => copyFile(from, as) }, to, suffix);
+      if (written) {
+        known = false;
       }
     });
   }
+
+  return known;
 }
 
 interface Content {
@@ -59,19 +64,20 @@ async function linkNote(path: string): Promise<Content> {
   };
 }
 
-async function keep(content: Content, target: string, suffix: string): Promise<void> {
+/** False when the content is already there. */
+async function keep(content: Content, target: string, suffix: string): Promise<boolean> {
   await mkdir(dirname(target), { recursive: true });
   for (let attempt = 0; ; attempt += 1) {
     const candidate = nameOf(target, suffix, attempt);
     const existing = await hashOf(candidate);
     if (existing === content.hash) {
-      return;
+      return false;
     }
 
     if (existing === undefined) {
       await writeVerified(content, candidate, candidate + '.' + suffix + '.part');
 
-      return;
+      return true;
     }
   }
 }

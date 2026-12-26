@@ -14,8 +14,8 @@ export interface RemovalPort {
   inspect(folder: string): Promise<WorktreeContents | undefined>;
   /** False while an agent works in the worktree. */
   isQuiet(): Promise<boolean>;
-  /** Copies, and verifies, every file the Close keeps. */
-  preserve(folder: string, contents: WorktreeContents): Promise<void>;
+  /** Copies, and verifies, every file the Close keeps; true when it had all of them already. */
+  preserve(folder: string, contents: WorktreeContents): Promise<boolean>;
   /** Records that the renamed folder may be deleted; throws when another call took over. */
   settle(): Promise<void>;
   /** Whether this call is still the one that removes the worktree. */
@@ -43,6 +43,9 @@ export interface RemovalStop {
  * known path any more, and on Windows an open file keeps the rename from happening. Then it is
  * inspected again, and deleted only when every file in it is still accounted for. Until that is
  * recorded, a stop puts the folder back.
+ *
+ * On Linux and macOS a program that has the folder open goes on writing to it after the rename. What
+ * it writes between the last look at the files and the deletion is lost.
  */
 export async function removeWorktreeFolder(
   removal: Removal,
@@ -112,23 +115,37 @@ async function settleRenamed(
   };
 
   try {
-    const contents = await port.inspect(renamed);
-    const stop = undecided(contents, files);
-    if (stop || !contents) {
-      await putBack();
+    const stop = await preserveChecked(renamed, files, port);
+    await (stop ? putBack() : port.settle());
 
-      return stop;
-    }
-
-    await port.preserve(renamed, contents);
-    await port.settle();
-
-    return undefined;
+    return stop;
   } catch (error) {
     await putBack();
 
     throw error;
   }
+}
+
+/** Copies the kept files, and looks again whether a program changed the folder meanwhile. */
+async function preserveChecked(
+  renamed: string,
+  files: CloseFilesChoice | undefined,
+  port: RemovalPort,
+): Promise<RemovalStop | undefined> {
+  for (const pass of ['copy', 'check'] as const) {
+    const contents = await port.inspect(renamed);
+    const stop = undecided(contents, files);
+    if (stop || !contents) {
+      return stop;
+    }
+
+    const known = await port.preserve(renamed, contents);
+    if (pass === 'check' && !known) {
+      return { reason: 'files-in-use' };
+    }
+  }
+
+  return undefined;
 }
 
 function undecided(

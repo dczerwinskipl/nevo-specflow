@@ -27,6 +27,8 @@ function disk(at: string = FOLDER) {
     log: [] as string[],
     failures: new Map<Step, Error>(),
     renamed: (): void => undefined,
+    /** Another program writes a kept file during a copy. */
+    writes: 0,
   };
   const step = (name: Step, detail = '') => {
     state.log.push(name + detail);
@@ -65,7 +67,11 @@ function disk(at: string = FOLDER) {
     preserve: () =>
       run(() => {
         step('preserve');
+        const known = state.copied && state.writes === 0;
         state.copied = true;
+        state.writes = Math.max(0, state.writes - 1);
+
+        return known;
       }),
     settle: () =>
       run(() => {
@@ -96,9 +102,20 @@ describe('removing the folder of a closed worktree', () => {
       'rename:' + RENAMED,
       'inspect',
       'preserve',
+      'inspect',
+      'preserve',
       'settle',
       'deleteTree',
     ]);
+  });
+
+  it('puts the folder back while a program still writes to it, and finishes later', async () => {
+    const { state, remove } = disk();
+    state.writes = 2;
+
+    expect(await remove()).toEqual({ reason: 'files-in-use' });
+    expect(state).toMatchObject({ at: FOLDER, settled: false });
+    expect(await remove()).toBeUndefined();
   });
 
   it.each(['EPERM', 'EBUSY', 'EACCES'])(
@@ -133,7 +150,14 @@ describe('removing the folder of a closed worktree', () => {
     const { state, remove } = disk(RENAMED);
 
     expect(await remove()).toBeUndefined();
-    expect(state.log).toEqual(['inspect', 'preserve', 'settle', 'deleteTree']);
+    expect(state.log).toEqual([
+      'inspect',
+      'preserve',
+      'inspect',
+      'preserve',
+      'settle',
+      'deleteTree',
+    ]);
   });
 
   it('only finishes the deletion once it was settled', async () => {

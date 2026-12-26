@@ -42,8 +42,8 @@ describe('copying the kept files of a worktree', () => {
   });
 
   it('keeps the places of the files and changes nothing when it runs again', async () => {
-    await preserve();
-    await preserve();
+    expect(await preserve()).toBe(false);
+    expect(await preserve()).toBe(true);
 
     expect(await read('scratch/deep/note.md')).toBe('note');
     expect(await read('files/report.md')).toBe('report');

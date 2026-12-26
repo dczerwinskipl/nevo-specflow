@@ -10,11 +10,11 @@ import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
 import { createSpecFlowAppServices } from '../../../../services';
 import { TestServicesRouterContext } from '../../../../../test-support/app/TestServicesRouterContext';
 import { stubLayoutApis } from '../../../../../test-support/app/stubLayoutApis';
-import type { TaskProgressData } from '../../../specs/read-model';
 import { refusal } from '../../authoring/authoring.test-support';
 import type { WorkflowExecutionApi } from '../api';
 import { SPEC, specificationWorkflowProjection } from '../projections.stories-support';
 import type { BlockerTask } from './BlockerGroups';
+import { askingWorktree, changedWorktree, pendingClose } from './close/close.stories-support';
 import {
   CloseSpecificationDialog,
   type CloseSpecificationDialogProps,
@@ -54,7 +54,6 @@ function renderDialog({
   closePreview,
   close = vi.fn(never),
   tasks = new Map([done('t-1'), done('t-2')]),
-  progress = { completed: 2, total: 2 },
   projection = specificationWorkflowProjection('completed'),
   listWorkspaces = () => Promise.resolve(workspaces),
   getTaskList = never,
@@ -62,11 +61,13 @@ function renderDialog({
   onOpenSpecification = vi.fn(),
   onOpenDocuments,
   retryAttemptCommit = vi.fn(never),
+  resumeClose = vi.fn(never),
+  onClosed = vi.fn(),
+  onArchived = vi.fn(),
 }: {
   readonly closePreview: WorkflowExecutionApi['closePreview'];
   readonly close?: WorkflowExecutionApi['close'];
   readonly tasks?: ReadonlyMap<string, BlockerTask>;
-  readonly progress?: TaskProgressData;
   readonly projection?: WorkflowActionProjection;
   readonly listWorkspaces?: () => Promise<WorkspaceList>;
   readonly getTaskList?: () => Promise<never>;
@@ -74,6 +75,9 @@ function renderDialog({
   readonly onOpenSpecification?: (specId: string) => void;
   readonly onOpenDocuments?: () => void;
   readonly retryAttemptCommit?: WorkflowExecutionApi['retryAttemptCommit'];
+  readonly resumeClose?: WorkflowExecutionApi['resumeClose'];
+  readonly onClosed?: () => void;
+  readonly onArchived?: () => void;
 }) {
   stubLayoutApis();
   const workflowExecutionApi: WorkflowExecutionApi = {
@@ -104,6 +108,11 @@ function renderDialog({
     rejectResult: vi.fn(never),
     closeOccupancy: vi.fn(() => Promise.resolve({ blockers: [] })),
     close,
+    worktreeClosePreview: vi.fn(never),
+    closeWorktree: vi.fn(never),
+    pendingClose: vi.fn(never),
+    closeOperation: vi.fn(never),
+    resumeClose,
   };
   const defaults = createSpecFlowAppServices();
   const services = createSpecFlowAppServices({
@@ -123,7 +132,6 @@ function renderDialog({
             specTitle="SSO sign-in"
             projection={projection}
             tasks={tasks}
-            progress={progress}
             {...(documents ? { documents } : {})}
             onAbandonInstead={vi.fn()}
             onSeeWorkflow={vi.fn()}
@@ -131,7 +139,8 @@ function renderDialog({
             onOpenTask={vi.fn()}
             onOpenSpecification={onOpenSpecification}
             {...(onOpenDocuments ? { onOpenDocuments } : {})}
-            onClosed={vi.fn()}
+            onClosed={onClosed}
+            onArchived={onArchived}
           />
         </LocalizationProvider>
       </TestServicesRouterContext>
@@ -159,9 +168,6 @@ function dirtyPreview() {
 
   return dirty;
 }
-
-const fact = (dialog: HTMLElement, term: string) =>
-  within(dialog).getByText(term).nextElementSibling?.textContent;
 
 describe('agent work whose commit failed', () => {
   const attempt = {
@@ -209,7 +215,7 @@ describe('agent work whose commit failed', () => {
         { step: 'implement', attempt: 2 },
       ),
     );
-    expect(await within(dialog).findByText('Ready to close')).toBeTruthy();
+    expect(await within(dialog).findByRole('button', { name: 'Close Specification' })).toBeTruthy();
     expect(closePreview).toHaveBeenCalledTimes(2);
   });
 
@@ -235,7 +241,7 @@ describe('agent work whose commit failed', () => {
     const list = await within(dialog).findByRole('list', { name: 'Failed document commits' });
     const rows = within(list).getAllByRole('listitem');
     // A refusal the check made, not a check that failed.
-    expect(within(dialog).getByText('SSO sign-in cannot close yet')).toBeTruthy();
+    expect(within(dialog).getByText('SSO sign-in cannot close yet.')).toBeTruthy();
     expect(rows.map((row) => row.textContent)).toEqual([
       expect.stringMatching(/^2 changes of this specification/),
       expect.stringMatching(/^1 change of Passkeys spike in the same checkout/),
@@ -311,7 +317,7 @@ describe('agent work whose commit failed', () => {
 });
 
 describe('CloseSpecificationDialog', () => {
-  it('names uncommitted files and the discard warning before any press, then checks again to ready', async () => {
+  it('names uncommitted files before any press, then checks again to ready', async () => {
     const closePreview = vi
       .fn<WorkflowExecutionApi['closePreview']>()
       .mockRejectedValueOnce(dirtyPreview())
@@ -319,52 +325,102 @@ describe('CloseSpecificationDialog', () => {
     const dialog = renderDialog({ closePreview });
 
     expect(
-      await within(dialog).findByText('SSO sign-in cannot close yet: 1 repository problem.'),
+      await within(dialog).findByText('There are uncommitted changes. Commit or discard them.'),
     ).toBeTruthy();
-    // The specification's own file is marked; a file elsewhere in the checkout is not.
-    expect(
-      within(dialog).getByText('specs/active/sso/overview.md').parentElement?.textContent,
-    ).toBe('specs/active/sso/overview.md (this specification)');
-    expect(within(dialog).getByText('scratch-notes.txt').parentElement?.textContent).toBe(
-      'scratch-notes.txt',
-    );
+    expect(within(dialog).queryByText('scratch-notes.txt')).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Show files' }));
+    expect(within(dialog).getByText('scratch-notes.txt')).toBeTruthy();
     // The checkout's path comes from the registered workspaces, not from the refusal.
     expect(
       await within(dialog).findByText('D:\\repos\\acme\\.nevo\\worktrees\\nevo-1'),
     ).toBeTruthy();
-    expect(within(dialog).getByRole('button', { name: 'Copy path' })).toBeTruthy();
-    expect(within(dialog).getByText('Commit them first.')).toBeTruthy();
-    expect(
-      within(dialog).getByText(/If you discard them instead \(for example with git restore/u),
-    ).toBeTruthy();
-    // Committing is the way forward; the dialog never offers to discard.
-    expect(within(dialog).queryByRole('button', { name: /discard/i })).toBeNull();
     // Abandoning needs the same repository checks: not offered for them.
     expect(within(dialog).queryByRole('button', { name: 'Abandon instead' })).toBeNull();
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Check again' }));
 
-    expect(await within(dialog).findByText('Ready to close')).toBeTruthy();
+    expect(await within(dialog).findByRole('button', { name: 'Close Specification' })).toBeTruthy();
     expect(closePreview).toHaveBeenCalledTimes(2);
-    expect(fact(dialog, 'Merges')).toBe('nevo-1/sso → release/2026.11');
-    expect(fact(dialog, 'Tasks')).toBe('All 2 tasks done');
-    expect(
-      within(dialog).getByText('Closing archives the specification; it cannot be reopened.'),
-    ).toBeTruthy();
   });
 
-  it('names the checkout without a path to copy when the workspaces cannot be read', async () => {
+  it('copies every file but the deselected ones, and shows the list again when it changed', async () => {
+    const stale = refusal('CLOSE_FILES_NEED_DECISION', 409);
+    (stale.cause as { data: Record<string, unknown> }).data.worktree = changedWorktree;
+    const close = vi
+      .fn<WorkflowExecutionApi['close']>()
+      .mockRejectedValueOnce(stale)
+      .mockImplementation(never);
     const dialog = renderDialog({
-      closePreview: vi.fn(() => Promise.reject(dirtyPreview())),
-      listWorkspaces: () => Promise.reject(refusal('FORBIDDEN', 403)),
+      closePreview: vi.fn(() => Promise.resolve({ ...planned(), worktree: askingWorktree })),
+      close,
     });
+    const warning = 'Files you did not select will be deleted.';
+    const submit = () =>
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Close Specification' }));
+
+    const seed = await within(dialog).findByRole('checkbox', { name: 'tools/local-seed.json' });
+    expect(seed.getAttribute('aria-checked')).toBe('true');
+    expect(within(dialog).queryByText(warning)).toBeNull();
+    fireEvent.click(seed);
+    expect(within(dialog).getByText(warning)).toBeTruthy();
+    submit();
+
+    expect(await within(dialog).findByText('The files changed. Check the list.')).toBeTruthy();
+    expect(close).toHaveBeenLastCalledWith(SPEC, {
+      operationId: 'op-1',
+      files: {
+        worktree: 'remove',
+        delete: ['tools/local-seed.json'],
+        seen: askingWorktree.ask.seen,
+      },
+    });
+    // The new list starts with every file copied; keeping the worktree decides nothing about files.
+    expect(within(dialog).getByRole('checkbox', { name: 'web/coverage/' })).toBeTruthy();
+    expect(within(dialog).queryByText(warning)).toBeNull();
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Keep the worktree' }));
+    submit();
+    await waitFor(() =>
+      expect(close).toHaveBeenLastCalledWith(SPEC, {
+        operationId: 'op-1',
+        files: { worktree: 'keep' },
+      }),
+    );
+  });
+
+  it('is closed while its worktree is still on disk, and removes it on Try again', async () => {
+    const inUse = pendingClose({ reason: 'files-in-use' });
+    const asks = pendingClose({ reason: 'files-need-decision', files: askingWorktree });
+    const resumeClose = vi
+      .fn<WorkflowExecutionApi['resumeClose']>()
+      .mockResolvedValueOnce(inUse)
+      .mockResolvedValueOnce(asks)
+      .mockResolvedValue({ ...inUse, status: 'completed' });
+    const onClosed = vi.fn();
+    const dialog = renderDialog({
+      closePreview: vi.fn(() => Promise.resolve(planned())),
+      close: vi.fn(() => Promise.resolve(inUse)),
+      resumeClose,
+      onClosed,
+    });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Close Specification' }));
 
     expect(
-      await within(dialog).findByText(
-        'Commit them in this checkout (or move the ones that do not belong here), then check again.',
-      ),
+      await within(dialog).findByRole('heading', { name: 'Closed. The worktree is still on disk' }),
     ).toBeTruthy();
-    expect(within(dialog).queryByRole('button', { name: 'Copy path' })).toBeNull();
+    expect(onClosed).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Try again' }));
+    expect(await within(dialog).findByText(/Another program is still using it/)).toBeTruthy();
+    expect(resumeClose).toHaveBeenLastCalledWith(SPEC, inUse, undefined);
+
+    // The program is gone, and a file appeared meanwhile.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Try again' }));
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Remove the worktree' }));
+    await waitFor(() => expect(onClosed).toHaveBeenCalledTimes(1));
+    expect(resumeClose).toHaveBeenLastCalledWith(SPEC, asks, {
+      worktree: 'remove',
+      delete: [],
+      seen: askingWorktree.ask.seen,
+    });
   });
 
   it('replaces ready with a refused Close, and checks again from there', async () => {
@@ -372,13 +428,13 @@ describe('CloseSpecificationDialog', () => {
     const close = vi.fn(() => Promise.reject(refusal('CLOSE_CONFLICT', 409)));
     const dialog = renderDialog({ closePreview, close });
 
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Close and archive' }));
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Close Specification' }));
 
     expect((await within(dialog).findByRole('alert')).textContent).toContain('Not closed');
-    expect(within(dialog).queryByText('Ready to close')).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Close Specification' })).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Check again' }));
 
-    expect(await within(dialog).findByText('Ready to close')).toBeTruthy();
+    expect(await within(dialog).findByRole('button', { name: 'Close Specification' })).toBeTruthy();
     expect(within(dialog).queryByRole('alert')).toBeNull();
     await waitFor(() => expect(closePreview).toHaveBeenCalledTimes(2));
   });
@@ -410,9 +466,12 @@ describe('CloseSpecificationDialog', () => {
         'Close deletes the discarded work of 1 agent attempt for good: t-04: Implementation attempt 2 (3 files).',
       ),
     ).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Close and archive' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close Specification' }));
     await waitFor(() =>
-      expect(close).toHaveBeenCalledWith(SPEC, 'op-1', [{ ref: shown.ref, sha: shown.sha }]),
+      expect(close).toHaveBeenCalledWith(SPEC, {
+        operationId: 'op-1',
+        securedWork: [{ ref: shown.ref, sha: shown.sha }],
+      }),
     );
   });
 
@@ -424,48 +483,38 @@ describe('CloseSpecificationDialog', () => {
     expect((await within(dialog).findByRole('alert')).textContent).toContain(
       "The agents' discarded work of this specification cannot be read",
     );
-    expect(within(dialog).queryByRole('button', { name: 'Close and archive' })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Close Specification' })).toBeNull();
     expect(within(dialog).getByRole('button', { name: 'Check again' })).toBeTruthy();
   });
 
   it('says what it merges, or why it merges nothing', async () => {
-    const merges = async (merge: CloseMerge) => {
+    const effect = async (merge: CloseMerge) => {
       const dialog = renderDialog({ closePreview: vi.fn(() => Promise.resolve(planned(merge))) });
-      await within(dialog).findByText('Ready to close');
-      const text = [
-        fact(dialog, 'Merges'),
-        within(dialog).queryByText('The workflow is complete and the repository checks passed.')
-          ? 'checks passed'
-          : within(dialog).getByText(/Git is off, so nothing is merged/).textContent,
-      ];
+      await within(dialog).findByRole('button', { name: 'Close Specification' });
+      const text = dialog.querySelector('[data-close-fact="circle-check"]')?.textContent;
       cleanup();
 
       return text;
     };
 
-    expect((await merges({ ...integrates, commitsAhead: 0 }))[0]).toBe('Nothing to merge');
-    expect(
-      (
-        await merges({
-          status: 'not-integrated',
-          reason: 'primary-checkout',
-          sourceBranch: 'develop',
-        })
-      )[0],
-    ).toBe('Archives on develop (main folder; nothing to merge)');
-    // Git off: no repository check ran, and the alert does not claim one passed.
-    expect(
-      await merges({ status: 'not-integrated', reason: 'git-off', checkout: 'primary' }),
-    ).toEqual([
-      'Archives without Git (Git is off for this project)',
-      'The workflow is complete. Git is off, so nothing is merged.',
-    ]);
+    expect(await effect(integrates)).toBe(
+      'Merges the branch into release/2026.11 and archives the Specification.',
+    );
+    expect(await effect({ ...integrates, contentOnTarget: true })).toBe(
+      'The branch is already in release/2026.11. The Specification goes to the archive.',
+    );
+    expect(await effect({ ...integrates, commitsAhead: 0 })).toBe(
+      'Archives the Specification on release/2026.11.',
+    );
+    expect(await effect({ status: 'not-integrated', reason: 'git-off', checkout: 'primary' })).toBe(
+      'Archives the Specification without a commit.',
+    );
   });
 
   it('shows the running Close busy, with Cancel off', async () => {
     const dialog = renderDialog({ closePreview: vi.fn(() => Promise.resolve(planned())) });
 
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Close and archive' }));
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Close Specification' }));
 
     const busy = await within(dialog).findByRole<HTMLButtonElement>('button', { name: 'Closing…' });
     expect(busy.getAttribute('aria-busy')).toBe('true');
@@ -474,23 +523,7 @@ describe('CloseSpecificationDialog', () => {
     );
   });
 
-  it("reads the Tasks fact from the Runtime's counts in Now's words, and names the cancelled ones", async () => {
-    const dialog = renderDialog({
-      closePreview: vi.fn(() => Promise.resolve(planned())),
-      projection: specificationWorkflowProjection('abandoned'),
-      tasks: new Map([
-        done('t-1'),
-        ['t-2', { id: 't-2', title: 'Two', state: 'Cancelled', statusId: 'cancelled' }],
-      ]),
-      progress: { completed: 1, total: 1, cancelled: 1 },
-    });
-    await within(dialog).findByText('Recorded as not delivered');
-
-    expect(fact(dialog, 'Tasks')).toBe('1 task cancelled · 1 done');
-    expect(within(dialog).getByRole('region', { name: 'Cancelled, not delivered' })).toBeTruthy();
-  });
-
-  it('names the documents still only their initial content last, and leaves the fact out without them', async () => {
+  it('names what is not delivered and the documents nobody wrote, only when there are any', async () => {
     const doc = (id: string, contentState?: 'baseline' | 'authored') => ({
       id,
       title: id,
@@ -499,6 +532,11 @@ describe('CloseSpecificationDialog', () => {
     });
     const dialog = renderDialog({
       closePreview: vi.fn(() => Promise.resolve(planned())),
+      projection: specificationWorkflowProjection('abandoned'),
+      tasks: new Map([
+        done('t-1'),
+        ['t-2', { id: 't-2', title: 'Two', state: 'Cancelled', statusId: 'cancelled' }],
+      ]),
       documents: [
         doc('overview', 'authored'),
         doc('ux', 'baseline'),
@@ -508,21 +546,18 @@ describe('CloseSpecificationDialog', () => {
         doc('decisions', 'baseline'),
       ],
     });
-    await within(dialog).findByText('Ready to close');
-
-    expect(fact(dialog, 'Documents')).toBe(
-      '4 with initial content only: ux.md, backend.md, research.md, +1 more',
-    );
-    const terms = [...dialog.querySelectorAll('dt')].map((term) => term.textContent);
-    expect(terms.at(-1)).toBe('Documents');
+    expect(await within(dialog).findByText('Recorded as not delivered.')).toBeTruthy();
+    expect(within(dialog).getByRole('region', { name: 'Cancelled, not delivered' })).toBeTruthy();
+    expect(within(dialog).getByText('ux.md, backend.md, research.md, +1 more')).toBeTruthy();
     cleanup();
 
     const none = renderDialog({
       closePreview: vi.fn(() => Promise.resolve(planned())),
       documents: [doc('overview', 'authored')],
     });
-    await within(none).findByText('Ready to close');
-    expect(within(none).queryByText('Documents')).toBeNull();
+    await within(none).findByRole('button', { name: 'Close Specification' });
+    expect(within(none).queryByText('Documents with initial content only')).toBeNull();
+    expect(within(none).queryByText('Cancelled, not delivered')).toBeNull();
   });
 
   it('gives a held blocking Task its hold reason, as the Tasks page row does', async () => {

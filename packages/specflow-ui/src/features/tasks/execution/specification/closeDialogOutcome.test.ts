@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { CloseMerge, RepositoryBlocker } from '@nevo/specflow-contracts/specs';
+import type { CloseMerge, CloseResult, RepositoryBlocker } from '@nevo/specflow-contracts/specs';
 import type { WorkflowRefusal } from '../refusal';
+import { askingWorktree } from './close/close.stories-support';
 import { closeDialogOutcome, uncommittedHolder, type CloseDialogFacts } from './closeDialogOutcome';
 
 const refusal = (code: string, extra: Partial<WorkflowRefusal> = {}): WorkflowRefusal => ({
@@ -38,6 +39,7 @@ const merge: CloseMerge = {
   commitsAhead: 3,
 };
 const planned: CloseDialogFacts['preview'] = { status: 'success', merge };
+const outcome = closeDialogOutcome;
 
 describe('closeDialogOutcome', () => {
   it('is checking, never ready, while the preview runs the repository checks', () => {
@@ -50,6 +52,7 @@ describe('closeDialogOutcome', () => {
     expect(closeDialogOutcome({ preview: planned, close: idle })).toEqual({
       kind: 'ready',
       merge,
+      filesChanged: false,
     });
   });
 
@@ -315,16 +318,129 @@ describe('closeDialogOutcome', () => {
     });
   });
 
-  it('shows a Close that did not complete as needing attention', () => {
-    expect(
-      closeDialogOutcome({
-        preview: planned,
-        close: {
-          status: 'success',
-          result: { operationId: 'op-1', status: 'requires-resolution' },
+  describe('after the Close', () => {
+    const operation = (extra: Partial<CloseResult>): CloseResult => ({
+      operationId: 'op-1',
+      specId: 'spec',
+      kind: 'specification-close',
+      status: 'completed',
+      ...extra,
+    });
+    const cleanup = { reason: 'files-in-use' as const, worktree: 'nevo-1' };
+    const left = operation({ status: 'cleanup-pending', cleanup });
+    const lost: CloseDialogFacts['close'] = {
+      status: 'error',
+      refusal: refusal('', { outcomeUnknown: true }),
+    };
+    const waiting: CloseDialogFacts['close'] = {
+      status: 'error',
+      refusal: refusal('CLOSE_OPERATION_PENDING', { closeReason: 'operation-pending' }),
+    };
+    const answered = (result: CloseResult): CloseDialogFacts => ({
+      preview: planned,
+      close: { status: 'success', result },
+    });
+    const table: readonly [string, CloseDialogFacts, Partial<ReturnType<typeof outcome>>][] = [
+      ['completed', answered(operation({})), { kind: 'closed' }],
+      [
+        'its worktree still on disk is closed too',
+        answered(left),
+        { kind: 'cleanup-pending', cleanup },
+      ],
+      [
+        'closed wins over what the archived workflow answers now',
+        {
+          ...answered(left),
+          workflowBlockers: [{ kind: 'specification-run', subjectIds: ['spec'], message: '' }],
         },
-      }),
-    ).toEqual({ kind: 'needs-attention', status: 'requires-resolution' });
+        { kind: 'cleanup-pending' },
+      ],
+      [
+        'the last answer replaces the first one',
+        { ...answered(left), continued: operation({}) },
+        { kind: 'closed' },
+      ],
+      [
+        'archived and not merged, with what refused the merge',
+        answered(
+          operation({
+            status: 'requires-resolution',
+            reason: 'archived-not-merged',
+            refusal: {
+              code: 'CLOSE_PREFLIGHT',
+              reason: 'repository',
+              message: '',
+              repository: [untracked],
+            },
+          }),
+        ),
+        { kind: 'not-merged', repository: [untracked] },
+      ],
+      [
+        'stopped on its way',
+        answered(operation({ status: 'recovery-required' })),
+        { kind: 'unfinished' },
+      ],
+      ['a lost answer is looked up first', { preview: planned, close: lost }, { kind: 'checking' }],
+      [
+        'a lost answer of a Close that was done',
+        { preview: planned, close: lost, recorded: { status: 'success', operation: left } },
+        { kind: 'cleanup-pending' },
+      ],
+      [
+        'a lost answer of a Close that changed nothing',
+        { preview: planned, close: lost, recorded: { status: 'success' } },
+        { kind: 'not-closed', reasonKey: 'workflowExecution.close.refusal.nothingClosed' },
+      ],
+      [
+        'only a failed look-up leaves the outcome unknown',
+        { preview: planned, close: lost, recorded: { status: 'error' } },
+        { kind: 'not-closed', reasonKey: 'workflowExecution.refusal.outcomeUnknown' },
+      ],
+      [
+        'an earlier Close to finish',
+        {
+          preview: planned,
+          close: waiting,
+          recorded: { status: 'success', operation: operation({ status: 'in-progress' }) },
+        },
+        { kind: 'unfinished' },
+      ],
+      [
+        'an earlier Close nobody may read',
+        { preview: planned, close: waiting, recorded: { status: 'error' } },
+        { kind: 'not-closed', reasonKey: 'workflowExecution.close.refusal.operationPending' },
+      ],
+      [
+        'files that changed since they were shown keep the plan',
+        {
+          preview: planned,
+          close: {
+            status: 'error',
+            refusal: refusal('CLOSE_FILES_NEED_DECISION', {
+              closeReason: 'files-need-decision',
+              worktree: askingWorktree,
+            }),
+          },
+        },
+        { kind: 'ready', filesChanged: true },
+      ],
+      [
+        'an agent in the checkout, by the reason of the refusal',
+        {
+          preview: planned,
+          close: {
+            status: 'error',
+            refusal: refusal('CLOSE_CONFLICT', { closeReason: 'agent-working' }),
+          },
+        },
+        { kind: 'not-closed', reasonKey: 'workflowExecution.close.refusal.agentWorking' },
+      ],
+    ];
+
+    it.each(table)('%s', (_name, facts, expected) => {
+      expect(outcome(facts)).toMatchObject(expected);
+    });
   });
 
   it('lists the workflow blockers with the running Sessions before any preview', () => {

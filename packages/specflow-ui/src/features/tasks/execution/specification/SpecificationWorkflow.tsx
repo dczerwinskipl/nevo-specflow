@@ -151,9 +151,9 @@ function ProjectSpecificationWorkflow({
             onOpenChange={(open) => !open && close()}
             specId={specId}
             specTitle={specTitle}
+            {...(workspace?.key ? { specKey: workspace.key } : {})}
             projection={projection}
             tasks={tasks}
-            {...(workspace?.taskProgress ? { progress: workspace.taskProgress } : {})}
             documents={workspace?.documents ?? []}
             {...(projection.specification?.exit?.abandon.kind === 'allowed' ||
             projection.specification?.exit?.abandon.kind === 'blocked'
@@ -180,6 +180,13 @@ function ProjectSpecificationWorkflow({
               })
             }
             onClosed={() => void navigate({ to: '/', search: { collection: 'archive' } })}
+            onArchived={() =>
+              void navigate({
+                to: '/specs/$specId',
+                params: { specId },
+                search: { collection: 'archive' },
+              })
+            }
           />
           <AbandonSpecificationDialog
             open={dialog === 'abandon'}

@@ -58,6 +58,11 @@ function renderTaskNow(
       closePreview: vi.fn(never),
       closeOccupancy: vi.fn(never),
       close: vi.fn(never),
+      worktreeClosePreview: vi.fn(never),
+      closeWorktree: vi.fn(never),
+      pendingClose: vi.fn(never),
+      closeOperation: vi.fn(never),
+      resumeClose: vi.fn(never),
     },
   });
   const ui: ReactNode = (

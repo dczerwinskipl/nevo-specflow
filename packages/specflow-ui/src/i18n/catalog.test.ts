@@ -96,6 +96,8 @@ describe('message catalogues', () => {
       'sessions.list.agent',
       // "{{provider}}: {{status}}": the start screen's line about one unavailable agent.
       'sessionStart.diagnostics.oneUnavailable',
+      // "{{title}} · {{key}}": which Specification the Close dialog is about.
+      'workflowExecution.close.subject',
       // "{{title}} · {{count}}": a group heading template, the same in both languages.
       'workflowExecution.exit.groupHeading',
       // "{{agent}} · {{cause}}": the Switch agent dialog's description, the agent and why it stopped.

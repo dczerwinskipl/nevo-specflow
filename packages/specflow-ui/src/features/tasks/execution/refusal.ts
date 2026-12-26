@@ -1,5 +1,11 @@
 import type { HoldOperation, UncommittedHoldDetails } from '@nevo/specflow-contracts/documents';
-import type { CloseRefusalBlocker, RepositoryBlocker } from '@nevo/specflow-contracts/specs';
+import type {
+  CloseError,
+  CloseRefusalBlocker,
+  CloseRefusalReason,
+  RepositoryBlocker,
+  WorktreeFiles,
+} from '@nevo/specflow-contracts/specs';
 import { isHttpClientError } from '@nevo/http-client';
 import type {
   AgentOption,
@@ -33,6 +39,10 @@ export interface WorkflowRefusal {
   readonly blockers: readonly CloseRefusalBlocker[];
   /** `CLOSE_PREFLIGHT`: the repository preconditions of a Close (`repository`). */
   readonly repository: readonly RepositoryBlocker[];
+  /** A refused Close: what the person can do about it (`reason`), whatever its code. */
+  readonly closeReason?: CloseRefusalReason;
+  /** `CLOSE_FILES_NEED_DECISION`: the files of the worktree as they are now (`worktree`). */
+  readonly worktree?: WorktreeFiles;
   /** `DOCUMENT_COMMITS_PENDING`: why document commits hold the checkout (`details.cause`). */
   readonly documentCause?: string;
   /** `DOCUMENT_COMMITS_PENDING` (`commit-uncommitted`): whose files are uncommitted and why. */
@@ -105,6 +115,7 @@ export function workflowRefusalOf(error: unknown): WorkflowRefusal {
   const closeBlockers = Array.isArray(body?.blockers)
     ? (body.blockers as readonly CloseRefusalBlocker[])
     : undefined;
+  const close = body as Partial<CloseError> | undefined;
   const detail =
     typeof body?.message === 'string' && body.message.trim().length > 0
       ? body.message.trim()
@@ -117,6 +128,8 @@ export function workflowRefusalOf(error: unknown): WorkflowRefusal {
     repository: Array.isArray(body?.repository)
       ? (body.repository as readonly RepositoryBlocker[])
       : [],
+    ...(typeof close?.reason === 'string' ? { closeReason: close.reason } : {}),
+    ...(typeof close?.worktree === 'object' ? { worktree: close.worktree } : {}),
     ...(typeof documentCause === 'string' ? { documentCause } : {}),
     ...(typeof documentDetails?.uncommitted === 'object' && documentDetails.uncommitted !== null
       ? { uncommittedHold: documentDetails.uncommitted }
@@ -213,8 +226,6 @@ export function workflowRefusalKey(refusal: WorkflowRefusal) {
     case 'WORKFLOW_EXIT_BLOCKED':
     case 'CLOSE_BLOCKED':
       return 'workflowExecution.refusal.exitBlocked';
-    case 'CLOSE_FILES_NEED_DECISION':
-      return 'workflowExecution.refusal.filesNeedDecision';
     case 'WORKFLOW_TASK_BUSY':
     case 'WORKFLOW_SPECIFICATION_BUSY':
     case 'CONTROL_LOCK_BUSY':

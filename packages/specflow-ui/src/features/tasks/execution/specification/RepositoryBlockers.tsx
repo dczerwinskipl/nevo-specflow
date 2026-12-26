@@ -1,9 +1,10 @@
 import { Fragment } from 'react';
 import type { TFunction } from 'i18next';
 import { AgentCommitFailedGroup } from './AgentCommitFailedGroup';
-import { Group, MONO, UNCOMMITTED_PATHS_SHOWN } from './CloseGroup';
+import { FilesBehindLink } from './close/FilesBehindLink';
+import { Group, MONO } from './CloseGroup';
 import { useTranslation } from 'react-i18next';
-import { InlineNote, Typography } from '@nevo/ui';
+import { InlineNote } from '@nevo/ui';
 import type { UncommittedHoldDetails } from '@nevo/specflow-contracts/documents';
 import type { RepositoryBlocker } from '@nevo/specflow-contracts/specs';
 import { useWorkspaces } from '../../../workspaces/read-model';
@@ -20,66 +21,24 @@ const checkoutName = (t: TFunction, checkout: Checkout) =>
     : t('workflowExecution.close.repository.checkout.integrationTarget');
 
 /**
- * Files not committed in a checkout the Close needs clean: the files (at most five, the
- * specification's own first and marked, then "and N more"), committing them as the way forward, the checkout's path to copy (when it can be read),
- * and the warning that
- * discarding loses them for good. The dialog never offers to discard.
+ * Files not committed in a checkout the Close needs clean; behind the link, the files and the folder
+ * of the checkout to copy (when it can be read).
  */
-function UncommittedFiles({
-  blocker,
-  specTitle,
-}: {
-  readonly blocker: Uncommitted;
-  readonly specTitle: string;
-}) {
+function UncommittedFiles({ blocker }: { readonly blocker: Uncommitted }) {
   const { t } = useTranslation();
-  const shown = blocker.paths.slice(0, UNCOMMITTED_PATHS_SHOWN);
-  const more = blocker.count - shown.length;
-  const own = blocker.checkout === 'specification';
 
   return (
-    <Group
-      heading={t('workflowExecution.exit.groupHeading', {
-        title: own
-          ? t('workflowExecution.close.repository.uncommitted.titleSpecification')
-          : t('workflowExecution.close.repository.uncommitted.titleIntegrationTarget'),
-        count: blocker.count,
-      })}
-      explanation={
-        own
-          ? t('workflowExecution.close.repository.uncommitted.leadSpecification')
-          : t('workflowExecution.close.repository.uncommitted.leadIntegrationTarget', {
-              title: specTitle,
-            })
+    <FilesBehindLink
+      text={
+        blocker.checkout === 'specification'
+          ? t('workflowExecution.close.repository.uncommitted.specification')
+          : t('workflowExecution.close.repository.uncommitted.integrationTarget')
       }
+      paths={blocker.paths.map(({ path }) => path)}
+      count={blocker.count}
     >
-      <ul className="grid list-disc gap-0.5 pl-5 text-body-sm marker:text-content-muted">
-        {/* The specification's own files come first; the label tells them from the others. */}
-        {shown.map(({ path, scope }) => (
-          <li key={path}>
-            <span className={MONO}>{path}</span>
-            {own && scope === 'specification' ? (
-              <span className="text-content-muted">
-                {' '}
-                {t('workflowExecution.close.repository.uncommitted.ofSpecification')}
-              </span>
-            ) : null}
-          </li>
-        ))}
-        {more > 0 ? (
-          <li className="list-none text-content-muted">
-            {t('workflowExecution.exit.more', { count: more })}
-          </li>
-        ) : null}
-      </ul>
-      <Typography as="p" variant="body-sm" className="text-content-secondary">
-        {own
-          ? t('workflowExecution.close.repository.uncommitted.commitSpecification')
-          : t('workflowExecution.close.repository.uncommitted.commitIntegrationTarget')}
-      </Typography>
       <CheckoutPath workspaceId={blocker.workspaceId} />
-      <DiscardWarning />
-    </Group>
+    </FilesBehindLink>
   );
 }
 
@@ -243,7 +202,44 @@ function SimpleBlocker({ blocker }: { readonly blocker: RepositoryBlocker }) {
           })}
         />
       );
-    default:
+    case 'other-specification-changes':
+      return (
+        <FilesBehindLink
+          text={t('workflowExecution.close.repository.otherSpecification')}
+          paths={blocker.paths}
+          count={blocker.count}
+        />
+      );
+    case 'merge-conflict':
+      return (
+        <FilesBehindLink
+          text={t('workflowExecution.close.repository.conflict')}
+          paths={blocker.paths}
+          count={blocker.count}
+        />
+      );
+    case 'project-config-changed':
+      return <FilesBehindLink text={t('workflowExecution.close.repository.projectConfig')} />;
+    case 'specification-folder':
+      return (
+        <FilesBehindLink
+          text={t(`workflowExecution.close.repository.folder.${blocker.reason}`)}
+          paths={[blocker.path]}
+        />
+      );
+    case 'target-behind-upstream':
+      return (
+        <FilesBehindLink
+          text={t('workflowExecution.close.repository.behindUpstream', { branch: blocker.branch })}
+        />
+      );
+    case 'several-merge-bases':
+      return <FilesBehindLink text={t('workflowExecution.close.repository.severalMergeBases')} />;
+    case 'already-merged':
+      return <FilesBehindLink text={t('workflowExecution.close.repository.alreadyMerged')} />;
+    // Rendered by {@link RepositoryBlockers}.
+    case 'uncommitted-changes':
+    case 'integration-target-missing':
       return null;
   }
 }
@@ -275,9 +271,7 @@ export function RepositoryBlockers({
                   <AgentCommitFailedGroup attempts={blocker.attempts} onRetried={onRetried} />
                 ) : null}
                 {/* The attempts' own files are not counted here: nothing else may be left. */}
-                {blocker.count > 0 ? (
-                  <UncommittedFiles blocker={blocker} specTitle={specTitle} />
-                ) : null}
+                {blocker.count > 0 ? <UncommittedFiles blocker={blocker} /> : null}
               </Fragment>
             );
           case 'integration-target-missing':

@@ -40,8 +40,15 @@ import type {
   StopAgentStepExecutionResult,
   WorkSecureOption,
 } from '@nevo/specflow-contracts/workflow';
-import type { CloseOccupancy, ClosePreview } from '@nevo/specflow-contracts/specs';
-import type { ApiTransport, ErrorCodeTable } from '../../../api';
+import type {
+  CloseFilesChoice,
+  CloseOccupancy,
+  ClosePreview,
+  CloseResult,
+  CloseSpecificationRequest,
+  PendingClose,
+} from '@nevo/specflow-contracts/specs';
+import type { ApiTransport, ErrorCodeRule, ErrorCodeTable } from '../../../api';
 
 /** The workflow subject a command acts on: the Specification, or one of its Tasks. */
 export interface WorkflowSubjectRef {
@@ -51,19 +58,26 @@ export interface WorkflowSubjectRef {
 
 /**
  * `GET /api/specs/:specId/close/preview`: the planned Close: the operation id the confirm sends,
- * what it merges (or why it merges nothing) and the agents' discarded work it deletes (ADR 0037).
+ * what it merges (or why it merges nothing), the agents' discarded work it deletes (ADR 0037) and
+ * the files of the worktree it removes (ADR 0045).
  */
 export type ClosePreviewResult = Pick<
   ClosePreview,
-  'operationId' | 'merge' | 'securedWork' | 'setAsideWork'
+  'operationId' | 'merge' | 'securedWork' | 'setAsideWork' | 'worktree'
 >;
 
-/** `POST /api/specs/:specId/close`: `completed`, or a Close that still needs attention. */
-export interface CloseSpecificationResult {
+/** `POST .../worktree/close`. `finishAfterExternalMerge`: the person says that the branch was merged elsewhere. */
+export interface CloseWorktreeInput {
   readonly operationId: string;
-  readonly status:
-    'completed' | 'cleanup-pending' | 'requires-resolution' | 'in-progress' | 'recovery-required';
+  readonly files?: CloseFilesChoice;
+  readonly finishAfterExternalMerge?: true;
 }
+
+/**
+ * A Close as the Runtime reads or continues it: of a Specification, its worktree or its whole
+ * workspace. `completed` and `cleanup-pending` are closed; every other status is unfinished.
+ */
+export type CloseOperation = NonNullable<PendingClose['operation']>;
 
 /**
  * Port of manual workflow execution: the owner commands start, finish and return of a Specification
@@ -202,17 +216,70 @@ export interface WorkflowExecutionApi {
   closePreview(specId: string, signal?: AbortSignal): Promise<ClosePreviewResult>;
   /** What else holds the checkout a Close would remove (running agent Turns), without planning it. */
   closeOccupancy(specId: string, signal?: AbortSignal): Promise<CloseOccupancy>;
-  /** `securedWork`: the refs and shas the preview named, confirmed; Close deletes exactly those. */
-  close(
+  /**
+   * `securedWork`: the refs and shas the preview named, confirmed; Close deletes exactly those.
+   * `files`: the decision about the files of the worktree that the preview asked about.
+   */
+  close(specId: string, input: CloseSpecificationRequest): Promise<CloseResult>;
+  /**
+   * The Worktree Close of an archived Specification whose branch is not merged: it merges the branch
+   * and removes the worktree (`GET .../worktree/close/preview`, then `POST .../worktree/close`).
+   */
+  worktreeClosePreview(
     specId: string,
-    operationId: string,
-    securedWork?: readonly { readonly ref: string; readonly sha: string }[],
-  ): Promise<CloseSpecificationResult>;
+    input?: Pick<CloseWorktreeInput, 'finishAfterExternalMerge'>,
+    signal?: AbortSignal,
+  ): Promise<ClosePreviewResult>;
+  closeWorktree(specId: string, input: CloseWorktreeInput): Promise<CloseResult>;
+  /** The Close of the Specification that is to be finished, if any (`GET .../close/pending`). */
+  pendingClose(specId: string, signal?: AbortSignal): Promise<PendingClose>;
+  /** What is recorded about one Close; 404 when it changed nothing (`GET .../close/operations/:id`). */
+  closeOperation(
+    specId: string,
+    operation: Pick<CloseResult, 'kind' | 'operationId'>,
+    signal?: AbortSignal,
+  ): Promise<CloseResult>;
+  /** Continues an unfinished Close, or the removal of its worktree (`POST .../resume`). */
+  resumeClose(
+    specId: string,
+    operation: CloseOperation,
+    files?: CloseFilesChoice,
+  ): Promise<CloseOperation>;
 }
 
-/** `CLOSE_BLOCKED` (409) carries the workflow blockers; every other Close code keeps its status. */
+const unavailable: ErrorCodeRule = { kind: 'unavailable', outcome: 'not-applied' };
+
+/**
+ * The Close refusals whose status alone would read as a lost answer (503): the Runtime did answer,
+ * and says why. `GIT_OPERATION_UNCERTAIN` stays unknown: the Engine cannot tell what Git did. Every
+ * other Close code keeps its status.
+ */
 export const closeErrorCodes: ErrorCodeTable = {
   CLOSE_BLOCKED: { kind: 'conflict', outcome: 'not-applied' },
+  ...Object.fromEntries(
+    [
+      'CLOSE_UNAVAILABLE',
+      'CLOSE_SECURED_WORK_UNREADABLE',
+      'CLOSE_SECURED_WORK_DELETION_FAILED',
+      'CLOSE_RECOVERY_REQUIRED',
+      'CLOSE_JOURNAL_CORRUPT',
+      'REGISTRY_NOT_FOUND',
+      'REGISTRY_RECOVERY_REQUIRED',
+      'REGISTRY_CORRUPT',
+      'REGISTRY_UNSUPPORTED_VERSION',
+      'REGISTRY_PROJECT_MISMATCH',
+      'REGISTRY_WORKSPACE_UNAVAILABLE',
+      'REGISTRY_WORKSPACE_MISMATCH',
+      'GIT_POLICY_INVALID',
+      'GIT_UNAVAILABLE',
+      'NOT_GIT_REPOSITORY',
+      'GIT_OPERATION_FAILED',
+      'COMMIT_FAILED',
+      'WORKTREE_MEMBERSHIP_MISMATCH',
+      'SPEC_SOURCE_INVALID',
+      'ENGINE_UNAVAILABLE',
+    ].map((code) => [code, unavailable]),
+  ),
 };
 
 const workflowBase = ({ specId, taskId }: WorkflowSubjectRef) =>
@@ -220,6 +287,23 @@ const workflowBase = ({ specId, taskId }: WorkflowSubjectRef) =>
     taskId === undefined ? '' : `/tasks/${encodeURIComponent(taskId)}`
   }/workflow`;
 const specBase = (specId: string) => `/api/specs/${encodeURIComponent(specId)}`;
+
+/** The operations of a Close live under what it closes: the Specification, its worktree or its workspace. */
+function closeOperationsBase(
+  specId: string,
+  operation:
+    | Pick<CloseResult, 'kind'>
+    | Pick<Extract<CloseOperation, { kind: 'workspace-close' }>, 'kind' | 'workspaceId'>,
+): string {
+  switch (operation.kind) {
+    case 'specification-close':
+      return `${specBase(specId)}/close/operations`;
+    case 'worktree-close':
+      return `${specBase(specId)}/worktree/close/operations`;
+    case 'workspace-close':
+      return `/api/workspaces/${encodeURIComponent(operation.workspaceId)}/close/operations`;
+  }
+}
 
 export function createRuntimeWorkflowExecutionApi(transport: ApiTransport): WorkflowExecutionApi {
   return {
@@ -338,14 +422,32 @@ export function createRuntimeWorkflowExecutionApi(transport: ApiTransport): Work
         signal,
         operation: 'workflow.close-occupancy',
       }),
-    close: (specId, operationId, securedWork) =>
+    close: (specId, input) =>
+      transport.post(`${specBase(specId)}/close`, input, { operation: 'workflow.close' }),
+    worktreeClosePreview: (specId, input, signal) =>
+      transport.get(
+        `${specBase(specId)}/worktree/close/preview${
+          input?.finishAfterExternalMerge ? '?finishAfterExternalMerge=true' : ''
+        }`,
+        { signal, operation: 'workflow.close-preview' },
+      ),
+    closeWorktree: (specId, input) =>
+      transport.post(`${specBase(specId)}/worktree/close`, input, { operation: 'workflow.close' }),
+    pendingClose: (specId, signal) =>
+      transport.get(`${specBase(specId)}/close/pending`, {
+        signal,
+        operation: 'workflow.close-pending',
+      }),
+    closeOperation: (specId, operation, signal) =>
+      transport.get(
+        `${closeOperationsBase(specId, operation)}/${encodeURIComponent(operation.operationId)}`,
+        { signal, operation: 'workflow.close-operation' },
+      ),
+    resumeClose: (specId, operation, files) =>
       transport.post(
-        `${specBase(specId)}/close`,
-        {
-          operationId,
-          ...(securedWork !== undefined ? { securedWork: [...securedWork] } : {}),
-        },
-        { operation: 'workflow.close' },
+        `${closeOperationsBase(specId, operation)}/${encodeURIComponent(operation.operationId)}/resume`,
+        files === undefined ? {} : { files },
+        { operation: 'workflow.close-resume' },
       ),
   };
 }

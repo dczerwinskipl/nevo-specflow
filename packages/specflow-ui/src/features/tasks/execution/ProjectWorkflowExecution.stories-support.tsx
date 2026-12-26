@@ -3,7 +3,7 @@ import { waitFor } from 'storybook/test';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router';
 import { HttpClientError } from '@nevo/http-client';
-import type { CloseMerge, RepositoryBlocker } from '@nevo/specflow-contracts/specs';
+import type { CloseMerge, RepositoryBlocker, WorktreeFiles } from '@nevo/specflow-contracts/specs';
 import type { UncommittedAttempt } from '@nevo/specflow-contracts/documents';
 import type { WorkspaceList } from '@nevo/specflow-contracts/workspaces';
 import type { ProviderLimits, SessionListItem } from '@nevo/specflow-contracts/sessions';
@@ -33,6 +33,13 @@ import {
 } from '../pages/ProjectTaskAuthoring.stories-support';
 import { managedProviders } from '../../sessions/start/catalogue/providerDescriptors.stories-support';
 import type { WorkflowExecutionApi } from './api';
+import {
+  askingWorktree,
+  branchBlockers,
+  keepOnlyWorktree,
+  longWorktree,
+  quietWorktree,
+} from './specification/close/close.stories-support';
 import {
   AGENT_FILES,
   ATTEMPT_ID,
@@ -102,6 +109,10 @@ export type CloseStoryScenario =
   | 'close-repository-no-branches'
   | 'close-agent-commit'
   | 'close-agent-commit-repository'
+  | 'close-files'
+  | 'close-files-long'
+  | 'close-keep-only'
+  | 'close-repository-branch'
   | 'close-integrates'
   | 'close-nothing-to-merge'
   | 'close-primary'
@@ -171,6 +182,10 @@ const closeScenarios: readonly string[] = [
   'close-repository-no-branches',
   'close-agent-commit',
   'close-agent-commit-repository',
+  'close-files',
+  'close-files-long',
+  'close-keep-only',
+  'close-repository-branch',
   'close-integrates',
   'close-nothing-to-merge',
   'close-primary',
@@ -266,6 +281,8 @@ function repositoryBlockersOf(scenario: WorkflowStoryScenario): readonly Reposit
       ];
     case 'close-repository-no-branches':
       return [noBranch];
+    case 'close-repository-branch':
+      return branchBlockers;
     default:
       return storyRepositoryBlockers;
   }
@@ -354,6 +371,23 @@ function mergeOf(scenario: WorkflowStoryScenario): CloseMerge {
         targetBranch: 'release/2026.11',
         commitsAhead: 4,
       };
+  }
+}
+
+/** The files of the worktree the Close removes; none where it removes no worktree. */
+function worktreeOf(scenario: WorkflowStoryScenario): WorktreeFiles | undefined {
+  switch (scenario) {
+    case 'close-files':
+      return askingWorktree;
+    case 'close-files-long':
+      return longWorktree;
+    case 'close-keep-only':
+      return keepOnlyWorktree;
+    case 'close-primary':
+    case 'close-git-off':
+      return undefined;
+    default:
+      return quietWorktree;
   }
 }
 
@@ -490,11 +524,15 @@ function closePreviewOf(scenario: WorkflowStoryScenario) {
     case 'close-repository-target':
     case 'close-repository-other-branches':
     case 'close-repository-no-branches':
+    case 'close-repository-branch':
       return Promise.reject(
         refusal('CLOSE_PREFLIGHT', { repository: repositoryBlockersOf(scenario) }),
       );
     case 'abandoned':
     case 'completed':
+    case 'close-files':
+    case 'close-files-long':
+    case 'close-keep-only':
     case 'close-integrates':
     case 'close-nothing-to-merge':
     case 'close-primary':
@@ -503,6 +541,7 @@ function closePreviewOf(scenario: WorkflowStoryScenario) {
       return Promise.resolve({
         operationId: '6f1c1f43-6c4e-4c5c-9f60-1d3f3a9a1b20',
         merge: mergeOf(scenario),
+        ...(worktreeOf(scenario) ? { worktree: worktreeOf(scenario) } : {}),
       });
     default:
       return Promise.reject(refusal('CLOSE_BLOCKED', { blockers: closeBlockers }));
@@ -1022,6 +1061,11 @@ function services(
             : [],
       }),
     close: never,
+    pendingClose: () => Promise.resolve({}),
+    closeOperation: never,
+    resumeClose: never,
+    worktreeClosePreview: never,
+    closeWorktree: never,
   };
   const defaults = createSpecFlowAppServices();
 

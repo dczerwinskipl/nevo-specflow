@@ -3432,25 +3432,13 @@
     "close": {
       "action": "Close specification",
       "noRepository": "Close specification: needs a repository, so not in the demo",
-      "title": "Close {{title}}",
+      "title": "Close Specification",
       "blocked": "{{title}} cannot close yet: {{reasons}}.",
       "abandonPrompt": "Not going to finish this work?",
       "abandonInstead": "Abandon instead",
       "afterAbandon": "Abandoned: “{{reason}}”",
-      "readyTitle": "Ready to close",
-      "readyBody": "The workflow is complete and the repository checks passed.",
-      "readyGitOffBody": "The workflow is complete. Git is off, so nothing is merged.",
       "notDelivered": "Cancelled, not delivered",
-      "notDeliveredExplanation": "Recorded as not delivered when the specification closes.",
       "failed": "Not closed",
-      "notCompleted": "Close needs attention",
-      "status": {
-        "requires-resolution": "The branch needs a resolution before it can be integrated.",
-        "cleanup-pending": "The specification is closed, but its worktree could not be removed yet.",
-        "in-progress": "Close is still running.",
-        "recovery-required": "Close stopped part way and needs recovery."
-      },
-      "submit": "Close and archive",
       "reason": {
         "waiting_one": "its workflow is waiting for {{count}} unfinished task",
         "waiting_few": "its workflow is waiting for {{count}} unfinished tasks",
@@ -3477,7 +3465,6 @@
         "sessions_many": "{{count}} agent Sessions are working in its worktree",
         "sessions_other": "{{count}} agent Sessions are working in its worktree"
       },
-      "readyChecksBody": "The repository checks passed.",
       "refusal": {
         "preflight": "A repository check stops the Close. To see which one, run “nevo-specflow specs close <specification id> --preview” in the project folder.",
         "sharedWorktree": "Other specifications share this worktree, so it cannot be integrated for this one alone. Close the whole workspace, or archive this specification without integration from the command line.",
@@ -3500,7 +3487,13 @@
         "documentsFailed": "A document commit failed. Retry or resolve it in Documents, then check again.",
         "securedWorkUnreadable": "The agents' discarded work of this specification cannot be read, so Close cannot name what it would delete, and nothing is deleted. Check the repository, then check again.",
         "securedWorkChanged": "The agents' discarded work changed since this check, so Close would not delete exactly what was named. Nothing changed. Check again to see it as it is now.",
-        "setAsideWork": "This specification has stashed changes, and Close never deletes them. Restore or drop them from their task, then check again."
+        "setAsideWork": "This specification has stashed changes, and Close never deletes them. Restore or drop them from their task, then check again.",
+        "agentWorking": "An agent is still working.",
+        "heldByOperation": "Another operation is using the branch or its worktree. Try again when it ends.",
+        "operationPending": "An earlier Close is not finished.",
+        "filesNeedDecision": "The worktree has files that are not in Git. Check again to see them.",
+        "notMerged": "The target branch does not have all changes of this branch. Merge them first.",
+        "nothingClosed": "Nothing was closed. Check again."
       },
       "repository": {
         "checkout": {
@@ -3508,18 +3501,13 @@
           "integrationTarget": "the checkout it is integrated into"
         },
         "uncommitted": {
-          "titleSpecification": "Uncommitted files in this checkout",
-          "titleIntegrationTarget": "Uncommitted files where it merges",
-          "leadSpecification": "Closing commits only this specification and starts from a committed checkout. These files are not committed:",
-          "leadIntegrationTarget": "These files are not committed in the checkout {{title}} merges into. They may not belong to this specification:",
-          "ofSpecification": "(this specification)",
-          "commitSpecification": "Commit them in this checkout (or move the ones that do not belong here), then check again.",
-          "commitIntegrationTarget": "Commit them in that checkout (or move them to where they belong), then check again.",
           "discardWarningLead": "Commit them first.",
           "discardWarning": "If you discard them instead (for example with git restore or git clean), they are gone for good: Git keeps no copy of uncommitted work.",
           "ownerThisSpecification": "{{title}} (this specification)",
           "ownerUnknownSpecification": "Another specification ({{id}})",
-          "ownerDefinitions": "Installed definitions"
+          "ownerDefinitions": "Installed definitions",
+          "specification": "There are uncommitted changes. Commit or discard them.",
+          "integrationTarget": "The folder this branch merges into has uncommitted changes. Commit or discard them."
         },
         "targetMissing": {
           "title": "No integration branch configured",
@@ -3555,7 +3543,20 @@
         "copyPath": "Copy path",
         "copySetting": "Copy setting",
         "copied": "Copied",
-        "copyFailed": "Could not copy. Select the text and copy it instead."
+        "copyFailed": "Could not copy. Select the text and copy it instead.",
+        "otherSpecification": "The branch also changes another Specification.",
+        "projectConfig": "The branch changes .nevo/config.yaml. Merge that change into the integration branch first.",
+        "conflict": "Conflicts with the integration branch. Update the branch.",
+        "behindUpstream": "Local {{branch}} is out of date. Run git pull.",
+        "severalMergeBases": "This branch and the integration branch were merged into each other. Update the branch.",
+        "alreadyMerged": "The branch is already in the integration branch.",
+        "folder": {
+          "archive-exists": "The archive already has a folder with this name. Move it.",
+          "ignored-files": "Git ignores a file of the Specification. Commit it or move it out.",
+          "special-file": "The Specification folder has a link or a special file. Remove it.",
+          "too-many-files": "The Specification folder has too many files to archive. Remove some.",
+          "file-too-large": "A file of the Specification is too large to archive. Make it smaller or move it out."
+        }
       },
       "documentsCheckingTitle": "Saving document commits…",
       "documentsCheckingBody": "Saved documents in this checkout are still being committed. The check runs again by itself, and Close can start once they are committed.",
@@ -3563,33 +3564,13 @@
       "checking": "Checking whether {{title}} can close…",
       "checkingSlow": "Checking the repository. This can take a few seconds.",
       "checkFailed": "Could not check whether {{title}} can close",
-      "blockedRepository_one": "{{title}} cannot close yet: {{count}} repository problem.",
-      "blockedRepository_few": "{{title}} cannot close yet: {{count}} repository problems.",
-      "blockedRepository_many": "{{title}} cannot close yet: {{count}} repository problems.",
-      "blockedRepository_other": "{{title}} cannot close yet: {{count}} repository problems.",
-      "facts": {
-        "result": "Result",
-        "notDelivered": "Recorded as not delivered",
-        "merges": "Merges",
-        "tasks": "Tasks",
-        "documents": "Documents"
-      },
-      "documentsFact_one": "{{count}} with initial content only: {{names}}",
-      "documentsFact_few": "{{count}} with initial content only: {{names}}",
-      "documentsFact_many": "{{count}} with initial content only: {{names}}",
-      "documentsFact_other": "{{count}} with initial content only: {{names}}",
       "documentsMore": "+{{count}} more",
       "merge": {
-        "nothing": "Nothing to merge",
-        "primary": "Archives on <code>{{branch}}</code> (main folder; nothing to merge)",
-        "archiveOnly": "Archives on <code>{{branch}}</code> without merging",
-        "gitOff": "Archives without Git (Git is off for this project)",
-        "gitOffLinked": "Archives without Git (Git is off for this project); the archive stays uncommitted in the specification's checkout"
+        "action": "Merge the branch",
+        "submitting": "Merging…",
+        "blocked": "The branch cannot be merged yet.",
+        "failed": "Not merged"
       },
-      "tasksFact": {
-        "none": "No tasks were created"
-      },
-      "archiveNote": "Closing archives the specification; it cannot be reopened.",
       "submitting": "Closing…",
       "heldBy": {
         "mixed": "files in its checkout are not committed",
@@ -3624,7 +3605,6 @@
         "copyCommand": "Copy command",
         "unnamedSpecification": "another specification ({{id}})"
       },
-      "refusedByCommits": "{{title}} cannot close yet",
       "securedWork_one": "Close deletes the discarded work of {{count}} agent attempt for good: {{list}}.",
       "securedWork_few": "Close deletes the discarded work of {{count}} agent attempts for good: {{list}}.",
       "securedWork_many": "Close deletes the discarded work of {{count}} agent attempts for good: {{list}}.",
@@ -3644,7 +3624,72 @@
       "setAsideDescription": "Close never deletes stashed changes. Restore or drop them first.",
       "setAsideUnreadableHow": "How to remove it",
       "setAsideUnreadableInspect": "Inspect it: <code>git log {{ref}}</code>",
-      "setAsideUnreadableDelete": "Once nothing in it is needed, delete it: <code>git update-ref -d {{ref}}</code>"
+      "setAsideUnreadableDelete": "Once nothing in it is needed, delete it: <code>git update-ref -d {{ref}}</code>",
+      "subject": "{{title}} · {{key}}",
+      "closed": "Closed",
+      "cannotCloseYet": "{{title}} cannot close yet.",
+      "showFiles": "Show files",
+      "effect": {
+        "merges": "Merges the branch into <code>{{branch}}</code> and archives the Specification.",
+        "onlyMerges": "Merges the branch into <code>{{branch}}</code>.",
+        "onTarget": "The branch is already in <code>{{branch}}</code>. The Specification goes to the archive.",
+        "merged": "The branch is already in <code>{{branch}}</code>.",
+        "archives": "Archives the Specification on <code>{{branch}}</code>.",
+        "archiveOnly": "Archives the Specification on <code>{{branch}}</code> without merging.",
+        "gitOff": "Archives the Specification without a commit.",
+        "gitOffLinked": "Archives the Specification in its worktree, without a commit.",
+        "notDelivered": "Recorded as not delivered."
+      },
+      "initialDocuments": "Documents with initial content only",
+      "worktree": {
+        "title": "Worktree",
+        "isRemoved": "Will be removed.",
+        "removedWithNotes": "Will be removed. Agent notes: <code>{{path}}</code>",
+        "stays": "Stays on disk.",
+        "removed": "Deleted",
+        "copied": "Copied",
+        "keepOnly": {
+          "too-many-files": "Stays on disk: too many files are not in Git.",
+          "nested-repository": "Stays on disk: it contains another Git repository.",
+          "locked": "Stays on disk: it is locked in Git."
+        }
+      },
+      "files": {
+        "title": "Files not in Git",
+        "changed": "The files changed. Check the list.",
+        "copy": "Copy selected and remove the worktree",
+        "deselected": "Files you did not select will be deleted.",
+        "keep": "Keep the worktree",
+        "keepConsequence": "SpecFlow will stop managing it.",
+        "atLeast": "at least {{size}}"
+      },
+      "pending": {
+        "title": "Closed. The worktree is still on disk",
+        "noticeTitle": "The worktree is still on disk",
+        "reason": {
+          "files-in-use": "Another program is using it. Close it and try again.",
+          "files-need-decision": "It has files that are not in Git.",
+          "interrupted": "Removal was interrupted.",
+          "worktree-changed": "It changed after the merge. SpecFlow will not remove it."
+        },
+        "stillInUse": "Another program is still using it. Close it and try again.",
+        "keepOnly": {
+          "too-many-files": "Too many of its files are not in Git.",
+          "nested-repository": "It contains another Git repository.",
+          "locked": "It is locked in Git."
+        },
+        "tryAgain": "Try again",
+        "remove": "Remove the worktree",
+        "noAnswer": "SpecFlow did not answer. Try again."
+      },
+      "notMerged": {
+        "title": "The branch is not merged",
+        "archived": "The Specification is archived. Its branch is not merged."
+      },
+      "unfinished": {
+        "title": "Closing was interrupted.",
+        "finish": "Finish closing"
+      }
     },
     "abandon": {
       "action": "Abandon specification",
@@ -3693,7 +3738,6 @@
       "returnNotAllowed": "The workflow cannot return to that step.",
       "specificationEnded": "The specification has ended.",
       "exitBlocked": "Something still holds the specification.",
-      "filesNeedDecision": "The worktree has files that are not in Git. Commit them or move them out, then close again.",
       "busy": "The specification is busy with another change. Try again in a moment.",
       "draftConflict": "A draft you keep depends on a draft you unticked. Keep both, or untick both.",
       "tasksOpen": "The specification cannot complete while tasks are open: {{tasks}}. Finish or cancel them first.",

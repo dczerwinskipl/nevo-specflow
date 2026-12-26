@@ -1,11 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Trans, useTranslation } from 'react-i18next';
+import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
   Button,
-  Collapsible,
-  DescriptionList,
   Dialog,
   DialogBody,
   DialogContent,
@@ -13,48 +11,39 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  InlineNote,
+  Icon,
   Spinner,
   Typography,
 } from '@nevo/ui';
-import type { CloseMerge } from '@nevo/specflow-contracts/specs';
-import type {
-  SecuredWorkSummary,
-  SetAsideBlocker,
-  WorkflowActionProjection,
-} from '@nevo/specflow-contracts/workflow';
+import type { CloseFilesChoice, CloseResult } from '@nevo/specflow-contracts/specs';
+import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { useAppServices } from '../../../../app/useAppServices';
-import { documentStateLabel } from '../../../documents';
 import { TextAction } from '../../../../shared/actions';
-import {
-  specsOverviewKeys,
-  type DocumentItem,
-  type TaskProgressData,
-} from '../../../specs/read-model';
-import { progressText, terminalSummary } from '../../overview/progress';
+import type { DocumentItem } from '../../../specs/read-model';
 import { taskKeys } from '../../queries';
-import { invalidateAfterTaskChange } from '../../authoring/queries';
 import { workflowRefusalOf } from '../refusal';
-import type { ClosePreviewResult } from '../api';
+import type { CloseOperation, ClosePreviewResult } from '../api';
 import { focusInitial } from '../focusInitial';
-import {
-  BlockerGroups,
-  ITEMS_SHOWN,
-  closeReasons,
-  workflowAtOf,
-  type BlockerTask,
-} from './BlockerGroups';
+import { BlockerGroups, closeReasons, workflowAtOf, type BlockerTask } from './BlockerGroups';
 import {
   DOCUMENT_COMMIT_RECHECK,
   closeDialogOutcome,
+  readsRecordedClose,
   uncommittedHolder,
   waitsForDocumentCommits,
   type DocumentCommitRecheck,
 } from './closeDialogOutcome';
 import { FailedCommitHolds } from './FailedCommitHolds';
 import { RepositoryBlockers, UncommittedOwners } from './RepositoryBlockers';
-
-type Position = WorkflowActionProjection['position'];
+import { CleanupActions, cleanupReason, ContinueRefused } from './close/CleanupPending';
+import { closeKeys, invalidateAfterClose } from './close/closeQueries';
+import { Fact } from './close/Fact';
+import { FilesBehindLink } from './close/FilesBehindLink';
+import { NotDeliveredTasks, ReadyFacts } from './close/ReadyFacts';
+import { SecuredWorkDeleted, SetAsideBlockers } from './close/SecuredWork';
+import { useContinueClose, useRecordedClose } from './close/usePendingClose';
+import { useWorktreeChoice } from './close/useWorktreeChoice';
+import { WorktreeFilesChoice } from './close/WorktreeFilesChoice';
 
 /** After this long a check names the slow part (the repository). */
 export const SLOW_CHECK_MS = 3000;
@@ -64,23 +53,30 @@ export interface CloseSpecificationDialogProps {
   readonly onOpenChange: (open: boolean) => void;
   readonly specId: string;
   readonly specTitle: string;
-  readonly projection: WorkflowActionProjection;
+  readonly specKey?: string;
   /**
-   * Every Task of the Specification by id: the blocker items, and the Tasks fact of a planned Close
-   * (the cancelled and abandoned ones are listed as not delivered).
+   * What is closed: the Specification (default), or the worktree of an archived one whose branch is
+   * not merged, which merges it.
    */
-  readonly tasks: ReadonlyMap<string, BlockerTask>;
-  /** The Runtime's Task counts (the same as Now's), for the Tasks fact; no row without them. */
-  readonly progress?: TaskProgressData;
+  readonly kind?: CloseResult['kind'];
+  /** Opens on a Close that is not finished instead of planning one. */
+  readonly unfinished?: CloseOperation;
+  /** An archived Specification has none. */
+  readonly projection?: WorkflowActionProjection;
+  /**
+   * Every Task of the Specification by id: the blocker items, and the cancelled and abandoned ones a
+   * planned Close lists as not delivered.
+   */
+  readonly tasks?: ReadonlyMap<string, BlockerTask>;
   /**
    * The Specification's documents with their content state (the workspace read), for the Documents
    * fact: those still only their initial content. Without them the fact is left out.
    */
   readonly documents?: readonly Pick<DocumentItem, 'id' | 'title' | 'filename' | 'contentState'>[];
   readonly onAbandonInstead?: () => void;
-  readonly onSeeWorkflow: () => void;
-  readonly onSeeTasks: () => void;
-  readonly onOpenTask: (taskId: string) => void;
+  readonly onSeeWorkflow?: () => void;
+  readonly onSeeTasks?: () => void;
+  readonly onOpenTask?: (taskId: string) => void;
   /**
    * Opens a Specification's Documents (this one or another in the same checkout), where a failed
    * document commit that refuses the Close is retried or recovered. Omitted: the refusal only names it.
@@ -88,58 +84,76 @@ export interface CloseSpecificationDialogProps {
   readonly onOpenDocuments?: (specId: string) => void;
   /** Opens another Specification's Overview (an owner of files that hold the Close). */
   readonly onOpenSpecification?: (specId: string) => void;
-  readonly onClosed: () => void;
+  /** The Close is done and nothing is left of it. */
+  readonly onClosed?: () => void;
+  /** Dismissed while the archived Specification still has something to finish; its Overview says what. */
+  readonly onArchived?: () => void;
   /** How the preview is read again while document commits settle; the default outside tests. */
   readonly documentCommitRecheck?: DocumentCommitRecheck;
 }
 
 /**
- * Close: exactly one outcome at a time (`closeDialogOutcome`) under the constant title. While the
+ * Close: exactly one outcome at a time (`closeDialogOutcome`). While the
  * check runs, only Cancel. Blocked: the workflow blockers with the agent Turns running in the
  * checkout (the occupancy read), or the blockers and repository preconditions a preview or Close
- * refused with, and Check again for the repository ones. Ready: what closing does (Result for an
- * abandoned Specification, Merges, Tasks, Documents) and that it archives for good. A refused or failed check
- * says what to do and checks again on request.
+ * refused with, and Check again for the repository ones. Ready: what closing does and, for files of
+ * the worktree that are not in Git, what to do with them. Closed with the worktree still on disk:
+ * why, and how to finish. A refused or failed check says what to do and checks again on request.
  */
 export function CloseSpecificationDialog(props: CloseSpecificationDialogProps) {
-  return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      {props.open ? <CloseContent {...props} /> : null}
-    </Dialog>
-  );
+  return props.open ? <OpenCloseDialog {...props} /> : null;
 }
 
-function CloseContent({
+const NO_TASKS: ReadonlyMap<string, BlockerTask> = new Map();
+const nothing = () => undefined;
+
+function OpenCloseDialog({
   onOpenChange,
   specId,
   specTitle,
+  specKey,
+  kind: initialKind = 'specification-close',
+  unfinished,
   projection,
-  tasks,
-  progress,
+  tasks = NO_TASKS,
   documents = [],
   onAbandonInstead,
-  onSeeWorkflow,
-  onSeeTasks,
-  onOpenTask,
+  onSeeWorkflow = nothing,
+  onSeeTasks = nothing,
+  onOpenTask = nothing,
   onOpenSpecification,
   onOpenDocuments,
   onClosed,
+  onArchived,
   documentCommitRecheck = DOCUMENT_COMMIT_RECHECK,
 }: CloseSpecificationDialogProps) {
   const { t, i18n } = useTranslation();
   // The refusals counted before the last "Check again": the bound applies to each round of checks.
   const [rechecksFrom, setRechecksFrom] = useState(0);
   const { taskApi, workflowExecutionApi } = useAppServices();
-  const exit = projection.specification?.exit?.close;
-  const workflowBlockers = exit?.kind === 'blocked' ? exit.blockers : undefined;
+  // A Close that archived without merging goes on as a Worktree Close, planned anew.
+  const [{ kind, started, mergedElsewhere }, setSubject] = useState<{
+    readonly kind: CloseResult['kind'];
+    readonly started?: CloseOperation;
+    /** The person finishes a Close whose branch was merged outside SpecFlow. */
+    readonly mergedElsewhere?: true;
+  }>({ kind: initialKind, ...(unfinished ? { started: unfinished } : {}) });
+  const merging = kind === 'worktree-close';
+  const exit = projection?.specification?.exit?.close;
+  const workflowBlockers = !merging && exit?.kind === 'blocked' ? exit.blockers : undefined;
   const queryClient = useQueryClient();
+  const externally = mergedElsewhere ? { finishAfterExternalMerge: true as const } : {};
+  const previewKey = ['close-preview', specId, kind, mergedElsewhere ?? false];
   // The preview plans the Close: its operation id must stay the one the Close sends, so it is
   // read once per opening (and on "Check again"), outside the Specification caches that a Close
   // refreshes.
   const preview = useQuery({
-    queryKey: ['close-preview', specId],
-    queryFn: ({ signal }) => workflowExecutionApi.closePreview(specId, signal),
-    enabled: workflowBlockers === undefined,
+    queryKey: previewKey,
+    queryFn: ({ signal }) =>
+      merging
+        ? workflowExecutionApi.worktreeClosePreview(specId, externally, signal)
+        : workflowExecutionApi.closePreview(specId, signal),
+    enabled: workflowBlockers === undefined && started === undefined,
     retry: false,
     gcTime: 0,
     staleTime: Infinity,
@@ -191,29 +205,58 @@ function CloseContent({
         }),
       )
     : tasks;
+  const closed = () => {
+    onOpenChange(false);
+    onClosed?.();
+  };
+
   const close = useMutation({
     // Close deletes exactly the discarded work its preview named (ADR 0037); a preview that names
     // none (Git off) confirms no set.
-    mutationFn: ({ operationId, securedWork }: ClosePreviewResult) =>
-      securedWork === undefined
-        ? workflowExecutionApi.close(specId, operationId)
-        : workflowExecutionApi.close(
-            specId,
-            operationId,
-            securedWork.map(({ ref, sha }) => ({ ref, sha })),
-          ),
-    // Whatever the answer, the Specification may have changed (closed, archived, partly done).
-    onSettled: () =>
-      Promise.all([
-        invalidateAfterTaskChange(queryClient, specId),
-        queryClient.invalidateQueries({ queryKey: specsOverviewKeys.all }),
-      ]),
+    mutationFn: ({
+      plan: { operationId, securedWork },
+      files,
+    }: {
+      readonly plan: ClosePreviewResult;
+      readonly files?: CloseFilesChoice;
+    }) => {
+      const input = { operationId, ...(files ? { files } : {}) };
+
+      return merging
+        ? workflowExecutionApi.closeWorktree(specId, { ...input, ...externally })
+        : workflowExecutionApi.close(specId, {
+            ...input,
+            ...(securedWork
+              ? { securedWork: securedWork.map(({ ref, sha }) => ({ ref, sha })) }
+              : {}),
+          });
+    },
     onSuccess: (result) => {
+      queryClient.setQueryData(
+        closeKeys.pending(specId),
+        result.status === 'completed' ? {} : { operation: result },
+      );
       if (result.status === 'completed') {
-        onClosed();
+        closed();
       }
     },
+    onError: (error) => {
+      // The files changed since the preview listed them: the same plan with the list as it is now.
+      const { worktree } = workflowRefusalOf(error);
+      if (worktree) {
+        queryClient.setQueryData<ClosePreviewResult>(
+          previewKey,
+          (planned) => planned && { ...planned, worktree },
+        );
+      }
+    },
+    // Whatever the answer, the Specification may have changed (closed, archived, partly done).
+    onSettled: () => {
+      // The answer shows at once; it does not wait for the lists to be read again.
+      void invalidateAfterClose(queryClient, specId);
+    },
   });
+  const continued = useContinueClose(specId, closed);
   const checkAgain = () => {
     setRechecksFrom(preview.errorUpdateCount);
     close.reset();
@@ -221,6 +264,13 @@ function CloseContent({
   };
 
   const previewRefusal = preview.isError ? workflowRefusalOf(preview.error) : undefined;
+  const closeRefusal = close.isError ? workflowRefusalOf(close.error) : undefined;
+  const recorded = useRecordedClose(specId, {
+    enabled: readsRecordedClose(closeRefusal) || readsRecordedClose(previewRefusal),
+    ...(closeRefusal && preview.data
+      ? { sent: { kind, operationId: preview.data.operationId } }
+      : {}),
+  });
   // "Check again" reads the preview anew: checking until it answers. The automatic re-reads for
   // document commits keep their own checking line.
   const rereading =
@@ -240,27 +290,57 @@ function CloseContent({
         : preview.data
           ? { status: 'success', merge: preview.data.merge }
           : { status: 'pending' },
-    close: close.isError
-      ? { status: 'error', refusal: workflowRefusalOf(close.error) }
+    close: closeRefusal
+      ? { status: 'error', refusal: closeRefusal }
       : close.isSuccess
         ? { status: 'success', result: close.data }
         : { status: close.isPending ? 'pending' : 'idle' },
+    ...(continued.operation || started ? { continued: continued.operation ?? started } : {}),
+    recorded:
+      recorded.data && !recorded.isFetching
+        ? { status: 'success', ...recorded.data }
+        : { status: recorded.isError && !recorded.isFetching ? 'error' : 'pending' },
   });
-  const position: Position = projection.position;
+  const files = outcome.kind === 'cleanup-pending' ? outcome.cleanup.files : preview.data?.worktree;
+  const choice = useWorktreeChoice(files);
+  const position = projection?.position;
   const abandonment =
-    position.kind === 'terminal' && position.abandonment ? position.abandonment : undefined;
-  const dismiss = () => onOpenChange(false);
+    position?.kind === 'terminal' && position.abandonment ? position.abandonment : undefined;
+  const dismiss = () => {
+    onOpenChange(false);
+    if (outcome.kind === 'closed') {
+      onClosed?.();
+    } else if (outcome.kind === 'cleanup-pending' || outcome.kind === 'not-merged') {
+      onArchived?.();
+    }
+  };
+
   const go = (action: () => void) => () => {
     dismiss();
     action();
   };
 
-  const title = t('workflowExecution.close.title', { title: specTitle });
+  const title = t(
+    mergedElsewhere
+      ? 'workflowExecution.close.unfinished.finish'
+      : merging
+        ? 'workflowExecution.close.merge.action'
+        : 'workflowExecution.close.title',
+  );
+  const subject =
+    specKey === undefined
+      ? specTitle
+      : t('workflowExecution.close.subject', { title: specTitle, key: specKey });
 
   // Set-aside work blocks the Close (ADR 0037): a Close never deletes it, so the owner restores or
   // drops it first, from its Task (or the Specification's workflow).
   const setAsideWork = outcome.kind === 'ready' ? (preview.data?.setAsideWork ?? []) : [];
-  const view = ((): { description?: string; body: ReactNode; footer: ReactNode } => {
+  const view = ((): {
+    title?: ReactNode;
+    description?: string;
+    body?: ReactNode;
+    footer: ReactNode;
+  } => {
     if (setAsideWork.length > 0) {
       return {
         description: t('workflowExecution.close.setAsideDescription'),
@@ -285,10 +365,14 @@ function CloseContent({
     switch (outcome.kind) {
       case 'blocked': {
         const { blockers, repository } = outcome;
+        // The projection's blockers end elsewhere; what the check found is checked again here.
+        const recheck = workflowBlockers === undefined;
+        const onlyAgents =
+          blockers.length > 0 && blockers.every(({ kind: of }) => of === 'session-turn-running');
         const dismissButton = (
           <Button
             data-initial-focus=""
-            variant={repository.length > 0 ? 'secondary' : 'primary'}
+            variant={recheck ? 'secondary' : 'primary'}
             onClick={dismiss}
           >
             {t('workflowExecution.exit.dismiss')}
@@ -297,24 +381,30 @@ function CloseContent({
 
         return {
           // A refusal names workflow blockers or repository preconditions, never both.
-          description:
-            repository.length > 0
-              ? t('workflowExecution.close.blockedRepository', {
-                  title: specTitle,
-                  count: repository.length,
-                })
+          description: onlyAgents
+            ? t('workflowExecution.close.refusal.agentWorking')
+            : repository.length > 0
+              ? merging
+                ? t('workflowExecution.close.merge.blocked')
+                : t('workflowExecution.close.cannotCloseYet', { title: specTitle })
               : t('workflowExecution.close.blocked', {
                   title: specTitle,
-                  reasons: closeReasons(t, i18n.language, blockers, tasks, workflowAtOf(position)),
+                  reasons: closeReasons(
+                    t,
+                    i18n.language,
+                    blockers,
+                    tasks,
+                    ...(position ? [workflowAtOf(position)] : []),
+                  ),
                 }),
-          body: (
+          body: onlyAgents ? undefined : (
             <>
               {blockers.length > 0 ? (
                 <BlockerGroups
                   blockers={blockers}
                   order="close"
                   tasks={blockerTasks}
-                  workflowAt={workflowAtOf(position)}
+                  {...(position ? { workflowAt: workflowAtOf(position) } : {})}
                   onOpenTask={(id) => go(() => onOpenTask(id))()}
                   onSeeWorkflow={go(onSeeWorkflow)}
                   onSeeTasks={go(onSeeTasks)}
@@ -338,15 +428,22 @@ function CloseContent({
               ) : null}
             </>
           ),
-          footer:
-            repository.length > 0 ? (
-              <>
-                {dismissButton}
+          footer: recheck ? (
+            <>
+              {dismissButton}
+              {merging && repository.every(({ kind: of }) => of === 'already-merged') ? (
+                <Button
+                  onClick={() => setSubject({ kind: 'worktree-close', mergedElsewhere: true })}
+                >
+                  {t('workflowExecution.close.unfinished.finish')}
+                </Button>
+              ) : (
                 <Button onClick={checkAgain}>{t('workflowExecution.close.checkAgain')}</Button>
-              </>
-            ) : (
-              dismissButton
-            ),
+              )}
+            </>
+          ) : (
+            dismissButton
+          ),
         };
       }
 
@@ -405,10 +502,12 @@ function CloseContent({
               title={
                 // Failed document commits are a refusal the check made, not a check that failed.
                 outcome.reasonKey === 'workflowExecution.close.refusal.documentsFailed'
-                  ? t('workflowExecution.close.refusedByCommits', { title: specTitle })
-                  : outcome.kind === 'cannot-start'
-                    ? t('workflowExecution.close.checkFailed', { title: specTitle })
-                    : t('workflowExecution.close.failed')
+                  ? t('workflowExecution.close.cannotCloseYet', { title: specTitle })
+                  : merging
+                    ? t('workflowExecution.close.merge.failed')
+                    : outcome.kind === 'cannot-start'
+                      ? t('workflowExecution.close.checkFailed', { title: specTitle })
+                      : t('workflowExecution.close.failed')
               }
             >
               {t(outcome.reasonKey)}
@@ -433,52 +532,151 @@ function CloseContent({
             </>
           ),
         };
-      case 'needs-attention':
+      // Only when the answer of the Close was lost: an answered one leaves the dialog.
+      case 'closed':
         return {
-          body: (
-            <Alert role="status" tone="attention" title={t('workflowExecution.close.notCompleted')}>
-              {t(`workflowExecution.close.status.${outcome.status}`)}
-            </Alert>
-          ),
+          title: t('workflowExecution.close.closed'),
+          description: subject,
           footer: (
             <Button data-initial-focus="" onClick={dismiss}>
               {t('workflowExecution.exit.dismiss')}
             </Button>
           ),
         };
+      case 'cleanup-pending': {
+        const { operation, cleanup } = outcome;
+
+        return {
+          title: (
+            <span className="flex items-start gap-2">
+              <span className="flex h-[1lh] shrink-0 items-center">
+                <Icon name="circle-alert" aria-hidden="true" className="text-status-attention" />
+              </span>
+              {t('workflowExecution.close.pending.title')}
+            </span>
+          ),
+          description: cleanupReason(t, cleanup, continued),
+          ...(cleanup.files || continued.refusal
+            ? {
+                body: (
+                  <>
+                    {cleanup.files ? (
+                      <WorktreeFilesChoice
+                        files={cleanup.files}
+                        choice={choice}
+                        changed={continued.filesChanged}
+                        disabled={continued.isPending}
+                      />
+                    ) : null}
+                    <ContinueRefused continued={continued} />
+                  </>
+                ),
+              }
+            : {}),
+          footer: (
+            <CleanupActions
+              operation={operation}
+              cleanup={cleanup}
+              choice={choice}
+              continued={continued}
+            />
+          ),
+        };
+      }
+
+      case 'not-merged':
+        return {
+          description: t('workflowExecution.close.notMerged.archived'),
+          body:
+            outcome.repository.length > 0 ? (
+              <RepositoryBlockers
+                repository={outcome.repository}
+                specTitle={specTitle}
+                onRetried={nothing}
+              />
+            ) : outcome.conflictPaths.length > 0 ? (
+              <FilesBehindLink
+                text={t('workflowExecution.close.repository.conflict')}
+                paths={outcome.conflictPaths}
+                count={outcome.conflictPaths.length}
+              />
+            ) : undefined,
+          footer: (
+            <>
+              <Button data-initial-focus="" variant="secondary" onClick={dismiss}>
+                {t('workflowExecution.exit.dismiss')}
+              </Button>
+              <Button
+                onClick={() => {
+                  close.reset();
+                  continued.reset();
+                  setSubject({ kind: 'worktree-close' });
+                }}
+              >
+                {t('workflowExecution.close.merge.action')}
+              </Button>
+            </>
+          ),
+        };
+      case 'unfinished': {
+        const { operation } = outcome;
+
+        return {
+          description: subject,
+          body: (
+            <>
+              <Fact
+                icon="circle-alert"
+                iconClassName="text-status-attention"
+                title={t('workflowExecution.close.unfinished.title')}
+              />
+              <ContinueRefused continued={continued} />
+            </>
+          ),
+          footer: (
+            <>
+              <Button data-initial-focus="" variant="secondary" onClick={dismiss}>
+                {t('workflowExecution.exit.dismiss')}
+              </Button>
+              <Button
+                disabled={continued.isPending}
+                aria-busy={continued.isPending || undefined}
+                onClick={() => continued.send(operation)}
+              >
+                {t('workflowExecution.close.unfinished.finish')}
+              </Button>
+            </>
+          ),
+        };
+      }
+
       case 'ready':
       case 'closing': {
         const closing = outcome.kind === 'closing';
 
         return {
-          ...(abandonment
-            ? {
-                description: t('workflowExecution.close.afterAbandon', {
-                  reason: abandonment.reason,
-                }),
-              }
-            : {}),
+          description: abandonment
+            ? t('workflowExecution.close.afterAbandon', { reason: abandonment.reason })
+            : subject,
           body: (
             <>
-              {abandonment ? null : (
-                <Alert tone="success" title={t('workflowExecution.close.readyTitle')}>
-                  {/* With Git off no repository check ran and nothing is merged. */}
-                  {outcome.merge.status === 'not-integrated' && outcome.merge.reason === 'git-off'
-                    ? t('workflowExecution.close.readyGitOffBody')
-                    : position.kind === 'terminal'
-                      ? t('workflowExecution.close.readyBody')
-                      : t('workflowExecution.close.readyChecksBody')}
-                </Alert>
-              )}
-              <CloseFacts
+              <ReadyFacts
                 merge={outcome.merge}
-                position={position}
-                tasks={tasks}
-                {...(progress ? { progress } : {})}
+                archives={!merging}
+                abandoned={position?.kind === 'terminal' && position.outcome === 'abandoned'}
                 documents={documents}
-                onSeeTasks={go(onSeeTasks)}
+                {...(files ? { worktree: files } : {})}
+                keepsWorktree={choice.keeps}
               />
-              <InlineNote>{t('workflowExecution.close.archiveNote')}</InlineNote>
+              {merging ? null : <NotDeliveredTasks tasks={tasks} onSeeTasks={go(onSeeTasks)} />}
+              {files ? (
+                <WorktreeFilesChoice
+                  files={files}
+                  choice={choice}
+                  changed={outcome.kind === 'ready' && outcome.filesChanged}
+                  disabled={closing}
+                />
+              ) : null}
               {/* Named by the preview itself: Close is offered only once it was read. */}
               <SecuredWorkDeleted items={preview.data?.securedWork ?? []} />
             </>
@@ -496,11 +694,19 @@ function CloseContent({
               <Button
                 aria-busy={closing || undefined}
                 disabled={closing}
-                onClick={() => preview.data && close.mutate(preview.data)}
+                onClick={() =>
+                  preview.data &&
+                  close.mutate({
+                    plan: preview.data,
+                    ...(choice.request ? { files: choice.request } : {}),
+                  })
+                }
               >
                 {closing
-                  ? t('workflowExecution.close.submitting')
-                  : t('workflowExecution.close.submit')}
+                  ? merging
+                    ? t('workflowExecution.close.merge.submitting')
+                    : t('workflowExecution.close.submitting')
+                  : title}
               </Button>
             </>
           ),
@@ -510,21 +716,23 @@ function CloseContent({
   })();
 
   return (
-    <DialogContent
-      closeLabel={t('common.close')}
-      onOpenAutoFocus={focusInitial}
-      {...(view.description === undefined ? { 'aria-describedby': undefined } : {})}
-      data-close-outcome={outcome.kind}
-    >
-      <DialogHeader>
-        <DialogTitle>{title}</DialogTitle>
-        {view.description !== undefined ? (
-          <DialogDescription>{view.description}</DialogDescription>
-        ) : null}
-      </DialogHeader>
-      <DialogBody className="grid min-w-0 gap-5">{view.body}</DialogBody>
-      <DialogFooter>{view.footer}</DialogFooter>
-    </DialogContent>
+    <Dialog open onOpenChange={(open) => !open && dismiss()}>
+      <DialogContent
+        closeLabel={t('common.close')}
+        onOpenAutoFocus={focusInitial}
+        {...(view.description === undefined ? { 'aria-describedby': undefined } : {})}
+        data-close-outcome={outcome.kind}
+      >
+        <DialogHeader>
+          <DialogTitle>{view.title ?? title}</DialogTitle>
+          {view.description !== undefined ? (
+            <DialogDescription aria-live="polite">{view.description}</DialogDescription>
+          ) : null}
+        </DialogHeader>
+        {view.body ? <DialogBody className="grid min-w-0 gap-5">{view.body}</DialogBody> : null}
+        <DialogFooter>{view.footer}</DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -567,288 +775,5 @@ function Checking({
         </Typography>
       ) : null}
     </div>
-  );
-}
-
-const CODE = <span className="font-mono" />;
-
-/** What the Close merges, from the preview's `merge` fact. */
-function MergeFact({ merge }: { readonly merge: CloseMerge }) {
-  const { t } = useTranslation();
-  if (merge.status === 'integrates') {
-    return merge.commitsAhead === 0 ? (
-      t('workflowExecution.close.merge.nothing')
-    ) : (
-      <span className="[overflow-wrap:anywhere]">
-        <span className="font-mono">{merge.sourceBranch}</span> →{' '}
-        <span className="font-mono">{merge.targetBranch}</span>
-      </span>
-    );
-  }
-
-  switch (merge.reason) {
-    case 'primary-checkout':
-    case 'archive-only':
-      return (
-        <Trans
-          i18nKey={
-            merge.reason === 'primary-checkout'
-              ? 'workflowExecution.close.merge.primary'
-              : 'workflowExecution.close.merge.archiveOnly'
-          }
-          values={{ branch: merge.sourceBranch }}
-          components={{ code: CODE }}
-        />
-      );
-    case 'git-off':
-      return merge.checkout === 'linked'
-        ? t('workflowExecution.close.merge.gitOffLinked')
-        : t('workflowExecution.close.merge.gitOff');
-  }
-}
-
-/** Documents the Documents fact names before "+N". */
-const DOCUMENT_NAMES = 3;
-
-/**
- * The facts of a planned Close, in a fixed order: Result (an abandoned Specification), Merges,
- * Tasks, Documents. Tasks reads the Runtime's counts in Now's words (`terminalSummary`); the Tasks
- * not delivered are only named below them. Documents (only when some apply) names the documents
- * still only their initial content, in the shared document state vocabulary; informative, never a
- * blocker.
- */
-function CloseFacts({
-  merge,
-  position,
-  tasks,
-  progress,
-  documents,
-  onSeeTasks,
-}: {
-  readonly merge: CloseMerge;
-  readonly position: Position;
-  readonly tasks: ReadonlyMap<string, BlockerTask>;
-  readonly progress?: TaskProgressData;
-  readonly documents: NonNullable<CloseSpecificationDialogProps['documents']>;
-  readonly onSeeTasks: () => void;
-}) {
-  const { t } = useTranslation();
-  // The run has ended or ends with the Close: no relation applies, only the content state.
-  const initialOnly = documents
-    .filter(
-      (document) =>
-        documentStateLabel(document.contentState, undefined, { stepOnScreen: false })?.contentOnly,
-    )
-    .map((document) => document.filename ?? document.title);
-  const documentNames = [
-    ...initialOnly.slice(0, DOCUMENT_NAMES),
-    ...(initialOnly.length > DOCUMENT_NAMES
-      ? [t('workflowExecution.close.documentsMore', { count: initialOnly.length - DOCUMENT_NAMES })]
-      : []),
-  ].join(', ');
-  const abandoned = position.kind === 'terminal' && position.outcome === 'abandoned';
-  const notDeliveredTasks = [...tasks.values()].filter(
-    (task) => task.statusId === 'cancelled' || task.statusId === 'abandoned',
-  );
-  const notDelivered = notDeliveredTasks.length;
-  const tasksFact = progress
-    ? ((position.kind === 'terminal'
-        ? terminalSummary(progress, position.outcome, t)
-        : progressText(progress, t)) ?? t('workflowExecution.close.tasksFact.none'))
-    : undefined;
-
-  return (
-    <>
-      <DescriptionList>
-        {abandoned ? (
-          <DescriptionList.Item>
-            <DescriptionList.Term>{t('workflowExecution.close.facts.result')}</DescriptionList.Term>
-            <DescriptionList.Detail>
-              {t('workflowExecution.close.facts.notDelivered')}
-            </DescriptionList.Detail>
-          </DescriptionList.Item>
-        ) : null}
-        <DescriptionList.Item>
-          <DescriptionList.Term>{t('workflowExecution.close.facts.merges')}</DescriptionList.Term>
-          <DescriptionList.Detail>
-            <MergeFact merge={merge} />
-          </DescriptionList.Detail>
-        </DescriptionList.Item>
-        {tasksFact !== undefined ? (
-          <DescriptionList.Item>
-            <DescriptionList.Term>{t('workflowExecution.close.facts.tasks')}</DescriptionList.Term>
-            <DescriptionList.Detail>{tasksFact}</DescriptionList.Detail>
-          </DescriptionList.Item>
-        ) : null}
-        {initialOnly.length > 0 ? (
-          <DescriptionList.Item>
-            <DescriptionList.Term>
-              {t('workflowExecution.close.facts.documents')}
-            </DescriptionList.Term>
-            <DescriptionList.Detail>
-              {t('workflowExecution.close.documentsFact', {
-                count: initialOnly.length,
-                names: documentNames,
-              })}
-            </DescriptionList.Detail>
-          </DescriptionList.Item>
-        ) : null}
-      </DescriptionList>
-      {notDelivered > 0 ? (
-        <section className="grid gap-2" aria-label={t('workflowExecution.close.notDelivered')}>
-          <div className="grid gap-0.5">
-            <Typography as="h3" variant="label-sm">
-              {t('workflowExecution.close.notDelivered')}
-            </Typography>
-            <Typography as="p" variant="body-sm" className="text-content-secondary">
-              {t('workflowExecution.close.notDeliveredExplanation')}
-            </Typography>
-          </div>
-          <ul className="grid gap-1 text-body-sm">
-            {notDeliveredTasks.slice(0, ITEMS_SHOWN).map((task) => (
-              <li key={task.id} className="grid min-w-0 gap-0.5 [overflow-wrap:anywhere]">
-                <span>{task.title}</span>
-                <span className="font-mono text-content-muted">{task.id}</span>
-              </li>
-            ))}
-            {notDelivered > ITEMS_SHOWN ? (
-              <li>
-                <TextAction onClick={onSeeTasks}>
-                  {t('workflowExecution.exit.more', { count: notDelivered - ITEMS_SHOWN })}
-                </TextAction>
-              </li>
-            ) : null}
-          </ul>
-        </section>
-      ) : null}
-    </>
-  );
-}
-
-const COMMAND = <code className="font-mono text-body-sm" />;
-
-/**
- * The set-aside work that blocks the Close (ADR 0037), each leading to where it is restored or
- * dropped: its Task, or the Specification's workflow. A set-aside ref no attempt record names is
- * listed by its ref with the manual remedy, since nothing else shows it.
- */
-function SetAsideBlockers({
-  items,
-  onOpenTask,
-  onSeeWorkflow,
-}: {
-  readonly items: readonly SetAsideBlocker[];
-  readonly onOpenTask: (taskId: string) => void;
-  readonly onSeeWorkflow: () => void;
-}) {
-  const { t } = useTranslation();
-
-  return (
-    <Alert
-      tone="attention"
-      title={t('workflowExecution.close.setAsideTitle', { count: items.length })}
-    >
-      <div className="grid gap-2" data-close-set-aside-work={items.length}>
-        <ul className="grid gap-1">
-          {items.map((item) =>
-            item.kind === 'unreadable' ? (
-              <li key={item.ref} className="grid gap-0.5">
-                <span>{t('workflowExecution.close.setAsideUnreadable')}</span>
-                <Collapsible density="inline">
-                  <Collapsible.Trigger>
-                    {t('workflowExecution.close.setAsideUnreadableHow')}
-                  </Collapsible.Trigger>
-                  <Collapsible.Content>
-                    <span className="grid gap-1 [overflow-wrap:anywhere]">
-                      <span>
-                        <Trans
-                          i18nKey="workflowExecution.close.setAsideUnreadableInspect"
-                          values={{ ref: item.ref }}
-                          components={{ code: COMMAND }}
-                        />
-                      </span>
-                      <span>
-                        <Trans
-                          i18nKey="workflowExecution.close.setAsideUnreadableDelete"
-                          values={{ ref: item.ref }}
-                          components={{ code: COMMAND }}
-                        />
-                      </span>
-                    </span>
-                  </Collapsible.Content>
-                </Collapsible>
-              </li>
-            ) : (
-              <li key={item.work.ref} className="flex flex-wrap items-baseline gap-x-2">
-                <span>
-                  {t('workflowExecution.close.securedWorkItem', {
-                    subject:
-                      item.work.subject.kind === 'task'
-                        ? item.work.subject.taskId
-                        : t('workflowExecution.close.securedWorkSpecification'),
-                    step: item.work.stepTitle,
-                    attempt: item.work.attempt,
-                    count: item.work.count,
-                  })}
-                </span>
-                {item.work.subject.kind === 'task' ? (
-                  <TextAction
-                    onClick={() => {
-                      if (item.work.subject.kind === 'task') {
-                        onOpenTask(item.work.subject.taskId);
-                      }
-                    }}
-                  >
-                    {t('workflowExecution.close.setAsideOpen')}
-                  </TextAction>
-                ) : (
-                  <TextAction onClick={onSeeWorkflow}>
-                    {t('workflowExecution.close.setAsideOpenWorkflow')}
-                  </TextAction>
-                )}
-              </li>
-            ),
-          )}
-        </ul>
-      </div>
-    </Alert>
-  );
-}
-
-const DISCARDED_SHOWN = 3;
-
-/**
- * The agents' discarded work a successful Close deletes for good (ADR 0037), restore requested
- * included: one line, the first few named, the rest counted. Nothing when there is none.
- */
-function SecuredWorkDeleted({ items }: { readonly items: readonly SecuredWorkSummary[] }) {
-  const { t } = useTranslation();
-  if (items.length === 0) {
-    return null;
-  }
-
-  const named = items.slice(0, DISCARDED_SHOWN).map((item) =>
-    t('workflowExecution.close.securedWorkItem', {
-      subject:
-        item.subject.kind === 'task'
-          ? item.subject.taskId
-          : t('workflowExecution.close.securedWorkSpecification'),
-      step: item.stepTitle,
-      attempt: item.attempt,
-      count: item.count,
-    }),
-  );
-  const more = items.length - named.length;
-
-  return (
-    <InlineNote tone="attention" icon="trash" data-close-secured-work={items.length}>
-      {t('workflowExecution.close.securedWork', {
-        count: items.length,
-        list: [
-          ...named,
-          ...(more > 0 ? [t('workflowExecution.work.more', { count: more })] : []),
-        ].join(', '),
-      })}
-    </InlineNote>
   );
 }

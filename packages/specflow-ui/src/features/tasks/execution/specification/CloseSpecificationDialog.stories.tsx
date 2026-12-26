@@ -1,8 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
+import type { CloseResult } from '@nevo/specflow-contracts/specs';
 import type { SecuredWork } from '@nevo/specflow-contracts/workflow';
+import type { SpecFlowServicesOptions } from '../../../../services';
+import type { CloseOperation, WorkflowExecutionApi } from '../api';
 import { WorkflowExecutionFixture } from '../ProjectWorkflowExecution.stories-support';
 import { SPEC } from '../projections.stories-support';
+import { askingWorktree, notMergedClose, pendingClose } from './close/close.stories-support';
 
 /*
  * The Close dialog over the routed Specification Overview, one story per outcome: the dialog is
@@ -15,7 +19,8 @@ const meta = {
   component: WorkflowExecutionFixture,
   excludeStories: ['WorkflowExecutionFixture'],
   parameters: { layout: 'fullscreen' },
-  args: { scenario: 'close-integrates' },
+  // Given here so that the address can set it: `args=locale:pl`.
+  args: { scenario: 'close-integrates', locale: 'en' },
 } satisfies Meta<typeof WorkflowExecutionFixture>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -43,9 +48,31 @@ async function openFromMenu(canvasElement: HTMLElement) {
   return within(await within(document.body).findByRole('dialog'));
 }
 
-/** The detail of a fact row (`DescriptionList`), by its term. */
-const fact = (dialog: { getByText: (text: string) => HTMLElement }, term: string) =>
-  dialog.getByText(term).nextElementSibling?.textContent;
+/** The confirm of a planned Close. */
+const CONFIRM = { name: 'Close Specification' };
+
+/** The archived Specification's Overview, with a Close that is not finished. */
+const archived = (operation: CloseOperation, answer?: CloseOperation) => ({
+  scenario: 'completed' as const,
+  initialPath: `/specs/${SPEC}?collection=archive`,
+  overrideServices: withClose({
+    pendingClose: () => Promise.resolve({ operation }),
+    ...(answer ? { resumeClose: () => Promise.resolve(answer) } : {}),
+  }),
+});
+
+/** The Close is confirmed and answers `result`. */
+const answers = (result: CloseOperation) => ({
+  scenario: 'close-integrates' as const,
+  overrideServices: withClose({ close: () => Promise.resolve(result as CloseResult) }),
+});
+
+function withClose(api: Partial<WorkflowExecutionApi>) {
+  return (options: SpecFlowServicesOptions): SpecFlowServicesOptions => ({
+    ...options,
+    workflowExecutionApi: { ...options.workflowExecutionApi!, ...api },
+  });
+}
 
 /** The check runs: one live line, and after 3 s the slow part; only Cancel. */
 export const Checking: Story = {
@@ -60,7 +87,7 @@ export const Checking: Story = {
         { timeout: 5000 },
       ),
     ).toBeVisible();
-    await expect(dialog.queryByRole('button', { name: 'Close and archive' })).toBeNull();
+    await expect(dialog.queryByRole('button', CONFIRM)).toBeNull();
     await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeVisible();
   },
 };
@@ -134,17 +161,17 @@ export const BlockedByUncommittedEngineFiles: Story = {
 };
 
 /**
- * Repository problems: uncommitted files (commit first, the discard warning, Copy path) and no
- * integration branch (candidates with their facts, none chosen, Copy setting off).
+ * Repository problems: uncommitted files (one line; the files and Copy path behind Show files) and
+ * no integration branch (candidates with their facts, none chosen, Copy setting off).
  */
 export const BlockedRepository: Story = {
   args: { scenario: 'close-repository' },
   play: async ({ canvasElement }) => {
     const dialog = await openFromNow(canvasElement);
     await expect(
-      await dialog.findByText('Single sign-on cannot close yet: 2 repository problems.'),
+      await dialog.findByText('There are uncommitted changes. Commit or discard them.'),
     ).toBeVisible();
-    await expect(dialog.getByText('Commit them first.')).toBeVisible();
+    await userEvent.click(dialog.getByRole('button', { name: 'Show files' }));
     // The worktree's path comes from the registered workspaces.
     await expect(
       await dialog.findByText('D:\\repos\\acme-portal\\.nevo\\worktrees\\nevo-1'),
@@ -198,28 +225,22 @@ export const BlockedRepositoryWithoutWorkspaces: Story = {
   args: { scenario: 'close-repository-no-workspaces' },
   play: async ({ canvasElement }) => {
     const dialog = await openFromNow(canvasElement);
-    await expect(
-      await dialog.findByText(
-        'Commit them in this checkout (or move the ones that do not belong here), then check again.',
-      ),
-    ).toBeVisible();
+    await userEvent.click(await dialog.findByRole('button', { name: 'Show files' }));
+    await expect(dialog.getByText('scratch-notes.txt')).toBeVisible();
     await expect(dialog.queryByRole('button', { name: 'Copy path' })).toBeNull();
   },
 };
 
-/**
- * Files not committed in the main folder the Specification merges into: the lead says they may
- * not belong to it; five of eight named, then "and 3 more".
- */
+/** Files not committed in the main folder the Specification merges into: seven of eight named. */
 export const BlockedIntegrationTargetFiles: Story = {
   args: { scenario: 'close-repository-target' },
   play: async ({ canvasElement }) => {
     const dialog = await openFromNow(canvasElement);
     await expect(
-      await dialog.findByRole('heading', { name: 'Uncommitted files where it merges · 8' }),
+      await dialog.findByText(/The folder this branch merges into has uncommitted changes/),
     ).toBeVisible();
-    await expect(dialog.getByText(/They may not belong to this specification/)).toBeVisible();
-    await expect(dialog.getByText('and 3 more')).toBeVisible();
+    await userEvent.click(dialog.getByRole('button', { name: 'Show files' }));
+    await expect(dialog.getByText('and 1 more')).toBeVisible();
     await expect(await dialog.findByText('D:\\repos\\acme-portal')).toBeVisible();
   },
 };
@@ -264,22 +285,156 @@ export const BlockedTasks: Story = {
   },
 };
 
-/** Ready: Merges, Tasks and Documents, the archive note, Close and archive. */
+/** What the branch itself makes the Close wait for: a line each, their files behind Show files. */
+export const BlockedByTheBranch: Story = {
+  args: { scenario: 'close-repository-branch' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openFromNow(canvasElement);
+    await expect(
+      await dialog.findByText('The branch also changes another Specification.'),
+    ).toBeVisible();
+    await expect(dialog.getByText('Local main is out of date. Run git pull.')).toBeVisible();
+    await userEvent.click(dialog.getAllByRole('button', { name: 'Show files' })[1]!);
+    await expect(dialog.getByText('and 4 more')).toBeVisible();
+  },
+};
+
+/** Ready: what closing does, the documents nobody wrote, and the worktree. */
 export const ReadyIntegrates: Story = {
   args: { scenario: 'close-integrates' },
   play: async ({ canvasElement }) => {
     const dialog = await openFromNow(canvasElement);
-    await expect(await dialog.findByText('Ready to close')).toBeVisible();
-    await expect(fact(dialog, 'Merges')).toBe('nevo-1/single-sign-on → release/2026.11');
-    // The same counts and words as Now behind it; the Overview's Tasks section agrees.
-    await expect(fact(dialog, 'Tasks')).toBe('All 6 tasks done');
-    // Documents still only their initial content: informative, last, in the shared vocabulary.
-    await expect(fact(dialog, 'Documents')).toMatch(/^2 with initial content only: /);
+    await expect(await dialog.findByRole('button', CONFIRM)).toBeEnabled();
+    await expect(dialog.getByText('Documents with initial content only')).toBeVisible();
     // The Close names content states only, never a workflow relation.
     await expect(dialog.queryByText(/needed to (finish|start)/i)).toBeNull();
-    await expect(within(canvasElement).queryByText('No tasks yet')).toBeNull();
+    await expect(dialog.queryByText('Files not in Git')).toBeNull();
+    await userEvent.click(dialog.getByRole('button', { name: 'Show files' }));
+    await expect(dialog.getByText('node_modules/')).toBeVisible();
+  },
+};
+
+/** Files that are not in Git: all copied, and a warning once one is deselected. */
+export const FilesToDecide: Story = {
+  args: { scenario: 'close-files' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openFromNow(canvasElement);
+    await userEvent.click(await dialog.findByRole('checkbox', { name: 'web/.env.local' }));
+    await expect(dialog.getByText('Files you did not select will be deleted.')).toBeVisible();
+  },
+};
+
+/** The worktree is kept: nothing is asked about its files. */
+export const KeepTheWorktree: Story = {
+  args: { scenario: 'close-files' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openFromNow(canvasElement);
+    await userEvent.click(await dialog.findByRole('radio', { name: 'Keep the worktree' }));
+    await expect(dialog.getByText('SpecFlow will stop managing it.')).toBeVisible();
+    await expect(dialog.queryByRole('checkbox')).toBeNull();
+  },
+};
+
+/** Long paths, an unfinished count, and more rows than fit: the list scrolls, the choice stays near. */
+export const FilesToDecideLong: Story = {
+  args: { scenario: 'close-files-long' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openFromNow(canvasElement);
+    await expect(await dialog.findByText('at least 3.9 GB')).toBeVisible();
+  },
+};
+
+/** The worktree cannot be removed: only what happens to it, nothing to choose. */
+export const OnlyKeep: Story = {
+  args: { scenario: 'close-keep-only' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openFromNow(canvasElement);
     await expect(
-      dialog.getByText('Closing archives the specification; it cannot be reopened.'),
+      await dialog.findByText(/Stays on disk: it contains another Git repository/),
+    ).toBeVisible();
+    await expect(dialog.queryByRole('radio')).toBeNull();
+  },
+};
+
+/** Closed, and a program holds the worktree: a success with something left to do. */
+export const ClosedWorktreeOnDisk: Story = {
+  args: answers(pendingClose({ reason: 'files-in-use' })),
+  play: async ({ canvasElement }) => {
+    const dialog = await openFromNow(canvasElement);
+    await userEvent.click(await dialog.findByRole('button', CONFIRM));
+    await expect(await dialog.findByRole('button', { name: 'Try again' })).toBeVisible();
+    await expect(dialog.queryByRole('alert')).toBeNull();
+  },
+};
+
+/** Something changed in the worktree after the merge: only Keep the worktree. */
+export const ClosedWorktreeChanged: Story = {
+  args: answers(pendingClose({ reason: 'worktree-changed' })),
+  play: async ({ canvasElement }) => {
+    const dialog = await openFromNow(canvasElement);
+    await userEvent.click(await dialog.findByRole('button', CONFIRM));
+    await expect(await dialog.findByRole('button', { name: 'Keep the worktree' })).toBeVisible();
+    await expect(dialog.queryByRole('button', { name: 'Try again' })).toBeNull();
+  },
+};
+
+/** Archived, and the merge was refused: what stops it, and Merge the branch. */
+export const ArchivedNotMerged: Story = {
+  args: answers({
+    ...notMergedClose,
+    refusal: {
+      code: 'CLOSE_PREFLIGHT',
+      reason: 'repository',
+      message: '',
+      repository: [{ kind: 'merge-conflict', paths: ['src/auth/session.ts'], count: 1 }],
+    },
+  }),
+  play: async ({ canvasElement }) => {
+    const dialog = await openFromNow(canvasElement);
+    await userEvent.click(await dialog.findByRole('button', CONFIRM));
+    await expect(await dialog.findByRole('button', { name: 'Merge the branch' })).toBeVisible();
+  },
+};
+
+/** The archived Overview says that the worktree is still on disk, also after a reload. */
+export const OverviewWorktreeOnDisk: Story = {
+  args: archived(pendingClose({ reason: 'files-in-use' })),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findByRole(
+        'heading',
+        { name: 'The worktree is still on disk' },
+        { timeout: 10000 },
+      ),
+    ).toBeVisible();
+  },
+};
+
+/** Try again finds files nobody decided about: the same choice, in a dialog. */
+export const OverviewAsksAboutFiles: Story = {
+  args: archived(
+    pendingClose({ reason: 'files-need-decision' }),
+    pendingClose({ reason: 'files-need-decision', files: askingWorktree }),
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Try again' }, { timeout: 10000 }),
+    );
+    const dialog = within(await within(document.body).findByRole('dialog'));
+    await expect(dialog.getAllByRole('checkbox')).toHaveLength(2);
+    await expect(dialog.getByRole('button', { name: 'Remove the worktree' })).toBeVisible();
+  },
+};
+
+/** The archived Overview offers to merge a branch that is not merged. */
+export const OverviewNotMerged: Story = {
+  args: archived(notMergedClose),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findByRole('button', { name: 'Merge the branch' }, { timeout: 10000 }),
     ).toBeVisible();
   },
 };
@@ -321,7 +476,6 @@ export const ReadyWithSecuredWork: Story = {
   },
   play: async ({ canvasElement }) => {
     const dialog = await openFromNow(canvasElement);
-    await expect(await dialog.findByText('Ready to close')).toBeVisible();
     await expect(
       await dialog.findByText(
         /Close deletes the discarded work of 2 agent attempts for good: t-04: Implementation attempt 2 \(3 files\), t-02: Implementation attempt 1 \(1 file\)\./,
@@ -362,7 +516,7 @@ export const BlockedBySetAsideWork: Story = {
     await expect(dialog.getByRole('button', { name: 'Open task' })).toBeVisible();
     await userEvent.click(dialog.getByRole('button', { name: 'How to remove it' }));
     await expect(dialog.getByText(/git update-ref -d refs\/nevo\/set-aside\//)).toBeVisible();
-    await expect(dialog.queryByRole('button', { name: 'Close and archive' })).toBeNull();
+    await expect(dialog.queryByRole('button', CONFIRM)).toBeNull();
     await expect(dialog.queryByText(/Close deletes the discarded work/)).toBeNull();
   },
 };
@@ -402,7 +556,7 @@ export const SecuredWorkUnreadable: Story = {
     await expect(await dialog.findByRole('alert')).toHaveTextContent(
       "The agents' discarded work of this specification cannot be read",
     );
-    await expect(dialog.queryByRole('button', { name: 'Close and archive' })).toBeNull();
+    await expect(dialog.queryByRole('button', CONFIRM)).toBeNull();
     await expect(dialog.getByRole('button', { name: 'Check again' })).toBeVisible();
   },
 };
@@ -411,8 +565,9 @@ export const ReadyNothingToMerge: Story = {
   args: { scenario: 'close-nothing-to-merge' },
   play: async ({ canvasElement }) => {
     const dialog = await openFromNow(canvasElement);
-    await dialog.findByText('Ready to close');
-    await expect(fact(dialog, 'Merges')).toBe('Nothing to merge');
+    await expect(await dialog.findByText(/^Archives the Specification on/)).toHaveTextContent(
+      'Archives the Specification on release/2026.11.',
+    );
   },
 };
 
@@ -420,10 +575,10 @@ export const ReadyPrimaryCheckout: Story = {
   args: { scenario: 'close-primary' },
   play: async ({ canvasElement }) => {
     const dialog = await openFromNow(canvasElement);
-    await dialog.findByText('Ready to close');
-    await expect(fact(dialog, 'Merges')).toBe(
-      'Archives on develop (main folder; nothing to merge)',
+    await expect(await dialog.findByText(/^Archives the Specification on/)).toHaveTextContent(
+      'Archives the Specification on develop.',
     );
+    await expect(dialog.queryByText('Worktree')).toBeNull();
   },
 };
 
@@ -431,30 +586,20 @@ export const ReadyGitOff: Story = {
   args: { scenario: 'close-git-off' },
   play: async ({ canvasElement }) => {
     const dialog = await openFromNow(canvasElement);
-    await dialog.findByText('Ready to close');
-    await expect(fact(dialog, 'Merges')).toContain(
-      'Archives without Git (Git is off for this project)',
-    );
-    // No repository check ran: the alert does not claim one passed.
     await expect(
-      dialog.getByText('The workflow is complete. Git is off, so nothing is merged.'),
+      await dialog.findByText('Archives the Specification in its worktree, without a commit.'),
     ).toBeVisible();
   },
 };
 
-/** Abandoned: the reason, then Result, Merges and Tasks; no "ready" banner. */
+/** Abandoned: the reason, and that it is recorded as not delivered. */
 export const Abandoned: Story = {
   args: { scenario: 'abandoned' },
   play: async ({ canvasElement }) => {
     const dialog = await openFromNow(canvasElement);
-    await expect(await dialog.findByText('Recorded as not delivered')).toBeVisible();
-    await expect(dialog.queryByText('Ready to close')).toBeNull();
-    await expect(dialog.getByRole('button', { name: 'Close and archive' })).toBeEnabled();
-    // Now's words and counts: "5 tasks cancelled · 1 done", in Now and in the dialog.
-    await expect(fact(dialog, 'Tasks')).toBe('5 tasks cancelled · 1 done');
-    await expect(within(canvasElement).getByRole('region', { name: 'Now' })).toHaveTextContent(
-      '5 tasks cancelled · 1 done',
-    );
+    await expect(await dialog.findByText('Recorded as not delivered.')).toBeVisible();
+    await expect(dialog.getByText('Cancelled, not delivered')).toBeVisible();
+    await expect(dialog.getByRole('button', CONFIRM)).toBeEnabled();
   },
 };
 
@@ -506,9 +651,7 @@ export const BlockedRepositoryWithAgentWork: Story = {
     await expect(
       await dialog.findByRole('heading', { name: 'Agent work whose commit failed · 7' }),
     ).toBeVisible();
-    await expect(
-      dialog.getByRole('heading', { name: /Uncommitted files in this checkout · 2/ }),
-    ).toBeVisible();
+    await expect(dialog.getByText(/There are uncommitted changes/)).toBeVisible();
     await expect(
       dialog.getByRole('button', { name: 'Retry commit of Implementation' }),
     ).toBeVisible();
@@ -520,7 +663,7 @@ export const Closing: Story = {
   args: { scenario: 'close-closing' },
   play: async ({ canvasElement }) => {
     const dialog = await openFromNow(canvasElement);
-    await userEvent.click(await dialog.findByRole('button', { name: 'Close and archive' }));
+    await userEvent.click(await dialog.findByRole('button', CONFIRM));
     await expect(await dialog.findByRole('button', { name: 'Closing…' })).toHaveAttribute(
       'aria-busy',
       'true',

@@ -70,7 +70,8 @@ credentials the Engine does not have, and its result is on another machine.
    fetch was last tried and last succeeded, and why it failed. Ahead, behind and commits are read from
    the refs every time. A failed fetch blocks no read, Create, branch update or Close.
 6. **The integration branch is the remote's** (`refs/remotes/<remote>/<branch>`) for the branch
-   update, the branch's history and comparison, when it exists; otherwise the local one. An unset
+   update, the branch's history and comparison, when it exists; otherwise the local one. A
+   Specification pinned to another branch than the project's uses the local branch. An unset
    `git.worktrees.baseRef` means the same branch instead of the Project Home's `HEAD`; an explicit
    value, `HEAD` included, is used as it is. Close keeps merging into the local branch.
 7. **Push** sends one pinned commit to the branch of the same name. The port has no force option and

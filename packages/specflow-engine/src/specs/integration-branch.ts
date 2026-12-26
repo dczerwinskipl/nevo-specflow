@@ -39,8 +39,10 @@ export interface ResolvedIntegrationBranch extends IntegrationBranch {
 }
 
 /**
- * The branch of the project's remote as of the last fetch, else the local branch (ADR 0044): what
- * others see decides, not a local branch that may be behind or hold commits of its own.
+ * The project's integration branch on its remote as of the last fetch, else the local branch
+ * (ADR 0044): what others see decides, not a local branch that may be behind or hold commits of its
+ * own. Any other branch a checkout is pinned to (another Specification's) is the local one: its
+ * commits are made here, and Close merges into it here.
  */
 export async function resolveIntegrationBranch(
   root: string,
@@ -48,7 +50,10 @@ export async function resolveIntegrationBranch(
   policy: GitWorktreePolicy,
 ): Promise<ResolvedIntegrationBranch> {
   const { branch, source } = integration;
-  const published = await findRemoteBranch(root, branch, policy.integrationTargetBranch);
+  const published =
+    branch === policy.integrationTargetBranch
+      ? await findRemoteBranch(root, branch, branch)
+      : undefined;
   if (published !== undefined) {
     return { branch, source, remote: published.remote, commit: published.commit };
   }

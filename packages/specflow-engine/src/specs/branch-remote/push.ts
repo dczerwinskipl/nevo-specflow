@@ -181,6 +181,10 @@ function notPushed(
   state: BranchRemoteState,
 ): BranchRemoteError {
   const unverified = state.remote !== null && state.fetch?.failure !== undefined;
+  if (failure.kind === 'auth') {
+    return new BranchRemoteError('PUSH_FAILED', NOT_REACHED.auth(remote), { failure, state });
+  }
+
   const message = unverified
     ? `The push failed, and ${remote} cannot be asked whether it arrived. Fetch to see.`
     : `The push to ${remote} failed.`;

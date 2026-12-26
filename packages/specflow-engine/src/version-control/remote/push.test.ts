@@ -4,6 +4,13 @@ import { pushArguments, pushResultOf } from './push';
 
 const input = { commit: 'a'.repeat(40), branch: 'feature/a' };
 const ref = `${input.commit}:refs/heads/feature/a`;
+const HUNG_UP =
+  'send-pack: unexpected disconnect while reading sideband packet\n' +
+  'fatal: the remote end hung up unexpectedly\n';
+const rpcFailed = (cause: string, status?: number) =>
+  `error: RPC failed; ${cause}` +
+  (status === undefined ? '' : ` The requested URL returned error: ${String(status)}`) +
+  `\n${HUNG_UP}`;
 const FAILED = "error: failed to push some refs to 'https://example.org/a.git'\n";
 
 describe('pushArguments', () => {
@@ -47,6 +54,10 @@ describe('pushResultOf', () => {
       by: 'remote',
       detail: 'remote: main is frozen\n[remote rejected] (protected branch hook declined)',
     });
+    expect(of(line('[remote failure] (remote failed to report status)'))).toMatchObject({
+      kind: 'failed',
+      failure: { kind: 'other', detail: expect.stringContaining('[remote failure]') as string },
+    });
   });
 
   it('reads a refusal without an answer of the remote as the pre-push hook', () => {
@@ -64,6 +75,19 @@ describe('pushResultOf', () => {
   it.each([
     ['auth', { exitCode: 128, stderr: 'fatal: Authentication failed for ...' }],
     ['timeout', { exitCode: 1, timedOut: true }],
+    // Recorded from Git 2.44 over HTTP: exit 1 and no line for the ref.
+    ['other', { stdout: 'Done\n', stderr: rpcFailed('HTTP 500 curl 22', 500) }],
+    ['other', { stdout: 'Done\n', stderr: rpcFailed('HTTP 413 curl 22', 413) }],
+    ['auth', { stdout: 'Done\n', stderr: rpcFailed('HTTP 403 curl 22', 403) }],
+    ['other', { stdout: 'Done\n', stderr: rpcFailed('curl 52 Empty reply from server') }],
+    [
+      'auth',
+      {
+        stderr:
+          "fatal: could not read Username for 'https://example.org': terminal prompts disabled\n" +
+          `${HUNG_UP}error: failed to push some refs to 'https://example.org/a.git'\n`,
+      },
+    ],
   ])('reports %s as a failure', (kind, result) => {
     expect(of(result)).toMatchObject({ kind: 'failed', failure: { kind } });
   });

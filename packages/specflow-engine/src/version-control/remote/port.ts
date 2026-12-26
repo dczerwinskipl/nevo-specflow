@@ -21,7 +21,7 @@ export interface RemotePushInput {
   readonly branch: string;
 }
 
-/** What Git said of a push. After `failed` the remote may still have the commit: fetch to know. */
+/** What Git said of a push. After `failed` the remote may have the commit: fetch to know. */
 export type RemotePushResult =
   | { readonly kind: 'pushed' }
   /** The remote's branch has commits this one does not. Nothing changed there. */

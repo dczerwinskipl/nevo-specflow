@@ -30,9 +30,13 @@ export function pushArguments(remote: string, input: RemotePushInput): readonly 
 
 const refspecOf = ({ commit, branch }: RemotePushInput): string => `${commit}:refs/heads/${branch}`;
 
+/** Git's own words for a connection that broke. Over HTTPS the exit code is 1, as for a refusal. */
+const HUNG_UP = 'the remote end hung up unexpectedly';
+
 /**
- * What a push did. Git exits with 128 when the connection fails, and with 1 when the push was
- * refused: with a `!` line for the ref by the remote, without one by the `pre-push` hook.
+ * What a push did. A refused push exits with 1: with a `!` line for the ref when the remote answered,
+ * without one when the `pre-push` hook failed. `failed` covers every case in which the commit may
+ * have arrived.
  */
 export function pushResultOf(result: RemoteGitResult, input: RemotePushInput): RemotePushResult {
   if (result.exitCode === 0) {
@@ -49,6 +53,10 @@ export function pushResultOf(result: RemoteGitResult, input: RemotePushInput): R
     .split(/\r?\n/u)
     .find((entry) => entry.startsWith(`!\t${refspecOf(input)}\t`));
   if (line === undefined) {
+    if (result.stderr.includes(HUNG_UP)) {
+      return { kind: 'failed', failure: remoteFailureOf(result) };
+    }
+
     return {
       kind: 'refused',
       by: 'pre-push-hook',
@@ -58,9 +66,15 @@ export function pushResultOf(result: RemoteGitResult, input: RemotePushInput): R
 
   const summary = line.split('\t')[2] ?? '';
 
-  return summary.startsWith('[rejected]')
-    ? { kind: 'non-fast-forward' }
-    : { kind: 'refused', by: 'remote', detail: remoteDetailOf(`${printed}\n${summary}`) };
+  if (summary.startsWith('[rejected]')) {
+    return { kind: 'non-fast-forward' };
+  }
+
+  const stderr = `${printed}\n${summary}`;
+
+  return summary.startsWith('[remote rejected]')
+    ? { kind: 'refused', by: 'remote', detail: remoteDetailOf(stderr) }
+    : { kind: 'failed', failure: remoteFailureOf({ ...result, stderr }) };
 }
 
 /** {@link RemotePort.push}. */

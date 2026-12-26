@@ -87,6 +87,21 @@ export const Start: Story = {
     await expect(rows.filter((item) => item.textContent.includes(question))).toHaveLength(1);
   },
 };
+/** Just decided, and the workspace still asks for it: one row, and the other request keeps its own. */
+export const JustDecided: Story = {
+  tags: ['contract'],
+  args: { state: 'just-decided' },
+  play: async ({ canvasElement }) => {
+    await rowIn(canvasElement, 'needs-you');
+    const rows = [...canvasElement.querySelectorAll('[data-now-row]')];
+    await expect(rows.filter((item) => item.textContent.includes(question))).toHaveLength(1);
+    await expect(
+      canvasElement.querySelector('[data-now-row="attention:decision-required"]'),
+    ).toHaveTextContent(
+      /^How many days is an invitation valid\?Decision request · Waits for your decision/,
+    );
+  },
+};
 /** No agent to start is known: the owner chooses one, as at any other start. */
 export const ChooseAgent: Story = { args: { state: 'no-agent' } };
 /** The started agent ended without closing the request. */

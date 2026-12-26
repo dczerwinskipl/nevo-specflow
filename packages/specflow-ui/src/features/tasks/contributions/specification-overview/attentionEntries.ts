@@ -12,6 +12,7 @@ import {
   attentionCountTitle,
 } from '../../overview/attentionWording';
 import { returnsWork } from '../../execution/presentation';
+import { decisionRequiredEntry } from '../../execution/now/decisionRequiredEntry';
 import { goToHeading } from '../../execution/goToHeading';
 import { SPECIFICATION_NOW_HEADING } from '../../execution/specification/SpecificationWorkflow';
 import {
@@ -168,8 +169,14 @@ export function taskAttentionEntry(
   item: AttentionItem,
   context: Context & { readonly data: SpecificationWorkspaceData },
 ): SpecificationAttentionEntry {
+  const [asked, ...alsoAsked] = item.code === 'decision-required' ? (item.notes ?? []) : [];
+  // Deciding a request also says whether the work goes back, so its row offers no return beside it.
+  if (asked) {
+    return decisionRequiredEntry(item, [asked, ...alsoAsked], context.actions);
+  }
+
   const broken = item.code === 'task-broken';
-  const decision = item.code === 'decision-required' || item.code === 'decision-unexecuted';
+  const decision = item.code === 'decision-unexecuted';
   const repeats = item.code === 'findings-repeat';
   const firstNote = decision ? item.notes?.[0] : undefined;
   const factsReason = attentionReason(item, context.data.taskOverview?.taskTitles);
@@ -186,11 +193,9 @@ export function taskAttentionEntry(
           onClick: () => context.actions.openTask(item.targetId!),
         }
       : undefined;
-  // Deciding a request also says whether the work goes back, so its row offers no return beside it.
-  const alternative =
-    item.secondaryAction && item.code !== 'decision-required'
-      ? actionOf(item.secondaryAction, item, context)
-      : undefined;
+  const alternative = item.secondaryAction
+    ? actionOf(item.secondaryAction, item, context)
+    : undefined;
   // Without a flow for the main action (project settings), its alternative (Cancel task) is the
   // one action; with neither, the reason stands alone.
   const action = primary ?? alternative;

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DecisionFacts } from '@nevo/specflow-contracts/workflow';
 import {
@@ -13,6 +13,7 @@ import { useOpenSession } from '../agent/useOpenSession';
 import { StartFailure } from '../decisions/StartFailure';
 import { useCarryOutDecision } from '../decisions/useCarryOutDecision';
 import type { AttentionEntry } from './AttentionWorkRow';
+import { DECISION_REQUIRED, decisionRequiredEntry } from './decisionRequiredEntry';
 import type { DecisionInNow } from './DecisionRow';
 import type { RowCommand } from './TaskWorkRow';
 
@@ -30,14 +31,41 @@ function groupOf({ carrier }: DecidedRequest, held: boolean): DecisionInNow['gro
 }
 
 /**
+ * The requests that are no longer decided, until the workspace, a read of its own, is read after them
+ * and names those that wait for the owner again. `requests` keeps its identity while it is the same.
+ */
+function useLeftRequests(
+  requests: readonly DecidedRequest[],
+  readAt: number,
+): readonly DecidedRequest[] {
+  const [seen, setSeen] = useState({ requests, readAt, left: [] as readonly DecidedRequest[] });
+  if (seen.requests === requests && seen.readAt === readAt) {
+    return seen.left;
+  }
+
+  const now = new Set(requests.map(({ noteId }) => noteId));
+  const left =
+    seen.readAt === readAt
+      ? [...seen.left, ...seen.requests].filter(({ noteId }) => !now.has(noteId))
+      : [];
+  setSeen({ requests, readAt, left });
+
+  return left;
+}
+
+/**
  * The Specification's decision requests in Now. A decided one has its own row, where the one who
  * carries it out puts it: an agent that works on it, automation or a step that will, or the owner who
  * starts an agent, once they can. One an agent gave back says why in its row in Needs you.
+ *
+ * The decided requests and the attention items are separate reads: until both show a change, each
+ * request still has exactly one row.
  */
 export function useDecisionsInNow({
   specId,
   requests,
   attention,
+  readAt,
   held,
   noteHref,
   onOpenNote,
@@ -45,6 +73,8 @@ export function useDecisionsInNow({
   readonly specId: string;
   readonly requests: readonly DecidedRequest[];
   readonly attention: readonly AttentionEntry[];
+  /** When the workspace, which `attention` comes from, was read. */
+  readonly readAt: number;
   /** An agent works in the checkout: no other starts, and no decision can change. */
   readonly held: boolean;
   readonly noteHref?: ((noteId: string) => string) | undefined;
@@ -64,7 +94,8 @@ export function useDecisionsInNow({
   );
   const waiting = attention.some(({ item }) => item.code === 'decision-required');
   const forOwner = requests.some(({ carrier }) => carrier.kind === 'owner');
-  const notes = useAgentNotes(specId, waiting || forOwner);
+  const left = useLeftRequests(requests, readAt);
+  const notes = useAgentNotes(specId, waiting || forOwner || left.length > 0);
   const entryOf = (noteId: string) => notes.entries.find((entry) => entry.note.id === noteId);
 
   const commandsOf = (request: DecidedRequest): readonly RowCommand[] => {
@@ -156,16 +187,65 @@ export function useDecisionsInNow({
     ];
   };
 
-  const shown = requests.map(({ noteId }) => noteId);
-  const has = new Set(shown);
+  const has = new Set(requests.map(({ noteId }) => noteId));
+  const named = attention.flatMap(({ item }) =>
+    item.code === 'decision-required' ? (item.notes ?? []) : [],
+  );
+  const known = new Set([...has, ...named.map(({ noteId }) => noteId)]);
+  const unnamed = left.filter(({ noteId }) => !known.has(noteId));
+  const stateOf = ({ noteId }: DecidedRequest) => entryOf(noteId)?.state;
+  const again = unnamed.flatMap((request) =>
+    stateOf(request)?.decision?.phase === 'awaiting-owner'
+      ? [{ noteId: request.noteId, title: request.title }]
+      : [],
+  );
+  // Its note is not read again yet either: the last row stays, without what no longer applies.
+  const unread = unnamed.filter((request) => {
+    const state = stateOf(request);
+
+    return state === undefined || state.decision?.phase === 'awaiting-execution';
+  });
+  const awaiting = [...named.filter(({ noteId }) => !has.has(noteId)), ...again];
+  const gone = new Set([...has, ...left.map(({ noteId }) => noteId)]);
   const asking = new Set(
     requests.flatMap(({ carrier }) =>
       carrier.kind === 'session' && carrier.state === 'asks' ? [carrier.sessionId] : [],
     ),
   );
 
+  const awaitingEntry = (entry?: AttentionEntry): AttentionEntry[] => {
+    const [first, ...others] = awaiting;
+    if (!first) {
+      return [];
+    }
+
+    const asked = entryOf(first.noteId)?.state.decision?.escalation;
+
+    return [
+      {
+        ...decisionRequiredEntry(entry?.item ?? DECISION_REQUIRED, [first, ...others], {
+          noteHref,
+          openNotes: onOpenNote,
+        }),
+        renderKey: entry?.renderKey ?? DECISION_REQUIRED.id,
+        ...(asked?.givenBack
+          ? {
+              line: [
+                t('agentNotes.decision.carrier.row.givenBack', {
+                  reason: briefReason(asked.reason),
+                }),
+                ...(others.length > 0
+                  ? [t('agentNotes.decision.carrier.row.more', { count: others.length })]
+                  : []),
+              ].join(' · '),
+            }
+          : {}),
+      },
+    ];
+  };
+
   return {
-    rows: requests.map((request) => {
+    rows: [...requests, ...unread].map((request) => {
       const { noteId, title, carrier } = request;
       const failure = carryOut.failureOf(noteId);
 
@@ -175,44 +255,32 @@ export function useDecisionsInNow({
         title,
         carrier,
         text: carrierRowText(t, { carrier, held }),
-        commands: commandsOf(request),
+        commands: has.has(noteId) ? commandsOf(request) : [],
         ...(noteHref && onOpenNote
           ? { open: { href: noteHref(noteId), onOpen: () => onOpenNote(noteId) } }
           : {}),
         ...(failure ? { notice: <StartFailure error={failure} /> } : {}),
       };
     }),
-    attention: attention.flatMap((entry) => {
-      const { code, targetId, notes: named = [] } = entry.item;
-      // Its question is in the row of the decision.
-      if (code === 'session-input' && targetId && asking.has(targetId)) {
-        return [];
-      }
+    attention: [
+      ...attention.flatMap((entry) => {
+        const { code, targetId, notes: about = [] } = entry.item;
+        if (code === 'decision-required') {
+          return awaitingEntry(entry);
+        }
 
-      if (code === 'decision-unexecuted' && named.every(({ noteId }) => has.has(noteId))) {
-        return [];
-      }
+        // Its question is in the row of the decision.
+        if (code === 'session-input' && targetId && asking.has(targetId)) {
+          return [];
+        }
 
-      const [first, ...others] = code === 'decision-required' ? named : [];
-      const asked = first && entryOf(first.noteId)?.state.decision?.escalation;
-
-      return asked?.givenBack
-        ? [
-            {
-              ...entry,
-              line: [
-                t('agentNotes.decision.carrier.row.givenBack', {
-                  reason: briefReason(asked.reason),
-                }),
-                ...(others.length > 0
-                  ? [t('agentNotes.decision.carrier.row.more', { count: others.length })]
-                  : []),
-              ].join(' · '),
-            },
-          ]
-        : [entry];
-    }),
-    shown,
+        return code === 'decision-unexecuted' && about.every(({ noteId }) => gone.has(noteId))
+          ? []
+          : [entry];
+      }),
+      ...(waiting ? [] : awaitingEntry()),
+    ],
+    shown: [...requests, ...unread].map(({ noteId }) => noteId),
     dialog: carryOut.dialog,
   };
 }

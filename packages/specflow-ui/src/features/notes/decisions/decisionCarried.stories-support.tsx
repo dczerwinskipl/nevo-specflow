@@ -32,6 +32,7 @@ import {
 const TEXT = {
   pl: {
     question: 'Wygasłe zaproszenie: 404 czy 410?',
+    another: 'Ile dni jest ważne zaproszenie?',
     reason: 'Zadanie każe zwracać 404, a zatwierdzony projekt 410.',
     body: 'Testy odbioru zadania sprawdzają dziś 404. Projekt opisuje 410 w części o zaproszeniach, razem z tekstem dla użytkownika.',
     instruction: 'Popraw zadanie na 410.',
@@ -48,6 +49,7 @@ const TEXT = {
   },
   en: {
     question: 'Expired invitation: 404 or 410?',
+    another: 'How many days is an invitation valid?',
     reason: 'The task says 404, the approved design says 410.',
     body: 'The acceptance tests of the task check 404 today. The design describes 410 in the part about invitations, with the text for the user.',
     instruction: 'Change the task to 410.',
@@ -151,6 +153,13 @@ const states = {
     scenario: 'automationOffDecision',
     automation: OFF,
   },
+  /** Just decided: the workspace, read later, still asks for it, and for another request. */
+  'just-decided': {
+    carrier: owner('automation-off'),
+    scenario: 'automationOffDecision',
+    automation: OFF,
+    behind: true,
+  },
   /** The agent that asked could not be started: the owner chooses one. */
   'no-agent': {
     carrier: owner('no-agent'),
@@ -230,6 +239,8 @@ const states = {
     readonly automation: AutomationFixture;
     readonly hold?: WorkflowActionProjection['checkoutHold'];
     readonly position?: Parameters<typeof atStep>[0];
+    /** The workspace was read before the decision. */
+    readonly behind?: boolean;
   }
 >;
 
@@ -323,14 +334,19 @@ function noteOf(state: CarriedState, locale: Locale): AgentNoteEntry {
 }
 
 /** The workspace with the attention item the Runtime derives for this request, if it has one. */
-async function workspaceOf(scenario: Scenario, entry: AgentNoteEntry, carrier: DecisionCarrier) {
+async function workspaceOf(
+  scenario: Scenario,
+  entry: AgentNoteEntry,
+  carrier: DecisionCarrier,
+  another?: { readonly noteId: string; readonly title: string },
+) {
   const base = await scenarioReads.workspace(scenario);
   const tasks = base.sections.tasks;
   if (tasks.state !== 'available') {
     return base;
   }
 
-  const waits = entry.state.decision?.phase === 'awaiting-owner';
+  const waits = another !== undefined || entry.state.decision?.phase === 'awaiting-owner';
   const attention = tasks.data.attention.flatMap((item) =>
     item.code !== 'decision-required'
       ? [item]
@@ -339,7 +355,10 @@ async function workspaceOf(scenario: Scenario, entry: AgentNoteEntry, carrier: D
             {
               ...item,
               title: entry.note.title,
-              notes: [{ noteId: entry.note.id, title: entry.note.title }],
+              notes: [
+                { noteId: entry.note.id, title: entry.note.title },
+                ...(another ? [another] : []),
+              ],
               ...(waits
                 ? {}
                 : {
@@ -397,7 +416,13 @@ function sourceOf(state: CarriedState, locale: Locale): Partial<ControlCenterSou
 
   return {
     notes: createFixtureAgentNotesApi([entry, openNote], { carrier }),
-    workspace: () => workspaceOf(scenario, entry, carrier),
+    workspace: () =>
+      workspaceOf(
+        scenario,
+        entry,
+        carrier,
+        'behind' in rest ? { noteId: 'another', title: TEXT[locale].another } : undefined,
+      ),
     projection: () => ({
       ...scenarioReads.projection(scenario),
       decisions: decisionFactsOf(returns, carrier, [entry]),

@@ -5,6 +5,7 @@ import {
   terminateGitProcessTree,
   type GitProcessInput,
 } from '../../git/process-shared';
+import { readSshEnvironment } from './ssh';
 
 export interface RemoteGitResult extends GitCommandResult {
   readonly timedOut: boolean;
@@ -24,6 +25,7 @@ const REMOTE_ENV: GitProcessInput['env'] = {
 
 /** Output beyond it is dropped from the start; it never ends the command (a hook may print a lot). */
 const OUTPUT_KEPT_BYTES = 256 * 1024;
+const NOT_STARTED = 'Git could not be started.';
 const OUTPUT_GRACE_MS = 1000;
 /** After SIGTERM (Git removes its lock files on it) the process tree is killed outright. */
 const ESCALATION_MS = 1500;
@@ -34,13 +36,20 @@ const TERMINATION_GRACE_MS = 3000;
  * command past `timeoutMs` is ended with everything it started, and a Git that could not be started
  * is exit code -1 with the reason as its message.
  */
-export function runRemoteGit(
+export async function runRemoteGit(
   cwd: string,
   args: readonly string[],
   timeoutMs: number,
 ): Promise<RemoteGitResult> {
+  let env: GitProcessInput['env'];
+  try {
+    env = { ...REMOTE_ENV, ...(await readSshEnvironment(cwd)) };
+  } catch {
+    return { exitCode: -1, stdout: '', stderr: NOT_STARTED, timedOut: false };
+  }
+
   return new Promise((resolve) => {
-    const child = spawnLocalGit(cwd, args, { env: REMOTE_ENV });
+    const child = spawnLocalGit(cwd, args, { env });
     const output = { stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) };
     const timers: NodeJS.Timeout[] = [];
     let timedOut = false;
@@ -74,7 +83,7 @@ export function runRemoteGit(
       });
     }
 
-    child.on('error', () => settle(-1, 'Git could not be started.'));
+    child.on('error', () => settle(-1, NOT_STARTED));
     child.on('exit', () => {
       if (timedOut) {
         // Git is gone; sweep what it started (SSH, a credential helper) that ignored SIGTERM.

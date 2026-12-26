@@ -12,6 +12,10 @@ vi.mock('../../git/process-shared', async (importOriginal) => ({
   terminateGitProcessTree: vi.fn(),
 }));
 
+vi.mock('./ssh', () => ({
+  readSshEnvironment: () => Promise.resolve({ GIT_SSH_COMMAND: 'ssh -o BatchMode=yes' }),
+}));
+
 function fakeGit() {
   const child = Object.assign(new EventEmitter(), {
     stdout: new PassThrough(),
@@ -22,7 +26,13 @@ function fakeGit() {
   return child;
 }
 
-beforeEach(() => vi.useFakeTimers());
+/** The process starts once the SSH command is known. */
+const started = () => vi.waitFor(() => expect(spawnLocalGit).toHaveBeenCalled());
+
+beforeEach(() => {
+  vi.mocked(spawnLocalGit).mockReset();
+  vi.useFakeTimers();
+});
 afterEach(() => {
   vi.useRealTimers();
   vi.mocked(terminateGitProcessTree).mockReset();
@@ -32,6 +42,7 @@ describe('runRemoteGit', () => {
   it('switches every prompt off and gives Git no stdin', async () => {
     const child = fakeGit();
     const result = runRemoteGit('/repo', ['fetch'], 1000);
+    await started();
     child.emit('close', 0);
 
     expect(await result).toEqual({ exitCode: 0, stdout: '', stderr: '', timedOut: false });
@@ -41,6 +52,7 @@ describe('runRemoteGit', () => {
         GIT_ASKPASS: '',
         GCM_INTERACTIVE: 'never',
         SSH_ASKPASS_REQUIRE: 'never',
+        GIT_SSH_COMMAND: 'ssh -o BatchMode=yes',
         LC_ALL: 'C',
       },
     });
@@ -65,6 +77,7 @@ describe('runRemoteGit', () => {
   it('answers when Git cannot be started', async () => {
     const child = fakeGit();
     const result = runRemoteGit('/repo', ['fetch'], 1000);
+    await started();
     child.emit('error', new Error('ENOENT'));
 
     expect(await result).toMatchObject({ exitCode: -1, stderr: 'Git could not be started.' });

@@ -40,6 +40,31 @@ describe('terminateGitProcessTree', () => {
     expect(child.kill).toHaveBeenCalledWith('SIGTERM');
   });
 
+  it('kills git itself when taskkill cannot be started', () => {
+    const child = fakeChild(77);
+    terminateGitProcessTree(child, 'SIGTERM', {
+      platform: 'win32',
+      taskkill: () => {
+        throw new Error('spawn ENOMEM');
+      },
+    });
+    expect(child.kill).toHaveBeenCalledExactlyOnceWith('SIGTERM');
+  });
+
+  it('kills git itself, once, when taskkill does not end', () => {
+    vi.useFakeTimers();
+    try {
+      const child = fakeChild(77);
+      const taskkill = vi.fn<(pid: number, done: () => void) => void>();
+      terminateGitProcessTree(child, 'SIGTERM', { platform: 'win32', taskkill });
+      vi.advanceTimersByTime(1000);
+      taskkill.mock.calls[0]![1]();
+      expect(child.kill).toHaveBeenCalledExactlyOnceWith('SIGTERM');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('does not signal a process group after its leader exited (the id may have been reused)', () => {
     const child = { ...fakeChild(4242), exitCode: 0 };
     const signalGroup = vi.fn();

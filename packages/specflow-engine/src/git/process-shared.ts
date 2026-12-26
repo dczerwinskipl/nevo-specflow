@@ -34,7 +34,7 @@ export function gitExecutableIdentity(): string {
  * The only environment variables an Engine command may set itself: a temporary index (never the
  * user's), the fixed identity and dates of an Engine-made object, so a repeated step writes the
  * same object, no system-wide attributes file for a read whose result must not depend on the Git
- * installation, and for a network command no prompt and untranslated messages. Every other `GIT_*`
+ * installation, and for a network command the user's SSH program, no prompt and untranslated messages. Every other `GIT_*`
  * variable is removed.
  */
 export type GitProcessEnvName =
@@ -49,6 +49,9 @@ export type GitProcessEnvName =
   | 'GIT_TERMINAL_PROMPT'
   | 'GIT_ASKPASS'
   | 'GCM_INTERACTIVE'
+  | 'GIT_SSH'
+  | 'GIT_SSH_COMMAND'
+  | 'GIT_SSH_VARIANT'
   | 'SSH_ASKPASS_REQUIRE'
   | 'LC_ALL';
 
@@ -141,6 +144,8 @@ function leaderExited(child: TerminableChild): boolean {
   );
 }
 
+const TASKKILL_GRACE_MS = 1000;
+
 export interface TerminationSeams {
   readonly platform?: NodeJS.Platform;
   /** POSIX: signals a whole process group (default `process.kill(-pid, signal)`). */
@@ -185,7 +190,22 @@ export function terminateGitProcessTree(
   }
 
   if (platform === 'win32') {
-    (seams.taskkill ?? runTaskkill)(pid, () => child.kill(signal));
+    let killed = false;
+    const killGit = (): void => {
+      if (!killed) {
+        killed = true;
+        clearTimeout(fallback);
+        child.kill(signal);
+      }
+    };
+
+    // A taskkill that hangs or cannot be started must not leave Git running.
+    const fallback = setTimeout(killGit, TASKKILL_GRACE_MS).unref();
+    try {
+      (seams.taskkill ?? runTaskkill)(pid, killGit);
+    } catch {
+      killGit();
+    }
 
     return;
   }

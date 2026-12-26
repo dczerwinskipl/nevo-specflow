@@ -160,8 +160,10 @@ function setup({ strict = false }: { strict?: boolean } = {}) {
   const draftOf = (id: 'a' | 'b') => store.get(SPEC, id);
   /** A newer read of the document arrives (somebody else wrote the file). */
   const arrive = (id: 'a' | 'b', content: string, revision: string) =>
-    settle(() => {
+    act(async () => {
       queryClient.setQueryData(documentKeys.detail(SPEC, id), record(id, content, revision));
+      // TanStack Query tells its readers in a later task.
+      await new Promise((resolve) => setTimeout(resolve, 10));
     });
   const cached = (id: 'a' | 'b') =>
     queryClient.getQueryData<DocumentContent>(documentKeys.detail(SPEC, id));
@@ -408,22 +410,62 @@ describe('a newer version of the document arrives', () => {
     expect(t.draftOf('a')).toMatchObject({ content: 'A1', baseline: 'A0', revision: 'a1' });
   });
 
-  it('shows it once the unsaved text is discarded', async () => {
-    const t = setup();
+  /** The save of A1 is refused with a conflict. */
+  const refuse = async (t: ReturnType<typeof setup>) => {
     t.edit();
     t.type('A1');
-    await t.arrive('a', 'Agent', 'a9');
+    await t.clickSave();
+    const refusal = { error: 'DOCUMENT_REVISION_CONFLICT' };
+    await t.settle(() =>
+      t.pendingSaves[0]!.reject(
+        new HttpClientError('Conflict', { kind: 'http', status: 409, data: refusal }),
+      ),
+    );
+    expect(t.controls.session!.saveBlocked).toBe(true);
+  };
+
+  const discard = async (t: ReturnType<typeof setup>) => {
     act(() => t.controls.session!.requestDiscard());
     fireEvent.click(await screen.findByText('Discard changes'));
+    await waitFor(() => expect(t.controls.session!.dirty).toBe(false));
+  };
 
-    await waitFor(() =>
-      expect(t.draftOf('a')).toMatchObject({
-        content: 'Agent',
-        baseline: 'Agent',
-        revision: 'a9',
-        editing: true,
-      }),
-    );
+  const saveAgain = async (t: ReturnType<typeof setup>) => {
+    expect(screen.getByTestId('error').textContent).toBe('none');
+    t.edit();
+    t.type('Agent and me');
+    expect(t.controls.session!.saveBlocked).toBe(false);
+    await t.clickSave();
+    expect(t.calls[1]![2]).toMatchObject({ content: 'Agent and me', expectedRevision: 'a9' });
+  };
+
+  it('starts again from it on Discard, without the conflict of the discarded text', async () => {
+    const t = setup();
+    await refuse(t);
+    await t.arrive('a', 'Agent', 'a9');
+    expect(t.draftOf('a')).toMatchObject({ content: 'A1', baseline: 'A0', revision: 'a1' });
+
+    await discard(t);
+    expect(t.draftOf('a')).toEqual({
+      content: 'Agent',
+      baseline: 'Agent',
+      revision: 'a9',
+      editing: true,
+    });
+    await saveAgain(t);
+  });
+
+  it('keeps the conflict after Discard until the preview shows the version read later', async () => {
+    const t = setup();
+    await refuse(t);
+    await discard(t);
+    await t.arrive('a', 'Agent', 'a9');
+    expect(t.draftOf('a')).toMatchObject({ content: 'A0', revision: 'a1', editing: true });
+    expect(t.controls.session!.saveBlocked).toBe(true);
+
+    act(() => t.controls.session!.toggleEditing());
+    await waitFor(() => expect(t.draftOf('a')).toMatchObject({ content: 'Agent', revision: 'a9' }));
+    await saveAgain(t);
   });
 
   it('never replaces text typed back to its base while its save is in flight', async () => {
@@ -432,39 +474,21 @@ describe('a newer version of the document arrives', () => {
     t.type('A1');
     await t.clickSave();
     t.type('A0');
+    act(() => t.controls.session!.toggleEditing());
     // The read already holds what the save wrote; its answer is still on the way.
     await t.arrive('a', 'A1', 'a2');
-    expect(t.draftOf('a')).toMatchObject({ content: 'A0' });
+    expect(t.draftOf('a')).toMatchObject({ content: 'A0', editing: false });
 
     await t.settle(() => t.pendingSaves[0]!.resolve({ document: { revision: 'a2' } }));
     expect(t.draftOf('a')).toMatchObject({ content: 'A0', baseline: 'A1', revision: 'a2' });
     expect(t.controls.session!.dirty).toBe(true);
   });
 
-  it('reads the document again after a save whose answer came later than a newer version', async () => {
+  it('never goes back in the preview to a read that started before the save', async () => {
     const t = setup();
     t.edit();
     t.type('A1');
-    await t.clickSave();
-    await t.arrive('a', 'Agent', 'a3');
-    expect(t.draftOf('a')).toMatchObject({ content: 'A1' });
-
-    t.getDocument.mockResolvedValue(record('a', 'Agent', 'a3'));
-    await t.settle(() => t.pendingSaves[0]!.resolve({ document: { revision: 'a2' } }));
-
-    await waitFor(() =>
-      expect(t.draftOf('a')).toMatchObject({
-        content: 'Agent',
-        baseline: 'Agent',
-        revision: 'a3',
-      }),
-    );
-  });
-
-  it('never goes back to a read that started before the save', async () => {
-    const t = setup();
-    t.edit();
-    t.type('A1');
+    act(() => t.controls.session!.toggleEditing());
     const early = deferred<DocumentContent>();
     t.getDocument.mockReturnValueOnce(early.promise);
     t.getDocument.mockResolvedValue(record('a', 'A1', 'a2'));

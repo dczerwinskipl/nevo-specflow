@@ -64,9 +64,9 @@ Only Markdown **preview** with at least two H1–H4 headings has Contents.
 - Switching tabs **never** triggers leave confirmation or loses drafts.
 - Closing a dirty tab asks **Save / Discard / Cancel**; closing all/leaving/switching Specification/unloading asks once for all drafts (**Save all / Discard all / Cancel**). Failed Save all lists remaining unsaved documents.
 - Missing document tabs retain last known name and any draft. Rename/move retains ID, tab and draft; confirmed deletion closes tabs/drops drafts without a second prompt.
-- When a newer version of an open document is read, a document without unsaved changes shows it at once
-  and keeps its mode, caret and scroll where the text allows. Unsaved text and its base stay as they
-  are; the new version is taken after Discard, or Save reports the conflict (5.2).
+- Preview without unsaved changes shows the newest version read, also when Edit was opened before. The
+  text of an open editor never changes by itself: its draft stays on the version it started from, so
+  Save reports a conflict with a newer one (5.2). Discard starts again from the newest version read.
 - New empty file opens in Edit, import's first file in Preview, new folder opens no tab.
 
 ## Session (target, not implemented)

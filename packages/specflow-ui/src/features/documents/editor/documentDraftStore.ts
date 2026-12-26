@@ -57,16 +57,6 @@ export function draftFor(record: DocumentContent): DocumentDraft {
   };
 }
 
-/**
- * The draft once the document was read again: without unsaved changes it takes the version read
- * (text, base and revision) and keeps the mode and the caret; unsaved text stays on its own base.
- */
-export function draftOnRecord(draft: DocumentDraft, record: DocumentContent): DocumentDraft {
-  return isDraftDirty(draft) || draft.revision === record.revision
-    ? draft
-    : { ...draft, ...draftFor(record), editing: draft.editing };
-}
-
 /** Acknowledges exactly the submitted snapshot while preserving edits made during IO. */
 export function reconcileSavedDraft(
   current: DocumentDraft,

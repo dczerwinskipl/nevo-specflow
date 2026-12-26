@@ -13,7 +13,6 @@ import {
   type Extension,
   type StateEffect,
 } from '@codemirror/state';
-import { diff } from '@codemirror/merge';
 import { codeLanguageExtensions, type CodeLanguage } from './codeLanguages';
 import { codeViewTheme, containerScrollingTheme, gutterlessTheme } from './codeViewTheme';
 
@@ -156,20 +155,10 @@ export function CodeView({
       return;
     }
 
-    // Compared as the editor keeps it (its own line breaks).
-    const before = editor.state.doc.toString();
-    const next = editor.state.toText(value).toString();
-    if (before !== next) {
+    if (editor.state.doc.toString() !== value) {
       applyingExternal.current = true;
       try {
-        // Only what differs is replaced, so the caret and the scroll keep their place in the text.
-        editor.dispatch({
-          changes: diff(before, next, { scanLimit: 500 }).map((change) => ({
-            from: change.fromA,
-            to: change.toA,
-            insert: next.slice(change.fromB, change.toB),
-          })),
-        });
+        editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: value } });
       } finally {
         applyingExternal.current = false;
       }

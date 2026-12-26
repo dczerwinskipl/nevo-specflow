@@ -182,14 +182,9 @@ export function useDocumentSave({
             : undefined,
         );
         const queryKey = documentKeys.detail(variables.specId, variables.documentId);
-        const before = cache.getQueryData<DocumentContent>(queryKey)?.revision;
-        // Another version was read while the save ran, or a read is still running: it may be newer
-        // than this save or older, so the document is read again (the running read is dropped).
-        const readAgain =
-          cache.isFetching({ queryKey, exact: true }) > 0 ||
-          (before !== undefined &&
-            before !== variables.expectedRevision &&
-            before !== result.document.revision);
+        // A read still running may answer with the text before this save, which the preview would
+        // then show: it is dropped and the document read again.
+        const readAgain = cache.isFetching({ queryKey, exact: true }) > 0;
         cache.setQueryData<DocumentContent>(queryKey, (existing) =>
           existing
             ? {

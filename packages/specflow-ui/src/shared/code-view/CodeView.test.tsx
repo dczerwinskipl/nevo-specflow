@@ -99,34 +99,6 @@ describe('CodeView', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['text added above', 'one\ntwo|\nthree', 'zero\none\ntwo|\nthree'],
-    ['text changed below', 'one\ntwo|\nthree', 'one\ntwo|\n3\nfour'],
-    ['several places changed', 'one\ntwo|\nthree', 'zero\none\ntwo|\n3\nfour'],
-    ['its own line continued', 'one\ntwo|\nthree', 'one\ntwo| more\nthree'],
-    ['a repeated line added', 'a\na|\nb', 'a\na|\na\nb'],
-    ['a first blank line removed', '\none|', 'one|'],
-    ['everything removed', 'one|', '|'],
-  ])('keeps the caret in place on a new value from its owner: %s', (_case, from, to) => {
-    const text = (marked: string) => marked.replace('|', '');
-    const show = (value: string) => <CodeView value={value} language="plain" label="Doc" />;
-    const { container, rerender } = render(show(text(from)));
-    const view = editorOf(container);
-    view.dispatch({ selection: { anchor: from.indexOf('|') } });
-
-    rerender(show(text(to)));
-    expect(view.state.doc.toString()).toBe(text(to));
-    expect(view.state.selection.main.head).toBe(to.indexOf('|'));
-  });
-
-  it('takes a new value with Windows line breaks', () => {
-    const { container, rerender } = render(
-      <CodeView value={'one\r\ntwo'} language="plain" label="Doc" />,
-    );
-    rerender(<CodeView value={'one\r\n2\r\nthree'} language="plain" label="Doc" />);
-    expect(editorOf(container).state.doc.toString()).toBe('one\n2\nthree');
-  });
-
   it('marks the caret line by default, and not for a passive viewer', () => {
     const editor = render(<CodeView value={'a\nb'} language="plain" label="Doc" />);
     expect(editor.container.querySelector('.cm-activeLine')).not.toBeNull();

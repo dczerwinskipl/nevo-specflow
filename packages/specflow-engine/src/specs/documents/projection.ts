@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { sha256Hex } from '../../hash';
 import { authoringOf } from '../document-authoring';
+import { originOf } from '../document-origin';
 
 import type {
   ArchetypeDefined,
@@ -308,7 +309,12 @@ function projectDocumentNodes(
         protected: isProtected,
         editable,
         satisfiesRequirement: entry !== undefined && minCount > 0,
-        ...(entry ? { contentState: contentStateOf(entry, file.revision) } : {}),
+        ...(entry
+          ? {
+              contentState: contentStateOf(entry, file.revision),
+              ...originOf(entry, file.revision),
+            }
+          : {}),
         ...(entry && file.kind === 'text' ? { authoring: authoringOf(entry.authoring) } : {}),
         ...(marker !== undefined ? { commit: marker } : {}),
         actions: {

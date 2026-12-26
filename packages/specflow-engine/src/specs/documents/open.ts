@@ -8,6 +8,7 @@ import { analyzeOpenFile } from './file-analysis';
 import { DocumentError } from '../document-rules/errors';
 import { RAW_CONTENT_MAX_BYTES } from './limits';
 import {
+  loadDocumentContainer,
   loadSpecification,
   locateDocument,
   type LoadedDocumentContainer,
@@ -60,7 +61,24 @@ export async function openSpecificationDocument(
   return openDocumentOfLoaded(loaded, documentId, options);
 }
 
-/** {@link openSpecificationDocument} for an already loaded Specification. */
+/** {@link openSpecificationDocument} for a document of one Task, relative to the Task folder. */
+export async function openTaskDocument(
+  engine: SpecFlowEngine,
+  specId: string,
+  taskId: string,
+  documentId: string,
+  options: DocumentReadOptions = {},
+): Promise<OpenedDocument> {
+  const loaded = await loadDocumentContainer(
+    engine,
+    { kind: 'task', specId, taskId },
+    resolveReadOptions(options).fs,
+  );
+
+  return openDocumentOfLoaded(loaded, documentId, options);
+}
+
+/** The document `documentId` of an already loaded Specification or Task. */
 async function openDocumentOfLoaded(
   loaded: LoadedDocumentContainer,
   documentId: string,

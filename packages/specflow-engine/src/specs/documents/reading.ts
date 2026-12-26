@@ -15,6 +15,7 @@ export {
 } from './task-document-reader';
 export {
   openSpecificationDocument,
+  openTaskDocument,
   type OpenedDocument,
   type OpenedDocumentMetadata,
 } from './open';

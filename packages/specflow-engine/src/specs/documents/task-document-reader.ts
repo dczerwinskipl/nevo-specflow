@@ -1,6 +1,7 @@
-import type { Action, ContentKind } from '@nevo/specflow-contracts/documents';
+import type { Action, ContentKind, DocumentOrigin } from '@nevo/specflow-contracts/documents';
 
 import type { SpecFlowEngine } from '../../application';
+import { originOf } from '../document-origin';
 import type { ManifestDocument } from '../model';
 import { mapBounded } from '../../concurrency';
 import { sha256Hex } from '../../hash';
@@ -38,6 +39,8 @@ export interface TaskDocumentListing {
   readonly required: boolean;
   /** What the file holds (`contentStateOf`); registered documents with a (readable) file only. */
   readonly contentState?: DocumentContentState;
+  /** Where the content came from, while the file still is that content (`originOf`). */
+  readonly origin?: DocumentOrigin;
   /**
    * Read with `actions` only, for a registered document with a (readable) file: whether accepting
    * its initial content is available now, with the reason when not (the document tree's rule).
@@ -123,8 +126,8 @@ export async function readTaskDocuments(
   };
 
   const listing = (
-    entry: Omit<TaskDocumentListing, 'file' | 'contentState'>,
-    registered?: Pick<ManifestDocument, 'baselineRevision'>,
+    entry: Omit<TaskDocumentListing, 'file' | 'contentState' | 'origin'>,
+    registered?: Pick<ManifestDocument, 'baselineRevision' | 'origin'>,
   ): TaskDocumentListing => {
     const file = fileOf(entry.path);
     if (file === undefined) {
@@ -134,7 +137,10 @@ export async function readTaskDocuments(
     return {
       ...entry,
       ...(registered !== undefined
-        ? { contentState: contentStateOf(registered, file.revision) }
+        ? {
+            contentState: contentStateOf(registered, file.revision),
+            ...originOf(registered, file.revision),
+          }
         : {}),
       ...(registered !== undefined && availability !== undefined
         ? {

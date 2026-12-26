@@ -10691,6 +10691,22 @@
                 }
               ]
             }
+          },
+          "unfinishedMerge": {
+            "type": "object",
+            "required": [
+              "branch",
+              "commit"
+            ],
+            "properties": {
+              "branch": {
+                "type": "string"
+              },
+              "commit": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
           }
         },
         "additionalProperties": false

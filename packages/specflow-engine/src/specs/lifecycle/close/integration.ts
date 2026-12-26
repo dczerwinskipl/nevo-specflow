@@ -6,6 +6,7 @@ import {
   proveExternallyMergedClose,
   publishCloseGitFastForward,
   publishDivergentCloseCandidate,
+  reconcileCloseGitPublication,
   requireVerifiedCloseIntegration,
 } from '../git/publication';
 import { prepareDivergentCloseCandidate } from '../git/scratch';
@@ -26,6 +27,11 @@ export async function advanceCloseIntegration(
   held: HeldClose,
 ): Promise<CloseJournal> {
   const { operationId } = held.journal.plan;
+
+  // An earlier call ended around its merge: prove what Git did.
+  if (held.journal.stage === 'integration-publish-initiated') {
+    held.journal = await reconcileCloseGitPublication(engine, operationId, true);
+  }
 
   if (
     held.journal.stage === 'reserved' &&

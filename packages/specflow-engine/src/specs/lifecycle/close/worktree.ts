@@ -39,8 +39,8 @@ async function finishAdmitted(
  * T13 Engine application operation; owns the whole single-identity lifecycle.
  * It does not archive, alter status or inspect any workflow exit gate.
  *
- * Incompletely observed Git mutations remain owned and fail closed; they need
- * explicit operator reconciliation, not automatic retry after restart.
+ * Incompletely observed Git mutations remain owned and fail closed. The merge is
+ * proven when the Close is resumed, never retried.
  */
 export async function closeWorktree(
   engine: SpecFlowEngine,

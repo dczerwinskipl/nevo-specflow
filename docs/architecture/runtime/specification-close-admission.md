@@ -73,12 +73,16 @@ A refused Close that had no effect leaves nothing behind: its record is deleted,
   `422 BRANCH_UPDATE_UNAVAILABLE`. An update that waits for its conflicts refuses the Worktree Close
   with `git-operation-in-progress`. When the target changed the folder of this Specification, the
   update is refused (`spec-records-changed`), and the person merges the target with Git by hand.
-- `mergeState` says whether what the Close merges is on the target: `pending` or `done`. It is absent
-  when the Close merges nothing: archive-only, a primary checkout, or Git off. An `in-progress` or
-  `recovery-required` Close with `done` is merged; what is left is to bind the Specifications and
-  remove the worktree. It comes from the journal, except when the process ended during the merge:
-  then the target branch is asked for the commit. `resume` does not finish a Close that stopped at
-  that point (`503 CLOSE_RECOVERY_REQUIRED`).
+- `mergeState` says whether the local target branch has the commit the Close merges: `pending` or
+  `done`, also when it was merged outside SpecFlow and pulled. A squash merge brings another commit, so
+  it stays `pending`. The field is absent when the Close merges nothing (archive-only, a primary
+  checkout, or Git off) and when Git could not tell. With `done`, what is left is to bind the
+  Specifications and remove the worktree.
+- `resume` of a Close that stopped around its merge never merges again. It proves that the checkout of
+  the target is clean and on the recorded commit, and goes on. Without that proof it is refused
+  `503 CLOSE_RECOVERY_REQUIRED`, the Close keeps its claims, and `unfinishedMerge` names the `branch`
+  and the `commit`. The person finishes the merge in Git and resumes. A target that already has later
+  commits is refused too, although its `mergeState` is `done`.
 - An operation that is read with `files-need-decision` does not have the list of files. A `resume`
   without a decision answers it.
 - Both need the permissions of the Close they are about. `pending` also needs the permission to
@@ -136,7 +140,7 @@ Runtime log, and to the last line of the CLI. The API and the CLI take both from
 - Every refusal with the reason `agent-working` has that blocker, also a `409 CLOSE_CONFLICT` for a
   Turn that writes in the target checkout. Its `subjectIds` are the Sessions the caller may view
   (`session.view`). The list is empty when only other Sessions work there, or when SpecFlow cannot
-  tell which one does.
+  tell which one does or cannot read the Sessions.
 - Cross-process and CLI Close must also honor live or unsettled Turn occupancy even if the
   executing process does not own that Session store. A primary checkout does not yield an
   eviction blocker for a Spec-scoped Close that does not remove it.

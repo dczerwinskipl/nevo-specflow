@@ -29,6 +29,7 @@ import {
   reserveCloseOperation,
   withProjectControlLock,
 } from '../../src/testing';
+import { resumeCloseOperation } from '../../src/specs/operations/api';
 import { createGitTestProject, git, commitStaged } from '../support/git-project';
 import {
   awaitProcessMarker,
@@ -316,8 +317,8 @@ describe('E2.T11 actual OS-process SIGKILL and physical reconciliation', () => {
     ).rejects.toMatchObject({ code: 'CLOSE_OPERATION_PENDING', heldBy: { operationId } });
   }, 150000);
 
-  it('kills publisher after durable intent, reconciles exact Git result without repeat', async () => {
-    const { root, engine, operationId } = await project();
+  it('kills publisher after durable intent, then a resume proves the Git result without a merge', async () => {
+    const { root, engine, spec, operationId } = await project();
     const prepared = await prepareDivergentCloseCandidate(engine, operationId);
     const candidate = prepared.scratch?.candidateCommit;
     expect(candidate).toBeDefined();
@@ -330,14 +331,20 @@ describe('E2.T11 actual OS-process SIGKILL and physical reconciliation', () => {
     await expect(reconcileCloseGitPublication(reopened, operationId, false)).rejects.toMatchObject({
       code: 'CLOSE_RECOVERY_REQUIRED',
     });
-    await expect(reconcileCloseGitPublication(reopened, operationId, true)).rejects.toMatchObject({
+    const unproven = await inspectCloseOperation(reopened, operationId);
+    await expect(resumeCloseOperation(reopened, operationId)).rejects.toMatchObject({
       code: 'CLOSE_RECOVERY_REQUIRED',
+      unfinishedMerge: { commit: candidate },
     });
+    expect(await inspectCloseOperation(reopened, operationId)).toEqual(unproven);
     expect(git(root, 'rev-parse', 'HEAD')).toBe(target);
     git(root, 'merge', '--ff-only', candidate!);
-    const recovered = await reconcileCloseGitPublication(reopened, operationId, true);
-    expect(recovered.stage).toBe('integration-verified');
-    expect(recovered.integration?.publishedCommit).toBe(candidate);
+    expect(await resumeCloseOperation(reopened, operationId)).toMatchObject({
+      status: 'completed',
+      mergeState: 'done',
+    });
+    expect(git(root, 'rev-parse', 'HEAD')).toBe(candidate);
+    await expect(access(spec.workspaceRoot)).rejects.toMatchObject({ code: 'ENOENT' });
     expect(git(root, 'write-tree')).toBe(prepared.scratch?.candidateTree);
     expect(git(root, 'status', '--porcelain')).toBe('');
   }, 150000);

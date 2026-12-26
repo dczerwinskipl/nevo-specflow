@@ -566,8 +566,9 @@ export const CloseRefusalSchema = Type.Object(
   { additionalProperties: false },
 );
 /**
- * Whether what a Close merges is on the target branch: `pending`, or `done`, also when it was there
- * before. Absent: the Close merges nothing (archive-only, a primary checkout, Git off). An unfinished
+ * Whether the target branch has the commit a Close merges: `pending`, or `done`, also when it was
+ * merged outside SpecFlow (a squash merge brings other commits and stays `pending`). Absent: the Close
+ * merges nothing (archive-only, a primary checkout, Git off), or Git could not tell. An unfinished
  * Close with `done` only has to bind the Specification to the target and remove the worktree.
  */
 export const CloseMergeStateSchema = Type.Union([Type.Literal('pending'), Type.Literal('done')]);
@@ -673,6 +674,16 @@ export const CloseErrorSchema = Type.Object(
      * Close never deletes; restore or drop it, then preview again.
      */
     setAsideWork: Type.Optional(Type.Array(SetAsideBlockerSchema)),
+    /**
+     * `CLOSE_RECOVERY_REQUIRED` (503): the Close stopped around its merge, and what Git did is not
+     * proven. `resume` goes on once the checkout of `branch` is clean and on `commit`.
+     */
+    unfinishedMerge: Type.Optional(
+      Type.Object(
+        { branch: Type.String(), commit: Type.String() },
+        { additionalProperties: false },
+      ),
+    ),
   },
   { $id: 'CloseError', additionalProperties: false },
 );

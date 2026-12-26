@@ -508,6 +508,12 @@ export const OTHER_BRANCHES_NAMED = 200;
 /** How many unclean paths a repository blocker names. */
 export const REPOSITORY_PATHS_NAMED = 10;
 
+/** The Close goes on once the checkout of `branch` is clean and on `commit`. */
+export interface UnfinishedMerge {
+  readonly branch: string;
+  readonly commit: string;
+}
+
 export class CloseOperationError extends Error {
   readonly code: CloseOperationErrorCode;
   /** `CLOSE_BLOCKED`: the grouped blockers of the Specification exit gate; empty otherwise. */
@@ -525,6 +531,8 @@ export class CloseOperationError extends Error {
   readonly setAside: readonly SetAsideBlocker[];
   /** The unfinished operation that holds what the Close needs. */
   readonly heldBy?: ClaimHolder;
+  /** `CLOSE_RECOVERY_REQUIRED`: the merge whose effect is not proven. */
+  readonly unfinishedMerge?: UnfinishedMerge;
   /** `message` is written for the person who closes; without it, it is a diagnostic. */
   readonly explained: boolean;
 
@@ -538,6 +546,7 @@ export class CloseOperationError extends Error {
       readonly repository?: readonly CloseRepositoryBlocker[];
       readonly setAside?: readonly SetAsideBlocker[];
       readonly heldBy?: ClaimHolder;
+      readonly unfinishedMerge?: UnfinishedMerge;
       readonly explained?: boolean;
     } = {},
   ) {
@@ -551,6 +560,10 @@ export class CloseOperationError extends Error {
     this.explained = details.explained === true || this.repository.length > 0;
     if (details.heldBy) {
       this.heldBy = details.heldBy;
+    }
+
+    if (details.unfinishedMerge) {
+      this.unfinishedMerge = details.unfinishedMerge;
     }
 
     if (details.worktree) {

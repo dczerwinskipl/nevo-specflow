@@ -1,17 +1,17 @@
 import { executeGit } from '../../git/process';
-import type { CloseJournal } from './model';
+import { isCleanupPending, type CloseJournal } from './model';
 
-/** `done`: the target has the changes, also when they were there before this Close. */
+/** `done`: the target has the commit, also when it was merged outside this Close. */
 export type CloseMergeState = 'pending' | 'done';
 
 /**
- * Read-only: whether what a Close merges is on its target; undefined for a Close that merges nothing
- * (archive-only, a primary checkout, Git off).
+ * Read-only: whether the target branch has the commit a Close merges. Undefined for a Close that merges
+ * nothing (archive-only, a primary checkout, Git off), and when Git does not tell.
  */
 export async function readCloseMergeState(
   journal: CloseJournal,
 ): Promise<CloseMergeState | undefined> {
-  const { plan, integration, scratch } = journal;
+  const { plan, stage } = journal;
   if (
     !plan.target ||
     (plan.kind === 'specification-close' && plan.integrateToTargetBranch !== true)
@@ -19,27 +19,32 @@ export async function readCloseMergeState(
     return undefined;
   }
 
-  if (integration?.publishedCommit !== undefined) {
+  if (stage === 'completed' || isCleanupPending(stage)) {
     return 'done';
   }
 
-  // Here the journal cannot tell: Git may have merged before the process ended.
-  if (journal.stage !== 'integration-publish-initiated' || !integration) {
-    return 'pending';
-  }
-
-  const commit =
-    integration.relationship === 'divergent' ? scratch?.candidateCommit : integration.sourceCommit;
+  const commit = commitToMerge(journal);
   if (commit === undefined) {
     return 'pending';
   }
 
-  const merged = await executeGit(plan.target.root, [
+  const asked = await executeGit(plan.target.root, [
     'merge-base',
     '--is-ancestor',
     commit,
     'refs/heads/' + plan.target.branch,
-  ]);
+  ]).catch(() => undefined);
 
-  return merged.exitCode === 0 ? 'done' : 'pending';
+  return asked?.exitCode === 0 ? 'done' : asked?.exitCode === 1 ? 'pending' : undefined;
+}
+
+/** Undefined before the archive commit of a Specification Close: what it merges does not exist yet. */
+function commitToMerge({ plan, integration, scratch, archive }: CloseJournal): string | undefined {
+  return (
+    integration?.publishedCommit ??
+    scratch?.candidateCommit ??
+    integration?.sourceCommit ??
+    archive?.committedHead ??
+    (plan.kind === 'specification-close' ? undefined : plan.source.head)
+  );
 }

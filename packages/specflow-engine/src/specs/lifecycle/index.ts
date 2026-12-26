@@ -19,6 +19,7 @@ export {
   type IntegrationBranchCandidate,
   type IntegrationBranchFact,
   type CloseCheckoutRole,
+  type UnfinishedMerge,
   type CloseJournal,
   type ClosePlan,
   type GitClosePlan,

@@ -30,6 +30,14 @@ function recovery(message: string): CloseOperationError {
   return new CloseOperationError('CLOSE_RECOVERY_REQUIRED', message);
 }
 
+function unfinishedMerge(branch: string, commit: string): CloseOperationError {
+  return new CloseOperationError(
+    'CLOSE_RECOVERY_REQUIRED',
+    `The merge into ${branch} is not confirmed. Its checkout has to be on commit ${commit} without other changes. Then finish the Close.`,
+    { explained: true, unfinishedMerge: { branch, commit } },
+  );
+}
+
 /**
  * Before the publication intent is recorded: waits, bounded, until no other Git process (an agent's
  * Git command in another worktree, ADR 0028) holds a lock the fast-forward needs. When the wait
@@ -124,7 +132,7 @@ async function persistStage(
 /**
  * Real Git publication, scoped to a verified Worktree Close fast-forward.
  * Never available through CLI/HTTP until T16's project-wide permission gate.
- * A journaled but uncertain effect remains owned and cannot be replayed.
+ * A journaled but uncertain effect remains owned and is proven, never replayed.
  */
 export async function publishCloseGitFastForward(
   engine: SpecFlowEngine,
@@ -182,7 +190,7 @@ export async function publishCloseGitFastForward(
     });
   } catch {
     // A failure or lost child process is NOT evidence of no side effects.
-    throw recovery('Git publication may have changed HEAD/index/files; inspect before recovery.');
+    throw unfinishedMerge(target.branch, integration.sourceCommit);
   }
 
   // Test-only crash point: Git has exited successfully but reconciliation
@@ -194,9 +202,10 @@ export async function publishCloseGitFastForward(
 }
 
 /**
- * Reconcile WITHOUT rerunning Git. The boolean is an internal trusted
- * operator/process quiescence assertion, not a public caller-supplied bypass.
- * Unknown or modified checkout state retains journal ownership for recovery.
+ * Reconcile WITHOUT rerunning Git, also for a Close that is resumed. The boolean is an internal
+ * trusted process quiescence assertion, not a public caller-supplied bypass. The proof itself fails
+ * while a merge still runs: Git holds `index.lock` during the checkout and moves HEAD last.
+ * Unknown or modified checkout state retains journal ownership; the refusal names the commit.
  */
 export async function reconcileCloseGitPublication(
   engine: SpecFlowEngine,
@@ -283,9 +292,15 @@ export async function reconcileCloseGitPublication(
       expectedBranch: target.branch,
       expectedCommit: candidate,
       expectedTree: candidateTree,
+    }).catch(() => {
+      throw unfinishedMerge(target.branch, candidate);
     });
     await verifyCloseSpecificationTrees(journal, integration.sourceCommit, candidate);
-  } catch {
+  } catch (error) {
+    if (error instanceof CloseOperationError && error.unfinishedMerge) {
+      throw error;
+    }
+
     throw recovery('Destination Git HEAD, index, physical tree or source identity is unproven.');
   }
 
@@ -676,7 +691,7 @@ export async function publishDivergentCloseCandidate(
   }
 
   // From this point no exception authorizes a Git retry: the journal owns
-  // both source and primary until an operator proves subprocess quiescence.
+  // both source and primary until the published commit is proven.
   const target = record.plan.target;
   const candidate = record.scratch.candidateCommit;
   const disabledHooksDirectory = await disabledIntegrationHooksDirectory(engine);
@@ -695,7 +710,7 @@ export async function publishDivergentCloseCandidate(
       sourceCommit: candidate,
     });
   } catch {
-    throw recovery('Divergent Git publication outcome is uncertain; reconcile without replay.');
+    throw unfinishedMerge(target.branch, candidate);
   }
 
   return reconcileCloseGitPublication(engine, operationId, true);

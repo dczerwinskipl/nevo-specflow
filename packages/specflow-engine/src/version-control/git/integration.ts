@@ -115,6 +115,9 @@ export async function inspectGitIntegrationEvidence(
   };
 }
 
+/** Killing the merge leaves a half-written checkout, so it gets the time a large one needs. */
+const CHECKOUT_TIMEOUT_MS = 5 * 60_000;
+
 /**
  * One bounded mutating operation on the ALREADY checked-out target checkout.
  * The lifecycle caller must have persisted integration-publish-initiated and
@@ -130,8 +133,6 @@ export async function publishGitFastForward(input: {
   /** Verified empty hooks directory owned by the Engine, never the checkout. */
   readonly disabledHooksDirectory: string;
   readonly sourceCommit: string;
-  /** Deadline of the merge (default: the one of every Git mutation). */
-  readonly timeoutMs?: number;
 }): Promise<void> {
   const { root, expectedTargetCommit, expectedTargetBranch, disabledHooksDirectory, sourceCommit } =
     input;
@@ -177,7 +178,7 @@ export async function publishGitFastForward(input: {
         '--no-edit',
         sourceCommit,
       ],
-      { ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}) },
+      { timeoutMs: CHECKOUT_TIMEOUT_MS },
     ).catch((error: unknown) => {
       if (error instanceof GitCapabilityError) {
         throw error;

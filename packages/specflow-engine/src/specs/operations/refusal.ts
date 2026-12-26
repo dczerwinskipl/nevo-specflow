@@ -16,6 +16,7 @@ import {
   CloseOperationError,
   type CloseRepositoryBlocker,
   type SpecificationExitBlocker,
+  type UnfinishedMerge,
   type WorktreeFiles,
 } from '../lifecycle';
 import { SpecificationError, type SpecificationErrorCode } from '../model';
@@ -62,6 +63,7 @@ export interface CloseRefusal {
   readonly paths?: readonly string[];
   readonly setAsideWork?: readonly SetAsideBlocker[];
   readonly worktree?: WorktreeFiles;
+  readonly unfinishedMerge?: UnfinishedMerge;
 }
 
 type KnownCode =
@@ -216,7 +218,7 @@ export function describeCloseRefusal(error: unknown): CloseRefusal | undefined {
 }
 
 function describeCloseError(error: CloseOperationError): CloseRefusal {
-  const { code, heldBy, repository, paths, setAside, worktree } = error;
+  const { code, heldBy, repository, paths, setAside, worktree, unfinishedMerge } = error;
   // The owner of an agent's claim is its Session.
   const blockers =
     heldBy?.kind === 'external'
@@ -248,5 +250,6 @@ function describeCloseError(error: CloseOperationError): CloseRefusal {
     ...(code === 'CLOSE_EXTERNAL_MERGE_MISMATCH' && paths.length > 0 ? { paths } : {}),
     ...(setAside.length > 0 ? { setAsideWork: setAside } : {}),
     ...(worktree ? { worktree } : {}),
+    ...(unfinishedMerge ? { unfinishedMerge } : {}),
   };
 }

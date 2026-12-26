@@ -112,6 +112,8 @@ describe('GET /api/specs/archetypes', () => {
         'architecture',
         'feature',
         'minimal',
+        'new-product',
+        'visual-identity',
       ]);
       expect(catalogue.documentTypes.every((type) => type.instructions.length > 0)).toBe(true);
 
@@ -220,7 +222,12 @@ describe('definition problems on the catalogue route', () => {
         archetypes: { id: string }[];
         problems: { source: string; code: string }[];
       }>();
-      expect(body.archetypes.map((item) => item.id)).toEqual(['architecture', 'minimal']);
+      expect(body.archetypes.map((item) => item.id)).toEqual([
+        'architecture',
+        'minimal',
+        'new-product',
+        'visual-identity',
+      ]);
       expect(body.problems).toEqual([
         expect.objectContaining({
           source: 'specification-archetype/feature.yaml',

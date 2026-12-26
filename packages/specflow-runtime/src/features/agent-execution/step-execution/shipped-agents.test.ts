@@ -3,9 +3,11 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
+import { loadShippedExecutionEntities } from '@nevo/specflow-engine/demo';
 
 import { antigravityModels } from '../../sessions/providers/antigravity/discovery';
 import { claudeModels } from '../../sessions/providers/claude/discovery';
+import { BRIEF_TEXT_BUDGET } from '../brief/text';
 import { withOfferedModel } from './availability';
 
 /*
@@ -99,4 +101,26 @@ describe('the agents of the shipped roles', () => {
       }
     },
   );
+});
+
+describe('the instructions of the shipped roles and steps', () => {
+  it('fit into the brief, so no agent starts with a cut text', async () => {
+    const { archetypes, workflows } = await loadShippedExecutionEntities();
+    const texts = [
+      ...archetypes.map(({ id, instructions }) => ({ of: id, text: instructions ?? '' })),
+      ...workflows.flatMap((workflow) =>
+        workflow.steps.map(({ id, instructions }) => ({
+          of: `${workflow.id}/${id}`,
+          text: instructions ?? '',
+        })),
+      ),
+    ];
+
+    expect(texts.filter(({ text }) => text !== '').map(({ of }) => of)).toEqual(
+      expect.arrayContaining(['design-director', 'specification-new-product/look-review']),
+    );
+    expect(texts.filter(({ text }) => text.length > BRIEF_TEXT_BUDGET).map(({ of }) => of)).toEqual(
+      [],
+    );
+  });
 });

@@ -109,7 +109,7 @@ Specification but kept a conflicting integration scratch checkout: once the oper
 scratch and confirmed that no Git process uses it, it records the scratch as retired, so a new
 Worktree Close can run. `specs recover` resumes an interrupted Create with the intent it recorded.
 
-`specs create` requires `--archetype <id>` (`minimal`, `feature`, `architecture`; there is no default, a missing
+`specs create` requires `--archetype <id>` (shipped: `minimal`, `feature`, `architecture`, `visual-identity`, `new-product`; there is no default, a missing
 option is a usage error naming it). `--with <templateId>` is repeatable (each id once) and selects suggested
 documents of the archetype; an unknown archetype or id is `ARCHETYPE_UNKNOWN`. The CLI uses the catalogue of the
 installed Engine, so it is current by construction; the output (`--json` or human) lists the created document ids.

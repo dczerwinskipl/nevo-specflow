@@ -22,7 +22,9 @@ describe('the shipped Specification archetypes', () => {
     );
     const catalogue = resolveExecutionCatalogue(loaded);
     const archetypes = [...(loaded.definitions.get('specification-archetype')?.keys() ?? [])];
-    expect(archetypes).toEqual(expect.arrayContaining(['architecture', 'feature', 'minimal']));
+    expect(archetypes).toEqual(
+      expect.arrayContaining(['architecture', 'feature', 'minimal', 'new-product']),
+    );
 
     for (const archetype of archetypes) {
       const binding = resolveSpecificationExecution(catalogue, archetype);
@@ -52,7 +54,13 @@ describe('archetypeFirstStep', () => {
     );
     const catalogue = resolveExecutionCatalogue(loaded);
 
-    for (const archetype of ['architecture', 'feature', 'minimal']) {
+    for (const archetype of [
+      'architecture',
+      'feature',
+      'minimal',
+      'new-product',
+      'visual-identity',
+    ]) {
       const binding = resolveSpecificationExecution(catalogue, archetype);
       if (binding.kind !== 'resolved') {
         throw new Error(binding.message);

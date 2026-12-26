@@ -12,6 +12,14 @@ import { writeOutcomeUnknown } from '../../../shared/http/apiErrorCode';
 import { sendRetained, type RequestAttempt } from '../../../shared/operations/retainedRequest';
 import { refusalReason, sessionErrorCode, type ManagedSessionsApi } from './api';
 import { applySessionEvent, conversationWindow, mergeEntries, prependHistory } from './model';
+import {
+  outgoingMessage,
+  withArrived,
+  withoutSent,
+  withSent,
+  type ConversationPoint,
+  type OutgoingMessage,
+} from './outgoingMessages';
 import { newId } from '../../../shared/ids/newId';
 
 /** An interaction answer without its idempotency key, which the feed retains. */
@@ -65,10 +73,15 @@ export interface FeedState {
   pendingUnreadable: boolean;
   draft: string;
   /**
-   * A Send waits for its answer: its message is out of `draft`, which takes the next one. A Send
-   * that fails puts it back in front of what was typed meanwhile.
+   * A Send waits for its answer: its message is out of `draft`, which takes the next one, and in
+   * `outgoing`. A Send that fails puts it back in front of what was typed meanwhile.
    */
   sending: boolean;
+  /**
+   * The messages sent here that the snapshot does not have yet, oldest first: from the press until
+   * the Runtime's copy arrives, which may be before or after its answer, or until the Send fails.
+   */
+  outgoing: readonly OutgoingMessage[];
   /** Next-Turn model override; omitted inherits the Session's current model. */
   modelOverride?: string;
   /** Next-Turn effort override; omitted inherits the Session's current effort. */
@@ -164,20 +177,10 @@ export function createSessionFeed(
     }
   };
 
-  /** A sent message back in front of the text typed after it. */
-  const withSent = (message: string, typed: string) =>
-    typed ? `${message.trimEnd()}\n\n${typed}` : message;
-  /** The text typed after a sent message; text that does not start with it stays as it is. */
-  const withoutSent = (message: string, draft: string) => {
-    const front = withSent(message, ' ').slice(0, -1);
-
-    return draft === message ? '' : draft.startsWith(front) ? draft.slice(front.length) : draft;
-  };
-
   let pending: StartTurn | undefined;
-  // The newest entry ordinal known when the retained Send was first attempted in this view (absent
-  // after a reload): a newer request entry is that Send arriving.
-  let sentAfter: number | undefined;
+  // What was known when the retained Send was first attempted in this view (absent after a reload):
+  // a newer request entry is that Send arriving.
+  let sentSince: ConversationPoint | undefined;
   // `unreadable`: a record is there but malformed (explicit discard only); `unavailable`: the
   // storage itself cannot be read (blocks until it can).
   let retention: 'ready' | 'unreadable' | 'unavailable' = 'ready';
@@ -274,6 +277,7 @@ export function createSessionFeed(
     archivedRefusal: false,
     draft: read(':draft'),
     sending: false,
+    outgoing: [],
     ...(pending ? { pending } : {}),
   };
   const listeners = new Set<() => void>();
@@ -310,7 +314,7 @@ export function createSessionFeed(
       delete next.sendFailure;
     }
 
-    state = next;
+    state = withArrived(next);
   };
 
   const publish = () => {
@@ -454,6 +458,9 @@ export function createSessionFeed(
     try {
       while (!signal.aborted && token === generation) {
         const attemptsRead = ++attemptReads;
+        const accepted = new Set(
+          state.outgoing.flatMap((message) => (message.turnId ? [message.entry.id] : [])),
+        );
         const read = await api.snapshot(sessionId, signal);
         if (signal.aborted || token !== generation) {
           return;
@@ -505,13 +512,18 @@ export function createSessionFeed(
           ...fresh.entries.flatMap((entry) => (entry.turnId ? [entry.turnId] : [])),
         ]);
         latestOrdinal = -1;
+        const arrived = withArrived({ snapshot, outgoing: state.outgoing });
         notify({
           ...state,
-          snapshot,
+          snapshot: arrived.snapshot,
           connection: 'connected',
           archivedRefusal: false,
           detached: keep,
           hasNew,
+          // Accepted before this read, so it has them, if only in its older history.
+          outgoing: keep
+            ? arrived.outgoing
+            : arrived.outgoing.filter((message) => !accepted.has(message.entry.id)),
           latestTurnId: latestTurnAfter(
             state.latestTurnId,
             fresh.entries,
@@ -580,6 +592,23 @@ export function createSessionFeed(
       }
     }
   }
+
+  const conversationPoint = (): ConversationPoint => ({
+    ordinal: latestOrdinal,
+    messageIds: new Set(
+      state.snapshot?.session.agentAttempt?.messages.map((message) => message.messageId),
+    ),
+  });
+  /**
+   * For a request retained before a reload, which may have arrived: the newest request is its copy
+   * when it says the same.
+   */
+  const beforeNewestRequest = (): ConversationPoint => ({
+    ordinal:
+      (state.snapshot?.entries.findLast((entry) => entry.kind === 'request')?.ordinal ??
+        latestOrdinal + 1) - 1,
+    messageIds: new Set(),
+  });
 
   /**
    * `workModeDefault`: the work mode the Composer shows when nothing is picked but which the Session
@@ -656,19 +685,20 @@ export function createSessionFeed(
       return;
     }
 
-    sentAfter ??= state.pending ? undefined : latestOrdinal;
+    sentSince ??= state.pending ? undefined : conversationPoint();
     // The stored draft keeps the message in front until it is accepted, for a view opened meanwhile.
     notify({
       ...state,
       pending: request,
       sending: true,
+      outgoing: [...state.outgoing, outgoingMessage(request, sentSince ?? beforeNewestRequest())],
       draft: withoutSent(request.message, state.draft),
       commandBusy: true,
       commandError: false,
     });
     try {
       const started = await api.start(sessionId, request);
-      sentAfter = undefined;
+      sentSince = undefined;
       // Keep the exact command retryable until its durable record is gone.
       // Acknowledgement alone must not let a newer command replace this record.
       if (storage.getItem(key + ':pending') === JSON.stringify(request)) {
@@ -680,7 +710,14 @@ export function createSessionFeed(
       }
 
       save(':draft', withoutSent(request.message, read(':draft')));
-      const next: FeedState = { ...state, sending: false, commandBusy: false };
+      const next: FeedState = {
+        ...state,
+        sending: false,
+        outgoing: state.outgoing.map((message) =>
+          message.entry.id === request.requestId ? { ...message, turnId: started.turnId } : message,
+        ),
+        commandBusy: false,
+      };
       delete next.pending;
       notify(next);
       if (started.delivery === 'queued' || started.delivery === 'delivered') {
@@ -700,6 +737,7 @@ export function createSessionFeed(
       const next: FeedState = {
         ...state,
         sending: false,
+        outgoing: state.outgoing.filter((message) => message.entry.id !== request.requestId),
         draft: withSent(request.message, state.draft),
         commandBusy: false,
         // Archived elsewhere: a definite refusal with its own note, not the retry copy.
@@ -709,7 +747,7 @@ export function createSessionFeed(
       const released = definite && releaseRetained(JSON.stringify(request));
       if (released) {
         delete next.pending;
-        sentAfter = undefined;
+        sentSince = undefined;
       }
 
       if (!archived) {
@@ -815,8 +853,8 @@ export function createSessionFeed(
     const newest = requests.at(-1);
     const arrived =
       !!fresh.activeTurn ||
-      (sentAfter !== undefined
-        ? requests.some((entry) => entry.ordinal > sentAfter!)
+      (sentSince !== undefined
+        ? requests.some((entry) => entry.ordinal > sentSince!.ordinal)
         : !!newest && request.message.startsWith(newest.text.text));
     notify({ ...state, commandBusy: false });
     if (arrived) {
@@ -831,7 +869,7 @@ export function createSessionFeed(
       return;
     }
 
-    sentAfter = undefined;
+    sentSince = undefined;
     const next: FeedState = {
       ...state,
       commandError: false,

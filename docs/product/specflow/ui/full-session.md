@@ -379,8 +379,8 @@ RESULT                        Copy    the original output, verbatim, no gutter
     the Session mode before the continuation starts.
   - A delivered message is the owner's own message in the conversation, where the agent got it
     (between its steps, or after the brief of a Continue). A message not delivered yet follows the
-    conversation in the same bubble, in the order sent; after a send it shows Queued until the
-    conversation shows it Delivered.
+    conversation in the same bubble, in the order sent; it shows Queued from the press of Send until
+    the conversation shows it Delivered.
   - When the attempt did not continue by itself with queued messages, one attention note under them
     says why (the workflow's sentence) and what to do.
   - Once the attempt ended (`open: false`), the messages it never delivered stay listed as Not
@@ -427,9 +427,12 @@ RESULT                        Copy    the original output, verbatim, no gutter
   model keeps the chosen effort when it offers it, else takes its own first one, shown at once.
   There is no **Default** effort here: a Turn that names none inherits the Session's. A provider
   without models or without the model override renders neither.
-- **While a message is being sent** (until the Runtime accepts it) the Composer empties, keeps the focus
-  and takes the next message; only Send waits. A Send that fails puts its message back in front of what was
-  typed meanwhile. While its outcome is unknown the text is locked, because a retry sends the same request.
+- **While a message is being sent** (until the Runtime answers) it stands at the end of the
+  conversation in the person's own bubble, from the press on, with no mark of its own; the Runtime's
+  copy then takes its place, so it is there once and does not move. The Composer empties in the same
+  moment, keeps the focus on the split layout and takes the next message; only Send waits. A Send
+  that fails takes its message out of the conversation and puts it back in front of what was typed
+  meanwhile. While its outcome is unknown the text is locked, because a retry sends the same request.
 - **Refused vs unknown outcome.** A definitely refused Send (any 4xx, including a start's 409
   `SESSION_RECOVERY_REQUIRED`: its admission is one transaction, so nothing was started) is
   released: draft and overrides stay for the user to adjust and resend. Only an answer that was lost

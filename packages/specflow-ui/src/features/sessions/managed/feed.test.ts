@@ -3,7 +3,7 @@ import { HttpClientError, type HttpRequestClient } from '@nevo/http-client';
 import type { SessionSnapshot, SessionChange } from '@nevo/specflow-contracts/sessions';
 import { ApiError } from '../../../api';
 import { createManagedSessionsApi, type ManagedSessionsApi } from './api';
-import { createSessionFeed } from './feed';
+import { createSessionFeed, type FeedState } from './feed';
 
 const snapshot = {
   session: { sessionId: 'session' },
@@ -45,6 +45,8 @@ function setup() {
 
   return { storage, api, start };
 }
+
+const shown = (state: FeedState) => state.outgoing.map(({ entry }) => entry.text.text);
 
 describe('Session feed operation lifetime', () => {
   it('rechecks external login and reloads availability without replaying a retained request', async () => {
@@ -594,12 +596,17 @@ describe('Session feed operation lifetime', () => {
       feed.setDraft('First');
       const sent = feed.send();
       expect(feed.getSnapshot()).toMatchObject({ draft: '', sending: true });
-      expect(opened().draft).toBe('First');
+      expect(shown(feed.getSnapshot())).toEqual(['First']);
+      expect(opened()).toMatchObject({ draft: 'First', outgoing: [] });
       feed.setDraft('Next');
       expect(opened().draft).toBe('First\n\nNext');
       settle();
       await sent;
-      expect(feed.getSnapshot()).toMatchObject({ draft: 'First\n\nNext', sending: false });
+      expect(feed.getSnapshot()).toMatchObject({
+        draft: 'First\n\nNext',
+        sending: false,
+        outgoing: [],
+      });
       expect(opened().draft).toBe('First\n\nNext');
       expect(feed.getSnapshot().pending?.message).toBe(pending);
 

@@ -181,18 +181,23 @@ export function useDocumentSave({
             ? reconcileSavedDraft(saved, variables.content, result.document.revision)
             : undefined,
         );
-        cache.setQueryData<DocumentContent>(
-          documentKeys.detail(variables.specId, variables.documentId),
-          (existing) =>
-            existing
-              ? {
-                  ...existing,
-                  content: variables.content,
-                  size: new TextEncoder().encode(variables.content).length,
-                  revision: result.document.revision,
-                }
-              : existing,
+        const queryKey = documentKeys.detail(variables.specId, variables.documentId);
+        // A read still running may answer with the text before this save, which the preview would
+        // then show: it is dropped and the document read again.
+        const readAgain = cache.isFetching({ queryKey, exact: true }) > 0;
+        cache.setQueryData<DocumentContent>(queryKey, (existing) =>
+          existing
+            ? {
+                ...existing,
+                content: variables.content,
+                size: new TextEncoder().encode(variables.content).length,
+                revision: result.document.revision,
+              }
+            : existing,
         );
+        if (readAgain) {
+          void cache.invalidateQueries({ queryKey, exact: true });
+        }
       } else {
         await cache.invalidateQueries({
           queryKey: documentKeys.detail(variables.specId, variables.documentId),

@@ -24,6 +24,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -355,7 +356,7 @@ export function DocumentEditorProvider({
     return { checked, toggle: () => setWrapLines(sourcePane, !checked) };
   }, [sourcePane, wrapPreference]);
   const owner = useDocumentSave({ specId, document, draft, onSaved });
-  const { save: saveOwned } = owner;
+  const { save: saveOwned, pendingOf, clearError } = owner;
 
   const { editorRoot, focusEditor, focusContent, focusEditorSoon, focusContentSoon } =
     useEditorFocus();
@@ -403,7 +404,6 @@ export function DocumentEditorProvider({
     },
     [saveOwned, focusEditorSoon, announce, t],
   );
-  const { clearError } = owner;
   /** Replaces the draft of the shown document with the version on disk (the new base). */
   const loadDisk = useCallback(async () => {
     const { specId: openSpec, document: open, draft: openDraft } = shown.current;
@@ -509,6 +509,28 @@ export function DocumentEditorProvider({
 
   const saveCode = apiErrorCode(owner.saveError);
   const locked = saveCode === 'DOCUMENT_RECOVERY_REQUIRED';
+  const previewed = markdown && (draft?.editing === false || readOnlyReason !== undefined);
+  // The preview shows the stored draft, which does not know of new reads: without unsaved changes it
+  // takes the version read, on entering the preview and when a read arrives there. The text of an
+  // open editor is never changed. A passive effect, so that a closing editor hands its caret over
+  // first. Only a new read or mode counts: right after a save the draft is ahead.
+  useEffect(() => {
+    const current = document && previewed && !locked ? store.get(specId, document.id) : undefined;
+    if (
+      !document ||
+      !current ||
+      isDraftDirty(current) ||
+      current.revision === document.revision ||
+      // Text typed back to its base while its save runs is unsaved again once the save lands.
+      pendingOf(document.id) !== undefined
+    ) {
+      return;
+    }
+
+    // Without the caret and scroll of the text before: they may point outside the new text.
+    store.set(specId, document.id, { ...draftFor(document), editing: current.editing });
+    clearError(document.id);
+  }, [document, previewed, locked, store, specId, pendingOf, clearError]);
   const session = useMemo<DocumentEditorSession | null>(() => {
     if (!document || !draft) {
       return null;
@@ -689,7 +711,16 @@ export function DocumentEditorProvider({
             onContinue={() => setGuardFor(undefined)}
             onDiscard={() => {
               focusAfterDiscard.current = true;
-              session.setDraft({ content: session.draft.baseline, editing: true });
+              const { document: read, draft: discarded } = session;
+              if (!locked && read.revision !== discarded.revision) {
+                // A newer version was read meanwhile: the edit starts again from it, and a refusal
+                // of the discarded text (the conflict) no longer applies.
+                store.set(specId, read.id, { ...draftFor(read), editing: true });
+                clearError(read.id);
+              } else {
+                session.setDraft({ content: discarded.baseline, editing: true });
+              }
+
               setGuardFor(undefined);
             }}
             onSave={() =>

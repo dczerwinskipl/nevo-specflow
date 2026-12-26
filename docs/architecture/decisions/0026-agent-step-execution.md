@@ -339,6 +339,14 @@ step. **Owner decision 2026-11-21:** the attempt commit also runs when the resul
 the owner's confirmation, so the owner decides on committed work and no agent work is left
 uncommitted by a Reject.
 
+**The Turn that carries out a decision** ([ADR 0042](0042-automation-of-a-specification.md), point 15)
+has no attempt, and its work is committed in the same way when it ends, whoever started it: one commit
+of the ledger entries only that Turn made, whatever `git.commits.auto.documents` says. It declares no
+paths, so files changed outside SpecFlow are never in it. Shared or edited entries refuse it. The subject
+is `spec(specification): decision "<note title>" by agent in <slug>`, with the trailers
+`Nevo-Action: decision-commit`, `Nevo-Note` and `Nevo-Decision`. Otherwise the draft Task it leaves would
+refuse the next start. Every other Turn without an attempt follows the commit policy.
+
 **Amended by ADR 0035 (owner decision 2026-12-15, #328):** an agent's escalating finish (a
 suspension of a Task's step) that leaves uncommitted work is not committed at the finish: it is
 held inside the open attempt for the owner (`held-suspension`). Confirm commits the work as work in

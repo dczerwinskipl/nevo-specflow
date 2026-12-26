@@ -188,9 +188,11 @@ names the note and the `decide` event the caller saw.
 - **The decision in force** is checked again in the section that admits the Turn (`assertDecisionInForce`). A
   decision that was replaced, given back or settled since the start was asked for ends that Turn as never
   started.
-- **What it leaves.** Documents, drafts and notes are SpecFlow's own writes: the commit policy commits them, and
-  without automatic commits they do not keep the next agent from starting. Code it changed against its
-  instructions does: the next start stops with `uncommitted-changes`, and the check names the files.
+- **What it leaves.** Documents, drafts and notes are SpecFlow's own writes. They are committed when its Turn
+  ends, also without automatic commits ([commit policy](document-commit-policy.md#commits-of-workflow-state)),
+  so the next start finds nothing of them. A refused commit (files shared with somebody else or edited since)
+  and code it changed against its instructions stop the next start with `uncommitted-changes`, and the check
+  names the files.
 
 ## State
 

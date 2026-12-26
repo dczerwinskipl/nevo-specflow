@@ -317,6 +317,11 @@ published change is ONE document operation of action `workflow` (contract
     Specification's own checkout (`attemptCommitHolds`, see [Agent writes](#agent-writes)), resolved
     with the Specification, so an Engine opened on the primary checkout leaves out the entries of an
     attempt in a linked worktree.
+- **Turns that carry out a decision.** With automatic commits off, a Turn without an attempt leaves its
+  writes in the ledger until the owner commits them. The Turn that carries out an owner's decision is the
+  exception: `commitDecisionTurn` commits the entries only that Turn made, once, when its claim settled
+  ([ADR 0026, D15](../decisions/0026-agent-step-execution.md#d15--one-attempt-commit-at-finish)). An entry
+  shared with another author or edited since refuses the whole commit, and the files stay in the ledger.
 - **Workflow subjects** follow the same rule as document subjects: at most 72 characters and never cut. When
   `<summary> in <slug>` does not fit, the summary goes alone, then `change the workflow state`; the body then holds the
   summary and `Specification: <slug>`.

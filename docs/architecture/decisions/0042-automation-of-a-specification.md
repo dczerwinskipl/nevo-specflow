@@ -110,7 +110,10 @@ stops where the owner is needed.
     When no agent can be started, or it ended without settling the request, the owner is asked, and starts the
     same kind of Session. An agent that is only busy or at its limit is waited for; that is no try. Neither is a
     start whose Turn provably never reached an agent: automation starts again, three times at most. Anything
-    else counts, so no second agent does what a first one may have done.
+    else counts, so no second agent does what a first one may have done. What that agent changed through
+    SpecFlow is committed when its Turn ends ([ADR 0026](0026-agent-step-execution.md), D15), so it does not
+    stop the next start. When that commit is refused, or the agent changed other files, automation stops with
+    the uncommitted changes and names them.
 
 ## Alternatives considered
 

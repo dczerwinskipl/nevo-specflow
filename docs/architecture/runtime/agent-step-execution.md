@@ -730,6 +730,13 @@ action id is derived from `(attemptId, attempt-commit)`; a run repeated after a 
 same manual commit from its journal; an owner's retry is a new run id. With Git off it is
 `skipped: git-disabled`; with nothing to commit `skipped: nothing-to-commit`.
 
+**Commit of a Turn that carried out a decision** (`commitDecisionTurn`, the same `commitTurnsWork` as the
+attempt commit): made after the claim settled and before the Turn's end is announced, so automation looks
+at a committed checkout. Its operation id is derived from the Turn. When the Runtime stops between the
+two, the recovery of the Turn makes the commit or finds it made. A refused one is logged and leaves the
+files uncommitted. Only the Turn of the start is committed; a message the owner sends later in that
+Session starts an ordinary ad-hoc Turn.
+
 ## Owner actions during and after an attempt
 
 All are owner routes (`spec.manage`) or the offline CLI's `local:<os-user>`; an agent Turn cannot

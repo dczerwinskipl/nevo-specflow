@@ -185,6 +185,8 @@ describe('definitions list, show and validate', () => {
       'architecture',
       'feature',
       'minimal',
+      'new-product',
+      'visual-identity',
     ]);
 
     const human = command(root);

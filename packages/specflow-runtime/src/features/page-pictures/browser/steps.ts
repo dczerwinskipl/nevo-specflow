@@ -111,7 +111,7 @@ async function candidatesOf({ places, text }: Group): Promise<readonly Candidate
 
         return [
           (around?.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 60),
-          own || (element.getAttribute('aria-label') ?? ''),
+          own || (element.labels?.[0]?.innerText ?? element.getAttribute('aria-label') ?? ''),
         ];
       });
     },
@@ -194,7 +194,12 @@ async function press(target: Locator): Promise<void> {
     try {
       await target.click({ trial: true, timeout: 300 });
     } catch {
-      await label.click(limit);
+      // Near its start, where the look of the box is: a link may be in the middle of the text.
+      const box = await label.boundingBox();
+      await label.click({
+        ...limit,
+        ...(box ? { position: { x: Math.min(8, box.width / 2), y: box.height / 2 } } : {}),
+      });
 
       return;
     }

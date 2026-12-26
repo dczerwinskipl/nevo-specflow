@@ -184,6 +184,7 @@ describe.skipIf(!installed && !process.env.CI)(
          <ul><li>Room 101 <button onclick="log('101')">Edit</button></li><li>Room 102 <button onclick="log('102')">Edit</button></li></ul>
          <p>Only words</p><h2>Open</h2><div id="card" style="cursor:pointer"><span>Open</span></div>
          <label style="position:relative"><input type="radio" onchange="log('radio')" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)"><div>Deluxe</div></label>
+         <label><input type="checkbox" onchange="log('terms')" style="opacity:0;position:absolute;width:0;height:0">I accept the <a href="#t" onclick="log('link')">terms of service and the privacy policy</a></label>
          <div onclick="log('menu')" aria-label="Menu" style="width:20px;height:20px"></div><button onclick="log('pay')">Pay in 4:12</button>
          <label>Guests <input oninput="log(value)"></label><label>Guests <input oninput="log('second ' + value)"></label>
          <script>const log = (text) => document.body.insertAdjacentHTML('beforeend', '<button>did ' + text + '</button>');card.addEventListener('click', () => log('card'))</script>`,
@@ -210,6 +211,8 @@ describe.skipIf(!installed && !process.env.CI)(
           { click: 'did menu' },
           { click: 'Pay' },
           { click: 'did pay' },
+          { click: 'I accept' },
+          { click: 'did terms' },
         ),
         failureOf({ click: 'Edit' }),
         failureOf({ click: 'Only words' }),
@@ -221,6 +224,7 @@ describe.skipIf(!installed && !process.env.CI)(
       expect(more.failedStep).toBeUndefined();
       expect(more.notes).toEqual([
         'Step 5 clicked "Pay in 4:12": nothing is called exactly "Pay".',
+        'Step 7 clicked "I accept the terms of service and the privacy policy": nothing is called exactly "I accept".',
       ]);
       expect(several).toEqual({
         step: 1,

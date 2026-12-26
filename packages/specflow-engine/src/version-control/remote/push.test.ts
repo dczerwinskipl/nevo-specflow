@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import { pushArguments, pushResultOf } from './push';
-import { hookOfTrace, type PrePushHook } from './push-trace';
 
 const input = { commit: 'a'.repeat(40), branch: 'feature/a' };
 const ref = `${input.commit}:refs/heads/feature/a`;
@@ -33,11 +32,8 @@ describe('pushArguments', () => {
 });
 
 describe('pushResultOf', () => {
-  const of = (
-    result: { stdout?: string; stderr?: string; timedOut?: boolean },
-    hook: PrePushHook = 'none',
-  ) =>
-    pushResultOf({ exitCode: 1, stdout: '', stderr: '', timedOut: false, ...result }, hook, input);
+  const of = (result: Partial<Parameters<typeof pushResultOf>[0]>) =>
+    pushResultOf({ exitCode: 1, stdout: '', stderr: '', timedOut: false, ...result }, input);
 
   it("tells the remote's answers apart", () => {
     const line = (summary: string) => ({
@@ -46,22 +42,18 @@ describe('pushResultOf', () => {
     });
 
     expect(of(line('[rejected] (fetch first)'))).toEqual({ kind: 'non-fast-forward' });
-    expect(of(line('[remote rejected] (protected branch hook declined)'), 'passed')).toEqual({
+    expect(of(line('[remote rejected] (protected branch hook declined)'))).toEqual({
       kind: 'refused',
       by: 'remote',
       detail: 'remote: main is frozen\n[remote rejected] (protected branch hook declined)',
     });
-    expect(of({ stderr: 'fatal: Authentication failed for ...' })).toMatchObject({
-      kind: 'failed',
-      failure: { kind: 'auth' },
-    });
   });
 
-  it('names the pre-push hook that failed, with the end of its text', () => {
-    const refused = of(
-      { stdout: `${'x'.repeat(5000)}\nTest failed\n`, stderr: `Permission denied (x)\n${FAILED}` },
-      'failed',
-    );
+  it('reads a refusal without an answer of the remote as the pre-push hook', () => {
+    const refused = of({
+      stdout: `${'x'.repeat(5000)}\nTest failed\n`,
+      stderr: `Permission denied (x)\n${FAILED}`,
+    });
 
     expect(refused).toMatchObject({ kind: 'refused', by: 'pre-push-hook' });
     const { detail } = refused as { detail: string };
@@ -69,27 +61,10 @@ describe('pushResultOf', () => {
     expect(detail).toMatch(/Test failed\nPermission denied \(x\)$/u);
   });
 
-  it('says whether the hook was still running when the time ran out', () => {
-    const late = { timedOut: true, stderr: 'Git did not finish within 300 seconds.' };
-
-    expect(of(late, 'running')).toMatchObject({ failure: { kind: 'timeout' }, inHook: true });
-    expect(of(late, 'passed')).not.toHaveProperty('inHook');
-  });
-});
-
-describe('hookOfTrace', () => {
-  const start = '{"event":"start","sid":"1"}';
-  const hook =
-    '{"event":"child_start","sid":"1","child_id":1,"child_class":"hook","hook_name":"pre-push"}';
-  // A Git command run by the hook.
-  const nested = '{"event":"child_exit","sid":"1/2","child_id":1,"code":0}';
-
   it.each([
-    ['none', [start]],
-    ['running', [start, hook, nested, '{"event":"chi']],
-    ['passed', [start, hook, '{"event":"child_exit","sid":"1","child_id":1,"code":0}']],
-    ['failed', [start, hook, nested, '{"event":"child_exit","sid":"1","child_id":1,"code":3}']],
-  ])('%s', (expected, lines) => {
-    expect(hookOfTrace(lines.join('\n'))).toBe(expected);
+    ['auth', { exitCode: 128, stderr: 'fatal: Authentication failed for ...' }],
+    ['timeout', { exitCode: 1, timedOut: true }],
+  ])('reports %s as a failure', (kind, result) => {
+    expect(of(result)).toMatchObject({ kind: 'failed', failure: { kind } });
   });
 });

@@ -40,11 +40,10 @@ export async function runRemoteGit(
   cwd: string,
   args: readonly string[],
   timeoutMs: number,
-  extraEnv: GitProcessInput['env'] = {},
 ): Promise<RemoteGitResult> {
   let env: GitProcessInput['env'];
   try {
-    env = { ...REMOTE_ENV, ...extraEnv, ...(await readSshEnvironment(cwd)) };
+    env = { ...REMOTE_ENV, ...(await readSshEnvironment(cwd)) };
   } catch {
     return { exitCode: -1, stdout: '', stderr: NOT_STARTED, timedOut: false };
   }

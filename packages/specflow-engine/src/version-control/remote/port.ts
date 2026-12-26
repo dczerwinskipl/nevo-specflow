@@ -33,12 +33,7 @@ export type RemotePushResult =
       /** What the hook or the remote printed, bounded like {@link RemoteFailure.detail}. */
       readonly detail: string;
     }
-  | {
-      readonly kind: 'failed';
-      readonly failure: RemoteFailure;
-      /** The time ran out while the `pre-push` hook was running. */
-      readonly inHook?: true;
-    };
+  | { readonly kind: 'failed'; readonly failure: RemoteFailure };
 
 /**
  * Git over the network (ADR 0044). It never asks for credentials: Git's own helpers and the SSH

@@ -128,13 +128,6 @@ describe('pushBranch', () => {
       code: 'PUSH_FAILED',
       message: expect.stringContaining('origin does not have the commit') as string,
     });
-
-    published = [older, older];
-    gitPush.mockResolvedValue({ ...late, inHook: true });
-    await expect(pushBranch(engine, request)).rejects.toMatchObject({
-      message: expect.stringContaining('pre-push hook did not finish') as string,
-      details: { refusedBy: 'pre-push-hook' },
-    });
   });
 
   it('sends nothing when it cannot fetch, or while another push of the branch runs', async () => {

@@ -138,7 +138,7 @@ async function push(
     throw movedOnRemote(name, await state());
   }
 
-  throw notPushed(remote.name, result.failure, result.inHook === true, await state());
+  throw notPushed(remote.name, result.failure, await state());
 }
 
 /** The branch and its commit at a moment when nothing blocks a push. */
@@ -174,21 +174,14 @@ function movedOnRemote(name: string, state: BranchRemoteState): BranchRemoteErro
 function notPushed(
   remote: string,
   failure: RemoteFailure,
-  inHook: boolean,
   state: BranchRemoteState,
 ): BranchRemoteError {
   const unverified = state.remote !== null && state.fetch?.failure !== undefined;
-  const message = inHook
-    ? "The repository's pre-push hook did not finish in time, so nothing was pushed."
-    : unverified
-      ? `The push to ${remote} failed (${failure.kind}), and ${remote} could not be asked whether it arrived. Fetch to see it.`
-      : `The push to ${remote} failed (${failure.kind}): ${remote} does not have the commit.`;
+  const message = unverified
+    ? `The push to ${remote} failed (${failure.kind}), and ${remote} could not be asked whether it arrived. Fetch to see it.`
+    : `The push to ${remote} failed (${failure.kind}): ${remote} does not have the commit.`;
 
-  return new BranchRemoteError('PUSH_FAILED', message, {
-    failure,
-    ...(inHook ? { refusedBy: 'pre-push-hook' } : {}),
-    state,
-  });
+  return new BranchRemoteError('PUSH_FAILED', message, { failure, state });
 }
 
 async function holds(root: string, ref: string, commit: string): Promise<boolean> {

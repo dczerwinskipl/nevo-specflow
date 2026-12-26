@@ -1,12 +1,7 @@
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-
 import { GitCapabilityError } from '../../git/errors';
 import { remoteDetailOf, remoteFailureOf } from './failure';
 import type { GitRemote, RemotePushInput, RemotePushResult } from './port';
 import { runRemoteGit, type RemoteGitResult } from './process';
-import { prePushHookOf, type PrePushHook } from './push-trace';
 
 /** Long enough for Git LFS, which uploads its files in the `pre-push` hook. */
 const PUSH_TIMEOUT_MS = 5 * 60_000;
@@ -35,25 +30,25 @@ export function pushArguments(remote: string, input: RemotePushInput): readonly 
 
 const refspecOf = ({ commit, branch }: RemotePushInput): string => `${commit}:refs/heads/${branch}`;
 
-/** What a push did, from Git's `--porcelain` line for the ref and what happened to the hook. */
-export function pushResultOf(
-  result: RemoteGitResult,
-  hook: PrePushHook,
-  input: RemotePushInput,
-): RemotePushResult {
+/**
+ * What a push did. Git exits with 128 when the connection fails, and with 1 when the push was
+ * refused: with a `!` line for the ref by the remote, without one by the `pre-push` hook.
+ */
+export function pushResultOf(result: RemoteGitResult, input: RemotePushInput): RemotePushResult {
   if (result.exitCode === 0) {
     return { kind: 'pushed' };
   }
 
-  if (result.timedOut) {
-    const inHook = hook === 'running' || hook === 'failed';
-
-    return { kind: 'failed', failure: remoteFailureOf(result), ...(inHook ? { inHook } : {}) };
+  if (result.exitCode !== 1 || result.timedOut) {
+    return { kind: 'failed', failure: remoteFailureOf(result) };
   }
 
   // Git's own last line repeats that the push failed.
   const printed = result.stderr.replace(/^error: failed to push some refs to .*$/gmu, '').trim();
-  if (hook === 'failed') {
+  const line = result.stdout
+    .split(/\r?\n/u)
+    .find((entry) => entry.startsWith(`!\t${refspecOf(input)}\t`));
+  if (line === undefined) {
     return {
       kind: 'refused',
       by: 'pre-push-hook',
@@ -61,19 +56,11 @@ export function pushResultOf(
     };
   }
 
-  const line = result.stdout
-    .split(/\r?\n/u)
-    .find((entry) => entry.startsWith(`!\t${refspecOf(input)}\t`));
-  const summary = line?.split('\t')[2] ?? '';
-  if (summary.startsWith('[rejected]')) {
-    return { kind: 'non-fast-forward' };
-  }
+  const summary = line.split('\t')[2] ?? '';
 
-  if (summary.startsWith('[remote rejected]')) {
-    return { kind: 'refused', by: 'remote', detail: remoteDetailOf(`${printed}\n${summary}`) };
-  }
-
-  return { kind: 'failed', failure: remoteFailureOf(result) };
+  return summary.startsWith('[rejected]')
+    ? { kind: 'non-fast-forward' }
+    : { kind: 'refused', by: 'remote', detail: remoteDetailOf(`${printed}\n${summary}`) };
 }
 
 /** {@link RemotePort.push}. */
@@ -83,14 +70,6 @@ export async function pushCommit(
   input: RemotePushInput,
 ): Promise<RemotePushResult> {
   const args = pushArguments(remote.name, input);
-  const directory = await mkdtemp(join(tmpdir(), 'nevo-push-'));
-  const trace = join(directory, 'trace.json');
-  try {
-    const result = await runRemoteGit(root, args, PUSH_TIMEOUT_MS, { GIT_TRACE2_EVENT: trace });
 
-    return pushResultOf(result, await prePushHookOf(trace), input);
-  } finally {
-    // A process the push left behind can still hold the file on Windows.
-    await rm(directory, { recursive: true, force: true }).catch(() => undefined);
-  }
+  return pushResultOf(await runRemoteGit(root, args, PUSH_TIMEOUT_MS), input);
 }

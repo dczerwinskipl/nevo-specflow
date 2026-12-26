@@ -205,8 +205,8 @@ export type IntegrationPullResult = Static<typeof IntegrationPullResultSchema>;
 /**
  * A refused or failed push or pull. `code`: `PUSH_NO_REMOTE`, `PUSH_BLOCKED` (`blockers`),
  * `PUSH_BUSY`, `PUSH_STALE`, `PUSH_CONFIRMATION_REQUIRED`, `PUSH_REJECTED` (the remote has commits
- * the branch does not), `PUSH_REFUSED` (`refusedBy`, `detail`), `PUSH_FAILED` (`failure`; `refusedBy`
- * when the hook did not finish), `PULL_STALE`, or a code of the branch update (`BRANCH_UPDATE_*`).
+ * the branch does not), `PUSH_REFUSED` (`refusedBy`, `detail`), `PUSH_FAILED` (`failure`),
+ * `PULL_STALE`, or a code of the branch update (`BRANCH_UPDATE_*`).
  */
 export const BranchRemoteErrorSchema = Type.Object(
   {

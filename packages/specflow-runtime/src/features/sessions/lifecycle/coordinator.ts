@@ -32,6 +32,7 @@ import type {
   ProviderLimitStop,
   RecordedLimitStop,
   SnapshotSource,
+  OwnerMessage,
   StartAdmission,
   StoreCommand,
   EffectReconciliation,
@@ -88,7 +89,7 @@ export interface TurnStartOptions {
    * In-process only (agent step execution): the owner's messages the brief carries, recorded after
    * it as the owner's own `request` entries, in order.
    */
-  readonly ownerMessages?: readonly { readonly messageId: string; readonly text: string }[];
+  readonly ownerMessages?: readonly OwnerMessage[];
   /**
    * In-process only (agent step execution): the brief sections this Turn delivers and the registry
    * state (`briefDeliveries().basis`) its request was composed against; recorded once the provider
@@ -109,8 +110,8 @@ interface ActiveInvocation {
   admitted: PromiseWithResolvers<void>;
   done: Promise<void>;
   emit: (fact: DriverFact) => Promise<void>;
-  /** What to do once the agent read an owner message given with `deliver`, by its message id. */
-  readers: Map<string, () => Promise<void>>;
+  /** The owner messages given with `deliver`, by id: what each is, and what to do once the agent read it. */
+  readers: Map<string, { origin?: OwnerMessage['origin']; onRead: () => Promise<void> }>;
 }
 
 function inputClosed(): SessionError {
@@ -383,6 +384,8 @@ export function createSessionCoordinator(
   }
 
   const active = new Map<string, ActiveInvocation>();
+  /** The announcement of a changed agent attempt each Session waits for (`attemptChanged`). */
+  const announcing = new Map<string, Promise<void>>();
   let closed = false;
   const closing = new AbortController();
   const call = store.call;
@@ -1057,7 +1060,7 @@ export function createSessionCoordinator(
           ...(options.agentAttempt ? { attemptId: options.agentAttempt.attemptId } : {}),
         };
         const controller = new AbortController();
-        const readers = new Map<string, () => Promise<void>>();
+        const readers: ActiveInvocation['readers'] = new Map();
         let seq = 0,
           tail = Promise.resolve();
         let uncertain = false;
@@ -1078,6 +1081,8 @@ export function createSessionCoordinator(
 
           const operation = tail.then(async () => {
             const next = seq + 1;
+            const origin =
+              fact.kind === 'owner-message' ? readers.get(fact.key)?.origin : undefined;
             const accepted = await persistFact(
               {
                 op: 'fact',
@@ -1086,6 +1091,7 @@ export function createSessionCoordinator(
                 invocationId: admitted.invocationId,
                 driverSeq: next,
                 fact,
+                ...(origin ? { origin } : {}),
               },
               selection.providerId,
               driver,
@@ -1110,7 +1116,7 @@ export function createSessionCoordinator(
               // from that entry, so a delivered message is never sent again.
               const reader = readers.get(fact.key);
               readers.delete(fact.key);
-              await reader?.().catch(() => undefined);
+              await reader?.onRead().catch(() => undefined);
             }
           });
           tail = operation.catch(() => undefined);
@@ -1337,7 +1343,7 @@ export function createSessionCoordinator(
     async deliver(
       sessionId: string,
       turnId: string,
-      message: { readonly messageId: string; readonly text: string },
+      { origin, ...message }: OwnerMessage,
       onRead: () => Promise<void>,
     ): Promise<void> {
       accepting();
@@ -1350,7 +1356,7 @@ export function createSessionCoordinator(
         throw inputClosed();
       }
 
-      live.readers.set(message.messageId, onRead);
+      live.readers.set(message.messageId, { ...(origin ? { origin } : {}), onRead });
       try {
         await live.operation.input(message);
       } catch {
@@ -1508,18 +1514,32 @@ export function createSessionCoordinator(
     },
     /**
      * The agent attempt of the Session changed outside its Turn's own events: open pages read it again.
-     * `taskChangeOpen`: whether its agent waits for the answer to a change of its Task, which the
-     * lists show; `asks`: it asked just now, in this Turn. It only informs, so it never fails.
+     * `taskChangeOpen` reads whether its agent waits for the answer to a change of its Task, which the
+     * lists show; `asks`: it asked in this Turn. Read when it is said, one after another in a Session,
+     * so the last word is the newest state. It only informs, so it never fails.
      */
-    async attemptChanged(
+    attemptChanged(
       sessionId: string,
-      taskChangeOpen: boolean,
+      taskChangeOpen: () => Promise<boolean>,
       asks?: SessionTurn,
     ): Promise<void> {
-      await call({ op: 'announce', sessionId, taskChangeOpen }).catch(() => undefined);
-      if (asks) {
-        turns.asks(asks);
-      }
+      const said = (announcing.get(sessionId) ?? Promise.resolve())
+        .then(async () => {
+          const open = await taskChangeOpen();
+          await call({ op: 'announce', sessionId, taskChangeOpen: open });
+          if (asks && open) {
+            turns.asks(asks);
+          }
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (announcing.get(sessionId) === said) {
+            announcing.delete(sessionId);
+          }
+        });
+      announcing.set(sessionId, said);
+
+      return said;
     },
     async rename(actor: string, sessionId: string, input: RenameSession) {
       accepting();

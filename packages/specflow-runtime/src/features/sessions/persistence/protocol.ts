@@ -24,12 +24,20 @@ import type {
   SessionListOrder,
   NoticeSeverity,
   RequestOrigin,
+  TaskChangeAnswerOrigin,
 } from '@nevo/specflow-contracts/sessions';
 import type { NativeProcessIdentity } from '../providers/process/process-identity';
 import type { WorkAggregate } from '../lifecycle/work-aggregate';
 import type { AssociationWrite } from './associations';
 import type { SessionListPosition } from './catalogue';
 import type { ArtifactPublication, ArtifactReader, PublishedContent } from './artifacts';
+
+/** A message of the owner to the agent of a step; `origin` when it is SpecFlow's, telling an answer of theirs. */
+export interface OwnerMessage {
+  readonly messageId: string;
+  readonly text: string;
+  readonly origin?: TaskChangeAnswerOrigin;
+}
 
 export type { AssociationWrite, StoredAssociation } from './associations';
 export type {
@@ -243,7 +251,7 @@ export type StoreCommand =
       /** In-process only (agent step execution): the Turn's `request` entry is SpecFlow's brief. */
       origin?: RequestOrigin;
       /** In-process only: the owner's messages the brief carries, recorded after it in order. */
-      ownerMessages?: { messageId: string; text: string }[];
+      ownerMessages?: OwnerMessage[];
       /**
        * In-process only (agent step execution): the brief sections this Turn delivers, recorded once
        * the provider answered it, and the registry state its request was composed against.
@@ -285,6 +293,8 @@ export type StoreCommand =
       invocationId: string;
       driverSeq: number;
       fact: DriverFact;
+      /** In-process only: what the delivered owner message (`owner-message`) is, when SpecFlow wrote it. */
+      origin?: TaskChangeAnswerOrigin;
       /** The stopped Turns whose limit has room in the fact's windows (`limitStopsWithRoom`). */
       endedLimitStops?: readonly string[];
     }

@@ -130,6 +130,14 @@ export function createAgentExecutionFeature(
   };
 
   const openAttempts = () => openAgentAttempts(engine, workflowOptions());
+  /** Reads whether the agent of the attempt waits for the answer to a change of its Task. */
+  const waitsForAnswer = (attemptId: string | undefined) => async () => {
+    const journal =
+      attemptId === undefined ? undefined : await (await openAttempts()).journal.read(attemptId);
+
+    return journal !== undefined && hasOpenTaskChange(journal);
+  };
+
   const registry = createCapabilityRegistry(options.random ? { random: options.random } : {});
   const dispatcher = createBrokerDispatcher({
     registry,
@@ -140,13 +148,15 @@ export function createAgentExecutionFeature(
         workflow: (owned) => openWorkflow(engine, { ...workflowOptions(), ownedExecution: owned }),
         attempts: openAttempts,
         taskChangeProposed: ({ sessionId, turnId, specId, scope }) =>
-          options.coordinator?.()?.attemptChanged(sessionId, true, {
-            sessionId,
-            turnId,
-            specId,
-            ...(scope.taskId !== undefined ? { taskId: scope.taskId } : {}),
-            ...(scope.attempt ? { attemptId: scope.attempt.attemptId } : {}),
-          }),
+          options
+            .coordinator?.()
+            ?.attemptChanged(sessionId, waitsForAnswer(scope.attempt?.attemptId), {
+              sessionId,
+              turnId,
+              specId,
+              ...(scope.taskId !== undefined ? { taskId: scope.taskId } : {}),
+              ...(scope.attempt ? { attemptId: scope.attempt.attemptId } : {}),
+            }),
         artifacts: () => options.artifacts?.(),
         // An ad-hoc note's commit is its document operation's. None recorded (Git off, or the
         // record expired) reports none; a corrupt record surfaces as the refusal it is.
@@ -321,32 +331,41 @@ export function createAgentExecutionFeature(
       receipt,
       ...(reportedModel !== undefined ? { reportedModel } : {}),
     });
-    // The proposed change of its Task may have become a note with the finish.
+    // The proposed change of its Task may have become a note with the end of the attempt.
     const journal = await attempts.journal.read(attemptId).catch(() => undefined);
     if (journal?.taskChanges?.length) {
       await options
         .coordinator?.()
-        ?.attemptChanged(journal.actor.details.sessionId ?? '', hasOpenTaskChange(journal));
+        ?.attemptChanged(journal.actor.details.sessionId ?? '', waitsForAnswer(attemptId));
     }
   };
 
   /**
-   * After a restart: the Sessions listed as waiting for the answer to a change of their Task that wait
-   * no more (the Runtime stopped between the answer, or the end of the attempt, and saying so).
+   * After a restart: the Sessions listed as waiting for the answer to a change of their Task are the
+   * ones the journals of the open attempts say wait. The Runtime may have stopped between a proposal, an
+   * answer or the end of an attempt, and saying so.
    */
   async function recheckTaskChanges(attempts: Awaited<ReturnType<typeof openAttempts>>) {
     const coordinator = options.coordinator?.();
     const listed = await coordinator?.store.call<{ sessionId: string; specId?: string }[]>({
       op: 'task-change-sessions',
     });
-    for (const { sessionId, specId } of listed ?? []) {
-      const waits =
-        specId !== undefined &&
-        (await readAgentTaskChangeWaits(attempts.workflow, attempts.journal, specId)).has(
-          sessionId,
-        );
-      if (!waits) {
-        await coordinator?.attemptChanged(sessionId, false);
+    const { journals } = await attempts.journal.listActive();
+    const waiting = new Set<string>();
+    for (const specId of new Set(
+      journals.filter(hasOpenTaskChange).map((journal) => journal.subject.specId),
+    )) {
+      // Only an attempt that is still the active one of its run waits.
+      const waits = await readAgentTaskChangeWaits(attempts.workflow, attempts.journal, specId);
+      for (const sessionId of waits.keys()) {
+        waiting.add(sessionId);
+      }
+    }
+
+    const known = new Set((listed ?? []).map(({ sessionId }) => sessionId));
+    for (const sessionId of new Set([...known, ...waiting])) {
+      if (known.has(sessionId) !== waiting.has(sessionId)) {
+        await coordinator?.attemptChanged(sessionId, () => Promise.resolve(waiting.has(sessionId)));
       }
     }
   }

@@ -390,6 +390,8 @@ async function publishStep(
   }
 
   const { workflow } = dependencies;
+  // A change that became a note stays one when the finish is refused after that.
+  let { taskChanges } = journal;
   try {
     const plan = await planFinish(
       workflow,
@@ -468,6 +470,7 @@ async function publishStep(
 
     if (plan.kind !== 'replayed') {
       judged = await leaveTaskChangeAsNote(dependencies, store, judged);
+      ({ taskChanges } = judged);
     }
 
     if (suspension?.kind === 'held') {
@@ -540,7 +543,11 @@ async function publishStep(
     }
 
     return {
-      journal: { ...journal, proposal: { ...proposal, state: 'refused', refusal } },
+      journal: {
+        ...journal,
+        ...(taskChanges ? { taskChanges } : {}),
+        proposal: { ...proposal, state: 'refused', refusal },
+      },
       outcome: { kind: 'refused', of: 'proposal', refusal },
     };
   }
@@ -697,16 +704,17 @@ async function publishReturn(
     corrupt('The run has no attempt of this agent attempt journal.');
   }
 
-  const applied: AgentAttemptJournal = {
-    ...withoutPendingProposal(journal),
+  const applied = (current: AgentAttemptJournal): AgentAttemptJournal => ({
+    ...withoutPendingProposal(current),
     returnRequest: { ...request, state: 'applied' },
-  };
+  });
   if (record.outcome?.kind === 'returned') {
     await store.apply(journal.subject.specId, {});
 
-    return { journal: applied, outcome: { kind: 'returned' } };
+    return { journal: applied(journal), outcome: { kind: 'returned' } };
   }
 
+  let current = journal;
   try {
     if (record.outcome !== undefined) {
       mismatch(`The attempt ${journal.step}#${String(journal.attempt)} has ended already.`);
@@ -724,11 +732,12 @@ async function publishReturn(
       returning,
       await readReturnNotes(workflow, snapshot, returning),
     );
+    current = await leaveTaskChangeAsNote(dependencies, store, journal);
     const change = await store.apply(journal.subject.specId, plan.change);
     await dependencies.finalize.faults?.('step-published');
 
     return {
-      journal: applied,
+      journal: applied(current),
       outcome: {
         kind: 'returned',
         position: plan.result.position,
@@ -743,7 +752,7 @@ async function publishReturn(
 
     return {
       journal: {
-        ...withoutPendingProposal(journal),
+        ...withoutPendingProposal(current),
         returnRequest: { ...request, state: 'refused', refusal },
       },
       outcome: { kind: 'refused', of: 'return', refusal },

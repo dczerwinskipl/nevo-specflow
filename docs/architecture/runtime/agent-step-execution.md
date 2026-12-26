@@ -847,18 +847,28 @@ The answer (`answerTaskChange`) records the owner's message together with the ch
 | The agent's Turn                                | `delivery`    |
 | ----------------------------------------------- | ------------- |
 | runs and takes messages                         | `delivered`   |
-| runs, but takes none or is ending               | `queued`      |
+| runs, but takes none                            | `queued`      |
 | ended by the agent, without a result            | `continued`   |
 | was stopped or interrupted, or cannot go on now | `on-continue` |
+
+A Turn being stopped counts as stopped. While the answer is passed on, the agent reads as `working`, so nothing
+offers Continue in between. When it turns out to wait for Continue, that is announced again.
+
+The conversation entry of the answer carries `origin` of kind `specflow-task-change-answer`, with the
+`proposalId`, the `taskId` and the `answer` (`allowed`, `denied` or `outdated`). It says for good what the
+message was, also after a later attempt in the same Session.
+
+A request repeated after its change was answered, replaced or left as a note is refused with what became of it.
+A change still open when the attempt ends (finish, take over, Return or Interrupt) becomes a note.
 
 While the change is open the agent waits for the owner, whether its Turn runs or ended: the Task's active work
 is `waiting-for-owner` since `proposedAt` (with `turnEnded` once no Turn runs, so there is nothing to stop),
 automation says `agent-asks`, and the Session's `readiness` is `requiresAttention`, with a `session-input` item.
 All of this is read from the journal. Only the Sessions list, which reads no journals, uses a mark in the Session
-store (`taskChangeOpen`). It is set with a new change, removed with the answer or the end of the attempt, and
-checked against the journals when the Runtime starts. The stored readiness stays as it is, because it decides
-whether a Turn can start. A new change and an
-answer are announced as a `session` change of the Session's stream (`attemptChanged`), and a new one as
+store (`taskChangeOpen`). Each announcement sets it from the journal as it stands then, and a start of the
+Runtime sets and removes it to match the journals of the open attempts. The stored readiness stays as it is,
+because it decides whether a Turn can start. A new change and an answer are announced as a `session` change of
+the Session's stream (`attemptChanged`), and a new one that is still open as
 `session.turn-asks`. A Session read carries the changes of its latest attempt only.
 
 ## Provider permissions (D20)

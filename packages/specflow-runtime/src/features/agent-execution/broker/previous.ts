@@ -237,7 +237,8 @@ function entryOf(entry: ConversationEntry): AgentPreviousEntry {
   switch (entry.kind) {
     case 'request': {
       const origin = entry.origin;
-      if (!origin) {
+      // The owner's own words, or SpecFlow's words for their answer to a Task change.
+      if (origin?.kind !== 'specflow-step-brief') {
         return { ...base, kind: 'owner', ...text };
       }
 

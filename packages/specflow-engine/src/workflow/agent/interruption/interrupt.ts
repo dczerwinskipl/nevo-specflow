@@ -25,6 +25,7 @@ import {
   isSecuredWorkDisposition,
 } from '../journal/model';
 import { currentTurnClaim } from '../owner/claim';
+import { leaveTaskChangeAsNote } from '../task-change/leave-note';
 import { assertWorkSecurable, securePostActions } from '../work-snapshot/decide';
 import { verifyInterruptionWork } from './verify';
 import {
@@ -372,6 +373,7 @@ async function complete(
     (entry) => agentAttemptBindingOf(entry)?.attemptId === interrupting.operationId,
   );
   let position = loaded.run.position;
+  let ending = interrupting;
   if (record?.outcome === undefined) {
     const decision = decide(loaded.definition, loaded.run, {
       kind: 'interrupt',
@@ -381,12 +383,12 @@ async function complete(
     });
     const set = new ExecutionWorkingSet(snapshot, workflow.catalogue);
     set.setRun(interrupting.subject, decision.nextRun);
-    await dependencies
-      .attributedStore(interruption.invocationId)
-      .apply(interrupting.subject.specId, {
-        ...set.change(),
-        summary: `interrupt step ${interrupting.step}${ofSubject(interrupting.subject)} (attempt ${String(interrupting.attempt)})`,
-      });
+    const store = dependencies.attributedStore(interruption.invocationId);
+    ending = await leaveTaskChangeAsNote(dependencies, store, interrupting);
+    await store.apply(interrupting.subject.specId, {
+      ...set.change(),
+      summary: `interrupt step ${interrupting.step}${ofSubject(interrupting.subject)} (attempt ${String(interrupting.attempt)})`,
+    });
     position = decision.nextRun.position;
   } else if (record.outcome.kind !== 'interrupted') {
     throw new WorkflowError(
@@ -396,7 +398,7 @@ async function complete(
   }
 
   await dependencies.journal.publish({
-    ...interrupting,
+    ...ending,
     interruption: { ...interruption, state: 'interrupted' },
     postActions: isSecuredWorkDisposition(interruption.work)
       ? securePostActions(

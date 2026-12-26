@@ -208,7 +208,9 @@ not answer a question while an agent worked on something else.
 - **It is recorded at once,** under the lock every change takes, so no agent can start on the old decision
   meanwhile. There is no queue.
 - **Its commit waits for the end of the Turn** and is a commit of its own. The attempt commit never takes it. When
-  that commit cannot be made, the decision goes with the owner's next commit and holds nobody up.
+  that commit cannot be made, the decision stays uncommitted and holds nobody up. The end of the next Turn in
+  the checkout tries again. With automatic commits off the owner's next commit takes it too, also the one before
+  an agent starts.
 
 ## Consequences
 

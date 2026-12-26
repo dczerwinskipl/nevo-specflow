@@ -28,8 +28,23 @@ export interface ProposeTaskChangeInput {
   readonly reason: string;
 }
 
+/** What a repeated request is told once its proposal does not wait for the owner any more. */
+const ANSWERED = {
+  allowed: 'The owner allowed this change already, and SpecFlow wrote it. Go on by the new text.',
+  denied:
+    'The owner denied this change already. Go on by the present text, and do not propose the same change again.',
+  outdated:
+    'This change was not written, because the text had changed after you proposed it. Read task.md again and propose the change of that text.',
+  replaced:
+    'You replaced this proposal by a newer one, so the owner is not asked about it. Propose it again as a new change if you want this text after all.',
+  closed: 'This proposal does not wait for the owner any more; a note about it was left instead.',
+} as const;
+
 export interface ProposeTaskChangeResult {
-  /** `replaced`: it took the place of the attempt's earlier proposal that was still open. */
+  /**
+   * `replaced`: it took the place of the attempt's earlier proposal that was still open; `replayed`:
+   * the same request again, while its proposal still waits for the owner.
+   */
   readonly kind: 'recorded' | 'replaced' | 'replayed';
   readonly proposalId: string;
 }
@@ -91,7 +106,12 @@ export async function proposeTaskChange(
       .admitWrite({ specId: subject.specId });
     assertCurrentTurn(journal, turn);
     const earlier = journal.taskChanges ?? [];
-    if (earlier.some((change) => change.proposalId === proposalId)) {
+    const known = earlier.find((change) => change.proposalId === proposalId);
+    if (known) {
+      if (known.state !== 'open') {
+        throw new WorkflowError('WORKFLOW_STATE_CONFLICT', ANSWERED[known.state]);
+      }
+
       return { kind: 'replayed', proposalId };
     }
 

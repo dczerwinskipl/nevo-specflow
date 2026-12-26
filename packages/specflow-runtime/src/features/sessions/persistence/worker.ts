@@ -1327,7 +1327,7 @@ export async function runSessionWorker(): Promise<void> {
             undefined,
             undefined,
             undefined,
-            undefined,
+            message.origin,
             { messageId: message.messageId },
           );
         }

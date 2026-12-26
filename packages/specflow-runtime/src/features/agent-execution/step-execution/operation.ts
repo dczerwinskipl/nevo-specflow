@@ -35,6 +35,7 @@ import {
   type AppliedTurnSettings,
   type AgentAttemptJournal,
   type AgentOwnerMessage,
+  type AgentTaskChange,
   type OwnerActor,
   openTaskChangeOf,
   pendingAgentOwnerMessages,
@@ -52,6 +53,7 @@ import {
   canViewLimits,
   SessionError,
   withoutLimitCause,
+  type OwnerMessage,
   type SessionCoordinator,
   type SessionReferenceOwner,
 } from '../../sessions';
@@ -96,6 +98,7 @@ import {
   type RequestOrigin,
   type SessionInfo,
   type SessionMode,
+  type TaskChangeAnswerOrigin,
   type WorkSummary,
 } from '@nevo/specflow-contracts/sessions';
 
@@ -287,6 +290,17 @@ function inMode(
     ...(mode ? { mode } : {}),
     ...(effective !== undefined ? { providerModeId: effective } : {}),
   };
+}
+
+/** What the message of an answered Task change is in the conversation; `undefined` without an answer. */
+function taskChangeAnswerOf({
+  state,
+  proposalId,
+  taskId,
+}: AgentTaskChange): TaskChangeAnswerOrigin | undefined {
+  return state === 'allowed' || state === 'denied' || state === 'outdated'
+    ? { kind: 'specflow-task-change-answer', proposalId, taskId, answer: state }
+    : undefined;
 }
 
 /**
@@ -506,7 +520,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   const { engine } = dependencies;
   /** One owner message or continuation of a Session at a time, in the order asked. */
   const chains = new Map<string, Promise<unknown>>();
-  /** Attempts whose Task change is answered now: they wait for nobody else until they went on. */
+  /** Attempts whose Task change is answered now, until the answer is passed on or left to Continue. */
   const answering = new Set<string>();
   /** Turns whose end this process waits for to continue with the messages they did not take. */
   const watched = new Set<string>();
@@ -1029,7 +1043,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
 
     const ended = () => {
       const end = recorded?.ending
-        ? turnEndOf(recorded.ending, active.journal.proposal !== undefined)
+        ? turnEndOf(recorded.ending, active.journal.proposal?.invocationId === turn.invocationId)
         : undefined;
 
       return { state: 'ended' as const, ...(end ? { end } : {}) };
@@ -1068,19 +1082,30 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
    * What a reader is told of the attempt's current Turn (`shown`), beside what is recorded of it. A
    * Turn is bound before its Session exists and before it is claimed, so until its start is through it
    * reads like one that ended or never got its Session. While that start runs in this process it is
-   * shown as `working`. After a crash nothing is starting, and the record is shown as it is. Only for
-   * readers: a start, a message and a recovery go by the record.
+   * shown as `working`. So is a Turn that ended for the owner's answer to a Task change, while that
+   * answer is passed on to the next one. After a crash nothing is starting, and the record is shown as it
+   * is. Only for readers: a start, a message and a recovery go by the record.
    */
   async function shownReading(active: ActiveAgentAttempt) {
     const recorded = await turnReading(active);
     const turn = active.journal.turns.at(-1)!;
     const inFlight =
-      (recorded.state === 'session-missing' || recorded.state === 'ended') &&
-      recorded.end === undefined &&
-      turn.finalizedAt === undefined &&
-      starting.has(turn.invocationId);
+      ((recorded.state === 'session-missing' || recorded.state === 'ended') &&
+        recorded.end === undefined &&
+        turn.finalizedAt === undefined &&
+        starting.has(turn.invocationId)) ||
+      (answering.has(active.attemptId) &&
+        endedForAnswer(recorded) &&
+        !hasOpenTaskChange(active.journal));
 
-    return { ...recorded, shown: inFlight ? ('working' as const) : recorded.state, inFlight };
+    const { end, ...reading } = recorded;
+
+    return {
+      ...reading,
+      ...(end && !inFlight ? { end } : {}),
+      shown: inFlight ? ('working' as const) : recorded.state,
+      inFlight,
+    };
   }
 
   /** The pending question or permission of the attempt's working Turn, if its Session has one. */
@@ -1167,7 +1192,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     const { journal } = active;
     const turn = journal.turns.at(-1)!;
     const actor = journal.actor;
-    const { state, shown, end: recorded } = await shownReading(active);
+    const { state, shown, inFlight, end: recorded } = await shownReading(active);
     const end =
       recorded && !canViewLimits(authz, dependencies.projectId?.(), subject.specId)
         ? withoutLimitCause(recorded)
@@ -1187,7 +1212,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         turnId: turn.turnId,
         state: shown,
         boundAt: turn.boundAt,
-        ...(turn.finalizedAt !== undefined ? { endedAt: turn.finalizedAt } : {}),
+        ...(turn.finalizedAt !== undefined && !inFlight ? { endedAt: turn.finalizedAt } : {}),
         ...(end ? { end } : {}),
         ...(waitingForOwner ? { waitingForOwner } : {}),
       },
@@ -1410,9 +1435,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       state === 'working' || state === 'ended' ? openTaskChangeOf(active.journal) : undefined;
     const waits =
       options.waiting === true &&
-      (asks !== undefined ||
-        (state === 'ended' && answering.has(active.attemptId)) ||
-        (await ownerWait(active, state)) !== undefined);
+      (asks !== undefined || (await ownerWait(active, state)) !== undefined);
 
     return {
       step: active.step,
@@ -2110,26 +2133,67 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
           actor,
           ...(live ? { live: { invocationId: turn.invocationId } } : {}),
         });
-        await sessions?.attemptChanged(sessionId, false);
+        const announce = () => sessions?.attemptChanged(sessionId, asksOwner(attemptId));
+        await announce();
         const { messageId, text } = message;
+        const origin = taskChangeAnswerOf(change);
         if (message.state === 'delivered' || (message.state === 'sent' && !created)) {
           return { change, delivery: 'delivered' };
         }
 
         if (message.state === 'sent' && sessions && turn) {
-          if (await delivered(sessions, attemptId, sessionId, turn.turnId, { messageId, text })) {
+          if (
+            await delivered(sessions, attemptId, sessionId, turn.turnId, {
+              messageId,
+              text,
+              ...(origin ? { origin } : {}),
+            })
+          ) {
             return { change, delivery: 'delivered' };
           }
         }
 
-        return { change, delivery: await toldLater(subject, principal, sessionId, messageId) };
+        const delivery = await toldLater(subject, principal, sessionId, messageId);
+        if (delivery === 'on-continue') {
+          // Nobody passes it on any more: open pages show the ended Turn, with its Continue.
+          answering.delete(attemptId);
+          await announce();
+        }
+
+        return { change, delivery };
       } finally {
         answering.delete(attemptId);
       }
     });
   }
 
-  /** The agent goes on with the answer `messageId` its running Turn did not take (`answerTaskChange`). */
+  /** The messages a request carries, each answer to a Task change marked as one. */
+  async function withAnswerOrigins(
+    attemptId: string,
+    messages: readonly AgentOwnerMessage[],
+  ): Promise<OwnerMessage[]> {
+    const journal = await engine.journalOf(attemptId);
+    const changes = journal ? taskChangesOf(journal) : [];
+
+    return messages.map(({ messageId, text }) => {
+      const change = changes.find((entry) => entry.messageId === messageId);
+      const origin = change && taskChangeAnswerOf(change);
+
+      return { messageId, text, ...(origin ? { origin } : {}) };
+    });
+  }
+
+  /** Reads whether the agent of the attempt waits for the answer to a change of its Task. */
+  const asksOwner = (attemptId: string) => async () => {
+    const journal = await engine.journalOf(attemptId);
+
+    return journal !== undefined && hasOpenTaskChange(journal);
+  };
+
+  /**
+   * The agent goes on with the answer `messageId` its running Turn did not take (`answerTaskChange`). A
+   * Turn that is being stopped leaves it to Continue, like one that was.
+   */
   async function toldLater(
     subject: WorkflowSubject,
     principal: string,
@@ -2142,7 +2206,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     }
 
     const reading = await turnReading(active);
-    if (reading.state === 'working' || reading.state === 'stopping') {
+    if (reading.state === 'working') {
       continueAfter(subject, principal, sessionId, active.journal.turns.at(-1)!.turnId);
 
       return 'queued';
@@ -2179,7 +2243,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     attemptId: string,
     sessionId: string,
     turnId: string,
-    message: { readonly messageId: string; readonly text: string },
+    message: OwnerMessage,
   ): Promise<boolean> {
     const { messageId } = message;
     try {
@@ -2472,7 +2536,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
           // Shown as the owner's own messages after the brief.
           ...(carried.length > 0
             ? {
-                ownerMessages: carried.map(({ messageId, text }) => ({ messageId, text })),
+                ownerMessages: await withAnswerOrigins(bound.attemptId, carried),
               }
             : {}),
         },
@@ -2935,10 +2999,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     const result = await end();
     const sessionId = active?.journal.actor.details.sessionId;
     if (active && sessionId !== undefined && hasOpenTaskChange(active.journal)) {
-      const journal = await engine.journalOf(active.attemptId).catch(() => undefined);
-      await dependencies
-        .sessions()
-        ?.attemptChanged(sessionId, journal !== undefined && hasOpenTaskChange(journal));
+      await dependencies.sessions()?.attemptChanged(sessionId, asksOwner(active.attemptId));
     }
 
     return result;

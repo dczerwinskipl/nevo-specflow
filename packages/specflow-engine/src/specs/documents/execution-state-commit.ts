@@ -316,7 +316,9 @@ export async function commitExecutionState(
 /**
  * Commits the owner's decisions recorded in the checkout `workspaceId` while an agent worked there
  * (ADR 0034), by itself and whatever the commit policy: after that Turn's own commit. One that is not
- * made here goes with the owner's next commit (`leftDecisionOperationsOf`).
+ * made here waits for the end of the next Turn in this checkout. With automatic commits off the owner's
+ * next commit takes it too, the one before an agent's start included (`leftDecisionOperationsOf`); with
+ * them on there is no such commit, and the queue never takes it. It holds nobody up meanwhile.
  */
 export async function commitLeftDecisions(
   engine: SpecFlowEngine,

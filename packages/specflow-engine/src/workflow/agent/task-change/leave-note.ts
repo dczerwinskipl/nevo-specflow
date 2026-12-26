@@ -7,12 +7,35 @@ import { recordNote } from '../../notes/add';
 import { isoNow } from '../../operations/loaded-execution';
 import type { WorkflowStore } from '../../state/store';
 import type { AgentAttemptDependencies } from '../dependencies';
-import { openTaskChangeOf, uuidOf, type AgentAttemptJournal } from '../journal/model';
+import {
+  openTaskChangeOf,
+  uuidOf,
+  type AgentAttemptJournal,
+  type AgentTaskChangeRecord,
+} from '../journal/model';
+
+/** The note's text; a proposed text that does not fit is cut, and the note says so. */
+function bodyOf(taskId: string, { reason, after }: AgentTaskChangeRecord): string {
+  const intro = `The agent asked to change the text of Task ${taskId}, and its attempt ended before you answered. Nothing was changed.\n\n${reason}\n\n`;
+  const whole = `${intro}The proposed text of task.md:\n\n${after}`;
+  if (whole.length <= AGENT_NOTE_BODY_MAX_LENGTH) {
+    return whole;
+  }
+
+  const cut = `${intro}The proposed text of task.md is too long for a note. Only its beginning is here, the rest is cut off (the whole text has ${String(after.length)} characters):\n\n`;
+  // Never half of a surrogate pair at the end.
+  const beginning = after
+    .slice(0, AGENT_NOTE_BODY_MAX_LENGTH - cut.length)
+    .replace(/[\uD800-\uDBFF]$/u, '');
+
+  return `${cut}${beginning}`;
+}
 
 /**
- * The agent finished its step while the owner had not answered its proposed Task change: what it
- * proposed stays as an ordinary note about the Specification (its Task goes on without it), recorded
- * before the step is published, so the attempt commit takes it. Run again, it finds the same note.
+ * The attempt ends, whoever ends it, while the owner has not answered the Task change its agent
+ * proposed: what it proposed stays as an ordinary note about the Specification. Recorded before the
+ * end of the attempt is (a note comes only from an active one), in the caller's section, with
+ * `store`: the attempt's own when its commit is to take the note. Run again, it finds the same note.
  */
 export async function leaveTaskChangeAsNote(
   dependencies: AgentAttemptDependencies,
@@ -26,7 +49,6 @@ export async function leaveTaskChangeAsNote(
 
   const { subject, actor } = journal;
   const noteId = uuidOf(`agent-task-change-note:${open.proposalId}`);
-  const body = `The agent asked to change the text of Task ${subject.taskId} and finished before you answered. Nothing was changed.\n\n${open.reason}\n\nThe proposed text of task.md:\n\n${open.after}`;
   await recordNote(
     { ...dependencies.workflow, store },
     {
@@ -43,7 +65,7 @@ export async function leaveTaskChangeAsNote(
           0,
           AGENT_NOTE_TITLE_MAX_LENGTH,
         ),
-        body: body.slice(0, AGENT_NOTE_BODY_MAX_LENGTH),
+        body: bodyOf(subject.taskId, open),
         refs: [],
       },
     },

@@ -241,7 +241,10 @@ describe('Session coordinator', () => {
     await waitFor(() => expect(seen).toContain('asks'));
     // The change of its Task the agent asks for: open pages read the Session again, and it asks.
     const { eventSeq } = await runtime!.snapshot(sessionId, 'actor');
-    await runtime!.attemptChanged(sessionId, true, { sessionId, turnId });
+    await runtime!.attemptChanged(sessionId, () => Promise.resolve(true), { sessionId, turnId });
+    // One that found the change answered by then asks nobody; one that cannot read it fails nobody.
+    await runtime!.attemptChanged(sessionId, () => Promise.resolve(false), { sessionId, turnId });
+    await runtime!.attemptChanged(sessionId, () => Promise.reject(new Error('unreadable')));
     const { events } = await runtime!.store.call<{ events: { kind: string }[] }>({
       op: 'events',
       sessionId,
@@ -690,10 +693,16 @@ describe('an owner message written into a running Turn', () => {
     expect(runtime!.acceptsTurnInput('mock')).toBe(true);
     const ended = runtime!.turnEnded(turnId);
     const messageId = randomUUID();
+    const origin = {
+      kind: 'specflow-task-change-answer' as const,
+      proposalId: randomUUID(),
+      taskId: 'api',
+      answer: 'allowed' as const,
+    };
     await runtime!.deliver(
       sessionId,
       turnId,
-      { messageId, text: 'It must be transactional.' },
+      { messageId, text: 'It must be transactional.', origin },
       async () => {
         order.push(`entry first: ${String(await runtime!.hasEntry(sessionId, messageId))}`);
       },
@@ -713,6 +722,7 @@ describe('an owner message written into a running Turn', () => {
     expect(entries.find((entry) => entry.id === messageId)).toMatchObject({
       kind: 'request',
       delivery: 'delivered',
+      origin,
     });
     // The Turn ended: it takes no more input.
     await expect(

@@ -190,9 +190,12 @@ function fakes(
     running: boolean;
     /** Where SpecFlow lost track of the running Turn: its claim, or its Session's Turn. */
     unknown?: 'claim' | 'session';
+    /** The owner stopped the running Turn, and its process has not ended yet. */
+    stopping?: true;
   } = { running: options.running === true || options.waiting !== undefined };
   /** Owner messages written into running Turns, in order, and what runs once each was read. */
-  const delivered: { turnId: string; text: string; read: () => Promise<void> }[] = [];
+  const delivered: { turnId: string; text: string; origin?: unknown; read: () => Promise<void> }[] =
+    [];
   /** A running Turn refuses input (it is ending). */
   const input = { refused: false };
   const endings = new Map<string, (value: { stopped: boolean }) => void>();
@@ -230,6 +233,10 @@ function fakes(
   /** The tool rules every Turn was started with, in order. */
   const startedRules: (readonly string[] | undefined)[] = [];
   const origins: unknown[] = [];
+  /** The origins of the owner's messages each started Turn carried. */
+  const carriedOrigins: unknown[] = [];
+  /** What an open page reads at each announcement of a changed attempt. */
+  const announced: { read?: () => Promise<void> } = {};
   let selectedSessionMode: 'read-only' | 'workspace-write' | 'unrestricted' = 'workspace-write';
   /** `contextChanged`: the Task context changed since the Turn was bound (the brief refuses). */
   const context = { changed: false };
@@ -589,6 +596,7 @@ function fakes(
         ...(input.providerModeId !== undefined ? { providerModeId: input.providerModeId } : {}),
       });
       origins.push(turnOptions?.origin);
+      carriedOrigins.push(turnOptions?.ownerMessages?.map((message) => message.origin));
       startedRules.push(turnOptions?.agentPermissions?.allow);
       await options.slowTurn;
       if (failTurnStart) {
@@ -629,11 +637,13 @@ function fakes(
       return Promise.resolve({
         activeTurn: options.busy?.has(sessionId)
           ? { turnId: 'chat', state: 'running' }
-          : live.unknown === 'session' && turnId
-            ? { turnId, state: 'unknown' }
-            : options.waiting && turnId
-              ? { turnId, state: 'waitingForUser' }
-              : undefined,
+          : live.stopping && turnId
+            ? { turnId, state: 'cancelling' }
+            : live.unknown === 'session' && turnId
+              ? { turnId, state: 'unknown' }
+              : options.waiting && turnId
+                ? { turnId, state: 'waitingForUser' }
+                : undefined,
         ...(options.waiting && turnId
           ? { interaction: { kind: options.waiting, interactionId: 'interaction-1', turnId } }
           : {}),
@@ -664,10 +674,9 @@ function fakes(
     acceptsTurnInput: () => options.noLiveInput !== true,
     hasEntry: (_sessionId, entryId) => Promise.resolve(entries.has(entryId)),
     homeSpecOf: () => Promise.resolve(home.specId),
-    attemptChanged(sessionId, taskChangeOpen) {
-      calls.push(`session.attemptChanged ${sessionId} ${String(taskChangeOpen)}`);
-
-      return Promise.resolve();
+    async attemptChanged(sessionId, taskChangeOpen) {
+      calls.push(`session.attemptChanged ${sessionId} ${String(await taskChangeOpen())}`);
+      await announced.read?.();
     },
     deliver(_sessionId, turnId, message, read) {
       calls.push(`session.deliver ${turnId}`);
@@ -677,7 +686,7 @@ function fakes(
         );
       }
 
-      delivered.push({ turnId, text: message.text, read });
+      delivered.push({ turnId, text: message.text, origin: message.origin, read });
 
       return Promise.resolve();
     },
@@ -729,6 +738,8 @@ function fakes(
     startedRules,
     createdTitles,
     origins,
+    carriedOrigins,
+    announced,
     context,
     execution: createAgentStepExecution({
       engine,
@@ -2184,6 +2195,13 @@ describe('the change of its Task an agent asks the owner for (ADR 0026 D24)', ()
       proposalId,
       answer: given,
     });
+  const answered = (given: string) => ({
+    kind: 'specflow-task-change-answer',
+    proposalId,
+    // This suite's attempt works on the Specification itself.
+    taskId: '',
+    answer: given,
+  });
   const continues = (f: Awaited<ReturnType<typeof asked>>) =>
     f.calls.filter((call) => call === 'engine.start continue').length;
 
@@ -2239,7 +2257,66 @@ describe('the change of its Task an agent asks the owner for (ADR 0026 D24)', ()
     expect(f.calls).toContain(`session.attemptChanged ${sessionId} false`);
     expect(await answer(f)).toMatchObject({ change: { state: 'allowed' }, delivery: 'delivered' });
     expect(f.delivered.map((entry) => entry.text)).toEqual(['The owner said allow.']);
+    expect(f.delivered[0]!.origin).toEqual(answered('allowed'));
     expect(continues(f)).toBe(0);
+  });
+
+  it('reads as working while the answer is passed on, and as ended again when it is not', async () => {
+    const f = await asked({ turnEnding: { outcome: 'completed' } });
+    await f.endTurn();
+    const read: unknown[] = [];
+    f.announced.read = async () => {
+      const { agentAttempt } = await f.execution.decorate(subject, active);
+      const activity = await f.execution.turnActivity(subject, { waiting: true });
+      read.push([agentAttempt?.turn.state, activity?.turn, activity?.waitingForOwner]);
+      expect(agentAttempt?.turn).not.toHaveProperty('end');
+    };
+
+    f.live.running = true;
+
+    expect(await answer(f)).toMatchObject({ delivery: 'continued' });
+    expect(read).toEqual([['working', 'working', undefined]]);
+  });
+
+  it('says again how the agent stands when the answer has to wait for Continue', async () => {
+    const f = await asked({ turnEnding: { outcome: 'completed' } });
+    await f.endTurn();
+    const read: unknown[] = [];
+    f.announced.read = async () => {
+      read.push((await f.execution.turnActivity(subject))?.turn);
+    };
+
+    f.baselineNow.value = {
+      kind: 'unavailable',
+      reason: 'baseline-changed',
+    } as never;
+
+    expect(await answer(f)).toMatchObject({ delivery: 'on-continue' });
+    expect(read).toEqual(['working', 'ended']);
+  });
+
+  it('goes on after an answer although an earlier Turn proposed a result that was refused', async () => {
+    const f = await asked({ turnEnding: { outcome: 'completed' } });
+    await f.endTurn();
+    f.editJournal((journal) => ({
+      ...journal,
+      proposal: {
+        transition: 'done',
+        state: 'refused',
+        submittedAt: 's',
+        invocationId: 'an-earlier-turn',
+      } as never,
+    }));
+
+    expect(await answer(f)).toMatchObject({ delivery: 'continued' });
+    expect(continues(f)).toBe(1);
+  });
+
+  it('leaves the answer to Continue while the Turn is being stopped', async () => {
+    const f = await asked();
+    f.live.stopping = true;
+
+    expect(await answer(f)).toMatchObject({ delivery: 'on-continue' });
   });
 
   it.each([{ noLiveInput: true }, { closing: true }])(
@@ -2273,6 +2350,7 @@ describe('the change of its Task an agent asks the owner for (ADR 0026 D24)', ()
     });
     expect(continues(f)).toBe(1);
     expect(f.messages.at(-1)).toContain('The owner said deny.');
+    expect(f.carriedOrigins.at(-1)).toEqual([answered('denied')]);
     expect(await activity()).not.toHaveProperty('waitingForOwner');
     expect(await activity()).not.toHaveProperty('taskChangeAt');
   });

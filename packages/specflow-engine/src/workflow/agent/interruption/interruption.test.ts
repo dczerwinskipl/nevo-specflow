@@ -228,6 +228,35 @@ describe('the owner interrupts an agent attempt (ADR 0036)', () => {
     });
   });
 
+  it('leaves the change of its Task the agent still asked for as a note (ADR 0026 D24)', async () => {
+    const fixture = await stoppedAttempt();
+    await fixture.journal.publish({
+      ...journalOf(fixture),
+      taskChanges: [
+        {
+          proposalId: OTHER_REQUEST,
+          invocationId: INVOCATION_1,
+          reason: 'It names a removed table.',
+          before: 'old',
+          baseRevision: 'b'.repeat(64),
+          after: 'Use the new table.',
+          proposedAt: '2026-12-26T10:00:00.000Z',
+          state: 'open',
+        },
+      ],
+    });
+
+    await interrupt(fixture);
+
+    const { notes } = await fixture.workflow.store.readNotes(SPEC);
+    expect(notes).toMatchObject([
+      { kind: 'issue', body: expect.stringContaining('Use the new table.') as string },
+    ]);
+    expect(journalOf(fixture).taskChanges).toMatchObject([
+      { state: 'closed', noteId: notes[0]!.id },
+    ]);
+  });
+
   it('leaves the findings of a proposal that was never applied out of the run (ADR 0040)', async () => {
     const fixture = await stoppedAttempt({
       findings: [{ place: 'src/a.ts', severity: 'blocking', text: 'Broken.' }],

@@ -6,6 +6,7 @@ import { SpecificationBusyError, WorkflowError } from '../../errors';
 import { assertOwner } from '../../operations/actors';
 import { isoNow, loadSubject } from '../../operations/loaded-execution';
 import { agentAttemptBindingOf, type OwnerActor, type WorkflowSubject } from '../../state/model';
+import type { WorkflowStore } from '../../state/store';
 import type { AgentAttemptDependencies } from '../dependencies';
 import { assertNotInterrupted } from '../interruption/lock-out';
 import {
@@ -90,9 +91,10 @@ export function answerTaskChange(
       }
 
       await assertAnswerable(dependencies, journal, subject);
+      await finishPendingWrite(dependencies, journal, subject);
       const state =
         answer === 'deny'
-          ? 'denied'
+          ? await denied(dependencies, record, subject)
           : (await written(dependencies, journal, record, subject))
             ? 'allowed'
             : 'outdated';
@@ -140,7 +142,7 @@ function recordedAnswer(
       record.state === 'replaced'
         ? 'The agent proposed another change meanwhile; look at that one.'
         : record.state === 'closed'
-          ? 'The agent finished before you answered; its proposal is a note now.'
+          ? "The agent's attempt ended before you answered; its proposal is a note now."
           : 'This change was answered already.',
     );
   }
@@ -173,6 +175,54 @@ async function assertAnswerable(
   }
 }
 
+/** The store the answer writes with, as the work of the agent's Turn; none while its process is unknown. */
+async function answerStore(
+  dependencies: AgentAttemptDependencies,
+  journal: AgentAttemptJournal,
+): Promise<WorkflowStore> {
+  const { turn, phase } = await currentTurnClaim(dependencies, journal);
+  if (phase === 'unknown') {
+    const sessionId = journal.actor.details.sessionId ?? '';
+
+    throw new SpecificationBusyError(
+      "SpecFlow cannot tell whether the agent's process is still running; check its outcome before you answer.",
+      { cause: 'agent-turn-unknown', sessionId },
+      { operationId: turn.invocationId, sessionId },
+    );
+  }
+
+  return phase === 'dispatched'
+    ? dependencies.finalize.store({ operationId: turn.invocationId, form: 'turn' })
+    : dependencies.attributedStore(turn.invocationId);
+}
+
+/** A change of the store a stop left unfinished may be this one, allowed: finished before anything is judged. */
+async function finishPendingWrite(
+  dependencies: AgentAttemptDependencies,
+  journal: AgentAttemptJournal,
+  { specId }: WorkflowSubject,
+): Promise<void> {
+  if (await dependencies.workflow.holds.pendingExecutionChange(specId)) {
+    await (await answerStore(dependencies, journal)).apply(specId, {});
+  }
+}
+
+/** A text that is in `task.md` already (an Allow a stop cut short wrote it) cannot be denied any more. */
+async function denied(
+  { workflow }: AgentAttemptDependencies,
+  record: AgentTaskChangeRecord,
+  { specId, taskId }: Extract<WorkflowSubject, { kind: 'task' }>,
+): Promise<'denied'> {
+  if ((await taskTextRevision(workflow, specId, taskId)) === sha256Hex(record.after)) {
+    throw new WorkflowError(
+      'WORKFLOW_STATE_CONFLICT',
+      'The proposed text was written to task.md already, so it cannot be denied any more. Allow it, so the agent goes on, and change the text yourself if you do not want it.',
+    );
+  }
+
+  return 'denied';
+}
+
 /**
  * Writes the proposed text; `false`, with nothing written, when `task.md` is another text by now.
  * One that is the proposed text already was written by this answer before a crash.
@@ -184,26 +234,7 @@ async function written(
   subject: Extract<WorkflowSubject, { kind: 'task' }>,
 ): Promise<boolean> {
   const { specId, taskId } = subject;
-  const { turn, phase } = await currentTurnClaim(dependencies, journal);
-  if (phase === 'unknown') {
-    const sessionId = journal.actor.details.sessionId ?? '';
-
-    throw new SpecificationBusyError(
-      "SpecFlow cannot tell whether the agent's process is still running; check its outcome before you allow the change.",
-      { cause: 'agent-turn-unknown', sessionId },
-      { operationId: turn.invocationId, sessionId },
-    );
-  }
-
-  const store =
-    phase === 'dispatched'
-      ? dependencies.finalize.store({ operationId: turn.invocationId, form: 'turn' })
-      : dependencies.attributedStore(turn.invocationId);
-  // A change of the store a stop left unfinished may be this one: finished first, then compared.
-  if (await dependencies.workflow.holds.pendingExecutionChange(specId)) {
-    await store.apply(specId, {});
-  }
-
+  const store = await answerStore(dependencies, journal);
   const revision = await taskTextRevision(dependencies.workflow, specId, taskId);
   if (revision === sha256Hex(record.after)) {
     return true;

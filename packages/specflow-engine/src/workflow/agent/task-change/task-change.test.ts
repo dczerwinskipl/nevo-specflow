@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import { sha256Hex } from '../../../hash';
 import type { ExecutionCatalogue } from '../../definitions/catalogue';
+import { WorkflowError } from '../../errors';
 import {
   SPEC,
   owner,
@@ -14,6 +15,7 @@ import { finalizeAgentAttempt } from '../finalize/finalize';
 import { pendingAgentOwnerMessages } from '../journal/model';
 import { memoryAgentDependencies } from '../memory.test-support';
 import { returnDuringAgentAttempt } from '../owner/return';
+import { takeOverAgentAttempt } from '../owner/take-over';
 import { proposeAgentFinish, readAgentAttempt } from '../proposal/propose';
 import { startAgentAttempt } from '../start';
 import { answerTaskChange } from './answer';
@@ -145,6 +147,23 @@ describe("an agent's change of its own Task", () => {
     });
   });
 
+  it('is refused with what became of it when the same request comes after its end', async () => {
+    const fixture = await workingAgent();
+    await propose(fixture);
+    await propose(fixture, { proposalId: SECOND, content: '# API\n\nOther.\n' });
+    await expect(propose(fixture)).rejects.toMatchObject({
+      code: 'WORKFLOW_STATE_CONFLICT',
+      message: expect.stringContaining('replaced this proposal by a newer one') as string,
+    });
+
+    await answer(fixture, 'deny', { proposalId: SECOND });
+    await expect(propose(fixture, { proposalId: SECOND })).rejects.toMatchObject({
+      code: 'WORKFLOW_STATE_CONFLICT',
+      message: expect.stringContaining('denied this change already') as string,
+    });
+    expect(await statesOf(fixture)).toEqual(['replaced', 'denied']);
+  });
+
   it('is refused for another Task, another text than the present one, and no change', async () => {
     const fixture = await workingAgent();
 
@@ -223,6 +242,30 @@ describe("an agent's change of its own Task", () => {
     expect(fixture.events.filter((event) => event === 'store')).toHaveLength(before);
   });
 
+  it('is not denied once a stopped Allow wrote it, also when that write is still to be finished', async () => {
+    const fixture = await workingAgent();
+    await propose(fixture);
+    fixture.workflow.holds.pendingChange = true;
+    const original = { ...fixture.dependencies.finalize };
+    // Finishing the pending change puts the allowed text in place.
+    (fixture.dependencies.finalize as { store: unknown }).store = (owned: never) => ({
+      ...original.store(owned),
+      apply: () => {
+        fixture.text(NEW_TEXT);
+        fixture.workflow.holds.pendingChange = false;
+
+        return Promise.resolve({});
+      },
+    });
+
+    await expect(answer(fixture, 'deny')).rejects.toMatchObject({
+      code: 'WORKFLOW_STATE_CONFLICT',
+      message: expect.stringContaining('was written to task.md already') as string,
+    });
+    expect(await statesOf(fixture)).toEqual(['open']);
+    expect(await answer(fixture, 'allow')).toMatchObject({ change: { state: 'allowed' } });
+  });
+
   it('is answered only by a person, and not while the process is unknown or the step is over', async () => {
     const fixture = await workingAgent();
     await propose(fixture);
@@ -272,4 +315,93 @@ describe("an agent's change of its own Task", () => {
     expect(notes[0]!.body).toContain('Use the new table.');
     expect(fixture.taskText()).toBe(TEXT);
   });
+
+  const endings: Record<string, (fixture: Fixture) => Promise<unknown>> = {
+    'the owner takes over': (fixture) =>
+      takeOverAgentAttempt(fixture.dependencies, {
+        subject,
+        step: fixture.step,
+        attempt: 1,
+        actor: owner,
+      }),
+    'the owner returns the step': (fixture) =>
+      returnDuringAgentAttempt(fixture.dependencies, {
+        subject,
+        step: fixture.step,
+        feedback: 'Again.',
+        actor: owner,
+      }),
+  };
+
+  it.each(Object.keys(endings))('becomes an ordinary note when %s', async (ending) => {
+    const fixture = await workingAgent();
+    await propose(fixture);
+    await turnEnds(fixture);
+
+    await endings[ending]!(fixture);
+
+    await expectLeftAsNote(fixture);
+  });
+
+  it('becomes an ordinary note when a return asked for during the Turn applies at its end', async () => {
+    const fixture = await workingAgent();
+    await propose(fixture);
+    await endings['the owner returns the step']!(fixture);
+    expect(await statesOf(fixture)).toEqual(['open']);
+
+    expect(await turnEnds(fixture)).toMatchObject({ kind: 'returned' });
+
+    await expectLeftAsNote(fixture);
+  });
+
+  it('stays a note, and closed, when the finish is refused after it was left', async () => {
+    const fixture = await workingAgent();
+    await propose(fixture);
+    await proposeAgentFinish(fixture.dependencies, {
+      turn: { ...turn, step: fixture.step },
+      input: {},
+    });
+    const original = { ...fixture.dependencies.finalize };
+    (fixture.dependencies.finalize as { store: unknown }).store = (owned: never) => {
+      const real = original.store(owned);
+
+      return {
+        ...real,
+        // The note is written, the step is refused.
+        apply: (specId: string, change: { notes?: unknown }) =>
+          change.notes
+            ? real.apply(specId, change as never)
+            : Promise.reject(new WorkflowError('WORKFLOW_STATE_CONFLICT', 'Changed meanwhile.')),
+      };
+    };
+
+    expect(await turnEnds(fixture)).toMatchObject({ kind: 'refused' });
+
+    await expectLeftAsNote(fixture);
+  });
+
+  it('says in its note that a text too long for a note is cut', async () => {
+    const fixture = await workingAgent();
+    const long = `# API\n\n${'word '.repeat(4000)}`;
+    await propose(fixture, { content: long });
+    await turnEnds(fixture);
+    await endings['the owner takes over']!(fixture);
+
+    const [note] = (await fixture.workflow.store.readNotes(SPEC)).notes;
+    expect(note!.body).toContain('too long for a note');
+    expect(note!.body).toContain(`has ${String(long.length)} characters`);
+    expect(note!.body).toContain('The old table is gone.');
+  });
 });
+
+async function expectLeftAsNote(fixture: Fixture) {
+  const [change] = taskChangesOf(await fixture.journalNow());
+  expect(change).toMatchObject({ state: 'closed', noteId: expect.any(String) as string });
+  expect((await fixture.workflow.store.readNotes(SPEC)).notes).toMatchObject([
+    {
+      id: change!.noteId,
+      kind: 'issue',
+      body: expect.stringContaining('Use the new table.') as string,
+    },
+  ]);
+}

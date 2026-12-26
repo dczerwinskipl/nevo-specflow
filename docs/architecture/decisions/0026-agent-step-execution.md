@@ -799,8 +799,11 @@ often a formality. Now it asks for permission, as it does for a command, and wor
   it to the background after 30 seconds, and Codex polls it in its own way.
 - **Until the answer** the agent counts as asking the owner, also after its Turn ended, so automation waits
   ([ADR 0042](0042-automation-of-a-specification.md)).
-- **No answer.** When the agent finishes first, the proposed text stays as an ordinary note of the
-  Specification. When the attempt ends another way, the change is `closed`.
+- **No answer.** When the attempt ends first, whether the agent finished it or the owner took it over, returned
+  it or interrupted it, the change is `closed` and the proposed text stays as an ordinary note of the
+  Specification. A text too long for a note is cut there, and the note says so.
+- **In the conversation** the answer is marked as one (`origin.kind: specflow-task-change-answer`, with the
+  answer), so it is never shown as words the owner wrote, also after later attempts of the Session.
 
 ### D22 — Create can start the first step with an agent (supersedes dogfood D5)
 

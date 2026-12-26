@@ -199,10 +199,11 @@ export type SessionStepAttempt = Static<typeof SessionStepAttemptSchema>;
  * - `outdated`: the owner allowed it, but `task.md` had changed meanwhile, so nothing was written and
  *   the agent was told to ask again;
  * - `replaced`: the agent proposed another change before the owner answered this one;
- * - `closed`: the attempt ended first; a finished one left the note `noteId` in its place.
+ * - `closed`: the attempt ended first; the note `noteId` was left in its place.
  *
  * `messageId`: the message the answer reached the agent with. It is one of the attempt's `messages`
- * until delivered, then the conversation entry of that id: show the answer there, not its text.
+ * until delivered, then the conversation entry of that id, whose `origin` says what it is
+ * (`TaskChangeAnswerOriginSchema`): show the answer there, not its text.
  */
 export const AgentTaskChangeSchema = Type.Object(
   {
@@ -579,6 +580,24 @@ export const RequestOriginSchema = Type.Object(
   closed,
 );
 export type RequestOrigin = Static<typeof RequestOriginSchema>;
+
+/**
+ * What a `request` entry is when it told the agent the owner's answer to a change of its Task it
+ * proposed (`AgentTaskChangeSchema`): SpecFlow's words, never the owner's. `outdated`: the owner
+ * allowed it, but `task.md` had changed, so nothing was written. Kept with the entry, so it is known
+ * after later attempts of the Session too.
+ */
+export const TaskChangeAnswerOriginSchema = Type.Object(
+  {
+    kind: Type.Literal('specflow-task-change-answer'),
+    proposalId: SessionUuidSchema,
+    taskId: text(128),
+    answer: Type.Union([Type.Literal('allowed'), Type.Literal('denied'), Type.Literal('outdated')]),
+  },
+  closed,
+);
+export type TaskChangeAnswerOrigin = Static<typeof TaskChangeAnswerOriginSchema>;
+
 export const ConversationEntrySchema = Type.Object(
   {
     id: SessionUuidSchema,
@@ -606,8 +625,11 @@ export const ConversationEntrySchema = Type.Object(
      * of this severity, apart from the agent's commentary.
      */
     notice: Type.Optional(Type.Object({ severity: NoticeSeveritySchema }, closed)),
-    /** Only on a `request` entry SpecFlow wrote itself (the brief of an agent attempt). */
-    origin: Type.Optional(RequestOriginSchema),
+    /**
+     * Only on a `request` entry SpecFlow wrote itself: the brief of an agent attempt, or the owner's
+     * answer to a Task change its agent proposed.
+     */
+    origin: Type.Optional(Type.Union([RequestOriginSchema, TaskChangeAnswerOriginSchema])),
     /**
      * Only on a `request` entry that is the owner's message to an open agent attempt: `delivered`,
      * the provider took it into the agent's conversation at this point (Claude echoed it with its

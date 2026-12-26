@@ -451,6 +451,10 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
           output(context, result);
         } else {
           context.stdout('Specification Close: ' + result.status);
+          if (result.refusal) {
+            context.stdout('Archived, not merged: ' + result.refusal.message);
+          }
+
           cleanupLines(result.cleanup).forEach((line) => context.stdout(line));
           context.stdout('Operation ID: ' + operationId);
           context.stdout('Outcome: ' + (result.outcome ?? result.status));

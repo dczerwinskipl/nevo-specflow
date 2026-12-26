@@ -21,6 +21,7 @@ import {
   type CloseRepositoryBlocker,
   type PlanPublicCloseOptions,
   readRegistrySnapshot,
+  type PublicCloseOperation,
   type PublicClosePlan,
   type PublicCloseStatus,
   type SpecFlowEngine,
@@ -44,6 +45,7 @@ import {
   ProjectGitCapabilities,
   SpecCapabilities,
   type CloseFilesChoice,
+  type CloseResult,
   type RepositoryBlocker,
   type WorktreeFiles,
 } from '@nevo/specflow-contracts/specs';
@@ -55,7 +57,7 @@ import {
 import type { DocumentErrorDetails } from '@nevo/specflow-contracts/documents';
 import type { ExitBlocker } from '@nevo/specflow-contracts/workflow';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
-import type { FastifyPluginCallback, FastifyRequest } from 'fastify';
+import type { FastifyBaseLogger, FastifyPluginCallback, FastifyRequest } from 'fastify';
 
 import { requireCapability } from '../../auth';
 import { specScope } from '../scope';
@@ -358,6 +360,29 @@ function statusForCloseError(code: SafeCode): 400 | 404 | 409 | 422 | 503 {
   }
 }
 
+/** The Engine message of a refusal goes to the log, never into the answer. */
+function closeResult(result: PublicCloseOperation, log: FastifyBaseLogger): CloseResult {
+  const { refusal, ...operation } = result;
+  if (!refusal) {
+    return toWire(operation);
+  }
+
+  log.warn(
+    { operationId: result.operationId, code: refusal.code, reason: refusal.message },
+    'A Close was refused after its archive commit',
+  );
+
+  return {
+    ...toWire(operation),
+    refusal: {
+      code: refusal.code,
+      ...(refusal.repository.length > 0
+        ? { repository: refusal.repository.map(repositoryBlocker) }
+        : {}),
+    },
+  };
+}
+
 /** The Close has done what it is for; the removal of its worktree may still be pending. */
 function isClosed(status: PublicCloseStatus): boolean {
   return status === 'completed' || status === 'cleanup-pending';
@@ -473,7 +498,9 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
                 }),
           );
 
-          return reply.code(isClosed(result.status) ? 200 : 202).send(toWire(result));
+          return reply
+            .code(isClosed(result.status) ? 200 : 202)
+            .send(closeResult(result, request.log));
         } catch (error) {
           const busy = busyRefusal(error);
           if (busy) {

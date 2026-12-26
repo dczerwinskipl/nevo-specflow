@@ -189,6 +189,7 @@ describe('E2.T14 physical archive and exact scoped Git commit', () => {
     expect(closed).toMatchObject({
       status: 'requires-resolution',
       conflictPaths: ['conflicting.txt'],
+      refusal: { repository: [{ kind: 'merge-conflict', paths: ['conflicting.txt'], count: 1 }] },
       journal: { outcome: 'archived-linked-awaiting-integration' },
     });
     expect(git(root, 'worktree', 'list', '--porcelain').match(/worktree /gu)).toHaveLength(2);
@@ -225,6 +226,7 @@ describe('E2.T14 physical archive and exact scoped Git commit', () => {
     expect(await closeSpecification(engine, { operationId, specId: spec.specId })).toMatchObject({
       status: 'requires-resolution',
       conflictPaths: [],
+      refusal: { code: 'CLOSE_PREFLIGHT' },
       journal: { outcome: 'archived-linked-awaiting-integration' },
     });
     await rm(join(root, 'started-meanwhile.txt'));

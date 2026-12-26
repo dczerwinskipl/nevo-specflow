@@ -30,6 +30,8 @@ export type CloseSpecificationResult =
       readonly status: 'requires-resolution';
       readonly journal: CloseJournal;
       readonly conflictPaths: readonly string[];
+      /** What stopped the merge; absent when the operation is read again later. */
+      readonly refusal?: unknown;
     };
 
 function recovery(message: string): CloseOperationError {
@@ -133,7 +135,7 @@ async function archiveAndIntegrate(engine: SpecFlowEngine, held: HeldClose): Pro
  * E2.T15: Engine owns the scoped archive commit and the optional linked
  * integration. Uncertain Git/archive effects are never automatically retried. A Close refused before
  * its archive commit is withdrawn and the refusal thrown; one refused after it, before the merge, is
- * settled and answers `requires-resolution` ({@link releaseRefusedClose}).
+ * settled and answers `requires-resolution` with the refusal ({@link releaseRefusedClose}).
  */
 export async function closeSpecification(
   engine: SpecFlowEngine,
@@ -165,6 +167,7 @@ export async function closeSpecification(
   const gitOff = admission.journal.plan.gitOff === true;
   const held: HeldClose = { journal: admission.journal };
   let journal: CloseJournal;
+  let refusal: unknown;
   try {
     journal = gitOff
       ? await finishCloseWithoutGit(engine, admission.journal)
@@ -176,6 +179,7 @@ export async function closeSpecification(
     }
 
     journal = settled;
+    refusal = error;
   }
 
   if (gitOff) {
@@ -205,6 +209,7 @@ export async function closeSpecification(
       status: 'requires-resolution',
       journal,
       conflictPaths: journal.scratch?.conflictPaths ?? [],
+      ...(refusal === undefined ? {} : { refusal }),
     };
   }
 

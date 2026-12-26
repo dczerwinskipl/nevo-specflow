@@ -1,10 +1,11 @@
 import { basename } from 'node:path';
 
-import { isCleanupPending } from '../lifecycle';
+import { CloseOperationError, isCleanupPending } from '../lifecycle';
 import type {
   CloseJournal,
   CloseMergeFacts,
   CloseOutcome,
+  CloseRepositoryBlocker,
   ClosePlan,
   CloseKind,
   PendingCleanup,
@@ -19,6 +20,13 @@ import type {
 export type PublicCloseStatus =
   'completed' | 'cleanup-pending' | 'in-progress' | 'requires-resolution' | 'recovery-required';
 
+/** Why a Close stopped after its archive commit; `repository` as for a thrown refusal. */
+export interface PublicCloseRefusal {
+  readonly code: string;
+  readonly message: string;
+  readonly repository: readonly CloseRepositoryBlocker[];
+}
+
 export interface PublicCloseOperation {
   readonly operationId: string;
   readonly specId: string;
@@ -28,6 +36,8 @@ export interface PublicCloseOperation {
   /** With `cleanup-pending`. */
   readonly cleanup?: PendingCleanup;
   readonly conflictPaths?: string[];
+  /** With `requires-resolution`, only in the answer of the call that was refused. */
+  readonly refusal?: PublicCloseRefusal;
   readonly scratchRetired?: true;
 }
 
@@ -127,6 +137,16 @@ export function projectCloseOperation(
     specId: journal.plan.specId,
     kind: journal.plan.kind,
     ...projectCloseJournalState(journal, cleanup),
+  };
+}
+
+export function projectCloseRefusal(error: unknown): PublicCloseRefusal {
+  const { code } = error as { readonly code?: unknown };
+
+  return {
+    code: typeof code === 'string' ? code : 'CLOSE_UNAVAILABLE',
+    message: error instanceof Error ? error.message : String(error),
+    repository: error instanceof CloseOperationError ? error.repository : [],
   };
 }
 

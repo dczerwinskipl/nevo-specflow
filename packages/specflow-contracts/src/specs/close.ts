@@ -330,43 +330,6 @@ export const ClosePreviewSchema = Type.Object(
   { $id: 'ClosePreview', additionalProperties: false },
 );
 export type ClosePreview = Static<typeof ClosePreviewSchema>;
-export const CloseResultSchema = Type.Object(
-  {
-    operationId: OperationIdSchema,
-    specId: CloseUuidSchema,
-    kind: Type.Union([Type.Literal('worktree-close'), Type.Literal('specification-close')]),
-    status: Type.Union(
-      [
-        Type.Literal('completed'),
-        Type.Literal('cleanup-pending'),
-        Type.Literal('requires-resolution'),
-        Type.Literal('in-progress'),
-        Type.Literal('recovery-required'),
-      ],
-      {
-        description:
-          'Close operation outcome: completed, cleanup-pending (closed; only its worktree is still on disk, see cleanup), requires-resolution, in-progress or recovery-required. Inspect/retry by unchanged operation id; do not infer Git outcome from an interrupted response.',
-      },
-    ),
-    outcome: Type.Optional(
-      Type.Union([
-        Type.Literal('integrated-and-removed'),
-        Type.Literal('archive-only-closed'),
-        Type.Literal('archived-linked-awaiting-integration'),
-        Type.Literal('archived-in-primary'),
-        Type.Literal('worktree-integrated-and-removed'),
-        // Integrated; the worktree was left on disk and SpecFlow no longer uses it.
-        Type.Literal('integrated-worktree-kept'),
-        // Git is off for the project: archived in place, nothing committed or merged.
-        Type.Literal('archived-without-git'),
-      ]),
-    ),
-    cleanup: Type.Optional(CloseCleanupSchema),
-    conflictPaths: Type.Optional(Type.Array(Type.String())),
-    scratchRetired: Type.Optional(Type.Boolean()),
-  },
-  { $id: 'CloseResult', additionalProperties: false },
-);
 /**
  * Runtime only: agent Session Turns work in the checkout Close would remove (`subjectIds` are
  * Session ids). The Engine never reports it; the Runtime adds it to a `CLOSE_BLOCKED` refusal.
@@ -568,6 +531,57 @@ export const RepositoryBlockerSchema = Type.Union([
   Type.Object({ kind: Type.Literal('already-merged') }, { additionalProperties: false }),
 ]);
 export type RepositoryBlocker = Static<typeof RepositoryBlockerSchema>;
+/**
+ * Why a Specification Close stopped after its archive commit (`requires-resolution`): the `code` and
+ * `repository` a refusal before the archive has.
+ */
+export const CloseRefusalSchema = Type.Object(
+  {
+    code: Type.String(),
+    repository: Type.Optional(Type.Array(RepositoryBlockerSchema, { maxItems: 8 })),
+  },
+  { additionalProperties: false },
+);
+export const CloseResultSchema = Type.Object(
+  {
+    operationId: OperationIdSchema,
+    specId: CloseUuidSchema,
+    kind: Type.Union([Type.Literal('worktree-close'), Type.Literal('specification-close')]),
+    status: Type.Union(
+      [
+        Type.Literal('completed'),
+        Type.Literal('cleanup-pending'),
+        Type.Literal('requires-resolution'),
+        Type.Literal('in-progress'),
+        Type.Literal('recovery-required'),
+      ],
+      {
+        description:
+          'Close operation outcome: completed, cleanup-pending (closed; only its worktree is still on disk, see cleanup), requires-resolution, in-progress or recovery-required. Inspect/retry by unchanged operation id; do not infer Git outcome from an interrupted response.',
+      },
+    ),
+    outcome: Type.Optional(
+      Type.Union([
+        Type.Literal('integrated-and-removed'),
+        Type.Literal('archive-only-closed'),
+        Type.Literal('archived-linked-awaiting-integration'),
+        Type.Literal('archived-in-primary'),
+        Type.Literal('worktree-integrated-and-removed'),
+        // Integrated; the worktree was left on disk and SpecFlow no longer uses it.
+        Type.Literal('integrated-worktree-kept'),
+        // Git is off for the project: archived in place, nothing committed or merged.
+        Type.Literal('archived-without-git'),
+      ]),
+    ),
+    cleanup: Type.Optional(CloseCleanupSchema),
+    conflictPaths: Type.Optional(Type.Array(Type.String())),
+    /** Only in the answer to the request that was refused; it is not read again by operation ID. */
+    refusal: Type.Optional(CloseRefusalSchema),
+    scratchRetired: Type.Optional(Type.Boolean()),
+  },
+  { $id: 'CloseResult', additionalProperties: false },
+);
+export type CloseResult = Static<typeof CloseResultSchema>;
 /** One group of a `CLOSE_BLOCKED` refusal: a workflow blocker, or running Session Turns. */
 export const CloseRefusalBlockerSchema = Type.Union([ExitBlockerSchema, SessionTurnBlockerSchema]);
 export type CloseRefusalBlocker = Static<typeof CloseRefusalBlockerSchema>;

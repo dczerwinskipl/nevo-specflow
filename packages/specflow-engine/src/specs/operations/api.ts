@@ -15,6 +15,7 @@ import { CloseOperationError, readCloseMergeFacts } from '../lifecycle';
 import { closingWorkOf, readClosingWorkWithoutGit } from '../../workflow/agent/work-snapshot/close';
 import {
   projectCloseOperation,
+  projectCloseRefusal,
   projectClosePlan,
   projectClosePreview,
   projectWorkspaceClosePreview,
@@ -171,7 +172,11 @@ export async function resumeCloseOperation(
 }
 
 function projectResult(result: CloseSpecificationResult): PublicCloseOperation {
-  return projectCloseOperation(result.journal, cleanupOf(result));
+  const operation = projectCloseOperation(result.journal, cleanupOf(result));
+
+  return result.status === 'requires-resolution' && result.refusal !== undefined
+    ? { ...operation, refusal: projectCloseRefusal(result.refusal) }
+    : operation;
 }
 
 function cleanupOf(result: CloseSpecificationResult) {

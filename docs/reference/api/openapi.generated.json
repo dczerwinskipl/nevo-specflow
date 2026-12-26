@@ -8678,6 +8678,573 @@
               "type": "string"
             }
           },
+          "refusal": {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "repository": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "checkout",
+                        "workspaceId",
+                        "paths",
+                        "count",
+                        "specificationCount"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "uncommitted-changes"
+                          ]
+                        },
+                        "checkout": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "specification"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "integration-target"
+                              ]
+                            }
+                          ]
+                        },
+                        "workspaceId": {
+                          "$ref": "#/components/schemas/WorkspaceId"
+                        },
+                        "paths": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "path",
+                              "scope"
+                            ],
+                            "properties": {
+                              "path": {
+                                "type": "string",
+                                "maxLength": 4096
+                              },
+                              "scope": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "specification"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "other"
+                                    ]
+                                  }
+                                ]
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "maxItems": 10
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "specificationCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "attempts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "attemptId",
+                              "specId",
+                              "step",
+                              "attempt",
+                              "stepTitle",
+                              "code",
+                              "count",
+                              "paths"
+                            ],
+                            "properties": {
+                              "attemptId": {
+                                "type": "string",
+                                "minLength": 36,
+                                "maxLength": 36
+                              },
+                              "specId": {
+                                "$ref": "#/components/schemas/SpecId"
+                              },
+                              "taskId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64
+                              },
+                              "step": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              "attempt": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "stepTitle": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 1000
+                              },
+                              "code": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100
+                              },
+                              "count": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "paths": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 4096
+                                },
+                                "maxItems": 8
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "maxItems": 8
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "sourceCheckout",
+                        "candidates",
+                        "otherBranches",
+                        "otherBranchCount"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "integration-target-missing"
+                          ]
+                        },
+                        "sourceCheckout": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "primary"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "linked"
+                              ]
+                            }
+                          ]
+                        },
+                        "candidates": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "branch",
+                                  "facts",
+                                  "remote"
+                                ],
+                                "properties": {
+                                  "branch": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 255
+                                  },
+                                  "facts": {
+                                    "type": "array",
+                                    "items": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "remote-default"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "started-from"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "primary-checkout"
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    "minItems": 1,
+                                    "maxItems": 3,
+                                    "uniqueItems": true,
+                                    "contains": {
+                                      "type": "string",
+                                      "enum": [
+                                        "remote-default"
+                                      ]
+                                    }
+                                  },
+                                  "remote": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 255
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "branch",
+                                  "facts"
+                                ],
+                                "properties": {
+                                  "branch": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 255
+                                  },
+                                  "facts": {
+                                    "type": "array",
+                                    "items": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "started-from"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "primary-checkout"
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    "minItems": 1,
+                                    "maxItems": 2,
+                                    "uniqueItems": true
+                                  }
+                                },
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "maxItems": 50
+                        },
+                        "otherBranches": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 255
+                          },
+                          "maxItems": 200
+                        },
+                        "otherBranchCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "expectedBranch",
+                        "branch"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "integration-target-branch"
+                          ]
+                        },
+                        "expectedBranch": {
+                          "type": "string"
+                        },
+                        "branch": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "checkout"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "git-operation-in-progress"
+                          ]
+                        },
+                        "checkout": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "specification"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "integration-target"
+                              ]
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "checkout"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "branch-detached"
+                          ]
+                        },
+                        "checkout": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "specification"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "integration-target"
+                              ]
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "paths",
+                        "count"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "other-specification-changes"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "merge-conflict"
+                              ]
+                            }
+                          ]
+                        },
+                        "paths": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 4096
+                          },
+                          "maxItems": 10
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "project-config-changed"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "reason",
+                        "path"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "specification-folder"
+                          ]
+                        },
+                        "reason": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "archive-exists"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "ignored-files"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "special-file"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "too-many-files"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "file-too-large"
+                              ]
+                            }
+                          ]
+                        },
+                        "path": {
+                          "type": "string",
+                          "maxLength": 4096
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "branch",
+                        "upstream"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "target-behind-upstream"
+                          ]
+                        },
+                        "branch": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        },
+                        "upstream": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "several-merge-bases"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "already-merged"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "maxItems": 8
+              }
+            },
+            "additionalProperties": false
+          },
           "scratchRetired": {
             "type": "boolean"
           }

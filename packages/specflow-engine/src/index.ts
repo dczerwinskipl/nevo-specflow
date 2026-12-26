@@ -410,6 +410,7 @@ export {
   type PublicCloseMerge,
   type PublicClosePlan,
   type PublicClosePreview,
+  type PublicCloseRefusal,
   type PublicCloseSourceWorkspace,
   type PublicCloseStatus,
   type PublicWorkspaceClosePreview,

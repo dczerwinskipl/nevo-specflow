@@ -26,7 +26,7 @@ The Engine generates `slug`, `specId`, the new worktree's branch and its physica
 Without one, the worktree starts from the integration branch on the project's remote, else from `HEAD` in
 Project Home ([ADR 0044](../decisions/0044-git-remote.md)). Create fetches first when it starts from a branch
 of the remote, unless a fetch was tried in the last 60 seconds. The fetch runs before the reservation takes the
-control lock; when it fails, Create starts from the last fetched state.
+control lock; when it fails or takes longer than 10 seconds, Create starts from the last fetched state.
 When the base is a branch (an explicit `refs/heads/*` or short branch name, a branch of the remote, or `HEAD`
 attached to a branch in Project Home), Create also records its short name (`main`, not `origin/main`) as the new workspace's `startedFrom` (Create journal target,
 then the workspace registration). It is a fact for Close to offer as an integration-branch candidate, never a

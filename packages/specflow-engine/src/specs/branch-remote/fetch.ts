@@ -1,3 +1,5 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
 import type { SpecFlowEngine } from '../../application';
 import { openVersionControl } from '../../version-control';
 import type { GitRemote, RemoteFailure } from '../../version-control/remote/port';
@@ -67,14 +69,21 @@ export function attemptedWithin(
 /** The running fetch of each repository, by its Git common directory. */
 const running = new Map<string, Promise<RepositoryRemoteState>>();
 
+export interface RemoteFetchOptions {
+  /** A more recent attempt, failed or not, answers instead of a new fetch. */
+  readonly ifOlderThanSeconds?: number;
+  /** For a caller that must not wait long: a fetch still running then answers as the last one did. */
+  readonly timeoutMs?: number;
+}
+
 /**
  * Fetches the branches of the project's remote and records the outcome. A failure is a part of the
  * answer, not an error: what was fetched before stays readable. Callers of one process share a fetch
- * that is already running. With `ifOlderThanSeconds` a more recent attempt answers instead.
+ * that is already running.
  */
 export async function fetchProjectRemote(
   engine: SpecFlowEngine,
-  options: { readonly ifOlderThanSeconds?: number } = {},
+  options: RemoteFetchOptions = {},
 ): Promise<RepositoryRemoteState> {
   const { policy } = await readProjectGitPolicy(engine.context);
   if (!policy.enabled) {
@@ -95,23 +104,34 @@ export async function fetchProjectRemote(
   }
 
   const repository = engine.context.project.gitCommonDir;
-  let fetching = running.get(repository);
-  if (fetching === undefined) {
-    fetching = fetchAndRecord(engine, remote, last).finally(() => running.delete(repository));
-    running.set(repository, fetching);
+  const joined = running.get(repository);
+  if (joined !== undefined) {
+    return options.timeoutMs === undefined
+      ? joined
+      : Promise.race([
+          joined,
+          delay(options.timeoutMs, remoteStateOf(remote, last), { ref: false }),
+        ]);
   }
 
-  return fetching;
+  const started = fetchAndRecord(engine, remote, last, options.timeoutMs).finally(() =>
+    running.delete(repository),
+  );
+  running.set(repository, started);
+
+  return started;
 }
 
 async function fetchAndRecord(
   engine: SpecFlowEngine,
   remote: GitRemote,
   last: RemoteFetchRecord | undefined,
+  timeoutMs: number | undefined,
 ): Promise<RepositoryRemoteState> {
   const result = await openVersionControl(engine).remote.fetch(
     engine.context.project.homeRoot,
     remote,
+    timeoutMs,
   );
   const now = new Date().toISOString();
   const record: RemoteFetchRecord = result.ok

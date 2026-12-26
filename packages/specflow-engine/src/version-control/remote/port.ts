@@ -27,7 +27,8 @@ export interface RemotePort {
   describe(root: string, integration?: string): Promise<GitRemote | undefined>;
   /**
    * Brings `refs/remotes/<remote>/*` up to date with the branches of the remote and removes the ones
-   * it no longer has. Changes no local branch, tag or file, whatever refspec is configured.
+   * it no longer has. Changes no local branch, tag or file, whatever refspec is configured. It ends
+   * after `timeoutMs`, a minute by default.
    */
-  fetch(root: string, remote: GitRemote): Promise<RemoteFetchResult>;
+  fetch(root: string, remote: GitRemote, timeoutMs?: number): Promise<RemoteFetchResult>;
 }

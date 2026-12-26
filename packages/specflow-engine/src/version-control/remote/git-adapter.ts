@@ -28,9 +28,9 @@ export function fetchArguments(remote: string): readonly string[] {
 export function createGitRemotePort(): RemotePort {
   return {
     describe: readProjectRemote,
-    async fetch(root, remote) {
+    async fetch(root, remote, timeoutMs = FETCH_TIMEOUT_MS) {
       const result = await retryOnGitLockContention(() =>
-        runRemoteGit(root, fetchArguments(remote.name), FETCH_TIMEOUT_MS),
+        runRemoteGit(root, fetchArguments(remote.name), timeoutMs),
       );
 
       return result.exitCode === 0 ? { ok: true } : { ok: false, failure: remoteFailureOf(result) };

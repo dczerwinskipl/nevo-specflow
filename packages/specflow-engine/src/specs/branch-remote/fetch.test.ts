@@ -80,6 +80,22 @@ describe('fetchProjectRemote', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it('answers a caller with a time limit from the last fetch while another one still runs', async () => {
+    let finish: (result: RemoteFetchResult) => void = () => undefined;
+    fetch.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const running = fetchProjectRemote(engine);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+
+    expect(await fetchProjectRemote(engine, { timeoutMs: 5 })).toEqual({
+      remote: { name: 'origin' },
+    });
+    finish({ ok: true });
+    await running;
+
+    await fetchProjectRemote(engine, { timeoutMs: 5 });
+    expect(fetch).toHaveBeenLastCalledWith('/home', { name: 'origin' }, 5);
+  });
+
   it('treats an unreadable record as never fetched', async () => {
     await writeFile(join(stateRoot, REMOTE_STATE_RELATIVE_PATH), '{');
     await fetchProjectRemote(engine, { ifOlderThanSeconds: 3600 });

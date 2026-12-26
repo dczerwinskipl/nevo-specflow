@@ -7,8 +7,16 @@ import { ComparisonLine } from './ComparisonLine';
 import { DivergedPanel, type DivergedPanelActions } from './DivergedPanel';
 import { FirstPushDialog } from './FirstPushDialog';
 import { GitNotice } from './GitNotice';
+import { LastFetchedNotice } from './LastFetchedNotice';
 import { LocalIntegrationLine } from './LocalIntegrationLine';
-import { needsPublish, pullErrorNotice, pullNotice, pushNotice } from './outcomes';
+import {
+  isStale,
+  needsPublish,
+  pullErrorNotice,
+  pullNotice,
+  pushNotice,
+  replacedByFetch,
+} from './outcomes';
 import { useBranchPush, useFetchFromRemote, usePulls, useRemoteState } from './queries';
 import { RemoteSection } from './RemoteSection';
 import { fetchFailure, localIntegration, remoteRow, type RemoteRow } from './remoteView';
@@ -39,28 +47,57 @@ export function useRepositoryRemote(
   const { t } = useTranslation();
   const state = useRemoteState(specId);
   const updateOpen = useBranchUpdateStatus(specId).data?.kind === 'operation';
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [updateDialog, setUpdateDialog] = useState(false);
+  const [mergeDialog, setMergeDialog] = useState(false);
   const [publishing, setPublishing] = useState(false);
-  const { allowed, fetch, fetching, unanswered } = useFetchFromRemote(
-    specId,
-    state,
-    dialogOpen || publishing,
-  );
+  const row = state && remoteRow(state);
+  const diverged = state?.branch?.state === 'diverged' && !updateOpen;
+  const publishes = row?.action === 'publish';
+  // A dialog goes with the state it asks about: it neither waits for that state to come back nor
+  // keeps the fetches paused.
+  if (mergeDialog && !diverged) {
+    setMergeDialog(false);
+  }
+
+  if (publishing && !publishes) {
+    setPublishing(false);
+  }
+
   const push = useBranchPush(specId);
   const pulls = usePulls(specId);
+  /** Forgets how the last push and pulls ended, all of them or those whose error `matches`. */
+  const forget = (matches?: (error: unknown) => boolean) => {
+    for (const { isPending, isError, error, reset } of [push, pulls.branch, pulls.integration]) {
+      if (!isPending && (matches === undefined || (isError && matches(error)))) {
+        reset();
+      }
+    }
+  };
+
+  const remote = useFetchFromRemote(specId, state, {
+    paused: updateDialog || (diverged && mergeDialog) || (publishes && publishing),
+    onFetched: (succeeded) => forget((error) => replacedByFetch(error, succeeded)),
+  });
   if (state === undefined) {
     return undefined;
   }
 
+  const { allowed, fetching, unanswered } = remote;
+  const fetch = () => {
+    forget();
+    remote.fetch();
+  };
+
   const { name, host } = state.remote;
   const head = state.branch?.head ?? '';
-  const row = remoteRow(state);
   const local = localIntegration(state);
-  // An answer about a commit the branch is no longer at says nothing about the branch now.
+  // An answer about a commit the branch is no longer at says nothing about the branch now, unless
+  // it is that the branch moved.
   const notice =
-    row?.kind === 'to-push' && push.isError && push.variables.head === head
+    row?.kind === 'to-push' && push.isError && (push.variables.head === head || isStale(push.error))
       ? pushNotice(push.error, name)
-      : row?.kind === 'to-pull' && pulls.branch.variables?.head === head
+      : row?.kind === 'to-pull' &&
+          (pulls.branch.variables?.head === head || isStale(pulls.branch.error))
         ? pulls.branch.isError
           ? pullErrorNotice(pulls.branch.error)
           : pulls.branch.data && pullNotice(pulls.branch.data.result)
@@ -87,6 +124,7 @@ export function useRepositoryRemote(
   };
 
   const act = (action: NonNullable<RemoteRow['action']>) => {
+    forget();
     if (action === 'publish') {
       setPublishing(true);
     } else if (action === 'push') {
@@ -100,7 +138,13 @@ export function useRepositoryRemote(
     <TextAction onClick={fetch}>{t('git.remote.fetch')}</TextAction>
   ) : undefined;
   const refreshing = fetching ? t('git.remote.fetching', { remote: name }) : undefined;
-  const diverged = state.branch?.state === 'diverged' && !updateOpen;
+  const fetchNotice = failure ? (
+    <LastFetchedNotice
+      text={failure.text}
+      // Without access, signing in is what helps: the age says nothing more.
+      at={state.fetch?.failure?.kind === 'auth' ? undefined : state.fetch?.at}
+    />
+  ) : undefined;
 
   return {
     label: host === undefined ? name : `${name} · ${host}`,
@@ -110,9 +154,11 @@ export function useRepositoryRemote(
         specId={specId}
         state={state}
         refreshing={refreshing}
+        fetchNotice={fetchNotice}
         actions={actions}
+        open={mergeDialog}
         onReview={fetch}
-        onDialogChange={setDialogOpen}
+        onOpenChange={setMergeDialog}
       />
     ) : undefined,
     section: row
@@ -144,8 +190,9 @@ export function useRepositoryRemote(
     branchUpdate: {
       diverged,
       refreshing,
+      fetchNotice,
       onReview: fetch,
-      onDialogChange: setDialogOpen,
+      onDialogChange: setUpdateDialog,
       comparison: (source) => (
         <ComparisonLine
           state={state}
@@ -156,7 +203,7 @@ export function useRepositoryRemote(
       ),
       notices:
         failure || local ? (
-          <div className="grid gap-1.5 pt-1">
+          <div className="grid gap-1.5">
             {failure ? (
               <GitNotice tone="info" {...failure} action={fetching ? undefined : fetchAction} />
             ) : null}
@@ -164,7 +211,14 @@ export function useRepositoryRemote(
               <LocalIntegrationLine
                 text={local.text}
                 pulling={pulls.integration.isPending}
-                onPull={local.canPull ? () => pulls.integration.mutate() : undefined}
+                onPull={
+                  local.canPull
+                    ? () => {
+                        forget();
+                        pulls.integration.mutate();
+                      }
+                    : undefined
+                }
               />
             ) : null}
             {localNotice ? <GitNotice {...localNotice} /> : null}

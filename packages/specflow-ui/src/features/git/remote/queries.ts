@@ -26,11 +26,15 @@ export function useRemoteState(specId: string): RemoteState | undefined {
 /**
  * Keeps what the screen compares with fresh: a fetch on its own when the screen opens or gets focus
  * back (`paused`: not under an open dialog), and `fetch`, the owner's. Both read the branch again.
+ * `onFetched`: a fetch on its own brought something newer than the screen shows.
  */
 export function useFetchFromRemote(
   specId: string,
   state: RemoteState | undefined,
-  paused: boolean,
+  {
+    paused,
+    onFetched,
+  }: { readonly paused: boolean; readonly onFetched: (succeeded: boolean) => void },
 ) {
   const { branchRemoteApi } = useAppServices();
   const queryClient = useQueryClient();
@@ -43,9 +47,15 @@ export function useFetchFromRemote(
     onAnswer: (answer: RepositoryRemoteState) => {
       const shown = queryClient.getQueryData<RemoteState>(branchUpdateKeys.remote(specId));
 
-      return answer.remote && JSON.stringify(answer.fetch) === JSON.stringify(shown?.fetch)
-        ? undefined
-        : refresh();
+      if (answer.remote) {
+        if (JSON.stringify(answer.fetch) === JSON.stringify(shown?.fetch)) {
+          return undefined;
+        }
+
+        onFetched(answer.fetch?.failure === undefined);
+      }
+
+      return refresh();
     },
   });
   const fetch = useMutation({ mutationFn: () => branchRemoteApi.fetch({}), onSettled: refresh });

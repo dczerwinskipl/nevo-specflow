@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { AccentBlock, Button, InlineNote, Typography } from '@nevo/ui';
 import { GitFork } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -34,22 +34,27 @@ export function DivergedPanel({
   specId,
   state,
   refreshing,
+  fetchNotice,
   actions,
+  open,
   onReview,
-  onDialogChange,
+  onOpenChange,
 }: {
   readonly specId: string;
   readonly state: RemoteState;
   /** The fetch before the merge, while it runs. */
   readonly refreshing?: string | undefined;
+  /** Why that fetch failed. */
+  readonly fetchNotice?: ReactNode;
   readonly actions: DivergedPanelActions;
+  /** The confirmation is open. The screen's own state: a merge that is done removes this panel. */
+  readonly open: boolean;
   readonly onReview: () => void;
-  readonly onDialogChange: (open: boolean) => void;
+  readonly onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
   const upstream = useUpstreamStatus(specId, true);
   const { update } = useBranchUpdateCommands(specId);
-  const [open, setOpen] = useState(false);
   const [stale, setStale] = useState(false);
   const [failure, setFailure] = useState<string | undefined>(undefined);
   // One id per merge the owner confirms: a retry of the same confirmation replays it.
@@ -70,11 +75,6 @@ export function DivergedPanel({
       ? branchComparisons(status.preview, actions.onOpenComparison)?.onViewIncomingChanges
       : undefined;
 
-  const show = (next: boolean) => {
-    setOpen(next);
-    onDialogChange(next);
-  };
-
   const merge = () => {
     if (!preview) {
       return;
@@ -91,7 +91,7 @@ export function DivergedPanel({
           : {}),
       },
       {
-        onSuccess: () => show(false),
+        onSuccess: () => onOpenChange(false),
         onError: (error) => {
           const body = branchUpdateRefusal(error);
           if (body?.code === 'BRANCH_UPDATE_STALE') {
@@ -100,12 +100,21 @@ export function DivergedPanel({
             return;
           }
 
-          show(false);
+          onOpenChange(false);
           setFailure(body?.message ?? body?.error ?? t('git.branchUpdate.requestFailed'));
         },
       },
     );
   };
+
+  const held = (
+    <>
+      {records ? (
+        <InlineNote tone="attention">{t('git.remote.recordsChanged', { ref: source })}</InlineNote>
+      ) : null}
+      {others.length > 0 ? <BlockerLines blockers={others} actions={actions} /> : null}
+    </>
+  );
 
   return (
     <AccentBlock
@@ -132,13 +141,11 @@ export function DivergedPanel({
               })}
             </p>
           </div>
-          {records ? (
-            <InlineNote tone="attention">
-              {t('git.remote.recordsChanged', { ref: source })}
-            </InlineNote>
-          ) : null}
-          {others.length > 0 ? <BlockerLines blockers={others} actions={actions} /> : null}
+          {held}
           {failure ? <GitNotice tone="danger" text={failure} /> : null}
+          {upstream.isError ? (
+            <GitNotice tone="danger" text={t('git.branchUpdate.requestFailed')} />
+          ) : null}
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 empty:hidden">
             {state.can.pull && !records ? (
               <Button
@@ -149,7 +156,7 @@ export function DivergedPanel({
                   setStale(false);
                   setFailure(undefined);
                   onReview();
-                  show(true);
+                  onOpenChange(true);
                 }}
               >
                 {t('git.remote.pullAndMerge')}
@@ -173,7 +180,9 @@ export function DivergedPanel({
           progress={<UpdateProgress stage={stage} integration={source} />}
           stale={stale}
           refreshing={refreshing}
-          onCancel={() => show(false)}
+          notice={fetchNotice}
+          blockers={held}
+          onCancel={() => onOpenChange(false)}
           onConfirm={merge}
           onRefresh={() => {
             setStale(false);

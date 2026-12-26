@@ -2,6 +2,7 @@ import { Spinner } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../shared/actions';
 import { formatRelativeTime, useNow } from '../../../shared/operations/panel/relativeTime';
+import type { ComparedWith } from '../branch-update/statusView';
 import type { RemoteState } from './remoteView';
 
 /** What Branch status compares with, how old that is, and Fetch beside it. */
@@ -13,7 +14,7 @@ export function ComparisonLine({
 }: {
   readonly state: RemoteState;
   /** The branch the counts were read against; absent: there is none yet. */
-  readonly source: string | undefined;
+  readonly source: ComparedWith | undefined;
   readonly fetching: boolean;
   /** Absent: not offered here. */
   readonly onFetch?: (() => void) | undefined;
@@ -24,11 +25,11 @@ export function ComparisonLine({
   const text =
     source === undefined
       ? undefined
-      : source !== state.integration?.ref
-        ? t('git.branchUpdate.comparedLocalShort', { integration: source })
+      : source.local
+        ? t('git.branchUpdate.comparedLocalShort', { integration: source.name })
         : time === undefined
-          ? t('git.remote.comparedOnly', { ref: source })
-          : t('git.remote.compared', { ref: source, time });
+          ? t('git.remote.comparedOnly', { ref: source.name })
+          : t('git.remote.compared', { ref: source.name, time });
 
   return (
     <div

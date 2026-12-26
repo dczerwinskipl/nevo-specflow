@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -148,6 +148,7 @@ export function LongDialog({
   onOpenChange,
   title,
   description,
+  describedBy,
   children,
   footer,
 }: {
@@ -155,13 +156,15 @@ export function LongDialog({
   readonly onOpenChange: (open: boolean) => void;
   readonly title: string;
   readonly description?: string;
+  /** The id of the content that describes the dialog, where there is no `description`. */
+  readonly describedBy?: string;
   readonly children: ReactNode;
   readonly footer: ReactNode;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {/* Without a description the title says it all: no dangling reference to one. */}
-      <DialogContent {...(description === undefined ? { 'aria-describedby': undefined } : {})}>
+      {/* Without a description: what describes it instead, or no dangling reference to one. */}
+      <DialogContent {...(description === undefined ? { 'aria-describedby': describedBy } : {})}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description === undefined ? null : <DialogDescription>{description}</DialogDescription>}
@@ -203,7 +206,7 @@ function Refreshing({ label }: { readonly label: string }) {
 
 /**
  * The confirmation of Update branch, and of Pull and merge (its own `title` and `confirm`): what
- * merges into what, and its consequences.
+ * merges into what, and its consequences. A merge of the branch's own upstream says only what comes.
  */
 export function BranchUpdatePreviewDialog({
   open,
@@ -214,6 +217,8 @@ export function BranchUpdatePreviewDialog({
   progress,
   stale,
   refreshing,
+  notice,
+  blockers,
   onCancel,
   onConfirm,
   onRefresh,
@@ -229,23 +234,34 @@ export function BranchUpdatePreviewDialog({
   readonly stale: boolean;
   /** What is read again before the update can be confirmed ("Fetching from origin…"). */
   readonly refreshing?: string | undefined;
+  /** Why it could not be read again: what the dialog shows is the last state fetched. */
+  readonly notice?: ReactNode;
+  /** The preview's blockers, one line each: a preview read under the open dialog may bring them. */
+  readonly blockers: ReactNode;
   readonly onCancel: () => void;
   readonly onConfirm: () => void;
   readonly onRefresh: () => void;
 }) {
   const { t } = useTranslation();
   const integration = preview.integration ? sourceName(preview.integration) : '';
-  const blocked = pending || stale || refreshing !== undefined;
+  const upstream = preview.integration?.source === 'upstream';
+  const bothSides = preview.relation?.bothSides.count ?? 0;
+  const summaryId = useId();
+  const blocked = pending || stale || refreshing !== undefined || preview.blockers.length > 0;
 
   return (
     <LongDialog
       open={open}
       onOpenChange={(next) => (!next && !pending ? onCancel() : undefined)}
       title={title ?? t('git.branchUpdate.previewTitle')}
-      description={t('git.branchUpdate.previewDescription', {
-        integration,
-        branch: preview.branch ?? '',
-      })}
+      {...(upstream
+        ? { describedBy: summaryId }
+        : {
+            description: t('git.branchUpdate.previewDescription', {
+              integration,
+              branch: preview.branch ?? '',
+            }),
+          })}
       footer={
         <>
           <Button variant="secondary" disabled={pending} onClick={onCancel}>
@@ -263,20 +279,41 @@ export function BranchUpdatePreviewDialog({
       }
     >
       {pending ? progress : null}
-      {refreshing ? <Refreshing label={refreshing} /> : null}
+      {refreshing ? <Refreshing label={refreshing} /> : notice}
       {stale ? <StaleNote onRefresh={onRefresh} /> : null}
-      <p className="text-content-secondary">
-        {t('git.branchUpdate.newCommits', { count: preview.relation?.behind ?? 0, integration })} ·{' '}
-        {t('git.branchUpdate.bothSides', { count: preview.relation?.bothSides.count ?? 0 })}
-      </p>
-      <InlineNote tone="info" icon={productIcons.commit}>
-        <span className="grid gap-0.5">
-          <span className="font-medium text-content-primary">
-            {t('git.branchUpdate.previewCommit')}
-          </span>
-          <span>{t('git.branchUpdate.previewConflicts')}</span>
-        </span>
-      </InlineNote>
+      {preview.blockers.length > 0 ? blockers : null}
+      {upstream ? (
+        <>
+          <p id={summaryId} className="text-content-primary">
+            {t('git.remote.commitsFrom', {
+              count: preview.relation?.behind ?? 0,
+              remote: preview.integration?.remote ?? '',
+            })}
+            {bothSides > 0 ? ` · ${t('git.branchUpdate.bothSides', { count: bothSides })}` : null}
+          </p>
+          {bothSides > 0 ? (
+            <p className="text-content-secondary">{t('git.remote.mergeConflicts')}</p>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <p className="text-content-secondary">
+            {t('git.branchUpdate.newCommits', {
+              count: preview.relation?.behind ?? 0,
+              integration,
+            })}{' '}
+            · {t('git.branchUpdate.bothSides', { count: bothSides })}
+          </p>
+          <InlineNote tone="info" icon={productIcons.commit}>
+            <span className="grid gap-0.5">
+              <span className="font-medium text-content-primary">
+                {t('git.branchUpdate.previewCommit')}
+              </span>
+              <span>{t('git.branchUpdate.previewConflicts')}</span>
+            </span>
+          </InlineNote>
+        </>
+      )}
       <ConsequenceNotes consequences={preview.consequences} integration={integration} />
     </LongDialog>
   );
@@ -336,6 +373,8 @@ export function StartPointDialog({
   progress,
   stale,
   refreshing,
+  notice,
+  blockers,
   onCancel,
   onConfirm,
   onRefresh,
@@ -350,6 +389,10 @@ export function StartPointDialog({
   readonly stale: boolean;
   /** What is read again before the update can be confirmed ("Fetching from origin…"). */
   readonly refreshing?: string | undefined;
+  /** Why it could not be read again: what the dialog shows is the last state fetched. */
+  readonly notice?: ReactNode;
+  /** The preview's blockers, one line each: a preview read under the open dialog may bring them. */
+  readonly blockers: ReactNode;
   readonly onCancel: () => void;
   /** With the preview and the start commit the owner's assertion was given for. */
   readonly onConfirm: (consent: StartPointConsent) => void;
@@ -369,7 +412,8 @@ export function StartPointDialog({
     open &&
     consent?.previewFingerprint === preview.fingerprint &&
     consent.startCommit === startPoint.startCommit;
-  const blocked = !consented || pending || stale || refreshing !== undefined;
+  const blocked =
+    !consented || pending || stale || refreshing !== undefined || preview.blockers.length > 0;
   const integration = preview.integration ? sourceName(preview.integration) : '';
   const localIntegration = preview.integration?.branch ?? '';
   const commit = startPoint.startCommit.slice(0, 7);
@@ -405,8 +449,9 @@ export function StartPointDialog({
       }
     >
       {pending ? progress : null}
-      {refreshing ? <Refreshing label={refreshing} /> : null}
+      {refreshing ? <Refreshing label={refreshing} /> : notice}
       {stale ? <StaleNote onRefresh={onRefresh} /> : null}
+      {preview.blockers.length > 0 ? blockers : null}
       <BothSidesFigures
         normal={preview.relation?.bothSides.count ?? 0}
         startPoint={startPoint.bothSides.count}

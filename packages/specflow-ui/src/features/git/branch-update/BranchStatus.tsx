@@ -182,6 +182,7 @@ export function BranchStatus({
   view,
   counts,
   integration,
+  local = true,
   actions,
   comparisons,
   remote,
@@ -192,6 +193,8 @@ export function BranchStatus({
   /** Ahead and behind, when a preview read them; absent while an update opened elsewhere runs. */
   readonly counts: { readonly ahead: number; readonly behind: number } | undefined;
   readonly integration: string;
+  /** `integration` is a local branch, not one read from the remote. */
+  readonly local?: boolean;
   readonly actions: BranchStatusActions;
   /** The comparisons the branch offers now (#428 B4); absent: none. */
   readonly comparisons?: BranchComparisons | undefined;
@@ -207,6 +210,7 @@ export function BranchStatus({
         view={view}
         counts={counts}
         integration={integration}
+        local={local}
         actions={actions}
         comparisons={comparisons}
         remote={remote}
@@ -230,6 +234,7 @@ function BranchStatusBody({
   view,
   counts,
   integration,
+  local,
   actions,
   comparisons,
   remote,
@@ -238,6 +243,7 @@ function BranchStatusBody({
   readonly view: BranchStatusView;
   readonly counts: { readonly ahead: number; readonly behind: number } | undefined;
   readonly integration: string;
+  readonly local: boolean;
   readonly actions: BranchStatusActions;
   readonly comparisons: BranchComparisons | undefined;
   readonly remote: BranchStatusRemote | undefined;
@@ -270,18 +276,20 @@ function BranchStatusBody({
 
   const blocked = view.kind === 'behind' && view.blockers.length > 0;
   const merging = view.kind === 'merge' || view.kind === 'recovery' || view.kind === 'working';
-  const line =
-    view.kind === 'behind'
-      ? `${t('git.branchUpdate.comparedLocalShort', { integration })} · ${t('git.branchUpdate.bothSides', { count: view.bothSides })}`
-      : merging
-        ? t('git.branchUpdate.merging', { integration })
+  const line = merging
+    ? t('git.branchUpdate.merging', { integration })
+    : // The remote's own line says when it was fetched; until it is read, this is its beginning.
+      !local
+      ? t('git.remote.comparedOnly', { ref: integration })
+      : view.kind === 'behind'
+        ? `${t('git.branchUpdate.comparedLocalShort', { integration })} · ${t('git.branchUpdate.bothSides', { count: view.bothSides })}`
         : view.kind === 'up-to-date'
           ? `${t('git.branchUpdate.upToDate', { integration })} · ${t('git.branchUpdate.comparedLocalShort', { integration })}`
           : t('git.branchUpdate.comparedLocalShort', { integration });
 
   return (
     <div className="grid gap-3" data-branch-status={view.kind}>
-      <div className="grid gap-1">
+      <div className="grid gap-2">
         {/* Update branch stays beside the counts it acts on, however wide the column is. */}
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           {counts ? <Counts ahead={counts.ahead} behind={counts.behind} /> : null}
@@ -296,7 +304,7 @@ function BranchStatusBody({
           ) : null}
         </div>
         {remote && !merging ? (
-          remote.comparison(integration)
+          remote.comparison({ name: integration, local })
         ) : (
           <p className="text-body-sm text-content-secondary">{line}</p>
         )}

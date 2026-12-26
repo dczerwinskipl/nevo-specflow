@@ -94,9 +94,22 @@ export const PullAndMerge: Story = {
     await userEvent.click(open);
     const dialog = within(await within(document.body).findByRole('dialog'));
     await expect(
-      dialog.getByText(
-        'Merge origin/feature/nevo-3-single-sign-on into feature/nevo-3-single-sign-on.',
-      ),
+      dialog.getByText('2 commits from origin · 1 file changed on both sides'),
+    ).toBeVisible();
+  },
+};
+
+/** The dialog's own fetch failed: it says so and how old the state it shows is. */
+export const PullAndMergeOffline: Story = {
+  tags: ['contract'],
+  args: { remote: 'diverged-offline' },
+  play: async ({ canvasElement }) => {
+    const open = await within(canvasElement).findByRole('button', { name: 'Pull and merge' });
+    await waitFor(() => expect(open).toBeEnabled());
+    await userEvent.click(open);
+    const dialog = within(await within(document.body).findByRole('dialog'));
+    await expect(
+      await dialog.findByText('Cannot reach origin. Last fetched 3 hours ago.'),
     ).toBeVisible();
   },
 };

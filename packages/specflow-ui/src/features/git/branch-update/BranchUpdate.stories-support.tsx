@@ -41,6 +41,7 @@ import { useMergeWorkingTree } from './queries';
 import type { BranchRemoteApi } from '../read-model';
 import { useRepositoryRemote } from '../remote/useRepositoryRemote';
 import {
+  AGENT_TURN,
   fakeBranchRemoteApi,
   remoteRefusal,
   remoteScenarios,
@@ -87,7 +88,7 @@ const UPSTREAM: BranchUpdateOperation['integration'] = {
 };
 
 /** The integration branch as the last fetch read it from the remote. */
-const PUBLISHED_INTEGRATION: BranchUpdateOperation['integration'] = {
+export const PUBLISHED_INTEGRATION: BranchUpdateOperation['integration'] = {
   branch: INTEGRATION,
   source: 'configured',
   remote: 'origin',
@@ -526,10 +527,23 @@ export const branchUpdateScenarios = {
     ),
 } satisfies Record<string, () => BranchUpdateStatusView>;
 
-/** The status of a project with a remote: the preview compares with `origin/main`. */
-const withRemote = (status: BranchUpdateStatusView, remote: boolean): BranchUpdateStatusView =>
-  remote && status.kind === 'preview' && status.preview.integration
-    ? { ...status, preview: { ...status.preview, integration: PUBLISHED_INTEGRATION } }
+/**
+ * The status of a project with a remote: the preview compares with `origin/main`, and an agent that
+ * holds the branch blocks the update as it blocks the push.
+ */
+const withRemote = (
+  status: BranchUpdateStatusView,
+  remote: RemoteScenario | undefined,
+): BranchUpdateStatusView =>
+  remote !== undefined && status.kind === 'preview' && status.preview.integration
+    ? {
+        ...status,
+        preview: {
+          ...status.preview,
+          integration: PUBLISHED_INTEGRATION,
+          ...(remote === 'agent-working' ? { blockers: [AGENT_TURN] } : {}),
+        },
+      }
     : status;
 
 export type BranchUpdateScenario = keyof typeof branchUpdateScenarios;
@@ -1055,7 +1069,7 @@ export function RepositoryPageFixture({
   const services = useMemo(
     () => ({
       ...branchUpdateServices(
-        fakeBranchUpdateApi(withRemote(branchUpdateScenarios[scenario](), remote !== undefined)),
+        fakeBranchUpdateApi(withRemote(branchUpdateScenarios[scenario](), remote)),
         undefined,
         undefined,
         fakeBranchRemoteApi(

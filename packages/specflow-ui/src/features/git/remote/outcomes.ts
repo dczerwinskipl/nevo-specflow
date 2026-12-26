@@ -1,6 +1,6 @@
 import { isHttpClientError } from '@nevo/http-client';
 import type { BranchRemoteErrorBody, FastForward } from '@nevo/specflow-contracts/specs';
-import { isApiError } from '../../../api';
+import { apiErrorMessage, isApiError } from '../../../api';
 import { message, type Message } from '../../../i18n/message';
 
 /** What a push or a pull that did not happen says, in one line; Git's own words are details. */
@@ -29,6 +29,35 @@ export function branchRemoteRefusal(error: unknown): BranchRemoteErrorBody | und
 export const needsPublish = (error: unknown): boolean =>
   branchRemoteRefusal(error)?.code === 'PUSH_CONFIRMATION_REQUIRED';
 
+/** The branch moved since the screen was read: said about the branch as it is now. */
+export const isStale = (error: unknown): boolean => {
+  const code = branchRemoteRefusal(error)?.code;
+
+  return code === 'PUSH_STALE' || code === 'PULL_STALE';
+};
+
+/** The Runtime answered, whatever it said. */
+const answered = (error: unknown): boolean => isApiError(error) && error.status !== undefined;
+
+/**
+ * Whether a fetch after `error` replaces what it says: a branch that moved was read again, a remote
+ * out of reach is said by the fetch, and a request without an answer is settled once a fetch
+ * `succeeded`.
+ */
+export const replacedByFetch = (error: unknown, succeeded: boolean): boolean =>
+  isStale(error) ||
+  branchRemoteRefusal(error)?.code === 'PUSH_FAILED' ||
+  (succeeded && !answered(error) && branchRemoteRefusal(error) === undefined);
+
+/** A failure without a refusal of the push or pull: no permission, no answer, a broken Runtime. */
+function plainFailure(error: unknown, forbidden: Message, unknown: Message): Message {
+  return isApiError(error) && answered(error)
+    ? error.kind === 'forbidden'
+      ? forbidden
+      : apiErrorMessage(error).description
+    : unknown;
+}
+
 /** Refusals the state, read again after every push, already says: diverged, blocked, pushing. */
 const SAID_BY_STATE: ReadonlySet<string> = new Set([
   'PUSH_CONFIRMATION_REQUIRED',
@@ -41,7 +70,14 @@ const SAID_BY_STATE: ReadonlySet<string> = new Set([
 export function pushNotice(error: unknown, remote: string): RemoteNotice | undefined {
   const body = branchRemoteRefusal(error);
   if (body === undefined) {
-    return { tone: 'danger', text: message('git.remote.pushUnknown') };
+    return {
+      tone: 'danger',
+      text: plainFailure(
+        error,
+        message('git.remote.pushForbidden'),
+        message('git.remote.pushUnknown'),
+      ),
+    };
   }
 
   if (SAID_BY_STATE.has(body.code)) {
@@ -79,7 +115,13 @@ export function pullErrorNotice(error: unknown): RemoteNotice {
     ? { tone: 'attention', text: message('git.remote.pullStale') }
     : {
         tone: 'danger',
-        text: body ? (body.message ?? body.error) : message('git.remote.pullUnknown'),
+        text: body
+          ? (body.message ?? body.error)
+          : plainFailure(
+              error,
+              message('git.remote.pullForbidden'),
+              message('git.remote.pullUnknown'),
+            ),
       };
 }
 

@@ -24,7 +24,7 @@ describe('remoteRow', () => {
     [
       'moved to commits origin has',
       remoteOf('to-push', outgoing(0, 0)),
-      ['The branch on origin is older.', 'push'],
+      ['The branch on origin is behind.', 'push'],
     ],
     ['first push', remoteOf('unpublished'), ['3 with code, 2 with records', 'publish']],
     ['to pull', remoteOf('to-pull'), ['2 new commits on origin', 'pull']],

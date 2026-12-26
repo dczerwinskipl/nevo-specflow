@@ -92,6 +92,8 @@ export const remoteScenarios = {
   'first-push': () => remoteOf('unpublished'),
   'to-pull': () => remoteOf('to-pull'),
   diverged: () => remoteOf('diverged'),
+  /** The fetch of the Pull and merge dialog fails. */
+  'diverged-offline': () => remoteOf('diverged', { fetch: offline }),
   'agent-working': () => remoteOf('to-push', { blockers: [AGENT_TURN] }),
   pushing: () => remoteOf('to-push', { activity: 'pushing' }),
   'local-main-behind': () =>
@@ -125,12 +127,24 @@ export const HOOK_REFUSAL: BranchRemoteErrorBody = {
     '> nevo-crm@ lint\n> eslint .\n\nsrc/Identity/SignIn.ts\n  12:7  error  "tenant" is assigned a value but never used\n\n1 problem (1 error, 0 warnings)',
 };
 
+/** An answer without a refusal body: `forbidden`, a server that broke. */
+export const remoteAnswer = (kind: 'forbidden' | 'server', status: number): ApiError =>
+  new ApiError({
+    kind,
+    operation: 'git.push',
+    outcome: 'not-applied',
+    retryable: false,
+    status,
+    cause: new HttpClientError(kind, { kind: 'http', status, data: { error: kind } }),
+  });
+
 export const remoteRefusal = (body: BranchRemoteErrorBody, status = 409): ApiError =>
   new ApiError({
     kind: 'conflict',
     operation: 'git.push',
     outcome: 'not-applied',
     retryable: false,
+    status,
     code: body.code,
     cause: new HttpClientError(body.error, { kind: 'http', status, data: body }),
   });
@@ -144,10 +158,15 @@ export function fakeBranchRemoteApi(
     readonly pushFails?: unknown;
     readonly after?: RemoteState;
     readonly pull?: FastForward;
+    /** The next pull fails with it. */
+    readonly pullFails?: unknown;
+    /** What each fetch finds, in turn; then, and without it, what the state says. */
+    readonly fetches?: readonly RemoteState['fetch'][];
   } = {},
 ): BranchRemoteApi {
   let state = initial;
-  let { pushFails } = options;
+  let { pushFails, pullFails } = options;
+  const fetches = [...(options.fetches ?? [])];
   const record = (name: string, input?: unknown) => options.calls?.push({ name, input });
   const known = () => state ?? ({ remote: null } as const);
   const moveTo = (branch: Branch['state']) => {
@@ -160,6 +179,9 @@ export function fakeBranchRemoteApi(
     state: () => Promise.resolve(known()),
     fetch: (input) => {
       record('fetch', input);
+      if (state && fetches.length > 0) {
+        state = { ...state, fetch: fetches.shift() };
+      }
 
       return Promise.resolve(
         state ? { remote: state.remote, fetch: state.fetch } : { remote: null },
@@ -179,6 +201,14 @@ export function fakeBranchRemoteApi(
     },
     pull: (_specId, input) => {
       record('pull', input);
+      if (pullFails !== undefined) {
+        const failure = pullFails;
+        pullFails = undefined;
+        state = options.after ?? state;
+
+        return Promise.reject(failure as Error);
+      }
+
       const result = options.pull ?? { moved: true, from: input.head, to: sha('b2') };
 
       return Promise.resolve({ result, state: result.moved ? moveTo('in-sync') : known() });

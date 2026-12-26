@@ -33,6 +33,7 @@ import {
 import {
   BranchRemoteErrorSchema,
   BranchUpdateErrorSchema,
+  ChangeRequestErrorSchema,
   CloseErrorSchema,
   ClosePreviewSchema,
   CloseResultSchema,
@@ -71,6 +72,7 @@ const SHARED_CONTRACTS: readonly TSchema[] = [
   AuthorizationForbiddenErrorResponseSchema,
   BranchRemoteErrorSchema,
   BranchUpdateErrorSchema,
+  ChangeRequestErrorSchema,
   CloseErrorSchema,
   ClosePreviewSchema,
   CloseResultSchema,

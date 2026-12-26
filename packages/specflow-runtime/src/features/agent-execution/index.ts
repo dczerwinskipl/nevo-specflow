@@ -18,5 +18,7 @@ export {
 } from './step-execution/session-titles';
 // How a message to an agent shows text the owner did not write.
 export { fence, oneLine } from './brief/text';
+// What an agent may run without the owner, for a message that is not a step's brief.
+export { renderApprovals } from './brief/operations';
 // `nevo-specflow workflow brief`: the full brief of the current Turn (the agent's recovery read).
 export { readCurrentAgentBrief } from './brief/current';

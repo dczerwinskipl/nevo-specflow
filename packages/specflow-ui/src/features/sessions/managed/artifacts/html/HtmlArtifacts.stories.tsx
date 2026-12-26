@@ -250,12 +250,15 @@ export const GrowsAwayFromTheReader: Story = {
     frame.focus();
     const grow = async (height: number) => {
       deliver(frame, { type: 'size', height, width: 100 });
-      await waitFor(() => expect(box.offsetHeight).toBe(height));
+      // A busy machine was measured to hold the page itself for over a second.
+      await waitFor(() => expect(box.offsetHeight).toBe(height), { timeout: 5_000 });
       await twoPaints();
     };
 
     void fireEvent.wheel(scroller);
     read.scrollIntoView({ block: 'center' });
+    // The scroll is handled before the frame grows.
+    await twoPaints();
     await scrollOwnerSettled(scroller);
     await expect(box.getBoundingClientRect().bottom).toBeLessThan(0);
     const before = read.getBoundingClientRect().top;
@@ -264,6 +267,7 @@ export const GrowsAwayFromTheReader: Story = {
 
     void fireEvent.wheel(scroller);
     scroller.scrollTop = scroller.scrollHeight;
+    await twoPaints();
     await scrollOwnerSettled(scroller);
     await grow(box.offsetHeight + 300);
     await expect(

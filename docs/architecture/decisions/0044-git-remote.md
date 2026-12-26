@@ -76,8 +76,10 @@ credentials the Engine does not have, and its result is on another machine.
    value, `HEAD` included, is used as it is. Close keeps merging into the local branch.
 7. **Push** sends one pinned commit to the branch of the same name. The port has no force option and
    no `+` refspec. The first push of a branch needs a confirmation. A branch the remote has moved is
-   refused with its state. The integration branch, a protected branch and a busy checkout are refused,
-   and so is every push while the project names no integration branch.
+   refused with its state, and so is a push that `pushurl`, a second `url` or `pushInsteadOf` would send
+   to another repository than the one fetched (host and path decide). The integration branch, a
+   protected branch and a busy checkout are refused, and so is every push while the project names no
+   integration branch.
    The user's `pre-push` hook runs, unlike the hooks of Engine commits, because Git LFS uploads its
    files there.
 8. **Pull** is a fast-forward or nothing, for the Specification's branch and for the local integration

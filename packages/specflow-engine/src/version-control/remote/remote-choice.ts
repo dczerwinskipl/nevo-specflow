@@ -24,6 +24,35 @@ export function remoteUrlsOf(listed: string): ReadonlyMap<string, string> {
   return new Map([...lines].map((line) => [line[1]!, line[2]!]));
 }
 
+/**
+ * Whether a push to `remote` would send commits anywhere but to the one repository Git fetches it
+ * from: `git remote -v` lists every push URL, with `pushurl`, a second `url` and `pushInsteadOf`.
+ */
+export function pushesElsewhere(listed: string, remote: string): boolean {
+  const targets = [...listed.matchAll(/^([^\t\r\n]+)\t(.+) \(push\)/gmu)]
+    .filter((line) => line[1] === remote)
+    .map((line) => line[2]!);
+  const source = remoteUrlsOf(listed).get(remote);
+
+  return (
+    source === undefined ||
+    targets.length !== 1 ||
+    (targets[0] !== source && repositoryOf(targets[0]!) !== repositoryOf(source))
+  );
+}
+
+/** Host and path: the same repository over HTTPS and SSH. A local path stands for itself. */
+function repositoryOf(url: string): string {
+  const host = hostOfRemoteUrl(url);
+  if (host === undefined) {
+    return url;
+  }
+
+  const path = url.includes('://') ? new URL(url).pathname : url.slice(url.indexOf(':') + 1);
+
+  return `${host.toLowerCase()}/${path.replace(/^\/+|\/+$/gu, '').replace(/\.git$/u, '')}`;
+}
+
 /** The host of a remote URL (`https://host/…`, `ssh://git@host/…`, `git@host:path`). */
 export function hostOfRemoteUrl(url: string): string | undefined {
   if (url.includes('://')) {

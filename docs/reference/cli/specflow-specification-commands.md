@@ -84,7 +84,8 @@ get the current one. See
 `specs branch push` sends the branch to the branch of the same name on that remote, never with force.
 The first push needs `--publish`: it creates the branch there. It is refused (exit 1) on the
 integration branch, on a protected branch, without `git.integrationTargetBranch`, while an agent, a
-Close or a branch update holds the checkout, and when the remote has commits the branch does not.
+Close or a branch update holds the checkout, when the remote has commits the branch does not, and when
+the remote's push URL names another repository than its fetch URL.
 Your `pre-push` hook runs; when it fails, its output is printed and nothing is pushed. A push ends
 after 5 minutes, the hook included, and then asks the remote whether it has the commit.
 

@@ -135,6 +135,10 @@ describe('a branch against its remote', () => {
     const before = local();
 
     expect(await port.describe(work, 'main')).toEqual(origin);
+    expect(await port.pushesElsewhere(work, origin)).toBe(false);
+    git(work, 'config', '--add', 'remote.origin.url', colleague);
+    expect(await port.pushesElsewhere(work, origin)).toBe(true);
+    git(work, 'config', '--unset', 'remote.origin.url', 'colleague$');
     expect(await port.fetch(work, origin)).toEqual({ ok: true });
 
     expect(local()).toEqual(before);

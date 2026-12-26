@@ -71,7 +71,7 @@ async function push(
 ): Promise<BranchPushResult> {
   const { root } = target;
   const state = () => readTargetRemoteState(engine, target);
-  const { branch, commit } = await pinCommit(engine, target);
+  const { branch, commit } = await pinCommit(engine, target, remote);
   if (commit !== request.head) {
     throw new BranchRemoteError(
       'PUSH_STALE',
@@ -145,13 +145,14 @@ async function push(
 function pinCommit(
   engine: SpecFlowEngine,
   target: BranchUpdateTarget,
+  remote: GitRemote,
 ): Promise<{ readonly branch: string; readonly commit: string | undefined }> {
   return withProjectControlLock(engine.context, async () => {
     const [branch, commit] = await Promise.all([
       attachedBranch(target.root),
       resolveCommit(target.root, 'HEAD'),
     ]);
-    const blockers = await pushBlockers(engine, target, branch);
+    const blockers = await pushBlockers(engine, target, remote, branch);
     if (branch === undefined || blockers.length > 0) {
       throw new BranchRemoteError('PUSH_BLOCKED', 'The branch cannot be pushed now.', {
         blockers,

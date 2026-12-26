@@ -1,5 +1,7 @@
 import type { SpecFlowEngine } from '../../application';
+import { openVersionControl } from '../../version-control';
 import { engineCommitRefusal } from '../../version-control/commits/branch-patterns';
+import type { GitRemote } from '../../version-control/remote/port';
 import {
   claimBlocker,
   resourcesForBranchUpdate,
@@ -16,6 +18,7 @@ import { assertCheckoutNotHeld } from '../coordination/resources';
 export async function pushBlockers(
   engine: SpecFlowEngine,
   target: BranchUpdateTarget,
+  remote: GitRemote,
   branch: string | undefined,
 ): Promise<readonly BranchUpdateBlocker[]> {
   if (branch === undefined) {
@@ -57,6 +60,15 @@ export async function pushBlockers(
       reason: `The project configuration protects it (git.commits: ${refusal}).`,
       remedy: 'Push it with Git yourself, or change git.commits.',
       branch,
+    });
+  }
+
+  if (await openVersionControl(engine).remote.pushesElsewhere(target.root, remote)) {
+    blockers.push({
+      kind: 'push-target-differs',
+      summary: `Git would push to another repository than ${remote.name}.`,
+      reason: `The push URL of ${remote.name} is not its fetch URL.`,
+      remedy: 'Check "git remote -v" and correct the push URL.',
     });
   }
 

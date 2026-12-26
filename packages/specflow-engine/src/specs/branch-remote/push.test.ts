@@ -42,6 +42,7 @@ const older = 'b'.repeat(40);
 const remote = { name: 'origin' };
 const state = { remote } as BranchRemoteState;
 const request = { specId: 'spec', head };
+const elsewhere = vi.fn<() => Promise<boolean>>();
 const gitPush = vi.fn<() => Promise<RemotePushResult>>();
 const network: string[] = [];
 let locked = false;
@@ -87,8 +88,9 @@ beforeEach(() => {
     return Promise.resolve({ kind: 'pushed' });
   });
   vi.mocked(openVersionControl).mockReturnValue({
-    remote: { push: gitPush },
+    remote: { push: gitPush, pushesElsewhere: elsewhere },
   } as unknown as VersionControl);
+  elsewhere.mockResolvedValue(false);
   vi.mocked(projectRemote).mockResolvedValue(remote);
   vi.mocked(readTargetRemoteState).mockResolvedValue(state);
   vi.mocked(resolveBranchUpdateTarget).mockResolvedValue(targetWith());
@@ -160,6 +162,13 @@ describe('pushBranch', () => {
       code: 'PUSH_BLOCKED',
       details: { blockers: [{ kind: 'on-integration-branch' }] },
     });
+
+    vi.mocked(attachedBranch).mockResolvedValue('feature/a');
+    elsewhere.mockResolvedValue(true);
+    await expect(pushBranch(engine, request)).rejects.toMatchObject({
+      code: 'PUSH_BLOCKED',
+      details: { blockers: [{ kind: 'push-target-differs' }] },
+    });
     expect(network).toEqual([]);
   });
 });
@@ -208,7 +217,7 @@ describe('pushBlockers', () => {
       vi.mocked(assertCheckoutNotHeld).mockRejectedValue(claim);
     }
 
-    const blockers = await pushBlockers(engine, targetWith(overrides), branch);
+    const blockers = await pushBlockers(engine, targetWith(overrides), remote, branch);
 
     expect(blockers.map((entry) => entry.kind)).toEqual(kinds);
   });

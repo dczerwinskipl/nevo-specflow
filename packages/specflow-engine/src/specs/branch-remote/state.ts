@@ -107,7 +107,7 @@ export async function readTargetRemoteState(
       occupants: target.occupants.map((entry) => entry.specId),
       commits: options.commits,
     }),
-    attachedBranch(target.root).then((branch) => pushBlockers(engine, target, branch)),
+    attachedBranch(target.root).then((branch) => pushBlockers(engine, target, remote, branch)),
   ]);
 
   return { ...remoteStateOf(remote, record), ...relation, blockers };

@@ -67,6 +67,7 @@ export type BranchUpdateBlockerKind =
   | 'attempt-waiting'
   | 'attempt-records-unreadable'
   | 'branch-protected'
+  | 'push-target-differs'
   | 'spec-records-changed'
   | 'document-commits-failed';
 

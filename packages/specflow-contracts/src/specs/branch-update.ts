@@ -262,6 +262,8 @@ export const BranchUpdateBlockerSchema = Type.Object(
       Type.Literal('attempt-waiting'),
       Type.Literal('attempt-records-unreadable'),
       Type.Literal('branch-protected'),
+      /** Of a push: the remote's push URL names another repository, or there are several. */
+      Type.Literal('push-target-differs'),
       Type.Literal('spec-records-changed'),
       Type.Literal('document-commits-failed'),
     ]),

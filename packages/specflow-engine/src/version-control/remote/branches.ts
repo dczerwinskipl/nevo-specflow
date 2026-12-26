@@ -3,7 +3,7 @@ import { executeGit } from '../../git/process';
 import { refCommit } from '../git/ref-commit';
 import { remoteBranchRef } from '../git/refs';
 import type { GitRemote } from './port';
-import { chooseRemote, hostOfRemoteUrl, remoteUrlsOf } from './remote-choice';
+import { chooseRemote, hostOfRemoteUrl, pushesElsewhere, remoteUrlsOf } from './remote-choice';
 
 /** A branch of the project's remote as the last fetch left it. */
 export interface RemoteBranch {
@@ -22,16 +22,12 @@ export async function readProjectRemote(
   integration: string | undefined,
 ): Promise<GitRemote | undefined> {
   const [listed, tracked] = await Promise.all([
-    executeGit(root, ['remote', '-v']),
+    listRemotes(root),
     integration === undefined
       ? undefined
       : executeGit(root, ['config', '--get', `branch.${integration}.remote`]),
   ]);
-  if (listed.exitCode !== 0) {
-    throw new GitCapabilityError('GIT_OPERATION_FAILED', 'Unable to list Git remotes.');
-  }
-
-  const urls = remoteUrlsOf(listed.stdout);
+  const urls = remoteUrlsOf(listed);
   const name = chooseRemote([...urls.keys()], tracked?.stdout.trim());
   if (name === undefined) {
     return undefined;
@@ -40,6 +36,20 @@ export async function readProjectRemote(
   const host = hostOfRemoteUrl(urls.get(name)!);
 
   return { name, ...(host !== undefined ? { host } : {}) };
+}
+
+/** {@link pushesElsewhere} for the configuration Git uses at `root`. */
+export async function pushesOutsideRemote(root: string, remote: string): Promise<boolean> {
+  return pushesElsewhere(await listRemotes(root), remote);
+}
+
+async function listRemotes(root: string): Promise<string> {
+  const listed = await executeGit(root, ['remote', '-v']);
+  if (listed.exitCode !== 0) {
+    throw new GitCapabilityError('GIT_OPERATION_FAILED', 'Unable to list Git remotes.');
+  }
+
+  return listed.stdout;
 }
 
 /**

@@ -1,5 +1,5 @@
 import { retryOnGitLockContention } from '../git/ref-locks';
-import { readProjectRemote } from './branches';
+import { pushesOutsideRemote, readProjectRemote } from './branches';
 import { remoteFailureOf } from './failure';
 import type { RemotePort } from './port';
 import { runRemoteGit } from './process';
@@ -29,6 +29,7 @@ export function fetchArguments(remote: string): readonly string[] {
 export function createGitRemotePort(): RemotePort {
   return {
     describe: readProjectRemote,
+    pushesElsewhere: (root, remote) => pushesOutsideRemote(root, remote.name),
     async fetch(root, remote, timeoutMs = FETCH_TIMEOUT_MS) {
       const result = await retryOnGitLockContention(() =>
         runRemoteGit(root, fetchArguments(remote.name), timeoutMs),

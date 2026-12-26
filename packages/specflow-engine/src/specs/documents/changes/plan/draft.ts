@@ -29,8 +29,8 @@ export interface PlanResult {
   readonly payloads: readonly PlanPayload[];
 }
 
-export function stateOfText(content: string): { sha256: string; bytes: number } {
-  return { sha256: sha256Hex(content), bytes: Buffer.byteLength(content, 'utf8') };
+export function stateOfContent(content: string | Uint8Array): { sha256: string; bytes: number } {
+  return { sha256: sha256Hex(content), bytes: Buffer.byteLength(content) };
 }
 
 export function stateOfFile(file: ObservedFile): FileState {
@@ -42,7 +42,7 @@ export interface DraftWrite {
   readonly path: string;
   readonly pre: FileState;
   readonly post: { readonly sha256: string; readonly bytes: number };
-  readonly content?: string;
+  readonly content?: string | Uint8Array;
   readonly movedFrom?: string;
 }
 
@@ -230,11 +230,11 @@ export function finishPlan(
   if (draft.registry !== undefined) {
     const text = renderManifest(snapshot, draft.registry);
     if (text !== snapshot.manifestText) {
-      const post = stateOfText(text);
+      const post = stateOfContent(text);
       paths.push({
         path: full(registryFileOf(snapshot.container)),
         role: 'manifest',
-        pre: stateOfText(snapshot.manifestText),
+        pre: stateOfContent(snapshot.manifestText),
         post,
         source: { kind: 'payload' },
       });

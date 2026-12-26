@@ -89,6 +89,19 @@ function changesOf(plan: DocumentChangePlan): Change[] {
       ];
     }
 
+    case 'put':
+      // Without a written file only the recorded origin changed.
+      return documents.length > 0
+        ? documents.map((path) => ({
+            verb: path.pre === null ? 'add' : 'update',
+            folder: false,
+            path: inside(path.path),
+          }))
+        : plan.documents.map((document) => ({
+            verb: 'update',
+            folder: false,
+            path: document.path + ' origin',
+          }));
     case 'rename':
     case 'move': {
       const verb = plan.action;

@@ -59,12 +59,13 @@ Built. `view_artifact` is the fourth tool of `specflow-artifacts` and the fourth
 a Turn ([ADR 0043](../../architecture/decisions/0043-session-artifacts.md)). It writes nothing and is allowed
 in every mode.
 
-| Input               | Meaning                                                                                 |
-| ------------------- | --------------------------------------------------------------------------------------- |
-| `id`, `version`     | An `html` or `image` artifact, the latest version without `version`                     |
-| `width`, `theme`    | 320 to 1920 px, 1440 without it; `light` or `dark`                                      |
-| `area`, `part`      | `page`, in parts, or `screen`: one window                                               |
-| `steps`, at most 10 | `{click: "<visible text>"}` or `{fill: "<label>", value: "…"}`, done before the picture |
+| Input               | Meaning                                                                                                      |
+| ------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `id`, `version`     | An `html` or `image` artifact, the latest version without `version`                                          |
+| `width`, `theme`    | 320 to 1920 px, 1440 without it; `light` or `dark`                                                           |
+| `height`            | The window, 320 to 1600 px; 900 without it, 844 for a phone                                                  |
+| `area`, `part`      | `page`, in parts, or `screen`: one window                                                                    |
+| `steps`, at most 10 | `{click: "<name of the control>"}` or `{fill: "<label>", value: "…"}`, with `nth` when several have the name |
 
 How it draws, what the browser may reach and every limit are in
 [pictures of pages for agents](../../architecture/runtime/page-pictures.md).
@@ -101,8 +102,8 @@ Built. `fetch_image` is the fifth tool of `specflow-artifacts`, in every mode
   16 MiB in one page; 30 searches and 30 photographs in a Turn.
 - Handed over with a finish, the photographs are files beside the page, with a `SOURCES.md`.
 
-Measured on 2026-12-26: a page with 15 photographs of 1600 px, up to 24 MiB together, is drawn by
-`view_artifact` in 2.4 to 3.2 s within the memory limit of its program.
+Measured on 2026-12-26: a page with 15 photographs of 1600 px, up to 16 MiB together, is drawn by
+`view_artifact` in 2.4 to 4 s within the memory limits.
 
 Open:
 

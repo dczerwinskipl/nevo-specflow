@@ -48,7 +48,7 @@ async function problemsOf(target: MemoryDefinitionSource) {
 }
 
 // Document types, archetypes, the overview template, agent archetypes, workflows, task types.
-const ALL_SEED_FILES = 9 + 3 + 1 + 6 + 3 + 2;
+const ALL_SEED_FILES = 11 + 5 + 1 + 7 + 5 + 2;
 
 describe('bare install (bootstrap)', () => {
   it('installs every shipped definition and template file into an empty project', async () => {
@@ -60,7 +60,7 @@ describe('bare install (bootstrap)', () => {
     expect(target.paths()).toContain('specification-archetype/templates/overview.md');
     expect(await problemsOf(target)).toEqual([]);
     const catalogue = resolveProjectCatalogue(await loadDefinitions(target, registry)).catalogue;
-    expect(catalogue.archetypes).toHaveLength(3);
+    expect(catalogue.archetypes).toHaveLength(5);
   });
 
   it('is idempotent: a second bare run refuses and a second explicit run changes nothing', async () => {
@@ -304,7 +304,7 @@ describe('dry run and safety', () => {
     expect(error).toBeInstanceOf(DefinitionInstallError);
     expect(error).toMatchObject({
       code: 'INSTALL_WRITE_FAILED',
-      written: ['agent-archetype/implementer.yaml', 'agent-archetype/implementer-ui.yaml'],
+      written: ['agent-archetype/design-director.yaml', 'agent-archetype/implementer.yaml'],
     });
     expect((error as Error).message).toContain('disk full');
   });

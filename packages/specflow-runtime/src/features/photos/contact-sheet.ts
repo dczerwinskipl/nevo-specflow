@@ -3,6 +3,8 @@ import type { PagePictures } from '../page-pictures';
 import type { PhotosFound } from './port';
 
 const WIDTH = 960;
+/** Higher than three rows. */
+const HEIGHT = 800;
 
 /** The photographs as one picture, each whole and with its number; `undefined` for one that is missing. */
 export async function drawContactSheet(
@@ -23,6 +25,7 @@ export async function drawContactSheet(
     {
       document: framedHtml({ content: Buffer.from(content), styles: undefined }),
       width: WIDTH,
+      height: HEIGHT,
       theme: 'light',
       area: 'page',
       steps: [],

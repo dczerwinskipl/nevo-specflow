@@ -41,7 +41,7 @@ import { documentTypeFile, sampleProject } from '../../src/specs/definitions/tes
 const registry = createDefaultDefinitionRegistry();
 
 // Document types, archetypes, the overview template, agent archetypes, workflows, task types.
-const ALL_SEED_FILES = 9 + 3 + 1 + 6 + 3 + 2;
+const ALL_SEED_FILES = 11 + 5 + 1 + 7 + 5 + 2;
 
 let scratch: string;
 let canSymlink = false;
@@ -516,9 +516,11 @@ describe('install against a real project', () => {
       'architecture',
       'feature',
       'minimal',
+      'new-product',
+      'visual-identity',
     ]);
     expect(project.catalogue.revision).toBe(
-      'ea2f3d5dc12d991398391f22530e58d35a61d19d552e6db944386927cf9a6d83',
+      '2915ffc14093285ac8b443f431d666dbe2d2dce4a50e1848851f27bf9c5b3566',
     );
   });
 

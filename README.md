@@ -199,7 +199,7 @@ Alongside Specification documents, your repository's general documentation lives
 ## Configure & run
 
 - **Supported agents:** Native Runtime adapters for **Claude Code**, **Codex**, and **Antigravity**, with readiness checks, model and mode selection per archetype, and session usage and limit monitoring where supported. Claude Code is used day to day; Codex and Antigravity have native Runtime adapters, though end-to-end verification across all workflow steps varies by provider.
-- **Workflows & gates:** Steps, executors, exit gates, and transition conditions live in `.nevo/definitions/`. `nevo-specflow init` installs starter archetypes (`feature`, `architecture`, `minimal`) and workflows you can edit or replace.
+- **Workflows & gates:** Steps, executors, exit gates, and transition conditions live in `.nevo/definitions/`. `nevo-specflow init` installs starter archetypes (`feature`, `architecture`, `minimal`, `visual-identity`, `new-product`) and workflows you can edit or replace.
 - **Self-hosting & Git:** Host the Runtime yourself with authentication (`none`, password, or OIDC), role-based permissions, and Git checkout, branch-update, or worktree management.
 
 ### Quick start

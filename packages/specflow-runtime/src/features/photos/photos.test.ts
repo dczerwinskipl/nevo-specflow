@@ -105,6 +105,7 @@ beforeEach(() => {
     },
     sizedByWindow: false,
     parts: 1,
+    notes: [],
     pictures: [{ data: Buffer.from('sheet'), mediaType: 'image/jpeg' }],
   });
 });

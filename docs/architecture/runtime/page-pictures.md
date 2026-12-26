@@ -64,6 +64,11 @@ agents run: in a job object on Windows, in a process group elsewhere.
   the pictures, or a refusal. It takes no line over 1 MiB and none that has another shape.
 - The program may take 400 MiB, twice what the largest image needs. Above it, the page has sent far too
   much, and the refusal says so.
+- The browser with all its processes may take 2 GiB, twice what the highest page takes at the greatest
+  width. On Windows this is the limit of the job object, so the system refuses more, and the program counts
+  too. Elsewhere the program adds up the resident memory of the browser's process group with `ps` every
+  0.25 s, so a page can pass the limit for that long, and pages of memory that processes share count in
+  each. Without `ps` there is no picture. The processor is limited only by the time of a call.
 - A program that dies, answers something else or takes too long is a refusal. The Runtime and the Turn go on.
 - The input of the program stays open. When the Runtime is gone it closes, the program exits, and its exit
   kills the browser. On Windows the job object does the same.
@@ -92,12 +97,30 @@ Session store removes it, by a name that belongs to that store.
 A page can go to another address at any moment, which ends what the program does in it. The program then
 begins that part again with what is there now. After ten times the page is refused, with this reason.
 
+## Steps
+
+A step acts on a control, so that one that did nothing never counts as done. `click` looks for a button, a
+link or another control by its accessible name, then for a text inside something a person can click (a
+control, `onclick` or a pointer cursor), first by the whole name and then by a part of it; the report names
+what was clicked by a part. A checkbox or radio under a look of its own is clicked by its label. A text
+that is nothing of this, such as a heading, is a failed step. `fill` looks for a field by its label, then by its
+placeholder.
+
+Several with the same name are a failed step too. The report numbers them with the text around each, and
+`nth` says which one is meant.
+
 ## Pictures
 
-- The window is as wide as asked and 900 px high, 844 px up to a width of 500 px.
+- The window is as wide and high as asked; without `height` 900 px, and 844 px up to a width of 500 px.
 - After the steps the window grows to the height of the page, which is cut into even parts of at most
-  1600 px. A page that grows with its window by more than a tenth (`100vh`) would look like nowhere else,
-  so it is scrolled one window at a time. A page over 16,000 px is refused, and `area: "screen"` still works.
+  1600 px. Every `min-height` keeps its size of before, for a whole screen (`min-height: 100vh`) under a
+  margin or over a footer would grow again and push the end of the page out of the picture.
+- When the higher window still moves or sizes anything, for example a menu as high as the window or a bar at
+  its lower edge, the page would look like nowhere else. It is then scrolled in the window that was asked for.
+  Its height is measured again then, for what came into view may have loaded or opened more. Each picture
+  repeats 150 px of the one before, because a bar may cover them there. The report says so. What moves only
+  inside a shadow root is not noticed.
+- A page over 16,000 px is refused, and `area: "screen"` still works.
 - A part is PNG or JPEG, whichever is smaller, at most 256 KiB; a part full of detail gets a lower quality
   of JPEG. An answer has at most three parts and 600 KiB, because an adapter accepts 1 MiB in one message.
   The report says with which `part` to go on.

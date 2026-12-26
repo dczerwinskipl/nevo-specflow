@@ -140,6 +140,13 @@ A long page comes in parts, at most three in one answer. steps act in the page b
           maximum: ArtifactLimits.viewWidth.maximum,
           description: `The width of the page in px, ${String(ArtifactLimits.viewWidth.default)} without it. 390 is a phone.`,
         },
+        height: {
+          type: 'integer',
+          minimum: ArtifactLimits.viewHeight.minimum,
+          maximum: ArtifactLimits.viewHeight.maximum,
+          description:
+            'The height of the window in px, 900 without it and 844 for a phone. Use a low one to check a dialog, a panel or a form that must fit.',
+        },
         theme: { type: 'string', enum: ['light', 'dark'], description: 'light without it.' },
         area: {
           type: 'string',
@@ -151,7 +158,7 @@ A long page comes in parts, at most three in one answer. steps act in the page b
           type: 'array',
           maxItems: ArtifactLimits.viewSteps,
           description:
-            'Done in this order. Each is {"click": "<visible text>"} or {"fill": "<label of the field>", "value": "<text>"}.',
+            'Done in this order. Each is {"click": "<name of the button, link or other control>"} or {"fill": "<label of the field>", "value": "<text>"}. When several have the same name, the answer lists them; add "nth", from 1.',
           items: {
             type: 'object',
             additionalProperties: false,
@@ -159,6 +166,7 @@ A long page comes in parts, at most three in one answer. steps act in the page b
               click: { type: 'string' },
               fill: { type: 'string' },
               value: { type: 'string' },
+              nth: { type: 'integer', minimum: 1 },
             },
           },
         },

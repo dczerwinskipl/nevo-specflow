@@ -1,7 +1,7 @@
 import {
   CloseOperationError,
   DocumentError,
-  planPublicWorkspaceCloseOperation,
+  previewPublicWorkspaceCloseOperation,
   previewPublicCloseOperation,
 } from '@nevo/specflow-engine';
 import { describe, expect, it, vi } from 'vitest';
@@ -13,7 +13,7 @@ vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nevo/specflow-engine')>()),
   openSpecFlowEngine: vi.fn(() => Promise.resolve({})),
   withCheckoutQuiescence: vi.fn((engine: unknown) => engine),
-  planPublicWorkspaceCloseOperation: vi.fn(),
+  previewPublicWorkspaceCloseOperation: vi.fn(),
   previewPublicCloseOperation: vi.fn(),
   closePreviewCheckoutBlocker: vi.fn(() => Promise.resolve(undefined)),
 }));
@@ -29,7 +29,7 @@ const WORKSPACE = '00000000-0000-4000-8000-000000000002';
 
 describe('specs workspace close --preview', () => {
   it('prints a document commit refusal with its cause instead of an internal error', async () => {
-    vi.mocked(planPublicWorkspaceCloseOperation).mockRejectedValue(
+    vi.mocked(previewPublicWorkspaceCloseOperation).mockRejectedValue(
       new DocumentError('DOCUMENT_COMMITS_PENDING', 'Document commits are not finished.', {
         cause: 'commit-uncommitted',
       }),

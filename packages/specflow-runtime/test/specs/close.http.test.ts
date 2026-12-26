@@ -479,14 +479,14 @@ describe('E2.T16 authorized HTTP lifecycle adapters', () => {
         },
       });
 
-      // Without the flag, the ordinary Worktree Close preview is unaffected.
+      // Without the flag there is nothing to merge: the refusal names the reason.
       const withoutFlag = await admin.app.inject({
         method: 'GET',
         url: worktreeUrl,
         headers: admin.headers,
       });
-      expect(withoutFlag.statusCode, withoutFlag.body).toBe(200);
-      expect(withoutFlag.json()).toMatchObject({ merge: { status: 'integrates' } });
+      expect(withoutFlag.statusCode, withoutFlag.body).toBe(422);
+      expect(withoutFlag.json()).toMatchObject({ repository: [{ kind: 'already-merged' }] });
 
       // Specification Close never accepts this mode (owner decision 2026-11-20): its preview query
       // schema has no such field at all, so the request is rejected 400 at the schema boundary,

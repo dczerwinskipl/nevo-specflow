@@ -28,6 +28,7 @@ async function setup(
   driver?: SessionDriver,
   wrapStore?: (store: SessionStore) => SessionStore,
   events?: EventPublisher<SessionEvents>,
+  webEnabled?: boolean,
 ) {
   directory = await mkdtemp(join(tmpdir(), 'nevo-session-lifecycle-'));
   const store = await openSessionStore({ directory, projectId: 'project' });
@@ -43,6 +44,8 @@ async function setup(
     undefined,
     undefined,
     events,
+    undefined,
+    webEnabled,
   );
 
   return runtime.create('actor', {
@@ -53,6 +56,33 @@ async function setup(
 }
 
 describe('Session coordinator', () => {
+  it.each([
+    { project: undefined, role: undefined, allowed: true },
+    { project: true, role: true, allowed: true },
+    { project: true, role: false, allowed: false },
+    { project: false, role: undefined, allowed: false },
+    // A role never switches on what the project switched off.
+    { project: false, role: true, allowed: false },
+  ])('gives a Turn the web: $project, role $role: $allowed', async ({ project, role, allowed }) => {
+    const mock = createMockDriver();
+    const seen: unknown[] = [];
+    const driver: SessionDriver = {
+      ...mock,
+      start(invocation, emit, signal) {
+        seen.push(invocation.webAllowed);
+
+        return mock.start(invocation, emit, signal);
+      },
+    };
+    const { sessionId } = await setup(undefined, driver, undefined, undefined, project);
+    await runtime!.start(
+      'actor',
+      sessionId,
+      { requestId: randomUUID(), message: 'Start' },
+      role === undefined ? {} : { webAllowed: role },
+    );
+    await waitFor(() => expect(seen).toEqual([allowed]));
+  });
   it('says how full the context of a Session is, only when its provider reported both numbers', async () => {
     let value: object | undefined;
     const { sessionId } = await setup(undefined, undefined, (store) => ({

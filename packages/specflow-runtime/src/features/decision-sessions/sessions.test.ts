@@ -140,6 +140,7 @@ function setup() {
         return Promise.resolve(state.option ?? { kind: 'available', launch });
       },
       permissionsFor: () => Promise.resolve({ source: 'default', allow: ALLOW }),
+      webAllowedFor: () => Promise.resolve(false),
     },
     inForce: (decision) =>
       Promise.resolve(() =>
@@ -187,7 +188,11 @@ describe('the start of an agent for a decision', () => {
       },
     ]);
     expect(f.started).toMatchObject([
-      { sessionId, turnId, options: { mustWrite: true, agentPermissions: { allow: ALLOW } } },
+      {
+        sessionId,
+        turnId,
+        options: { mustWrite: true, agentPermissions: { allow: ALLOW }, webAllowed: false },
+      },
     ]);
     const { message } = f.started[0]!.input;
     expect(message).toContain('Add a Task for the export.');

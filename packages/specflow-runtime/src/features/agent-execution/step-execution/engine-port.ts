@@ -144,6 +144,11 @@ export interface AgentStepEngine {
   /** The permission rules the archetype lists for a provider (D20); absent when it lists none. */
   archetypeAllowlist(archetype: string, provider: string): Promise<readonly string[] | undefined>;
   /**
+   * Whether the archetype may use the web: not when it says `webAccess: false`, and not when it has
+   * no readable definition, which could say so. Without an archetype (`''`) nothing forbids it.
+   */
+  archetypeWebAccess(archetype: string): Promise<boolean>;
+  /**
    * Why a Turn at `expected` could not use the agent profile of `archetype`, judged as the start
    * does (with the secured work it restores), in the Engine's words; `undefined` when it can or the
    * archetype names none. Read-only.
@@ -652,6 +657,15 @@ export function createAgentStepEngine(dependencies: {
       return (await dependencies.openWorkflow()).catalogue
         .archetype(archetype)
         ?.providers.find((entry) => entry.provider === provider)?.permissions?.allow;
+    },
+    async archetypeWebAccess(archetype) {
+      if (archetype === '') {
+        return true;
+      }
+
+      const role = (await dependencies.openWorkflow()).catalogue.archetype(archetype);
+
+      return role !== undefined && role.webAccess !== false;
     },
     async workspaceIdOf(specId) {
       const found = await resolveSpecificationForRead(engine, specId);

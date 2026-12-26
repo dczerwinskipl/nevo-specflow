@@ -25,7 +25,7 @@ export interface DecisionSessionsDependencies {
         | 'snapshot'
       >
     | undefined;
-  readonly agents: Pick<AgentStepExecution, 'checkSession' | 'permissionsFor'>;
+  readonly agents: Pick<AgentStepExecution, 'checkSession' | 'permissionsFor' | 'webAllowedFor'>;
   /**
    * The check that the decision is still in force, for the admission of its Turn: it runs there with the
    * project's control lock held, so it takes none.
@@ -267,6 +267,7 @@ export function createDecisionSessions({
     const { sessions, entry, decision, archetype, selection } = await prepare(request);
     const admissible = await inForce(request);
     const { allow } = await agents.permissionsFor({ archetype, provider: selection.providerId });
+    const webAllowed = await agents.webAllowedFor({ archetype });
     await request.stillWanted?.();
     const reserved: DecisionStart = {
       decisionId,
@@ -327,6 +328,7 @@ export function createDecisionSessions({
           mustWrite: true,
           admissible,
           agentPermissions: { allow },
+          webAllowed,
         },
       );
     } catch (error) {

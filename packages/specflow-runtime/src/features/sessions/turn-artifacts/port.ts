@@ -49,6 +49,8 @@ export interface ArtifactTurn {
   readonly modelId?: string;
   /** The Turn's checkout; without one nothing can be published from a file. */
   readonly workspace?: string;
+  /** Whether the Turn may use the web (`Invocation.webAllowed`). Absent: it may. */
+  readonly webAllowed?: boolean;
   /** Aborted when the Turn ends: the port refuses everything from then on. */
   readonly ended: AbortSignal;
 }

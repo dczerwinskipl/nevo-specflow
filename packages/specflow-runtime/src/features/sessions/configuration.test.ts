@@ -17,6 +17,7 @@ describe('Session configuration: product defaults, project config, and local ove
       enabled: false,
       providers: { mock: { enabled: false } },
       maxConcurrentAgents: 3,
+      webEnabled: true,
     };
     expect(parseSessionsFeatureConfig({ project: undefined })).toEqual(disabled);
     expect(
@@ -45,6 +46,7 @@ describe('Session configuration: product defaults, project config, and local ove
         { providerId: 'antigravity', reason: 'not-enabled' },
       ],
       maxConcurrentAgents: 3,
+      webEnabled: true,
     });
   });
 
@@ -73,6 +75,7 @@ describe('Session configuration: product defaults, project config, and local ove
         { providerId: 'codex', reason: 'not-enabled' },
       ],
       maxConcurrentAgents: 3,
+      webEnabled: true,
     });
 
     expect(
@@ -93,6 +96,7 @@ describe('Session configuration: product defaults, project config, and local ove
         { providerId: 'antigravity', reason: 'not-enabled' },
       ],
       maxConcurrentAgents: 3,
+      webEnabled: true,
     });
   });
 
@@ -161,6 +165,7 @@ describe('Session configuration: product defaults, project config, and local ove
         { providerId: 'antigravity', reason: 'not-enabled' },
       ],
       maxConcurrentAgents: 3,
+      webEnabled: true,
     });
     const realOnly = parseSessionsFeatureConfig({
       project: { enabled: true, providers: { claude: { enabled: true } } },
@@ -242,6 +247,21 @@ describe('Session configuration: product defaults, project config, and local ove
     ).toThrow('sessions.providers.codex.defaultModeId must name a supported mode');
   });
 
+  it('has the web on by default, switched by the project and then by the workstation', () => {
+    const web = (project?: unknown, local?: unknown) =>
+      parseSessionsFeatureConfig({
+        project: project === undefined ? enableAll : { ...enableAll, web: project },
+        ...(local === undefined ? {} : { local: { web: local } }),
+      }).webEnabled;
+    expect(web()).toBe(true);
+    expect(web({})).toBe(true);
+    expect(web({ enabled: false })).toBe(false);
+    expect(web({ enabled: false }, { enabled: true })).toBe(true);
+    expect(web({ enabled: true }, { enabled: false })).toBe(false);
+    for (const invalid of ['off', { enabled: 'no' }, { on: true }]) {
+      expect(() => web(invalid)).toThrow('sessions.web');
+    }
+  });
   it('takes the browser that draws pages from the local config only', () => {
     const browser = { executable: '/opt/browser/chrome' };
     expect(

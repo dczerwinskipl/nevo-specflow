@@ -83,6 +83,8 @@ export interface TurnStartOptions {
   readonly admissible?: () => Promise<void>;
   /** The archetype's provider allowlist for this Turn (D20); applied only by a driver that supports it. */
   readonly agentPermissions?: { readonly allow: readonly string[] };
+  /** In-process only: `false` when the role the Turn works in may not use the web (`webAccess`). */
+  readonly webAllowed?: boolean;
   /** In-process only (agent step execution): the Turn's request is SpecFlow's brief of this step. */
   readonly origin?: RequestOrigin;
   /**
@@ -161,6 +163,8 @@ export function createSessionCoordinator(
   events: EventPublisher<SessionEvents> = { emit: () => undefined },
   /** Gives every Turn its artifacts, whatever its work mode. */
   artifacts?: SessionArtifacts,
+  /** The project's switch of the web (`sessions.web.enabled`). */
+  webEnabled = true,
 ) {
   const driverList: readonly SessionDriver[] = Array.isArray(drivers)
     ? drivers
@@ -1146,6 +1150,7 @@ export function createSessionCoordinator(
               await publishWriteAccessNote(note, emit);
             }
 
+            const webAllowed = webEnabled && options.webAllowed !== false;
             const invocation: Invocation = {
               sessionId,
               turnId: admitted.turnId,
@@ -1157,6 +1162,7 @@ export function createSessionCoordinator(
               selection: effectiveSelection,
               executionContext:
                 effectiveSelection.providerId === 'mock' ? { kind: 'no-effects' } : context,
+              webAllowed,
               ...(artifacts
                 ? {
                     artifacts: artifacts.forTurn({
@@ -1167,6 +1173,7 @@ export function createSessionCoordinator(
                         ? { modelId: effectiveSelection.modelId }
                         : {}),
                       ...(context.kind !== 'no-effects' ? { workspace: context.workspace } : {}),
+                      webAllowed,
                       ended: ended.signal,
                     }),
                   }

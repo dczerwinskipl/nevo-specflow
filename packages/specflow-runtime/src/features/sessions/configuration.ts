@@ -73,6 +73,12 @@ export interface SessionsFeatureConfig {
    * Absent: an installed Chrome, Edge or Chromium.
    */
   browserExecutable?: string;
+  /**
+   * Whether agents may search the web and read public pages (`sessions.web.enabled`, project
+   * policy, on by default). A role may switch it off for itself, never on again. Always set by the
+   * parser; a configuration built in code without it has the web on.
+   */
+  webEnabled?: boolean;
 }
 
 /** Three agents in three worktrees: parallel work without saturating a workstation by default. */
@@ -91,7 +97,7 @@ const LOCAL_FILE = '.nevo/local/config.yaml';
 
 /**
  * Product defaults -> Project config (`.nevo/config.yaml`) -> Local config (`.nevo/local/config.yaml`).
- * Local overrides project for `enabled`, `maxConcurrentAgents`, `agentInstructions`, and
+ * Local overrides project for `enabled`, `maxConcurrentAgents`, `agentInstructions`, `web`, and
  * per-provider `enabled` / `defaultModeId`. `browser`, `executable` and `logErrorOutput` are workstation-local only. Legacy project
  * `providers.<id>.allowed` is
  * accepted as an alias for `enabled` during migration.
@@ -104,6 +110,7 @@ export function parseSessionsFeatureConfig(
     maxConcurrentAgents,
     agentInstructions,
     browserExecutable,
+    webEnabled,
     providers,
     withheld,
   } = resolveSessionsConfiguration(documents);
@@ -116,6 +123,7 @@ export function parseSessionsFeatureConfig(
     maxConcurrentAgents,
     ...(agentInstructions === undefined ? {} : { agentInstructions }),
     ...(browserExecutable === undefined ? {} : { browserExecutable }),
+    webEnabled,
   };
 }
 
@@ -124,6 +132,7 @@ export interface ResolvedSessionsConfiguration {
   readonly maxConcurrentAgents: number;
   readonly agentInstructions?: string;
   readonly browserExecutable?: string;
+  readonly webEnabled: boolean;
   readonly providers: Required<SessionsFeatureConfig['providers']>;
   readonly withheld: readonly WithheldSessionProvider[];
 }
@@ -185,6 +194,7 @@ export function resolveSessionsConfiguration(
     ...(local.browserExecutable === undefined
       ? {}
       : { browserExecutable: local.browserExecutable }),
+    webEnabled: local.webEnabled ?? project.webEnabled ?? true,
   };
 }
 
@@ -201,6 +211,7 @@ interface ParsedSessionsLayer {
   readonly maxConcurrentAgents?: number;
   readonly agentInstructions?: string;
   readonly browserExecutable?: string;
+  readonly webEnabled?: boolean;
   readonly providers: Partial<Record<SessionProviderId, ParsedProviderLayer>>;
 }
 
@@ -212,7 +223,7 @@ function parseLayer(value: unknown, source: 'project' | 'local'): ParsedSessions
   const sessions = record(value, 'sessions');
   onlyKeys(
     sessions,
-    new Set(['enabled', 'providers', 'maxConcurrentAgents', 'agentInstructions', 'browser']),
+    new Set(['enabled', 'providers', 'maxConcurrentAgents', 'agentInstructions', 'browser', 'web']),
     'sessions',
   );
   const enabled = boolean(sessions.enabled, 'sessions.enabled');
@@ -245,6 +256,7 @@ function parseLayer(value: unknown, source: 'project' | 'local'): ParsedSessions
   }
 
   const browserExecutable = browserPath(sessions.browser);
+  const webEnabled = webSwitch(sessions.web);
   const providers: Partial<Record<SessionProviderId, ParsedProviderLayer>> = {};
   for (const [providerId, entry] of providerEntries(sessions.providers)) {
     const path = `sessions.providers.${providerId}`;
@@ -343,8 +355,20 @@ function parseLayer(value: unknown, source: 'project' | 'local'): ParsedSessions
     ...(maxConcurrentAgents === undefined ? {} : { maxConcurrentAgents }),
     ...(agentInstructions === undefined ? {} : { agentInstructions }),
     ...(browserExecutable === undefined ? {} : { browserExecutable }),
+    ...(webEnabled === undefined ? {} : { webEnabled }),
     providers,
   };
+}
+
+function webSwitch(value: unknown): boolean | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  const web = record(value, 'sessions.web');
+  onlyKeys(web, new Set(['enabled']), 'sessions.web');
+
+  return boolean(web.enabled, 'sessions.web.enabled');
 }
 
 function browserPath(value: unknown): string | undefined {

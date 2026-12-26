@@ -243,6 +243,7 @@ export function createSessionsFeature(
             app.log,
             options.events,
             options.artifacts,
+            options.config?.webEnabled,
           )
         : undefined;
       if (coordinator) {

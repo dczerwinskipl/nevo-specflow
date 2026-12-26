@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BranchRemoteErrorBody } from '@nevo/specflow-contracts/specs';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
@@ -240,6 +240,47 @@ describe('A fetch after a push that failed', () => {
     if (stays) {
       expect(await screen.findByText(stays)).toBeTruthy();
     }
+  });
+
+  it('keeps the push that started while it ran', async () => {
+    const state = remoteOf('to-push', { fetch: first });
+    const api = fakeBranchRemoteApi(state, { fetches: [first, later] });
+    const answer = Promise.withResolvers<void>();
+    const refusal = Promise.withResolvers<never>();
+    let fetches = 0;
+    let pushes = 0;
+    renderScreen(state, undefined, {
+      remote: {
+        fetch: async (input) => {
+          fetches += 1;
+          await (fetches === 2 ? answer.promise : undefined);
+
+          return api.fetch(input);
+        },
+        push: () => {
+          pushes += 1;
+
+          return pushes === 1
+            ? Promise.reject(remoteRefusal(failed('auth'), 503) as Error)
+            : refusal.promise;
+        },
+      },
+    });
+    await push();
+    const auth = 'Git has no access to origin. Sign in and push again.';
+    await screen.findByText(auth);
+    comeBack();
+    await waitFor(() => expect(fetches).toBe(2));
+    await push();
+    await screen.findByText('Pushing…');
+    // The fetch is through once the state is read again.
+    await act(async () => {
+      answer.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    refusal.reject(remoteRefusal(HOOK_REFUSAL));
+
+    expect(await screen.findByText(HOOK)).toBeTruthy();
   });
 });
 

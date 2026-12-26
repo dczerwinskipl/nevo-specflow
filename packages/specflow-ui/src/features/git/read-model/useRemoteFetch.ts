@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { RepositoryRemoteState } from '@nevo/specflow-contracts/specs';
 import { useAppServices } from '../../../app/useAppServices';
@@ -27,12 +28,17 @@ export function useRemoteFetch(
   const { branchRemoteApi } = useAppServices();
   const queryClient = useQueryClient();
   const queryKey = ['git', 'remote-fetch', scope];
+  // A fetch may take long: its answer goes to the screen as it is then, not as it was at the start.
+  const latest = useRef(onAnswer);
+  useLayoutEffect(() => {
+    latest.current = onAnswer;
+  });
 
   useQuery({
     queryKey,
     queryFn: async () => {
       const answer = await branchRemoteApi.fetch({ ifOlderThanSeconds: THROTTLE_SECONDS });
-      await onAnswer(answer, queryClient.getQueryData<RepositoryRemoteState>(queryKey));
+      await latest.current(answer, queryClient.getQueryData<RepositoryRemoteState>(queryKey));
 
       return answer;
     },

@@ -814,8 +814,8 @@ describe('manual workflow execution', () => {
     expect(screen.getByRole('heading', { name: 'Pending writes · 1' })).toBeTruthy();
   });
 
-  it('says what to do when Close stops at a modified worktree local configuration', async () => {
-    const close = vi.fn(() => Promise.reject(refusal('CLOSE_LOCAL_CONFIG_MODIFIED', 409)));
+  it('says what to do when the worktree has files that are not in Git', async () => {
+    const close = vi.fn(() => Promise.reject(refusal('CLOSE_FILES_NEED_DECISION', 409)));
     renderWith(
       <CloseSpecificationDialog
         open
@@ -843,7 +843,7 @@ describe('manual workflow execution', () => {
     fireEvent.click(submit);
 
     expect((await screen.findByRole('alert')).textContent).toContain(
-      'Move or delete it, then close again.',
+      'Commit them or move them out, then close again.',
     );
   });
 

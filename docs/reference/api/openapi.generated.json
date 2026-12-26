@@ -7181,27 +7181,198 @@
             },
             "maxItems": 10
           },
-          "localConfig": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "changed"
-                ]
+          "worktree": {
+            "type": "object",
+            "required": [
+              "remove",
+              "copy",
+              "ask"
+            ],
+            "properties": {
+              "remove": {
+                "type": "object",
+                "required": [
+                  "entries",
+                  "count"
+                ],
+                "properties": {
+                  "entries": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 4096
+                    },
+                    "maxItems": 200
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false
               },
-              {
-                "type": "string",
-                "enum": [
-                  "unrecorded"
-                ]
+              "copy": {
+                "type": "object",
+                "required": [
+                  "entries",
+                  "count",
+                  "destination"
+                ],
+                "properties": {
+                  "entries": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "path",
+                        "files",
+                        "bytes"
+                      ],
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "maxLength": 4096
+                        },
+                        "files": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "bytes": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "partial": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 200
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "destination": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
               },
-              {
-                "type": "string",
-                "enum": [
-                  "unreadable"
+              "ask": {
+                "type": "object",
+                "required": [
+                  "entries",
+                  "count",
+                  "seen"
+                ],
+                "properties": {
+                  "entries": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "path",
+                        "kind",
+                        "files",
+                        "bytes"
+                      ],
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "maxLength": 4096
+                        },
+                        "kind": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "untracked"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "ignored"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "hidden-change"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "local-config"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "link"
+                              ]
+                            }
+                          ]
+                        },
+                        "files": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "bytes": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "partial": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 200
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "seen": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "keepOnly": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "too-many-files"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "submodule"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "locked"
+                    ]
+                  }
                 ]
               }
-            ]
+            },
+            "additionalProperties": false
           },
           "setAsideWork": {
             "type": "array",
@@ -7894,6 +8065,199 @@
                 }
               ]
             }
+          },
+          "worktree": {
+            "type": "object",
+            "required": [
+              "remove",
+              "copy",
+              "ask"
+            ],
+            "properties": {
+              "remove": {
+                "type": "object",
+                "required": [
+                  "entries",
+                  "count"
+                ],
+                "properties": {
+                  "entries": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 4096
+                    },
+                    "maxItems": 200
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false
+              },
+              "copy": {
+                "type": "object",
+                "required": [
+                  "entries",
+                  "count",
+                  "destination"
+                ],
+                "properties": {
+                  "entries": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "path",
+                        "files",
+                        "bytes"
+                      ],
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "maxLength": 4096
+                        },
+                        "files": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "bytes": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "partial": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 200
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "destination": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "ask": {
+                "type": "object",
+                "required": [
+                  "entries",
+                  "count",
+                  "seen"
+                ],
+                "properties": {
+                  "entries": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "path",
+                        "kind",
+                        "files",
+                        "bytes"
+                      ],
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "maxLength": 4096
+                        },
+                        "kind": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "untracked"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "ignored"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "hidden-change"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "local-config"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "link"
+                              ]
+                            }
+                          ]
+                        },
+                        "files": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "bytes": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "partial": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 200
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "seen": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "keepOnly": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "too-many-files"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "submodule"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "locked"
+                    ]
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
           }
         },
         "additionalProperties": false
@@ -7941,6 +8305,12 @@
               {
                 "type": "string",
                 "enum": [
+                  "cleanup-pending"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
                   "requires-resolution"
                 ]
               },
@@ -7957,7 +8327,7 @@
                 ]
               }
             ],
-            "description": "Close operation outcome: completed, requires-resolution, in-progress or recovery-required. Inspect/retry by unchanged operation id; do not infer Git outcome from an interrupted response."
+            "description": "Close operation outcome: completed, cleanup-pending (closed; only its worktree is still on disk, see cleanup), requires-resolution, in-progress or recovery-required. Inspect/retry by unchanged operation id; do not infer Git outcome from an interrupted response."
           },
           "outcome": {
             "anyOf": [
@@ -7994,10 +8364,253 @@
               {
                 "type": "string",
                 "enum": [
+                  "integrated-worktree-kept"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
                   "archived-without-git"
                 ]
               }
             ]
+          },
+          "cleanup": {
+            "type": "object",
+            "required": [
+              "reason",
+              "worktree"
+            ],
+            "properties": {
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "files-in-use"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "files-need-decision"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "worktree-changed"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "interrupted"
+                    ]
+                  }
+                ]
+              },
+              "worktree": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string"
+              },
+              "files": {
+                "type": "object",
+                "required": [
+                  "remove",
+                  "copy",
+                  "ask"
+                ],
+                "properties": {
+                  "remove": {
+                    "type": "object",
+                    "required": [
+                      "entries",
+                      "count"
+                    ],
+                    "properties": {
+                      "entries": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 4096
+                        },
+                        "maxItems": 200
+                      },
+                      "count": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "copy": {
+                    "type": "object",
+                    "required": [
+                      "entries",
+                      "count",
+                      "destination"
+                    ],
+                    "properties": {
+                      "entries": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "path",
+                            "files",
+                            "bytes"
+                          ],
+                          "properties": {
+                            "path": {
+                              "type": "string",
+                              "maxLength": 4096
+                            },
+                            "files": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "bytes": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "partial": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "maxItems": 200
+                      },
+                      "count": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "destination": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "ask": {
+                    "type": "object",
+                    "required": [
+                      "entries",
+                      "count",
+                      "seen"
+                    ],
+                    "properties": {
+                      "entries": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "path",
+                            "kind",
+                            "files",
+                            "bytes"
+                          ],
+                          "properties": {
+                            "path": {
+                              "type": "string",
+                              "maxLength": 4096
+                            },
+                            "kind": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "untracked"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "ignored"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "hidden-change"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "local-config"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "link"
+                                  ]
+                                }
+                              ]
+                            },
+                            "files": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "bytes": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "partial": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "maxItems": 200
+                      },
+                      "count": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "seen": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "keepOnly": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "too-many-files"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "submodule"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "locked"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
           },
           "conflictPaths": {
             "type": "array",
@@ -8044,6 +8657,12 @@
               {
                 "type": "string",
                 "enum": [
+                  "cleanup-pending"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
                   "requires-resolution"
                 ]
               },
@@ -8062,10 +8681,257 @@
             ]
           },
           "outcome": {
-            "type": "string",
-            "enum": [
-              "worktree-integrated-and-removed"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "worktree-integrated-and-removed"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "integrated-worktree-kept"
+                ]
+              }
             ]
+          },
+          "cleanup": {
+            "type": "object",
+            "required": [
+              "reason",
+              "worktree"
+            ],
+            "properties": {
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "files-in-use"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "files-need-decision"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "worktree-changed"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "interrupted"
+                    ]
+                  }
+                ]
+              },
+              "worktree": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string"
+              },
+              "files": {
+                "type": "object",
+                "required": [
+                  "remove",
+                  "copy",
+                  "ask"
+                ],
+                "properties": {
+                  "remove": {
+                    "type": "object",
+                    "required": [
+                      "entries",
+                      "count"
+                    ],
+                    "properties": {
+                      "entries": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 4096
+                        },
+                        "maxItems": 200
+                      },
+                      "count": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "copy": {
+                    "type": "object",
+                    "required": [
+                      "entries",
+                      "count",
+                      "destination"
+                    ],
+                    "properties": {
+                      "entries": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "path",
+                            "files",
+                            "bytes"
+                          ],
+                          "properties": {
+                            "path": {
+                              "type": "string",
+                              "maxLength": 4096
+                            },
+                            "files": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "bytes": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "partial": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "maxItems": 200
+                      },
+                      "count": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "destination": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "ask": {
+                    "type": "object",
+                    "required": [
+                      "entries",
+                      "count",
+                      "seen"
+                    ],
+                    "properties": {
+                      "entries": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "path",
+                            "kind",
+                            "files",
+                            "bytes"
+                          ],
+                          "properties": {
+                            "path": {
+                              "type": "string",
+                              "maxLength": 4096
+                            },
+                            "kind": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "untracked"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "ignored"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "hidden-change"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "local-config"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "link"
+                                  ]
+                                }
+                              ]
+                            },
+                            "files": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "bytes": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "partial": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "maxItems": 200
+                      },
+                      "count": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "seen": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "keepOnly": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "too-many-files"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "submodule"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "locked"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
           },
           "occupantCount": {
             "type": "integer",
@@ -73034,7 +73900,7 @@
         "tags": [
           "Specifications"
         ],
-        "description": "Close (archive) a single Specification under its workflow gate, using the project Git policy and durable Engine journal. Optional integrateToTargetBranch:false archives without integration; Git-off mode supports archive-only even in a linked checkout, without a Git commit. The request never accepts finishAfterExternalMerge. A successful settled result is 200, an unsettled operation 202. Workflow/Session blockers are 409 CLOSE_BLOCKED; set-aside agent work, which a Close never deletes, is 409 CLOSE_SET_ASIDE_WORK; document commits pending are 409 DOCUMENT_COMMITS_PENDING; ordinary repository blockers are 422 CLOSE_PREFLIGHT. Do not retry uncertain Git effects with a different operationId.",
+        "description": "Close (archive) a single Specification under its workflow gate, using the project Git policy and durable Engine journal. Optional integrateToTargetBranch:false archives without integration; Git-off mode supports archive-only even in a linked checkout, without a Git commit. The request never accepts finishAfterExternalMerge. A successful settled result is 200, also cleanup-pending (closed, its worktree still on disk; the same operation id finishes it), an unsettled operation 202. A worktree with files to decide about is 409 CLOSE_FILES_NEED_DECISION. Workflow/Session blockers are 409 CLOSE_BLOCKED; set-aside agent work, which a Close never deletes, is 409 CLOSE_SET_ASIDE_WORK; document commits pending are 409 DOCUMENT_COMMITS_PENDING; ordinary repository blockers are 422 CLOSE_PREFLIGHT. Do not retry uncertain Git effects with a different operationId.",
         "requestBody": {
           "required": true,
           "content": {
@@ -73075,6 +73941,56 @@
                     },
                     "maxItems": 1000,
                     "description": "The agents' discarded work the owner confirmed from the Close preview (its securedWork, each ref with its sha). Set-aside work is never part of it: while any exists the Close refuses 409 CLOSE_SET_ASIDE_WORK. The Close refuses 409 CLOSE_SECURED_WORK_CHANGED, deleting nothing, unless the work equals it exactly when the Close is admitted; omitted is accepted only when there is none. Exactly this set is deleted as the Close's last step before it completes (Drop and Restore are refused meanwhile); if that deletion fails, the Close stays in progress and answers 503 CLOSE_SECURED_WORK_DELETION_FAILED."
+                  },
+                  "files": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "worktree"
+                        ],
+                        "properties": {
+                          "worktree": {
+                            "type": "string",
+                            "enum": [
+                              "keep"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "worktree",
+                          "delete",
+                          "seen"
+                        ],
+                        "properties": {
+                          "worktree": {
+                            "type": "string",
+                            "enum": [
+                              "remove"
+                            ]
+                          },
+                          "delete": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 4096
+                            },
+                            "maxItems": 200
+                          },
+                          "seen": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "What to do with the files of the worktree the Close removes. keep: the worktree stays on disk and SpecFlow no longer uses it. remove: every file listed in worktree.ask is copied to worktree.copy.destination unless delete names it; seen is worktree.ask.seen of that list. Without it, or when the files changed since, a worktree with files to decide about is refused 409 CLOSE_FILES_NEED_DECISION before anything is changed."
                   }
                 },
                 "additionalProperties": false
@@ -149555,7 +150471,7 @@
         "tags": [
           "Workspaces"
         ],
-        "description": "Close the linked worktree associated with one Specification. Optional finishAfterExternalMerge:true is a person-initiated assertion of a previous external merge; the Engine proves whole-branch content equivalence before disposing without a second merge commit. The same flag is not accepted by Specification Close. Refusals include 409 CLOSE_EXTERNAL_MERGE_MISMATCH and 409 CLOSE_LOCAL_CONFIG_MODIFIED; a changed local config must be moved before replaying the same operation id. Git-off projects cannot close worktrees.",
+        "description": "Close the linked worktree associated with one Specification. Optional finishAfterExternalMerge:true is a person-initiated assertion of a previous external merge; the Engine proves whole-branch content equivalence before disposing without a second merge commit. The same flag is not accepted by Specification Close. Refusals include 409 CLOSE_EXTERNAL_MERGE_MISMATCH and 409 CLOSE_FILES_NEED_DECISION, with the files of the worktree that files has to decide about. Once merged, a worktree that cannot be removed yet is 200 cleanup-pending; the same operation id finishes it. Git-off projects cannot close worktrees.",
         "requestBody": {
           "required": true,
           "content": {
@@ -149572,6 +150488,56 @@
                   "finishAfterExternalMerge": {
                     "type": "boolean",
                     "description": "Only Worktree Close: assert that the branch has already been externally integrated. The Engine still verifies full content equivalence before disposal; never inferred automatically."
+                  },
+                  "files": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "worktree"
+                        ],
+                        "properties": {
+                          "worktree": {
+                            "type": "string",
+                            "enum": [
+                              "keep"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "worktree",
+                          "delete",
+                          "seen"
+                        ],
+                        "properties": {
+                          "worktree": {
+                            "type": "string",
+                            "enum": [
+                              "remove"
+                            ]
+                          },
+                          "delete": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 4096
+                            },
+                            "maxItems": 200
+                          },
+                          "seen": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "What to do with the files of the worktree the Close removes. keep: the worktree stays on disk and SpecFlow no longer uses it. remove: every file listed in worktree.ask is copied to worktree.copy.destination unless delete names it; seen is worktree.ask.seen of that list. Without it, or when the files changed since, a worktree with files to decide about is refused 409 CLOSE_FILES_NEED_DECISION before anything is changed."
                   }
                 },
                 "additionalProperties": false
@@ -150271,7 +151237,7 @@
         "tags": [
           "Workspaces"
         ],
-        "description": "Close and integrate an entire registered linked workspace including all its canonical Specifications. Requires project-wide Git close-workspace and integrate. Uses durable operationId, safe whole-branch integration, group rebind and disposal; 200 when completed, 202 while unsettled. Git off refuses 400 CLOSE_INVALID. Mutation never drops unrelated workspace contents or active Session Turns.",
+        "description": "Close and integrate an entire registered linked workspace including all its canonical Specifications. Requires project-wide Git close-workspace and integrate. Uses durable operationId, safe whole-branch integration, group rebind and disposal; 200 when completed or cleanup-pending (closed, its worktree still on disk), 202 while unsettled. Git off refuses 400 CLOSE_INVALID. Mutation never drops unrelated workspace contents or active Session Turns.",
         "requestBody": {
           "required": true,
           "content": {
@@ -150288,6 +151254,56 @@
                   "finishAfterExternalMerge": {
                     "type": "boolean",
                     "description": "Only Worktree Close: assert that the branch has already been externally integrated. The Engine still verifies full content equivalence before disposal; never inferred automatically."
+                  },
+                  "files": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "worktree"
+                        ],
+                        "properties": {
+                          "worktree": {
+                            "type": "string",
+                            "enum": [
+                              "keep"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "worktree",
+                          "delete",
+                          "seen"
+                        ],
+                        "properties": {
+                          "worktree": {
+                            "type": "string",
+                            "enum": [
+                              "remove"
+                            ]
+                          },
+                          "delete": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 4096
+                            },
+                            "maxItems": 200
+                          },
+                          "seen": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "What to do with the files of the worktree the Close removes. keep: the worktree stays on disk and SpecFlow no longer uses it. remove: every file listed in worktree.ask is copied to worktree.copy.destination unless delete names it; seen is worktree.ask.seen of that list. Without it, or when the files changed since, a worktree with files to decide about is refused 409 CLOSE_FILES_NEED_DECISION before anything is changed."
                   }
                 },
                 "additionalProperties": false
@@ -150700,6 +151716,199 @@
                         },
                         "additionalProperties": false
                       }
+                    },
+                    "worktree": {
+                      "type": "object",
+                      "required": [
+                        "remove",
+                        "copy",
+                        "ask"
+                      ],
+                      "properties": {
+                        "remove": {
+                          "type": "object",
+                          "required": [
+                            "entries",
+                            "count"
+                          ],
+                          "properties": {
+                            "entries": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "maxLength": 4096
+                              },
+                              "maxItems": 200
+                            },
+                            "count": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "copy": {
+                          "type": "object",
+                          "required": [
+                            "entries",
+                            "count",
+                            "destination"
+                          ],
+                          "properties": {
+                            "entries": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "path",
+                                  "files",
+                                  "bytes"
+                                ],
+                                "properties": {
+                                  "path": {
+                                    "type": "string",
+                                    "maxLength": 4096
+                                  },
+                                  "files": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "bytes": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "partial": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "maxItems": 200
+                            },
+                            "count": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "destination": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "ask": {
+                          "type": "object",
+                          "required": [
+                            "entries",
+                            "count",
+                            "seen"
+                          ],
+                          "properties": {
+                            "entries": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "path",
+                                  "kind",
+                                  "files",
+                                  "bytes"
+                                ],
+                                "properties": {
+                                  "path": {
+                                    "type": "string",
+                                    "maxLength": 4096
+                                  },
+                                  "kind": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "untracked"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "ignored"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "hidden-change"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "local-config"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "link"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "files": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "bytes": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "partial": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "maxItems": 200
+                            },
+                            "count": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "seen": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{64}$"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "keepOnly": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "too-many-files"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "submodule"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "locked"
+                              ]
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
                     }
                   },
                   "additionalProperties": false

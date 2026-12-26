@@ -3,7 +3,7 @@ import {
   DocumentError,
   planPublicCloseOperation,
   previewPublicCloseOperation,
-  planPublicWorkspaceCloseOperation,
+  previewPublicWorkspaceCloseOperation,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 import Fastify from 'fastify';
@@ -20,7 +20,7 @@ vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nevo/specflow-engine')>()),
   planPublicCloseOperation: vi.fn(),
   previewPublicCloseOperation: vi.fn(),
-  planPublicWorkspaceCloseOperation: vi.fn(),
+  previewPublicWorkspaceCloseOperation: vi.fn(),
 }));
 
 // The Runtime's validator options and serializer factory. Fastify's default serializer resolves
@@ -51,7 +51,7 @@ function appWithEngine() {
 afterEach(() => {
   vi.mocked(planPublicCloseOperation).mockReset();
   vi.mocked(previewPublicCloseOperation).mockReset();
-  vi.mocked(planPublicWorkspaceCloseOperation).mockReset();
+  vi.mocked(previewPublicWorkspaceCloseOperation).mockReset();
 });
 
 describe('Close preview routes', () => {
@@ -61,7 +61,7 @@ describe('Close preview routes', () => {
         cause: 'commit-uncommitted',
       });
     vi.mocked(previewPublicCloseOperation).mockRejectedValue(held());
-    vi.mocked(planPublicWorkspaceCloseOperation).mockRejectedValue(held());
+    vi.mocked(previewPublicWorkspaceCloseOperation).mockRejectedValue(held());
     const app = appWithEngine();
     const expected = {
       error: 'DOCUMENT_COMMITS_PENDING',

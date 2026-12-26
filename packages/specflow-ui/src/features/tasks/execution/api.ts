@@ -61,7 +61,8 @@ export type ClosePreviewResult = Pick<
 /** `POST /api/specs/:specId/close`: `completed`, or a Close that still needs attention. */
 export interface CloseSpecificationResult {
   readonly operationId: string;
-  readonly status: 'completed' | 'requires-resolution' | 'in-progress' | 'recovery-required';
+  readonly status:
+    'completed' | 'cleanup-pending' | 'requires-resolution' | 'in-progress' | 'recovery-required';
 }
 
 /**

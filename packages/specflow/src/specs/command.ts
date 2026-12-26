@@ -10,7 +10,8 @@ import {
   closeSpecificationOperation,
   closeWorktreeOperation,
   closeWorkspaceOperation,
-  planPublicWorkspaceCloseOperation,
+  previewPublicWorkspaceCloseOperation,
+  type PendingCleanup,
   inspectPublicWorkspaceCloseOperation,
   reconcileArchivedConflictScratchOperation,
   inspectCloseWithoutGitOperation,
@@ -295,6 +296,7 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
         output(context, result);
       } else {
         context.stdout('Worktree Close: ' + result.status);
+        cleanupLines(result.cleanup).forEach((line) => context.stdout(line));
         context.stdout('Operation ID: ' + operationId);
         if (result.status === 'requires-resolution') {
           context.stdout('Merge conflict requires operator resolution; inspect: ' + operationId);
@@ -320,7 +322,7 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
       const request = { workspaceId, operationId };
       if (options.preview) {
         await previewRefusals(context, options.json, async () =>
-          output(context, await planPublicWorkspaceCloseOperation(engine, request)),
+          output(context, await previewPublicWorkspaceCloseOperation(engine, request)),
         );
 
         return;
@@ -337,6 +339,7 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
         output(context, result);
       } else {
         context.stdout('Workspace Close: ' + result.status);
+        cleanupLines(result.cleanup).forEach((line) => context.stdout(line));
         context.stdout('Affected Specifications: ' + result.occupantCount);
         context.stdout('Operation ID: ' + operationId);
       }
@@ -448,6 +451,7 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
           output(context, result);
         } else {
           context.stdout('Specification Close: ' + result.status);
+          cleanupLines(result.cleanup).forEach((line) => context.stdout(line));
           context.stdout('Operation ID: ' + operationId);
           context.stdout('Outcome: ' + (result.outcome ?? result.status));
           if (result.outcome === 'archived-without-git') {
@@ -696,6 +700,23 @@ async function engineForClose(cwd: string, projectRoot?: string): Promise<SpecFl
 
   return withCheckoutQuiescence(engine, sessionStoreCheckoutQuiescence(engine));
 }
+
+/** A closed Specification whose worktree is still on disk. */
+function cleanupLines(cleanup: PendingCleanup | undefined): string[] {
+  return cleanup
+    ? [
+        `The worktree ${cleanup.worktree} is still on disk: ${CLEANUP_REASONS[cleanup.reason]}.`,
+        'Run the same command with this operation ID to remove it.',
+      ]
+    : [];
+}
+
+const CLEANUP_REASONS: Record<PendingCleanup['reason'], string> = {
+  'files-in-use': 'a program or an agent uses it',
+  'files-need-decision': 'it has files that are not in Git',
+  'worktree-changed': 'its files or branch changed after the merge',
+  interrupted: 'the removal did not finish',
+};
 
 interface CliCloseOptions {
   readonly operationId?: string;

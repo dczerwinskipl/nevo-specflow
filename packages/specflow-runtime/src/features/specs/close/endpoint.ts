@@ -16,11 +16,13 @@ import {
   inspectPublicCloseOperation,
   planPublicCloseOperation,
   previewPublicCloseOperation,
+  previewPublicWorkspaceCloseOperation,
   reconcileArchivedConflictScratchOperation,
   type CloseRepositoryBlocker,
   type PlanPublicCloseOptions,
   readRegistrySnapshot,
   type PublicClosePlan,
+  type PublicCloseStatus,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 import {
@@ -41,7 +43,9 @@ import {
   CloseWorkspaceResultSchema,
   ProjectGitCapabilities,
   SpecCapabilities,
+  type CloseFilesChoice,
   type RepositoryBlocker,
+  type WorktreeFiles,
 } from '@nevo/specflow-contracts/specs';
 import type { SetAsideBlocker } from '@nevo/specflow-contracts/workflow';
 import {
@@ -242,8 +246,6 @@ function repositoryOf(error: unknown): { repository?: RepositoryBlocker[] } {
 
 const SHARED_WORKTREE_REMEDY =
   'Archive just this Specification with integrateToTargetBranch=false, or use an explicit workspace-level Close.';
-const LOCAL_CONFIG_REMEDY =
-  'The worktree local configuration .nevo/local/config.yaml is not the unchanged copy Create made (changed, added by hand, or unreadable): move or delete it, then resume the same Close operation.';
 
 const SET_ASIDE_REMEDY =
   'Close never deletes set-aside work: restore it (its step brings it back at the next start) or drop it from its Task, then preview the Close again. A set-aside ref no attempt record names can be inspected with git log and deleted with git update-ref -d once nothing in it is needed.';
@@ -251,7 +253,7 @@ const SET_ASIDE_REMEDY =
 /** Non-sensitive remedy fields of a mutating Close refusal; never the Engine message. */
 function closeRefusalDetails(error: unknown): {
   remedy?: string;
-  localConfig?: CloseOperationError['localConfig'];
+  worktree?: WorktreeFiles;
   paths?: string[];
   setAsideWork?: SetAsideBlocker[];
 } {
@@ -263,11 +265,8 @@ function closeRefusalDetails(error: unknown): {
     return { remedy: SHARED_WORKTREE_REMEDY };
   }
 
-  if (error.code === 'CLOSE_LOCAL_CONFIG_MODIFIED') {
-    return {
-      remedy: LOCAL_CONFIG_REMEDY,
-      ...(error.localConfig ? { localConfig: error.localConfig } : {}),
-    };
+  if (error.code === 'CLOSE_FILES_NEED_DECISION') {
+    return error.worktree ? { worktree: toWire(error.worktree) } : {};
   }
 
   if (error.code === 'CLOSE_SET_ASIDE_WORK') {
@@ -305,7 +304,7 @@ function statusForCloseError(code: SafeCode): 400 | 404 | 409 | 422 | 503 {
     case 'CLOSE_BLOCKED':
     case 'CLOSE_SHARED_WORKTREE':
     case 'CLOSE_EXTERNAL_MERGE_MISMATCH':
-    case 'CLOSE_LOCAL_CONFIG_MODIFIED':
+    case 'CLOSE_FILES_NEED_DECISION':
     case 'REGISTRY_CONFLICT':
     case 'SPEC_CONFLICT':
     case 'BRANCH_ALREADY_EXISTS':
@@ -359,6 +358,11 @@ function statusForCloseError(code: SafeCode): 400 | 404 | 409 | 422 | 503 {
   }
 }
 
+/** The Close has done what it is for; the removal of its worktree may still be pending. */
+function isClosed(status: PublicCloseStatus): boolean {
+  return status === 'completed' || status === 'cleanup-pending';
+}
+
 const errors = {
   400: contractRef(CloseErrorSchema),
   401: contractRef(AuthenticationRequiredErrorResponseSchema),
@@ -403,8 +407,8 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
             ? 'Close the linked worktree of a Specification'
             : 'Close a Specification',
           description: worktree
-            ? 'Close the linked worktree associated with one Specification. Optional finishAfterExternalMerge:true is a person-initiated assertion of a previous external merge; the Engine proves whole-branch content equivalence before disposing without a second merge commit. The same flag is not accepted by Specification Close. Refusals include 409 CLOSE_EXTERNAL_MERGE_MISMATCH and 409 CLOSE_LOCAL_CONFIG_MODIFIED; a changed local config must be moved before replaying the same operation id. Git-off projects cannot close worktrees.'
-            : 'Close (archive) a single Specification under its workflow gate, using the project Git policy and durable Engine journal. Optional integrateToTargetBranch:false archives without integration; Git-off mode supports archive-only even in a linked checkout, without a Git commit. The request never accepts finishAfterExternalMerge. A successful settled result is 200, an unsettled operation 202. Workflow/Session blockers are 409 CLOSE_BLOCKED; set-aside agent work, which a Close never deletes, is 409 CLOSE_SET_ASIDE_WORK; document commits pending are 409 DOCUMENT_COMMITS_PENDING; ordinary repository blockers are 422 CLOSE_PREFLIGHT. Do not retry uncertain Git effects with a different operationId.',
+            ? 'Close the linked worktree associated with one Specification. Optional finishAfterExternalMerge:true is a person-initiated assertion of a previous external merge; the Engine proves whole-branch content equivalence before disposing without a second merge commit. The same flag is not accepted by Specification Close. Refusals include 409 CLOSE_EXTERNAL_MERGE_MISMATCH and 409 CLOSE_FILES_NEED_DECISION, with the files of the worktree that files has to decide about. Once merged, a worktree that cannot be removed yet is 200 cleanup-pending; the same operation id finishes it. Git-off projects cannot close worktrees.'
+            : 'Close (archive) a single Specification under its workflow gate, using the project Git policy and durable Engine journal. Optional integrateToTargetBranch:false archives without integration; Git-off mode supports archive-only even in a linked checkout, without a Git commit. The request never accepts finishAfterExternalMerge. A successful settled result is 200, also cleanup-pending (closed, its worktree still on disk; the same operation id finishes it), an unsettled operation 202. A worktree with files to decide about is 409 CLOSE_FILES_NEED_DECISION. Workflow/Session blockers are 409 CLOSE_BLOCKED; set-aside agent work, which a Close never deletes, is 409 CLOSE_SET_ASIDE_WORK; document commits pending are 409 DOCUMENT_COMMITS_PENDING; ordinary repository blockers are 422 CLOSE_PREFLIGHT. Do not retry uncertain Git effects with a different operationId.',
           params: CloseSpecParamsSchema,
           body:
             kind === 'worktree-close'
@@ -431,7 +435,9 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
             integrateToTargetBranch?: boolean;
             finishAfterExternalMerge?: boolean;
             securedWork?: readonly { ref: string; sha: string }[];
+            files?: CloseFilesChoice;
           };
+          const files = body.files === undefined ? {} : { files: body.files };
           const plan = await authorizedPlan(
             request,
             engine,
@@ -451,6 +457,7 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
                   ...(body.finishAfterExternalMerge === undefined
                     ? {}
                     : { finishAfterExternalMerge: body.finishAfterExternalMerge }),
+                  ...files,
                 })
               : // Specification Close never accepts finishAfterExternalMerge (owner decision
                 // 2026-11-20); the schema already rejects a body that sends it.
@@ -462,10 +469,11 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
                     : { integrateToTargetBranch: body.integrateToTargetBranch }),
                   // What the owner was shown: Close deletes exactly that (ADR 0037).
                   ...(body.securedWork === undefined ? {} : { securedWork: body.securedWork }),
+                  ...files,
                 }),
           );
 
-          return reply.code(result.status === 'completed' ? 200 : 202).send(result);
+          return reply.code(isClosed(result.status) ? 200 : 202).send(toWire(result));
         } catch (error) {
           const busy = busyRefusal(error);
           if (busy) {
@@ -654,13 +662,13 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
         projectWorkspaceCloseAllowed(request, engine);
         projectIntegrationAllowed(request, engine);
 
-        const plan = await planPublicWorkspaceCloseOperation(engine, {
+        const plan = await previewPublicWorkspaceCloseOperation(engine, {
           workspaceId: request.params.workspaceId,
           operationId: randomUUID(),
         });
         await assertNoRunningTurns(options.runningSessions, plan.sourceWorkspace);
 
-        return reply.code(200).send(plan);
+        return reply.code(200).send(toWire(plan));
       } catch (error) {
         const busy = busyRefusal(error);
         if (busy) {
@@ -690,7 +698,7 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
         tags: ['Workspaces'],
         summary: 'Close a workspace',
         description:
-          'Close and integrate an entire registered linked workspace including all its canonical Specifications. Requires project-wide Git close-workspace and integrate. Uses durable operationId, safe whole-branch integration, group rebind and disposal; 200 when completed, 202 while unsettled. Git off refuses 400 CLOSE_INVALID. Mutation never drops unrelated workspace contents or active Session Turns.',
+          'Close and integrate an entire registered linked workspace including all its canonical Specifications. Requires project-wide Git close-workspace and integrate. Uses durable operationId, safe whole-branch integration, group rebind and disposal; 200 when completed or cleanup-pending (closed, its worktree still on disk), 202 while unsettled. Git off refuses 400 CLOSE_INVALID. Mutation never drops unrelated workspace contents or active Session Turns.',
         params: CloseWorkspaceParamsSchema,
         body: CloseWorktreeRequestSchema,
         response: {
@@ -719,10 +727,13 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
           flushDocumentCommits: true,
         });
         const result = await whileReleased(options.releaseWorkspace, plan.sourceWorkspace, () =>
-          closeWorkspaceOperation(engine, params),
+          closeWorkspaceOperation(engine, {
+            ...params,
+            ...(request.body.files === undefined ? {} : { files: request.body.files }),
+          }),
         );
 
-        return reply.code(result.status === 'completed' ? 200 : 202).send(result);
+        return reply.code(isClosed(result.status) ? 200 : 202).send(toWire(result));
       } catch (error) {
         const busy = busyRefusal(error);
         if (busy) {
@@ -739,7 +750,11 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
           throw error;
         }
 
-        return reply.code(statusForCloseError(code)).send({ code, error: code });
+        return reply.code(statusForCloseError(code)).send({
+          code,
+          error: code,
+          ...closeRefusalDetails(error),
+        });
       }
     },
   );
@@ -775,7 +790,7 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
           return reply.code(404).send({ code: 'CLOSE_NOT_FOUND', error: 'CLOSE_NOT_FOUND' });
         }
 
-        return reply.code(200).send(result);
+        return reply.code(200).send(toWire(result));
       } catch (error) {
         const code = safeCode(error);
         if (!code) {
@@ -816,7 +831,7 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
         projectIntegrationAllowed(request, options.engine);
       }
 
-      return reply.code(200).send(existing);
+      return reply.code(200).send(toWire(existing));
     },
   );
 
@@ -856,7 +871,7 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
           request.body.confirmedNoActiveGitProcess,
         );
 
-        return reply.code(200).send(settled);
+        return reply.code(200).send(toWire(settled));
       } catch (error) {
         const code = safeCode(error);
         if (!code) {
@@ -898,7 +913,7 @@ export const specsCloseEndpoint: FastifyPluginCallback<SpecsCloseEndpointOptions
         return reply.code(404).send({ code: 'CLOSE_NOT_FOUND', error: 'CLOSE_NOT_FOUND' });
       }
 
-      return reply.code(200).send(existing);
+      return reply.code(200).send(toWire(existing));
     },
   );
 

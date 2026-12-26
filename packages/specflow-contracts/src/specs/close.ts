@@ -38,8 +38,128 @@ export const FinishAfterExternalMergeSchema = Type.Optional(
       'Only Worktree Close: assert that the branch has already been externally integrated. The Engine still verifies full content equivalence before disposal; never inferred automatically.',
   }),
 );
+/**
+ * What to do with the files of the worktree the Close removes. `seen` is `worktree.ask.seen` of the
+ * preview or refusal that listed them; every listed file that `delete` does not name is copied.
+ */
+export const CloseFilesChoiceSchema = Type.Union(
+  [
+    Type.Object({ worktree: Type.Literal('keep') }, { additionalProperties: false }),
+    Type.Object(
+      {
+        worktree: Type.Literal('remove'),
+        delete: Type.Array(Type.String({ minLength: 1, maxLength: 4096 }), { maxItems: 200 }),
+        seen: Type.String({ pattern: '^[0-9a-f]{64}$' }),
+      },
+      { additionalProperties: false },
+    ),
+  ],
+  {
+    description:
+      'What to do with the files of the worktree the Close removes. keep: the worktree stays on disk and SpecFlow no longer uses it. remove: every file listed in worktree.ask is copied to worktree.copy.destination unless delete names it; seen is worktree.ask.seen of that list. Without it, or when the files changed since, a worktree with files to decide about is refused 409 CLOSE_FILES_NEED_DECISION before anything is changed.',
+  },
+);
+export type CloseFilesChoice = Static<typeof CloseFilesChoiceSchema>;
+const WorktreePathSchema = Type.String({ maxLength: 4096 });
+/** `partial`: counting stopped, so the numbers are "at least". */
+const measuredSize = {
+  files: Type.Integer({ minimum: 0 }),
+  bytes: Type.Integer({ minimum: 0 }),
+  partial: Type.Optional(Type.Literal(true)),
+};
+/**
+ * The files of the worktree a Close removes that are not in Git, relative to the worktree (a folder
+ * ends with `/`); at most 200 entries of each `count`. `remove`: build output
+ * (`git.worktrees.buildOutput`) and SpecFlow's own state, deleted with it. `copy`: copied to
+ * `destination`, relative to the project folder. `ask`: the owner decides, with
+ * {@link CloseFilesChoiceSchema}. `keepOnly`: the worktree cannot be removed by a Close.
+ */
+export const WorktreeFilesSchema = Type.Object(
+  {
+    remove: Type.Object(
+      {
+        entries: Type.Array(WorktreePathSchema, { maxItems: 200 }),
+        count: Type.Integer({ minimum: 0 }),
+      },
+      { additionalProperties: false },
+    ),
+    copy: Type.Object(
+      {
+        entries: Type.Array(
+          Type.Object(
+            { path: WorktreePathSchema, ...measuredSize },
+            { additionalProperties: false },
+          ),
+          { maxItems: 200 },
+        ),
+        count: Type.Integer({ minimum: 0 }),
+        destination: Type.String(),
+      },
+      { additionalProperties: false },
+    ),
+    ask: Type.Object(
+      {
+        entries: Type.Array(
+          Type.Object(
+            {
+              path: WorktreePathSchema,
+              kind: Type.Union([
+                Type.Literal('untracked'),
+                Type.Literal('ignored'),
+                /** Tracked, but Git is told not to compare it (`skip-worktree`, `assume-unchanged`). */
+                Type.Literal('hidden-change'),
+                Type.Literal('local-config'),
+                Type.Literal('link'),
+              ]),
+              ...measuredSize,
+            },
+            { additionalProperties: false },
+          ),
+          { maxItems: 200 },
+        ),
+        count: Type.Integer({ minimum: 0 }),
+        seen: Type.String({ pattern: '^[0-9a-f]{64}$' }),
+      },
+      { additionalProperties: false },
+    ),
+    keepOnly: Type.Optional(
+      Type.Union([
+        Type.Literal('too-many-files'),
+        Type.Literal('submodule'),
+        Type.Literal('locked'),
+      ]),
+    ),
+  },
+  { additionalProperties: false },
+);
+export type WorktreeFiles = Static<typeof WorktreeFilesSchema>;
+/**
+ * `cleanup-pending`: the Close is done and the folder `worktree` is still on disk. `files-in-use`: a
+ * program holds a file or an agent works there; `files-need-decision`: `files` lists files nobody
+ * decided about; `worktree-changed`: a tracked file, the branch or the worktree itself changed;
+ * `interrupted`: anything else, with the `code` of the error.
+ */
+export const CloseCleanupSchema = Type.Object(
+  {
+    reason: Type.Union([
+      Type.Literal('files-in-use'),
+      Type.Literal('files-need-decision'),
+      Type.Literal('worktree-changed'),
+      Type.Literal('interrupted'),
+    ]),
+    worktree: Type.String(),
+    code: Type.Optional(Type.String()),
+    files: Type.Optional(WorktreeFilesSchema),
+  },
+  { additionalProperties: false },
+);
+export type CloseCleanup = Static<typeof CloseCleanupSchema>;
 export const CloseWorktreeRequestSchema = Type.Object(
-  { operationId: OperationIdSchema, finishAfterExternalMerge: FinishAfterExternalMergeSchema },
+  {
+    operationId: OperationIdSchema,
+    finishAfterExternalMerge: FinishAfterExternalMergeSchema,
+    files: Type.Optional(CloseFilesChoiceSchema),
+  },
   { additionalProperties: false },
 );
 /**
@@ -75,6 +195,7 @@ export const CloseSpecificationRequestSchema = Type.Object(
         },
       ),
     ),
+    files: Type.Optional(CloseFilesChoiceSchema),
   },
   { additionalProperties: false },
 );
@@ -203,6 +324,8 @@ export const ClosePreviewSchema = Type.Object(
      * attempt record names, only its ref known.
      */
     setAsideWork: Type.Optional(Type.Array(SetAsideBlockerSchema)),
+    /** The files of the worktree the Close removes; absent when it removes none. */
+    worktree: Type.Optional(WorktreeFilesSchema),
   },
   { $id: 'ClosePreview', additionalProperties: false },
 );
@@ -215,13 +338,14 @@ export const CloseResultSchema = Type.Object(
     status: Type.Union(
       [
         Type.Literal('completed'),
+        Type.Literal('cleanup-pending'),
         Type.Literal('requires-resolution'),
         Type.Literal('in-progress'),
         Type.Literal('recovery-required'),
       ],
       {
         description:
-          'Close operation outcome: completed, requires-resolution, in-progress or recovery-required. Inspect/retry by unchanged operation id; do not infer Git outcome from an interrupted response.',
+          'Close operation outcome: completed, cleanup-pending (closed; only its worktree is still on disk, see cleanup), requires-resolution, in-progress or recovery-required. Inspect/retry by unchanged operation id; do not infer Git outcome from an interrupted response.',
       },
     ),
     outcome: Type.Optional(
@@ -231,10 +355,13 @@ export const CloseResultSchema = Type.Object(
         Type.Literal('archived-linked-awaiting-integration'),
         Type.Literal('archived-in-primary'),
         Type.Literal('worktree-integrated-and-removed'),
+        // Integrated; the worktree was left on disk and SpecFlow no longer uses it.
+        Type.Literal('integrated-worktree-kept'),
         // Git is off for the project: archived in place, nothing committed or merged.
         Type.Literal('archived-without-git'),
       ]),
     ),
+    cleanup: Type.Optional(CloseCleanupSchema),
     conflictPaths: Type.Optional(Type.Array(Type.String())),
     scratchRetired: Type.Optional(Type.Boolean()),
   },
@@ -466,13 +593,10 @@ export const CloseErrorSchema = Type.Object(
      */
     paths: Type.Optional(Type.Array(Type.String({ maxLength: 4096 }), { maxItems: 10 })),
     /**
-     * Present for `CLOSE_LOCAL_CONFIG_MODIFIED`: the worktree's `.nevo/local/config.yaml` was
-     * edited (`changed`), was not copied by Create (`unrecorded`), or cannot be read
-     * (`unreadable`). Move or delete it, then resume the same Close operation.
+     * `CLOSE_FILES_NEED_DECISION` (409): the worktree has files the owner has to decide about, or
+     * they changed since they were shown. Close again with `files` for this list.
      */
-    localConfig: Type.Optional(
-      Type.Union([Type.Literal('changed'), Type.Literal('unrecorded'), Type.Literal('unreadable')]),
-    ),
+    worktree: Type.Optional(WorktreeFilesSchema),
     /**
      * `CLOSE_SET_ASIDE_WORK` (409): the set-aside work that blocks the Close (ADR 0037), which a
      * Close never deletes; restore or drop it, then preview again.
@@ -502,6 +626,7 @@ export const CloseWorkspacePreviewSchema = Type.Object(
         { additionalProperties: false },
       ),
     ),
+    worktree: Type.Optional(WorktreeFilesSchema),
   },
   { additionalProperties: false },
 );
@@ -513,11 +638,18 @@ export const CloseWorkspaceResultSchema = Type.Object(
     kind: Type.Literal('workspace-close'),
     status: Type.Union([
       Type.Literal('completed'),
+      Type.Literal('cleanup-pending'),
       Type.Literal('requires-resolution'),
       Type.Literal('in-progress'),
       Type.Literal('recovery-required'),
     ]),
-    outcome: Type.Optional(Type.Literal('worktree-integrated-and-removed')),
+    outcome: Type.Optional(
+      Type.Union([
+        Type.Literal('worktree-integrated-and-removed'),
+        Type.Literal('integrated-worktree-kept'),
+      ]),
+    ),
+    cleanup: Type.Optional(CloseCleanupSchema),
     occupantCount: Type.Integer({ minimum: 1 }),
     conflictPaths: Type.Optional(Type.Array(Type.String())),
   },

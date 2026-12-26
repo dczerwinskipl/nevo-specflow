@@ -547,7 +547,7 @@ Task history opens beside the page as the workspace's Secondary.
 
 **Close specification** is in the Overview header overflow and, once the workflow ended, the Now
 block's main action (in the demo, which has no repository, it is unavailable with that reason). It
-opens the Close dialog, titled **Close Specification** with the Specification's title and key under it.
+opens the Close dialog, titled **Close specification** with the Specification's title and key under it.
 Exactly one outcome is shown at a time (`closeDialogOutcome`). The dialog says only what the person
 needs to act. Lists of files are closed behind **Show files**, except the files the person decides
 about.
@@ -577,7 +577,12 @@ about.
     `workspace.view`). Without that read there is no path to copy. The dialog never offers to discard.
   - **What the branch changes or needs:** it changes another Specification, it changes
     `.nevo/config.yaml`, it conflicts with the integration branch, it and the integration branch were
-    merged into each other, or the local integration branch is behind its upstream.
+    merged into each other, or the local integration branch is behind its upstream. The texts name the
+    integration branch when it is known. While the branch has conflicts, or it and the integration
+    branch were merged into each other, the primary action is **Update branch**, which opens
+    Repository, and **Check again** is the secondary one.
+  - **An update of the branch that is not finished:** "The branch update is not finished." with **Open
+    repository** (primary) and **Check again**.
   - **The Specification folder cannot be archived:** the archive already has the folder, Git ignores one
     of its files, it has a link or a special file, too many files, or one that is too large.
   - **No integration branch configured:** the branch must be set as `git.integrationTargetBranch` in
@@ -590,12 +595,13 @@ about.
     is ever assumed. Without any local branch the list reads "No local branch can receive it". The
     choice is not saved: the person edits the file, then checks again.
   - **Integration checkout on another branch**, **Unfinished Git operation**, **Not on a branch**:
-    what holds the Close and what to do.
+    what holds the Close and what to do. A Git operation in the checkout of the Specification, such as a
+    branch update that waits in conflicts, has **Open repository** (primary) and **Check again**.
 
-  "Abandon instead" is not offered while only repository problems remain (abandoning needs a Close,
-  which meets the same checks). The footer has **Dismiss** (secondary) and **Check again**
-  (primary, last in the footer, on top when stacked), which reads the preview anew (Checking, then
-  the new outcome).
+  "Abandon instead" is not offered while only repository problems remain (abandoning needs a Close, which
+  meets the same checks). The footer has **Dismiss** (secondary) and **Check again** (primary, last in the
+  footer, on top when stacked) unless a problem above says otherwise. It reads the preview anew (Checking,
+  then the new outcome).
 
 - **Agent work whose commit failed:** its own group in the blocked Close, with **Retry commit**
   inside it (see [Close: agent work whose commit failed](#close-agent-work-whose-commit-failed)).
@@ -616,29 +622,33 @@ about.
   and "Recorded as not delivered.". Then, only when they apply: the documents that still have only their
   initial content (never a blocker), the worktree, the cancelled and abandoned Tasks, the
   [files not in Git](#files-of-the-worktree), and the discarded agent work the Close deletes. The footer
-  has **Cancel** and **Close Specification**.
-- **Closing:** the ready content stays, read-only; the button reads **Closing…** (`aria-busy`) and
-  Cancel is off. The answer shows at once, without waiting for the lists to be read again. A completed
-  Close opens the archive list.
+  has **Cancel** and **Close specification**.
+- **Closing:** the ready content stays, read-only; the button reads **Closing…** (`aria-busy`) and Cancel
+  is off. Neither Escape nor the close button closes the dialog while a request runs. The answer shows at
+  once, without waiting for the lists to be read again. A completed Close opens the archive list.
 - **Not closed:** the reason by its `reason` code, with **Dismiss** and **Check again**. A refusal that
-  names blockers shows them as Blocked instead.
+  names blockers shows them as Blocked instead. An unfinished Close of another Specification and a
+  missing permission (403) have sentences of their own.
 - **Interrupted Close** (`CLOSE_OPERATION_PENDING`, or a lost answer): the dialog reads
   `GET .../close/pending` and shows what the Runtime recorded: closed, the worktree still on disk, the
   branch not merged, or "Closing was interrupted." with **Finish closing**. Nobody is told that the
-  outcome is unknown while the Runtime can say it.
+  outcome is unknown while the Runtime can say it. When the interrupted Close already archived the
+  Specification, leaving the dialog opens its archived Overview.
 
 ### Files of the worktree
 
 The worktree has its own row: "Will be removed.", with the folder that keeps the agents' notes when there
-are any, and **Show files** for what is deleted and what is copied. The contract gives no size for what
-is deleted, so the row has none.
+are any (in the opened list instead, while the choice below names the folder of the copied files), and
+**Show files** for what is deleted and what is copied. The contract gives no size for what is deleted, so
+the row has none.
 
 When the worktree has files that are not in Git and that SpecFlow does not know, **Files not in Git**
 asks what to do with them:
 
 - **Copy selected and remove the worktree** (the default) lists them with their sizes. All are selected.
-  A deselected file is deleted, and only then a warning says so. A size that was not counted to its end
-  reads "at least". The list scrolls in itself, so the second choice stays near.
+  Under the option stands the folder they are copied to. A deselected file is deleted, and only then a
+  warning says so. A size that was not counted to its end reads "at least". The list scrolls in itself, so
+  the second choice stays near.
 - **Keep the worktree** leaves it on disk; SpecFlow stops managing it.
 
 Nothing is asked when only Keep the worktree is possible (too many files, another Git repository inside,
@@ -649,20 +659,24 @@ changed. Check the list."
 ### Closed, and something is left
 
 A Close can succeed and leave its worktree on disk (`cleanup-pending`). The dialog's title is then
-"Closed. The worktree is still on disk", with the reason in one sentence, **Keep the worktree** and
-**Try again**. A worktree that changed after the merge has only Keep the worktree. If its files need a
-decision, the dialog asks the same question as before the Close, and the button is **Remove the
-worktree**.
+"Closed. The worktree is still on disk", with the reason in one sentence, **Keep the worktree** and **Try
+again**. A worktree that changed after the merge has only Keep the worktree. If its files need a decision,
+the dialog asks the same question as before the Close, without a sentence above it, and the button is
+**Remove the worktree**.
 
-When the Specification was archived and its merge was refused (`archived-not-merged`), the dialog says so
-with what stops the merge, and offers **Merge the branch**: a Worktree Close, which reads its own preview
-and shows its own blockers.
+When the Specification was archived and its merge was refused (`archived-not-merged`), the title is
+"Archived. The branch is not merged", with what stops the merge under it. A conflict offers **Update
+branch**, as before the Close, and never another merge; any other known reason offers **Check again**.
+Without a known reason the action is **Merge the branch**. Both Check again and Merge the branch plan a
+Worktree Close, which reads its own preview and shows its own blockers.
 
 Leaving either dialog opens the Overview of the archived Specification. It has the same notice between the
 description and the sections, read from `GET .../close/pending`, so it is there after a reload: an
 attention bar, one line with the reason under it, and the actions at the right edge of the column,
 vertically centred against the text. On a narrow screen they go under the text. **Try again** acts in
-place, and opens the dialog only when the files need a decision. A person who may not close the
+place; when the files need a decision the action is **Choose files**, which opens the dialog. A Close that
+stopped on its way reads "Closing was interrupted." with **Finish closing**, since it holds the branch and
+the worktree until it is finished. A person who may not close the
 Specification does not see the notice. It is never red: the Close succeeded.
 
 At 390 px the footer buttons are full width and stacked, the primary on top, and long paths and

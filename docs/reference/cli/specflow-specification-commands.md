@@ -43,8 +43,12 @@ nevo-specflow specs close-recover <operation-id> --preview
 nevo-specflow specs close-recover <operation-id> --confirmed-stopped
 nevo-specflow specs close-reconcile-scratch <operation-id> --confirmed-git-stopped --yes
 nevo-specflow specs recover <operation-id> --confirmed-stopped [--confirmed-git-stopped]
-nevo-specflow specs branch status <spec-id> [--json]
-nevo-specflow specs branch update <spec-id> [--fingerprint <hash>] [--confirm] [--start-point --confirm-integrated <sha>] [--operation-id <uuid>]
+nevo-specflow specs branch status <spec-id> [--upstream] [--json]
+nevo-specflow specs branch fetch [--json]
+nevo-specflow specs branch push <spec-id> [--publish] [--json]
+nevo-specflow specs branch pull <spec-id> [--json]
+nevo-specflow specs branch pull --integration [--json]
+nevo-specflow specs branch update <spec-id> [--upstream | --start-point --confirm-integrated <sha>] [--fingerprint <hash>] [--confirm] [--operation-id <uuid>]
 nevo-specflow specs branch continue <spec-id> [--include <path>]... [--accept <path>]... (--fingerprint <hash> | --confirm) [--operation-id <uuid>]
 nevo-specflow specs branch abort <spec-id> [--confirm] [--operation-id <uuid>]
 nevo-specflow specs branch recover <spec-id> [--release] [--confirmed-stopped] [--operation-id <uuid>]
@@ -66,6 +70,43 @@ markers to show it resolved: keep it as Git left it in the working tree with `--
 evidence; `--release` ends a `recovery-required` update without any Git effect, and
 `--confirmed-stopped` confirms that the process that ran it has stopped where that cannot be proven. Without `--operation-id` the commands act on the
 Specification's open update. An agent never runs `specs branch`: the broker refuses every one.
+
+`specs branch fetch` brings the remote-tracking branches of the project's Git remote up to date (the
+remote the integration branch tracks, else `origin`, else the only one). It changes no local branch,
+tag or file and never asks for credentials: sign in with Git first. A failed fetch prints its kind
+(`unreachable`, `auth`, `timeout`, `other`) with Git's message and exits 1. `status` also shows the
+branch and the local integration branch against that remote as of the last fetch, without using the
+network (`remoteState` with `--json`). `status` and `update` compare with and merge the integration
+branch of the remote as of the last fetch (`origin/main`), else the local one; run `fetch` first to
+get the current one. See
+[ADR 0044](../../architecture/decisions/0044-git-remote.md).
+
+`specs branch push` sends the branch to the branch of the same name on that remote, never with force.
+The first push needs `--publish`: it creates the branch there. It is refused (exit 1) on the
+integration branch, on a protected branch, without `git.integrationTargetBranch`, while an agent, a
+Close or a branch update holds the checkout, when the remote has commits the branch does not, and when
+the remote's push URL names another repository than its fetch URL.
+Your `pre-push` hook runs; when it fails, its output is printed and nothing is pushed. A push ends
+after 5 minutes, the hook included, and then asks the remote whether it has the commit.
+
+When the branch and the remote's have diverged, `specs branch update <spec-id> --upstream` merges the
+remote's branch, as last fetched, into the branch. It is the same update as from the integration
+branch, with `status --upstream` as its preview and the same `continue`, `abort` and `recover`. It is
+refused when the remote's commits change this Specification's own records: merge those with Git.
+Afterwards push the branch. For a diverged branch `status` counts the commits that are not on the
+remote's branch of the same name, also when another branch of the remote has them.
+
+`specs branch pull` moves the branch forward to the remote's, and `--integration` the local
+integration branch, with the files of the checkout that has it. `--integration` moves only the
+project's `git.integrationTargetBranch`, not a branch a Specification is pinned to. A push or pull is
+refused (`PUSH_STALE`, `PULL_STALE`, exit 1) when the checkout switches to another branch or commit
+while the command starts. A pull never merges: with commits of its
+own, uncommitted files, or an agent or another operation in the checkout the branch stays as it is,
+and the command says why and exits 0. An interrupted pull can leave `index.lock`, changed files and
+new files. When no Git process runs in the checkout, delete the lock (`git rev-parse --git-path
+index.lock` prints its path), run `git restore --staged --worktree .` and remove the new files. When the pull changes the Project Home's
+`.nevo/`, the Git settings and definitions apply at once; what the Runtime reads at its start, such as
+Sessions and authorization, applies after a restart.
 
 `specs close-reconcile-scratch` is the operator step after a Worktree Close archived the linked
 Specification but kept a conflicting integration scratch checkout: once the operator removed the

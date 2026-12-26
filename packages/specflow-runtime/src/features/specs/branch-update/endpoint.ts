@@ -1,7 +1,6 @@
 import {
   continueBranchUpdate,
   readBranchCommits,
-  readBranchUpdateOccupants,
   readBranchUpdateStatus,
   readContinueReadiness,
   recoverBranchUpdate,
@@ -30,6 +29,7 @@ import {
   BranchUpdateResolverResultSchema,
   BranchUpdateResultSchema,
   BranchUpdateSpecParamsSchema,
+  BranchUpdateStatusQuerySchema,
   BranchUpdateStatusSchema,
   BranchUpdateStopAndAbortRequestSchema,
   ContinueReadinessSchema,
@@ -49,6 +49,7 @@ import {
 } from '../../sessions';
 import { contractRef } from '../../../server/shared-contracts';
 import { specScope } from '../scope';
+import { authorizeCheckout } from './authorize-checkout';
 import { branchUpdateRefusal } from './errors';
 import {
   createBranchUpdateResolver,
@@ -119,23 +120,6 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
         })
       : undefined);
   const principal = (request: FastifyRequest) => request.authz.readContext().subject;
-
-  /** `spec.update-branch` on the other Specifications of the checkout too (the route checked one). */
-  async function authorizeCheckout(
-    request: FastifyRequest,
-    current: SpecFlowEngine,
-    specId: string,
-  ): Promise<void> {
-    for (const occupant of await readBranchUpdateOccupants(current, specId)) {
-      if (occupant.specId !== specId) {
-        request.authz.require({
-          resource: SpecCapabilities,
-          capability: SpecCapabilities.capabilities.UpdateBranch,
-          scope: specScope(projectId(), occupant.specId),
-        });
-      }
-    }
-  }
 
   /**
    * What starting the resolver's write Turn needs, as the Session routes check it: a new Session
@@ -218,9 +202,10 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
         tags,
         summary: 'Read the branch update status of a Specification',
         description:
-          "The open update of the Specification's checkout with what Git shows against it (and, waiting in conflicts, the readiness with nothing included), or the preview: the branch against its integration branch, blockers (what, why, what to do), consequences (with the workflow runs a Project Home update stops), the start-point option and the fingerprint the update sends back, and whether the caller may change the branch (`canUpdate`) and open its comparisons with the integration branch (`canCompare`: `repository.view` at the project scope `{projectId}`; a Specification- or Session-scoped grant does not count). A pure read: queued document changes of the checkout are named (`documents-pending`, committed by the update first), and failed document commits are the `document-commits-failed` blocker; nothing is committed here." +
+          "The open update of the Specification's checkout with what Git shows against it (and, waiting in conflicts, the readiness with nothing included), or the preview: the branch against its integration branch, blockers (what, why, what to do), consequences (with the workflow runs a Project Home update stops), the start-point option and the fingerprint the update sends back, and whether the caller may change the branch (`canUpdate`) and open its comparisons with the integration branch (`canCompare`: `repository.view` at the project scope `{projectId}`; a Specification- or Session-scoped grant does not count). A pure read: queued document changes of the checkout are named (`documents-pending`, committed by the update first), and failed document commits are the `document-commits-failed` blocker; nothing is committed here. With `from=upstream` the preview merges the branch of the same name on the project's Git remote as of the last fetch instead (a diverged branch); it has no start-point option." +
           REFUSALS,
         params: BranchUpdateSpecParamsSchema,
+        querystring: BranchUpdateStatusQuerySchema,
         response: { 200: BranchUpdateStatusSchema, ...errors },
       },
     },
@@ -229,7 +214,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
         const project = projectId();
 
         return {
-          ...(await readBranchUpdateStatus(current, request.params.specId)),
+          ...(await readBranchUpdateStatus(current, request.params.specId, request.query.from)),
           canUpdate: request.authz.can({
             resource: SpecCapabilities,
             capability: SpecCapabilities.capabilities.UpdateBranch,
@@ -256,7 +241,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
         tags,
         summary: 'Update the branch of a Specification from its integration branch',
         description:
-          'Rechecks the preview the owner saw (`previewFingerprint`; a change refuses BRANCH_UPDATE_STALE with the new preview), merges, and commits a clean merge in the same request; a merge with conflicts stops in `conflicts` and waits for Continue or Abort. Consequences that need a confirmation need `confirmConsequences`; `base: start-point` needs `confirmStartPointIntegrated` naming the start commit. The same `operationId` replays the same update.' +
+          'Rechecks the preview the owner saw (`previewFingerprint`; a change refuses BRANCH_UPDATE_STALE with the new preview), merges, and commits a clean merge in the same request; a merge with conflicts stops in `conflicts` and waits for Continue or Abort. Consequences that need a confirmation need `confirmConsequences`; `base: start-point` needs `confirmStartPointIntegrated` naming the start commit. `from: upstream` merges the branch of the same name on the Git remote as of the last fetch instead, with the preview read with `from=upstream`. The same `operationId` replays the same update.' +
           REFUSALS,
         params: BranchUpdateSpecParamsSchema,
         body: BranchUpdateRequestSchema,
@@ -265,13 +250,14 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
     },
     (request, reply) =>
       answer(reply, async (current) => {
-        await authorizeCheckout(request, current, request.params.specId);
+        await authorizeCheckout(request, current, request.params.specId, 'UpdateBranch');
 
         return updateBranch(
           current,
           {
             specId: request.params.specId,
             operationId: request.body.operationId,
+            ...(request.body.from !== undefined ? { from: request.body.from } : {}),
             base: request.body.base ?? 'git',
             previewFingerprint: request.body.previewFingerprint,
             ...(request.body.confirmConsequences !== undefined
@@ -332,7 +318,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
     },
     (request, reply) =>
       answer(reply, async (current, resolve) => {
-        await authorizeCheckout(request, current, request.params.specId);
+        await authorizeCheckout(request, current, request.params.specId, 'UpdateBranch');
         resolve.assertNotStopping(request.params.operationId);
 
         return continueBranchUpdate(current, {
@@ -363,7 +349,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
     },
     (request, reply) =>
       answer(reply, async (current, resolve) => {
-        await authorizeCheckout(request, current, request.params.specId);
+        await authorizeCheckout(request, current, request.params.specId, 'UpdateBranch');
         resolve.assertNotStopping(request.params.operationId);
 
         return abortBranchUpdate(current, {
@@ -392,7 +378,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
     },
     (request, reply) =>
       answer(reply, async (current, resolve) => {
-        await authorizeCheckout(request, current, request.params.specId);
+        await authorizeCheckout(request, current, request.params.specId, 'UpdateBranch');
         resolve.assertNotStopping(request.params.operationId);
 
         return recoverBranchUpdate(current, {
@@ -422,7 +408,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
     },
     (request, reply) =>
       answer(reply, async (current, resolve) => {
-        await authorizeCheckout(request, current, request.params.specId);
+        await authorizeCheckout(request, current, request.params.specId, 'UpdateBranch');
         await authorizeResolverSession(request, request.params.specId, request.body.session);
 
         return resolve.resolveWithAgent({
@@ -455,7 +441,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
     },
     (request, reply) =>
       answer(reply, async (current, resolve) => {
-        await authorizeCheckout(request, current, request.params.specId);
+        await authorizeCheckout(request, current, request.params.specId, 'UpdateBranch');
 
         return resolve.stopAndAbort({
           ...request.params,

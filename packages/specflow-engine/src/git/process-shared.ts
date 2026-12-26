@@ -31,10 +31,11 @@ export function gitExecutableIdentity(): string {
 }
 
 /**
- * The only Git environment variables an Engine command may set itself: a temporary index (never the
+ * The only environment variables an Engine command may set itself: a temporary index (never the
  * user's), the fixed identity and dates of an Engine-made object, so a repeated step writes the
- * same object, and no system-wide attributes file for a read whose result must not depend on the
- * Git installation. Every other `GIT_*` variable is removed.
+ * same object, no system-wide attributes file for a read whose result must not depend on the Git
+ * installation, and for a network command the user's SSH program, no prompt, untranslated messages
+ * and a trace of the hooks it ran. Every other `GIT_*` variable is removed.
  */
 export type GitProcessEnvName =
   | 'GIT_ATTR_NOSYSTEM'
@@ -44,7 +45,16 @@ export type GitProcessEnvName =
   | 'GIT_AUTHOR_DATE'
   | 'GIT_COMMITTER_NAME'
   | 'GIT_COMMITTER_EMAIL'
-  | 'GIT_COMMITTER_DATE';
+  | 'GIT_COMMITTER_DATE'
+  | 'GIT_TERMINAL_PROMPT'
+  | 'GIT_ASKPASS'
+  | 'GCM_INTERACTIVE'
+  | 'GIT_SSH'
+  | 'GIT_SSH_COMMAND'
+  | 'GIT_SSH_VARIANT'
+  | 'GIT_TRACE2_EVENT'
+  | 'SSH_ASKPASS_REQUIRE'
+  | 'LC_ALL';
 
 export interface GitProcessInput {
   readonly env?: Partial<Readonly<Record<GitProcessEnvName, string>>>;
@@ -135,12 +145,14 @@ function leaderExited(child: TerminableChild): boolean {
   );
 }
 
+const TASKKILL_GRACE_MS = 1000;
+
 export interface TerminationSeams {
   readonly platform?: NodeJS.Platform;
   /** POSIX: signals a whole process group (default `process.kill(-pid, signal)`). */
   readonly signalGroup?: (pid: number, signal: NodeJS.Signals) => void;
-  /** Windows: runs `taskkill /pid <pid> /T /F` (default spawns it, fire and forget). */
-  readonly taskkill?: (pid: number) => void;
+  /** Windows: runs `taskkill /pid <pid> /T /F` and calls `done` when it ended, failed or not. */
+  readonly taskkill?: (pid: number, done: () => void) => void;
   /**
    * Signals even though the leader already exited. Only the `exit` handler of a mutation sets it, to
    * sweep a grandchild (a filter) that outlived git: it runs in the same turn as the exit event.
@@ -152,7 +164,8 @@ export interface TerminationSeams {
  * Ends git AND everything it started (clean filters, credential helpers): `child.kill()` alone ends
  * git only, and a surviving grandchild keeps the stdout/stderr pipes open. POSIX children are spawned
  * as their own process group leader, so the whole group is signalled; Windows has no groups, so the
- * tree is killed with `taskkill /T /F` (always forceful; there is no graceful tree signal).
+ * tree is killed with `taskkill /T /F` (always forceful; there is no graceful tree signal), which finds
+ * the grandchildren only while git itself still runs: git is killed directly only after it.
  *
  * Once the leader has exited the call does nothing (unless `seams.sweep`): the process group id is
  * the leader's pid, and after the last member of the group is gone the number can be handed to an
@@ -178,13 +191,22 @@ export function terminateGitProcessTree(
   }
 
   if (platform === 'win32') {
-    try {
-      (seams.taskkill ?? runTaskkill)(pid);
-    } catch {
-      // Fall through to the plain kill below.
-    }
+    let killed = false;
+    const killGit = (): void => {
+      if (!killed) {
+        killed = true;
+        clearTimeout(fallback);
+        child.kill(signal);
+      }
+    };
 
-    child.kill(signal);
+    // A taskkill that hangs or cannot be started must not leave Git running.
+    const fallback = setTimeout(killGit, TASKKILL_GRACE_MS).unref();
+    try {
+      (seams.taskkill ?? runTaskkill)(pid, killGit);
+    } catch {
+      killGit();
+    }
 
     return;
   }
@@ -197,12 +219,13 @@ export function terminateGitProcessTree(
   }
 }
 
-function runTaskkill(pid: number): void {
+function runTaskkill(pid: number, done: () => void): void {
   const killer = spawn('taskkill', ['/pid', String(pid), '/T', '/F'], {
     windowsHide: true,
     stdio: 'ignore',
   });
-  killer.on('error', () => undefined);
+  killer.on('error', done);
+  killer.on('close', done);
   killer.unref();
 }
 

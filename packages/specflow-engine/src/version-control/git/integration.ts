@@ -133,6 +133,8 @@ export async function publishGitFastForward(input: {
   /** Verified empty hooks directory owned by the Engine, never the checkout. */
   readonly disabledHooksDirectory: string;
   readonly sourceCommit: string;
+  /** Deadline of the merge (default: the one of every Git mutation). */
+  readonly timeoutMs?: number;
 }): Promise<void> {
   const { root, expectedTargetCommit, expectedTargetBranch, disabledHooksDirectory, sourceCommit } =
     input;
@@ -168,14 +170,18 @@ export async function publishGitFastForward(input: {
   }
 
   const merge = () =>
-    executeGitMutation(root, [
-      '-c',
-      'core.hooksPath=' + disabledHooksDirectory,
-      'merge',
-      '--ff-only',
-      '--no-edit',
-      sourceCommit,
-    ]).catch((error: unknown) => {
+    executeGitMutation(
+      root,
+      [
+        '-c',
+        'core.hooksPath=' + disabledHooksDirectory,
+        'merge',
+        '--ff-only',
+        '--no-edit',
+        sourceCommit,
+      ],
+      { ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}) },
+    ).catch((error: unknown) => {
       if (error instanceof GitCapabilityError) {
         throw error;
       }

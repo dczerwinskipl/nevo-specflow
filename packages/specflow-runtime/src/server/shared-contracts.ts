@@ -31,6 +31,7 @@ import {
   WorkIdSchema,
 } from '@nevo/specflow-contracts/sessions';
 import {
+  BranchRemoteErrorSchema,
   BranchUpdateErrorSchema,
   CloseErrorSchema,
   ClosePreviewSchema,
@@ -68,6 +69,7 @@ const SHARED_CONTRACTS: readonly TSchema[] = [
   ChangeAgentNoteResultSchema,
   AuthenticationRequiredErrorResponseSchema,
   AuthorizationForbiddenErrorResponseSchema,
+  BranchRemoteErrorSchema,
   BranchUpdateErrorSchema,
   CloseErrorSchema,
   ClosePreviewSchema,

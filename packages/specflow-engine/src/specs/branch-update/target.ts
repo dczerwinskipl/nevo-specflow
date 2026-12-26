@@ -12,9 +12,9 @@ import type { GitWorktreePolicy } from '../../version-control/worktrees/policy';
 import { resolveSpecification } from '../discovery';
 import type { CloseRepositoryBlocker } from '../lifecycle/model';
 import { targetMissingBlocker } from '../lifecycle/preflight';
-import { integrationBranchOf } from '../integration-branch';
+import { integrationBranchOf, type IntegrationBranch } from '../integration-branch';
 import { listWorkspaceSpecifications } from '../repository';
-import { branchUpdateError, type IntegrationSource } from './model';
+import { branchUpdateError } from './model';
 
 /** A Specification of the checkout, with the directory of its own records. */
 export interface BranchUpdateOccupant {
@@ -35,9 +35,7 @@ export interface BranchUpdateTarget {
   readonly policy: GitWorktreePolicy;
   readonly configRevision: string;
   /** The integration branch, resolved in Close's order (ADR 0038 D1), or the blocker that says none is. */
-  readonly integration:
-    | { readonly branch: string; readonly source: IntegrationSource }
-    | { readonly missing: CloseRepositoryBlocker };
+  readonly integration: IntegrationBranch | { readonly missing: CloseRepositoryBlocker };
 }
 
 /**

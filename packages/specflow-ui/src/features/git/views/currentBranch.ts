@@ -12,3 +12,16 @@ export function liveCurrentBranch(
 ): string | undefined {
   return (status?.kind === 'preview' ? status.preview.branch : undefined) ?? git?.branch;
 }
+
+/**
+ * The integration branch the status names. Not from an update that merges the branch's own upstream:
+ * its source is the branch itself.
+ */
+export function integrationBranchOf(
+  status: BranchUpdateStatusView | undefined,
+): string | undefined {
+  const integration =
+    status?.kind === 'operation' ? status.operation.integration : status?.preview.integration;
+
+  return integration?.source === 'upstream' ? undefined : integration?.branch;
+}

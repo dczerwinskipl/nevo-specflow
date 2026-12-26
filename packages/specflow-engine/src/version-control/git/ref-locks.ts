@@ -19,6 +19,13 @@ export interface RefLockWaitOptions {
 
 const LOCK_REFUSAL = /Unable to create '([^']+\.lock)': File exists|cannot lock ref/iu;
 
+/**
+ * Whether another process holds the lock file. Unlike {@link isGitLockContention} it leaves out a
+ * compare-and-swap that lost ("cannot lock ref … is at X but expected Y"): it can never succeed.
+ */
+export const isGitLockFileHeld = (stderr: string): boolean =>
+  /Unable to create '[^']+\.lock': File exists/iu.test(stderr);
+
 /** Whether Git's output says another process held a lock it needed. */
 export function isGitLockContention(stderr: string): boolean {
   return LOCK_REFUSAL.test(stderr);
@@ -102,12 +109,16 @@ export async function awaitGitRefLocks(
  */
 export async function retryOnGitLockContention<
   T extends { readonly exitCode: number; readonly stderr: string },
->(attempt: () => Promise<T>, options: RefLockWaitOptions = {}): Promise<T> {
+>(
+  attempt: () => Promise<T>,
+  options: RefLockWaitOptions & { readonly isContention?: (stderr: string) => boolean } = {},
+): Promise<T> {
+  const isContention = options.isContention ?? isGitLockContention;
   const deadline = Date.now() + (options.timeoutMs ?? 10_000);
   let interval = options.intervalMs ?? 50;
   for (;;) {
     const result = await attempt();
-    if (result.exitCode === 0 || !isGitLockContention(result.stderr) || Date.now() >= deadline) {
+    if (result.exitCode === 0 || !isContention(result.stderr) || Date.now() >= deadline) {
       return result;
     }
 

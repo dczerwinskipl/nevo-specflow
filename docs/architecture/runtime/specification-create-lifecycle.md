@@ -23,8 +23,12 @@ related:
 Create pins one immutable operation intent, Spec identity, normalized inputs and target workspace.
 The Engine generates `slug`, `specId`, the new worktree's branch and its physical path.
 `baseRef` selects the starting Git commit, not the eventual merge destination.
-When that base is a local branch (an explicit `refs/heads/*` or short branch name, or `HEAD` attached to a
-branch in Project Home), Create also records it as the new workspace's `startedFrom` (Create journal target,
+Without one, the worktree starts from the integration branch on the project's remote, else from `HEAD` in
+Project Home ([ADR 0044](../decisions/0044-git-remote.md)). Create fetches first when it starts from a branch
+of the remote, unless a fetch was tried in the last 60 seconds. The fetch runs before the reservation takes the
+control lock; when it fails or takes longer than 10 seconds, Create starts from the last fetched state.
+When the base is a branch (an explicit `refs/heads/*` or short branch name, a branch of the remote, or `HEAD`
+attached to a branch in Project Home), Create also records its short name (`main`, not `origin/main`) as the new workspace's `startedFrom` (Create journal target,
 then the workspace registration). It is a fact for Close to offer as an integration-branch candidate, never a
 merge destination. A commit, a tag or a detached `HEAD` records none, and workspaces created before it have none.
 With `HEAD`, the base commit is read from that branch, so the recorded branch and the base commit name the same

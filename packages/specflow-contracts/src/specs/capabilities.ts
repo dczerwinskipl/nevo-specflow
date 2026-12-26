@@ -12,5 +12,7 @@ export const SpecCapabilities = defineResource({
     StartSession: 'start-session',
     /** Update the Specification's branch from its integration branch, resolve, continue, abort. */
     UpdateBranch: 'update-branch',
+    /** Push the Specification's branch to the project's Git remote: publishing cannot be undone. */
+    PushBranch: 'push-branch',
   },
 });

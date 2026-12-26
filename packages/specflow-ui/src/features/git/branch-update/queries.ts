@@ -16,6 +16,10 @@ import type { BranchUpdateApi, ContinueChoice } from './api';
 export const branchUpdateKeys = {
   all: (specId: string) => ['git', 'branch-update', specId] as const,
   status: (specId: string) => ['git', 'branch-update', specId, 'status'] as const,
+  /** The preview of a merge of the branch of the same name on the remote. */
+  upstream: (specId: string) => ['git', 'branch-update', specId, 'upstream'] as const,
+  /** The branch and the integration branch against the remote (`../remote`). */
+  remote: (specId: string) => ['git', 'branch-update', specId, 'remote'] as const,
   readiness: (specId: string, operationId: string, choice: ContinueChoice, basis: string) =>
     [
       'git',
@@ -78,6 +82,19 @@ export function useBranchUpdateStatus(specId: string) {
     retry: false,
     refetchOnWindowFocus: true,
     refetchInterval: (query) => (isActive(query.state.data) ? ACTIVE_REFRESH_MS : false),
+  });
+}
+
+/** The preview of a merge of the branch's own upstream, read only while the two have diverged. */
+export function useUpstreamStatus(specId: string, enabled: boolean) {
+  const api = useBranchUpdateApi();
+
+  return useQuery({
+    queryKey: branchUpdateKeys.upstream(specId),
+    queryFn: ({ signal }) => api.status(specId, signal, 'upstream'),
+    enabled,
+    retry: false,
+    refetchOnWindowFocus: true,
   });
 }
 

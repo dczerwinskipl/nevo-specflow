@@ -1,4 +1,5 @@
 import type { GitSettings } from '@nevo/specflow-contracts/settings';
+import { refDisplayName } from '@nevo/specflow-contracts/specs';
 import {
   effectiveAutoCommit,
   GitCapabilityError,
@@ -66,6 +67,7 @@ export function gitSettings(git: ProjectGit): GitSettings {
   const { policy } = git;
   // What the Engine uses for a project whose files have no `git` section.
   const defaults = parseGitWorktreePolicy({});
+  const defaultBase = refDisplayName(git.defaultBaseRef);
   const documents = {
     project: { git: git.documents.project },
     local: { git: git.documents.local },
@@ -77,7 +79,7 @@ export function gitSettings(git: ProjectGit): GitSettings {
     status: 'available',
     enabled: setting('enabled', policy.enabled, defaults.enabled),
     branchPattern: setting('worktrees.branchPattern', policy.branchPattern, defaults.branchPattern),
-    baseRef: setting('worktrees.baseRef', policy.baseRef, defaults.baseRef),
+    baseRef: setting('worktrees.baseRef', policy.baseRef ?? defaultBase, defaultBase),
     integrationTargetBranch: setting('integrationTargetBranch', policy.integrationTargetBranch),
     worktreesRoot: setting('worktreesRoot', git.worktreesRoot, git.defaultWorktreesRoot),
     protectedBranches: setting(

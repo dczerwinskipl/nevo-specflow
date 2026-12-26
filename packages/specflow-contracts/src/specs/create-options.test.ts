@@ -89,6 +89,7 @@ describe('create-options base refs', () => {
     expect(localBranchRef('feature/x')).toBe('refs/heads/feature/x');
     expect(refDisplayName('refs/heads/feature/x')).toBe('feature/x');
     expect(refDisplayName(localBranchRef('release/1.4'))).toBe('release/1.4');
+    expect(refDisplayName('refs/remotes/origin/main')).toBe('origin/main');
     expect(refDisplayName('refs/tags/v1.0')).toBe('refs/tags/v1.0');
     expect(refDisplayName('HEAD')).toBe('HEAD');
   });

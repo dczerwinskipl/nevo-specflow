@@ -1,6 +1,7 @@
 export { SpecCapabilities } from './capabilities';
 export { ProjectGitCapabilities } from './close-capabilities';
 export * from './close';
+export * from './branch-remote';
 export * from './branch-update';
 export {
   CreateCommitsSchema,

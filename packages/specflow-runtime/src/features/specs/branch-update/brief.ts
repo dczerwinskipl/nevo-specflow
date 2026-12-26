@@ -1,5 +1,9 @@
 import { SessionLimits } from '@nevo/specflow-contracts/sessions';
-import type { BranchUpdateOperationView, ConflictKind } from '@nevo/specflow-engine';
+import {
+  integrationName,
+  type BranchUpdateOperationView,
+  type ConflictKind,
+} from '@nevo/specflow-engine';
 
 /** How many conflict paths the brief names at most (the count is always whole). */
 export const RESOLVER_BRIEF_PATHS = 200;
@@ -43,6 +47,7 @@ export function resolverBrief(
   context: ResolverBriefContext = { incoming: [], incomingTotal: 0 },
 ): string {
   const { conflicts, integration, branch, head, bridge } = operation;
+  const merged = integrationName(integration);
   const named: string[] = [];
   let used = 0;
   for (const entry of conflicts.slice(0, RESOLVER_BRIEF_PATHS)) {
@@ -60,7 +65,7 @@ export function resolverBrief(
   const lines = [
     '# Resolve the conflicts of a branch update',
     '',
-    `SpecFlow is merging \`${integration.branch}\` at ${integration.commit.slice(0, 12)} (T) into ` +
+    `SpecFlow is merging \`${merged}\` at ${integration.commit.slice(0, 12)} (T) into ` +
       `\`${branch}\` at ${head.slice(0, 12)} (H). Git stopped with ${String(conflicts.length)} ` +
       `conflicted ${conflicts.length === 1 ? 'path' : 'paths'}. Resolve them in this checkout.`,
     '',
@@ -69,7 +74,7 @@ export function resolverBrief(
     bridge === undefined
       ? "- Base: Git's merge base of H and T."
       : `- Base: the start point ${bridge.startCommit.slice(0, 12)}. The owner asserted that ` +
-        `\`${integration.branch}\` already contains the work before it, so the merge compares ` +
+        `\`${merged}\` already contains the work before it, so the merge compares ` +
         'from there; a file of that earlier work takes the integration branch version.',
     ...(context.specDirectory !== undefined
       ? [
@@ -77,7 +82,7 @@ export function resolverBrief(
             'say what this branch is for).',
         ]
       : []),
-    `- Incoming from \`${integration.branch}\`` +
+    `- Incoming from \`${merged}\`` +
       (context.incomingTotal > 0
         ? ` (${String(context.incomingTotal)} ${context.incomingTotal === 1 ? 'commit' : 'commits'}, newest first):`
         : ':'),
@@ -112,6 +117,7 @@ export function resolverBrief(
       'SpecFlow stages exactly the conflicts and the files the owner includes.',
     '- `git commit`, `git merge --continue`, `git merge --abort`, `git merge --quit`, `git reset`, ' +
       '`git stash`, `git pull`, `git switch` or `git checkout` of another branch or commit.',
+    '- `git push`: the owner publishes the branch.',
     '- Continue or abort the update: the owner reviews your result and concludes it.',
     '',
     '## Report',

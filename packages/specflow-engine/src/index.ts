@@ -224,6 +224,7 @@ export {
   type ManualCommitRecoverMode,
   type ManualCommitScope,
 } from './specs/manual-commit';
+export { integrationName } from './specs/integration-branch';
 export {
   BranchUpdateError,
   abortBranchUpdate,
@@ -233,6 +234,7 @@ export {
   parseSpecFlowTrailers,
   previewBranchUpdate,
   readBranchCommits,
+  readUpdateCommits,
   readBranchUpdateOccupants,
   type BranchUpdateOccupant,
   readBranchUpdateStatus,
@@ -252,6 +254,7 @@ export {
   type BranchUpdateBlocker,
   type BranchUpdateConsequence,
   type BranchUpdateErrorCode,
+  type BranchUpdateFrom,
   type BranchUpdateOperationView,
   type BranchUpdatePreview,
   type BranchUpdateReadOptions,
@@ -267,6 +270,23 @@ export {
   type ResolverAgentInput,
   type SkippedFile,
 } from './specs/branch-update';
+export {
+  BranchRemoteError,
+  fetchProjectRemote,
+  pullBranch,
+  pullIntegrationBranch,
+  pushBranch,
+  readBranchRemoteState,
+  readProjectIntegrationBranch,
+  type BranchPullResult,
+  type BranchPushResult,
+  type BranchRemoteErrorCode,
+  type BranchRemoteErrorDetails,
+  type BranchRemoteState,
+  type FastForward,
+  type IntegrationPullResult,
+  type RepositoryRemoteState,
+} from './specs/branch-remote';
 export type { ControlLockTakeoverResult } from './project/control-lock-takeover';
 /** Windows-safe state-file primitives, for host-owned state records next to the Engine's. */
 export {

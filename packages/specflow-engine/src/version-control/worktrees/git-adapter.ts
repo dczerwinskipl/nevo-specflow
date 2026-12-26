@@ -14,14 +14,32 @@ import type { SpecFlowEngine } from '../../application';
 import { GitCapabilityError } from '../../git/errors';
 import { isWorkspaceBranchName } from '../../project/workspace/registry/validation';
 import { createLocalGitClient, type LocalWorktreeFacts } from '../git/client';
-import { normalizeBaseRef, startedFromBranch } from '../git/refs';
+import { normalizeBaseRef, remoteBranchOf, startedFromBranch } from '../git/refs';
 import { effectiveWorktreesRoot, loadGitWorktreePolicy } from './config';
+import { defaultBaseRef, requireProjectRemote } from './default-base';
 import {
   assertWorktreeTargetOutsideRepository,
   resolveWorktreeBranch,
   validateBranchName,
 } from './policy';
 import type { WorktreeEffect, WorktreePlan, WorktreePort } from './port';
+
+/** The refusal of a base on the remote without a configuration, with the base and the way out. */
+function namingBase(error: unknown, baseRef: string): unknown {
+  const base = remoteBranchOf(baseRef);
+
+  return error instanceof GitCapabilityError &&
+    error.code === 'GIT_BASE_CONFIG_MISSING' &&
+    error.reason === 'missing' &&
+    base !== undefined
+    ? new GitCapabilityError(
+        error.code,
+        `${base.remote}/${base.branch} has no .nevo/config.yaml. ` +
+          `Push it, or start from a local branch with --base-ref ${base.branch}.`,
+        error.reason,
+      )
+    : error;
+}
 
 /**
  * Internal Engine composition. The mutation port is not a public package export.
@@ -167,7 +185,12 @@ export function createGitWorktreePort(engine: SpecFlowEngine): WorktreePort {
       );
       const targetPath =
         request.targetPath ?? join(effectiveWorktreesRoot(engine.context, policy), request.slug);
-      const baseRef = request.baseRefOverride ?? policy.baseRef;
+      const named = request.baseRefOverride ?? policy.baseRef;
+      if (named !== undefined) {
+        await requireProjectRemote(home, policy, named);
+      }
+
+      const baseRef = named ?? (await defaultBaseRef(home, policy));
       const attached =
         normalizeBaseRef(baseRef) === 'HEAD' ? await git.attachedBranch() : undefined;
       // The commit is read from the branch HEAD was attached to, so the recorded start branch and
@@ -175,10 +198,10 @@ export function createGitWorktreePort(engine: SpecFlowEngine): WorktreePort {
       const baseCommit = await git.resolveCommit(
         attached !== undefined ? 'refs/heads/' + attached : baseRef,
       );
-      const named = startedFromBranch(baseRef, attached);
+      const startBranch = startedFromBranch(baseRef, attached);
       // Only a name the journal and the registry can record (Git accepts longer or Unicode-spaced
       // names); otherwise the start branch is simply not recorded.
-      const startedFrom = isWorkspaceBranchName(named) ? named : undefined;
+      const startedFrom = isWorkspaceBranchName(startBranch) ? startBranch : undefined;
       const result: WorktreePlan = {
         projectId: engine.context.project.projectId,
         gitInstanceId: engine.context.project.gitInstanceId,
@@ -187,7 +210,9 @@ export function createGitWorktreePort(engine: SpecFlowEngine): WorktreePort {
         branch,
         targetPath,
       };
-      await validateReservedPlan(result);
+      await validateReservedPlan(result).catch((error: unknown) => {
+        throw namingBase(error, baseRef);
+      });
       await git.validateBranch(branch);
       if ((await inspect(result)) !== 'absent') {
         throw new GitCapabilityError(

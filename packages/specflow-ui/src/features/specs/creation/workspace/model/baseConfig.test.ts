@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createOptionsFixture } from '../../options/creationOptions.stories-support';
+import { joinCreateOptions } from './createOptionsView';
 import { baseConfigMessage, noUsableBaseConfig, preferredBaseRef } from './baseConfig';
 import { buildCreateTarget } from './createRequest';
 import { buildCreateFacts } from './createFacts';
@@ -65,13 +66,36 @@ describe('committed configuration of the starting source', () => {
     ).toEqual([]);
   });
 
+  it('starts from the branch on the remote, which can be chosen again and is named when it has no settings', () => {
+    const { workspaces, ...options } = createOptionsFixture();
+    const remote = (config: 'usable' | 'missing') =>
+      joinCreateOptions(
+        {
+          ...options,
+          workspaces: [],
+          defaultBaseRef: 'refs/remotes/origin/main',
+          defaultBaseConfig:
+            config === 'usable' ? { status: 'usable' } : { status: 'unusable', reason: 'missing' },
+        },
+        { workspaces: [] } as unknown as Parameters<typeof joinCreateOptions>[1],
+      )!;
+    const view = { ...remote('usable'), workspaces };
+    const opened = { ...choice, ...baseOverride(view, choice, true) };
+    expect(opened.base.ref).toBe('refs/remotes/origin/main');
+    expect(buildCreateTarget(opened, view)).toEqual({ kind: 'new-worktree' });
+    expect(baseConfigMessage(opened, { ...remote('missing'), workspaces })).toEqual({
+      key: 'create.workspace.baseConfig.missingOnRemote',
+      values: { base: 'origin/main' },
+    });
+  });
+
   it('flags a remembered selected branch that becomes unusable without silently choosing another', () => {
     const options = createOptionsFixture('base-config-unusable');
     options.baseRefs[0] = { ...options.baseRefs[0]!, projectConfig: { status: 'usable' } };
     const selected = { ...choice, base: { on: true, ref: options.baseRefs[2]!.ref } };
     expect(workspaceProblems(selected, options)[0]).toEqual({
       field: 'base',
-      message: baseConfigMessage(options.baseRefs[2]!.projectConfig),
+      message: baseConfigMessage(selected, options),
     });
     expect(buildCreateTarget(selected, options)).toEqual({
       kind: 'new-worktree',

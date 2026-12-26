@@ -194,6 +194,13 @@ describe('branch update routes', () => {
         { capability: 'spec.update-branch', scope: { projectId: PROJECT, specId: SPEC } },
         { capability: 'repository.view', scope: { projectId: PROJECT } },
       ]);
+
+      const url = `/api/specs/${SPEC}/branch-update?from=upstream`;
+      expect((await app.inject({ method: 'GET', url })).statusCode).toBe(200);
+      expect(vi.mocked(readBranchUpdateStatus).mock.calls).toEqual([
+        [engine, SPEC, undefined],
+        [engine, SPEC, 'upstream'],
+      ]);
     } finally {
       await app.close();
     }

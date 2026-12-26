@@ -43,11 +43,13 @@ const developer = [
   'spec.close-specification',
   'spec.start-session',
   'spec.update-branch',
+  'spec.push-branch',
   'session.create',
   'session.manage',
   'session.delete',
   'session.execute-write',
   'repository.view',
+  'repository.fetch',
 ];
 
 const roles: Settings['roles'] = [
@@ -140,7 +142,7 @@ export const repositorySettings: Settings = {
     status: 'available',
     enabled: project(true, false),
     branchPattern: project('feature/{key}-{slug}', 'feature/{key}-{slug}'),
-    baseRef: byDefault('HEAD'),
+    baseRef: byDefault('origin/main'),
     integrationTargetBranch: project('main'),
     worktreesRoot: byDefault('C:\\repos\\nevo-specflow-worktrees'),
     protectedBranches: project(['main'], []),

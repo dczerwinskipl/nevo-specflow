@@ -43,7 +43,8 @@ export interface GitWorktreePolicy {
   /** `git.enabled`; `false` also when the project configuration has no `git:` block at all. */
   readonly enabled: boolean;
   readonly branchPattern: string;
-  readonly baseRef: string;
+  /** `git.worktrees.baseRef`; absent when no file sets it (`defaultBaseRef` decides then). */
+  readonly baseRef?: string;
   /** Independently configured destination for existing-worktree integration. */
   readonly integrationTargetBranch?: string;
   /** Nothing is protected by default (`protectedBranches: []`, no allow-list). */
@@ -80,7 +81,6 @@ export function effectiveAutoCommit(
 
 /** The Specification key is part of the branch name (`feature/nevo-12-login`). */
 export const DEFAULT_BRANCH_PATTERN = 'feature/{key}-{slug}';
-export const DEFAULT_BASE_REF = 'HEAD';
 
 const SUPPORTED_TEMPLATE_FIELDS = ['slug', 'shortId', 'key'] as const;
 
@@ -100,7 +100,7 @@ export function parseGitWorktreePolicy(
     return {
       enabled: localGit.enabled ?? false,
       branchPattern: localGit.branchPattern ?? DEFAULT_BRANCH_PATTERN,
-      baseRef: localGit.baseRef ?? DEFAULT_BASE_REF,
+      ...(localGit.baseRef !== undefined ? { baseRef: localGit.baseRef } : {}),
       ...(localGit.integrationTargetBranch !== undefined
         ? { integrationTargetBranch: localGit.integrationTargetBranch }
         : {}),
@@ -140,13 +140,16 @@ export function parseGitWorktreePolicy(
 
   const branchPattern =
     localGit.branchPattern ?? worktrees?.branchPattern ?? DEFAULT_BRANCH_PATTERN;
-  const baseRef = localGit.baseRef ?? worktrees?.baseRef ?? DEFAULT_BASE_REF;
-  if (typeof branchPattern !== 'string' || typeof baseRef !== 'string') {
+  const baseRef = localGit.baseRef ?? worktrees?.baseRef;
+  if (typeof branchPattern !== 'string' || (baseRef !== undefined && typeof baseRef !== 'string')) {
     throw invalid('Git worktree policy values must be strings.');
   }
 
   validateBranchPattern(branchPattern);
-  validateBaseRef(baseRef);
+  if (baseRef !== undefined) {
+    validateBaseRef(baseRef);
+  }
+
   const projectTarget = value.integrationTargetBranch;
   if (projectTarget !== undefined) {
     if (typeof projectTarget !== 'string') {
@@ -164,7 +167,7 @@ export function parseGitWorktreePolicy(
   return {
     enabled: localGit.enabled ?? value.enabled,
     branchPattern,
-    baseRef,
+    ...(baseRef !== undefined ? { baseRef } : {}),
     ...(target !== undefined ? { integrationTargetBranch: target } : {}),
     commits: parseCommitsPolicy(value.commits),
     ...(localGit.worktreesRoot !== undefined ? { worktreesRoot: localGit.worktreesRoot } : {}),

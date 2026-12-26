@@ -1,0 +1,26 @@
+/** The project's Git remote (ADR 0044): fetch, push, pull, and a branch against the remote. */
+export {
+  BranchRemoteError,
+  type BranchRemoteErrorCode,
+  type BranchRemoteErrorDetails,
+} from './errors';
+export { fetchProjectRemote, type RemoteFetchView, type RepositoryRemoteState } from './fetch';
+export {
+  pullBranch,
+  pullIntegrationBranch,
+  readProjectIntegrationBranch,
+  type BranchPullRequest,
+  type BranchPullResult,
+  type FastForward,
+  type IntegrationPullRequest,
+  type IntegrationPullResult,
+} from './pull';
+export { pushBranch, type BranchPushRequest, type BranchPushResult } from './push';
+export {
+  readBranchRemoteState,
+  type BranchRemoteReadOptions,
+  type BranchRemoteRelation,
+  type BranchRemoteState,
+  type IntegrationAgainstRemote,
+  type PublishedBranch,
+} from './state';

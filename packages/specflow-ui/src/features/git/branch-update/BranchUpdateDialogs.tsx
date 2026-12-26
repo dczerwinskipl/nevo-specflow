@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -18,6 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
   InlineNote,
+  Spinner,
   Typography,
 } from '@nevo/ui';
 import type { BranchUpdateConsequence, BranchUpdatePreview } from '@nevo/specflow-contracts/specs';
@@ -27,6 +28,7 @@ import { productIcons } from '../../../shared/product-icons';
 import { Note } from './StatusParts';
 import { CopyableIdentifier } from '../../../shared/clipboard/CopyableIdentifier';
 import { FullPath, PathList } from './paths';
+import { sourceName } from './source';
 
 type StartPoint = Extract<NonNullable<BranchUpdatePreview['startPoint']>, { status: 'available' }>;
 
@@ -146,22 +148,26 @@ export function LongDialog({
   onOpenChange,
   title,
   description,
+  describedBy,
   children,
   footer,
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly title: string;
-  readonly description: string;
+  readonly description?: string;
+  /** The id of the content that describes the dialog, where there is no `description`. */
+  readonly describedBy?: string;
   readonly children: ReactNode;
   readonly footer: ReactNode;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      {/* Without a description: what describes it instead, or no dangling reference to one. */}
+      <DialogContent {...(description === undefined ? { 'aria-describedby': describedBy } : {})}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          {description === undefined ? null : <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
         {/* A long dialog on a low screen: a clear edge while more content is below. */}
         <DialogBody className="grid gap-3 text-body-sm data-[more=true]:border-b-border-strong">
@@ -189,41 +195,73 @@ function StaleNote({ onRefresh }: { readonly onRefresh: () => void }) {
   );
 }
 
-/** Update branch's confirmation: what merges into what, and its consequences. */
+function Refreshing({ label }: { readonly label: string }) {
+  return (
+    <p className="flex items-center gap-2 text-content-secondary" role="status">
+      <Spinner size="sm" />
+      {label}
+    </p>
+  );
+}
+
+/**
+ * The confirmation of Update branch, and of Pull and merge (its own `title` and `confirm`): what
+ * merges into what, and its consequences. A merge of the branch's own upstream says only what comes.
+ */
 export function BranchUpdatePreviewDialog({
   open,
+  title,
+  confirm,
   preview,
   pending,
   progress,
   stale,
+  refreshing,
+  notice,
+  blockers,
   onCancel,
   onConfirm,
   onRefresh,
 }: {
   readonly open: boolean;
+  readonly title?: string;
+  readonly confirm?: string;
   readonly preview: BranchUpdatePreview;
   readonly pending: boolean;
   /** What the update request does now, shown at the top while it is pending. */
   readonly progress?: ReactNode;
   /** The branch or the integration branch moved since this preview was read. */
   readonly stale: boolean;
+  /** What is read again before the update can be confirmed ("Fetching from origin…"). */
+  readonly refreshing?: string | undefined;
+  /** Why it could not be read again: what the dialog shows is the last state fetched. */
+  readonly notice?: ReactNode;
+  /** The preview's blockers, one line each: a preview read under the open dialog may bring them. */
+  readonly blockers: ReactNode;
   readonly onCancel: () => void;
   readonly onConfirm: () => void;
   readonly onRefresh: () => void;
 }) {
   const { t } = useTranslation();
-  const integration = preview.integration?.branch ?? '';
-  const blocked = pending || stale;
+  const integration = preview.integration ? sourceName(preview.integration) : '';
+  const upstream = preview.integration?.source === 'upstream';
+  const bothSides = preview.relation?.bothSides.count ?? 0;
+  const summaryId = useId();
+  const blocked = pending || stale || refreshing !== undefined || preview.blockers.length > 0;
 
   return (
     <LongDialog
       open={open}
       onOpenChange={(next) => (!next && !pending ? onCancel() : undefined)}
-      title={t('git.branchUpdate.previewTitle')}
-      description={t('git.branchUpdate.previewDescription', {
-        integration,
-        branch: preview.branch ?? '',
-      })}
+      title={title ?? t('git.branchUpdate.previewTitle')}
+      {...(upstream
+        ? { describedBy: summaryId }
+        : {
+            description: t('git.branchUpdate.previewDescription', {
+              integration,
+              branch: preview.branch ?? '',
+            }),
+          })}
       footer={
         <>
           <Button variant="secondary" disabled={pending} onClick={onCancel}>
@@ -235,25 +273,47 @@ export function BranchUpdatePreviewDialog({
             aria-busy={pending}
             onClick={onConfirm}
           >
-            {pending ? t('git.branchUpdate.updating') : t('git.branchUpdate.update')}
+            {pending ? t('git.branchUpdate.updating') : (confirm ?? t('git.branchUpdate.update'))}
           </Button>
         </>
       }
     >
       {pending ? progress : null}
+      {refreshing ? <Refreshing label={refreshing} /> : notice}
       {stale ? <StaleNote onRefresh={onRefresh} /> : null}
-      <p className="text-content-secondary">
-        {t('git.branchUpdate.newCommits', { count: preview.relation?.behind ?? 0, integration })} ·{' '}
-        {t('git.branchUpdate.bothSides', { count: preview.relation?.bothSides.count ?? 0 })}
-      </p>
-      <InlineNote tone="info" icon={productIcons.commit}>
-        <span className="grid gap-0.5">
-          <span className="font-medium text-content-primary">
-            {t('git.branchUpdate.previewCommit')}
-          </span>
-          <span>{t('git.branchUpdate.previewConflicts')}</span>
-        </span>
-      </InlineNote>
+      {preview.blockers.length > 0 ? blockers : null}
+      {upstream ? (
+        <>
+          <p id={summaryId} className="text-content-primary">
+            {t('git.remote.commitsFrom', {
+              count: preview.relation?.behind ?? 0,
+              remote: preview.integration?.remote ?? '',
+            })}
+            {bothSides > 0 ? ` · ${t('git.branchUpdate.bothSides', { count: bothSides })}` : null}
+          </p>
+          {bothSides > 0 ? (
+            <p className="text-content-secondary">{t('git.remote.mergeConflicts')}</p>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <p className="text-content-secondary">
+            {t('git.branchUpdate.newCommits', {
+              count: preview.relation?.behind ?? 0,
+              integration,
+            })}{' '}
+            · {t('git.branchUpdate.bothSides', { count: bothSides })}
+          </p>
+          <InlineNote tone="info" icon={productIcons.commit}>
+            <span className="grid gap-0.5">
+              <span className="font-medium text-content-primary">
+                {t('git.branchUpdate.previewCommit')}
+              </span>
+              <span>{t('git.branchUpdate.previewConflicts')}</span>
+            </span>
+          </InlineNote>
+        </>
+      )}
       <ConsequenceNotes consequences={preview.consequences} integration={integration} />
     </LongDialog>
   );
@@ -312,6 +372,9 @@ export function StartPointDialog({
   pending,
   progress,
   stale,
+  refreshing,
+  notice,
+  blockers,
   onCancel,
   onConfirm,
   onRefresh,
@@ -324,6 +387,12 @@ export function StartPointDialog({
   readonly progress?: ReactNode;
   /** The branch or the integration branch moved since this preview was read. */
   readonly stale: boolean;
+  /** What is read again before the update can be confirmed ("Fetching from origin…"). */
+  readonly refreshing?: string | undefined;
+  /** Why it could not be read again: what the dialog shows is the last state fetched. */
+  readonly notice?: ReactNode;
+  /** The preview's blockers, one line each: a preview read under the open dialog may bring them. */
+  readonly blockers: ReactNode;
   readonly onCancel: () => void;
   /** With the preview and the start commit the owner's assertion was given for. */
   readonly onConfirm: (consent: StartPointConsent) => void;
@@ -343,8 +412,10 @@ export function StartPointDialog({
     open &&
     consent?.previewFingerprint === preview.fingerprint &&
     consent.startCommit === startPoint.startCommit;
-  const blocked = !consented || pending || stale;
-  const integration = preview.integration?.branch ?? '';
+  const blocked =
+    !consented || pending || stale || refreshing !== undefined || preview.blockers.length > 0;
+  const integration = preview.integration ? sourceName(preview.integration) : '';
+  const localIntegration = preview.integration?.branch ?? '';
   const commit = startPoint.startCommit.slice(0, 7);
   const files = startPoint.skipped;
   // Verified: the integration branch never changed these since the merge base, so the branch's
@@ -378,7 +449,9 @@ export function StartPointDialog({
       }
     >
       {pending ? progress : null}
+      {refreshing ? <Refreshing label={refreshing} /> : notice}
       {stale ? <StaleNote onRefresh={onRefresh} /> : null}
+      {preview.blockers.length > 0 ? blockers : null}
       <BothSidesFigures
         normal={preview.relation?.bothSides.count ?? 0}
         startPoint={startPoint.bothSides.count}
@@ -445,6 +518,20 @@ export function StartPointDialog({
         </div>
       </div>
       <ConsequenceNotes consequences={startPoint.consequences} integration={integration} />
+      {startPoint.inLocalIntegration ? (
+        <Note
+          tone="attention"
+          title={t('git.branchUpdate.startPointUnpushed', {
+            integration: localIntegration,
+            commit,
+          })}
+        >
+          {t('git.branchUpdate.startPointUnpushedBody', {
+            remote: preview.integration?.remote ?? '',
+            integration: localIntegration,
+          })}
+        </Note>
+      ) : null}
       <CheckboxField
         label={t('git.branchUpdate.consent', { commit, integration })}
         checked={consented}

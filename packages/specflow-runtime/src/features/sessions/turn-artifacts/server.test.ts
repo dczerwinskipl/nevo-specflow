@@ -222,7 +222,7 @@ describe('artifact tools', () => {
       height: 1067,
     });
     const fetched = await call('fetch_image', { photo: 'pexels:1' });
-    expect(fetched.content[1]!.text).toContain(`artifact:${artifact.artifactId}`);
+    expect(fetched.content[1]!.text).toContain(`artifact:${artifact.artifactId}@2.`);
     expect(fetched.content[1]!.text).toContain('by Ann, Pexels License');
     const kept = artifactToolOutput('fetch_image', fetched.content);
     expect(JSON.parse(kept)).toMatchObject({ width: 1600, height: 1067 });

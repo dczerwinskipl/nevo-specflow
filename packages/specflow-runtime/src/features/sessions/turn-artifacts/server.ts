@@ -7,6 +7,7 @@ import {
   type CallToolResult,
 } from '@modelcontextprotocol/sdk/types.js';
 import {
+  artifactAddress,
   artifactReference,
   type ArtifactCredit,
   type ArtifactVersion,
@@ -218,7 +219,7 @@ async function call(
       return [
         text(facts(artifact, { width, height })),
         text(
-          `Show it in your HTML as artifact:${artifact.artifactId}. It is a photograph${artifact.credit ? ` ${credited(artifact.credit)}` : ''}\nSpecFlow keeps the author and the licence with it. When the licence is CC BY or CC BY-SA, also name the author on the page.`,
+          `Show it in your HTML as ${artifactAddress(artifact.artifactId, artifact.version)}. It is a photograph${artifact.credit ? ` ${credited(artifact.credit)}` : ''}\nSpecFlow keeps the author and the licence with it. When the licence is CC BY or CC BY-SA, also name the author on the page.`,
         ),
       ];
     }

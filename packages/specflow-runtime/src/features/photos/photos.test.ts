@@ -291,6 +291,35 @@ describe('photographs from Wikimedia Commons', () => {
     expect(await refusal(search())).toContain('too busy');
   });
 
+  it('go on after the last one that was looked at, so none is left out', async () => {
+    const free = (from: number, count: number) =>
+      Array.from({ length: count }, (_, index) => commonsPhoto(from + index));
+    const pages: Record<string, unknown[]> = {
+      '0': [commonsPhoto(1, { License: undefined }), ...free(2, 29)],
+      '13': free(14, 5),
+    };
+    answers = ({ hostname, searchParams }) =>
+      hostname === 'commons.wikimedia.org'
+        ? { json: { query: { pages: pages[searchParams.get('gsroffset')!] ?? [] } } }
+        : { data: jpeg(330, 186) };
+    const query = 'a quay';
+    const ids = async (page: number) => {
+      const { photos: found, more } = await search({ query, page });
+
+      return [found[0]?.id, found.at(-1)?.id, more];
+    };
+
+    expect(await ids(1)).toEqual(['commons:2', 'commons:13', true]);
+    expect(await ids(2)).toEqual(['commons:14', 'commons:18', false]);
+    await ids(3);
+    await search({ query: 'another quay', page: 3 });
+    const asked = get.mock.calls.flatMap(
+      ([address]) => new URL(address).searchParams.get('gsroffset') ?? [],
+    );
+    // The page after nobody knows which: it may repeat some.
+    expect(asked).toEqual(['0', '13', '43', '24']);
+  });
+
   it('are asked for once more when the service is too busy, which is never "none found"', async () => {
     const busy = { json: { error: { code: 'cirrussearch-too-busy-error' } } };
     let calls = 0;

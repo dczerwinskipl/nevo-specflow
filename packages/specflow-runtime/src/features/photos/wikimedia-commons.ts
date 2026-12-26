@@ -16,6 +16,7 @@ const NAME = 'Wikimedia Commons';
 const HOST = 'commons.wikimedia.org';
 const IMAGES = ['thumb.wikimedia.org', 'upload.wikimedia.org'];
 const ANSWER_BYTES = 2 * 1024 * 1024;
+const KNOWN_PAGES = 200;
 /** More than a sheet has: some are left out for their licence, their author or their shape. */
 const ASKED = 30;
 const SMALLEST_WIDTH = 1200;
@@ -165,18 +166,36 @@ export function createWikimediaCommons(network: PhotoNetwork, pauseMs = PAUSE_MS
     };
   }
 
+  /** Where a page of a search begins, once the page before it was shown. */
+  const starts = new Map<string, number>();
+  const startOf = (key: string, page: number) =>
+    // Unknown after a restart: then it may repeat some, and leaves none out.
+    starts.get(`${String(page)} ${key}`) ?? (page - 1) * PHOTOS_PER_SHEET;
+  function begin(key: string, page: number, start: number): void {
+    starts.set(`${String(page)} ${key}`, start);
+    for (const oldest of starts.keys()) {
+      if (starts.size <= KNOWN_PAGES) {
+        break;
+      }
+
+      starts.delete(oldest);
+    }
+  }
+
   return {
     name: NAME,
     imageHosts: IMAGES,
     async search({ query, page, orientation, color }, signal) {
       // The service reads `word:` as an operator of its own, and quotes as an exact phrase.
       const words = query.replace(/[:"~\\|*?]/gu, ' ');
+      const key = `${orientation ?? ''} ${words}`;
+      const start = startOf(key, page);
       const answer = await ask(
         {
           generator: 'search',
           gsrnamespace: '6',
           gsrlimit: String(ASKED),
-          gsroffset: String((page - 1) * ASKED),
+          gsroffset: String(start),
           gsrsearch: `${words} filemime:image/jpeg filew:>${String(SMALLEST_WIDTH)}`,
         },
         WIDTHS[0]!,
@@ -186,20 +205,28 @@ export function createWikimediaCommons(network: PhotoNetwork, pauseMs = PAUSE_MS
         (a, b) => sizeOf(recordOf(a).index) - sizeOf(recordOf(b).index),
       );
 
+      const photos: (FoundPhoto & { thumbnail: string })[] = [];
+      let looked = 0;
+      for (const value of pages) {
+        if (photos.length === PHOTOS_PER_SHEET) {
+          break;
+        }
+
+        looked++;
+        const found = photoOf(value);
+        if (found && (!orientation || shapeOf(found.width, found.height) === orientation)) {
+          const { address, ...photo } = found;
+          photos.push({ ...photo, thumbnail: address });
+        }
+      }
+
+      const all = looked === pages.length;
+      // Of all that were asked for, the service leaves out those it cannot describe.
+      begin(key, page + 1, start + (all ? ASKED : looked));
+
       return {
-        photos: pages
-          .flatMap((value) => {
-            const found = photoOf(value);
-            if (!found || (orientation && shapeOf(found.width, found.height) !== orientation)) {
-              return [];
-            }
-
-            const { address, ...photo } = found;
-
-            return [{ ...photo, thumbnail: address }];
-          })
-          .slice(0, PHOTOS_PER_SHEET),
-        more: answer.continue !== undefined,
+        photos,
+        more: !all || answer.continue !== undefined,
         remarks:
           color === undefined
             ? []

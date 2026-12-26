@@ -82,7 +82,7 @@ Discovery never submits inference or edits user files.
 ## Launch profile
 
 - Private native home outside the project (physical-path and Windows short-name containment
-  checked), projected environment, strict config, disabled hooks, plugins, network,
+  checked), projected environment, strict config, disabled hooks, plugins, network of commands,
   extensions, bundled skills and JavaScript code mode, and the unelevated Windows sandbox. The
   native tool-host backend stays enabled because built-in patch tools require it.
 - Only the process of a Turn has an MCP server: SpecFlow's four artifact tools, on a private loopback
@@ -101,6 +101,22 @@ Discovery never submits inference or edits user files.
   `writableRoots` and patch targets against it. Provider discovery and readiness still run against
   the Runtime's primary checkout, so an invalid installation or configuration state in the primary
   checkout makes Codex unavailable even for a separate worktree.
+
+## The web
+
+A Turn that may use the web (`webAllowed`, see
+[execution authorities](../../architecture/ai/provider-boundary.md#execution-authorities)) runs with
+`web_search="live"` in every mode, any other process and a Turn without the web with
+`web_search="disabled"`, which takes the tool away.
+
+- The one native tool searches and opens pages. Both run on OpenAI's servers, so no request leaves this
+  computer and none can reach a service of this computer or its network. The Runtime sees a call only
+  when Codex reports it and does not judge its address.
+- The sandbox and the network of commands do not change.
+- Codex shows its model no instructions of an MCP server, so the rule for untrusted pages and private
+  data goes into `developerInstructions` of `thread/start` and `thread/resume`.
+- Codex reports a search and an opened page as the same `webSearch` item. The conversation shows both as
+  use of the web, with the query or the address of the page.
 
 ## Authentication
 

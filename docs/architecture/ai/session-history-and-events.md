@@ -68,16 +68,16 @@ continuation. Their HTTP routes and schemas are in
 #### Provider classification
 
 - Classification comes only from the provider's own tool identity on the driver's `action-open` fact (`operation`, see [driver protocol](../../reference/protocols/session-provider-driver.md)); it is never inferred from command text, arguments or titles, and an unmapped identity is `other`.
-- `test` and `web` are used only when a provider's native tool itself identifies a test run or a web access; no currently supported provider maps one (the Codex `webSearch` item is `other`, see below).
+- `test` and `web` are used only when a provider's native tool itself identifies a test run or a web access. No provider maps `test`; the web tools of all three map to `web`.
 
 #### Adapter-specific coverage
 
 - The digest counts only ToolActions Runtime admitted; it is not a full count of every native tool a provider has.
-- Claude web tools (`WebFetch`, `WebSearch`) are unreachable only because the adapter restricts Claude with `--tools` to the inventory above; widening that list requires a mapping in the same change.
-- Codex `webSearch` ThreadItems, and `mcpToolCall` items of any other tool than SpecFlow's, each open one tool Work with one ToolAction classified `other` (native web search does not imply the `web` operation), so the digest counts them and the Turn keeps running.
+- Codex reports a search and an opened page as one kind of ThreadItem, `webSearch`. Its subject is the query, or the address of the page where the item has no query.
+- Codex `mcpToolCall` items of any other tool than SpecFlow's each open one tool Work with one ToolAction classified `other`, so the digest counts them and the Turn keeps running.
 - An MCP call's state follows its native status (`completed` or `failed`); a web search carries no native status and is `completed` when its item completes; either one still open when the Turn ends takes the Turn's terminal state (failed, cancelled or interrupted).
 - Codex ThreadItem types outside the adapter's accepted inventory still fail the protocol.
-- The Codex adapter configures no MCP server but the one of SpecFlow's artifact tools and disables web search, and no approval or sandbox path changes for these items.
+- The Codex adapter configures no MCP server but the one of SpecFlow's artifact tools, and no approval or sandbox path changes for these items.
 
 #### Detached readers
 
@@ -91,12 +91,15 @@ A reader outside the live stream may hold a stale digest: a new Work's first sum
 | Claude      | `Glob`, `Grep`                                                                        | search                |
 | Claude      | `Edit` / `Write`                                                                      | edit / write          |
 | Claude      | `Bash`                                                                                | command               |
+| Claude      | `WebSearch`, `WebFetch`                                                               | web                   |
 | Codex       | ThreadItem `commandExecution` (one action, parsed fragments ignored)                  | command               |
 | Codex       | ThreadItem `fileChange` (one patch)                                                   | edit                  |
+| Codex       | ThreadItem `webSearch`                                                                | web                   |
 | Antigravity | `view_file` / `list_dir`                                                              | read / list           |
 | Antigravity | `find_by_name`, `grep_search`                                                         | search                |
 | Antigravity | `write_to_file` / `replace_file_content`, `multi_replace_file_content`                | write / edit          |
 | Antigravity | `run_command`                                                                         | command               |
+| Antigravity | `search_web`                                                                          | web                   |
 | any         | SpecFlow's `publish_artifact` / `list_artifacts` / `read_artifact`, `view_artifact`   | publish / list / read |
 | any         | anything else (other MCP tools, undeclared names, mock scenarios without `operation`) | other                 |
 

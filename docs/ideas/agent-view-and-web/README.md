@@ -33,8 +33,8 @@ related:
 
 # Agent view and web
 
-> **Status: accepted by the owner on 2026-12-26. PR 1 is built; the contract of PR 2 is still to be
-> written.** Owner decisions are marked **[owner]**.
+> **Status: accepted by the owner on 2026-12-26. PR 1 and the web part of PR 2 are
+> built; the photographs are not.** Owner decisions are marked **[owner]**.
 
 ## Goal
 
@@ -83,12 +83,33 @@ Open:
 
 ## PR 2: photographs and the web
 
-Its contract is written after PR 1. Planned:
+### The web
+
+Built. Every agent may use the search and page tools its provider already has, in every mode and without a
+question for each call. The rules are in
+[execution authorities](../../architecture/ai/provider-boundary.md#execution-authorities).
+
+| Provider    | Search             | Pages                                                        |
+| ----------- | ------------------ | ------------------------------------------------------------ |
+| Claude Code | Anthropic's server | From this computer; the Runtime refuses all but public pages |
+| Codex       | OpenAI's server    | OpenAI's server                                              |
+| Antigravity | Google's server    | None: its tool would open them from this computer            |
+
+`sessions.web.enabled` switches the web off for the project, `webAccess: false` in an agent archetype for
+a role.
+
+Open:
+
+- neither switch has a row on the Settings page; only the preview of the file shows them;
+- a host name that changes its address between the check and Claude's request is not caught
+  ([details](../../reference/providers/claude-provider.md#the-web)).
+
+### Photographs
+
+Planned:
 
 - `fetch_image`: Pexels with a key, Wikimedia Commons without one;
 - pictures in HTML as `artifact:<id>`;
-- the search and reading tools the providers already have;
-- the switches for a project and a role;
 - `.nevo/local/.env` for the key.
 
 ## PR 3: default roles and flows

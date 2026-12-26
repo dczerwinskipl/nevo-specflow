@@ -245,7 +245,9 @@ Use the established Link, Button, IconButton, Menu, or owning action pattern for
 - Changes.
 
 Do not make an action look like ordinary bold text and do not append decorative arrows to imply
-clickability when the design system already owns link/button affordance.
+clickability when the design system already owns link/button affordance. The chevron of a row that
+opens another page on touch is not decorative: see the interaction grammar in
+`design-system.principles.information-row-hierarchy`.
 
 The action's placement is owned by the surrounding layout/pattern. Its interaction treatment is
 owned by the appropriate design-system component.

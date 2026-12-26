@@ -138,7 +138,7 @@ function NewNoteBody({
           data-new-note-dialog=""
         >
           {busy ? <CheckoutBusyNote busy={busy} /> : null}
-          {error ? <ChangeFailure error={error} /> : null}
+          {error ? <ChangeFailure inDialog error={error} /> : null}
           <Field controlId={`${formId}-kind-group`}>
             <Typography as="p" variant="label-md" id={`${formId}-kind`}>
               {t('agentNotes.decision.newNote.kindLabel')}

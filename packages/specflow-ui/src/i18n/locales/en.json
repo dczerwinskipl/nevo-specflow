@@ -2906,7 +2906,6 @@
       "submitContinue": "Continue with agent",
       "submitting": "Starting…",
       "submittingContinue": "Continuing session…",
-      "startingTitle": "Starting {{step}}",
       "progress": {
         "label": "What the start is doing",
         "checking": "Checking the agent and the checkout",
@@ -3395,7 +3394,6 @@
     "start": {
       "title": "Start {{id}}",
       "description": "Starting fixes the workflow this task follows until it ends. You confirm rev {{version}}; if it changes before you confirm, nothing starts and this dialog shows the new revision.",
-      "cannotStart": "This task cannot start.",
       "changedTitle": "Not started: the workflow changed just now",
       "changedBody": "You confirmed rev {{confirmed}}, but {{title}} is now rev {{version}}. Review it and confirm again.",
       "typeNotAllowedTitle": "{{type}} is no longer allowed",

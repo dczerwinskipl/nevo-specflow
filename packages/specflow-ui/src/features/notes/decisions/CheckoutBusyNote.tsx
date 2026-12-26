@@ -13,7 +13,7 @@ export function CheckoutBusyNote({ busy }: { readonly busy: CheckoutBusy }) {
   const collection = useApplicationCollection();
 
   return (
-    <InlineNote tone="attention" icon="circle-alert" data-notes-busy="">
+    <InlineNote tone="attention" data-notes-busy="">
       <span className="grid gap-1">
         <span>
           {busy.work

@@ -80,7 +80,7 @@ export function TakeOverDialog({
         </DialogHeader>
         <DialogBody>
           <div className="grid gap-6">
-            {error ? <WorkflowRefusalAlert error={error} /> : null}
+            {error ? <WorkflowRefusalAlert inDialog error={error} /> : null}
             {mayRunElsewhere ? (
               <InlineNote tone="attention">
                 {t('workflowExecution.agentAttempt.takeOverDialog.elsewhere')}

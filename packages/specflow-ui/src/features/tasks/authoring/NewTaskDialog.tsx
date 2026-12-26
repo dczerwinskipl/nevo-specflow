@@ -112,7 +112,7 @@ function NewTaskForm({
       </DialogHeader>
       <DialogBody>
         <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
-          {create.isError ? <RefusalAlert error={create.error} /> : null}
+          {create.isError ? <RefusalAlert inDialog error={create.error} /> : null}
           {taskTypes.length === 0 ? (
             <InlineNote tone="attention">{t('taskAuthoring.newTask.noTypes')}</InlineNote>
           ) : (

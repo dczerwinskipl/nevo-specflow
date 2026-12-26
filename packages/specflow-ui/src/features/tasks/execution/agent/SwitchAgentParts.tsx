@@ -1,4 +1,4 @@
-import { Alert, Button, Collapsible, InlineNote, Typography } from '@nevo/ui';
+import { Collapsible, InlineNote, Typography } from '@nevo/ui';
 import type { ReactNode } from 'react';
 import type { AgentInterruptCheck, WorkSecureOption } from '@nevo/specflow-contracts/workflow';
 import type { TFunction } from 'i18next';
@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { productIcons } from '../../../../shared/product-icons';
 import { workflowRefusalOf } from '../refusal';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
+import { CheckAgainButton } from './CheckAgainButton';
 import {
   interruptUnavailableHint,
   type InterruptCommit,
@@ -43,40 +44,36 @@ export function SwitchConsequence({
     const setAside = secure === 'set-aside';
 
     return (
-      <div className="grid gap-1">
-        <InlineNote tone={setAside ? 'info' : 'attention'} icon={setAside ? 'archive' : 'trash'}>
-          <span className="grid gap-1">
-            <span className="font-medium text-content-primary">
-              {setAside
-                ? t('switchAgent.dialog.consequenceSetAside', { count })
-                : t('switchAgent.dialog.consequenceDiscard', { count })}
-            </span>
-            <span>
-              {setAside
-                ? t('switchAgent.dialog.consequenceSetAsideBody')
-                : t('switchAgent.dialog.consequenceDiscardBody')}
-            </span>
-          </span>
-        </InlineNote>
-        {details ? <div className="pl-6">{details}</div> : null}
-      </div>
+      <InlineNote
+        tone={setAside ? 'info' : 'attention'}
+        icon={setAside ? 'archive' : 'trash'}
+        title={
+          setAside
+            ? t('switchAgent.dialog.consequenceSetAside', { count })
+            : t('switchAgent.dialog.consequenceDiscard', { count })
+        }
+        details={details}
+      >
+        {setAside
+          ? t('switchAgent.dialog.consequenceSetAsideBody')
+          : t('switchAgent.dialog.consequenceDiscardBody')}
+      </InlineNote>
     );
   }
 
   return (
-    <div className="grid gap-1">
-      <InlineNote tone="info" icon={productIcons.commit}>
-        <span className="grid gap-1">
-          <span className="font-medium text-content-primary">
-            {withWork
-              ? t('switchAgent.dialog.consequenceWork', { count: option.count })
-              : t('switchAgent.dialog.consequenceNone', { attempt })}
-          </span>
-          {withWork ? <span>{t('switchAgent.dialog.consequenceWorkBody', { agent })}</span> : null}
-        </span>
-      </InlineNote>
-      {details ? <div className="pl-6">{details}</div> : null}
-    </div>
+    <InlineNote
+      tone="info"
+      icon={productIcons.commit}
+      title={
+        withWork
+          ? t('switchAgent.dialog.consequenceWork', { count: option.count })
+          : t('switchAgent.dialog.consequenceNone', { attempt })
+      }
+      details={details}
+    >
+      {withWork ? t('switchAgent.dialog.consequenceWorkBody', { agent }) : null}
+    </InlineNote>
   );
 }
 
@@ -206,7 +203,7 @@ export function SwitchSecureRefusal({
   const paths = refusal.paths ?? [];
 
   return (
-    <Alert
+    <InlineNote
       role="alert"
       tone="attention"
       title={
@@ -214,6 +211,7 @@ export function SwitchSecureRefusal({
           ? t('switchAgent.dialog.setAsideUnavailableTitle')
           : t('switchAgent.dialog.discardUnavailableTitle')
       }
+      actions={<CheckAgainButton checking={checking} onCheckAgain={onCheckAgain} />}
     >
       <div className="grid gap-2">
         <p>{secureUnavailableText(t, refusal, attempt, secure)}</p>
@@ -226,19 +224,8 @@ export function SwitchSecureRefusal({
             ))}
           </ul>
         ) : null}
-        <div className="flex flex-wrap gap-2 pt-1">
-          <Button
-            size="sm"
-            variant="secondary"
-            leadingIcon="refresh"
-            onClick={onCheckAgain}
-            disabled={checking}
-          >
-            {t('workflowExecution.agent.checkAgain')}
-          </Button>
-        </div>
       </div>
-    </Alert>
+    </InlineNote>
   );
 }
 
@@ -291,28 +278,17 @@ export function SwitchInterruptRefusal({
 }) {
   const { t } = useTranslation();
   const code = error === undefined ? undefined : workflowRefusalOf(error).code;
-  const checkAgain = (
-    <div className="flex flex-wrap gap-2 pt-1">
-      <Button
-        size="sm"
-        variant="secondary"
-        leadingIcon="refresh"
-        onClick={onCheckAgain}
-        disabled={checking}
-      >
-        {t('workflowExecution.agent.checkAgain')}
-      </Button>
-    </div>
-  );
+  const checkAgain = <CheckAgainButton checking={checking} onCheckAgain={onCheckAgain} />;
 
   if (unavailable) {
     const paths = unavailable.paths ?? [];
 
     return (
-      <Alert
+      <InlineNote
         role="alert"
         tone="attention"
         title={t('switchAgent.dialog.unavailableTitle', { attempt })}
+        actions={checkAgain}
       >
         <div className="grid gap-2">
           <p>
@@ -331,50 +307,40 @@ export function SwitchInterruptRefusal({
               ))}
             </ul>
           ) : null}
-          {checkAgain}
         </div>
-      </Alert>
+      </InlineNote>
     );
   }
 
   if (code === 'WORKFLOW_INTERRUPT_WORK_CHANGED') {
     return (
-      <Alert
+      <InlineNote
         role="alert"
         tone="attention"
         title={t('switchAgent.dialog.workChangedTitle', { attempt })}
+        actions={checkAgain}
       >
-        <div className="grid gap-2">
-          <p>{t('switchAgent.dialog.workChangedBody', { attempt })}</p>
-          {checkAgain}
-        </div>
-      </Alert>
+        {t('switchAgent.dialog.workChangedBody', { attempt })}
+      </InlineNote>
     );
   }
 
   if (code === 'WORKFLOW_CONFIRMATION_CHANGED' || code === 'WORKFLOW_ATTEMPT_INTERRUPTED') {
     return (
-      <Alert
+      <InlineNote
         role="alert"
         tone="attention"
         title={t('switchAgent.dialog.attemptChangedTitle', { attempt })}
+        actions={checkAgain}
       >
-        <div className="grid gap-2">
-          <p>{t('switchAgent.dialog.attemptChangedBody')}</p>
-          {checkAgain}
-        </div>
-      </Alert>
+        {t('switchAgent.dialog.attemptChangedBody')}
+      </InlineNote>
     );
   }
 
   // Any other refusal, or an answer that was lost (the interrupt may have run): read the attempt
   // again with Check again; the interrupt is never sent blindly a second time.
-  return (
-    <div className="grid gap-2">
-      <WorkflowRefusalAlert error={error} />
-      {checkAgain}
-    </div>
-  );
+  return <WorkflowRefusalAlert inDialog error={error} actions={checkAgain} />;
 }
 
 /**
@@ -481,26 +447,14 @@ export function SwitchState({
 
   if (check.isError && !option) {
     return (
-      <Alert
+      <InlineNote
         role="alert"
         tone="attention"
         title={t('switchAgent.dialog.readFailedTitle', { attempt })}
+        actions={<CheckAgainButton checking={check.isFetching} onCheckAgain={onCheckAgain} />}
       >
-        <div className="grid gap-2">
-          <p>{t('switchAgent.dialog.readFailedBody')}</p>
-          <div className="flex flex-wrap gap-2 pt-1">
-            <Button
-              size="sm"
-              variant="secondary"
-              leadingIcon="refresh"
-              onClick={onCheckAgain}
-              disabled={check.isFetching}
-            >
-              {t('workflowExecution.agent.checkAgain')}
-            </Button>
-          </div>
-        </div>
-      </Alert>
+        {t('switchAgent.dialog.readFailedBody')}
+      </InlineNote>
     );
   }
 

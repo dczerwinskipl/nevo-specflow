@@ -1,7 +1,6 @@
 import type { DocumentTree as Tree } from '@nevo/specflow-contracts/documents';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert,
   AlertDialog,
   AlertDialogCancel,
   AlertDialogContent,
@@ -18,6 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
   Field,
+  InlineNote,
 } from '@nevo/ui';
 import { LocalizedOptionPicker } from '../../../../shared/controls/LocalizedOptionPicker';
 import type { DocumentDialogRequest } from '../useDocumentOperations';
@@ -81,6 +81,7 @@ export function DocumentOperationDialogs({
             </DialogTitle>
           </DialogHeader>
           <DialogBody className="grid gap-4">
+            {error && <InlineNote role="alert" tone="attention" title={error} />}
             <p className="break-all text-body-sm">{request?.path}</p>
             {request?.action === 'move' && (
               <Field>
@@ -103,11 +104,6 @@ export function DocumentOperationDialogs({
                     }))}
                 />
               </Field>
-            )}
-            {error && (
-              <p role="alert" className="text-body-sm text-content-error">
-                {error}
-              </p>
             )}
           </DialogBody>
           <DialogFooter>
@@ -135,11 +131,7 @@ export function DocumentOperationDialogs({
                 : t('documents.tree.deleteFileWarning')}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {error && (
-            <p role="alert" className="text-body-sm text-content-error">
-              {error}
-            </p>
-          )}
+          {error && <InlineNote role="alert" tone="attention" title={error} />}
           <AlertDialogFooter>
             <AlertDialogCancel asChild>
               <DialogDismiss disabled={busy || unknown}>{t('common.cancel')}</DialogDismiss>
@@ -172,7 +164,7 @@ export function DocumentOperationDialogs({
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {error && <Alert role="alert" tone="attention" title={error} />}
+          {error && <InlineNote role="alert" tone="attention" title={error} />}
           <AlertDialogFooter>
             <AlertDialogCancel asChild>
               <DialogDismiss disabled={busy || unknown}>{t('common.cancel')}</DialogDismiss>

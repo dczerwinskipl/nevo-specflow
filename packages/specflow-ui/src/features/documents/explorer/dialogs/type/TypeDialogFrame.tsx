@@ -2,7 +2,6 @@ import type { ArchetypeCatalogue, DocumentTree as Tree } from '@nevo/specflow-co
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert,
   Button,
   Dialog,
   DialogBody,
@@ -12,6 +11,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  InlineNote,
 } from '@nevo/ui';
 import type { TypeChoice } from '../../../catalogue/documentTypePolicy';
 
@@ -55,11 +55,15 @@ export function CatalogueStatus({ catalogue }: { catalogue: CatalogueState }) {
   }
 
   return (
-    <Alert tone="attention" title={t('documents.newDocument.typesFailed')}>
-      <Button size="sm" variant="secondary" onClick={catalogue.retry}>
-        {t('common.retry')}
-      </Button>
-    </Alert>
+    <InlineNote
+      tone="attention"
+      title={t('documents.newDocument.typesFailed')}
+      actions={
+        <Button size="sm" variant="secondary" className="mt-1" onClick={catalogue.retry}>
+          {t('common.retry')}
+        </Button>
+      }
+    />
   );
 }
 
@@ -78,13 +82,13 @@ export function OperationError({
   }
 
   return (
-    <Alert
+    <InlineNote
       role="alert"
       tone="attention"
       title={error.message}
       actions={
         error.resume ? (
-          <Button size="sm" variant="secondary" disabled={busy} onClick={onResume}>
+          <Button size="sm" variant="secondary" className="mt-1" disabled={busy} onClick={onResume}>
             {t('documents.tree.error.resume')}
           </Button>
         ) : undefined
@@ -100,7 +104,7 @@ export function TypeDialogFrame({
   title,
   description,
   body,
-  footerError,
+  status,
   submitLabel,
   onSubmit,
   onClose,
@@ -111,7 +115,7 @@ export function TypeDialogFrame({
   title: string;
   description: string;
   body: ReactNode;
-  footerError: ReactNode;
+  status: ReactNode;
   submitLabel: string;
   onSubmit: () => void;
   onClose: () => void;
@@ -132,8 +136,9 @@ export function TypeDialogFrame({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription className="break-words">{description}</DialogDescription>
         </DialogHeader>
+        {/* Above the scrolling body, so it stays in view. */}
+        {status}
         <DialogBody className="grid gap-4">{body}</DialogBody>
-        {footerError}
         <DialogFooter>
           <DialogDismiss disabled={busy || unknown} onClick={onClose}>
             {t('common.cancel')}

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { Alert, Button, Typography } from '@nevo/ui';
+import { Alert, Button, InlineNote, Typography } from '@nevo/ui';
 import { useWorkspaces } from '../../../workspaces/read-model';
 import { CopyAction } from '../specification/CopyAction';
 import { NO_AGENT_REASONS, type UnavailableAgent } from './agentOption';
@@ -53,8 +53,8 @@ export function Paths({ option }: { readonly option: UnavailableAgent }) {
 }
 
 /**
- * What blocks the start, as one attention Alert: what, why and what to do, with the action that
- * resolves it (Check again) inside the alert, never in the dialog footer. A reason the UI has its
+ * What blocks the start, as one attention message: what, why and what to do, with the action that
+ * resolves it (Check again) inside it, never in the dialog footer. A reason the UI has its
  * own words for is said in them (the agent limit, a `cause` the Runtime names), never the
  * Runtime's English `detail`; only the provider's own check result (why it is not ready) and the
  * Engine's sentence about a missing agent profile (which file, what to fix) are shown as they are. A configuration key an admin needs is not part of the sentence: it is a secondary
@@ -69,6 +69,7 @@ export function AgentBlocker({
   checking,
   onCheckAgain,
   urgent = false,
+  inDialog = false,
 }: {
   readonly option: UnavailableAgent;
   /** The Specification whose checkout is meant; absent before one exists (Create with an agent). */
@@ -80,6 +81,8 @@ export function AgentBlocker({
   /** Absent where another action checks again (Create's progress page: Run with agent). */
   readonly onCheckAgain?: (() => void) | undefined;
   readonly urgent?: boolean;
+  /** The status of a dialog has no box of its own. */
+  readonly inDialog?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const values = { step, role, startLabel: t('workflowExecution.now.start', { step }) };
@@ -205,8 +208,10 @@ export function AgentBlocker({
 
   const base = `workflowExecution.agent.blocker.${key}` as const;
 
+  const Message = inDialog ? InlineNote : Alert;
+
   return (
-    <Alert
+    <Message
       role={urgent ? 'alert' : 'status'}
       tone="attention"
       title={t(`${base}.title` as 'workflowExecution.agent.blocker.dirty.title', values)}
@@ -266,6 +271,6 @@ export function AgentBlocker({
           </div>
         ) : null}
       </div>
-    </Alert>
+    </Message>
   );
 }

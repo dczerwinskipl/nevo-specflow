@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert,
   Button,
   Dialog,
   DialogBody,
@@ -57,6 +56,7 @@ import type { WorkflowSubjectRef } from '../api';
 import type { AnswerSummary } from '../findings/answersModel';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 import { AgentBlocker } from './AgentBlocker';
+import { CheckAgainButton } from './CheckAgainButton';
 import { HoldSessionLine } from './CheckoutHoldNote';
 import {
   AgentSession,
@@ -1138,12 +1138,9 @@ export function AgentStartDialog({
         sizeRevision={`${selection?.kind}:${selection?.kind === 'reuse' ? selection.sessionId : ''}:${choice.providerId}`}
       >
         <DialogHeader>
-          <DialogTitle>
-            {launching
-              ? t('workflowExecution.agent.startingTitle', { step: step.title || step.id })
-              : (switchCopy?.title ?? copy.title)}
-          </DialogTitle>
-          {launching || !description ? null : <DialogDescription>{description}</DialogDescription>}
+          {/* It keeps naming the operation while the agent starts; the progress below is the status. */}
+          <DialogTitle>{switchCopy?.title ?? copy.title}</DialogTitle>
+          {description ? <DialogDescription>{description}</DialogDescription> : null}
         </DialogHeader>
         {/* The scroll area reaches past the cards, so it does not cut their focus ring. */}
         <DialogBody className="-mx-1.5 px-1.5">
@@ -1174,9 +1171,7 @@ export function AgentStartDialog({
                   {switchFrom.agent}
                 </Typography>
                 {switchCopy?.why ? (
-                  <Typography as="p" variant="body-sm" className="text-status-attention">
-                    {switchCopy.why}
-                  </Typography>
+                  <InlineNote tone="attention">{switchCopy.why}</InlineNote>
                 ) : null}
               </div>
             ) : null}
@@ -1198,30 +1193,19 @@ export function AgentStartDialog({
               </p>
             ) : null}
             {check.isError && !option ? (
-              <Alert
+              <InlineNote
                 role="alert"
                 tone="attention"
                 title={t('workflowExecution.agent.checkFailedTitle')}
+                actions={<CheckAgainButton checking={check.isFetching} onCheckAgain={checkAgain} />}
               >
-                <div className="grid gap-2">
-                  <p>{t('workflowExecution.agent.checkFailedBody')}</p>
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      leadingIcon="refresh"
-                      onClick={checkAgain}
-                      disabled={check.isFetching}
-                    >
-                      {t('workflowExecution.agent.checkAgain')}
-                    </Button>
-                  </div>
-                </div>
-              </Alert>
+                {t('workflowExecution.agent.checkFailedBody')}
+              </InlineNote>
             ) : null}
             {blocked ? (
               <div ref={blockerRef} tabIndex={-1} className="outline-none">
                 <AgentBlocker
+                  inDialog
                   option={option}
                   specId={subject.specId}
                   step={step.title || step.id}
@@ -1255,7 +1239,7 @@ export function AgentStartDialog({
                 </InlineNote>
               </div>
             ) : null}
-            {otherRefusal ? <WorkflowRefusalAlert error={start.error} /> : null}
+            {otherRefusal ? <WorkflowRefusalAlert inDialog error={start.error} /> : null}
             {launching ? (
               <div
                 className="grid gap-0.5 text-body-sm text-content-secondary [overflow-wrap:anywhere]"

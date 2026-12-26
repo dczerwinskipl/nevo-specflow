@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert,
   Button,
   DescriptionList,
   Dialog,
@@ -12,6 +11,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  InlineNote,
 } from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { focusInitial } from './focusInitial';
@@ -77,31 +77,37 @@ export function StartTaskDialog({
       <DialogContent closeLabel={t('common.close')} onOpenAutoFocus={focusInitial}>
         <DialogHeader>
           <DialogTitle>{t('workflowExecution.start.title', { id: taskId })}</DialogTitle>
-          <DialogDescription>
-            {typeNotAllowed
-              ? t('workflowExecution.start.cannotStart')
-              : t('workflowExecution.start.description', { version: preview.version })}
-          </DialogDescription>
+          {typeNotAllowed ? null : (
+            <DialogDescription>
+              {t('workflowExecution.start.description', { version: preview.version })}
+            </DialogDescription>
+          )}
         </DialogHeader>
         <DialogBody className="grid gap-4">
           {changed ? (
-            <Alert role="alert" tone="attention" title={t('workflowExecution.start.changedTitle')}>
+            <InlineNote
+              role="alert"
+              tone="attention"
+              title={t('workflowExecution.start.changedTitle')}
+            >
               {t('workflowExecution.start.changedBody', {
                 confirmed: confirmed.version,
                 title: preview.title,
                 version: preview.version,
               })}
-            </Alert>
+            </InlineNote>
           ) : typeNotAllowed ? (
-            <Alert
-              role="alert"
-              tone="danger"
-              title={t('workflowExecution.start.typeNotAllowedTitle', { type: typeTitle })}
-            >
-              {t('workflowExecution.start.typeNotAllowedBody', { type: typeTitle })}
-            </Alert>
+            <DialogDescription asChild className="text-content-secondary">
+              <InlineNote
+                role="alert"
+                tone="danger"
+                title={t('workflowExecution.start.typeNotAllowedTitle', { type: typeTitle })}
+              >
+                {t('workflowExecution.start.typeNotAllowedBody', { type: typeTitle })}
+              </InlineNote>
+            </DialogDescription>
           ) : error ? (
-            <WorkflowRefusalAlert error={error} />
+            <WorkflowRefusalAlert inDialog error={error} />
           ) : null}
           <DescriptionList>
             <DescriptionList.Item>

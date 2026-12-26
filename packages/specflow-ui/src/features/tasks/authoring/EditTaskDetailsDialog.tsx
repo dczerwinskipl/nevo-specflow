@@ -1,7 +1,6 @@
 import { useId, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert,
   Button,
   Dialog,
   DialogBody,
@@ -109,12 +108,12 @@ function EditForm({
       <DialogBody>
         <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
           {conflict ? (
-            <Alert
+            <InlineNote
               role="alert"
               tone="danger"
               title={t('taskAuthoring.edit.conflictTitle', { id: taskId })}
               actions={
-                <div className="flex flex-wrap gap-2">
+                <div className="mt-1 flex flex-wrap gap-2">
                   <Button size="sm" variant="secondary" onClick={copyMine}>
                     {t('taskAuthoring.edit.copyMine')}
                   </Button>
@@ -125,9 +124,9 @@ function EditForm({
               }
             >
               {t('taskAuthoring.edit.conflictBody')}
-            </Alert>
+            </InlineNote>
           ) : edit.isError ? (
-            <RefusalAlert error={edit.error} />
+            <RefusalAlert inDialog error={edit.error} />
           ) : null}
           {copied ? <InlineNote role="status">{t('taskAuthoring.edit.copied')}</InlineNote> : null}
           <Field invalid={titleInvalid}>

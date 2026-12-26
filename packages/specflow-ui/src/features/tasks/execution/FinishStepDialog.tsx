@@ -378,7 +378,9 @@ export function FinishStepDialog({
         </DialogHeader>
         <DialogBody>
           <form ref={formRef} id={formId} noValidate onSubmit={submit} className="grid gap-6">
-            {error ? <WorkflowRefusalAlert error={error} retrySafe specId={specId} /> : null}
+            {error ? (
+              <WorkflowRefusalAlert inDialog error={error} retrySafe specId={specId} />
+            ) : null}
             <div className="grid gap-2">
               <Typography as="p" variant="label-sm" id={resultLabelId}>
                 {t('workflowExecution.finish.result')}

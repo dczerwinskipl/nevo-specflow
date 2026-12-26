@@ -267,7 +267,7 @@ export function RepositoryView({
               <div className="flex min-w-0 items-center gap-2">
                 {known ? (
                   <Icon
-                    name={tree.state === 'clean' ? 'circle-check' : 'circle-alert'}
+                    name={tree.state === 'clean' ? 'circle-check' : 'triangle-alert'}
                     size="md"
                     className={
                       tree.state === 'clean' ? 'text-status-success' : 'text-status-attention'

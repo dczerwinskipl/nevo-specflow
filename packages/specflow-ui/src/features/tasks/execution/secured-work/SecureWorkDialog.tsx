@@ -84,7 +84,7 @@ export function SecureWorkDialog({
               </Collapsible.Content>
             </Collapsible>
           ) : null}
-          {error !== undefined ? <WorkflowRefusalAlert error={error} /> : null}
+          {error !== undefined ? <WorkflowRefusalAlert inDialog error={error} /> : null}
         </div>
         <AlertDialogFooter>
           <AlertDialogCancel asChild>

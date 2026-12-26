@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DisclosureToggle, TextAction } from '../../../shared/actions';
 import { MergeInProgress } from './MergeInProgress';
-import { Actions, CommitLines, Note, ReadOnly } from './StatusParts';
+import { Actions, CommitLines, ReadOnly } from './StatusParts';
 import { Refused } from './StatusResults';
 import type { BranchStatusActions, BranchStatusRemote, BranchStatusView } from './statusView';
 
@@ -355,7 +355,7 @@ function BranchStatusBody({
       {view.kind === 'recovery' ? (
         view.observed ? (
           <>
-            <Note
+            <InlineNote
               tone="info"
               title={
                 view.observed === 'concluded-outside'
@@ -366,7 +366,7 @@ function BranchStatusBody({
               {view.observed === 'concluded-outside'
                 ? t('git.branchUpdate.concludedOutsideBody')
                 : t('git.branchUpdate.abortedOutsideBody')}
-            </Note>
+            </InlineNote>
             <Actions>
               <Button onClick={actions.onCheckAgain} disabled={view.checking}>
                 {t('git.branchUpdate.checkAgain')}
@@ -375,9 +375,9 @@ function BranchStatusBody({
           </>
         ) : (
           <>
-            <Note tone="attention" title={t('git.branchUpdate.recoveryTitle')}>
+            <InlineNote tone="attention" title={t('git.branchUpdate.recoveryTitle')}>
               {t('git.branchUpdate.recoveryBody')}
-            </Note>
+            </InlineNote>
             {view.stillUnresolved && !view.checking ? (
               <p className="text-body-sm text-content-primary" role="status">
                 {t('git.branchUpdate.recoveryStill')}

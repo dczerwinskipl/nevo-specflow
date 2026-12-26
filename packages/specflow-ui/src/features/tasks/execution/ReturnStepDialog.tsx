@@ -88,7 +88,7 @@ function ReturnForm({
       </DialogHeader>
       <DialogBody>
         <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
-          {error ? <WorkflowRefusalAlert error={error} /> : null}
+          {error ? <WorkflowRefusalAlert inDialog error={error} /> : null}
           <div className="grid gap-2">
             <Typography as="p" variant="label-sm" id={labelId}>
               {t('workflowExecution.return.to')}

@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
   Field,
+  InlineNote,
   TextArea,
   Typography,
 } from '@nevo/ui';
@@ -90,11 +91,13 @@ function AbandonBody({
       <>
         <DialogHeader>
           <DialogTitle>{t('workflowExecution.abandon.title', { title: specTitle })}</DialogTitle>
-          <DialogDescription>
-            {t('workflowExecution.abandon.blocked', { title: specTitle })}
-          </DialogDescription>
         </DialogHeader>
-        <DialogBody>
+        <DialogBody className="grid gap-4">
+          <DialogDescription asChild className="text-content-secondary">
+            <InlineNote tone="attention">
+              {t('workflowExecution.abandon.blocked', { title: specTitle })}
+            </InlineNote>
+          </DialogDescription>
           <BlockerGroups
             blockers={blockers}
             tasks={tasks}
@@ -140,7 +143,7 @@ function AbandonBody({
       </DialogHeader>
       <DialogBody>
         <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
-          {abandon.isError ? <WorkflowRefusalAlert error={abandon.error} /> : null}
+          {abandon.isError ? <WorkflowRefusalAlert inDialog error={abandon.error} /> : null}
           <div className="grid gap-1.5">
             <Typography as="h3" variant="label-sm">
               {t('workflowExecution.abandon.whatHappens')}

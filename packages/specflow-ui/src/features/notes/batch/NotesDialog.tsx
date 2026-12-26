@@ -201,6 +201,7 @@ function NotesForm({
       </DialogHeader>
       <DialogBody>
         <form ref={formRef} id={formId} noValidate onSubmit={submit} className="grid gap-4">
+          {error ? <ChangeFailure inDialog error={error} /> : null}
           {about && kind !== 'postpone' ? (
             <Typography
               variant="body-sm"
@@ -209,7 +210,6 @@ function NotesForm({
               {about}
             </Typography>
           ) : null}
-          {error ? <ChangeFailure error={error} /> : null}
 
           {noTask ? (
             <Typography as="p" variant="body-sm">

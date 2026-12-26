@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { Alert, Typography } from '@nevo/ui';
+import { Alert, InlineNote, Typography } from '@nevo/ui';
 import { isApiError } from '../../../../api';
 import { writeOutcomeUnknown } from '../../../../shared/http/apiErrorCode';
 import { agentUnavailableWhy } from '../agent/agentBlockerKey';
@@ -43,13 +43,22 @@ function causeOf(t: TFunction, error: Error, locale: string): string {
 }
 
 /** Why the agent of a decision did not start. */
-export function StartFailure({ error }: { readonly error: Error }) {
+export function StartFailure({
+  error,
+  inDialog = false,
+}: {
+  readonly error: Error;
+  /** The status of a dialog has no box of its own. */
+  readonly inDialog?: boolean;
+}) {
   const { t, i18n } = useTranslation();
   // A lost answer: the same request again never starts a second agent.
   const unconfirmed = writeOutcomeUnknown(error);
 
+  const Message = inDialog ? InlineNote : Alert;
+
   return (
-    <Alert
+    <Message
       role="alert"
       tone="attention"
       title={t(
@@ -63,6 +72,6 @@ export function StartFailure({ error }: { readonly error: Error }) {
           ? t('agentNotes.decision.carrier.startFailure.unconfirmedHelp')
           : causeOf(t, error, i18n.language)}
       </Typography>
-    </Alert>
+    </Message>
   );
 }

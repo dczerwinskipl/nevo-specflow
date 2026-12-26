@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Button, InlineNote } from '@nevo/ui';
+import { InlineNote } from '@nevo/ui';
 import type { AgentRecommendation } from '@nevo/specflow-contracts/workflow';
 import { formatResetTime } from '../../../sessions';
+import { CheckAgainButton } from './CheckAgainButton';
 
 /** The default of the start changed while the dialog was open. */
 export interface ChangedDefault {
@@ -125,39 +126,27 @@ export function StartNote({
 
   if (none?.cause === 'none-available' && !othersOnly) {
     return (
-      <Alert
+      <InlineNote
         role="alert"
         tone="attention"
         title={t('workflowExecution.agent.recommendation.noneAvailable')}
+        actions={<CheckAgainButton checking={checking} onCheckAgain={onCheckAgain} />}
       >
-        <div className="grid gap-2">
-          {lines.length > 0 ? <div>{body}</div> : null}
-          <div className="flex flex-wrap gap-2 pt-1">
-            <Button
-              size="sm"
-              variant="secondary"
-              leadingIcon="refresh"
-              onClick={onCheckAgain}
-              disabled={checking}
-            >
-              {t('workflowExecution.agent.checkAgain')}
-            </Button>
-          </div>
-        </div>
-      </Alert>
+        {lines.length > 0 ? body : null}
+      </InlineNote>
     );
   }
 
   if (changed?.refused) {
     return (
-      <Alert
+      <InlineNote
         role="alert"
         tone="attention"
         title={t('workflowExecution.agent.session.refusedTitle')}
       >
         {body}
         {t('workflowExecution.agent.recommendation.startAgain')}
-      </Alert>
+      </InlineNote>
     );
   }
 

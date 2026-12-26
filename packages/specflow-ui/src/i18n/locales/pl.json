@@ -2906,7 +2906,6 @@
       "submitContinue": "Kontynuuj z agentem",
       "submitting": "Uruchamianie…",
       "submittingContinue": "Kontynuowanie sesji…",
-      "startingTitle": "Uruchamianie: {{step}}",
       "progress": {
         "label": "Co robi uruchamianie",
         "checking": "Sprawdzanie agenta i kopii roboczej",
@@ -3395,7 +3394,6 @@
     "start": {
       "title": "Rozpocznij {{id}}",
       "description": "Rozpoczęcie ustala przepływ, którego zadanie trzyma się do końca. Potwierdzasz wersję {{version}}; jeśli zmieni się przed potwierdzeniem, nic się nie rozpocznie, a to okno pokaże nową wersję.",
-      "cannotStart": "To zadanie nie może się rozpocząć.",
       "changedTitle": "Nie rozpoczęto: przepływ właśnie się zmienił",
       "changedBody": "Potwierdzono wersję {{confirmed}}, ale {{title}} ma teraz wersję {{version}}. Przejrzyj ją i potwierdź ponownie.",
       "typeNotAllowedTitle": "{{type}} nie jest już dozwolony",

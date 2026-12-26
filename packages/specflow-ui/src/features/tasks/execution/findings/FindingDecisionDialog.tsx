@@ -105,7 +105,14 @@ export function FindingDecisionDialog({
         </DialogHeader>
         <DialogBody>
           <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
-            {decideFinding.isError ? <WorkflowRefusalAlert error={decideFinding.error} /> : null}
+            {decideFinding.isError ? (
+              <WorkflowRefusalAlert inDialog error={decideFinding.error} />
+            ) : null}
+            {holdReason ? (
+              <InlineNote tone="attention" role="status">
+                {holdReason}
+              </InlineNote>
+            ) : null}
             <FindingText source={finding.text} size="sm" />
             <Field invalid={submitted && problem !== undefined}>
               <Field.Label>{t('workflowExecution.findings.decision.reason')}</Field.Label>
@@ -118,11 +125,6 @@ export function FindingDecisionDialog({
               />
               {submitted && problem ? <Field.Error>{problem}</Field.Error> : null}
             </Field>
-            {holdReason ? (
-              <InlineNote tone="attention" role="status">
-                {holdReason}
-              </InlineNote>
-            ) : null}
           </form>
         </DialogBody>
         <DialogFooter>

@@ -205,7 +205,7 @@ function RejectForm({
       </DialogHeader>
       <DialogBody>
         <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
-          {error ? <WorkflowRefusalAlert error={error} /> : null}
+          {error ? <WorkflowRefusalAlert inDialog error={error} /> : null}
           <Field>
             <Field.Label>{t('workflowExecution.confirmation.feedbackLabel')}</Field.Label>
             <TextArea

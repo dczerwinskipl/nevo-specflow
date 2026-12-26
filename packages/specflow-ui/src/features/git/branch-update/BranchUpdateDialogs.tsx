@@ -26,7 +26,6 @@ import type { BranchUpdateConsequence, BranchUpdatePreview } from '@nevo/specflo
 import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../shared/actions';
 import { productIcons } from '../../../shared/product-icons';
-import { Note } from './StatusParts';
 import { CopyableIdentifier } from '../../../shared/clipboard/CopyableIdentifier';
 import { FullPath, PathList } from './paths';
 import { sourceName } from './source';
@@ -61,20 +60,12 @@ function ConsequenceNotes({
             );
           case 'secured-work-restore':
             return (
-              <div
+              <InlineNote
                 key={consequence.kind}
-                className="grid gap-1"
-                data-branch-update-stash-warning=""
-              >
-                <InlineNote tone="attention" icon="archive">
-                  <span className="grid gap-0.5">
-                    <span className="font-medium text-content-primary">
-                      {t('git.branchUpdate.stashWarning', { count: consequence.work.length })}
-                    </span>
-                    <span>{t('git.branchUpdate.stashWarningBody', { integration })}</span>
-                  </span>
-                </InlineNote>
-                <div className="pl-6">
+                tone="attention"
+                icon="archive"
+                title={t('git.branchUpdate.stashWarning', { count: consequence.work.length })}
+                details={
                   <Collapsible density="inline" className="text-content-secondary">
                     <Collapsible.Trigger>{t('git.branchUpdate.viewStashes')}</Collapsible.Trigger>
                     <Collapsible.Content>
@@ -88,21 +79,21 @@ function ConsequenceNotes({
                       </div>
                     </Collapsible.Content>
                   </Collapsible>
-                </div>
-              </div>
+                }
+                data-branch-update-stash-warning=""
+              >
+                {t('git.branchUpdate.stashWarningBody', { integration })}
+              </InlineNote>
             );
           case 'project-home': {
             const runs = consequence.pinnedRuns ?? [];
 
             return (
-              <div key={consequence.kind} className="grid gap-1" data-branch-update-project-home="">
-                <Note
-                  tone="attention"
-                  title={t('git.branchUpdate.projectHomeWarning', { count: consequence.count })}
-                >
-                  {runs.length > 0 ? t('git.branchUpdate.runsStop', { count: runs.length }) : null}
-                </Note>
-                <div className="pl-6">
+              <InlineNote
+                key={consequence.kind}
+                tone="attention"
+                title={t('git.branchUpdate.projectHomeWarning', { count: consequence.count })}
+                details={
                   <Collapsible density="inline" className="text-content-secondary">
                     <Collapsible.Trigger>{t('git.branchUpdate.viewDetails')}</Collapsible.Trigger>
                     <Collapsible.Content>
@@ -130,8 +121,11 @@ function ConsequenceNotes({
                       </div>
                     </Collapsible.Content>
                   </Collapsible>
-                </div>
-              </div>
+                }
+                data-branch-update-project-home=""
+              >
+                {runs.length > 0 ? t('git.branchUpdate.runsStop', { count: runs.length }) : null}
+              </InlineNote>
             );
           }
 
@@ -185,14 +179,12 @@ function StaleNote({ onRefresh }: { readonly onRefresh: () => void }) {
   const { t } = useTranslation();
 
   return (
-    <InlineNote tone="attention" data-branch-update-stale="">
-      <span className="flex flex-wrap items-center gap-x-2">
-        <span className="font-medium text-content-primary">
-          {t('git.branchUpdate.previewStale')}
-        </span>
-        <TextAction onClick={onRefresh}>{t('git.branchUpdate.refresh')}</TextAction>
-      </span>
-    </InlineNote>
+    <InlineNote
+      tone="attention"
+      title={t('git.branchUpdate.previewStale')}
+      actions={<TextAction onClick={onRefresh}>{t('git.branchUpdate.refresh')}</TextAction>}
+      data-branch-update-stale=""
+    />
   );
 }
 
@@ -305,13 +297,12 @@ export function BranchUpdatePreviewDialog({
             })}{' '}
             · {t('git.branchUpdate.bothSides', { count: bothSides })}
           </p>
-          <InlineNote tone="info" icon={productIcons.commit}>
-            <span className="grid gap-0.5">
-              <span className="font-medium text-content-primary">
-                {t('git.branchUpdate.previewCommit')}
-              </span>
-              <span>{t('git.branchUpdate.previewConflicts')}</span>
-            </span>
+          <InlineNote
+            tone="info"
+            icon={productIcons.commit}
+            title={t('git.branchUpdate.previewCommit')}
+          >
+            {t('git.branchUpdate.previewConflicts')}
           </InlineNote>
         </>
       )}
@@ -457,20 +448,14 @@ export function StartPointDialog({
         normal={preview.relation?.bothSides.count ?? 0}
         startPoint={startPoint.bothSides.count}
       />
-      <div className="grid gap-1" data-branch-update-skipped="">
-        <Note
-          tone={lost > 0 ? 'danger' : 'attention'}
-          title={
-            lost > 0
-              ? t('git.branchUpdate.workLost', { count: lost })
-              : t('git.branchUpdate.startPointSkips', { count: files.length, integration, commit })
-          }
-        >
-          {lost > 0
-            ? `${t('git.branchUpdate.startPointSkips', { count: files.length, integration, commit })} ${t('git.branchUpdate.startPointSkipsBody', { integration })}`
-            : t('git.branchUpdate.startPointReplaced', { integration })}
-        </Note>
-        <div className="pl-6">
+      <InlineNote
+        tone={lost > 0 ? 'danger' : 'attention'}
+        title={
+          lost > 0
+            ? t('git.branchUpdate.workLost', { count: lost })
+            : t('git.branchUpdate.startPointSkips', { count: files.length, integration, commit })
+        }
+        details={
           <Collapsible density="inline" className="text-content-secondary">
             <Collapsible.Trigger>
               {t('git.branchUpdate.viewFiles', { count: files.length })}
@@ -516,11 +501,16 @@ export function StartPointDialog({
               </div>
             </Collapsible.Content>
           </Collapsible>
-        </div>
-      </div>
+        }
+        data-branch-update-skipped=""
+      >
+        {lost > 0
+          ? `${t('git.branchUpdate.startPointSkips', { count: files.length, integration, commit })} ${t('git.branchUpdate.startPointSkipsBody', { integration })}`
+          : t('git.branchUpdate.startPointReplaced', { integration })}
+      </InlineNote>
       <ConsequenceNotes consequences={startPoint.consequences} integration={integration} />
       {startPoint.inLocalIntegration ? (
-        <Note
+        <InlineNote
           tone="attention"
           title={t('git.branchUpdate.startPointUnpushed', {
             integration: localIntegration,
@@ -531,7 +521,7 @@ export function StartPointDialog({
             remote: preview.integration?.remote ?? '',
             integration: localIntegration,
           })}
-        </Note>
+        </InlineNote>
       ) : null}
       <CheckboxField
         label={t('git.branchUpdate.consent', { commit, integration })}

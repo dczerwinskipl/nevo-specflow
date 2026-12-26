@@ -57,7 +57,12 @@ export function ExecutionTargetLine({
             failed ? 'text-status-attention' : 'text-content-muted',
           )}
         >
-          <Icon name="circle-alert" size="sm" aria-hidden="true" className="shrink-0" />
+          <Icon
+            name={failed ? 'triangle-alert' : 'circle-alert'}
+            size="sm"
+            aria-hidden="true"
+            className="shrink-0"
+          />
           <span>{t('workflowExecution.execution.target.stepBlocked')}</span>
         </span>
         {step ? (
@@ -102,7 +107,7 @@ export function ExecutionTargetLine({
         data-execution-target=""
       >
         <span className="inline-flex min-w-0 items-center gap-1.5 text-status-attention">
-          <Icon name="circle-alert" size="sm" aria-hidden="true" className="shrink-0" />
+          <Icon name="triangle-alert" size="sm" aria-hidden="true" className="shrink-0" />
           <span>{t('workflowExecution.execution.target.agentUnavailable')}</span>
         </span>
         {reasonDetail ? (
@@ -125,7 +130,7 @@ export function ExecutionTargetLine({
         data-execution-target=""
       >
         <span className="inline-flex min-w-0 items-center gap-1.5 text-status-attention">
-          <Icon name="circle-alert" size="sm" aria-hidden="true" className="shrink-0" />
+          <Icon name="triangle-alert" size="sm" aria-hidden="true" className="shrink-0" />
           <span>{t('workflowExecution.execution.target.agentUnavailable')}</span>
         </span>
         {blockedDetail ? (

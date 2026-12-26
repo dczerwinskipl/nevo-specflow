@@ -88,7 +88,7 @@ export function SecuredWorkNote({ subject }: { readonly subject: WorkflowSubject
               {t('workflowExecution.work.dropDialog.body', { count: dropping?.count ?? 0 })}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {drop.isError ? <WorkflowRefusalAlert error={drop.error} /> : null}
+          {drop.isError ? <WorkflowRefusalAlert inDialog error={drop.error} /> : null}
           <AlertDialogFooter>
             <AlertDialogCancel asChild>
               <DialogDismiss disabled={drop.isPending}>{t('common.cancel')}</DialogDismiss>

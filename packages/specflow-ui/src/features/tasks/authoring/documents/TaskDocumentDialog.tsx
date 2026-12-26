@@ -138,7 +138,7 @@ function DocumentForm({
       </DialogHeader>
       <DialogBody>
         <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
-          {mutation.isError ? <RefusalAlert error={mutation.error} /> : null}
+          {mutation.isError ? <RefusalAlert inDialog error={mutation.error} /> : null}
           {request.mode !== 'delete' ? (
             <Field>
               <Field.Label>

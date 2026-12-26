@@ -303,7 +303,7 @@ function SpecificationNowBlock({
         )
       ) : null}
       {attentionFailed ? (
-        <InlineNote tone="attention" icon="circle-alert" data-now-attention-unreadable="">
+        <InlineNote tone="attention" data-now-attention-unreadable="">
           {t('workflowExecution.nowGrammar.attentionUnreadable')}
         </InlineNote>
       ) : null}
@@ -327,7 +327,7 @@ function SpecificationNowBlock({
         ownStarts={ownStartsOf(automation.automation)}
       />
       {stuck && stuck.length > 0 ? (
-        <InlineNote tone="attention" icon="circle-alert" data-now-stuck="">
+        <InlineNote tone="attention" data-now-stuck="">
           {t('taskOverview.stuck.before')}{' '}
           {stuck.map((task, index) => (
             <span key={task.taskId}>

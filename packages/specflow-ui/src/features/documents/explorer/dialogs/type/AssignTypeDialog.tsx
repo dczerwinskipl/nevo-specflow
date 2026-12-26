@@ -47,7 +47,7 @@ export function AssignTypeDialog({
       submitLabel={t('documents.classify.confirm')}
       onSubmit={submit}
       onClose={onClose}
-      footerError={<OperationError error={error} busy={busy} onResume={submit} />}
+      status={<OperationError error={error} busy={busy} onResume={submit} />}
       body={
         <>
           <CatalogueStatus catalogue={catalogue} />

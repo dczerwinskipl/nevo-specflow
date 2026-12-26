@@ -3,6 +3,7 @@ import { focusManager, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Button,
   DialogDismiss,
+  InlineNote,
   RadioGroup,
   RadioGroupOption,
   SegmentedControl,
@@ -265,6 +266,11 @@ export function ResolveWithAgentDialog({
       }
     >
       <div className="grid min-w-0 gap-4">
+        {refusal ? (
+          <InlineNote tone="danger" role="alert">
+            {refusal}
+          </InlineNote>
+        ) : null}
         {offered.length > 0 ? (
           <div className="grid min-w-0 gap-2" data-branch-update-session-choice="">
             {/* Which kind of Session; the names of the existing ones are said under it. */}
@@ -343,11 +349,6 @@ export function ResolveWithAgentDialog({
             onChoice={(next) => setChoice(providerDrafts.select(choice, next))}
           />
         )}
-        {refusal ? (
-          <p className="text-status-danger" role="alert">
-            {refusal}
-          </p>
-        ) : null}
       </div>
     </LongDialog>
   );

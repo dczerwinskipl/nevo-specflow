@@ -62,7 +62,9 @@ export const InlineNote = forwardRef<HTMLElement, InlineNoteProps>(function Inli
           {titled ? (
             <>
               <div className="text-label-md text-content-primary wrap-anywhere">{title}</div>
-              {shown(children) ? <div className="min-w-0 wrap-anywhere">{children}</div> : null}
+              {shown(children) ? (
+                <div className="min-w-0 wrap-anywhere empty:hidden">{children}</div>
+              ) : null}
               {shown(actions) ? (
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">{actions}</div>
               ) : null}

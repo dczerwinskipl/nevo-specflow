@@ -216,7 +216,7 @@ function DecideBody({
           className="grid gap-4"
           data-decide-dialog=""
         >
-          {error ? <ChangeFailure error={error} /> : null}
+          {error ? <ChangeFailure inDialog error={error} /> : null}
 
           <div className="grid gap-3">
             {recommendation ? (
@@ -431,10 +431,10 @@ function EscalateBody({
       </DialogHeader>
       <DialogBody>
         <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
+          {error ? <ChangeFailure inDialog error={error} /> : null}
           <Typography variant="body-sm" className="text-content-secondary [overflow-wrap:anywhere]">
             {t('agentNotes.dialog.note', { title: entry.note.title })}
           </Typography>
-          {error ? <ChangeFailure error={error} /> : null}
           <Field invalid={submitted && invalid}>
             <Field.Label>{t('agentNotes.decision.escalate.reasonLabel')}</Field.Label>
             <TextArea

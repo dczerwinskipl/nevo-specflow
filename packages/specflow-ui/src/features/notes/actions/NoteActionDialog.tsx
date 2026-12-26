@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
   Field,
+  InlineNote,
   RadioGroup,
   RadioGroupOption,
   Select,
@@ -191,7 +192,14 @@ function EndedBody({
  * Why the change did not happen: a refusal in the dialog's words, else the failure's kind. A
  * refusal because an agent Turn holds the checkout links its Session (#328 S2).
  */
-export function ChangeFailure({ error }: { readonly error: Error }) {
+export function ChangeFailure({
+  error,
+  inDialog = false,
+}: {
+  readonly error: Error;
+  /** The status of a dialog has no box of its own. */
+  readonly inDialog?: boolean;
+}) {
   const { t } = useTranslation();
   const collection = useApplicationCollection();
   const busySession = taskRefusalOf(error).busySessionId;
@@ -206,8 +214,10 @@ export function ChangeFailure({ error }: { readonly error: Error }) {
         ? t(`apiErrors.kind.${error.kind}.title`)
         : t('agentNotes.dialog.failed.generic');
 
+  const Message = inDialog ? InlineNote : Alert;
+
   return (
-    <Alert role="alert" tone="attention" title={title}>
+    <Message role="alert" tone="attention" title={title}>
       {refusal === 'agentNotes.dialog.failed.stateChanged' ? (
         <Typography as="p" variant="body-sm">
           {t('agentNotes.dialog.failed.stateChangedHelp')}
@@ -223,7 +233,7 @@ export function ChangeFailure({ error }: { readonly error: Error }) {
           {t('agentNotes.decision.openSession')}
         </Link>
       ) : null}
-    </Alert>
+    </Message>
   );
 }
 
@@ -361,11 +371,10 @@ function ActionBody({
       </DialogHeader>
       <DialogBody>
         <form ref={formRef} id={formId} noValidate onSubmit={submit} className="grid gap-4">
+          {error ? <ChangeFailure inDialog error={error} /> : null}
           <Typography variant="body-sm" className="text-content-secondary [overflow-wrap:anywhere]">
             {t('agentNotes.dialog.note', { title: entry.note.title })}
           </Typography>
-
-          {error ? <ChangeFailure error={error} /> : null}
 
           {action === 'resolve' ? (
             <Field invalid={Boolean(shown(errors.kind))} controlId={`${formId}-kind-group`}>

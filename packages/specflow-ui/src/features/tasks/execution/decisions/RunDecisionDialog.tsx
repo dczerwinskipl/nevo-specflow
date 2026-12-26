@@ -102,7 +102,7 @@ export function RunDecisionDialog({
         </DialogHeader>
         <DialogBody className="-mx-1.5 px-1.5">
           <div className="grid min-w-0 gap-4">
-            {error ? <StartFailure error={error} /> : null}
+            {error ? <StartFailure inDialog error={error} /> : null}
             <AgentSession
               mode="fresh"
               dense

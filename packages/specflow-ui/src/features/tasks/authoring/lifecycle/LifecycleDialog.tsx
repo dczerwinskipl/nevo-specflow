@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Alert,
   Button,
   Dialog,
   DialogBody,
@@ -12,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
   Field,
+  InlineNote,
   TextArea,
 } from '@nevo/ui';
 import type { SecuredWork } from '@nevo/specflow-contracts/workflow';
@@ -97,9 +97,9 @@ function DecisionForm({
         <DialogDescription>{copy.description}</DialogDescription>
       </DialogHeader>
       <DialogBody className="grid gap-4">
-        {error ? <RefusalAlert error={error} /> : null}
+        {error ? <RefusalAlert inDialog error={error} /> : null}
         {decision === 'approve' && missingContext.length > 0 ? (
-          <Alert
+          <InlineNote
             tone="attention"
             title={t('taskAuthoring.lifecycle.approveMissing', {
               count: missingContext.length,
@@ -107,7 +107,7 @@ function DecisionForm({
             })}
           >
             {t('taskAuthoring.lifecycle.approveMissingBody')}
-          </Alert>
+          </InlineNote>
         ) : null}
         {decision === 'cancel' ? (
           <CancelKeepsSetAside

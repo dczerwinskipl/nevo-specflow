@@ -1,8 +1,7 @@
-import { Collapsible, Icon, IconButton } from '@nevo/ui';
+import { Collapsible, IconButton, InlineNote } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import type { BranchUpdateAbortReport } from './api';
 import { PathList } from './paths';
-import { Note } from './StatusParts';
 import type { BranchStatusView, BranchUpdateEnded } from './statusView';
 
 export function Refused({
@@ -29,21 +28,24 @@ export function Refused({
         ];
 
   return (
-    <div className="grid gap-2" data-branch-status="refused" data-branch-update-refused="">
-      <Note tone="attention" title={title}>
-        {fix}
-      </Note>
-      {details ? (
-        <div className="pl-6">
+    <InlineNote
+      tone="attention"
+      title={title}
+      details={
+        details ? (
           <Collapsible density="inline" className="text-body-sm text-content-secondary">
             <Collapsible.Trigger>{t('git.branchUpdate.details')}</Collapsible.Trigger>
             <Collapsible.Content>
               <p>{details}</p>
             </Collapsible.Content>
           </Collapsible>
-        </div>
-      ) : null}
-    </div>
+        ) : undefined
+      }
+      data-branch-status="refused"
+      data-branch-update-refused=""
+    >
+      {fix}
+    </InlineNote>
   );
 }
 
@@ -55,11 +57,11 @@ function Aborted({ report }: { readonly report: BranchUpdateAbortReport }) {
 
   return (
     <div className="grid gap-2" data-branch-update-aborted="">
-      <Note tone={restored ? 'info' : 'attention'} title={t('git.branchUpdate.aborted')}>
+      <InlineNote tone={restored ? 'info' : 'attention'} title={t('git.branchUpdate.aborted')}>
         {restored
           ? t('git.branchUpdate.abortedRestored', { sha })
           : t('git.branchUpdate.abortedNotVerified', { sha })}
-      </Note>
+      </InlineNote>
       {report.untrackedLeft.length > 0 ? (
         <div className="grid gap-1 text-body-sm text-content-secondary">
           <span>
@@ -102,17 +104,9 @@ export function EndedNote({
     <div className="flex min-w-0 items-start gap-2" data-branch-update-ended={ended.kind}>
       <div className="grid min-w-0 flex-1 gap-1">
         {ended.kind === 'completed' ? (
-          <>
-            <p className="flex items-center gap-2 font-medium text-content-primary">
-              <Icon name="circle-check" size="sm" className="text-status-success" />
-              {t('git.branchUpdate.completed', { integration })}
-            </p>
-            {pushHint ? (
-              <p className="text-body-sm text-content-secondary">
-                {t('git.branchUpdate.pushHint')}
-              </p>
-            ) : null}
-          </>
+          <InlineNote tone="success" title={t('git.branchUpdate.completed', { integration })}>
+            {pushHint ? t('git.branchUpdate.pushHint') : null}
+          </InlineNote>
         ) : (
           <Aborted report={ended.report} />
         )}

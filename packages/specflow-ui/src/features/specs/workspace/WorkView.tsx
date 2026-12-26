@@ -53,6 +53,8 @@ const opening = 'pt-3 pb-4';
 const following = workspaceSectionDivider;
 /** A slot outlet's first section opens its column (its own wrapper carries the divider). */
 const opensColumn = '[&>*:first-child]:border-t-0 [&>*:first-child]:pt-3';
+/** The description stands closer to the title than a section; Secondary beside it starts level. */
+const besideDescription = 'peer-[:not(:empty)]/description:[&>*:first-child]:pt-1';
 /**
  * Below a 40rem page the Now block is a flush band whose own edge separates the next section: that
  * section drops its divider and keeps its top padding, and the band adds no space of its own below,
@@ -136,7 +138,7 @@ export function WorkView({ specId, data, archived = false, stale = false }: Work
       key="description"
       data-overview-description=""
       className={cn(
-        'min-w-0 pt-1 pb-1 empty:hidden [&>*:first-child]:mt-0',
+        'peer/description min-w-0 pt-1 pb-1 empty:hidden [&>*:first-child]:mt-0',
         twoColumns && mainColumnItem,
       )}
     >
@@ -249,7 +251,9 @@ export function WorkView({ specId, data, archived = false, stale = false }: Work
       key="secondary"
       ref={setSecondary}
       className={
-        twoColumns ? cn('col-start-2 row-span-5 row-start-2 min-w-0', opensColumn) : secondaryInline
+        twoColumns
+          ? cn('col-start-2 row-span-5 row-start-2 min-w-0', opensColumn, besideDescription)
+          : secondaryInline
       }
       data-overview-column="secondary"
     >

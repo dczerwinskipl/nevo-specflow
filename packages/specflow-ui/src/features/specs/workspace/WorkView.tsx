@@ -30,7 +30,7 @@ import {
   useMainSecondaryLayout,
   workspaceSectionDivider,
 } from '../../../shared/workspace-section';
-import { SpecificationNow, useSpecificationNowVisible } from '../../tasks';
+import { PendingCloseNotice, SpecificationNow, useSpecificationNowVisible } from '../../tasks';
 
 /** Content width (CSS px) from which the Overview shows Main and Secondary (spec §5.1). */
 export const OVERVIEW_TWO_COLUMN_MIN_WIDTH = MAIN_SECONDARY_MIN_WIDTH;
@@ -65,6 +65,8 @@ const outletAfterNowBand = '@max-[40rem]/app-content:[&>*:first-child]:border-t-
 export interface WorkViewProps {
   readonly specId?: string;
   readonly data: SpecificationWorkspaceData;
+  /** An archived Specification: the notice of a Close that is not finished stands in Now's place. */
+  readonly archived?: boolean;
   /** The workspace could not be refreshed (F6): NOW disables its state-changing commands. */
   readonly stale?: boolean;
 }
@@ -85,7 +87,7 @@ export interface WorkViewProps {
  * first measurement, so an Overview opening wide does not lay it out in one column first; two
  * columns show only once one of its sections renders something.
  */
-export function WorkView({ specId, data, stale = false }: WorkViewProps) {
+export function WorkView({ specId, data, archived = false, stale = false }: WorkViewProps) {
   const modules = useUiModules();
   const runtime = useWorkspaceRuntime();
   const id = specId ?? data.id;
@@ -197,6 +199,19 @@ export function WorkView({ specId, data, stale = false }: WorkViewProps) {
       />
     </div>
   ) : null;
+  // An archived Specification has no workflow; what its Close left to finish stands in Now's place.
+  const pendingClose = archived ? (
+    <div
+      key="pending-close"
+      className={cn(opening, nowBand, 'empty:hidden', twoColumns && mainColumnItem)}
+    >
+      <PendingCloseNotice
+        specId={id}
+        specTitle={data.title}
+        {...(data.key ? { specKey: data.key } : {})}
+      />
+    </div>
+  ) : null;
   const attention = attentionShown ? (
     <div
       key="attention"
@@ -258,6 +273,7 @@ export function WorkView({ specId, data, stale = false }: WorkViewProps) {
       >
         {summary}
         {description}
+        {pendingClose}
         {now}
         {attention}
         {main}

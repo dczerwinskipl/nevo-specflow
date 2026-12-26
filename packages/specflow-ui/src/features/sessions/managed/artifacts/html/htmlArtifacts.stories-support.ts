@@ -22,7 +22,11 @@ const standIn = `(() => {
   theme(start.theme);
   root.dataset.view = start.view;
   window.artifact = { answer: (text) => post({ type: 'answer', text }) };
-  addEventListener('message', (event) => theme(event.data.theme));
+  // A story asks whether the frame has reported everything: its size is measured between two paints.
+  addEventListener('message', ({ data }) => {
+    if (data.type === 'ask') requestAnimationFrame(() => requestAnimationFrame(() => post({ type: 'told' })));
+    else theme(data.theme);
+  });
   addEventListener('error', (event) => post({ type: 'error', reason: 'script', detail: event.message }));
   addEventListener('keydown', (event) => { if (event.key === 'Escape') post({ type: 'escape' }); });
   addEventListener('DOMContentLoaded', () => {

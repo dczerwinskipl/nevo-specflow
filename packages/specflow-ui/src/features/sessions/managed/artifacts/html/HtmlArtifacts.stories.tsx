@@ -107,6 +107,28 @@ const deliver = (frame: HTMLIFrameElement, data: unknown, from: Partial<MessageE
   );
 const twoPaints = () =>
   new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+/**
+ * The frame in view has reported its own size for the last time. On a slow start that report would
+ * otherwise come after an invented one, and take it back.
+ */
+const reported = async (frame: HTMLIFrameElement) => {
+  await new Promise<void>((resolve) => {
+    const listen = (event: MessageEvent<unknown>) => {
+      if (
+        event.source === frame.contentWindow &&
+        (event.data as { type?: unknown }).type === 'told'
+      ) {
+        window.removeEventListener('message', listen);
+        resolve();
+      }
+    };
+
+    window.addEventListener('message', listen);
+    frame.contentWindow!.postMessage({ type: 'ask' }, '*');
+  });
+  await twoPaints();
+};
+
 const preview = () => document.querySelector<HTMLElement>('[data-artifact-preview]');
 const scrollerOf = (canvasElement: HTMLElement) =>
   canvasElement.querySelector<HTMLElement>('[data-session-scroller]')!;
@@ -119,6 +141,7 @@ export const InAnAnswer: Story = {
     await settleViewport();
     const frame = await frameOf(canvasElement, 'Wybór godziny');
     await expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-forms');
+    await reported(frame);
     const box = () => frame.parentElement!.getBoundingClientRect().height;
     const before = box();
     const size = { type: 'size', height: 900, width: 100 };
@@ -219,9 +242,10 @@ export const GrowsAwayFromTheReader: Story = {
     const read = await within(canvasElement).findByText('Sala 20 ma okna na dziedziniec.');
     const scroller = scrollerOf(canvasElement);
     await scrollOwnerSettled(scroller);
-    void fireEvent.wheel(scroller);
+    void fireEvent.wheel(scroller, { deltaY: -100 });
     scroller.scrollTop = 0;
     const frame = await frameOf(canvasElement, 'Wybór godziny');
+    await reported(frame);
     const box = frame.parentElement!;
     frame.focus();
     const grow = async (height: number) => {
@@ -259,7 +283,7 @@ export const TallProposalPhone: Story = {
     // The arrow to the end takes a press only on itself: "Show all" may stand level with it.
     const scroller = scrollerOf(canvasElement);
     await scrollOwnerSettled(scroller);
-    void fireEvent.wheel(scroller);
+    void fireEvent.wheel(scroller, { deltaY: -100 });
     scroller.scrollTop = 0;
     const arrow = await waitFor(() => {
       const button = canvasElement.querySelector('[data-return-to-latest]');

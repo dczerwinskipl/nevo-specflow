@@ -156,9 +156,10 @@ function RepositoryScreen({
       remoteSection={remote?.section}
       attention={remote?.panel}
       onGoToChanges={goToChanges ? () => goToChanges('base') : undefined}
-      branchStatus={
+      branchStatus={(heading) => (
         <BranchUpdatePanel
           key={specId}
+          heading={heading}
           specId={specId}
           sessions={data.sessions.map((session) => ({
             id: session.id,
@@ -175,7 +176,7 @@ function RepositoryScreen({
           onOpenComparison={onOpenComparison}
           remote={remote?.branchUpdate}
         />
-      }
+      )}
       {...(workingTree ? { workingTree } : {})}
     />
   );

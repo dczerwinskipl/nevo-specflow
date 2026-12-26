@@ -162,6 +162,7 @@ export interface BranchUpdateRemote extends BranchStatusRemote {
  * again on focus and polled only while the update or its agent is active.
  */
 export function BranchUpdatePanel({
+  heading,
   specId,
   sessions,
   onOpenSession,
@@ -170,6 +171,8 @@ export function BranchUpdatePanel({
   onOpenComparison,
   remote,
 }: {
+  /** The section's heading: Update branch is centred beside it and the lines under it. */
+  readonly heading?: ReactNode;
   readonly specId: string;
   /** This Specification's Sessions: the ones Resolve with agent may continue in. */
   readonly sessions: readonly ResolverSessionOption[];
@@ -657,28 +660,36 @@ export function BranchUpdatePanel({
     const body = branchUpdateRefusal(status.error);
 
     return (
-      <div className="grid gap-2" data-branch-status="unread" role="alert">
-        <Note tone="attention" title={t('git.branchUpdate.statusFailed')}>
-          {body?.message ?? body?.error}{' '}
-          <TextAction onClick={() => void status.refetch()}>
-            {t('git.branchUpdate.checkAgain')}
-          </TextAction>
-        </Note>
-      </div>
+      <>
+        {heading}
+        <div className="grid gap-2" data-branch-status="unread" role="alert">
+          <Note tone="attention" title={t('git.branchUpdate.statusFailed')}>
+            {body?.message ?? body?.error}{' '}
+            <TextAction onClick={() => void status.refetch()}>
+              {t('git.branchUpdate.checkAgain')}
+            </TextAction>
+          </Note>
+        </div>
+      </>
     );
   }
 
+  const endedShown = ended !== undefined && data?.kind !== 'operation' ? ended : undefined;
+  // What was just answered comes under the heading, before the branch as it is now.
+  const answered = refusal !== undefined || endedShown !== undefined;
+
   return (
     <>
+      {answered ? heading : null}
       {refusal ? (
         <div className="pb-3" role="alert">
           <Note tone="danger" title={refusal} />
         </div>
       ) : null}
-      {ended && data?.kind !== 'operation' ? (
+      {endedShown ? (
         <div className="pb-3">
           <EndedNote
-            ended={ended}
+            ended={endedShown}
             integration={integration}
             pushHint={remote === undefined}
             onDismiss={() => setEnded(undefined)}
@@ -686,6 +697,7 @@ export function BranchUpdatePanel({
         </div>
       ) : null}
       <BranchStatus
+        heading={answered ? undefined : heading}
         view={view}
         // The counts compare the branch with its integration branch, never with its own upstream.
         counts={

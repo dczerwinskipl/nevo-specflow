@@ -48,15 +48,24 @@ export interface RepositoryViewProps {
   /**
    * The Branch status body (#264): ahead/behind, Update branch and its details,
    * and an open or just-finished branch update in the same section. Without it the section says
-   * the integration was not checked.
+   * the integration was not checked. It places the section's `heading` itself: Update branch stands
+   * beside the heading and the lines under it.
    */
-  readonly branchStatus?: ReactNode;
+  readonly branchStatus?: ((heading: ReactNode) => ReactNode) | undefined;
   /** The working tree as the operation knows it (a merge in progress is never Clean). */
   readonly workingTree?: RepositoryWorkingTree;
 }
 
 /** The divider above every section but the first, in either arrangement. */
 const DIVIDER = 'border-t border-divider-section';
+
+function SectionHeading({ children }: { readonly children: string }) {
+  return (
+    <Typography as="h2" variant="section-title" className="text-content-primary">
+      {children}
+    </Typography>
+  );
+}
 
 /** A flat section of the panel: its heading, then its content. A divider separates sections. */
 function Section({
@@ -72,11 +81,7 @@ function Section({
 }) {
   return (
     <section className={cn('grid gap-3 py-4', className)} data-repository-section={marker}>
-      {title ? (
-        <Typography as="h2" variant="section-title" className="text-content-primary">
-          {title}
-        </Typography>
-      ) : null}
+      {title ? <SectionHeading>{title}</SectionHeading> : null}
       {children}
     </section>
   );
@@ -228,10 +233,10 @@ export function RepositoryView({
           <Section
             key="branch-status"
             marker="branch-status"
-            title={t('git.panel.branchStatus')}
+            {...(branchStatus ? {} : { title: t('git.panel.branchStatus') })}
             className={cn(DIVIDER, twoColumns && cn(mainColumnItem, 'self-start'))}
           >
-            {branchStatus ?? (
+            {branchStatus?.(<SectionHeading>{t('git.panel.branchStatus')}</SectionHeading>) ?? (
               <p className="text-body-sm text-content-secondary">
                 {t('specification.repoNotChecked')}
               </p>

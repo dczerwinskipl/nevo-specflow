@@ -6,7 +6,7 @@ import { useBranchUpdateStatus } from '../branch-update/queries';
 import { ComparisonLine } from './ComparisonLine';
 import { DivergedPanel, type DivergedPanelActions } from './DivergedPanel';
 import { FirstPushDialog } from './FirstPushDialog';
-import { GitNotice } from './GitNotice';
+import { GitDetails, GitNotice } from './GitNotice';
 import { LastFetchedNotice } from './LastFetchedNotice';
 import { LocalIntegrationLine } from './LocalIntegrationLine';
 import {
@@ -203,10 +203,7 @@ export function useRepositoryRemote(
       ),
       notices:
         failure || local ? (
-          <div className="grid gap-1.5">
-            {failure ? (
-              <GitNotice tone="info" {...failure} action={fetching ? undefined : fetchAction} />
-            ) : null}
+          <div className="grid gap-2">
             {local ? (
               <LocalIntegrationLine
                 text={local.text}
@@ -222,8 +219,16 @@ export function useRepositoryRemote(
               />
             ) : null}
             {localNotice ? <GitNotice {...localNotice} /> : null}
+            {failure ? (
+              <GitNotice
+                tone="info"
+                text={failure.text}
+                action={fetching ? undefined : fetchAction}
+              />
+            ) : null}
           </div>
         ) : undefined,
+      noticeDetails: failure?.detail ? <GitDetails>{failure.detail}</GitDetails> : undefined,
     },
   };
 }

@@ -964,8 +964,9 @@ export function RepositoryScreenFixture({
             }
           : { repoContext: { ...repo, syncStatus: t('git.panel.localOnly') } })}
         onGoToChanges={() => undefined}
-        branchStatus={
+        branchStatus={(heading) => (
           <BranchUpdatePanel
+            heading={heading}
             specId={SPEC_ID}
             sessions={[
               {
@@ -982,7 +983,7 @@ export function RepositoryScreenFixture({
             onOpenComparison={onOpenComparison}
             remote={remote?.branchUpdate}
           />
-        }
+        )}
         {...(workingTree
           ? { workingTree }
           : remote

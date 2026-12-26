@@ -12,6 +12,8 @@ export {
 
 export { ProjectGitCapabilities, SpecCapabilities } from '@nevo/specflow-contracts/specs';
 export { specScope, type ProjectIdSource } from './scope';
+export { authorizeCheckout } from './branch-update/authorize-checkout';
+export { branchUpdateRefusal } from './branch-update/errors';
 export type { FirstStepStarter } from './create/first-step';
 export { readRecordFile, writeRecordFile } from './create/record-file';
 export { composeWorkspaceActivity } from './workspace/activity';

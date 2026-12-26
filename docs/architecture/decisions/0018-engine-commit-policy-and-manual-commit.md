@@ -16,6 +16,7 @@ related:
   - adr.0013-engine-owned-commits-and-protected-branches
   - adr.0016-engine-owned-document-commits
   - adr.0017-definitions-as-project-data
+  - adr.0044-git-remote
   - reference.configuration.specflow-git-worktrees
   - architecture.runtime.configuration
   - architecture.runtime.specification-documents
@@ -186,6 +187,8 @@ extends decision 8: the owner's commit of checkout files takes chosen paths, not
     `GIT_POLICY_INVALID` (project and local); the local `git.commits` may contain only `auto`.
 
 ## Future: push (out of scope)
+
+[ADR 0044](0044-git-remote.md) adds push as this separate capability, under the conditions below.
 
 Push is a separate capability and is **not** added here. Reasons it must be separate: the Engine has no push capability
 today; a push needs credentials, and the Engine runs Git as detached children with no terminal, so credential helpers

@@ -85,7 +85,10 @@ The current feature-owned resources are:
   `spec.close-specification`, `spec.start-session`, `spec.update-branch` (the branch update of a
   Specification from its integration branch, its conflict resolution with an agent, Continue,
   Abort and Recover; granted wherever `spec.manage` is). The update's reads need `spec.view`; a
-  change needs `spec.update-branch` on every Specification of the checkout. Resolve with agent also
+  change needs `spec.update-branch` on every Specification of the checkout, and so does pulling the
+  branch from the project's Git remote. Pushing it there needs `spec.push-branch` on every
+  Specification of the checkout, also granted wherever `spec.manage` is; pulling the local
+  integration branch needs `project-git.integrate`. Resolve with agent also
   needs what a write Turn needs (`session.execute-write`, never Specification-scoped, with
   `spec.start-session` and `session.create` for a new Session or `session.manage` on a chosen one),
   and Stop agent & abort needs `session.manage` on the Session whose Turn it stops;
@@ -106,6 +109,8 @@ The current feature-owned resources are:
   from the Specification's branch, not only its agent attempt commits, and the range reads of the
   branch against its integration branch (#428 B4), which have no other route; all of them still
   require `spec.view` ([ADR 0039](../../decisions/0039-branch-commits-readable-with-repository-view.md)).
+  It also lists the commits to push and to pull. `repository.fetch` (fetch from the project's Git
+  remote) has the same roles and the same scope rule ([ADR 0044](../../decisions/0044-git-remote.md)).
 
 There is intentionally no `spec.list` capability. A Specs collection endpoint requires the subject
 to possess `spec.view` in at least one scope, then filters rows with target-specific `spec.view`

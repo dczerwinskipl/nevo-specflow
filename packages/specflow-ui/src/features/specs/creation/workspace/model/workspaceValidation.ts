@@ -7,7 +7,7 @@ import {
 import type { CreateOptionsView } from './createOptionsView';
 import { message, type Message } from '../../../../../i18n/message';
 import type { WorkspaceChoice } from './workspaceChoice';
-import { baseConfigMessage, noUsableBaseConfig, selectedBaseConfig } from './baseConfig';
+import { baseConfigMessage, noUsableBaseConfig } from './baseConfig';
 import {
   branchPreview,
   readableBranchName,
@@ -53,7 +53,7 @@ export function revalidate(choice: WorkspaceChoice, options: CreateOptionsView):
 
   errors.base = noUsableBaseConfig(options)
     ? message('create.workspace.baseConfigNone')
-    : (errors.base ?? baseConfigMessage(selectedBaseConfig(choice, options)));
+    : (errors.base ?? baseConfigMessage(choice, options));
   if (errors.base === undefined) {
     delete errors.base;
   }

@@ -40,6 +40,7 @@ describe('capability discovery contracts', () => {
           'close-specification': false,
           'start-session': false,
           'update-branch': false,
+          'push-branch': false,
         },
       }),
     ).toBe(true);
@@ -63,6 +64,7 @@ describe('capability discovery contracts', () => {
         'close-specification': false,
         'start-session': false,
         'update-branch': false,
+        'push-branch': false,
       },
     };
 

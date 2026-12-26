@@ -8,6 +8,7 @@
  * its Turns ran, `Nevo-Resolver-Session: <session id>`, then `Nevo-Provider: <provider id>` and
  * `Nevo-Model: <model id>` of each agent, in that order. {@link parseSpecFlowTrailers} reads both.
  */
+import { integrationName } from '../integration-branch';
 import type { BranchUpdatePlan, ConflictKind, ResolverRecord } from './model';
 
 const short = (sha: string): string => sha.slice(0, 12);
@@ -63,11 +64,11 @@ export function branchUpdateMessage(input: BranchUpdateMessageInput): BranchUpda
     resolver.agents.map((agent) => `${agentName(agent)} in Session ${resolver.sessionId}`),
   );
   const lines = [
-    `Brings ${plan.branch} up to date with ${integration.branch} at ${short(integration.commit)}.`,
+    `Brings ${plan.branch} up to date with ${integrationName(integration)} at ${short(integration.commit)}.`,
     ...(plan.bridge !== undefined
       ? [
           `Merged from the start point ${short(plan.bridge.startCommit)}: the owner confirmed ` +
-            `${integration.branch} already contains its work.`,
+            `${integrationName(integration)} already contains its work.`,
         ]
       : []),
     ...(input.conflicts === 0
@@ -97,12 +98,12 @@ export function branchUpdateMessage(input: BranchUpdateMessageInput): BranchUpda
   ];
 
   return {
-    subject: `spec(update): merge ${integration.branch} into ${plan.branch}`,
+    subject: `spec(update): merge ${integrationName(integration)} into ${plan.branch}`,
     body: lines.join('\n'),
     trailers: [
       'Nevo-Action: branch-update',
       ...plan.occupants.map((specId) => `Nevo-Spec: ${specId}`),
-      `Nevo-Integration: ${integration.branch}`,
+      `Nevo-Integration: ${integrationName(integration)}`,
       `Nevo-Integration-Commit: ${integration.commit}`,
       `Nevo-Base: ${plan.base}`,
       ...(plan.bridge !== undefined ? [`Nevo-Assumes-Integrated: ${plan.bridge.startCommit}`] : []),
@@ -120,7 +121,7 @@ export function bridgeMessage(
   startCommit: string,
 ): { readonly subject: string; readonly trailers: Readonly<Record<string, string>> } {
   return {
-    subject: `spec(update): treat ${plan.integration.branch} as containing ${short(startCommit)} (squash-merged)`,
+    subject: `spec(update): treat ${integrationName(plan.integration)} as containing ${short(startCommit)} (squash-merged)`,
     trailers: { 'Nevo-Assumes-Integrated': startCommit },
   };
 }
@@ -152,7 +153,7 @@ export interface SpecFlowTrailers {
     readonly sessionId: string;
     readonly agents: readonly TrailerAgent[];
   }[];
-  /** `Nevo-Integration` / `Nevo-Integration-Commit` of a branch update. */
+  /** `Nevo-Integration` (`main`, `origin/main`) and `Nevo-Integration-Commit` of a branch update. */
   readonly integration?: { readonly branch: string; readonly commit?: string };
   readonly conflicts?: number;
 }

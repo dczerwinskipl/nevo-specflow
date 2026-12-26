@@ -16,6 +16,7 @@ import {
 import type { CreateSpecificationInput } from './input';
 export type { CreateSpecificationInput, CreateSpecificationTarget } from './input';
 import { commitBinding } from './binding/binding';
+import { fetchCreateBase } from './git/base-fetch';
 import { ensureScaffoldCommitted } from './git/commit';
 import { openVersionControl } from '../../version-control';
 import {
@@ -128,7 +129,7 @@ export async function inspectCreateSpecification(
 }
 
 /**
- * Offline, idempotent create use case. The Engine alone owns Git/FS/registry
+ * Idempotent create use case; its only network access is a best-effort fetch (`fetchCreateBase`). The Engine alone owns Git/FS/registry
  * mutations: HTTP/CLI will only adapt and authorize this operation in E2.T05.
  */
 /**
@@ -166,6 +167,8 @@ export async function createSpecificationWithIntent(
   /** Internal test seam: the platform the Windows path bound is judged for. */
   windowsPathBound?: WindowsPathBoundOptions,
 ): Promise<CreatedSpecification> {
+  // Before the reservation, which holds the control lock: a fetch can take a minute.
+  await fetchCreateBase(engine, operationId, intent);
   const run = () =>
     createWithVerifiedIntent(
       engine,

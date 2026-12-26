@@ -144,7 +144,7 @@ export const RefusedMissingBranch: Story = {
   args: { scenario: 'refused-missing' },
   play: async ({ canvasElement }) => {
     const block = await section(canvasElement);
-    await expect(block.getByText('There is no local branch main.')).toBeVisible();
+    await expect(block.getByText('There is no branch main.')).toBeVisible();
   },
 };
 

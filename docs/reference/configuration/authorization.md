@@ -109,6 +109,10 @@ of every commit of a Specification's branch and its comparison with the integrat
 branch changes, View incoming changes), while a Specification- or Session-scoped assignment keeps
 the attempt-only rule, its agent attempt commits, and compares nothing
 ([ADR 0039](../../architecture/decisions/0039-branch-commits-readable-with-repository-view.md)).
+`repository.fetch` (fetch from the project's Git remote) is checked at `{projectId}` only as well
+([ADR 0044](../../architecture/decisions/0044-git-remote.md)). `spec.push-branch` (push a
+Specification's branch to that remote) and `spec.update-branch` (update it, and pull it from the
+remote) are needed on every Specification of the checkout.
 
 Two Session capabilities gate provider authority rather than Session access:
 `session.execute-write` admits write-mode create, Turn start and interaction responses (denial,
@@ -121,9 +125,8 @@ The exact rule is in [Runtime authorization](../../architecture/runtime/auth/aut
 
 - `viewer`: `spec.view`, `session.view`, `workspace.view`, `docs.view`;
 - `developer`: viewer capabilities plus `spec.create`, `spec.manage`, `spec.close-worktree`,
-  `spec.close-specification`, `spec.start-session`, `spec.update-branch`, `session.create`,
-  `session.manage`,
-  `session.delete`, `session.execute-write`, `repository.view`;
+  `spec.close-specification`, `spec.start-session`, `spec.update-branch`, `spec.push-branch`,
+  `session.create`, `session.manage`, `session.delete`, `session.execute-write`, `repository.view`, `repository.fetch`;
 - `admin`: developer capabilities plus `session.view-provider-limits`, `settings.view`,
   `settings.manage`, `project-git.integrate`, `project-git.close-workspace`.
 

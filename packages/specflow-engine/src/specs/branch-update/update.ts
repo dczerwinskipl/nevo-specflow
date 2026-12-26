@@ -8,6 +8,7 @@ import { openVersionControl } from '../../version-control';
 import { flushDocumentCommits } from '../documents/queue';
 import { assertSharedResourcesAvailable } from '../coordination/resources';
 import { SharedResourceError } from '../durable/claims';
+import { integrationName, integrationTip } from '../integration-branch';
 import {
   gitOperationState,
   isAncestor,
@@ -28,6 +29,7 @@ import {
   branchUpdateError,
   resourcesForBranchUpdate,
   type BranchUpdateBase,
+  type BranchUpdateFrom,
   type BranchUpdateJournal,
   type BranchUpdatePlan,
 } from './model';
@@ -42,6 +44,8 @@ export interface BranchUpdateRequest {
   readonly specId: string;
   /** UUID chosen by the caller: the same id replays the same operation. */
   readonly operationId: string;
+  /** Absent: the integration branch. */
+  readonly from?: BranchUpdateFrom;
   readonly base: BranchUpdateBase;
   /** The `fingerprint` of the preview the owner saw. */
   readonly previewFingerprint: string;
@@ -59,8 +63,8 @@ export type BranchUpdateResult =
   | { readonly kind: 'operation'; readonly operation: BranchUpdateOperationView };
 
 /**
- * Updates the branch of `specId`'s checkout from its integration branch: rechecks the preview the
- * owner saw, reserves the journal, merges, and commits a clean merge in the same request. A merge
+ * Updates the branch of `specId`'s checkout from its integration branch, or from its own counterpart
+ * on the remote (`from: 'upstream'`, ADR 0044): rechecks the preview the owner saw, reserves the journal, merges, and commits a clean merge in the same request. A merge
  * with conflicts stops in `conflicts` and waits for the owner (Continue or Abort).
  */
 export async function updateBranch(
@@ -69,9 +73,15 @@ export async function updateBranch(
   hooks: BranchUpdateHooks = {},
   options: BranchUpdateReadOptions = {},
 ): Promise<BranchUpdateResult> {
+  const from = request.from ?? 'integration';
   const replay = await findBranchUpdateJournal(engine.context, request.operationId);
   if (replay !== undefined) {
-    if (replay.plan.specId !== request.specId || replay.plan.base !== request.base) {
+    const { specId, base, integration } = replay.plan;
+    if (
+      specId !== request.specId ||
+      base !== request.base ||
+      (integration.source === 'upstream') !== (from === 'upstream')
+    ) {
       throw branchUpdateError(
         'BRANCH_UPDATE_INVALID',
         'This operationId belongs to another branch update.',
@@ -88,7 +98,7 @@ export async function updateBranch(
   const target = (await backfillCreatedFor(engine, resolved.workspace))
     ? await resolveBranchUpdateTarget(engine, request.specId)
     : resolved;
-  const seen = await previewForTarget(engine, target);
+  const seen = await previewForTarget(engine, target, from);
   assertUpdatable(seen);
   if (seen.relation?.upToDate === true) {
     return { kind: 'up-to-date' };
@@ -98,7 +108,7 @@ export async function updateBranch(
     throw staleRefusal(seen);
   }
 
-  const preview = await afterDocumentCommits(engine, target, seen, options);
+  const preview = await afterDocumentCommits(engine, target, from, seen, options);
   if (preview.relation?.upToDate === true) {
     return { kind: 'up-to-date' };
   }
@@ -121,8 +131,8 @@ export async function updateBranch(
     if (request.confirmStartPointIntegrated !== startPoint.startCommit) {
       throw branchUpdateError(
         'BRANCH_UPDATE_CONFIRMATION_REQUIRED',
-        `Confirm that ${integration.branch} already contains the work of ${startPoint.startCommit.slice(0, 12)}: ` +
-          `the update takes ${integration.branch}'s version of ${String(startPoint.skipped.length)} files of it.`,
+        `Confirm that ${integrationName(integration)} already contains the work of ${startPoint.startCommit.slice(0, 12)}: ` +
+          `the update takes ${integrationName(integration)}'s version of ${String(startPoint.skipped.length)} files of it.`,
         { startPoint },
       );
     }
@@ -130,7 +140,7 @@ export async function updateBranch(
     if (startPoint.specRecordsChanged.length > 0) {
       throw branchUpdateError(
         'BRANCH_UPDATE_BLOCKED',
-        `${integration.branch} changed this checkout's own Specification records.`,
+        `${integrationName(integration)} changed this checkout's own Specification records.`,
         { paths: startPoint.specRecordsChanged },
       );
     }
@@ -182,6 +192,7 @@ export async function updateBranch(
     integration: {
       branch: integration.branch,
       source: integration.source,
+      ...(integration.remote !== undefined ? { remote: integration.remote } : {}),
       commit: integrationCommit,
     },
     base: request.base,
@@ -216,12 +227,10 @@ function assertUpdatable(preview: BranchUpdatePreview): void {
   }
 }
 
+const STALE_MESSAGE = 'The branch, what it merges or the checkout changed.';
+
 const staleRefusal = (preview: BranchUpdatePreview) =>
-  branchUpdateError(
-    'BRANCH_UPDATE_STALE',
-    'The branch, its integration branch or the checkout changed since the preview: review it again.',
-    { preview },
-  );
+  branchUpdateError('BRANCH_UPDATE_STALE', STALE_MESSAGE, { preview });
 
 /**
  * The preview the update runs on (S7): the one the owner saw, or, when it named queued document
@@ -232,6 +241,7 @@ const staleRefusal = (preview: BranchUpdatePreview) =>
 async function afterDocumentCommits(
   engine: SpecFlowEngine,
   target: BranchUpdateTarget,
+  from: BranchUpdateFrom,
   seen: BranchUpdatePreview,
   options: BranchUpdateReadOptions,
 ): Promise<BranchUpdatePreview> {
@@ -246,7 +256,7 @@ async function afterDocumentCommits(
     workspaceId: target.workspace.workspaceId,
     root: target.root,
   });
-  const after = await previewForTarget(engine, target);
+  const after = await previewForTarget(engine, target, from);
   assertUpdatable(after);
   if (
     after.integration?.commit !== seen.integration?.commit ||
@@ -274,15 +284,11 @@ async function reserve(
       registry.revision !== plan.registryRevision ||
       (await resolveCommit(plan.root, 'HEAD')) !== plan.head ||
       (await attachedBranch(plan.root)) !== plan.branch ||
-      (await resolveCommit(plan.root, 'refs/heads/' + plan.integration.branch)) !==
-        plan.integration.commit ||
+      (await integrationTip(plan.root, plan.integration)) !== plan.integration.commit ||
       (await statusEntries(plan.root)).length > 0 ||
       (await gitOperationState(plan.root)).mergeHead !== undefined
     ) {
-      throw branchUpdateError(
-        'BRANCH_UPDATE_STALE',
-        'The branch, its integration branch or the checkout changed since the preview: review it again.',
-      );
+      throw branchUpdateError('BRANCH_UPDATE_STALE', STALE_MESSAGE);
     }
 
     try {

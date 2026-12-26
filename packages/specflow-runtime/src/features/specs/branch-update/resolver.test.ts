@@ -20,7 +20,12 @@ const operation = {
   stage: 'conflicts',
   branch: 'feat/x',
   head: 'a'.repeat(40),
-  integration: { branch: 'main', source: 'configured', commit: 'b'.repeat(40) },
+  integration: {
+    branch: 'main',
+    source: 'configured',
+    remote: 'origin',
+    commit: 'b'.repeat(40),
+  },
   base: 'git',
   conflicts: [
     { path: 'src/a.ts', kind: 'content' },
@@ -158,6 +163,7 @@ describe('Resolve with agent', () => {
       providerId: 'codex',
       modelId: 'model-a',
       mode: 'workspace-write',
+      title: 'Resolve conflicts: origin/main into feat/x',
     });
     expect(vi.mocked(s.value.create).mock.calls[0]![2]).toEqual({
       specId,
@@ -171,6 +177,7 @@ describe('Resolve with agent', () => {
       ids: { turnId: result.turnId },
     });
     const { message } = input as { message: string };
+    expect(message).toContain('SpecFlow is merging `origin/main` at');
     expect(message).toContain('`src/a.ts` (content)');
     expect(message).toContain('`logo.png` (binary)');
     expect(message).toMatch(/git commit/u);

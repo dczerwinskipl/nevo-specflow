@@ -3,6 +3,7 @@ import type {
   BranchCommitPage,
   BranchUpdateAbortReport,
   BranchUpdateErrorBody,
+  BranchUpdateFrom,
   BranchUpdateOperation,
   BranchUpdateResolverRequest,
   BranchUpdateResolverResult,
@@ -24,12 +25,21 @@ export interface ContinueChoice {
 
 /** Update a Specification branch from its integration branch (#264, `/api/specs/:specId/branch…`). */
 export interface BranchUpdateApi {
-  status(specId: string, signal?: AbortSignal): Promise<BranchUpdateStatusView>;
+  /**
+   * `from`: what the preview would merge, the integration branch unless it says `upstream` (the
+   * branch of the same name on the remote). An open update is returned whatever it merges.
+   */
+  status(
+    specId: string,
+    signal?: AbortSignal,
+    from?: BranchUpdateFrom,
+  ): Promise<BranchUpdateStatusView>;
   update(
     specId: string,
     input: {
       readonly operationId: string;
       readonly base: 'git' | 'start-point';
+      readonly from?: BranchUpdateFrom;
       readonly previewFingerprint: string;
       readonly confirmConsequences?: boolean;
       readonly confirmStartPointIntegrated?: string;
@@ -87,7 +97,8 @@ export function createRuntimeBranchUpdateApi(transport: ApiTransport): BranchUpd
   const command = { operation: 'specs.branchUpdate.command' };
 
   return {
-    status: (specId, signal) => transport.get(base(specId), { signal }),
+    status: (specId, signal, from) =>
+      transport.get(base(specId) + (from ? `?from=${from}` : ''), { signal }),
     update: (specId, input) => transport.post(base(specId), input, command),
     readiness: (specId, operationId, choice, signal) => {
       const query = [

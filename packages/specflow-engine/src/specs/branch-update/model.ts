@@ -3,12 +3,14 @@
  * update and its state machine. Pure model: the journal, the stages, their facts and the limits. No
  * I/O.
  *
- * The Engine merges the LOCAL integration branch into the branch of the Specification's checkout
- * (`git merge --no-ff --no-commit`), in that checkout, and concludes the merge itself. Nothing is
- * fetched, pushed or rebased.
+ * The Engine merges the integration branch (the remote's as of the last fetch, else the local one,
+ * ADR 0044) into the branch of the Specification's checkout (`git merge --no-ff --no-commit`), in
+ * that checkout, and concludes the merge itself. With `from: 'upstream'` it merges the branch's own
+ * counterpart on the remote instead. An update fetches, pushes and rebases nothing.
  */
 import type { ExecutorIdentity } from '../../project/process/executor-identity';
 import type { PayloadEvidence } from '../durable/payload-store';
+import type { IntegrationBranch } from '../integration-branch';
 
 /** The only journal format this Engine writes and interprets. */
 export const BRANCH_UPDATE_JOURNAL_VERSION = 1;
@@ -161,8 +163,11 @@ export interface PinnedConflict extends ConflictEntry {
   readonly pinned: string | null;
 }
 
-/** Where the integration branch comes from: the linked workspace's pinned destination, or `git.integrationTargetBranch`. */
-export type IntegrationSource = 'pinned' | 'configured';
+/** What an update merges: the integration branch, or the branch of the same name on the remote. */
+export type BranchUpdateFrom = 'integration' | 'upstream';
+
+/** Where the merged branch comes from: an integration branch as it is named, or `upstream`. */
+export type IntegrationSource = IntegrationBranch['source'] | 'upstream';
 
 /** What is merged: Git's own merge base, or the start commit of the Specification (the bridge). */
 export type BranchUpdateBase = 'git' | 'start-point';
@@ -200,7 +205,9 @@ export interface BranchUpdatePlan {
   readonly integration: {
     readonly branch: string;
     readonly source: IntegrationSource;
-    /** The local integration tip T, pinned. */
+    /** The remote T was read from; absent: the local branch. */
+    readonly remote?: string;
+    /** The tip T of the merged branch, pinned. */
     readonly commit: string;
   };
   readonly base: BranchUpdateBase;

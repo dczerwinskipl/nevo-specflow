@@ -8,7 +8,6 @@ import { describe, expect, it } from 'vitest';
 import { readProjectGitPolicy } from '../src/version-control/worktrees/config';
 
 import {
-  DEFAULT_BASE_REF,
   DEFAULT_BRANCH_PATTERN,
   normalizeBaseRef,
   effectiveAutoCommit,
@@ -58,13 +57,11 @@ describe('Version Control worktree policy (VC01)', () => {
     expect(parseGitWorktreePolicy({ git: { enabled: true } })).toEqual({
       enabled: true,
       branchPattern: DEFAULT_BRANCH_PATTERN,
-      baseRef: DEFAULT_BASE_REF,
       commits: { protectedBranches: [] },
     });
     expect(parseGitWorktreePolicy({})).toEqual({
       enabled: false,
       branchPattern: DEFAULT_BRANCH_PATTERN,
-      baseRef: DEFAULT_BASE_REF,
       commits: { protectedBranches: [] },
     });
   });
@@ -101,9 +98,12 @@ describe('Version Control worktree policy (VC01)', () => {
     expect(resolveWorktreeBranch(policy, 'my-spec', '12345678', 'topic/custom')).toBe(
       'topic/custom',
     );
-    expect(normalizeBaseRef(policy.baseRef)).toBe('refs/heads/develop');
+    expect(normalizeBaseRef(policy.baseRef!)).toBe('refs/heads/develop');
     expect(normalizeBaseRef('HEAD')).toBe('HEAD');
     expect(normalizeBaseRef('refs/tags/v1.0')).toBe('refs/tags/v1.0');
+    expect(normalizeBaseRef('refs/remotes/origin/main')).toBe('refs/remotes/origin/main');
+    expect(() => normalizeBaseRef('refs/remotes/origin')).toThrow();
+    expect(() => normalizeBaseRef('origin/main')).toThrow();
     expect(normalizeBaseRef('0123456789abcdef0123456789abcdef01234567')).toBe(
       '0123456789abcdef0123456789abcdef01234567',
     );
@@ -135,7 +135,7 @@ describe('Version Control worktree policy (VC01)', () => {
     expect(() => validateBranchName(branch)).toThrow();
   });
 
-  it.each(['-bad', 'origin/main', 'HEAD^{commit}', 'refs/remotes/origin/main', 'bad..ref'])(
+  it.each(['-bad', 'origin/main', 'HEAD^{commit}', 'refs/remotes/origin', 'bad..ref'])(
     'rejects unsupported base ref %s',
     (ref) => {
       expect(() => validateBaseRef(ref)).toThrow();

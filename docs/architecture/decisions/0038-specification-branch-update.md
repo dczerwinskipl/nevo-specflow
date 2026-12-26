@@ -24,6 +24,7 @@ related:
   - adr.0027-locks-released-only-on-positive-evidence
   - adr.0028-agent-executions-scoped-to-their-checkout
   - adr.0037-discarded-work-snapshot
+  - adr.0044-git-remote
   - reference.cli.specflow-specification-commands
   - product.specflow.ui.specification-repository
 ---
@@ -38,6 +39,10 @@ PR #401.
 It **amends** ADR 0026: the sentence that SpecFlow has no action that updates a branch no longer
 holds; a Specification branch older than the project's definitions is brought up to date with
 Update branch.
+
+It is **amended by** [ADR 0044](0044-git-remote.md): the integration branch is the remote's when there is
+one, SpecFlow fetches and pushes, and a diverged branch is merged with its own remote counterpart by
+this operation.
 
 ## Context
 

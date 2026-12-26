@@ -326,9 +326,11 @@ async function renderedBrief(
     ? await interruptedTurnEnding(attempts, context, turnEnding)
     : undefined;
   const previousAttemptTurnIds = await previousAttemptTurnsOf(attempts, context);
+  const automation = await attempts.workflow.decisionAutomation?.(scope.specId);
   const sections = composeAgentBrief({
     context,
     scope,
+    automated: automation?.state === 'on',
     ...(interruptedTurn ? { interruptedTurn } : {}),
     ...(agentInstructions !== undefined ? { repositoryInstructions: agentInstructions } : {}),
   });

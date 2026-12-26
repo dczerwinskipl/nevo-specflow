@@ -203,7 +203,7 @@ async function engineDirtySet(
  */
 export async function openAgentAttempts(
   engine: SpecFlowEngine,
-  options: Pick<OpenWorkflowOptions, 'projectDocument'> = {},
+  options: Pick<OpenWorkflowOptions, 'projectDocument' | 'decisionAutomation'> = {},
 ): Promise<AgentAttemptDependencies> {
   const workflow = await openWorkflow(engine, options);
 

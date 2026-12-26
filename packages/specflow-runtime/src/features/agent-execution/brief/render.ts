@@ -108,6 +108,8 @@ export interface BriefInput {
    * its path from the repository root. Absent: the brief points to `AGENTS.md` when there is one.
    */
   readonly repositoryInstructions?: string;
+  /** Automation runs the Specification's Tasks: a question would stop it. */
+  readonly automated?: boolean;
 }
 
 /** The stable ids of the brief's sections, in the order they are rendered. */
@@ -377,12 +379,69 @@ function verdictText(verdict: StepContext['finish']['transitions'][number]['verd
 }
 
 /**
+ * Where a choice only the owner makes goes. The owner is asked in the Session, at once, wherever
+ * they can answer: in every step of the Specification (it prepares the work, so nothing starts from
+ * an open question) and in a Task nobody automates. A question that may need a new design has the
+ * option to escalate, and a decision request is what the agent leaves when the owner picks it. Only a
+ * Task attempt while automation runs leaves one without asking, so it does not stop the other Tasks.
+ */
+function ownerChoiceRows(
+  scope: AgentWriteScope,
+  automated: boolean,
+  escalating: string | undefined,
+): (readonly [have: string, how: string, then: string])[] {
+  const choice =
+    'A change of the approved scope, requirements, design or public API, or another choice only the owner makes';
+  if (scope.taskId === undefined || !automated) {
+    const task = scope.taskId !== undefined;
+
+    return [
+      [
+        choice,
+        `Ask in the Session now, with your question tool when you have one: what is to be decided, the options, the one you recommend and why, in plain words. Ask what is open together. Never leave the question to a note${
+          task ? '' : ', a Task'
+        } or your feedback`,
+        task
+          ? 'Wait for the answer and work by it. What it changes outside your scope goes into `notes add`, with the answer, so nobody asks again'
+          : 'Wait for the answer, put it into the documents and Tasks, then finish',
+      ],
+      [
+        'The same, and an answer may need the solution designed again: a new business case to handle, for example, and not a rule of this work',
+        'The same question, with one more option: escalate, so it is decided outside this step',
+        `When the owner picks it: \`notes add --decision\` with the question and your recommendation, complete what is already clear, then ${
+          escalating !== undefined
+            ? `finish with ${escalating}, which suspends this Task`
+            : 'finish and say in the feedback what waits for the decision'
+        }`,
+      ],
+    ];
+  }
+
+  return [
+    [
+      `${choice}, and your result does not depend on the answer`,
+      'A decision request: `notes add --decision`, or `notes escalate` for an open note, with what you would decide and why (`--recommend`, `--because`); with `--recommend-return <step>` only when the Tasks that start next would have to be redone, because it stops them all',
+      'Finish normally; do not decide it yourself',
+    ],
+    [
+      'The same, and you cannot finish, or only by assuming the answer',
+      escalating !== undefined
+        ? 'The decision request, and why you stop in the finish feedback'
+        : 'Ask in the Session',
+      escalating !== undefined
+        ? `Finish with ${escalating}, which suspends this Task`
+        : 'Wait for the answer',
+    ],
+  ];
+}
+
+/**
  * The one table that says where each thing the agent has to say goes (`routing`): generated from
  * the step's own results and gates, the subject and the operations the scope admits, never from a
  * step's name. Which results send the judged work back is the Engine's reading (`judgingResults`);
  * when the results do not say it, neither does the table.
  */
-function renderRouting(context: StepContext, scope: AgentWriteScope): string[] {
+function renderRouting(context: StepContext, scope: AgentWriteScope, automated: boolean): string[] {
   const { transitions } = context.finish;
   const named = (found: typeof transitions) =>
     found
@@ -409,7 +468,7 @@ function renderRouting(context: StepContext, scope: AgentWriteScope): string[] {
       ? [
           [
             "The owner's approval of the work you finish",
-            'The finish feedback: what the owner approves with this result and what to check. No decision request for the same approval, also when a document still lists it as open',
+            'The finish feedback: what the owner approves with this result and what to check. No question or decision request for the same approval, also when a document still lists it as open',
             `Finish; the owner confirms ${
               confirmed.every((transition) => transition.result !== undefined)
                 ? named(confirmed)
@@ -442,24 +501,11 @@ function renderRouting(context: StepContext, scope: AgentWriteScope): string[] {
               ? 'Continue without asking the owner; the note rule of your finish counts such a note too'
               : 'Continue without asking the owner',
           ] as const,
-          [
-            'A change of the approved scope, requirements, design or public API, or another choice only the owner makes, and your result does not depend on the answer',
-            `A decision request: \`notes add --decision\`, or \`notes escalate\` for an open note, with what you would decide and why (\`--recommend\`, \`--because\`)${
-              scope.taskId !== undefined
-                ? '; with `--recommend-return <step>` only when the Tasks that start next would have to be redone, because it stops them all'
-                : ''
-            }`,
-            'Finish normally; do not decide it yourself',
-          ] as const,
-          [
-            'The same, and you cannot finish, or only by assuming the answer',
-            escalating.length > 0
-              ? 'The decision request, and why you stop in the finish feedback'
-              : 'Ask in the Session',
-            escalating.length > 0
-              ? `Finish with ${named(escalating)}, which suspends this Task`
-              : 'Wait for the answer',
-          ] as const,
+          ...ownerChoiceRows(
+            scope,
+            automated,
+            escalating.length > 0 ? named(escalating) : undefined,
+          ),
         ]
       : []),
     [
@@ -2054,7 +2100,7 @@ export function composeAgentBrief(input: BriefInput): readonly BriefSection[] {
   add('operations-allowed', renderAllowedOperations(scope, formContext));
   add('operations-syntax', renderOperationSyntax(scope, formContext));
   if (scope.attempt !== undefined) {
-    add('routing', renderRouting(context, scope));
+    add('routing', renderRouting(context, scope, input.automated ?? false));
     add(
       'finishing',
       renderFinish(

@@ -574,7 +574,13 @@ owner's instruction, fenced like the note, and the command that gives it back to
 scope has it. `decision-requests` holds
 `AGENT_DECISION_REQUEST_CARRY_OUT_INSTRUCTIONS` verbatim (never to settle one that waits for the
 owner, carry out a decision then resolve with `--decision`, no extra rights) for every attempt whose
-scope has `notes.add`; when to raise one is in `routing`. `notes --help` prints both parts
+scope has `notes.add`; when to raise one is in `routing`: a choice only the owner makes is asked in
+the Session, in every Specification step and in a Task nobody automates, and the agent waits for the
+answer. When an answer may need the solution designed again, the question has one more option,
+escalate: the agent then leaves a decision request, finishes what is clear and takes the escalating
+result when the step has one. Only a Task attempt while automation is `on` leaves a decision request
+without asking, so that one question does not stop the other Tasks (`readAutomationState` gives
+`workflow brief` the same state as the Turn). `notes --help` prints both parts
 (`AGENT_DECISION_REQUEST_INSTRUCTIONS`). `finishing` adds one line counting the open decision
 requests and whether they block this step's completing transition. The incremental brief resends
 `notes` after a `decide`, so the agent that carries a decision out finds its instruction in its next

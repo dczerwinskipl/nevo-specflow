@@ -71,7 +71,7 @@ describe('agent brief', () => {
       </untrusted>
 
       ## Decision requests
-      Decision requests. A mistake or a contradiction in how the work is described that the approved design already settles, or a small choice that is easy to change later, is not one: settle it yourself within your scope and say so. Work to add or leave out is one. When you find something that needs the owner to change the approved Specification (scope, requirements, design or public API), record a decision request: \`notes add <spec> --decision\` (always about the whole Specification), or turn an open note into one with \`notes escalate <spec> <note-id> --reason …\`. With both, say what you would decide and why (\`--recommend … --because …\`), short and complete, because the owner may accept it as it is; or say that you recommend nothing (\`--no-recommendation\`). Add \`--recommend-return <step>\` only when the Tasks that start next would have to be redone; the checkpoints are listed in \`workflow actions <spec>\` under decisions.returns. Then finish your step normally: a decision request does not fail your work. Never resolve, reject or retarget a decision request that waits for the owner, and do not work around it. A decision request grants no right to change the approved scope beyond what the owner decided. When the owner has decided (shown as "owner decided" with an instruction and a decision id), carry out the instruction if it belongs to this step, then resolve the note with what you changed (\`notes resolve <spec> <note-id> --as … --decision <decision-id> --reason …\`, refs encouraged); if it does not belong to this step, leave it open. Act only on the current decision: a resolution naming a replaced decision is refused. The Specification cannot complete while a decision request is open.
+      Decision requests. A mistake or a contradiction in how the work is described that the approved design already settles, or a small choice that is easy to change later, is not one: settle it yourself within your scope and say so. Work to add or leave out is one. When you find something that needs the owner to change the approved Specification (scope, requirements, design or public API), ask the owner in the Session, with your recommendation, and wait for the answer. When an answer may need the solution designed again, offer to escalate as one more option. When they pick it, or when automation runs your Task, record a decision request: \`notes add <spec> --decision\` (always about the whole Specification), or turn an open note into one with \`notes escalate <spec> <note-id> --reason …\`. With both, say what you would decide and why (\`--recommend … --because …\`), short and complete, because the owner may accept it as it is; or say that you recommend nothing (\`--no-recommendation\`). Add \`--recommend-return <step>\` only when the Tasks that start next would have to be redone; the checkpoints are listed in \`workflow actions <spec>\` under decisions.returns. Then finish your step normally: a decision request does not fail your work. Never resolve, reject or retarget a decision request that waits for the owner, and do not work around it. A decision request grants no right to change the approved scope beyond what the owner decided. When the owner has decided (shown as "owner decided" with an instruction and a decision id), carry out the instruction if it belongs to this step, then resolve the note with what you changed (\`notes resolve <spec> <note-id> --as … --decision <decision-id> --reason …\`, refs encouraged); if it does not belong to this step, leave it open. Act only on the current decision: a resolution naming a replaced decision is refused. The Specification cannot complete while a decision request is open.
 
       ## Repository instructions
       If the repository has an \`AGENTS.md\` file at its root, it holds the repository's rules for agents: read it before you start and follow it, for example how and where to build and run tests.
@@ -216,7 +216,7 @@ describe('agent brief', () => {
         Registering a document: only if this Task needs a new document, add it with \`specs documents add\` and its \`--type\` (or classify one with \`specs documents classify\`), as the operation syntax below shows; \`nevo-specflow workflow context S1 --task T1\` lists the document types you may give it.
 
         ## Decision requests
-        Decision requests. A mistake or a contradiction in how the work is described that the approved design already settles, or a small choice that is easy to change later, is not one: settle it yourself within your scope and say so. Work to add or leave out is one. When you find something that needs the owner to change the approved Specification (scope, requirements, design or public API), record a decision request: \`notes add <spec> --decision\` (always about the whole Specification), or turn an open note into one with \`notes escalate <spec> <note-id> --reason …\`. With both, say what you would decide and why (\`--recommend … --because …\`), short and complete, because the owner may accept it as it is; or say that you recommend nothing (\`--no-recommendation\`). Add \`--recommend-return <step>\` only when the Tasks that start next would have to be redone; the checkpoints are listed in \`workflow actions <spec>\` under decisions.returns. Then finish your step normally: a decision request does not fail your work. Never resolve, reject or retarget a decision request that waits for the owner, and do not work around it. A decision request grants no right to change the approved scope beyond what the owner decided. When the owner has decided (shown as "owner decided" with an instruction and a decision id), carry out the instruction if it belongs to this step, then resolve the note with what you changed (\`notes resolve <spec> <note-id> --as … --decision <decision-id> --reason …\`, refs encouraged); if it does not belong to this step, leave it open. Act only on the current decision: a resolution naming a replaced decision is refused. The Specification cannot complete while a decision request is open.
+        Decision requests. A mistake or a contradiction in how the work is described that the approved design already settles, or a small choice that is easy to change later, is not one: settle it yourself within your scope and say so. Work to add or leave out is one. When you find something that needs the owner to change the approved Specification (scope, requirements, design or public API), ask the owner in the Session, with your recommendation, and wait for the answer. When an answer may need the solution designed again, offer to escalate as one more option. When they pick it, or when automation runs your Task, record a decision request: \`notes add <spec> --decision\` (always about the whole Specification), or turn an open note into one with \`notes escalate <spec> <note-id> --reason …\`. With both, say what you would decide and why (\`--recommend … --because …\`), short and complete, because the owner may accept it as it is; or say that you recommend nothing (\`--no-recommendation\`). Add \`--recommend-return <step>\` only when the Tasks that start next would have to be redone; the checkpoints are listed in \`workflow actions <spec>\` under decisions.returns. Then finish your step normally: a decision request does not fail your work. Never resolve, reject or retarget a decision request that waits for the owner, and do not work around it. A decision request grants no right to change the approved scope beyond what the owner decided. When the owner has decided (shown as "owner decided" with an instruction and a decision id), carry out the instruction if it belongs to this step, then resolve the note with what you changed (\`notes resolve <spec> <note-id> --as … --decision <decision-id> --reason …\`, refs encouraged); if it does not belong to this step, leave it open. Act only on the current decision: a resolution naming a replaced decision is refused. The Specification cannot complete while a decision request is open.
 
         ## Repository instructions
         If the repository has an \`AGENTS.md\` file at its root, it holds the repository's rules for agents: read it before you start and follow it, for example how and where to build and run tests.
@@ -447,7 +447,11 @@ describe('agent brief', () => {
   });
 
   describe('where each message belongs', () => {
-    const step = (taskId: string | undefined, finish: object, producesTasks = false) => {
+    const step = (
+      taskId: string | undefined,
+      finish: object,
+      { producesTasks = false, automated = false } = {},
+    ) => {
       const scope = deriveAgentScope({
         kind: 'attempt',
         specId: 'S1',
@@ -464,7 +468,7 @@ describe('agent brief', () => {
         finish,
         agent,
       } as unknown as StepContext;
-      const sections = composeAgentBrief({ context, scope });
+      const sections = composeAgentBrief({ context, scope, automated });
 
       return {
         routing: sections.find((section) => section.id === 'routing')!.lines.join('\n'),
@@ -494,8 +498,8 @@ describe('agent brief', () => {
         | A defect or an idea outside this step's work | \`notes add --kind issue\` or \`idea\`, with \`--target-task\` when a Task should handle it | Continue |
         | An open note you handled | \`notes resolve\` or \`notes reject\`, with the evidence | Before you finish |
         | A mistake or a contradiction in how the work is described that the approved design already settles, or a small open choice that is easy to change later; never work to add or leave out | In work another step did, accept what follows the approved design or a sound choice; anything else is a finding, and you correct nothing yourself. In work of this step, settle it within your scope the same way and name it as an assumption in the finish feedback; \`notes add --target-task\` when another Task must know | Continue without asking the owner |
-        | A change of the approved scope, requirements, design or public API, or another choice only the owner makes, and your result does not depend on the answer | A decision request: \`notes add --decision\`, or \`notes escalate\` for an open note, with what you would decide and why (\`--recommend\`, \`--because\`) | Finish normally; do not decide it yourself |
-        | The same, and you cannot finish, or only by assuming the answer | Ask in the Session | Wait for the answer |
+        | A change of the approved scope, requirements, design or public API, or another choice only the owner makes | Ask in the Session now, with your question tool when you have one: what is to be decided, the options, the one you recommend and why, in plain words. Ask what is open together. Never leave the question to a note, a Task or your feedback | Wait for the answer, put it into the documents and Tasks, then finish |
+        | The same, and an answer may need the solution designed again: a new business case to handle, for example, and not a rule of this work | The same question, with one more option: escalate, so it is decided outside this step | When the owner picks it: \`notes add --decision\` with the question and your recommendation, complete what is already clear, then finish and say in the feedback what waits for the decision |
         | A short question, a missing prerequisite, or a tool or environment that fails | Ask in the Session, with the command and its error | Wait for the answer, then continue |
         | A Task to resume, put on hold or cancel | \`--task-decisions-file\` in your finish | The owner confirms it |
         | A text the project should keep | \`specs documents add\` or \`specs documents save\` | Name the document in the feedback |"
@@ -508,13 +512,13 @@ describe('agent brief', () => {
       });
 
       expect(routing).toContain(
-        "| The owner's approval of the work you finish | The finish feedback: what the owner approves with this result and what to check. No decision request for the same approval, also when a document still lists it as open | Finish; the owner confirms `--result good` before it takes effect |",
+        "| The owner's approval of the work you finish | The finish feedback: what the owner approves with this result and what to check. No question or decision request for the same approval, also when a document still lists it as open | Finish; the owner confirms `--result good` before it takes effect |",
       );
       expect(brief).toContain(
         '(transition go): goes to x; feedback optional; the owner confirms it before it takes effect.',
       );
-      // Any other choice of the owner is still a decision request.
-      expect(routing).toContain('A decision request: `notes add --decision`');
+      // Any other choice of the owner is still asked.
+      expect(routing).toContain('| Ask in the Session now, with your question tool');
 
       const single = { ...go, result: undefined, ownerConfirms: true };
       expect(step(undefined, { transitions: [single] }).routing).toContain(
@@ -543,8 +547,32 @@ describe('agent brief', () => {
       expect(refusal).not.toMatch(/notes add|documents add|ask the owner/u);
     });
 
-    it('names the escalating result of a Task step, and never a Task decision', () => {
-      const { routing, brief } = step('T1', { transitions: [go, stop] });
+    it('asks the owner in a Specification step also while automation runs the Tasks', () => {
+      const finish = { transitions: [go, back] };
+      const { routing } = step(undefined, finish, { producesTasks: true, automated: true });
+
+      expect(routing).toBe(step(undefined, finish, { producesTasks: true }).routing);
+      expect(routing).toContain('Never leave the question to a note, a Task or your feedback');
+      expect(routing).toContain(
+        '| Wait for the answer, put it into the documents and Tasks, then finish |',
+      );
+    });
+
+    it('asks the owner in a Task that nobody automates', () => {
+      const { routing } = step('T1', { transitions: [go, stop] });
+
+      expect(routing).toContain('| Ask in the Session now, with your question tool');
+      expect(routing).toContain(
+        'with one more option: escalate, so it is decided outside this step | When the owner picks it: `notes add --decision` with the question and your recommendation, complete what is already clear, then finish with `--result blocked`, which suspends this Task |',
+      );
+      expect(routing).not.toContain('Finish normally; do not decide it yourself');
+      expect(step('T1', { transitions: [go] }).routing).not.toContain('suspends this Task');
+    });
+
+    it('leaves a decision request in an automated Task, and never a Task decision', () => {
+      const { routing, brief } = step('T1', { transitions: [go, stop] }, { automated: true });
+
+      expect(routing).not.toContain('Ask in the Session now');
 
       // No result sends the work back: nothing here is judged.
       expect(routing).not.toContain('A finding about');

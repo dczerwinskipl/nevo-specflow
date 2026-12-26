@@ -41,6 +41,7 @@ it('carries the artifact tools with a whole diagram, once the Turn was admitted'
     publish: vi.fn<TurnArtifacts['publish']>(() => Promise.resolve(artifact)),
     list: vi.fn<TurnArtifacts['list']>(),
     read: vi.fn<TurnArtifacts['read']>(),
+    view: vi.fn<TurnArtifacts['view']>(),
   };
   const bridge = await createAntigravityQuestionBridge({
     invocation: {
@@ -58,7 +59,7 @@ it('carries the artifact tools with a whole diagram, once the Turn was admitted'
     const server = bridge.configuration.mcpServers['specflow-artifacts']!;
     expect(server).toMatchObject({
       serverUrl: baseUrl + '/artifacts',
-      enabledTools: ['publish_artifact', 'list_artifacts', 'read_artifact'],
+      enabledTools: ['publish_artifact', 'list_artifacts', 'read_artifact', 'view_artifact'],
     });
     expect(bridge.artifactPermissionRules).toContain('mcp(specflow-artifacts/publish_artifact)');
     await client.connect(

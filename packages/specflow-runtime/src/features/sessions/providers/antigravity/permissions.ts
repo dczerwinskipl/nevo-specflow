@@ -42,13 +42,18 @@ export interface AntigravityPermissionContext {
   unrestricted?: boolean;
   commandsAllowed?: boolean;
   discoveryEnabled?: boolean;
-  /** The Turn has artifacts: exactly their three tools are allowed. */
+  /** The Turn has artifacts: exactly their tools are allowed, and the pictures they returned. */
   artifactsEnabled?: boolean;
   /**
    * Where Antigravity writes the description of each MCP tool, in the private profile. An agent is
    * told to read it before its first call; only those of the tools allowed here are readable.
    */
   toolDescriptions?: string;
+  /**
+   * Where Antigravity keeps its conversations, in the private profile. It stores a picture that a tool
+   * returned there and tells the agent the path instead of showing it.
+   */
+  conversations?: string;
 }
 export interface NativeHookDecision {
   decision: 'allow' | 'deny' | 'auto_approve';
@@ -127,6 +132,28 @@ function describesTool(context: AntigravityPermissionContext, target: unknown): 
       (file) => relative(join(directory, server, file), target) === '',
     ),
   );
+}
+
+const RETURNED_PICTURE =
+  /^\.system_generated[\\/]steps[\\/]\d{1,6}[\\/]media_\d{1,3}\.(?:png|jpe?g|gif|webp)$/iu;
+
+/** The conversation's own directory when `target` is a picture a tool returned in it. */
+function returnedPictures(
+  context: AntigravityPermissionContext,
+  target: unknown,
+): string | undefined {
+  if (
+    !context.artifactsEnabled ||
+    !context.conversations ||
+    typeof target !== 'string' ||
+    !isAbsolute(target)
+  ) {
+    return undefined;
+  }
+
+  const conversation = join(context.conversations, context.nativeSessionId);
+
+  return RETURNED_PICTURE.test(relative(conversation, target)) ? conversation : undefined;
 }
 
 async function physicalInRoot(
@@ -271,8 +298,17 @@ export async function prepareAntigravityPermission(
   if (file && (!file.writable || context.writable)) {
     validateAntigravityFileArguments(name, args);
     target = args[file.path];
-    if ((name === 'read_file' || name === 'view_file') && describesTool(context, target)) {
+    const reads = name === 'read_file' || name === 'view_file';
+    if (reads && describesTool(context, target)) {
       return { step, decision: { decision: 'allow' }, revalidate: () => Promise.resolve() };
+    }
+
+    const pictures = reads ? returnedPictures(context, target) : undefined;
+    if (pictures !== undefined) {
+      const picture = () => physicalInRoot(pictures, target);
+      await picture();
+
+      return { step, decision: { decision: 'allow' }, revalidate: picture };
     }
 
     if (!context.unrestricted && ['list_dir', 'find_by_name', 'grep_search'].includes(name)) {

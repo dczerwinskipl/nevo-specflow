@@ -72,6 +72,14 @@ export async function pullBranch(
   const { root, workspace, occupants, policy } = target;
   const result = await withProjectControlLock(engine.context, async (): Promise<FastForward> => {
     const [branch, head] = await Promise.all([attachedBranch(root), resolveCommit(root, 'HEAD')]);
+    if (remote === null) {
+      return { moved: false, reason: 'not-on-remote' };
+    }
+
+    if (branch === undefined) {
+      return { moved: false, reason: 'no-local-branch' };
+    }
+
     if (head !== request.head) {
       throw new BranchRemoteError(
         'PULL_STALE',
@@ -79,15 +87,11 @@ export async function pullBranch(
       );
     }
 
-    if (branch === undefined) {
-      return { moved: false, reason: 'no-local-branch' };
-    }
-
     if (branch === policy.integrationTargetBranch) {
       return { moved: false, reason: 'on-integration-branch' };
     }
 
-    return fastForward(engine, branch, remote?.name, {
+    return fastForward(engine, branch, remote.name, {
       root,
       resources: resourcesForBranchUpdate({
         workspaceId: workspace.workspaceId,

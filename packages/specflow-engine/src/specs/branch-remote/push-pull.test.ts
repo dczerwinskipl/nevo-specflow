@@ -11,9 +11,14 @@ import {
   resolveCommit,
   type BranchUpdateTarget,
 } from '../branch-update';
-import { assertCheckoutNotHeld, SharedResourceError } from '../coordination/resources';
+import {
+  assertCheckoutNotHeld,
+  assertSharedResourcesAvailable,
+  SharedResourceError,
+} from '../coordination/resources';
 import { pushBlockers } from './blockers';
 import { fetchProjectRemote, projectRemote } from './fetch';
+import { pullBranch } from './pull';
 import { pushBranch } from './push';
 import { readTargetRemoteState, type BranchRemoteState } from './state';
 
@@ -27,6 +32,7 @@ vi.mock('./state', () => ({ readTargetRemoteState: vi.fn() }));
 vi.mock('../coordination/resources', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../coordination/resources')>()),
   assertCheckoutNotHeld: vi.fn(),
+  assertSharedResourcesAvailable: vi.fn(),
 }));
 vi.mock('../branch-update', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../branch-update')>()),
@@ -36,7 +42,7 @@ vi.mock('../branch-update', async (importOriginal) => ({
   resolveCommit: vi.fn(),
 }));
 
-const engine = {} as SpecFlowEngine;
+const engine = { context: { project: { homeRoot: '/home' } } } as SpecFlowEngine;
 const head = 'a'.repeat(40);
 const older = 'b'.repeat(40);
 const remote = { name: 'origin' };
@@ -177,6 +183,32 @@ describe('pushBranch', () => {
       details: { blockers: [{ kind: 'push-target-differs' }] },
     });
     expect(network).toEqual([]);
+  });
+});
+
+describe('pullBranch', () => {
+  const held = () => new SharedResourceError('RESOURCE_CONFLICT', 'held');
+  const reasonOf = async (seen = head) =>
+    (await pullBranch(engine, { ...request, head: seen })).result;
+
+  it('says why the branch cannot be pulled before it asks for the commit the caller saw', async () => {
+    vi.mocked(fetchProjectRemote).mockResolvedValueOnce({ remote: null });
+    expect(await reasonOf('')).toEqual({ moved: false, reason: 'not-on-remote' });
+
+    vi.mocked(attachedBranch).mockResolvedValueOnce(undefined);
+    expect(await reasonOf('')).toEqual({ moved: false, reason: 'no-local-branch' });
+
+    await expect(reasonOf('')).rejects.toMatchObject({ code: 'PULL_STALE' });
+  });
+
+  it('leaves the integration branch and a held checkout alone', async () => {
+    vi.mocked(attachedBranch).mockResolvedValueOnce('main');
+    expect(await reasonOf()).toEqual({ moved: false, reason: 'on-integration-branch' });
+
+    vi.mocked(resolveCommit).mockResolvedValue(head);
+    vi.mocked(aheadBehind).mockResolvedValue({ ahead: 0, behind: 1 });
+    vi.mocked(assertSharedResourcesAvailable).mockRejectedValue(held());
+    expect(await reasonOf()).toEqual({ moved: false, reason: 'busy' });
   });
 });
 

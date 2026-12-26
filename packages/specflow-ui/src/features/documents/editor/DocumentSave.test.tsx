@@ -13,7 +13,7 @@ import { createSpecFlowAppServices } from '../../../services';
 import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
 import { createDocumentDraftStore } from './documentDraftStore';
 import { DocumentDraftProvider } from './DocumentDraftProvider';
-import type { DocumentsApi } from '../api';
+import type { DocumentApi, DocumentsApi } from '../api';
 import { documentKeys } from '../read-model/queries';
 import { useDocumentEditor, type DocumentEditorSession } from './DocumentEditorProvider';
 import { DocumentTabsProvider } from '../tabs/DocumentTabsProvider';
@@ -75,8 +75,12 @@ function setup({ strict = false }: { strict?: boolean } = {}) {
 
     return next.promise;
   });
+  const getDocument = vi.fn((_spec: string, id: string): Promise<DocumentContent> => {
+    return Promise.resolve(queryClient.getQueryData(documentKeys.detail(SPEC, id))!);
+  });
   const services = createSpecFlowAppServices({
     demoDocumentsApi: { save } as unknown as DocumentsApi,
+    documentApi: { getDocument } as unknown as DocumentApi,
   });
   const store = createDocumentDraftStore();
   const controls: Controls = { session: null, leave: createRef() };
@@ -154,6 +158,13 @@ function setup({ strict = false }: { strict?: boolean } = {}) {
     });
   const open = (id: 'a' | 'b') => fireEvent.click(screen.getByText(`open-${id}`));
   const draftOf = (id: 'a' | 'b') => store.get(SPEC, id);
+  /** A newer read of the document arrives (somebody else wrote the file). */
+  const arrive = (id: 'a' | 'b', content: string, revision: string) =>
+    act(async () => {
+      queryClient.setQueryData(documentKeys.detail(SPEC, id), record(id, content, revision));
+      // TanStack Query tells its readers in a later task.
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
   const cached = (id: 'a' | 'b') =>
     queryClient.getQueryData<DocumentContent>(documentKeys.detail(SPEC, id));
 
@@ -168,6 +179,8 @@ function setup({ strict = false }: { strict?: boolean } = {}) {
     settle,
     open,
     draftOf,
+    arrive,
+    getDocument,
     cached,
     queryClient,
   };
@@ -377,5 +390,128 @@ describe('save failure and retry', () => {
     t.open('a');
     expect(screen.getByTestId('error').textContent).toBe('error');
     expect(t.draftOf('a')).toMatchObject({ content: 'A1', baseline: 'A0', revision: 'a1' });
+  });
+});
+
+describe('a newer version of the document arrives', () => {
+  it('leaves unsaved text, its base and the conflict of its save as they are', async () => {
+    const t = setup();
+    t.edit();
+    t.type('A1');
+    await t.arrive('a', 'Agent', 'a9');
+
+    expect(screen.getByTestId('content').textContent).toBe('A1');
+    expect(t.draftOf('a')).toMatchObject({ content: 'A1', baseline: 'A0', revision: 'a1' });
+
+    await t.clickSave();
+    expect(t.calls[0]![2]).toMatchObject({ content: 'A1', expectedRevision: 'a1' });
+    await t.settle(() => t.pendingSaves[0]!.reject(conflict()));
+    expect(screen.getByTestId('error').textContent).toBe('error');
+    expect(t.draftOf('a')).toMatchObject({ content: 'A1', baseline: 'A0', revision: 'a1' });
+  });
+
+  /** The save of A1 is refused with a conflict. */
+  const refuse = async (t: ReturnType<typeof setup>) => {
+    t.edit();
+    t.type('A1');
+    await t.clickSave();
+    const refusal = { error: 'DOCUMENT_REVISION_CONFLICT' };
+    await t.settle(() =>
+      t.pendingSaves[0]!.reject(
+        new HttpClientError('Conflict', { kind: 'http', status: 409, data: refusal }),
+      ),
+    );
+    expect(t.controls.session!.saveBlocked).toBe(true);
+  };
+
+  const discard = async (t: ReturnType<typeof setup>) => {
+    act(() => t.controls.session!.requestDiscard());
+    fireEvent.click(await screen.findByText('Discard changes'));
+    await waitFor(() => expect(t.controls.session!.dirty).toBe(false));
+  };
+
+  const saveAgain = async (t: ReturnType<typeof setup>) => {
+    expect(screen.getByTestId('error').textContent).toBe('none');
+    t.edit();
+    t.type('Agent and me');
+    expect(t.controls.session!.saveBlocked).toBe(false);
+    await t.clickSave();
+    expect(t.calls[1]![2]).toMatchObject({ content: 'Agent and me', expectedRevision: 'a9' });
+  };
+
+  it('starts again from it on Discard, without the conflict of the discarded text', async () => {
+    const t = setup();
+    await refuse(t);
+    await t.arrive('a', 'Agent', 'a9');
+    expect(t.draftOf('a')).toMatchObject({ content: 'A1', baseline: 'A0', revision: 'a1' });
+
+    await discard(t);
+    expect(t.draftOf('a')).toEqual({
+      content: 'Agent',
+      baseline: 'Agent',
+      revision: 'a9',
+      editing: true,
+    });
+    await saveAgain(t);
+  });
+
+  it('keeps the conflict after Discard until the preview shows the version read later', async () => {
+    const t = setup();
+    await refuse(t);
+    await discard(t);
+    await t.arrive('a', 'Agent', 'a9');
+    expect(t.draftOf('a')).toMatchObject({ content: 'A0', revision: 'a1', editing: true });
+    expect(t.controls.session!.saveBlocked).toBe(true);
+
+    act(() => t.controls.session!.toggleEditing());
+    await waitFor(() => expect(t.draftOf('a')).toMatchObject({ content: 'Agent', revision: 'a9' }));
+    await saveAgain(t);
+  });
+
+  it('never replaces text typed back to its base while its save is in flight', async () => {
+    const t = setup();
+    t.edit();
+    t.type('A1');
+    await t.clickSave();
+    t.type('A0');
+    act(() => t.controls.session!.toggleEditing());
+    // The read already holds what the save wrote; its answer is still on the way.
+    await t.arrive('a', 'A1', 'a2');
+    expect(t.draftOf('a')).toMatchObject({ content: 'A0', editing: false });
+
+    await t.settle(() => t.pendingSaves[0]!.resolve({ document: { revision: 'a2' } }));
+    expect(t.draftOf('a')).toMatchObject({ content: 'A0', baseline: 'A1', revision: 'a2' });
+    expect(t.controls.session!.dirty).toBe(true);
+  });
+
+  it('never goes back in the preview to a read that started before the save', async () => {
+    const t = setup();
+    t.edit();
+    t.type('A1');
+    act(() => t.controls.session!.toggleEditing());
+    const early = deferred<DocumentContent>();
+    t.getDocument.mockReturnValueOnce(early.promise);
+    t.getDocument.mockResolvedValue(record('a', 'A1', 'a2'));
+    await t.settle(() => {
+      void t.queryClient.invalidateQueries({ queryKey: documentKeys.detail(SPEC, 'a') });
+    });
+    await t.clickSave();
+    await t.settle(() => t.pendingSaves[0]!.resolve({ document: { revision: 'a2' } }));
+    await t.settle(() => early.resolve({ ...record('a', 'A0', 'a1'), title: 'Early' }));
+
+    await waitFor(() => expect(t.queryClient.isFetching()).toBe(0));
+    expect(t.draftOf('a')).toMatchObject({ content: 'A1', baseline: 'A1', revision: 'a2' });
+    expect(t.cached('a')).toMatchObject({ content: 'A1', revision: 'a2' });
+  });
+
+  it('sends no extra read after an ordinary save', async () => {
+    const t = setup();
+    await waitFor(() => expect(t.queryClient.isFetching()).toBe(0));
+    t.getDocument.mockClear();
+    t.edit();
+    t.type('A1');
+    await t.clickSave();
+    await t.settle(() => t.pendingSaves[0]!.resolve({ document: { revision: 'a2' } }));
+    expect(t.getDocument).not.toHaveBeenCalled();
   });
 });

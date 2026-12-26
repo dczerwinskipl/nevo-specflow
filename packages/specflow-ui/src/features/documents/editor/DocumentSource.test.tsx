@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { EditorView } from '@codemirror/view';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { useTranslation } from 'react-i18next';
@@ -30,8 +31,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** The document `path`, which cannot be edited here, open in its editor. */
-function open(path: string) {
+/** TanStack Query tells its readers of a new version in a later task. */
+const settled = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 10)));
+
+/** The document `path` open in its editor; by default one that cannot be edited here. */
+function open(path: string, { editable = false }: { editable?: boolean } = {}) {
   const query = createSpecFlowQueryClient();
   const store = createDocumentDraftStore();
   const write = (content: string, more: Partial<DocumentContent> = {}) =>
@@ -42,7 +46,7 @@ function open(path: string) {
         path,
         content,
         revision: content,
-        editable: false,
+        editable,
         ...more,
       }),
     );
@@ -62,9 +66,11 @@ function open(path: string) {
         <TestServicesRouterContext services={createSpecFlowAppServices()}>
           <LocalizationProvider instance={createSpecFlowI18n('en')}>
             <DocumentDraftProvider store={store}>
-              <DocumentTabsProvider specId="spec" documentId="doc">
-                {shown && <Panel />}
-              </DocumentTabsProvider>
+              {shown && (
+                <DocumentTabsProvider specId="spec" documentId="doc">
+                  <Panel />
+                </DocumentTabsProvider>
+              )}
             </DocumentDraftProvider>
           </LocalizationProvider>
         </TestServicesRouterContext>
@@ -77,9 +83,11 @@ function open(path: string) {
     store,
     write: (...change: Parameters<typeof write>) => act(() => void write(...change)),
     press: (id: string) => act(() => void actions.find((action) => action.id === id)!.onPress()),
-    /** Leaves the document for another place and comes back later. */
+    /** Leaves the Documents screen (its session unmounts) and comes back later. */
     show: (shown: boolean) => rerender(view(shown)),
     source: () => container.querySelector('.cm-content')?.textContent,
+    preview: () => container.querySelector('[data-document-preview]')?.textContent,
+    editor: () => EditorView.findFromDOM(container.querySelector<HTMLElement>('.cm-editor')!)!,
   };
 }
 
@@ -115,4 +123,87 @@ it('keeps unsaved text on screen when its file can no longer be edited', async (
   );
   write('Second');
   await waitFor(() => expect(source()).toBe('Mine'));
+});
+
+it('shows the new version in the preview after Edit was opened and left without a change', async () => {
+  const { store, press, write, source, preview } = open('notes.md', { editable: true });
+  press('document-edit');
+  await waitFor(() => expect(source()).toBe('First'));
+  press('document-preview');
+  await waitFor(() => expect(preview()).toContain('First'));
+
+  write('Second');
+
+  await waitFor(() => expect(preview()).toContain('Second'));
+  expect(preview()).not.toContain('First');
+  expect(store.get('spec', 'doc')).toMatchObject({
+    content: 'Second',
+    baseline: 'Second',
+    revision: 'Second',
+    editing: false,
+  });
+});
+
+it('never changes the text of an open editor, and shows the new version on Preview', async () => {
+  const { store, press, write, source, preview } = open('notes.md', { editable: true });
+  press('document-edit');
+  await waitFor(() => expect(source()).toBe('First'));
+  act(() => store.patch('spec', 'doc', { content: 'Typed' }, () => store.get('spec', 'doc')!));
+  act(() => store.patch('spec', 'doc', { content: 'First' }, () => store.get('spec', 'doc')!));
+
+  write('Second');
+  await settled();
+  expect(source()).toBe('First');
+  expect(store.get('spec', 'doc')).toMatchObject({ baseline: 'First', revision: 'First' });
+
+  press('document-preview');
+  await waitFor(() => expect(preview()).toContain('Second'));
+  press('document-edit');
+  await waitFor(() => expect(source()).toBe('Second'));
+});
+
+it('shows the new version when the open editor gives way to the read-only preview', async () => {
+  const { press, write, source, preview } = open('notes.md', { editable: true });
+  press('document-edit');
+  await waitFor(() => expect(source()).toBe('First'));
+  write('Second', { editable: false });
+  await waitFor(() => expect(preview()).toContain('Second'));
+});
+
+it.each([
+  ['in the preview', ['document-preview', 'read']],
+  ['while editing', ['read', 'document-preview']],
+])(
+  'opens Edit on a shorter version that arrived %s, with the caret at the end before',
+  async (_when, steps) => {
+    const { press, write, source, preview, editor } = open('notes.md', { editable: true });
+    write('One\r\nTwo\r\nThree\r\nFour');
+    await waitFor(() => expect(preview()).toContain('Four'));
+    press('document-edit');
+    await waitFor(() => expect(source()).toBe('OneTwoThreeFour'));
+    act(() => editor().dispatch({ selection: { anchor: editor().state.doc.length } }));
+
+    for (const step of steps) {
+      if (step === 'read') {
+        write('One\r\nTwo\r\nSix');
+        await settled();
+      } else {
+        press(step);
+      }
+    }
+
+    await waitFor(() => expect(preview()).toContain('Six'));
+    press('document-edit');
+    await waitFor(() => expect(source()).toBe('OneTwoSix'));
+  },
+);
+
+it('shows a version that arrived while the document was not on screen', async () => {
+  const { show, press, write, preview } = open('notes.md', { editable: true });
+  press('document-edit');
+  press('document-preview');
+  show(false);
+  write('Second');
+  show(true);
+  await waitFor(() => expect(preview()).toContain('Second'));
 });

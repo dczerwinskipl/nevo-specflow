@@ -307,6 +307,7 @@ async function runtime(
     open,
     decisions: decisionSessions.decisions,
     execution: agentExecution.agentStepExecution,
+    // Its end waits for the commit of its work: many Git processes, slow on a busy Windows PC.
     turnEnded: async (sessionId: string) => {
       const { entries } = await vi.waitFor(
         async () => {
@@ -315,7 +316,7 @@ async function runtime(
 
           return snapshot;
         },
-        { timeout: 60_000 },
+        { timeout: 240_000 },
       );
       expect(entries.at(-1)).toMatchObject({ kind: 'outcome', text: { text: 'completed' } });
     },

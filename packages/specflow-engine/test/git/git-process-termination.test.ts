@@ -28,14 +28,16 @@ describe('terminateGitProcessTree', () => {
     expect(child.kill).toHaveBeenCalledWith('SIGKILL');
   });
 
-  it('kills the tree with taskkill on Windows and also the child itself', () => {
+  it('kills the tree with taskkill on Windows, and the child itself only after it', () => {
     const child = fakeChild(77);
-    const taskkill = vi.fn();
+    const taskkill = vi.fn<(pid: number, done: () => void) => void>();
     const signalGroup = vi.fn();
     terminateGitProcessTree(child, 'SIGTERM', { platform: 'win32', taskkill, signalGroup });
-    expect(taskkill).toHaveBeenCalledWith(77);
+    expect(taskkill).toHaveBeenCalledWith(77, expect.any(Function));
     expect(signalGroup).not.toHaveBeenCalled();
-    expect(child.kill).toHaveBeenCalled();
+    expect(child.kill).not.toHaveBeenCalled();
+    taskkill.mock.calls[0]![1]();
+    expect(child.kill).toHaveBeenCalledWith('SIGTERM');
   });
 
   it('does not signal a process group after its leader exited (the id may have been reused)', () => {

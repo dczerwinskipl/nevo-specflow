@@ -14,6 +14,8 @@ let base: string;
 
 beforeAll(async () => {
   root = await createGitTestProject('close-admission-Ż ', 'runtime: {}\n');
+  git(root, 'config', '--local', 'user.name', 'Test');
+  git(root, 'config', '--local', 'user.email', 'test@example.invalid');
   base = await commitOn('main', {
     'specs/active/own/overview.md': 'own\n',
     'specs/active/other/overview.md': 'other\n',

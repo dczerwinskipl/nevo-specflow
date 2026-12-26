@@ -1,7 +1,7 @@
 import { Fragment } from 'react';
 import type { TFunction } from 'i18next';
 import { AgentCommitFailedGroup } from './AgentCommitFailedGroup';
-import { FilesBehindLink } from './close/FilesBehindLink';
+import { BlockerFact } from './close/BlockerFact';
 import { shownBlockers } from './close/RepositoryActions';
 import { Group, MONO } from './CloseGroup';
 import { useTranslation } from 'react-i18next';
@@ -30,17 +30,22 @@ function UncommittedFiles({ blocker }: { readonly blocker: Uncommitted }) {
   const { t } = useTranslation();
 
   return (
-    <FilesBehindLink
-      text={
+    <BlockerFact
+      title={
         blocker.checkout === 'specification'
-          ? t('workflowExecution.close.repository.uncommitted.specification')
-          : t('workflowExecution.close.repository.uncommitted.integrationTarget')
+          ? t('workflowExecution.close.repository.uncommitted.specification.title')
+          : t('workflowExecution.close.repository.uncommitted.integrationTarget.title')
+      }
+      detail={
+        blocker.checkout === 'specification'
+          ? t('workflowExecution.close.repository.uncommitted.specification.line')
+          : t('workflowExecution.close.repository.uncommitted.integrationTarget.line')
       }
       paths={blocker.paths.map(({ path }) => path)}
       count={blocker.count}
     >
       <CheckoutPath workspaceId={blocker.workspaceId} />
-    </FilesBehindLink>
+    </BlockerFact>
   );
 }
 
@@ -175,95 +180,135 @@ function CheckoutPath({ workspaceId }: { readonly workspaceId: string }) {
 
 function SimpleBlocker({
   blocker,
+  archived,
   targetBranch,
   pull,
 }: {
   readonly blocker: RepositoryBlocker;
+  readonly archived: boolean;
   readonly targetBranch?: string;
   readonly pull?: IntegrationPull | undefined;
 }) {
   const { t } = useTranslation();
-  const aboutTarget = (
-    key: 'projectConfig' | 'conflict' | 'severalMergeBases' | 'alreadyMerged',
-  ) =>
-    targetBranch === undefined
-      ? t(`workflowExecution.close.repository.${key}`)
-      : t(`workflowExecution.close.repository.named.${key}`, { branch: targetBranch });
+  const named = targetBranch !== undefined;
+  const branch = { branch: targetBranch ?? '' };
 
   switch (blocker.kind) {
     case 'integration-target-branch':
       return (
-        <Group
-          heading={t('workflowExecution.close.repository.targetBranch.title')}
-          explanation={t('workflowExecution.close.repository.targetBranch.explanation', {
+        <BlockerFact
+          title={t('workflowExecution.close.repository.targetBranch.title')}
+          detail={t('workflowExecution.close.repository.targetBranch.explanation', {
             expected: blocker.expectedBranch,
             branch: blocker.branch,
           })}
         />
       );
     case 'git-operation-in-progress':
-      return (
-        <FilesBehindLink
-          text={
-            blocker.checkout === 'specification'
-              ? t('workflowExecution.close.repository.gitOperation.specification')
-              : t('workflowExecution.close.repository.gitOperation.integrationTarget')
-          }
+      return blocker.checkout === 'specification' ? (
+        <BlockerFact
+          title={t('workflowExecution.close.repository.gitOperation.specification.title')}
+          detail={t('workflowExecution.close.repository.gitOperation.specification.line')}
+        />
+      ) : (
+        <BlockerFact
+          title={t('workflowExecution.close.repository.gitOperation.integrationTarget.title')}
+          detail={t('workflowExecution.close.repository.gitOperation.integrationTarget.line')}
         />
       );
     case 'branch-detached':
       return (
-        <Group
-          heading={t('workflowExecution.close.repository.detached.title')}
-          explanation={t('workflowExecution.close.repository.detached.explanation', {
+        <BlockerFact
+          title={t('workflowExecution.close.repository.detached.title')}
+          detail={t('workflowExecution.close.repository.detached.explanation', {
             checkout: checkoutName(t, blocker.checkout),
           })}
         />
       );
     case 'other-specification-changes':
       return (
-        <FilesBehindLink
-          text={t('workflowExecution.close.repository.otherSpecification')}
+        <BlockerFact
+          title={t('workflowExecution.close.repository.otherSpecification')}
           paths={blocker.paths}
           count={blocker.count}
         />
       );
     case 'merge-conflict':
       return (
-        <FilesBehindLink
-          text={aboutTarget('conflict')}
+        <BlockerFact
+          title={
+            archived
+              ? t('workflowExecution.close.repository.archivedConflict.title')
+              : named
+                ? t('workflowExecution.close.repository.named.conflict.title', branch)
+                : t('workflowExecution.close.repository.conflict.title')
+          }
+          detail={
+            archived
+              ? t('workflowExecution.close.repository.archivedConflict.line')
+              : t('workflowExecution.close.repository.conflict.line')
+          }
           paths={blocker.paths}
           count={blocker.count}
         />
       );
     case 'project-config-changed':
-      return <FilesBehindLink text={aboutTarget('projectConfig')} />;
+      return (
+        <BlockerFact
+          title={t('workflowExecution.close.repository.projectConfig.title')}
+          detail={
+            named
+              ? t('workflowExecution.close.repository.named.projectConfig.line', branch)
+              : t('workflowExecution.close.repository.projectConfig.line')
+          }
+        />
+      );
     case 'specification-folder':
       return (
-        <FilesBehindLink
-          text={t(`workflowExecution.close.repository.folder.${blocker.reason}`)}
+        <BlockerFact
+          title={t(`workflowExecution.close.repository.folder.${blocker.reason}.title`)}
+          detail={t(`workflowExecution.close.repository.folder.${blocker.reason}.line`)}
           paths={[blocker.path]}
         />
       );
     case 'target-behind-upstream':
-      return pull ? (
+      return (
         <>
-          <FilesBehindLink
-            text={t('workflowExecution.close.repository.behindUpstreamPull', {
+          <BlockerFact
+            title={t('workflowExecution.close.repository.behindUpstream.title', {
               branch: blocker.branch,
             })}
+            detail={
+              pull
+                ? t('workflowExecution.close.repository.behindUpstream.pull')
+                : t('workflowExecution.close.repository.behindUpstream.line')
+            }
           />
-          {pull.notice}
+          {pull?.notice}
         </>
-      ) : (
-        <FilesBehindLink
-          text={t('workflowExecution.close.repository.behindUpstream', { branch: blocker.branch })}
-        />
       );
     case 'several-merge-bases':
-      return <FilesBehindLink text={aboutTarget('severalMergeBases')} />;
+      return (
+        <BlockerFact
+          title={
+            named
+              ? t('workflowExecution.close.repository.named.severalMergeBases.title', branch)
+              : t('workflowExecution.close.repository.severalMergeBases.title')
+          }
+          detail={t('workflowExecution.close.repository.severalMergeBases.line')}
+        />
+      );
     case 'already-merged':
-      return <FilesBehindLink text={aboutTarget('alreadyMerged')} />;
+      return (
+        <BlockerFact
+          tone="info"
+          title={
+            named
+              ? t('workflowExecution.close.repository.named.alreadyMerged.title', branch)
+              : t('workflowExecution.close.repository.alreadyMerged.title')
+          }
+        />
+      );
     // Rendered by {@link RepositoryBlockers}.
     case 'uncommitted-changes':
     case 'integration-target-missing':
@@ -272,18 +317,20 @@ function SimpleBlocker({
 }
 
 /**
- * The repository preconditions that keep a Close from starting, as flat groups beside the workflow
- * ones: each says what holds the Close, why, and what to do in the repository; a missing
- * integration branch offers the candidates to choose from ({@link IntegrationBranchChoice}).
+ * The repository preconditions that keep a Close from starting, a row each: what holds the Close and
+ * what to do. A missing integration branch offers the candidates to choose from ({@link IntegrationBranchChoice}).
  */
 export function RepositoryBlockers({
   repository,
+  archived = false,
   specTitle,
   targetBranch,
   pull,
   onRetried,
 }: {
   readonly repository: readonly RepositoryBlocker[];
+  /** The Specification is archived already; only the merge of its branch is stopped. */
+  readonly archived?: boolean;
   readonly specTitle: string;
   /** The integration branch, to name it; without it the texts say "the integration branch". */
   readonly targetBranch?: string;
@@ -293,7 +340,7 @@ export function RepositoryBlockers({
   readonly onRetried: () => void;
 }) {
   return (
-    <div className="grid min-w-0 gap-5">
+    <div className="grid min-w-0 gap-5" aria-live="polite">
       {shownBlockers(repository).map((blocker, index) => {
         const key = `${blocker.kind}-${index}`;
         switch (blocker.kind) {
@@ -301,7 +348,11 @@ export function RepositoryBlockers({
             return (
               <Fragment key={key}>
                 {blocker.attempts && blocker.attempts.length > 0 ? (
-                  <AgentCommitFailedGroup attempts={blocker.attempts} onRetried={onRetried} />
+                  <AgentCommitFailedGroup
+                    asStatus
+                    attempts={blocker.attempts}
+                    onRetried={onRetried}
+                  />
                 ) : null}
                 {/* The attempts' own files are not counted here: nothing else may be left. */}
                 {blocker.count > 0 ? <UncommittedFiles blocker={blocker} /> : null}
@@ -314,6 +365,7 @@ export function RepositoryBlockers({
               <SimpleBlocker
                 key={key}
                 blocker={blocker}
+                archived={archived}
                 pull={pull}
                 {...(targetBranch !== undefined ? { targetBranch } : {})}
               />

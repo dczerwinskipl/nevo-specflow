@@ -300,7 +300,7 @@ operations that refuse it and leads this Specification's to here with **Open Doc
 The checkout is shared, so the `commit-failed` hold of a Close covers every failed document commit of
 the checkout and every manual commit that needs recovery. The refusal names them
 (`details.operations`: `operationId`, `kind`, `specId`, `title`; manual commits first, at most 25, with
-the total in `details.operationCount`). The Close dialog titles the refusal "… cannot close yet" (the
+the total in `details.operationCount`). The Close dialog titles the refusal "Cannot close yet" (the
 check ran and refused) and lists them under its reason, each led to where it is resolved, then "and N
 more" for the ones not named:
 

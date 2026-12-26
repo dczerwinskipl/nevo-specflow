@@ -208,7 +208,7 @@ export function WorkView({ specId, data, archived = false, stale = false }: Work
       <PendingCloseNotice
         specId={id}
         specTitle={data.title}
-        {...(data.key ? { specKey: data.key } : {})}
+        sessions={data.sessions}
         {...(data.checkout?.integrationBranch
           ? { integrationBranch: data.checkout.integrationBranch.branch }
           : {})}

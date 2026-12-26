@@ -8,8 +8,8 @@ export interface WorktreeChoice {
   readonly setKeeps: (keeps: boolean) => void;
   readonly isCopied: (path: string) => boolean;
   readonly setCopied: (path: string, copied: boolean) => void;
-  /** A file is left out of the copy, so it is deleted with the worktree. */
-  readonly deletes: boolean;
+  /** How many files are left out of the copy, so they are deleted with the worktree. */
+  readonly deleted: number;
   /** What the Close sends; absent when there is nothing to decide. */
   readonly request?: CloseFilesChoice;
 }
@@ -60,7 +60,7 @@ export function useWorktreeChoice(files: WorktreeFiles | undefined): WorktreeCho
 
       setDeselected({ seen, paths });
     },
-    deletes: !keeps && deleted.length > 0,
+    deleted: deleted.length,
     ...(decision ? { request: decision } : {}),
   };
 }

@@ -12,10 +12,13 @@ import { createSpecFlowAppServices } from '../../../../../services';
 import { refusal } from '../../../authoring/authoring.test-support';
 import type { WorkflowExecutionApi } from '../../api';
 import { SPEC } from '../../projections.stories-support';
-import { interruptedClose } from './close.stories-support';
+import { interruptedClose, notMergedClose, pendingClose } from './close.stories-support';
 import { PendingCloseNotice } from './PendingCloseNotice';
 
 afterEach(cleanup);
+
+const never = () => new Promise<never>(() => undefined);
+const closeWorktree = vi.fn(never);
 
 function renderNotice(operation: CloseResult, resumeClose: WorkflowExecutionApi['resumeClose']) {
   stubLayoutApis();
@@ -25,6 +28,17 @@ function renderNotice(operation: CloseResult, resumeClose: WorkflowExecutionApi[
       ...defaults.workflowExecutionApi,
       pendingClose: () => Promise.resolve({ operation }),
       resumeClose,
+      worktreeClosePreview: () =>
+        Promise.resolve({
+          operationId: 'op-2',
+          merge: {
+            status: 'integrates',
+            sourceBranch: 'nevo-1/sso',
+            targetBranch: 'main',
+            commitsAhead: 0,
+          },
+        }),
+      closeWorktree,
     },
   });
   const queryClient = createSpecFlowQueryClient();
@@ -52,10 +66,10 @@ it.each(['in-progress', 'recovery-required'] as const)(
     const resumeClose = vi
       .fn<WorkflowExecutionApi['resumeClose']>()
       .mockRejectedValueOnce(held)
-      .mockImplementation(() => new Promise<never>(() => undefined));
+      .mockImplementation(never);
     renderNotice(stopped, resumeClose);
 
-    expect(await screen.findByRole('heading', { name: 'Closing was interrupted.' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Closing was interrupted' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Finish closing' }));
     expect(
       await screen.findByText("Another Specification's Close is not finished. Finish it first."),
@@ -65,3 +79,61 @@ it.each(['in-progress', 'recovery-required'] as const)(
     expect(resumeClose).toHaveBeenLastCalledWith(SPEC, stopped, undefined);
   },
 );
+
+const inUse = pendingClose({ reason: 'files-in-use' });
+
+it.each<[string, CloseResult, string, string]>([
+  [
+    'waits for its merge',
+    { ...interruptedClose, mergeState: 'pending' },
+    'The branch is waiting to be merged',
+    'Finish closing',
+  ],
+  [
+    'waits for its merge after the archive',
+    { ...notMergedClose, mergeState: 'pending' },
+    'The branch is waiting to be merged',
+    'Finish closing',
+  ],
+  [
+    'is merged, and the Close stopped after it',
+    { ...interruptedClose, mergeState: 'done' },
+    'Only the worktree is left to remove',
+    'Remove the worktree',
+  ],
+  [
+    'is merged, and recovery finishes it',
+    { ...interruptedClose, status: 'recovery-required', mergeState: 'done' },
+    'Only the worktree is left to remove',
+    'Remove the worktree',
+  ],
+  [
+    'is closed but for its worktree',
+    pendingClose({ reason: 'interrupted' }),
+    'Only the worktree is left to remove',
+    'Remove the worktree',
+  ],
+  ['is held by a program', inUse, 'Another program is using the worktree', 'Try removing again'],
+])('says what is left of a Close that %s', async (_name, operation, title, action) => {
+  renderNotice(operation, vi.fn());
+
+  expect(await screen.findByRole('heading', { name: title })).toBeTruthy();
+  expect(screen.getByRole('button', { name: action })).toBeTruthy();
+});
+
+it('removes the worktree of a merged archive with a new Close, never by resuming the old one', async () => {
+  const resumeClose = vi.fn();
+  renderNotice({ ...notMergedClose, mergeState: 'done' }, resumeClose);
+
+  expect(
+    await screen.findByRole('heading', { name: 'Only the worktree is left to remove' }),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove the worktree' }));
+
+  // The preview merges nothing: the target has the branch.
+  expect(await screen.findByText('The branch is already in', { exact: false })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Remove the worktree' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove the worktree' }));
+  await waitFor(() => expect(closeWorktree).toHaveBeenCalledWith(SPEC, { operationId: 'op-2' }));
+  expect(resumeClose).not.toHaveBeenCalled();
+});

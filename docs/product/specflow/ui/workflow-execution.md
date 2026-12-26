@@ -547,32 +547,46 @@ Task history opens beside the page as the workspace's Secondary.
 
 **Close specification** is in the Overview header overflow and, once the workflow ended, the Now
 block's main action (in the demo, which has no repository, it is unavailable with that reason). It
-opens the Close dialog, titled **Close specification** with the Specification's title and key under it.
-Exactly one outcome is shown at a time (`closeDialogOutcome`). The dialog says only what the person
-needs to act. Lists of files are closed behind **Show files**, except the files the person decides
-about.
+opens the Close dialog. Exactly one outcome is shown at a time (`closeDialogOutcome`). The dialog says
+only what the person needs to act.
 
-- **Checking:** a spinner with one polite live line, "Checking whether <title> can close…", and after
-  3 s a second line, "Checking the repository. This can take a few seconds." The footer has only
+- **Title:** the operation as plain text, without an icon and without the Specification's name: **Close
+  specification**, **Finish closing** once the Specification is archived or a Close stopped on its way,
+  **Remove the worktree** when only that is left, **Keep the worktree** when it cannot be removed.
+- **Status:** first under the title, an icon, what is going on, and one line about it (`Fact`). Every
+  other row of the dialog has the same icon size (14 px), gap (8 px) and text column.
+- **Lists of files** are closed behind **Show files**, except the files the person decides about.
+
+The outcomes:
+
+- **Checking:** a spinner with one polite live line, "Checking whether <title> can close…", and after 3
+  s a second line, "Checking the repository. This can take a few seconds." The footer has only
   **Cancel**. In a project with a Git remote the dialog first fetches, as the Repository screen does
-  when it opens, and says "Fetching from origin…". A fetch that fails, or does not answer in 10 s,
-  does not stop the check: above its result one line says why and when the last fetch was. When saved documents in the checkout are still queued for their automatic commit
-  (`DOCUMENT_COMMITS_PENDING`, `commit-pending`), it reads **Saving document commits…** and the
-  preview is read again by itself (every 1.5 s, about 30 s at most); after that it becomes a failed
-  check with **Check again**.
-- **Blocked:** one sentence saying why, then flat groups in a fixed order — **Running sessions**,
-  **Workflow**, **Unfinished tasks**, **Broken tasks**, **Pending writes**, **Workflow state** — each
-  with one explanation, its Tasks (the title as a link, the id on its own secondary line as on a
-  Task row, then the status with its mark from the one
-  status model; at most five, then "and N more"; only a group that lists Tasks counts them in its
-  heading; an On hold Task adds its hold reason, as its Tasks page row does) and its resolving
-  action where one exists. Below them "Not going to finish this work?
-  **Abandon instead**". The footer has only **Dismiss** (primary); when repository problems are
-  listed as well (below), it also has **Check again**, as there.
-- **Blocked by the repository:** "<title> cannot close yet." and one line per problem that says what is
-  wrong and what to do. A problem about files has **Show files** at the end of its line: the files
-  the refusal names, then "and N more".
-  - **Uncommitted files:** "There are uncommitted changes. Commit or discard them.", or the same about
+  when it opens, and says "Fetching from origin…". A fetch that fails, or does not answer in 10 s, does
+  not stop the check: under the status one line says why and when the last fetch was. When saved
+  documents in the checkout are still queued for their automatic commit (`DOCUMENT_COMMITS_PENDING`,
+  `commit-pending`), it reads **Saving document commits…** and the preview is read again by itself
+  (every 1.5 s, about 30 s at most); after that it becomes a failed check with **Check again**.
+- **Blocked:** "Cannot close yet" with the reasons in one line, then flat groups in a fixed order —
+  **Running sessions**, **Workflow**, **Unfinished tasks**, **Broken tasks**, **Pending writes**,
+  **Workflow state** — each with one explanation, its Tasks (the title as a link, the id on its own
+  secondary line as on a Task row, then the status with its mark from the one status model; at most
+  five, then "and N more"; only a group that lists Tasks counts them in its heading; an On hold Task
+  adds its hold reason, as its Tasks page row does) and its resolving action where one exists. Below
+  them "Not going to finish this work? **Abandon instead**". The footer has only **Dismiss** (primary);
+  when repository problems are listed as well (below), it also has **Check again**, as there.
+- **An agent is still working** (`agent-working`, from `CLOSE_BLOCKED` or `CLOSE_CONFLICT`): "Wait until
+  the session ends." with a link to each Session the refusal names (`blockers[].subjectIds`). Without
+  ids there is no link and no count: the person may not see those Sessions. When the agent finishes, the
+  dialog checks again by itself and shows what it finds; it never starts the Close. It follows a Session
+  the Overview shows as working through the Overview's own refresh (10 s). For any other one it reads
+  `GET .../close/occupancy` every 4 s, only while this state is shown and the tab is visible. That read
+  covers the worktree of the Specification. An agent in the folder the branch merges into is not in it:
+  then **Check again** is the way on.
+- **Blocked by the repository:** a row per problem: what is wrong, and a line with what to do. A
+  problem about files has **Show files** at the end of its row: the files the refusal names, then "and N
+  more".
+  - **Uncommitted files:** "There are uncommitted changes" and "Commit or discard them.", or the same about
     the folder the branch merges into. Behind Show files is also the checkout's folder in monospace with
     **Copy path**. The refusal names the checkout by its registered workspace (`workspaceId`), never by a
     filesystem path: the folder is read from the registered workspaces (`GET /api/workspaces`,
@@ -583,9 +597,10 @@ about.
     integration branch when it is known. While the branch has conflicts, or it and the integration
     branch were merged into each other, the primary action is **Update branch**, which opens
     Repository, and **Check again** is the secondary one. For the project's integration branch that is
-    behind (`can.pullIntegration`) it is **Pull**, which then checks again; a pull that moved nothing
+    behind (`can.pullIntegration`) the row reads "Local main is out of date" and "Pull the changes before
+    closing.", and the primary action is **Pull**, which then checks again; a pull that moved nothing
     says why under the problem. Otherwise the line asks for `git pull`.
-  - **An update of the branch that is not finished:** "The branch update is not finished." with **Open
+  - **An update of the branch that is not finished:** "The branch update is not finished" with **Open
     repository** (primary) and **Check again**.
   - **The Specification folder cannot be archived:** the archive already has the folder, Git ignores one
     of its files, it has a link or a special file, too many files, or one that is too large.
@@ -611,34 +626,34 @@ about.
 - **Agent work whose commit failed:** its own group in the blocked Close, with **Retry commit**
   inside it (see [Close: agent work whose commit failed](#close-agent-work-whose-commit-failed)).
 - **Held by uncommitted files SpecFlow wrote** (`DOCUMENT_COMMITS_PENDING`, `commit-uncommitted`,
-  from the preview or the Close): a blocking state, never a failed check. "<title> cannot close
-  yet: another specification has uncommitted changes in this checkout." (or "it has uncommitted
-  changes in its checkout" when only this Specification's files are named, or "files SpecFlow wrote
-  in this checkout are not committed" without named Specifications), then how to resolve it (commit
+  from the preview or the Close): a blocking state, never a failed check. The status is "Another
+  specification has uncommitted changes in this checkout" (or "It has uncommitted changes in its
+  checkout" when only this Specification's files are named, or "Files SpecFlow wrote in this checkout are
+  not committed" without named Specifications), then how to resolve it (commit
   from that Specification's Documents or with Git, or finish its step in progress), then each owner
   with its files and the discard warning. Another Specification's name is a link to its Overview
   (this Specification's is not). The footer has **Dismiss** and **Check again** (primary).
 - **Check failed:** the preview refused for a reason that is not a blocker list, or could not be
-  read: a danger alert "Could not check whether <title> can close" with what to do (a failed
-  document commit: retry or resolve it in Documents), **Dismiss** and **Check again**.
-- **Ready:** what the Close does in one sentence, from the preview's `merge` fact ("Merges the branch
-  into <target> and archives the Specification.", or that the branch is already there, that nothing is
-  merged, or that Git is off). An abandoned Specification shows "Abandoned: “<reason>”" under the title
-  and "Recorded as not delivered.". Then, only when they apply: the documents that still have only their
-  initial content (never a blocker), the worktree, the cancelled and abandoned Tasks, the
-  [files not in Git](#files-of-the-worktree), and the discarded agent work the Close deletes. The footer
-  has **Cancel** and **Close specification**.
+  read: a danger status "Could not check whether it can close" with what to do, **Dismiss** and **Check
+  again**. A failed document commit is a refusal the check made, so it reads "Cannot close yet": retry or
+  resolve it in Documents.
+- **Ready:** "Ready to close" with what the Close does, from the preview's `merge` fact: "The branch goes
+  to <target>.", or that the branch is already there, that nothing is merged, or that Git is off. Then,
+  only when they apply: "Abandoned: “<reason>”" with "Recorded as not delivered.", the documents that
+  still have only their initial content (never a blocker), the worktree, the cancelled and abandoned
+  Tasks, the [files not in Git](#files-of-the-worktree), and the discarded agent work the Close deletes.
+  The footer has **Cancel** and **Close specification**.
 - **Closing:** the ready content stays, read-only; the button reads **Closing…** (`aria-busy`) and Cancel
   is off. Neither Escape nor the close button closes the dialog while a request runs. The answer shows at
   once, without waiting for the lists to be read again. A completed Close opens the archive list.
 - **Not closed:** the reason by its `reason` code, with **Dismiss** and **Check again**. A refusal that
   names blockers shows them as Blocked instead. An unfinished Close of another Specification and a
   missing permission (403) have sentences of their own.
-- **Interrupted Close** (`CLOSE_OPERATION_PENDING`, or a lost answer): the dialog reads
-  `GET .../close/pending` and shows what the Runtime recorded: closed, the worktree still on disk, the
-  branch not merged, or "Closing was interrupted." with **Finish closing**. Nobody is told that the
-  outcome is unknown while the Runtime can say it. When the interrupted Close already archived the
-  Specification, leaving the dialog opens its archived Overview.
+- **Interrupted Close** (`CLOSE_OPERATION_PENDING`, or a lost answer): the dialog reads `GET
+.../close/pending` and shows what the Runtime recorded: closed, or [what is
+  left](#closed-and-something-is-left). Nobody is told that the outcome is unknown while the Runtime can
+  say it. When the interrupted Close already archived the Specification, leaving the dialog opens its
+  archived Overview.
 
 ### Files of the worktree
 
@@ -650,10 +665,10 @@ the row has none.
 When the worktree has files that are not in Git and that SpecFlow does not know, **Files not in Git**
 asks what to do with them:
 
-- **Copy selected and remove the worktree** (the default) lists them with their sizes. All are selected.
-  Under the option stands the folder they are copied to. A deselected file is deleted, and only then a
-  warning says so. A size that was not counted to its end reads "at least". The list scrolls in itself, so
-  the second choice stays near.
+- **Keep the selected files and remove the worktree** (the default) lists them with their sizes. All are
+  selected. Under the option stands the folder they are copied to. Under the list a line always counts
+  them, "2 to keep · 0 to delete", and has the warning icon once a file will be deleted. A size that was
+  not counted to its end reads "at least". The list scrolls in itself, so the second choice stays near.
 - **Keep the worktree** leaves it on disk; SpecFlow stops managing it.
 
 Nothing is asked when only Keep the worktree is possible (too many files, another Git repository inside,
@@ -663,26 +678,36 @@ changed. Check the list."
 
 ### Closed, and something is left
 
-A Close can succeed and leave its worktree on disk (`cleanup-pending`). The dialog's title is then
-"Closed. The worktree is still on disk", with the reason in one sentence, **Keep the worktree** and **Try
-again**. A worktree that changed after the merge has only Keep the worktree. If its files need a decision,
-the dialog asks the same question as before the Close, without a sentence above it, and the button is
-**Remove the worktree**.
+A Close can stop on its way, or succeed and leave its worktree on disk. The operation status and its
+`mergeState` say what is left (`pendingStateOf`), in the same words in the dialog and on the Overview of
+the archived Specification:
 
-When the Specification was archived and its merge was refused (`archived-not-merged`), the title is
-"Archived. The branch is not merged", with what stops the merge under it. A conflict offers **Update
-branch**, as before the Close, and never another merge; any other known reason offers **Check again**.
-Without a known reason the action is **Merge the branch**. Both Check again and Merge the branch plan a
-Worktree Close, which reads its own preview and shows its own blockers.
+| What the Runtime says                                                            | Message                                        | Action                  |
+| -------------------------------------------------------------------------------- | ---------------------------------------------- | ----------------------- |
+| `archived-not-merged`, `in-progress` or `recovery-required`, with `pending`      | The branch is waiting to be merged             | **Finish closing**      |
+| the same with `done`, or `cleanup-pending`                                       | Only the worktree is left to remove            | **Remove the worktree** |
+| `cleanup-pending`, reason `files-in-use`                                         | Another program is using the worktree          | **Try removing again**  |
+| `cleanup-pending`, and the worktree changed after the merge or cannot be removed | The worktree is still on disk, with the reason | **Keep the worktree**   |
+| no `mergeState` (nothing to merge, or not known)                                 | Closing was interrupted                        | **Finish closing**      |
 
-Leaving either dialog opens the Overview of the archived Specification. It has the same notice between the
+- Beside **Remove the worktree** and **Try removing again** a `cleanup-pending` Close also has **Keep the
+  worktree** (secondary). If the files need a decision, Remove the worktree asks the same question as
+  before the Close.
+- After `archived-not-merged` the action plans a new Worktree Close, which reads its own preview and shows
+  its own blockers. With `done` that Close merges nothing. Every other action resumes the operation.
+- When the merge was refused, the dialog shows what stops it. A conflict reads "Merge conflict" and "The
+  Specification is archived. The branch needs an update.", and offers **Update branch**, never another
+  merge.
+- A resume that cannot prove the merge (`CLOSE_RECOVERY_REQUIRED` with `unfinishedMerge`) replaces the
+  message: "The merge is not finished" while `mergeState` is `pending`, else "The merge cannot be
+  confirmed". The line names the branch and the short commit, with **Copy commit id**.
+
+Leaving the dialog opens the Overview of the archived Specification. Its message is between the
 description and the sections, read from `GET .../close/pending`, so it is there after a reload: an
-attention bar, one line with the reason under it, and the actions at the right edge of the column,
-vertically centred against the text. On a narrow screen they go under the text. **Try again** acts in
-place; when the files need a decision the action is **Choose files**, which opens the dialog. A Close that
-stopped on its way reads "Closing was interrupted." with **Finish closing**, since it holds the branch and
-the worktree until it is finished. A person who may not close the
-Specification does not see the notice. It is never red: the Close succeeded.
+attention bar, the status icon, the text, and the action at the right edge of the column, vertically
+centred. On a narrow screen the action goes under the text. A person who may not close the Specification
+does not see it. It is never red: a Specification whose merge succeeded does not look like a failed Close
+([ADR 0045](../../../architecture/decisions/0045-close-ends-before-its-worktree-is-removed.md)).
 
 At 390 px the footer buttons are full width and stacked, the primary on top, and long paths and
 branch names wrap.
@@ -1969,6 +1994,7 @@ The group explains "An agent finished its step, but Git did not accept its commi
 uncommitted until the commit is made." and lists per attempt which step of which Task (or "of this
 specification") and which attempt, why in plain words with its code, its files (five, then "and N
 more") and **Retry commit** (named for its step) inside the group. A successful retry checks the
-Close again. The sentence above the groups says "An agent finished its work, but its commit failed.
+Close again. The status above the groups says "An agent finished its work, but its commit failed.
 Retry the commit below, then check again." (beside other files, each group says how to commit its
-own files). The footer keeps only Dismiss and Check again; the dialog never offers to discard.
+own files). Among the repository's own problems the group is a status row itself. The footer keeps only
+Dismiss and Check again; the dialog never offers to discard.

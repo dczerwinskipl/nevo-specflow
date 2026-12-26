@@ -18,7 +18,9 @@ function effectOf(merge: CloseMerge, archives: boolean) {
     return {
       branch: merge.targetBranch,
       key: !archives
-        ? ('workflowExecution.close.effect.onlyMerges' as const)
+        ? merge.commitsAhead === 0
+          ? ('workflowExecution.close.effect.merged' as const)
+          : ('workflowExecution.close.effect.merges' as const)
         : merge.contentOnTarget
           ? ('workflowExecution.close.effect.onTarget' as const)
           : merge.commitsAhead === 0
@@ -51,28 +53,51 @@ function effectOf(merge: CloseMerge, archives: boolean) {
   }
 }
 
-/**
- * What a planned Close does, one line per fact: the branch and the archive, the documents still
- * only their initial content (only when there are any), and the worktree. An abandoned
- * Specification says that it is recorded as not delivered. `archives`: false when it is archived.
- */
-export function ReadyFacts({
+/** The Close is planned, and what it does. `archives`: false when the Specification is archived. */
+export function ReadyStatus({
   merge,
   archives,
+}: {
+  readonly merge: CloseMerge;
+  readonly archives: boolean;
+}) {
+  const { t } = useTranslation();
+  const effect = effectOf(merge, archives);
+
+  return (
+    <Fact
+      tone="success"
+      title={t('workflowExecution.close.ready')}
+      detail={
+        <Trans
+          i18nKey={effect.key}
+          values={{ branch: effect.branch }}
+          components={{ code: CODE }}
+        />
+      }
+    />
+  );
+}
+
+/**
+ * What else a planned Close is about, a row each and only what applies: an abandoned Specification,
+ * the documents still only their initial content, and the worktree.
+ */
+export function ReadyFacts({
   abandoned,
+  reason,
   documents,
   worktree,
   keepsWorktree,
 }: {
-  readonly merge: CloseMerge;
-  readonly archives: boolean;
   readonly abandoned: boolean;
+  /** Why it was abandoned. */
+  readonly reason?: string | undefined;
   readonly documents: readonly Pick<DocumentItem, 'id' | 'title' | 'filename' | 'contentState'>[];
-  readonly worktree?: WorktreeFiles;
+  readonly worktree?: WorktreeFiles | undefined;
   readonly keepsWorktree: boolean;
 }) {
   const { t } = useTranslation();
-  const effect = effectOf(merge, archives);
   // The run has ended or ends with the Close: no relation applies, only the content state.
   const initialOnly = documents
     .filter(
@@ -80,24 +105,26 @@ export function ReadyFacts({
         documentStateLabel(document.contentState, undefined, { stepOnScreen: false })?.contentOnly,
     )
     .map((document) => document.filename ?? document.title);
+  if (!abandoned && initialOnly.length === 0 && !worktree) {
+    return null;
+  }
 
   return (
-    <div className="grid min-w-0 gap-4">
-      <Fact
-        icon="circle-check"
-        iconClassName="text-status-success"
-        title={
-          <Trans
-            i18nKey={effect.key}
-            values={{ branch: effect.branch }}
-            components={{ code: CODE }}
-          />
-        }
-        {...(abandoned ? { detail: t('workflowExecution.close.effect.notDelivered') } : {})}
-      />
+    <div className="grid min-w-0 gap-5">
+      {abandoned ? (
+        <Fact
+          title={
+            reason === undefined
+              ? t('workflowExecution.close.effect.notDelivered')
+              : t('workflowExecution.close.afterAbandon', { reason })
+          }
+          detail={
+            reason === undefined ? undefined : t('workflowExecution.close.effect.notDelivered')
+          }
+        />
+      ) : null}
       {initialOnly.length > 0 ? (
         <Fact
-          icon="info"
           title={t('workflowExecution.close.initialDocuments')}
           detail={[
             ...initialOnly.slice(0, DOCUMENT_NAMES),

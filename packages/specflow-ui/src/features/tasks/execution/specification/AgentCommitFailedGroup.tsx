@@ -4,6 +4,7 @@ import type { UncommittedAttempt } from '@nevo/specflow-contracts/documents';
 import { commitReason } from '../agent/AttemptCommitNote';
 import { useAgentAttemptCommands } from '../agent/useAgentAttemptCommands';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
+import { Fact } from './close/Fact';
 import { Group, MONO, UNCOMMITTED_PATHS_SHOWN } from './CloseGroup';
 import { productIcons } from '../../../../shared/product-icons';
 import { useAppServices } from '../../../../app/useAppServices';
@@ -98,27 +99,35 @@ function AttemptEntry({
  */
 export function AgentCommitFailedGroup({
   attempts,
+  asStatus = false,
   onRetried,
 }: {
   readonly attempts: readonly UncommittedAttempt[];
+  /** Nothing above it says that the Close is held: a row with the status icon. */
+  readonly asStatus?: boolean;
   readonly onRetried: () => void;
 }) {
   const { t } = useTranslation();
-  const count = attempts.reduce((sum, attempt) => sum + attempt.count, 0);
+  const heading = t('workflowExecution.exit.groupHeading', {
+    title: t('workflowExecution.close.agentCommit.title'),
+    count: attempts.reduce((sum, attempt) => sum + attempt.count, 0),
+  });
+  const lead = t('workflowExecution.close.agentCommit.lead');
+  const entries = (
+    <div className="grid gap-4">
+      {attempts.map((attempt) => (
+        <AttemptEntry key={attempt.attemptId} attempt={attempt} onRetried={onRetried} />
+      ))}
+    </div>
+  );
 
-  return (
-    <Group
-      heading={t('workflowExecution.exit.groupHeading', {
-        title: t('workflowExecution.close.agentCommit.title'),
-        count,
-      })}
-      explanation={t('workflowExecution.close.agentCommit.lead')}
-    >
-      <div className="grid gap-4">
-        {attempts.map((attempt) => (
-          <AttemptEntry key={attempt.attemptId} attempt={attempt} onRetried={onRetried} />
-        ))}
-      </div>
+  return asStatus ? (
+    <Fact tone="attention" heading title={heading} detail={lead}>
+      {entries}
+    </Fact>
+  ) : (
+    <Group heading={heading} explanation={lead}>
+      {entries}
     </Group>
   );
 }

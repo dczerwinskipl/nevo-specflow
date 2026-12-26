@@ -1,21 +1,103 @@
+import type { ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Button, InlineNote } from '@nevo/ui';
 import type { CloseCleanup } from '@nevo/specflow-contracts/specs';
 import type { CloseOperation } from '../../api';
+import type { WorkflowRefusal } from '../../refusal';
 import { closeRefusalKey } from '../closeDialogOutcome';
+import { CopyAction } from '../CopyAction';
+import { SessionLinks, type SpecificationSession } from './AgentWorking';
+import { pendingStateOf, type PendingState } from './pendingState';
 import type { ContinuedClose } from './usePendingClose';
 import type { WorktreeChoice } from './useWorktreeChoice';
 
-/** Why the worktree is still on disk; after an attempt that changed nothing, that it did not. */
-export function cleanupReason(t: TFunction, cleanup: CloseCleanup, continued: ContinuedClose) {
-  if (cleanup.files?.keepOnly !== undefined) {
-    return t(`workflowExecution.close.pending.keepOnly.${cleanup.files.keepOnly}`);
+function titleOf(t: TFunction, state: PendingState): string {
+  switch (state) {
+    case 'not-merged':
+      return t('workflowExecution.close.notMerged');
+    case 'worktree-left':
+      return t('workflowExecution.close.pending.worktreeLeft');
+    case 'worktree-in-use':
+      return t('workflowExecution.close.pending.inUse');
+    case 'worktree-stays':
+      return t('workflowExecution.close.pending.onDisk');
+    case 'interrupted':
+      return t('workflowExecution.close.unfinished.title');
+  }
+}
+
+/** Why the worktree stays, or that another attempt changed nothing; else the title says it all. */
+function detailOf(
+  t: TFunction,
+  operation: CloseOperation,
+  continued: ContinuedClose,
+): string | undefined {
+  const keepOnly = operation.cleanup?.files?.keepOnly;
+
+  switch (pendingStateOf(operation)) {
+    case 'worktree-stays':
+      return keepOnly === undefined
+        ? t('workflowExecution.close.pending.changed')
+        : t(`workflowExecution.close.pending.keepOnly.${keepOnly}`);
+    case 'worktree-in-use':
+      return continued.operation === undefined
+        ? undefined
+        : t('workflowExecution.close.pending.stillInUse');
+    default:
+      return undefined;
+  }
+}
+
+const SHORT_COMMIT = 7;
+
+export interface PendingStatus {
+  readonly title: string;
+  readonly detail?: ReactNode;
+}
+
+/**
+ * The merge the Runtime cannot prove. Only one that is `pending` is to be finished in Git; the target
+ * may also have the commit, and be changed or ahead of it.
+ */
+export function unprovenMerge(
+  t: TFunction,
+  { branch, commit }: NonNullable<WorkflowRefusal['unfinishedMerge']>,
+  mergeState?: CloseOperation['mergeState'],
+): PendingStatus {
+  const key = mergeState === 'pending' ? 'unfinishedMerge' : 'unprovenMerge';
+
+  return {
+    title: t(`workflowExecution.close.pending.${key}.title`),
+    detail: (
+      <>
+        {t(`workflowExecution.close.pending.${key}.line`, {
+          branch,
+          commit: commit.slice(0, SHORT_COMMIT),
+        })}{' '}
+        <CopyAction text={commit} label={t('git.changes.copySha')} />
+      </>
+    ),
+  };
+}
+
+/** What is left of a Close, or what refused to finish it, in the words of the dialog and Overview. */
+export function pendingStatus(
+  t: TFunction,
+  operation: CloseOperation,
+  continued: ContinuedClose,
+  refusal: WorkflowRefusal | undefined = continued.refusal,
+): PendingStatus {
+  if (refusal?.unfinishedMerge) {
+    return unprovenMerge(t, refusal.unfinishedMerge, operation.mergeState);
   }
 
-  return continued.operation !== undefined && cleanup.reason === 'files-in-use'
-    ? t('workflowExecution.close.pending.stillInUse')
-    : t(`workflowExecution.close.pending.reason.${cleanup.reason}`);
+  const detail = detailOf(t, operation, continued);
+
+  return {
+    title: titleOf(t, pendingStateOf(operation)),
+    ...(detail === undefined ? {} : { detail }),
+  };
 }
 
 /** The files are listed and the person can decide about them; else the removal is tried again. */
@@ -24,35 +106,51 @@ export const asksAboutFiles = (cleanup: CloseCleanup | undefined) =>
   cleanup.files.keepOnly === undefined &&
   cleanup.files.ask.count > 0;
 
-/** The request to continue was refused, or its answer was lost: it can be sent again. */
-export function ContinueRefused({ continued }: { readonly continued: ContinuedClose }) {
+/**
+ * The request to continue was refused, or its answer was lost. A merge that is not proven is the
+ * status itself ({@link pendingStatus}).
+ */
+export function ContinueRefused({
+  refusal,
+  sessions = [],
+}: {
+  readonly refusal: WorkflowRefusal | undefined;
+  /** To name the Session of an agent that still works. */
+  readonly sessions?: readonly SpecificationSession[] | undefined;
+}) {
   const { t } = useTranslation();
-  if (!continued.refusal) {
+  if (!refusal || refusal.unfinishedMerge) {
     return null;
   }
 
+  const working =
+    refusal.closeReason === 'agent-working'
+      ? refusal.blockers.flatMap(({ subjectIds }) => subjectIds)
+      : [];
+
   return (
     <InlineNote tone="attention" role="status">
-      {continued.refusal.outcomeUnknown
-        ? t('workflowExecution.close.pending.noAnswer')
-        : t(closeRefusalKey(continued.refusal))}
+      <span className="[overflow-wrap:anywhere]">
+        {refusal.outcomeUnknown
+          ? t('workflowExecution.close.pending.noAnswer')
+          : t(closeRefusalKey(refusal))}
+        <SessionLinks ids={working} sessions={sessions} />
+      </span>
     </InlineNote>
   );
 }
 
 /**
- * Keep the worktree and Try again; a worktree that changed after the merge, or that can only be
- * kept, has no Try again. Files nobody decided about are listed by the same request, so it then says
- * Choose files. With files to decide about, one action that says what was chosen.
+ * Remove the worktree or Try removing again, and beside it Keep the worktree once the Close itself
+ * is done; a worktree that stays has only the latter. Files nobody decided about are listed by the
+ * same request. With files to decide about (`choice`), one action that says what was chosen.
  */
 export function CleanupActions({
   operation,
-  cleanup,
   choice,
   continued,
 }: {
   readonly operation: CloseOperation;
-  readonly cleanup: CloseCleanup;
   /** Only where the files are listed. */
   readonly choice?: WorktreeChoice;
   readonly continued: ContinuedClose;
@@ -60,7 +158,7 @@ export function CleanupActions({
   const { t } = useTranslation();
   const busy = continued.isPending;
 
-  if (choice && asksAboutFiles(cleanup)) {
+  if (choice && asksAboutFiles(operation.cleanup)) {
     return (
       <Button
         disabled={busy}
@@ -74,27 +172,30 @@ export function CleanupActions({
     );
   }
 
-  const keepOnly = cleanup.reason === 'worktree-changed' || cleanup.files?.keepOnly !== undefined;
+  const state = pendingStateOf(operation);
+  const stays = state === 'worktree-stays';
 
   return (
     <>
-      <Button
-        data-initial-focus=""
-        variant={keepOnly ? 'primary' : 'secondary'}
-        disabled={busy}
-        onClick={() => continued.send(operation, { worktree: 'keep' })}
-      >
-        {t('workflowExecution.close.files.keep')}
-      </Button>
-      {keepOnly ? null : (
+      {operation.status === 'cleanup-pending' ? (
+        <Button
+          data-initial-focus=""
+          variant={stays ? 'primary' : 'secondary'}
+          disabled={busy}
+          onClick={() => continued.send(operation, { worktree: 'keep' })}
+        >
+          {t('workflowExecution.close.files.keep')}
+        </Button>
+      ) : null}
+      {stays ? null : (
         <Button
           disabled={busy}
           aria-busy={busy || undefined}
           onClick={() => continued.send(operation)}
         >
-          {cleanup.reason === 'files-need-decision'
-            ? t('workflowExecution.close.pending.chooseFiles')
-            : t('workflowExecution.close.pending.tryAgain')}
+          {state === 'worktree-in-use'
+            ? t('workflowExecution.close.pending.tryRemoving')
+            : t('workflowExecution.close.pending.remove')}
         </Button>
       )}
     </>

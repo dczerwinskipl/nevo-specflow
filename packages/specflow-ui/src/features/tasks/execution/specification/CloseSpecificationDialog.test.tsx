@@ -19,8 +19,9 @@ import type { BlockerTask } from './BlockerGroups';
 import {
   askingWorktree,
   changedWorktree,
+  interruptedClose,
   notMergedClose,
-  pendingClose,
+  pendingClose as cleanupPending,
 } from './close/close.stories-support';
 import {
   CloseSpecificationDialog,
@@ -57,6 +58,8 @@ const workspaces: WorkspaceList = {
   ],
 };
 
+let refreshSessions: (sessions: CloseSpecificationDialogProps['sessions']) => void;
+
 function renderDialog({
   closePreview,
   close = vi.fn(never),
@@ -75,6 +78,9 @@ function renderDialog({
   onOpenRepository = vi.fn(),
   worktreeClosePreview = vi.fn(never),
   branchRemoteApi = fakeBranchRemoteApi(undefined),
+  closeOccupancy = vi.fn(() => Promise.resolve({ blockers: [] })),
+  pendingClose = vi.fn(never),
+  sessions = [],
 }: {
   readonly closePreview: WorkflowExecutionApi['closePreview'];
   readonly close?: WorkflowExecutionApi['close'];
@@ -93,6 +99,9 @@ function renderDialog({
   readonly onOpenRepository?: (archived: boolean) => void;
   readonly worktreeClosePreview?: WorkflowExecutionApi['worktreeClosePreview'];
   readonly branchRemoteApi?: BranchRemoteApi;
+  readonly closeOccupancy?: WorkflowExecutionApi['closeOccupancy'];
+  readonly pendingClose?: WorkflowExecutionApi['pendingClose'];
+  readonly sessions?: CloseSpecificationDialogProps['sessions'];
 }) {
   stubLayoutApis();
   const workflowExecutionApi: WorkflowExecutionApi = {
@@ -121,11 +130,11 @@ function renderDialog({
     dropSecuredWork: vi.fn(never),
     history: vi.fn(never),
     rejectResult: vi.fn(never),
-    closeOccupancy: vi.fn(() => Promise.resolve({ blockers: [] })),
+    closeOccupancy,
     close,
     worktreeClosePreview,
     closeWorktree: vi.fn(never),
-    pendingClose: vi.fn(never),
+    pendingClose,
     closeOperation: vi.fn(never),
     resumeClose,
   };
@@ -137,8 +146,9 @@ function renderDialog({
     taskApi: { ...defaults.taskApi, getTaskList },
   });
 
-  render(
-    <QueryClientProvider client={createSpecFlowQueryClient()}>
+  const queryClient = createSpecFlowQueryClient();
+  const ui = (now: CloseSpecificationDialogProps['sessions']) => (
+    <QueryClientProvider client={queryClient}>
       <TestServicesRouterContext services={services}>
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
           <CloseSpecificationDialog
@@ -148,6 +158,7 @@ function renderDialog({
             specTitle="SSO sign-in"
             projection={projection}
             tasks={tasks}
+            sessions={now ?? []}
             {...(documents ? { documents } : {})}
             onAbandonInstead={vi.fn()}
             onSeeWorkflow={vi.fn()}
@@ -161,8 +172,11 @@ function renderDialog({
           />
         </LocalizationProvider>
       </TestServicesRouterContext>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const { rerender } = render(ui(sessions));
+  /** The Overview behind the dialog read its Sessions again. */
+  refreshSessions = (now) => rerender(ui(now));
 
   return screen.getByRole('dialog');
 }
@@ -252,7 +266,8 @@ describe('the integration branch on the remote', () => {
       branchRemoteApi: fakeBranchRemoteApi(localMain(), { calls }),
     });
 
-    expect(await within(dialog).findByText('Local main is out of date.')).toBeTruthy();
+    expect(await within(dialog).findByText('Local main is out of date')).toBeTruthy();
+    expect(within(dialog).getByText('Pull the changes before closing.')).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Pull' }));
 
     expect(await within(dialog).findByRole('button', { name: 'Close specification' })).toBeTruthy();
@@ -302,9 +317,8 @@ describe('the integration branch on the remote', () => {
       branchRemoteApi: fakeBranchRemoteApi(localMain(overrides)),
     });
 
-    expect(
-      await within(dialog).findByText('Local main is out of date. Run git pull.'),
-    ).toBeTruthy();
+    expect(await within(dialog).findByText('Local main is out of date')).toBeTruthy();
+    expect(within(dialog).getByText('Run git pull.')).toBeTruthy();
     expect(within(dialog).queryByRole('button', { name: 'Pull' })).toBeNull();
   });
 });
@@ -381,7 +395,7 @@ describe('agent work whose commit failed', () => {
     const list = await within(dialog).findByRole('list', { name: 'Failed document commits' });
     const rows = within(list).getAllByRole('listitem');
     // A refusal the check made, not a check that failed.
-    expect(within(dialog).getByText('SSO sign-in cannot close yet.')).toBeTruthy();
+    expect(within(dialog).getByText('Cannot close yet')).toBeTruthy();
     expect(rows.map((row) => row.textContent)).toEqual([
       expect.stringMatching(/^2 changes of this specification/),
       expect.stringMatching(/^1 change of Passkeys spike in the same checkout/),
@@ -421,12 +435,8 @@ describe('agent work whose commit failed', () => {
     });
     const dialog = renderDialog({ closePreview: vi.fn(() => Promise.reject(hold)) });
 
-    expect(
-      await within(dialog).findByText(
-        'SSO sign-in cannot close yet: files in its checkout are not committed.',
-      ),
-    ).toBeTruthy();
-    expect(within(dialog).queryByText(/another specification has uncommitted changes/)).toBeNull();
+    expect(await within(dialog).findByText('Files in its checkout are not committed')).toBeTruthy();
+    expect(within(dialog).queryByText(/nother specification has uncommitted changes/)).toBeNull();
     const group = within(dialog).getByRole('region', { name: 'passkeys · 2' });
     expect(
       within(group).getByText(/Commit them with Git, or finish the step in progress/),
@@ -456,7 +466,121 @@ describe('agent work whose commit failed', () => {
   });
 });
 
+describe('an agent that still works', () => {
+  const working = (code: string, subjectIds: readonly string[]) => {
+    const error = refusal(code, 409);
+    Object.assign((error.cause as { data: object }).data, {
+      reason: 'agent-working',
+      blockers: [{ kind: 'session-turn-running', subjectIds, message: '' }],
+    });
+
+    return error;
+  };
+
+  const session = (navigationStatus: 'active' | 'quiet') => [
+    { id: 'session-1', title: 'Implementation of sign-in', navigationStatus },
+  ];
+  const occupied = (subjectIds: string[]) => ({
+    blockers: [{ kind: 'session-turn-running' as const, subjectIds, message: '' }],
+  });
+
+  it('is named with a link to its Session, and seen to end on the Overview', async () => {
+    const closePreview = vi
+      .fn<WorkflowExecutionApi['closePreview']>()
+      .mockRejectedValueOnce(working('CLOSE_BLOCKED', ['session-1']))
+      .mockResolvedValue(planned());
+    const close = vi.fn(never);
+    const closeOccupancy = vi.fn(() => Promise.resolve(occupied(['session-1'])));
+    const onOpenChange = vi.fn();
+    const dialog = renderDialog({
+      closePreview,
+      close,
+      closeOccupancy,
+      onOpenChange,
+      sessions: session('active'),
+    });
+
+    expect(await within(dialog).findByText('An agent is still working')).toBeTruthy();
+    expect(within(dialog).getByText('Wait until the session ends.')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Implementation of sign-in' }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+
+    refreshSessions(session('quiet'));
+    expect(await within(dialog).findByText('Ready to close')).toBeTruthy();
+    expect(closePreview).toHaveBeenCalledTimes(2);
+    expect(closeOccupancy).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('is followed through the worktree when its Session is not on the Overview', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      // The Close is refused for a checkout the occupancy may not cover: an empty read says nothing.
+      const close = vi.fn(() => Promise.reject(working('CLOSE_CONFLICT', [])));
+      const closePreview = vi.fn(() => Promise.resolve(planned()));
+      const closeOccupancy = vi
+        .fn<WorkflowExecutionApi['closeOccupancy']>()
+        .mockResolvedValueOnce({ blockers: [] })
+        .mockResolvedValueOnce(occupied(['session-9']))
+        .mockResolvedValue({ blockers: [] });
+      const dialog = renderDialog({ closePreview, close, closeOccupancy });
+      fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
+
+      expect(await within(dialog).findByText('An agent is still working')).toBeTruthy();
+      // No Session the person may see: no link.
+      expect(within(dialog).queryByRole('button', { name: /session/i })).toBeNull();
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(closePreview).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(await within(dialog).findByRole('button', { name: 'Open session' })).toBeTruthy();
+      await vi.advanceTimersByTimeAsync(4_000);
+
+      expect(await within(dialog).findByText('Ready to close')).toBeTruthy();
+      expect(close).toHaveBeenCalledOnce();
+      const reads = closeOccupancy.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(12_000);
+      expect(closeOccupancy).toHaveBeenCalledTimes(reads);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('CloseSpecificationDialog', () => {
+  it.each([
+    ['pending', 'The merge is not finished', 'Finish merging commit 9f3c2a1 into main in Git,'],
+    ['done', 'The merge cannot be confirmed', 'Check branch main and commit 9f3c2a1 in Git,'],
+  ] as const)(
+    'names the commit of a merge that is not proven (%s)',
+    async (mergeState, title, line) => {
+      const unproven = refusal('CLOSE_RECOVERY_REQUIRED', 503);
+      Object.assign((unproven.cause as { data: object }).data, {
+        reason: 'recovery',
+        unfinishedMerge: { branch: 'main', commit: '9f3c2a1b7d4e5f60718293a4b5c6d7e8f9012345' },
+      });
+      const stopped = { ...interruptedClose, status: 'recovery-required' as const, mergeState };
+      const resumeClose = vi.fn(() => Promise.reject(unproven));
+      const dialog = renderDialog({
+        closePreview: vi.fn(() => Promise.resolve(planned())),
+        close: vi.fn(() => Promise.reject(unproven)),
+        pendingClose: vi.fn(() => Promise.resolve({ operation: stopped })),
+        resumeClose,
+      });
+      fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
+
+      expect(await within(dialog).findByText(title)).toBeTruthy();
+      expect(within(dialog).getByText(line, { exact: false })).toBeTruthy();
+      expect(within(dialog).getByRole('button', { name: 'Copy commit id' })).toBeTruthy();
+      fireEvent.click(
+        within(dialog).getByRole('button', {
+          name: mergeState === 'done' ? 'Remove the worktree' : 'Finish closing',
+        }),
+      );
+      await waitFor(() => expect(resumeClose).toHaveBeenCalledWith(SPEC, stopped, undefined));
+      expect(await within(dialog).findByText(title)).toBeTruthy();
+    },
+  );
+
   it('names uncommitted files before any press, then checks again to ready', async () => {
     const closePreview = vi
       .fn<WorkflowExecutionApi['closePreview']>()
@@ -464,9 +588,8 @@ describe('CloseSpecificationDialog', () => {
       .mockResolvedValue(planned());
     const dialog = renderDialog({ closePreview });
 
-    expect(
-      await within(dialog).findByText('There are uncommitted changes. Commit or discard them.'),
-    ).toBeTruthy();
+    expect(await within(dialog).findByText('There are uncommitted changes')).toBeTruthy();
+    expect(within(dialog).getByText('Commit or discard them.')).toBeTruthy();
     expect(within(dialog).queryByText('scratch-notes.txt')).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Show files' }));
     expect(within(dialog).getByText('scratch-notes.txt')).toBeTruthy();
@@ -494,15 +617,15 @@ describe('CloseSpecificationDialog', () => {
       closePreview: vi.fn(() => Promise.resolve({ ...planned(), worktree: askingWorktree })),
       close,
     });
-    const warning = 'Files you did not select will be deleted.';
+    const counts = () => dialog.querySelector('[data-close-files-counts]')?.textContent;
     const submit = () =>
       fireEvent.click(within(dialog).getByRole('button', { name: 'Close specification' }));
 
     const seed = await within(dialog).findByRole('checkbox', { name: 'tools/local-seed.json' });
     expect(seed.getAttribute('aria-checked')).toBe('true');
-    expect(within(dialog).queryByText(warning)).toBeNull();
+    expect(counts()).toBe(`${askingWorktree.ask.count} to keep · 0 to delete`);
     fireEvent.click(seed);
-    expect(within(dialog).getByText(warning)).toBeTruthy();
+    expect(counts()).toBe(`${askingWorktree.ask.count - 1} to keep · 1 to delete`);
     submit();
 
     expect(await within(dialog).findByText('The files changed. Check the list.')).toBeTruthy();
@@ -516,7 +639,7 @@ describe('CloseSpecificationDialog', () => {
     });
     // The new list starts with every file copied; keeping the worktree decides nothing about files.
     expect(within(dialog).getByRole('checkbox', { name: 'web/coverage/' })).toBeTruthy();
-    expect(within(dialog).queryByText(warning)).toBeNull();
+    expect(counts()).toBe(`${changedWorktree.ask.count} to keep · 0 to delete`);
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Keep the worktree' }));
     submit();
     await waitFor(() =>
@@ -527,9 +650,9 @@ describe('CloseSpecificationDialog', () => {
     );
   });
 
-  it('is closed while its worktree is still on disk, and removes it on Try again', async () => {
-    const inUse = pendingClose({ reason: 'files-in-use' });
-    const asks = pendingClose({ reason: 'files-need-decision', files: askingWorktree });
+  it('is closed while its worktree is still on disk, and removes it on Try removing again', async () => {
+    const inUse = cleanupPending({ reason: 'files-in-use' });
+    const asks = cleanupPending({ reason: 'files-need-decision', files: askingWorktree });
     const resumeClose = vi
       .fn<WorkflowExecutionApi['resumeClose']>()
       .mockResolvedValueOnce(inUse)
@@ -544,16 +667,16 @@ describe('CloseSpecificationDialog', () => {
     });
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
 
-    expect(
-      await within(dialog).findByRole('heading', { name: 'Closed. The worktree is still on disk' }),
-    ).toBeTruthy();
+    expect(await within(dialog).findByText('Another program is using the worktree')).toBeTruthy();
+    expect(within(dialog).getByRole('heading', { name: 'Remove the worktree' })).toBeTruthy();
+    expect(within(dialog).getByText('The Specification is closed.')).toBeTruthy();
     expect(onClosed).not.toHaveBeenCalled();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Try again' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Try removing again' }));
     expect(await within(dialog).findByText(/Another program is still using it/)).toBeTruthy();
     expect(resumeClose).toHaveBeenLastCalledWith(SPEC, inUse, undefined);
 
     // The program is gone, and a file appeared meanwhile.
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Try again' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Try removing again' }));
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Remove the worktree' }));
     await waitFor(() => expect(onClosed).toHaveBeenCalledTimes(1));
     expect(resumeClose).toHaveBeenLastCalledWith(SPEC, asks, {
@@ -637,17 +760,15 @@ describe('CloseSpecificationDialog', () => {
       return text;
     };
 
-    expect(await effect(integrates)).toBe(
-      'Merges the branch into release/2026.11 and archives the Specification.',
-    );
+    expect(await effect(integrates)).toBe('Ready to closeThe branch goes to release/2026.11.');
     expect(await effect({ ...integrates, contentOnTarget: true })).toBe(
-      'The branch is already in release/2026.11. The Specification goes to the archive.',
+      'Ready to closeThe branch is already in release/2026.11. The Specification goes to the archive.',
     );
     expect(await effect({ ...integrates, commitsAhead: 0 })).toBe(
-      'Archives the Specification on release/2026.11.',
+      'Ready to closeArchives the Specification on release/2026.11.',
     );
     expect(await effect({ status: 'not-integrated', reason: 'git-off', checkout: 'primary' })).toBe(
-      'Archives the Specification without a commit.',
+      'Ready to closeArchives the Specification without a commit.',
     );
   });
 
@@ -676,18 +797,16 @@ describe('CloseSpecificationDialog', () => {
     });
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
 
+    expect(await within(dialog).findByText('Merge conflict')).toBeTruthy();
+    expect(within(dialog).getByRole('heading', { name: 'Finish closing' })).toBeTruthy();
     expect(
-      await within(dialog).findByRole('heading', { name: 'Archived. The branch is not merged' }),
+      within(dialog).getByText('The Specification is archived. The branch needs an update.'),
     ).toBeTruthy();
-    expect(
-      within(dialog).getByText('Conflicts with release/2026.11. Update the branch.'),
-    ).toBeTruthy();
-    expect(within(dialog).queryByRole('button', { name: 'Merge the branch' })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Finish closing' })).toBeNull();
 
     // Checked again, it still conflicts: the same way on.
     fireEvent.click(within(dialog).getByRole('button', { name: 'Check again' }));
-    expect(await within(dialog).findByText('The branch cannot be merged yet.')).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Update branch' }));
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Update branch' }));
     expect(onOpenRepository).toHaveBeenCalledWith(true);
     expect(onArchived).not.toHaveBeenCalled();
   });
@@ -817,7 +936,7 @@ describe('CloseSpecificationDialog', () => {
 
     expect(
       await within(dialog).findByText(
-        'SSO sign-in cannot close yet: another specification has uncommitted changes in this checkout.',
+        'Another specification has uncommitted changes in this checkout',
       ),
     ).toBeTruthy();
     expect(within(dialog).queryByRole('alert')).toBeNull();

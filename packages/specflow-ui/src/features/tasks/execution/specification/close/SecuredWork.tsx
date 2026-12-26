@@ -1,7 +1,8 @@
 import { Trans, useTranslation } from 'react-i18next';
-import { Alert, Collapsible, InlineNote } from '@nevo/ui';
+import { Collapsible, InlineNote } from '@nevo/ui';
 import type { SecuredWorkSummary, SetAsideBlocker } from '@nevo/specflow-contracts/workflow';
 import { TextAction } from '../../../../../shared/actions';
+import { Fact } from './Fact';
 
 const COMMAND = <code className="font-mono text-body-sm" />;
 
@@ -22,12 +23,13 @@ export function SetAsideBlockers({
   const { t } = useTranslation();
 
   return (
-    <Alert
+    <Fact
       tone="attention"
       title={t('workflowExecution.close.setAsideTitle', { count: items.length })}
+      detail={t('workflowExecution.close.setAsideDescription')}
     >
       <div className="grid gap-2" data-close-set-aside-work={items.length}>
-        <ul className="grid gap-1">
+        <ul className="grid gap-1 text-body-sm">
           {items.map((item) =>
             item.kind === 'unreadable' ? (
               <li key={item.ref} className="grid gap-0.5">
@@ -89,7 +91,7 @@ export function SetAsideBlockers({
           )}
         </ul>
       </div>
-    </Alert>
+    </Fact>
   );
 }
 

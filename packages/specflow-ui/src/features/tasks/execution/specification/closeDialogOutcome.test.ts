@@ -383,13 +383,27 @@ describe('closeDialogOutcome', () => {
       [
         'archived and not merged, by the reason when there is no list',
         answered(
-          notMerged({ refusal: { code: 'CLOSE_CONFLICT', reason: 'agent-working', message: '' } }),
+          notMerged({
+            refusal: { code: 'CLOSE_CONFLICT', reason: 'changed-meanwhile', message: '' },
+          }),
         ),
         {
           kind: 'not-merged',
           repository: [],
-          reasonKey: 'workflowExecution.close.refusal.agentWorking',
+          reasonKey: 'workflowExecution.close.refusal.conflict',
         },
+      ],
+      [
+        'archived, and the target has the branch all the same',
+        answered(notMerged({ mergeState: 'done' })),
+        { kind: 'not-merged', merged: true },
+      ],
+      [
+        'archived, and an agent works in a checkout the merge needs',
+        answered(
+          notMerged({ refusal: { code: 'CLOSE_CONFLICT', reason: 'agent-working', message: '' } }),
+        ),
+        { kind: 'agent-working', archived: true },
       ],
       [
         'archived and not merged, with the files that conflict',
@@ -457,7 +471,17 @@ describe('closeDialogOutcome', () => {
             refusal: refusal('CLOSE_CONFLICT', { closeReason: 'agent-working' }),
           },
         },
-        { kind: 'not-closed', reasonKey: 'workflowExecution.close.refusal.agentWorking' },
+        { kind: 'agent-working', sessionIds: [], onlyWorktree: false },
+      ],
+      [
+        'an agent in the worktree the Close removes',
+        {
+          preview: refused({
+            blockers: [{ kind: 'session-turn-running', subjectIds: ['s-1'], message: '' }],
+          }),
+          close: idle,
+        },
+        { kind: 'agent-working', sessionIds: ['s-1'] },
       ],
       [
         'the Close of another Specification in the way',

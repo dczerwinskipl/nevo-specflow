@@ -8,12 +8,16 @@ import { workflowRefusalOf, type WorkflowRefusal } from '../../refusal';
 import { closeKeys, invalidateAfterClose } from './closeQueries';
 
 /** The Close of the Specification that is to be finished. A person who cannot close it has none. */
-export function usePendingClose(specId: string) {
+export function usePendingClose(
+  specId: string,
+  { enabled = true }: { readonly enabled?: boolean } = {},
+) {
   const { workflowExecutionApi } = useAppServices();
 
   return useQuery({
     queryKey: closeKeys.pending(specId),
     queryFn: ({ signal }) => workflowExecutionApi.pendingClose(specId, signal),
+    enabled,
     retry: false,
   });
 }

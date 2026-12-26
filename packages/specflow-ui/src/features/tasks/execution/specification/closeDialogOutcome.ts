@@ -16,6 +16,9 @@ import { workflowRefusalKey, type WorkflowRefusal } from '../refusal';
  * - `blocked`: what holds the Close (workflow, running Sessions, repository preconditions); the
  *   repository ones are checked again on request. Also an update of the branch that is not finished
  *   (`branchUpdate`), which goes on in Repository;
+ * - `agent-working`: an agent works in a checkout the Close needs. `onlyWorktree`: it is the worktree
+ *   the Close removes, the one whose occupancy the Runtime tells; `archived`: the Close got as far as
+ *   the archive;
  * - `checking`: the preview runs the repository checks (also after "Check again"), or
  *   (`documents`) waits for saved documents that are still being committed and is read again
  *   ({@link waitsForDocumentCommits}); nothing can be confirmed;
@@ -35,7 +38,7 @@ import { workflowRefusalKey, type WorkflowRefusal } from '../refusal';
  * - `ready`: the preview planned the Close and what it merges; the confirm sends it. The files of the
  *   worktree may have changed since they were shown (`filesChanged`).
  *
- * An answer that was lost, and a Close that waits for an earlier one, are read from what the Runtime
+ * An answer that was lost, a merge that is not proven, and a Close that waits for an earlier one are read from what the Runtime
  * recorded ({@link readsRecordedClose}); only when that fails too is the outcome unknown.
  */
 export type CloseDialogOutcome =
@@ -44,6 +47,13 @@ export type CloseDialogOutcome =
       readonly blockers: readonly CloseRefusalBlocker[];
       readonly repository: readonly RepositoryBlocker[];
       readonly branchUpdate?: true;
+    }
+  | {
+      readonly kind: 'agent-working';
+      /** Those the person may open; empty when none is known. */
+      readonly sessionIds: readonly string[];
+      readonly onlyWorktree: boolean;
+      readonly archived?: true;
     }
   | { readonly kind: 'checking'; readonly waitingFor?: 'documents' }
   | {
@@ -71,6 +81,8 @@ export type CloseDialogOutcome =
     }
   | {
       readonly kind: 'not-merged';
+      /** The target has the branch all the same: only the worktree is left, for a new Close. */
+      readonly merged?: true;
       readonly repository: readonly RepositoryBlocker[];
       readonly reasonKey?: CloseRefusalKey;
     }
@@ -105,9 +117,16 @@ export interface CloseDialogFacts {
     | { readonly status: 'success'; readonly operation?: CloseOperation };
 }
 
-/** The refusal is a lost answer, or points at an earlier Close: the recorded Close tells the rest. */
+/**
+ * The refusal is a lost answer, a Close that stopped around its merge, or points at an earlier Close:
+ * the recorded Close tells the rest.
+ */
 export function readsRecordedClose(refusal: WorkflowRefusal | undefined): boolean {
-  return refusal?.outcomeUnknown === true || refusal?.closeReason === 'operation-pending';
+  return (
+    refusal?.outcomeUnknown === true ||
+    refusal?.unfinishedMerge !== undefined ||
+    refusal?.closeReason === 'operation-pending'
+  );
 }
 
 /** The files the Close would remove are not the ones that were shown: the new list replaces them. */
@@ -126,10 +145,25 @@ function settledAs(operation: CloseOperation): CloseDialogOutcome {
     return { kind: 'cleanup-pending', operation, cleanup: operation.cleanup };
   }
 
-  return operation.kind !== 'workspace-close' && operation.reason === 'archived-not-merged'
-    ? { kind: 'not-merged', ...mergeRefusedBy(operation) }
-    : { kind: 'unfinished', operation };
+  if (operation.kind === 'workspace-close' || operation.reason !== 'archived-not-merged') {
+    return { kind: 'unfinished', operation };
+  }
+
+  return operation.refusal?.reason === 'agent-working'
+    ? { ...agentWorking(operation.refusal.code, []), archived: true }
+    : {
+        kind: 'not-merged',
+        ...(operation.mergeState === 'done' ? { merged: true as const } : {}),
+        ...mergeRefusedBy(operation),
+      };
 }
+
+/** `CLOSE_BLOCKED` is about the worktree the Close removes, `CLOSE_CONFLICT` about any checkout. */
+const agentWorking = (code: string | undefined, blockers: readonly CloseRefusalBlocker[]) => ({
+  kind: 'agent-working' as const,
+  sessionIds: blockers.flatMap(({ subjectIds }) => subjectIds),
+  onlyWorktree: code === 'CLOSE_BLOCKED',
+});
 
 function mergeRefusedBy({ refusal, conflictPaths = [] }: CloseResult): {
   readonly repository: readonly RepositoryBlocker[];
@@ -186,7 +220,15 @@ function blockedBy(refusal: WorkflowRefusal | undefined): CloseDialogOutcome | u
     return { kind: 'blocked', blockers: [], repository: [], branchUpdate: true };
   }
 
-  const blockers = refusal.code === 'CLOSE_BLOCKED' ? refusal.blockers : [];
+  const { blockers: named } = refusal;
+  if (
+    refusal.closeReason === 'agent-working' ||
+    (named.length > 0 && named.every(({ kind }) => kind === 'session-turn-running'))
+  ) {
+    return agentWorking(refusal.code, named);
+  }
+
+  const blockers = refusal.code === 'CLOSE_BLOCKED' ? named : [];
   if (blockers.length === 0 && refusal.repository.length === 0) {
     return undefined;
   }
@@ -474,6 +516,10 @@ export function closeRefusalKey(facts: Partial<WorkflowRefusal>): CloseRefusalKe
   }
 
   switch (refusal.code) {
+    case 'CLOSE_BLOCKED':
+      return refusal.closeReason === 'agent-working'
+        ? 'workflowExecution.close.refusal.agentWorking'
+        : workflowRefusalKey(refusal);
     case 'CLOSE_PREFLIGHT':
     case 'CLOSE_INVALID':
       return 'workflowExecution.close.refusal.preflight';

@@ -151,7 +151,7 @@ function ProjectSpecificationWorkflow({
             onOpenChange={(open) => !open && close()}
             specId={specId}
             specTitle={specTitle}
-            {...(workspace?.key ? { specKey: workspace.key } : {})}
+            sessions={workspace?.sessions ?? []}
             projection={projection}
             tasks={tasks}
             documents={workspace?.documents ?? []}

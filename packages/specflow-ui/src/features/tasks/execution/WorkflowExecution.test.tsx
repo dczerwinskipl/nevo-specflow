@@ -814,10 +814,13 @@ describe('manual workflow execution', () => {
     fireEvent.click(submit);
 
     await waitFor(() => expect(close).toHaveBeenCalledWith(SPEC, { operationId: 'op-1' }));
-    expect((await screen.findByText(/cannot close yet/)).textContent).toBe(
+    expect(await screen.findByText('Cannot close yet')).toBeTruthy();
+    expect(
       // The projection is not on a wait step: no "waiting for tasks".
-      'Single sign-on cannot close yet: its workflow has not ended, 1 task is unfinished, and 1 task document is still being saved.',
-    );
+      screen.getByText(
+        'Its workflow has not ended, 1 task is unfinished, and 1 task document is still being saved.',
+      ),
+    ).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Pending writes · 1' })).toBeTruthy();
   });
 
@@ -862,18 +865,14 @@ describe('manual workflow execution', () => {
       },
     );
 
-    expect((await screen.findByText(/cannot close yet/)).textContent).toBe(
-      'Single sign-on cannot close yet.',
-    );
     const dialog = screen.getByRole('dialog');
+    expect(await within(dialog).findByText('There are uncommitted changes')).toBeTruthy();
     expect(
       within(dialog)
         .getAllByRole('heading', { level: 3 })
         .map((heading) => heading.textContent),
     ).toEqual(['No integration branch configured']);
-    expect(
-      within(dialog).getByText('There are uncommitted changes. Commit or discard them.'),
-    ).toBeTruthy();
+    expect(within(dialog).getByText('Commit or discard them.')).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Show files' }));
     expect(within(dialog).getByText('specs/active/sso/overview.md')).toBeTruthy();
     expect(within(dialog).getByText('and 2 more')).toBeTruthy();
@@ -998,7 +997,7 @@ describe('manual workflow execution', () => {
     // An explained blocking state, not a failed check.
     expect(
       await within(dialog).findByText(
-        'Single sign-on cannot close yet: another specification has uncommitted changes in this checkout.',
+        'Another specification has uncommitted changes in this checkout',
       ),
     ).toBeTruthy();
     expect(within(dialog).queryByRole('alert')).toBeNull();

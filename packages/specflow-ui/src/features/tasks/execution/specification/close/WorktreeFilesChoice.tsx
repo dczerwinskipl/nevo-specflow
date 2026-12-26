@@ -7,9 +7,9 @@ import { FileSize, LONG_LIST } from './WorktreeFileLists';
 import type { WorktreeChoice } from './useWorktreeChoice';
 
 /**
- * The files of the worktree that are not in Git: copy the selected ones and remove the worktree, or
- * keep it. Every file is selected; the warning appears once one is not. Nothing to decide, or only
- * one way (`keepOnly`): nothing here.
+ * The files of the worktree that are not in Git: keep the selected ones and remove the worktree, or
+ * keep it. Every file is selected at the start; the line under the list counts what is kept and what
+ * is deleted, and warns once a file is. Nothing to decide, or only one way (`keepOnly`): nothing here.
  */
 export function WorktreeFilesChoice({
   files,
@@ -79,11 +79,16 @@ export function WorktreeFilesChoice({
                 </li>
               ))}
             </ul>
-            {choice.deletes ? (
-              <InlineNote tone="attention" role="status">
-                {t('workflowExecution.close.files.deselected')}
-              </InlineNote>
-            ) : null}
+            <InlineNote
+              tone={choice.deleted > 0 ? 'attention' : 'info'}
+              role="status"
+              data-close-files-counts=""
+            >
+              {t('workflowExecution.close.files.counts', {
+                kept: files.ask.count - choice.deleted,
+                deleted: choice.deleted,
+              })}
+            </InlineNote>
           </div>
         )}
         <RadioGroupOption

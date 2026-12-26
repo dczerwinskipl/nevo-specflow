@@ -3434,7 +3434,6 @@
       "action": "Close specification",
       "noRepository": "Close specification: needs a repository, so not in the demo",
       "title": "Close specification",
-      "blocked": "{{title}} cannot close yet: {{reasons}}.",
       "abandonPrompt": "Not going to finish this work?",
       "abandonInstead": "Abandon instead",
       "afterAbandon": "Abandoned: “{{reason}}”",
@@ -3471,7 +3470,7 @@
         "sharedWorktree": "Other specifications share this worktree, so it cannot be integrated for this one alone. Close the whole workspace, or archive this specification without integration from the command line.",
         "conflict": "The project changed while Close was being prepared. Check again to read it once more.",
         "unavailable": "The specification files cannot be read now. Check that its checkout is present, then check again.",
-        "recovery": "An earlier Close of this specification stopped part way. Finish it from the command line before closing again.",
+        "recovery": "The Close stopped part way. Inspect it with “nevo-specflow specs close-inspect”.",
         "gitConfig": "The git section of .nevo/config.yaml is invalid or incomplete. Correct it, then check again.",
         "git": "Git cannot run in the project folder now. Check the repository, then check again.",
         "documentsPending": "Saved documents in this checkout are still being committed. Wait a moment, then check again.",
@@ -3489,11 +3488,11 @@
         "securedWorkUnreadable": "The agents' discarded work of this specification cannot be read, so Close cannot name what it would delete, and nothing is deleted. Check the repository, then check again.",
         "securedWorkChanged": "The agents' discarded work changed since this check, so Close would not delete exactly what was named. Nothing changed. Check again to see it as it is now.",
         "setAsideWork": "This specification has stashed changes, and Close never deletes them. Restore or drop them from their task, then check again.",
-        "agentWorking": "An agent is still working.",
+        "agentWorking": "An agent is still working. Wait until the session ends.",
         "heldByOperation": "Another operation is using the branch or its worktree. Try again when it ends.",
         "operationPending": "An earlier Close is not finished. Check again.",
         "otherClosePending": "Another Specification's Close is not finished. Finish it first.",
-        "branchUpdate": "The branch update is not finished.",
+        "branchUpdate": "The branch update is not finished",
         "forbidden": "You do not have permission to do this.",
         "filesNeedDecision": "The worktree has files that are not in Git. Check again to see them.",
         "notMerged": "The target branch does not have all changes of this branch. Merge them first.",
@@ -3510,8 +3509,14 @@
           "ownerThisSpecification": "{{title}} (this specification)",
           "ownerUnknownSpecification": "Another specification ({{id}})",
           "ownerDefinitions": "Installed definitions",
-          "specification": "There are uncommitted changes. Commit or discard them.",
-          "integrationTarget": "The folder this branch merges into has uncommitted changes. Commit or discard them."
+          "specification": {
+            "title": "There are uncommitted changes",
+            "line": "Commit or discard them."
+          },
+          "integrationTarget": {
+            "title": "The folder this branch merges into has uncommitted changes",
+            "line": "Commit or discard them."
+          }
         },
         "targetMissing": {
           "title": "No integration branch configured",
@@ -3537,8 +3542,14 @@
           "explanation": "Close integrates the specification into {{expected}}, but the checkout of {{expected}} is on {{branch}}. Switch it back to {{expected}}, then check again."
         },
         "gitOperation": {
-          "specification": "A merge or rebase on this branch is not finished. Finish or abort it.",
-          "integrationTarget": "A merge or rebase is not finished in the folder this branch merges into. Finish or abort it."
+          "specification": {
+            "title": "A merge or rebase on this branch is not finished",
+            "line": "Finish or abort it."
+          },
+          "integrationTarget": {
+            "title": "A merge or rebase is not finished in the folder this branch merges into",
+            "line": "Finish or abort it."
+          }
         },
         "detached": {
           "title": "Not on a branch",
@@ -3548,25 +3559,66 @@
         "copySetting": "Copy setting",
         "copied": "Copied",
         "copyFailed": "Could not copy. Select the text and copy it instead.",
-        "otherSpecification": "The branch also changes another Specification.",
-        "projectConfig": "The branch changes .nevo/config.yaml. Merge that change into the integration branch first.",
-        "conflict": "Conflicts with the integration branch. Update the branch.",
-        "behindUpstream": "Local {{branch}} is out of date. Run git pull.",
-        "behindUpstreamPull": "Local {{branch}} is out of date.",
-        "severalMergeBases": "This branch and the integration branch were merged into each other. Update the branch.",
-        "alreadyMerged": "The branch is already in the integration branch.",
+        "otherSpecification": "The branch also changes another Specification",
+        "projectConfig": {
+          "title": "The branch changes .nevo/config.yaml",
+          "line": "Merge that change into the integration branch first."
+        },
+        "conflict": {
+          "title": "Conflicts with the integration branch",
+          "line": "Update the branch."
+        },
+        "behindUpstream": {
+          "title": "Local {{branch}} is out of date",
+          "line": "Run git pull.",
+          "pull": "Pull the changes before closing."
+        },
+        "severalMergeBases": {
+          "title": "This branch and the integration branch were merged into each other",
+          "line": "Update the branch."
+        },
+        "alreadyMerged": {
+          "title": "The branch is already in the integration branch"
+        },
         "named": {
-          "projectConfig": "The branch changes .nevo/config.yaml. Merge that change into {{branch}} first.",
-          "conflict": "Conflicts with {{branch}}. Update the branch.",
-          "severalMergeBases": "This branch and {{branch}} were merged into each other. Update the branch.",
-          "alreadyMerged": "The branch is already in {{branch}}."
+          "projectConfig": {
+            "line": "Merge that change into {{branch}} first."
+          },
+          "conflict": {
+            "title": "Conflicts with {{branch}}"
+          },
+          "severalMergeBases": {
+            "title": "This branch and {{branch}} were merged into each other"
+          },
+          "alreadyMerged": {
+            "title": "The branch is already in {{branch}}"
+          }
         },
         "folder": {
-          "archive-exists": "The archive already has a folder with this name. Move it.",
-          "ignored-files": "Git ignores a file of the Specification. Commit it or move it out.",
-          "special-file": "The Specification folder has a link or a special file. Remove it.",
-          "too-many-files": "The Specification folder has too many files to archive. Remove some.",
-          "file-too-large": "A file of the Specification is too large to archive. Make it smaller or move it out."
+          "archive-exists": {
+            "title": "The archive already has a folder with this name",
+            "line": "Move it."
+          },
+          "ignored-files": {
+            "title": "Git ignores a file of the Specification",
+            "line": "Commit it or move it out."
+          },
+          "special-file": {
+            "title": "The Specification folder has a link or a special file",
+            "line": "Remove it."
+          },
+          "too-many-files": {
+            "title": "The Specification folder has too many files to archive",
+            "line": "Remove some."
+          },
+          "file-too-large": {
+            "title": "A file of the Specification is too large to archive",
+            "line": "Make it smaller or move it out."
+          }
+        },
+        "archivedConflict": {
+          "title": "Merge conflict",
+          "line": "The Specification is archived. The branch needs an update."
         }
       },
       "documentsCheckingTitle": "Saving document commits…",
@@ -3574,20 +3626,17 @@
       "checkAgain": "Check again",
       "checking": "Checking whether {{title}} can close…",
       "checkingSlow": "Checking the repository. This can take a few seconds.",
-      "checkFailed": "Could not check whether {{title}} can close",
+      "checkFailed": "Could not check whether it can close",
       "documentsMore": "+{{count}} more",
       "merge": {
-        "action": "Merge the branch",
-        "submitting": "Merging…",
-        "blocked": "The branch cannot be merged yet.",
         "failed": "Not merged"
       },
       "submitting": "Closing…",
       "heldBy": {
-        "mixed": "files in its checkout are not committed",
-        "other": "another specification has uncommitted changes in this checkout",
-        "own": "it has uncommitted changes in its checkout",
-        "checkout": "files SpecFlow wrote in this checkout are not committed"
+        "mixed": "Files in its checkout are not committed",
+        "other": "Another specification has uncommitted changes in this checkout",
+        "own": "It has uncommitted changes in its checkout",
+        "checkout": "Files SpecFlow wrote in this checkout are not committed"
       },
       "agentCommit": {
         "title": "Agent work whose commit failed",
@@ -3636,13 +3685,10 @@
       "setAsideUnreadableHow": "How to remove it",
       "setAsideUnreadableInspect": "Inspect it: <code>git log {{ref}}</code>",
       "setAsideUnreadableDelete": "Once nothing in it is needed, delete it: <code>git update-ref -d {{ref}}</code>",
-      "subject": "{{title}} · {{key}}",
-      "closed": "Closed",
-      "cannotCloseYet": "{{title}} cannot close yet.",
+      "closed": "The Specification is closed",
       "showFiles": "Show files",
       "effect": {
-        "merges": "Merges the branch into <code>{{branch}}</code> and archives the Specification.",
-        "onlyMerges": "Merges the branch into <code>{{branch}}</code>.",
+        "merges": "The branch goes to <code>{{branch}}</code>.",
         "onTarget": "The branch is already in <code>{{branch}}</code>. The Specification goes to the archive.",
         "merged": "The branch is already in <code>{{branch}}</code>.",
         "archives": "Archives the Specification on <code>{{branch}}</code>.",
@@ -3668,40 +3714,47 @@
       "files": {
         "title": "Files not in Git",
         "changed": "The files changed. Check the list.",
-        "copy": "Copy selected and remove the worktree",
+        "copy": "Keep the selected files and remove the worktree",
         "copyTo": "To <code>{{path}}</code>",
-        "deselected": "Files you did not select will be deleted.",
         "keep": "Keep the worktree",
         "keepConsequence": "SpecFlow will stop managing it.",
-        "atLeast": "at least {{size}}"
+        "atLeast": "at least {{size}}",
+        "counts": "{{kept}} to keep · {{deleted}} to delete"
       },
       "pending": {
-        "title": "Closed. The worktree is still on disk",
-        "noticeTitle": "The worktree is still on disk",
-        "reason": {
-          "files-in-use": "Another program is using it. Close it and try again.",
-          "files-need-decision": "It has files that are not in Git.",
-          "interrupted": "Removal was interrupted.",
-          "worktree-changed": "It changed after the merge. SpecFlow will not remove it."
-        },
+        "worktreeLeft": "Only the worktree is left to remove",
+        "inUse": "Another program is using the worktree",
+        "onDisk": "The worktree is still on disk",
+        "changed": "It changed after the merge. SpecFlow will not remove it.",
         "stillInUse": "Another program is still using it. Close it and try again.",
         "keepOnly": {
           "too-many-files": "Too many of its files are not in Git.",
           "nested-repository": "It contains another Git repository.",
           "locked": "It is locked in Git."
         },
-        "tryAgain": "Try again",
-        "chooseFiles": "Choose files",
+        "tryRemoving": "Try removing again",
         "remove": "Remove the worktree",
-        "noAnswer": "SpecFlow did not answer. Try again."
+        "noAnswer": "SpecFlow did not answer. Try again.",
+        "unfinishedMerge": {
+          "title": "The merge is not finished",
+          "line": "Finish merging commit {{commit}} into {{branch}} in Git, then try again."
+        },
+        "unprovenMerge": {
+          "title": "The merge cannot be confirmed",
+          "line": "Check branch {{branch}} and commit {{commit}} in Git, then try again."
+        }
       },
-      "notMerged": {
-        "title": "The branch is not merged",
-        "archivedTitle": "Archived. The branch is not merged"
-      },
+      "notMerged": "The branch is waiting to be merged",
       "unfinished": {
-        "title": "Closing was interrupted.",
+        "title": "Closing was interrupted",
         "finish": "Finish closing"
+      },
+      "cannotClose": "Cannot close yet",
+      "closedLine": "The Specification is closed.",
+      "ready": "Ready to close",
+      "agent": {
+        "title": "An agent is still working",
+        "line": "Wait until the session ends."
       }
     },
     "abandon": {

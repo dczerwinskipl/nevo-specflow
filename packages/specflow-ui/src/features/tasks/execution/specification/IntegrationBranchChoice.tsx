@@ -12,6 +12,7 @@ import {
   Typography,
 } from '@nevo/ui';
 import type { IntegrationBranchCandidate, RepositoryBlocker } from '@nevo/specflow-contracts/specs';
+import { Fact } from './close/Fact';
 import { CopyAction } from './CopyAction';
 
 type TargetMissing = Extract<RepositoryBlocker, { kind: 'integration-target-missing' }>;
@@ -83,7 +84,6 @@ export function IntegrationBranchChoice({
     t('workflowExecution.close.repository.targetMissing.placeholder'),
   );
   const none = candidates.length === 0 && otherBranches.length === 0;
-  const heading = t('workflowExecution.close.repository.targetMissing.title');
   const otherSelect = (
     <Select value={other ?? ''} onValueChange={setOther}>
       <SelectTrigger
@@ -105,86 +105,89 @@ export function IntegrationBranchChoice({
   );
 
   return (
-    <section className="grid min-w-0 gap-3" aria-label={heading}>
-      <div className="grid gap-0.5">
-        <Typography as="h3" variant="label-sm">
-          {heading}
-        </Typography>
-        <Typography as="p" variant="body-sm" className="text-content-secondary">
-          <Trans
-            i18nKey={
-              blocker.sourceCheckout === 'primary'
-                ? 'workflowExecution.close.repository.targetMissing.explanationPrimary'
-                : 'workflowExecution.close.repository.targetMissing.explanationLinked'
-            }
-            components={{ code: <span className="font-mono" /> }}
-          />
-        </Typography>
-      </div>
-      {none ? (
-        <Typography as="p" variant="body-sm" className="text-content-secondary">
-          {t('workflowExecution.close.repository.targetMissing.noBranch')}
-        </Typography>
-      ) : (
-        <div className="grid min-w-0 gap-2">
-          <Typography as="p" id={labelId} variant="label-sm">
-            {t('workflowExecution.close.repository.targetMissing.choiceLabel')}
+    <Fact
+      tone="attention"
+      heading
+      title={t('workflowExecution.close.repository.targetMissing.title')}
+      detail={
+        <Trans
+          i18nKey={
+            blocker.sourceCheckout === 'primary'
+              ? 'workflowExecution.close.repository.targetMissing.explanationPrimary'
+              : 'workflowExecution.close.repository.targetMissing.explanationLinked'
+          }
+          components={{ code: <span className="font-mono" /> }}
+        />
+      }
+    >
+      <div className="grid min-w-0 gap-3 pt-1">
+        {none ? (
+          <Typography as="p" variant="body-sm" className="text-content-secondary">
+            {t('workflowExecution.close.repository.targetMissing.noBranch')}
           </Typography>
-          {candidates.length > 0 ? (
-            <RadioGroup aria-labelledby={labelId} value={choice ?? ''} onValueChange={setChoice}>
-              {candidates.map((candidate) => (
-                <RadioGroupOption
-                  key={candidate.branch}
-                  value={`${CANDIDATE}${candidate.branch}`}
-                  label={
-                    <span className="font-mono [overflow-wrap:anywhere]">{candidate.branch}</span>
+        ) : (
+          <div className="grid min-w-0 gap-2">
+            <Typography as="p" id={labelId} variant="label-sm">
+              {t('workflowExecution.close.repository.targetMissing.choiceLabel')}
+            </Typography>
+            {candidates.length > 0 ? (
+              <RadioGroup aria-labelledby={labelId} value={choice ?? ''} onValueChange={setChoice}>
+                {candidates.map((candidate) => (
+                  <RadioGroupOption
+                    key={candidate.branch}
+                    value={`${CANDIDATE}${candidate.branch}`}
+                    label={
+                      <span className="font-mono [overflow-wrap:anywhere]">{candidate.branch}</span>
+                    }
+                    description={factsOf(t, candidate, specTitle)}
+                  />
+                ))}
+                {otherBranches.length > 0 ? (
+                  <RadioGroupOption
+                    value={OTHER}
+                    label={t('workflowExecution.close.repository.targetMissing.other')}
+                  />
+                ) : null}
+              </RadioGroup>
+            ) : null}
+            {/* Without candidates the other branches are the only choice: no radio in front. */}
+            {otherBranches.length > 0 && (candidates.length === 0 || choice === OTHER) ? (
+              <div className={candidates.length > 0 ? 'grid gap-1 pl-6.5' : 'grid gap-1'}>
+                {otherSelect}
+                {otherBranchCount > otherBranches.length ? (
+                  <Typography as="p" variant="body-sm" className="text-content-muted">
+                    {t('workflowExecution.close.repository.targetMissing.otherLimited', {
+                      shown: otherBranches.length,
+                      count: otherBranchCount,
+                    })}
+                  </Typography>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        )}
+        {none ? null : (
+          <div className="flex min-w-0 flex-wrap items-end gap-x-3 gap-y-1 text-body-sm">
+            <pre
+              aria-label={t('workflowExecution.close.repository.targetMissing.settingLabel')}
+              className="m-0 max-w-full overflow-x-auto rounded-control bg-surface-control px-2 py-1 font-mono text-body-sm text-content-primary"
+            >
+              {setting}
+            </pre>
+            <CopyAction
+              text={setting}
+              label={t('workflowExecution.close.repository.copySetting')}
+              {...(branch === undefined
+                ? {
+                    disabledReason: t(
+                      'workflowExecution.close.repository.targetMissing.chooseFirst',
+                    ),
                   }
-                  description={factsOf(t, candidate, specTitle)}
-                />
-              ))}
-              {otherBranches.length > 0 ? (
-                <RadioGroupOption
-                  value={OTHER}
-                  label={t('workflowExecution.close.repository.targetMissing.other')}
-                />
-              ) : null}
-            </RadioGroup>
-          ) : null}
-          {/* Without candidates the other branches are the only choice: no radio in front. */}
-          {otherBranches.length > 0 && (candidates.length === 0 || choice === OTHER) ? (
-            <div className={candidates.length > 0 ? 'grid gap-1 pl-6.5' : 'grid gap-1'}>
-              {otherSelect}
-              {otherBranchCount > otherBranches.length ? (
-                <Typography as="p" variant="body-sm" className="text-content-muted">
-                  {t('workflowExecution.close.repository.targetMissing.otherLimited', {
-                    shown: otherBranches.length,
-                    count: otherBranchCount,
-                  })}
-                </Typography>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-      )}
-      {none ? null : (
-        <div className="flex min-w-0 flex-wrap items-end gap-x-3 gap-y-1 text-body-sm">
-          <pre
-            aria-label={t('workflowExecution.close.repository.targetMissing.settingLabel')}
-            className="m-0 max-w-full overflow-x-auto rounded-control bg-surface-control px-2 py-1 font-mono text-body-sm text-content-primary"
-          >
-            {setting}
-          </pre>
-          <CopyAction
-            text={setting}
-            label={t('workflowExecution.close.repository.copySetting')}
-            {...(branch === undefined
-              ? {
-                  disabledReason: t('workflowExecution.close.repository.targetMissing.chooseFirst'),
-                }
-              : {})}
-          />
-        </div>
-      )}
-    </section>
+                : {})}
+            />
+          </div>
+        )}
+      </div>
+    </Fact>
   );
 }

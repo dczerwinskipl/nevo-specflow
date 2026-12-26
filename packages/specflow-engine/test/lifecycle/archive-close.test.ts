@@ -227,6 +227,8 @@ describe('E2.T14 physical archive and exact scoped Git commit', () => {
 
   it('updates the branch of an archive that is not merged, then a Worktree Close merges it', async () => {
     const { root, engine, spec } = await linkedFixture();
+    git(root, 'config', 'user.name', 'SpecFlow Test');
+    git(root, 'config', 'user.email', 'specflow@example.invalid');
     const { specId, workspaceRoot: worktree } = spec;
     git(root, 'merge', '-q', '--ff-only', git(worktree, 'rev-parse', 'HEAD'));
     await writeFile(join(worktree, 'conflicting.txt'), 'linked version\n');

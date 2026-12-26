@@ -221,6 +221,8 @@ describe('E2.T15 Specification Close (real Git filesystem)', () => {
 
   it('keeps a linked canonical archive and worktree after archive-only close', async () => {
     const { root, engine, spec } = await fixture(true);
+    git(root, 'config', 'user.name', 'SpecFlow Test');
+    git(root, 'config', 'user.email', 'specflow@example.invalid');
     const initial = await engine.readRegistry();
     const primaryHead = git(root, 'rev-parse', 'HEAD');
     const operationId = randomUUID();

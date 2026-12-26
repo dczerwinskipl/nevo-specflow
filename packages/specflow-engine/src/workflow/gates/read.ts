@@ -200,12 +200,19 @@ function documentAdvice(gate: DocumentGateStatus, advice: DraftsAdvice | undefin
 /**
  * How to meet a gate whose scope registers no document of its type. It names the type, which a
  * declared label may not, and works as well for a type the project no longer defines: the run keeps
- * its gates (ADR 0041), and a document is registered by its type id alone.
+ * its gates (ADR 0041), and a document is registered by its type id alone. An agent whose finish may
+ * bring the document along (`handsOver`) learns that too.
  */
-function missingDocumentAdvice(gate: DocumentGateStatus): string {
+function missingDocumentAdvice(gate: DocumentGateStatus, handsOver: boolean): string {
   const task = gate.scope.kind === 'task' ? ` --task ${gate.scope.taskId}` : '';
+  const handOver = handsOver ? `, or ${handOverAdvice(gate.documentType)}` : '';
 
-  return `no document of the type "${gate.documentType}" is registered; add it (\`specs documents add ${gate.scope.specId}${task} --type ${gate.documentType} --path <path> --content-file <file>\`)`;
+  return `no document of the type "${gate.documentType}" is registered; add it (\`specs documents add ${gate.scope.specId}${task} --type ${gate.documentType} --path <path> --content-file <file>\`)${handOver}`;
+}
+
+/** How an agent's finish itself adds a document of a type, in the one wording a refusal and the brief use. */
+export function handOverAdvice(documentType: string): string {
+  return `hand an artifact over with the finish (\`--artifact <id>@<version>=<path>:${documentType}\`)`;
 }
 
 /**
@@ -215,7 +222,11 @@ function missingDocumentAdvice(gate: DocumentGateStatus): string {
  * document with every condition the gate declares; and what to do about a Task only the finish's
  * list would create.
  */
-function refusalText(gate: GateStatus, advice?: DraftsAdvice): string {
+function refusalText(
+  gate: GateStatus,
+  advice: DraftsAdvice | undefined,
+  subject: WorkflowSubject | undefined,
+): string {
   if (gate.type === 'notes') {
     return notesRefusalText(gate);
   }
@@ -223,7 +234,12 @@ function refusalText(gate: GateStatus, advice?: DraftsAdvice): string {
   if (gate.drafts === undefined) {
     const refused = `${gate.label} (${gate.reason ?? 'unsatisfied'})`;
 
-    return gate.reason === 'no-document' ? `${refused}: ${missingDocumentAdvice(gate)}` : refused;
+    // A finish adds documents to its own subject only.
+    const handsOver = advice === 'agent' && gate.scope.kind === subject?.kind;
+
+    return gate.reason === 'no-document'
+      ? `${refused}: ${missingDocumentAdvice(gate, handsOver)}`
+      : refused;
   }
 
   const tasks = gate.drafts
@@ -297,12 +313,13 @@ export class GateUnsatisfiedError extends WorkflowError {
     step: GateStep,
     gates: readonly GateStatus[],
     advice?: DraftsAdvice,
+    subject?: WorkflowSubject,
   ) {
     super(
       'WORKFLOW_GATE_UNSATISFIED',
       sentence(
         `The step "${step.title}" cannot ${phase === 'entry' ? 'start' : 'finish'} yet: ${gates
-          .map((gate) => refusalText(gate, advice))
+          .map((gate) => refusalText(gate, advice, subject))
           .join('; ')}`,
       ),
     );
@@ -337,6 +354,6 @@ export async function assertGatesSatisfied(
     (gate) => gate.status === 'unsatisfied',
   );
   if (unsatisfied.length > 0) {
-    throw new GateUnsatisfiedError(phase, step, unsatisfied, advice);
+    throw new GateUnsatisfiedError(phase, step, unsatisfied, advice, subject);
   }
 }

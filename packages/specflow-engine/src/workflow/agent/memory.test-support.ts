@@ -248,6 +248,10 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
       whitespaceOnly: (_workspaceId, paths) =>
         Promise.resolve(paths.filter((path) => state.whitespaceOnly.includes(path))),
     },
+    finishDocuments: {
+      plan: () => Promise.reject(new Error('This test hands no document over.')),
+      write: () => Promise.reject(new Error('This test hands no document over.')),
+    },
     ledger: () => Promise.resolve([...state.ledger]),
     specification: () => Promise.resolve(undefined),
     ownerWorkflowState: () => Promise.resolve([...state.ownerWorkflowState]),

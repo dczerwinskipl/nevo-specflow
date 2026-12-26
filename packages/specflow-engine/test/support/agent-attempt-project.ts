@@ -23,7 +23,7 @@ import {
   openAgentAttempts,
   openSpecFlowEngine,
   openWorkflow,
-  proposeAgentFinish,
+  proposeAgentFinishWithDocuments,
   readSpecificationDocumentTree,
   retryAgentAttemptCommit,
   startAgentAttempt,
@@ -31,6 +31,7 @@ import {
   type AgentActor,
   type AgentAttemptDependencies,
   type FinalizeBoundary,
+  type FinishDocument,
   type FinishStepInput,
   type SpecFlowEngine,
   type WorkflowSubject,
@@ -147,6 +148,8 @@ export interface AgentTurnOptions {
   }) => Promise<void>;
   readonly input?: FinishStepInput['input'];
   readonly declared?: readonly string[];
+  /** Documents the finish hands over; `input.artifacts` names their references. */
+  readonly handsOver?: readonly FinishDocument[];
   /** The proposal's `--work`: what the agent proposes for its work at a suspension. */
   readonly disposition?: 'commit' | 'set-aside' | 'discard';
   readonly faults?: (boundary: FinalizeBoundary) => void | Promise<void>;
@@ -199,7 +202,7 @@ export async function agentAttempt(spec: Spec, options: AgentTurnOptions) {
     turn: { attemptId: binding.attemptId, subject, sessionId, actor },
   });
   if (options.propose !== false) {
-    await proposeAgentFinish(agent, {
+    await proposeAgentFinishWithDocuments(agent, {
       turn: {
         attemptId: binding.attemptId,
         invocationId,
@@ -209,6 +212,8 @@ export async function agentAttempt(spec: Spec, options: AgentTurnOptions) {
         attempt: options.attempt ?? 1,
       },
       input: options.input ?? {},
+      operationId: randomUUID(),
+      documents: options.handsOver ?? [],
       ...(options.declared ? { changes: { paths: [...options.declared] } } : {}),
       ...(options.disposition ? { work: options.disposition } : {}),
     });

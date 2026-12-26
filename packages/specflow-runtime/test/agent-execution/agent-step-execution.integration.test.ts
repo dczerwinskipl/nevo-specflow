@@ -943,6 +943,8 @@ it('automation takes a Task through a return from review, a return by the owner 
         standing: { kind: 'finished' },
         progress: { completed: 1, total: 1 },
       });
+      // A look that was under way can see the finished run before the last Turn has said its end.
+      expect(ended.length).toBeGreaterThanOrEqual(results.length);
     },
     { timeout: 120_000 },
   );

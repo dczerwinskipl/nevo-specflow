@@ -17,9 +17,6 @@ const ANSWER_BYTES = 1024 * 1024;
 /** Its terms ask for this: the same request is not sent again for a day. */
 const KEPT_MS = 24 * 60 * 60 * 1000;
 const KEPT_ANSWERS = 200;
-/** The width up to which the small version of a photograph is enough. */
-const SMALL_WIDTH = 640;
-const LARGE_WIDTH = 1280;
 
 const SHAPES = { landscape: 'horizontal', portrait: 'vertical', square: undefined };
 /** The colours it can search for, and other names agents use for them. */
@@ -42,6 +39,7 @@ export function createPixabay(
   key: () => { readonly name: string; readonly value: string | undefined },
 ): PhotoSource {
   const kept = new Map<string, { readonly answer: Record<string, unknown>; readonly at: number }>();
+  let keptFor: string | undefined;
 
   async function ask(
     parameters: Readonly<Record<string, string>>,
@@ -49,6 +47,12 @@ export function createPixabay(
   ): Promise<Record<string, unknown>> {
     const { name, value = '' } = key();
     const asked = new URLSearchParams({ ...parameters, image_type: 'photo' }).toString();
+    // Another account may see more.
+    if (keptFor !== value) {
+      kept.clear();
+      keptFor = value;
+    }
+
     const known = kept.get(asked);
     if (known && Date.now() - known.at < KEPT_MS) {
       return known.answer;
@@ -76,6 +80,12 @@ export function createPixabay(
     }
 
     const answer = recordOf(jsonOf(data));
+    if (!Array.isArray(answer.hits)) {
+      throw new PhotoRefusal(
+        'The answer of Pixabay is damaged. This says nothing about what it has. Try again, or go on without photographs and say so.',
+      );
+    }
+
     kept.delete(asked);
     kept.set(asked, { answer, at: Date.now() });
     for (const oldest of kept.keys()) {
@@ -167,15 +177,25 @@ export function createPixabay(
     async photo(number, width, signal) {
       const answer = await ask({ id: number }, signal);
       const found = photoOf(listOf(answer.hits)[0]);
-      const { webformatURL, largeImageURL, fullHDURL } = found?.hit ?? {};
-      const large = addressOn(IMAGES, largeImageURL);
-      const address =
-        width <= SMALL_WIDTH
-          ? (addressOn(IMAGES, webformatURL) ?? large)
-          : width <= LARGE_WIDTH
-            ? large
-            : // Only an account with full access to its API gets this one.
-              (addressOn(IMAGES, fullHDURL) ?? large);
+      // Each version is limited on its longer side; only an account with full access has the last one.
+      const versions = [
+        [640, found?.hit.webformatURL],
+        [1280, found?.hit.largeImageURL],
+        [1920, found?.hit.fullHDURL],
+      ] as const;
+      const usable = versions.flatMap(([limit, url]) => {
+        const address = addressOn(IMAGES, url);
+
+        return found && address
+          ? [
+              {
+                address,
+                width: found.width * Math.min(1, limit / Math.max(found.width, found.height)),
+              },
+            ]
+          : [];
+      });
+      const address = (usable.find((version) => version.width >= width) ?? usable.at(-1))?.address;
       if (!found || address === undefined) {
         throw new PhotoRefusal(
           'Pixabay has no such photograph with an author. Use an id of a search.',

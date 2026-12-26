@@ -223,11 +223,11 @@ nevo-specflow start
 
 ### Photographs for agents
 
-Agents can use photographs in their designs. Without any setup they come from Wikimedia Commons. For photographs from Pexels:
+Agents can use photographs in their designs. Without any setup they come from Wikimedia Commons. For photographs from Pixabay:
 
-1. Get a free key at [pexels.com/api](https://www.pexels.com/api/).
-2. Write the line `PEXELS_API_KEY=<your key>` in `.nevo/local/.env` of your project. Git ignores this file.
-3. Ask an agent for a photograph. The answer of the tool names Pexels as the source.
+1. Create a free account at [pixabay.com](https://pixabay.com). Signed in, open [pixabay.com/api/docs](https://pixabay.com/api/docs/): the key is on that page.
+2. Write the line `PIXABAY_API_KEY=<your key>` in `.nevo/local/.env` of your project. Git ignores this file.
+3. Ask an agent for a photograph. The answer of the tool names Pixabay as the source.
 
 No restart is needed. [More about keys](docs/architecture/runtime/configuration.md#keys-of-outside-services)
 

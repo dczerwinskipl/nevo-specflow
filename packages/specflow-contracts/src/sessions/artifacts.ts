@@ -138,8 +138,8 @@ export const FetchImageSchema = Type.Object(
     orientation: Type.Optional(
       Type.Union([Type.Literal('landscape'), Type.Literal('portrait'), Type.Literal('square')]),
     ),
-    /** A name such as `green`, or a hex value. */
-    color: Type.Optional(Type.String({ pattern: '^(?:[a-z]{3,20}|#?[0-9a-fA-F]{6})$' })),
+    /** A basic name such as `green`. */
+    color: Type.Optional(Type.String({ pattern: '^[a-z]{3,20}$' })),
     page: Type.Optional(Type.Integer({ minimum: 1, maximum: 50 })),
     photo: Type.Optional(Type.String({ pattern: '^(?:pixabay|commons):[1-9][0-9]{0,14}$' })),
     width: Type.Optional(

@@ -203,7 +203,7 @@ Use photographs where a real product would have them. For icons, charts and logo
         },
         color: {
           type: 'string',
-          description: 'Only with query: the main colour, a name such as green or a hex value.',
+          description: 'Only with query: the main colour, a basic name such as green.',
         },
         page: {
           type: 'integer',
@@ -220,7 +220,7 @@ Use photographs where a real product would have them. For icons, charts and logo
           type: 'integer',
           minimum: ArtifactLimits.photoWidth.minimum,
           maximum: ArtifactLimits.photoWidth.maximum,
-          description: `Only with photo: its width in px, ${String(ArtifactLimits.photoWidth.default)} without it. Take the size you show: 800 is enough for a card.`,
+          description: `Only with photo: its width in px, ${String(ArtifactLimits.photoWidth.default)} without it, as far as the service has it. Take the size you show: 800 is enough for a card.`,
         },
       },
     },

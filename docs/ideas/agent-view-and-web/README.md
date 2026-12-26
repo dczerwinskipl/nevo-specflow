@@ -89,10 +89,10 @@ Open:
 Built. `fetch_image` is the fifth tool of `specflow-artifacts`, in every mode, for a Turn
 that may use the web (rules under [the web](#the-web); [ADR 0043](../../architecture/decisions/0043-session-artifacts.md), decisions 15 to 17).
 
-| Input                                   | Answer                                                                             |
-| --------------------------------------- | ---------------------------------------------------------------------------------- |
-| `query`, `orientation`, `color`, `page` | One contact sheet of up to 12 numbered photographs, with id, size, author, licence |
-| `photo`, `width` (320 to 1920)          | An image artifact, 1600 px wide without `width`, with source, author and licence   |
+| Input                                   | Answer                                                                                                            |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `query`, `orientation`, `color`, `page` | One contact sheet of up to 12 numbered photographs, with id, size, author, licence                                |
+| `photo`, `width` (320 to 1920)          | An image artifact, 1600 px wide without `width` or as wide as the service has it, with source, author and licence |
 
 - Pixabay with a key, Wikimedia Commons without one. How to add the key is in
   [configuration](../../architecture/runtime/configuration.md#keys-of-outside-services). Pexels was planned, but it gives out no new keys

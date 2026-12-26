@@ -165,7 +165,7 @@ describe('photographs from Pixabay', () => {
 
   it('say which filter the service does not have', async () => {
     answers = () => ({ json: { totalHits: 0, hits: [] } });
-    const { remarks, more } = await search({ orientation: 'square', color: '#ff0000' });
+    const { remarks, more } = await search({ orientation: 'square', color: 'olive' });
     expect(remarks).toEqual([
       expect.stringContaining('square'),
       expect.stringContaining('only these colours'),
@@ -183,6 +183,9 @@ describe('photographs from Pixabay', () => {
       [1280, { fullHDURL: full }, large],
       [1600, {}, large],
       [1600, { fullHDURL: full }, full],
+      // 640 on the longer side is only 427 wide here.
+      [600, { imageWidth: 2667, imageHeight: 4000 }, large],
+      [1200, { imageWidth: 2667, imageHeight: 4000, fullHDURL: full }, full],
     ] as const) {
       answers = (url) =>
         isApi(url) ? { json: { hits: [pixabayPhoto(changes)] } } : { data: jpeg(1280, 720) };
@@ -213,6 +216,19 @@ describe('photographs from Pixabay', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('are asked for again after a damaged answer, and with another key', async () => {
+    answers = () => ({ data: Buffer.from('<html>') });
+    expect(await refusal(search())).toContain('damaged');
+    answers = () => ({ json: { totalHits: 1, hits: [pixabayPhoto()] } });
+    expect((await search()).photos).toHaveLength(1);
+    const asked = () =>
+      get.mock.calls.filter(([address]) => address.startsWith('https://pixabay.com/api/')).length;
+    expect(asked()).toBe(2);
+    key = 'another-key';
+    await search();
+    expect(asked()).toBe(3);
   });
 
   it('without an author, or from another host, are no answer', async () => {

@@ -2,15 +2,18 @@ import type { ArtifactFrameTheme } from '@nevo/specflow-contracts/sessions';
 
 import type { HtmlAnswer } from '../agent-html';
 
-/** Something to do in the page before the picture, as a person would. */
+/** Something to do in the page before the picture, as a person would; `nth` of several, from 1. */
 export type PageStep =
-  { readonly click: string } | { readonly fill: string; readonly value: string };
+  | { readonly click: string; readonly nth?: number }
+  | { readonly fill: string; readonly value: string; readonly nth?: number };
 
 export interface PictureRequest {
   /** The document with its headers, as a frame of the application gets it. */
   readonly document: HtmlAnswer;
   /** The width of the frame, in CSS pixels. */
   readonly width: number;
+  /** The height of its window. */
+  readonly height: number;
   readonly theme: ArtifactFrameTheme;
   /** `page`: from the top to the end, in parts; `screen`: what one window shows. */
   readonly area: 'page' | 'screen';
@@ -52,14 +55,16 @@ export interface FailedStep {
   /** The step, from 1. */
   readonly step: number;
   readonly reason: string;
-  /** What the page offers instead: texts to click or labels of fields. */
+  /** What the page offers instead: texts to click, labels of fields, or the places of several. */
   readonly found: readonly string[];
 }
 
 export interface PagePicturesTaken {
   readonly report: PageReport;
   readonly failedStep?: FailedStep;
-  /** The page sizes itself by the window, so each part is one window of it. */
+  /** What to know about steps that were done. */
+  readonly notes: readonly string[];
+  /** The layout follows the height of the window, so the parts were scrolled in one and overlap. */
   readonly sizedByWindow: boolean;
   /** How many parts the area has; the pictures are those from `part` on, as many as fit. */
   readonly parts: number;

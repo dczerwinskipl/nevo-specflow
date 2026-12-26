@@ -19,6 +19,8 @@ import { createBrowserProfiles } from './profiles';
 
 /** Twice what the largest image takes. Most of it is no heap, so the program watches the whole. */
 const MEMORY_MIB = 400;
+/** For the browser with all its processes: twice what the highest page takes at the greatest width. */
+const BROWSER_MEMORY_MIB = 2_048;
 const HEAP_MIB = 256;
 /** `write` of an owned process takes 1 MiB, and a character has at most 4 bytes. */
 const WRITTEN_AT_ONCE = /.{1,250000}/gsu;
@@ -71,10 +73,12 @@ export function createDrawerProcess(options: {
   /** Only for tests: the program built from the sources under test, and a limit that is met sooner. */
   readonly program?: string;
   readonly memory?: number;
+  readonly browserMemory?: number;
   /** Only for a test that switches off a protection of the browser itself, to see those of SpecFlow. */
   readonly extraArguments?: readonly string[];
 }): PageDrawer {
   const profiles = createBrowserProfiles(options.owner);
+  const browserMemory = options.browserMemory ?? BROWSER_MEMORY_MIB;
 
   async function launch(cleanUp: () => Promise<void>, signal: AbortSignal) {
     try {
@@ -86,6 +90,8 @@ export function createDrawerProcess(options: {
         cwd: tmpdir(),
         environment: projectProviderEnvironment({ host: process.env }),
         signal,
+        // With the program, which is small beside the browser. Elsewhere the program watches it.
+        memory: browserMemory * 1024 * 1024,
         diagnosticStreams: ['stderr'],
         maxFrameBytes: LONGEST_MESSAGE,
       });
@@ -105,6 +111,7 @@ export function createDrawerProcess(options: {
         profile: await profiles.create(),
         driver: installedDriver(),
         memory: options.memory ?? MEMORY_MIB,
+        browserMemory,
         ...(options.extraArguments ? { extraArguments: options.extraArguments } : {}),
       };
       let browser: number | undefined;

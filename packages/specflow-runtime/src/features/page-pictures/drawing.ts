@@ -12,25 +12,25 @@ import {
 
 /** The highest page that is drawn as a whole; a browser cannot draw much more at once. */
 const HIGHEST_PAGE = 16_000;
-/** A whole screen (`min-height: 100vh`) under a margin always ends a little below its window. */
-const GROWS_WITH_WINDOW = 1.1;
-
-/** A usual window of a computer or, for a narrow frame, of a phone. */
-export const windowHeight = (width: number): number => (width <= 500 ? 844 : 900);
+/** What a scrolled part repeats of the one before: a bar that stays at an edge of the window covers it there. */
+const REPEATED = 150;
 
 /** Stops at the first step that fails: the next ones count on it. */
 async function follow(
   page: BrowserPage,
   steps: readonly PageStep[],
-): Promise<FailedStep | undefined> {
+): Promise<{ readonly notes: readonly string[]; readonly failedStep?: FailedStep }> {
+  const notes: string[] = [];
   for (const [index, step] of steps.entries()) {
-    const failed = await page.step(step);
-    if (failed) {
-      return { step: index + 1, ...failed };
+    const outcome = await page.step(step);
+    if (outcome && 'note' in outcome) {
+      notes.push(`Step ${String(index + 1)} ${outcome.note}`);
+    } else if (outcome) {
+      return { notes, failedStep: { step: index + 1, ...outcome } };
     }
   }
 
-  return undefined;
+  return { notes };
 }
 
 interface Cut {
@@ -41,37 +41,51 @@ interface Cut {
   show(part: number): Promise<{ top: number; height: number }>;
 }
 
-/**
- * The whole page in one window as high as it is, cut into even parts. A page that sizes itself by the
- * window grows with it and would not look like that anywhere, so it is scrolled one window at a time.
- */
-async function cutPage(page: BrowserPage, window: number): Promise<Cut> {
-  let report = await page.inspect();
+async function inspectBounded(page: BrowserPage): Promise<PageReport> {
+  const report = await page.inspect();
   if (report.height > HIGHEST_PAGE) {
     throw new PictureRefusal(
       `The page is ${String(report.height)} px high, more than the ${String(HIGHEST_PAGE)} px that can be drawn. Look at one window of it with area "screen", after steps that lead to the place.`,
     );
   }
 
+  return report;
+}
+
+/** The page as a person scrolls through it. The last part ends with the page. */
+function cutScrolled(page: BrowserPage, window: number, report: PageReport): Cut {
+  const step = window - REPEATED;
+  const last = Math.max(0, report.height - window);
+
+  return {
+    report,
+    sizedByWindow: true,
+    parts: 1 + Math.ceil(last / step),
+    async show(part) {
+      const from = (part - 1) * step;
+      await page.scrollTo(Math.min(from, last));
+      const top = Math.max(0, from - last);
+
+      return { top, height: window - top };
+    },
+  };
+}
+
+/**
+ * The whole page in one window as high as it is, cut into even parts. When the higher window moves
+ * or sizes anything, the page would look like nowhere else and may end below it, so it is scrolled.
+ */
+async function cutPage(page: BrowserPage, window: number): Promise<Cut> {
+  const report = await inspectBounded(page);
   if (report.height > window) {
-    await page.resize(report.height);
-    const whole = await page.inspect();
-    if (whole.height > report.height * GROWS_WITH_WINDOW) {
+    // What sticks to an edge moves with the scroll position a step left.
+    await page.scrollTo(0);
+    if (!(await page.enlarge(report.height))) {
       await page.resize(window);
 
-      return {
-        report,
-        sizedByWindow: true,
-        parts: Math.ceil(report.height / window),
-        async show(part) {
-          await page.scrollTo((part - 1) * window);
-
-          return { top: 0, height: window };
-        },
-      };
+      // What came into view may have loaded or opened something, so the page may be higher than before.
+      return cutScrolled(page, window, await inspectBounded(page));
     }
-
-    report = { ...whole, height: Math.min(whole.height, report.height) };
   }
 
   const total = report.height;
@@ -129,9 +143,9 @@ export async function drawPictures(
   page: BrowserPage,
   request: PictureRequest,
 ): Promise<PagePicturesTaken> {
-  const window = windowHeight(request.width);
+  const window = request.height;
   await page.load();
-  const failedStep = await follow(page, request.steps);
+  const { notes, failedStep } = await follow(page, request.steps);
   const cut = await (request.area === 'screen' ? cutScreen : cutPage)(page, window);
   if (request.part > cut.parts) {
     throw new PictureRefusal(
@@ -146,6 +160,7 @@ export async function drawPictures(
   return {
     report: cut.report,
     ...(failedStep ? { failedStep } : {}),
+    notes,
     sizedByWindow: cut.sizedByWindow,
     parts: cut.parts,
     pictures,

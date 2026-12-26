@@ -300,6 +300,7 @@ describe('artifacts', () => {
     take.mockResolvedValueOnce({
       report,
       sizedByWindow: true,
+      notes: ['Step 0 clicked "Menu bar"'],
       parts: 6,
       pictures: [picture, picture],
       failedStep: { step: 1, reason: 'Nothing says "Menu".', found: ['Book', 'Call'] },
@@ -307,12 +308,20 @@ describe('artifacts', () => {
     const steps = [{ click: 'Menu' }];
     const view = await turn().view({ id: artifactId, width: 390, theme: 'dark', part: 2, steps });
     const [asked] = take.mock.calls[0]!;
-    expect(asked).toMatchObject({ width: 390, theme: 'dark', area: 'page', part: 2, steps });
+    expect(asked).toMatchObject({
+      width: 390,
+      height: 844,
+      theme: 'dark',
+      area: 'page',
+      part: 2,
+      steps,
+    });
     expect(asked.document.body).toContain('body{color:red}</style><h1>Rooms</h1>');
     expect(asked.document.headers['Content-Security-Policy']).toContain("default-src 'none'");
     expect(view).toMatchObject({ height: 5000, parts: { from: 2, to: 3, of: 6 } });
     for (const line of [
       'Step 1 failed',
+      'clicked "Menu bar"',
       '"Book", "Call"',
       'left for another address',
       'x is not defined',
@@ -330,11 +339,13 @@ describe('artifacts', () => {
     take.mockResolvedValueOnce({
       report: { ...report, height: 700, contentWidth: 1440, brokenImages: [], scrolling: [] },
       sizedByWindow: false,
+      notes: [],
       parts: 1,
       pictures: [picture],
     });
     await publish({ type: 'image', title: 'Icon', content: SVG });
     expect(await turn().view({ id: artifactId })).toMatchObject({ width: 1440, theme: 'light' });
+    expect(take.mock.lastCall![0]).toMatchObject({ height: 900 });
     expect(take.mock.lastCall![0].document.body).toContain('src="data:image/svg+xml;base64,');
   });
 

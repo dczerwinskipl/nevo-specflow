@@ -32,6 +32,7 @@ const running = new AbortController().signal;
 const request = (document: HtmlAnswer, changes: Partial<PictureRequest> = {}): PictureRequest => ({
   document,
   width: 1440,
+  height: 900,
   theme: 'light',
   area: 'page',
   steps: [],
@@ -82,7 +83,7 @@ describe.skipIf(!installed && !process.env.CI)(
       );
       const [wide, phone, scrolled] = await Promise.all([
         pictures.take(request(long), running),
-        pictures.take(request(long, { width: 390, area: 'screen' }), running),
+        pictures.take(request(long, { width: 390, height: 844, area: 'screen' }), running),
         pictures.take(request(hero, { part: 2 }), running),
       ]);
       expect(wide).toMatchObject({ parts: 2, sizedByWindow: false });
@@ -93,13 +94,50 @@ describe.skipIf(!installed && !process.env.CI)(
       expect(drawn).toBeGreaterThan(2000);
       expect(sizeOf(phone.pictures[0]!.data)).toEqual({ width: 390, height: 844 });
       expect(scrolled).toMatchObject({ sizedByWindow: true, parts: 3 });
-      expect(scrolled.pictures.map(({ data }) => sizeOf(data).height)).toEqual([900, 900]);
+      expect(scrolled.pictures.map(({ data }) => sizeOf(data).height)).toEqual([
+        900,
+        scrolled.report.height - 1500,
+      ]);
+    });
+
+    it('shows a page whole that a higher window would change', async () => {
+      const heightsOf = async (content: string, changes: Partial<PictureRequest> = {}) => {
+        const taken = await pictures.take(request(html(content), changes), running);
+
+        return { ...taken, heights: taken.pictures.map(({ data }) => sizeOf(data).height) };
+      };
+
+      const [footer, grown, side, snapping, still, low] = await Promise.all([
+        // The footer was once cut off: the page grew again with the window that was as high as it.
+        heightsOf(
+          '<main data-page>Rooms</main><footer style="position:absolute;height:60px">End</footer>',
+        ),
+        heightsOf('<main style="height:100vh"></main><footer style="height:60px">End</footer>'),
+        // As high as before in any window, yet the menu is not.
+        heightsOf(
+          '<div style="display:flex"><nav style="position:sticky;top:0;height:100vh">Menu</nav><div style="height:2000px">Rows</div></div>',
+        ),
+        heightsOf(
+          '<style>html{scroll-snap-type:y mandatory}section{height:100vh;scroll-snap-align:start}</style><section>1</section><section>2</section>',
+        ),
+        heightsOf(
+          '<header style="position:sticky;top:0">Top</header><div style="height:2000px">Rows</div><style>@keyframes turn{to{transform:rotate(1turn)}}</style><b style="display:block;width:20px;animation:turn 1s infinite">o</b>',
+        ),
+        heightsOf('<main data-page>Dialog</main>', { height: 400 }),
+      ]);
+      expect(footer).toMatchObject({ sizedByWindow: false, heights: [960] });
+      expect(grown.sizedByWindow).toBe(true);
+      expect(grown.heights).toEqual([900, grown.report.height - 750]);
+      expect(side).toMatchObject({ sizedByWindow: true, parts: 3 });
+      expect(snapping.heights).toEqual([900, 900, snapping.report.height - 1500]);
+      expect(still).toMatchObject({ sizedByWindow: false, parts: 2 });
+      expect(low).toMatchObject({ sizedByWindow: false, heights: [400] });
     });
 
     it('acts in the page as a person in its theme, and says what is there instead', async () => {
       const form = html(
         `<label>Guests <input id="n"></label><label>Room <select id="r"><option>One</option><option>Two</option></select></label>
-         <button aria-label="Close menu">x</button><button style="text-transform:uppercase" onclick="this.after(n.value + ' in ' + r.value)">Book</button>
+         <button aria-label="Close menu">x</button><button style="text-transform:uppercase" onclick="this.after(n.value + ' in ' + r.value)">Book</button><a href="#t">4 in Two, seen</a>
          <button id="t"></button><script>t.append('Theme ', document.documentElement.dataset.theme, ' ', matchMedia('(prefers-color-scheme: dark)').matches)</script>`,
       );
       const steps = [
@@ -122,6 +160,81 @@ describe.skipIf(!installed && !process.env.CI)(
         reason: 'No visible field has the label "Name".',
         found: [expect.stringContaining('Guests'), expect.stringContaining('Room')],
       });
+    });
+
+    it('shows the end of a page that grows when it is seen, in the layout of its window', async () => {
+      const bar = '<div style="position:fixed;bottom:0;height:20px">Bar</div>';
+      const [opens, hero, own] = await Promise.all(
+        [
+          // 500 px open when the lower part comes into view.
+          `<div style="height:1500px">Rows</div><section id="late" style="height:1px"></section><script>new IntersectionObserver(([entry]) => { if (entry.isIntersecting) late.style.height = '500px'; }).observe(late)</script>`,
+          `<main style="min-height:calc(100vh - 900px)">Hero</main><div style="height:1500px">Rows</div>${bar}`,
+          `<div style="height:2000px">Rows</div>${bar}<script>function scrollTo(id) { document.getElementById(id).scrollIntoView(); }</script>`,
+        ].map((content) => pictures.take(request(html(content)), running)),
+      );
+      expect(opens!.report.height).toBeGreaterThan(1999);
+      expect(hero!.report.height).toBeLessThan(1650);
+      expect(own).toMatchObject({ sizedByWindow: true, parts: 3 });
+      expect(own!.pictures[0]!.data).not.toEqual(own!.pictures[1]!.data);
+    });
+
+    it('clicks a control and never only a text, and asks which one of several is meant', async () => {
+      const rows = html(
+        `<h1>Reserve</h1><button onclick="log('button')">Reserve</button>
+         <ul><li>Room 101 <button onclick="log('101')">Edit</button></li><li>Room 102 <button onclick="log('102')">Edit</button></li></ul>
+         <p>Only words</p><h2>Open</h2><div id="card" style="cursor:pointer"><span>Open</span></div>
+         <label style="position:relative"><input type="radio" onchange="log('radio')" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)"><div>Deluxe</div></label>
+         <label><input type="checkbox" onchange="log('terms')" style="opacity:0;position:absolute;width:0;height:0">I accept the <a href="#t" onclick="log('link')">terms of service and the privacy policy</a></label>
+         <div onclick="log('menu')" aria-label="Menu" style="width:20px;height:20px"></div><button onclick="log('pay')">Pay in 4:12</button>
+         <label>Guests <input oninput="log(value)"></label><label>Guests <input oninput="log('second ' + value)"></label>
+         <script>const log = (text) => document.body.insertAdjacentHTML('beforeend', '<button>did ' + text + '</button>');card.addEventListener('click', () => log('card'))</script>`,
+      );
+      const after = (...steps: PictureRequest['steps']) =>
+        pictures.take(request(rows, { steps, area: 'screen' }), running);
+      const failureOf = async (step: PictureRequest['steps'][number]) =>
+        (await after(step)).failedStep;
+      const [done, more, several, words, tooHigh, fields] = await Promise.all([
+        after(
+          { click: 'Reserve' },
+          { click: 'did button' },
+          { click: 'Edit', nth: 2 },
+          { click: 'did 102' },
+          { click: 'Open' },
+          { click: 'did card' },
+          { fill: 'Guests', value: '4', nth: 2 },
+          { click: 'did second 4' },
+        ),
+        after(
+          { click: 'Deluxe' },
+          { click: 'did radio' },
+          { click: 'Menu' },
+          { click: 'did menu' },
+          { click: 'Pay' },
+          { click: 'did pay' },
+          { click: 'I accept' },
+          { click: 'did terms' },
+        ),
+        failureOf({ click: 'Edit' }),
+        failureOf({ click: 'Only words' }),
+        failureOf({ click: 'Edit', nth: 3 }),
+        failureOf({ fill: 'Guests', value: '4' }),
+      ]);
+      expect(done.failedStep).toBeUndefined();
+      expect(done.notes).toEqual([]);
+      expect(more.failedStep).toBeUndefined();
+      expect(more.notes).toEqual([
+        'Step 5 clicked "Pay in 4:12": nothing is called exactly "Pay".',
+        'Step 7 clicked "I accept the terms of service and the privacy policy": nothing is called exactly "I accept".',
+      ]);
+      expect(several).toEqual({
+        step: 1,
+        reason:
+          '"Edit" is there 2 times. Say which one with nth, the number in this list of what stands around each.',
+        found: ['1: Room 101 Edit', '2: Room 102 Edit'],
+      });
+      expect(words?.reason).toContain('only a text');
+      expect(tooHigh?.reason).toContain('only 2 times');
+      expect(fields?.reason).toContain('2 times');
     });
 
     it('reports what a picture does not tell', async () => {
@@ -223,18 +336,47 @@ describe.skipIf(!installed && !process.env.CI)(
 
     it('refuses a page that sends far too much, by its console or as an answer', async () => {
       const small = service({ memory: 200 });
+      // Not more: with its copies the browser itself would come near its own limit.
       const scripts = [
-        `console.log('x'.repeat(12e7))`,
-        `Array.prototype.map = () => ['x'.repeat(12e7)]`,
+        `console.log('x'.repeat(6e7))`,
+        `Array.prototype.map = () => ['x'.repeat(6e7)]`,
       ];
       await Promise.all(
         scripts.map((script) =>
           expect(
             small.take(request(html(`<h1>Text</h1><script>${script}</script>`)), running),
-          ).rejects.toThrow('far too much at once'),
+          ).rejects.toThrow('far too much'),
         ),
       );
       await small.close();
+    });
+
+    it('lets a page take only so much memory with every process of the browser', async () => {
+      const most = 1_100;
+      const small = service({ browserMemory: most }, 10_000);
+      // Enough for a usual page.
+      expect((await small.take(request(html('<h1>Rooms</h1>')), running)).pictures).toHaveLength(1);
+      // As high as the MiB it got, in steps, so that the watching elsewhere than on Windows sees them.
+      const greedy = html(
+        `<div id="got">x</div><script>const kept = [];const more = () => {
+           try { for (let i = 0; i < 4; i++) kept.push(new Uint8Array(1 << 24).fill(7)); } catch { return; }
+           got.style.height = kept.length * 16 + 'px';
+           if (kept.length < 250) setTimeout(more, 10);
+         };more();</script>`,
+      );
+      const outcome = await small
+        .take(request(greedy, { steps: [{ click: 'never there' }] }), running)
+        .then(
+          ({ report }) => report.height,
+          (error: Error) => error.message,
+        );
+      await small.close();
+      if (typeof outcome === 'number') {
+        expect(outcome).toBeLessThan(most);
+      } else {
+        // On Windows a browser without memory may also just stop to answer, or the program ends with it.
+        expect(outcome).toMatch(/too much memory|too heavy to draw/u);
+      }
     });
   },
 );

@@ -38,7 +38,7 @@ export function HtmlStage({
   const [stageHeight, setStageHeight] = useState(0);
   const [pageHeight, setPageHeight] = useState(0);
   const [problem, setProblem] = useState<FrameProblem>();
-  const [answer, setAnswer] = useState('');
+  const [answer, setAnswer] = useState<string>();
   useEffect(() => {
     if (!stage) {
       return undefined;

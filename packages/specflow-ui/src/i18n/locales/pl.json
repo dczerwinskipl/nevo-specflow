@@ -2098,7 +2098,11 @@
         "send": "Wyślij odpowiedź",
         "sent": "Wysłano o {{time}}. Zmień wybór, aby wysłać ponownie.",
         "working": "{{agent}} pracuje. Wyślesz, gdy skończy.",
-        "failed": "Nie wysłano. Powód jest nad polem wiadomości.",
+        "more": "Pokaż dalej",
+        "refused": "Nie wysłano. Powód jest nad polem wiadomości.",
+        "unconfirmed": "Nie wiadomo, czy odpowiedź dotarła. Sprawdź to nad polem wiadomości.",
+        "blocked": "Teraz nie można wysłać. Powód jest nad polem wiadomości.",
+        "unconfirmedNotice": "SpecFlow nie dostał potwierdzenia, więc nie wie, czy Twoja odpowiedź na propozycję dotarła. Ponów wysyła tę samą odpowiedź; nie wykona się dwa razy.",
         "to": "Odpowiedź na"
       },
       "frame": {

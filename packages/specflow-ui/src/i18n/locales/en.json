@@ -2098,7 +2098,11 @@
         "send": "Send answer",
         "sent": "Sent at {{time}}. Change your choice to send again.",
         "working": "{{agent}} is working. You can send when it finishes.",
-        "failed": "Not sent. The reason is above the message box.",
+        "more": "Show more",
+        "refused": "Not sent. The reason is above the message box.",
+        "unconfirmed": "It is not known whether the answer arrived. Check it above the message box.",
+        "blocked": "You cannot send now. The reason is above the message box.",
+        "unconfirmedNotice": "SpecFlow got no answer, so it does not know whether your answer to the proposal arrived. Retry sends the same answer; it will not run twice.",
         "to": "Answer to"
       },
       "frame": {

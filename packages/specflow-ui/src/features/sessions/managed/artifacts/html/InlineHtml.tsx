@@ -111,21 +111,25 @@ export function InlineHtml({
   const [windowHeight, setWindowHeight] = useState(0);
   const [open, setOpen] = useState(false);
   const [problem, setProblem] = useState<FrameProblem>();
-  const [answer, setAnswer] = useState('');
+  const [answer, setAnswer] = useState<string>();
 
   const change = (apply: () => void, still: Element) =>
     place ? place.resizeAround(apply, still) : apply();
-  const resize = (next: number) => {
+  // What the person does inside keeps its place too. Once they read on, the text does.
+  const follow = (apply: () => void) => {
     if (
       height !== undefined &&
       node?.contains(document.activeElement) &&
       (!place?.scroller || inSight(node, place.scroller))
     ) {
-      // What the person does inside keeps its place too. Once they read on, the text does.
-      change(() => setHeight(next), node);
+      change(apply, node);
     } else {
-      setHeight(next);
+      apply();
     }
+  };
+
+  const resize = (next: number) => {
+    follow(() => setHeight(next));
 
     if (height === undefined) {
       setWindowHeight(window.innerHeight);
@@ -143,7 +147,6 @@ export function InlineHtml({
 
   const tall = height !== undefined && height > windowHeight * TALL_SHARE;
   const clipped = tall && !open;
-  const boxHeight = clipped ? Math.round(windowHeight * CUT_SHARE) : height;
   useFrameEntered(node, () => {
     if (clipped && node) {
       change(() => setOpen(true), node);
@@ -174,10 +177,12 @@ export function InlineHtml({
             theme={resolvedTheme}
             onSize={(size) => resize(size.height)}
             onProblem={setProblem}
-            onAnswer={setAnswer}
+            onAnswer={(text) =>
+              text === undefined ? setAnswer(text) : follow(() => setAnswer(text))
+            }
             onStopped={stop}
             boxStyle={{
-              height: boxHeight,
+              height: clipped ? Math.round(windowHeight * CUT_SHARE) : height,
               ...(clipped
                 ? { maskImage: 'linear-gradient(to bottom, #000 calc(100% - 5rem), transparent)' }
                 : {}),
@@ -196,11 +201,7 @@ export function InlineHtml({
           }
         />
       )}
-      <AnswerControl
-        shown={shown}
-        text={height === undefined ? '' : answer}
-        above={`${boxHeight} ${!!problem}`}
-      />
+      <AnswerControl shown={shown} text={height === undefined ? undefined : answer} />
       {children(
         tall && (
           <DisclosureToggle

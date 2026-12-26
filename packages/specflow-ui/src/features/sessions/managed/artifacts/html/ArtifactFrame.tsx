@@ -45,8 +45,8 @@ interface FrameProps {
   theme: ArtifactFrameTheme;
   onSize?: ((size: FrameSize) => void) | undefined;
   onProblem?: ((problem: FrameProblem) => void) | undefined;
-  /** What the person chose in the content; `''` when nothing is, or once the content is gone. */
-  onAnswer?: ((text: string) => void) | undefined;
+  /** What the person chose in the content, `''` for nothing; `undefined` once the content is gone. */
+  onAnswer?: ((text: string | undefined) => void) | undefined;
   /** Escape the content did not use, pressed while it had the focus. */
   onEscape?: (() => void) | undefined;
   /** The box that holds the frame, and may show only a part of it. */
@@ -86,7 +86,7 @@ function StartedFrame({
     onShown();
   });
   const reportProblem = useEffectEvent((problem: FrameProblem) => onProblem?.(problem));
-  const reportAnswer = useEffectEvent((text: string) => onAnswer?.(text));
+  const reportAnswer = useEffectEvent((text: string | undefined) => onAnswer?.(text));
   const pressEscape = useEffectEvent(() => onEscape?.());
   const fail = useEffectEvent(() => onFailed());
 
@@ -180,7 +180,7 @@ function StartedFrame({
       clearTimeout(unanswered);
       clearTimeout(silence);
       cancelAnimationFrame(paint);
-      reportAnswer('');
+      reportAnswer(undefined);
     };
   }, [address]);
 

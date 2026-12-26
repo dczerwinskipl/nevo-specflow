@@ -7,6 +7,10 @@ import {
   type ReactNode,
 } from 'react';
 
+import { artifactAddress } from '@nevo/specflow-contracts/sessions';
+import type { SendOutcome, SentAnswer } from '../../feed';
+import type { ShownArtifact } from '../artifactsPanel';
+
 /** `working`: the agent works and takes no message until it ends; `blocked`: a notice above the Composer says why. */
 export type AnswerSending = 'ready' | 'working' | 'blocked';
 
@@ -15,8 +19,9 @@ interface Outlet {
   /** Absent where nobody can write, as in an archived Session. */
   readonly sending: AnswerSending | undefined;
   readonly agent: string;
-  /** Whether the Runtime took the message. */
-  readonly send: (message: string) => Promise<boolean>;
+  /** What the Runtime took, by the address of the version. */
+  readonly answers: Readonly<Record<string, SentAnswer>>;
+  readonly send: (message: string) => Promise<SendOutcome>;
 }
 
 function createAnswerSender() {
@@ -25,7 +30,10 @@ function createAnswerSender() {
 
   return {
     connect: (next: Outlet | undefined) => {
-      const changed = next?.sending !== outlet?.sending || next?.agent !== outlet?.agent;
+      const changed =
+        next?.sending !== outlet?.sending ||
+        next?.agent !== outlet?.agent ||
+        next?.answers !== outlet?.answers;
       outlet = next;
       if (changed) {
         listeners.forEach((listener) => listener());
@@ -38,7 +46,8 @@ function createAnswerSender() {
     },
     sending: () => outlet?.sending,
     agent: () => outlet?.agent,
-    send: (message: string) => outlet?.send(message) ?? Promise.resolve(false),
+    answers: () => outlet?.answers,
+    send: (message: string) => outlet?.send(message) ?? Promise.resolve<SendOutcome>('refused'),
   };
 }
 
@@ -67,13 +76,16 @@ export function useSendsAnswers(outlet: Outlet) {
 const never = () => () => undefined;
 const nothing = () => undefined;
 
-export function useAnswerSender() {
+export function useAnswerSender({ artifactId, version }: ShownArtifact) {
   const sender = useContext(AnswerSenderContext);
   const subscribe = sender?.subscribe ?? never;
+  const answers = useSyncExternalStore(subscribe, sender?.answers ?? nothing);
 
   return {
     sending: useSyncExternalStore(subscribe, sender?.sending ?? nothing),
     agent: useSyncExternalStore(subscribe, sender?.agent ?? nothing),
+    /** The last answer to this version, wherever it was given. */
+    sent: answers?.[artifactAddress(artifactId, version)],
     send: sender?.send,
   };
 }

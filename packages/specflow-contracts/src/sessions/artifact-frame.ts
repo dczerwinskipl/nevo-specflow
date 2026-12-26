@@ -80,13 +80,20 @@ export function parseArtifactFrameMessage(data: unknown): ArtifactFrameMessage |
   return undefined;
 }
 
+/** Characters that count as signs and draw nothing, or an empty box. */
+const BLANK = /[\u2800\ufff9-\ufffc\u{1d159}]|\u{16fe4}|[^\S\n\t]/gu;
+
 /** Nothing in it is hidden from the person who reads it before sending it. */
 function visibleText(text: string): string {
-  return text
-    .replace(/\r\n?|[\u2028\u2029]/g, '\n')
-    .replace(/[^\P{Cc}\n\t]|\p{Default_Ignorable_Code_Point}/gu, '')
-    .replace(/\n\s*\n/g, '\n\n')
-    .trim();
+  return (
+    text
+      .replace(/\r\n?|[\u2028\u2029]/g, '\n')
+      .replace(/[^\P{Cc}\n\t]|\p{Default_Ignorable_Code_Point}/gu, '')
+      // Also a space that does not hang at the end of a line, and so could fill empty lines.
+      .replace(BLANK, ' ')
+      .replace(/\n\s*\n/g, '\n\n')
+      .trim()
+  );
 }
 
 function isSize(value: unknown, minimum: number): value is number {

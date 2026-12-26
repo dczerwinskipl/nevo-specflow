@@ -800,11 +800,12 @@ function ManagedSessionConversation({
             ? 'ready'
             : 'blocked',
     agent: agentName,
+    answers: state.answers,
     send: async (message) => {
       const { detached } = state;
-      const taken = await feed.send(workModeDefault, message);
+      const outcome = await feed.send(workModeDefault, message);
       // A refusal is said above the Composer, and the person stays at the proposal.
-      if (taken) {
+      if (outcome === 'sent') {
         if (!supportsSplit) {
           // On a phone the panel's screens lie over the conversation.
           await navigation.close();
@@ -817,7 +818,7 @@ function ManagedSessionConversation({
         }
       }
 
-      return taken;
+      return outcome;
     },
   });
 
@@ -1242,7 +1243,12 @@ function ManagedSessionConversation({
                             // check re-reads the Session and either confirms it or frees the draft.
                             <Alert
                               tone="attention"
-                              title={t('managedSession.sendFailure.unconfirmed')}
+                              title={t(
+                                // The draft beside it is another message.
+                                parseAnswerMessage(state.pending.message)
+                                  ? 'managedSession.artifacts.answer.unconfirmedNotice'
+                                  : 'managedSession.sendFailure.unconfirmed',
+                              )}
                             >
                               <p>{t('managedSession.unconfirmedCheckBody')}</p>
                               <Button

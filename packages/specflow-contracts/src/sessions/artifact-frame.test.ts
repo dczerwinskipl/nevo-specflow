@@ -48,6 +48,11 @@ it.each([
     'a\u0000\u001b\u200b\u202eb\u2066\ufeff\u00ad\u3164c\u{e0041}',
     'abc',
   ],
+  [
+    'no empty lines of blank signs',
+    `Tak.\n${'\u2800\n'.repeat(60)}Nie.${'\u00a0'.repeat(3)}5\u00a0zł`,
+    'Tak.\n\nNie.   5 zł',
+  ],
   ['nothing for only such characters', ' \u200b\n', ''],
   ['the longest', 'a'.repeat(ArtifactFrameLimits.answer), 'a'.repeat(ArtifactFrameLimits.answer)],
   ['nothing for a longer one', 'a'.repeat(ArtifactFrameLimits.answer + 1), ''],

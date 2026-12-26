@@ -324,9 +324,10 @@ answer [owner].
 - The content says the choice with `window.artifact.answer(text)` on every change, as a full sentence of the
   owner; `''` withdraws it. There is no data beside the text and nothing goes back into the frame: the
   message is all the agent gets, and it is what the owner saw.
-- A press sends the text the button was drawn with, and only when neither the text nor the height of the
-  proposal changed in the 600 ms before the press. So content that swaps the text or moves the button under
-  the pointer gets nothing sent. Another proposal above, whose height changes, is not covered.
+- A press sends the text the button was drawn with, and only when that text stood still, and the button stood
+  in one place of the window, for the 600 ms before the press. So content that swaps the text or brings the
+  button under the pointer, by its height or by a scroll, gets nothing sent. A text that has to be scrolled
+  can be sent only after its end was on screen.
 - It is sent as an ordinary message of the owner that names the artifact and version it answers, with
   the same rules as the Composer (busy Session, archived Session, permissions).
 - Answers work inline and in the full preview opened from a Session. A document opened from
@@ -511,7 +512,7 @@ the system. A message counts only when `event.source` is the window of this fram
 | To        | `{type:'theme', theme:'light' or 'dark'}`              | Sent when the theme changes, to `'*'`: an opaque origin has no name   |
 
 The text of an answer is made visible before it counts: line ends become one kind, control and invisible
-characters go, and at most one empty line stays between paragraphs. The shapes, the limits and the check are
+characters go, blank signs become spaces, and at most one empty line stays between paragraphs. The shapes, the limits and the check are
 in `@nevo/specflow-contracts/sessions`.
 
 ### Download

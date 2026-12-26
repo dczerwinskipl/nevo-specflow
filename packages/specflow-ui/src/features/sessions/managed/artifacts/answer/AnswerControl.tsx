@@ -1,4 +1,12 @@
-import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import {
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type RefObject,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Clock, type LucideIcon } from 'lucide-react';
 import { Button, Spinner, cn } from '@nevo/ui';
@@ -7,27 +15,71 @@ import type { ShownArtifact } from '../artifactsPanel';
 import { answerMessage } from './answerMessage';
 import { useAnswerSender } from './answerSender';
 
-/** Shorter than this nobody has read a new text, or seen that the button moved. */
+/** Shorter than this nobody has read a new text, or seen where the button is now. */
 const SEEN_MS = 600;
 
+/** The place of a button is looked at this often, besides every scroll. */
+const LOOK_MS = 100;
+
 /**
- * When what is on screen now was painted. Until then, and while a script of the content holds the
- * page, the person still sees and aims at what was there before.
+ * Whether the button stood where it is, beside what is `shown` now, for long enough before a press.
+ * The clock starts after the paint: until then, and while a script of the content holds the page, the
+ * person sees and aims at what was there before. Whatever moves the button starts it again, also a
+ * scroll or another proposal: content must not bring it under a pointer that is pressing something else.
  */
-function useSeenSince(shown: string) {
+function useStoodStill(button: RefObject<HTMLButtonElement | null>, shown: string) {
   const since = useRef(Infinity);
-  useLayoutEffect(() => {
+  const place = useRef<{ left: number; top: number }>(undefined);
+  const paint = useRef(0);
+  const restart = () => {
     since.current = Infinity;
-    let paint = requestAnimationFrame(() => {
-      paint = requestAnimationFrame(() => {
+    cancelAnimationFrame(paint.current);
+    paint.current = requestAnimationFrame(() => {
+      paint.current = requestAnimationFrame(() => {
         since.current = performance.now();
       });
     });
+  };
 
-    return () => cancelAnimationFrame(paint);
+  /** Starts the clock again when the button is elsewhere than the last time. */
+  const look = useEffectEvent(() => {
+    const now = button.current?.getBoundingClientRect();
+    const last = place.current;
+    if (!now || (last && Math.abs(now.left - last.left) < 1 && Math.abs(now.top - last.top) < 1)) {
+      return;
+    }
+
+    place.current = now;
+    restart();
+  });
+  const begin = useEffectEvent(() => {
+    place.current = undefined;
+    look();
+  });
+  useLayoutEffect(() => {
+    begin();
+    const lookNow = () => look();
+    const timer = setInterval(lookNow, LOOK_MS);
+    window.addEventListener('scroll', lookNow, true);
+
+    return () => {
+      clearInterval(timer);
+      cancelAnimationFrame(paint.current);
+      window.removeEventListener('scroll', lookNow, true);
+    };
   }, [shown]);
 
-  return since;
+  return {
+    restart,
+    stoodStill: (event: MouseEvent) => {
+      const { left, top } = event.currentTarget.getBoundingClientRect();
+      const last = place.current;
+      const moved = !last || Math.abs(left - last.left) >= 1 || Math.abs(top - last.top) >= 1;
+
+      // The time of the press itself, not of its handling: the page may have been held meanwhile.
+      return !moved && event.timeStamp - since.current >= SEEN_MS;
+    },
+  };
 }
 
 function Fact({ icon: FactIcon, children }: { icon: LucideIcon; children: string }) {
@@ -44,44 +96,61 @@ function Fact({ icon: FactIcon, children }: { icon: LucideIcon; children: string
 /**
  * The end of a proposal that asks something: what the person chose in it, whole, and the button that
  * sends it. Both are the application's, outside the frame, so no script of the content can send. The
- * button sends the text it was drawn with, once that text has stood still long enough to be read.
+ * button sends the text it was drawn with, once both have stood still long enough to be read, and only
+ * after the end of the text was on screen.
  */
 export function AnswerControl({
   shown,
   text,
-  above = '',
   docked = false,
   onSent,
 }: {
   shown: ShownArtifact;
-  /** `''` while nothing is chosen. */
-  text: string;
-  /** What of the content decides where the button is: a change of it moves the button. */
-  above?: string;
+  /** Empty or absent while nothing is chosen. */
+  text: string | undefined;
   /** At the end of the full preview, where a long text scrolls. */
   docked?: boolean;
   onSent?: (() => void) | undefined;
 }) {
   const { t, i18n } = useTranslation();
-  const { sending, agent, send } = useAnswerSender();
-  const [sent, setSent] = useState<{ text: string; at: string }>();
-  const [state, setState] = useState<'idle' | 'sending' | 'failed'>('idle');
+  const textId = useId();
+  const { sending, agent, sent, send } = useAnswerSender(shown);
+  const [state, setState] = useState<'idle' | 'sending' | 'refused' | 'unconfirmed'>('idle');
+  /** The text whose end was on screen. */
+  const [readText, setReadText] = useState<string>();
   const whole = useRef<HTMLParagraphElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const end = useRef<HTMLDivElement>(null);
-  const seenSince = useSeenSince(JSON.stringify([text, above, sending, state]));
+  /** The person has to see the rest first. */
+  const more = sending === 'ready' && readText !== text;
+  const { stoodStill, restart } = useStoodStill(
+    button,
+    JSON.stringify([text, sending, state, more]),
+  );
+  const noteEnd = () => {
+    const box = whole.current;
+    if (box && box.scrollTop + box.clientHeight >= box.scrollHeight - 1) {
+      setReadText(text);
+    }
+  };
+
+  const noteEndAtOnce = useEffectEvent(noteEnd);
+  useLayoutEffect(() => noteEndAtOnce(), [text, sending]);
   if (!text || !sending || !send) {
     return null;
   }
 
   const press = async (event: MouseEvent) => {
-    // The time of the press itself, not of its handling: the page may have been held meanwhile.
-    if (event.timeStamp - seenSince.current < SEEN_MS) {
+    if (!stoodStill(event)) {
       return;
     }
 
-    const { scrollTop, clientHeight, scrollHeight } = whole.current!;
-    if (scrollTop + clientHeight < scrollHeight - 1) {
-      whole.current!.scrollTo({ top: scrollHeight });
+    if (more) {
+      const box = whole.current!;
+      // The last line stays, so nothing is passed over.
+      box.scrollTop += box.clientHeight - (parseFloat(getComputedStyle(box).lineHeight) || 0);
+      restart();
+      noteEnd();
 
       return;
     }
@@ -89,15 +158,25 @@ export function AnswerControl({
     setState('sending');
     // The button goes; the place where the result is said stays.
     end.current?.focus({ preventScroll: true });
-    const taken = await send(answerMessage(t('managedSession.artifacts.answer.to'), shown, text));
-    setState(taken ? 'idle' : 'failed');
-    if (taken) {
-      setSent({ text, at: new Date().toISOString() });
+    const outcome = await send(answerMessage(t('managedSession.artifacts.answer.to'), shown, text));
+    setState(outcome === 'sent' ? 'idle' : outcome);
+    if (outcome === 'sent') {
       onSent?.();
     }
   };
 
   const isSent = sent?.text === text;
+  // Inline the notice above the Composer is in sight; the preview covers it.
+  const reason =
+    !docked || isSent || state === 'sending'
+      ? undefined
+      : sending === 'blocked'
+        ? state === 'unconfirmed'
+          ? 'unconfirmed'
+          : 'blocked'
+        : sending === 'ready' && state === 'refused'
+          ? 'refused'
+          : undefined;
 
   return (
     <div
@@ -126,6 +205,8 @@ export function AnswerControl({
               // Another text is read from its start.
               key={text}
               ref={whole}
+              id={textId}
+              onScroll={noteEnd}
               className={cn(
                 'whitespace-pre-wrap wrap-anywhere text-body-md text-content-primary',
                 docked &&
@@ -144,7 +225,8 @@ export function AnswerControl({
           className={cn(
             'grid gap-1.5 outline-none',
             !isSent && 'min-h-control-height-default content-center justify-items-start',
-            docked && 'sm:justify-items-end',
+            // As wide for each name of the button, so the text beside it does not wrap anew.
+            docked && 'sm:min-w-36 sm:justify-items-end',
           )}
         >
           {state === 'sending' ? (
@@ -159,16 +241,18 @@ export function AnswerControl({
             <Fact icon={Clock}>{t('managedSession.artifacts.answer.working', { agent })}</Fact>
           ) : (
             <Button
-              variant={sending === 'ready' ? 'primary' : 'secondary'}
+              ref={button}
+              variant={sending === 'ready' && !more ? 'primary' : 'secondary'}
               disabled={sending !== 'ready'}
+              aria-describedby={textId}
               onClick={(event) => void press(event)}
             >
-              {t('managedSession.artifacts.answer.send')}
+              {t(`managedSession.artifacts.answer.${more ? 'more' : 'send'}`)}
             </Button>
           )}
-          {docked && state === 'failed' && (
+          {reason && (
             <p className="text-body-sm text-content-muted">
-              {t('managedSession.artifacts.answer.failed')}
+              {t(`managedSession.artifacts.answer.${reason}`)}
             </p>
           )}
         </div>

@@ -2,6 +2,8 @@
 import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createSpecFlowI18n, LocalizationProvider } from '../../../../../i18n';
+import { artifactAddress } from '@nevo/specflow-contracts/sessions';
+import type { SendOutcome, SentAnswer } from '../../feed';
 import { AnswerControl } from './AnswerControl';
 import { AnswerSenderProvider, useSendsAnswers, type AnswerSending } from './answerSender';
 
@@ -10,48 +12,58 @@ const shown = {
   version: 2,
   title: 'Moving a visit',
 };
-const send = vi.fn<(message: string) => Promise<boolean>>();
+const send = vi.fn<(message: string) => Promise<SendOutcome>>();
+let answers: Record<string, SentAnswer>;
 
 function Conversation({ sending }: { sending: AnswerSending | undefined }) {
-  useSendsAnswers({ sending, agent: 'Claude', send });
+  useSendsAnswers({ sending, agent: 'Claude', answers, send });
 
   return null;
 }
 
-function renderControl() {
-  const tree = (text: string, above = '400', sending: AnswerSending | 'closed' = 'ready') => (
+const short = 'Up to 24 hours before.';
+
+function renderControl(docked = false, first = short) {
+  const tree = (text: string, sending: AnswerSending | 'closed' = 'ready') => (
     <LocalizationProvider instance={createSpecFlowI18n('en')}>
       <AnswerSenderProvider>
         <Conversation sending={sending === 'closed' ? undefined : sending} />
-        <AnswerControl shown={shown} text={text} above={above} />
+        <AnswerControl shown={shown} text={text} docked={docked} />
       </AnswerSenderProvider>
     </LocalizationProvider>
   );
-  const { rerender } = render(tree('Up to 24 hours before.'));
+  const { rerender } = render(tree(first));
 
   return (...next: Parameters<typeof tree>) => rerender(tree(...next));
 }
 
-const button = () => screen.queryByRole<HTMLButtonElement>('button', { name: 'Send answer' });
+const button = (name = 'Send answer') => screen.queryByRole<HTMLButtonElement>('button', { name });
 /** `heldFor`: how long ago the press happened, when the page could not handle it at once. */
-const press = async (heldFor = 0) => {
-  const event = createEvent.click(button()!);
+const press = async (heldFor = 0, name?: string) => {
+  const event = createEvent.click(button(name)!);
   Object.defineProperty(event, 'timeStamp', { value: performance.now() - heldFor });
   await act(async () => {
-    fireEvent(button()!, event);
+    fireEvent(button(name)!, event);
     await Promise.resolve();
   });
 };
 
 const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+let top: number;
 
 beforeEach(() => {
   vi.useFakeTimers();
-  send.mockReset().mockResolvedValue(true);
+  top = 400;
+  answers = {};
+  vi.spyOn(HTMLButtonElement.prototype, 'getBoundingClientRect').mockImplementation(
+    () => new DOMRect(20, top, 140, 36),
+  );
+  send.mockReset().mockResolvedValue('sent');
 });
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 it('sends exactly the text on screen, once it was there long enough to be read', async () => {
@@ -77,50 +89,97 @@ it('sends exactly the text on screen, once it was there long enough to be read',
   );
 });
 
-it('waits as long after the content moved the button', async () => {
-  const show = renderControl();
-  wait(1_000);
-  show('Up to 24 hours before.', '900');
+it.each([
+  ['a scroll', () => window.dispatchEvent(new Event('scroll'))],
+  // Nothing says so: another proposal above, a notice, the layout.
+  ['anything else', () => undefined],
+])('waits as long after %s moved the button', async (_what, notify) => {
+  renderControl();
+  wait(2_000);
+  top = 160;
+  notify();
   await press();
-  wait(500);
+  wait(550);
   await press();
   expect(send).not.toHaveBeenCalled();
-  wait(300);
+  wait(200);
   await press();
   expect(send).toHaveBeenCalledOnce();
 });
 
-it('says that the answer was sent, until another one is chosen', async () => {
-  const show = renderControl();
-  wait(1_000);
+it('shows a long text page by page before it can be sent', async () => {
+  const box = { scrollHeight: 900, clientHeight: 250 };
+  for (const [name, value] of Object.entries(box)) {
+    vi.spyOn(HTMLElement.prototype, name as keyof typeof box, 'get').mockReturnValue(value);
+  }
+
+  renderControl(true, 'Long');
+  const text = screen.getByText('Long');
+  text.style.lineHeight = '20px';
+  const more = () => press(0, 'Show more');
+
+  expect(button()).toBeNull();
+  for (const scrolled of [230, 460]) {
+    wait(800);
+    await more();
+    expect(text.scrollTop).toBe(scrolled);
+    // The other press of a double one.
+    await more();
+    expect(text.scrollTop).toBe(scrolled);
+  }
+
+  wait(800);
+  await more();
+  expect(button('Show more')).toBeNull();
   await press();
+  expect(send).not.toHaveBeenCalled();
+  wait(800);
+  await press();
+  expect(send).toHaveBeenCalledOnce();
+});
+
+it('follows what the conversation knows was sent, until another answer is chosen', () => {
+  const show = renderControl();
+  expect(button()!.getAttribute('aria-describedby')).toBe(screen.getByText(short).id);
+  // Whoever sent it: this control, the preview, or a retry above the message box.
+  answers = { [artifactAddress(shown.artifactId, 2)]: { text: short, at: '2026-12-26T10:00:00Z' } };
+  show(short);
   expect(button()).toBeNull();
   expect(screen.getByRole('status').textContent).toMatch(/^Sent at .+ Change your choice/);
-  expect(document.activeElement).toBe(screen.getByRole('status'));
 
   show('');
   expect(screen.queryByText(/^Sent at/)).toBeNull();
   show('Up to 12 hours before.');
   expect(screen.getByText('Changed answer')).toBeTruthy();
   expect(button()).toBeTruthy();
-  show('Up to 24 hours before.');
+  show(short);
   expect(button()).toBeNull();
 });
 
-it('keeps a refused answer, and follows whether the Session takes a message', async () => {
-  send.mockResolvedValue(false);
-  const show = renderControl();
-  const text = 'Up to 24 hours before.';
-  wait(1_000);
-  await press();
-  expect(button()).toBeTruthy();
-  expect(screen.queryByText(/^Sent at/)).toBeNull();
-
-  show(text, '400', 'working');
+it('says in the preview why nothing was sent, or that nobody knows', async () => {
+  const show = renderControl(true);
+  show(short, 'working');
   expect(button()).toBeNull();
   expect(screen.getByText('Claude is working. You can send when it finishes.')).toBeTruthy();
-  show(text, '400', 'blocked');
+  show(short, 'blocked');
   expect(button()!.disabled).toBe(true);
-  show(text, '400', 'closed');
-  expect(screen.queryByText(text)).toBeNull();
+  expect(screen.getByText(/^You cannot send now/)).toBeTruthy();
+
+  show(short);
+  wait(1_000);
+  send.mockResolvedValue('refused');
+  await press();
+  expect(button()!.disabled).toBe(false);
+  expect(screen.getByText(/^Not sent/)).toBeTruthy();
+
+  wait(1_000);
+  send.mockResolvedValue('unconfirmed');
+  await press();
+  // The request is kept, so nothing else can be sent.
+  show(short, 'blocked');
+  expect(screen.queryByText(/^Not sent/)).toBeNull();
+  expect(screen.getByText(/^It is not known whether the answer arrived/)).toBeTruthy();
+
+  show(short, 'closed');
+  expect(screen.queryByText(short)).toBeNull();
 });

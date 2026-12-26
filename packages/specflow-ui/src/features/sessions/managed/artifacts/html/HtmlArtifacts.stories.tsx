@@ -404,13 +404,18 @@ export const Answer: Story = {
     const editor = canvasElement.querySelector<HTMLTextAreaElement>('#managed-message')!;
     await userEvent.type(editor, 'Mam jeszcze pytanie');
 
-    // Withdrawn, and chosen again: several in one paint count as the last one.
+    // Withdrawn, and chosen again: several in one paint count as the last one. What the person
+    // presses in the proposal stays under the pointer.
     deliver(frame, { type: 'answer', text: '' });
     await waitFor(() => expect(answerIn(canvasElement)).toBeNull());
+    await scrollOwnerSettled(scrollerOf(canvasElement));
+    frame.focus();
+    const top = frame.getBoundingClientRect().top;
     deliver(frame, { type: 'answer', text: 'Pierwsza.' });
     deliver(frame, { type: 'answer', text: 'Najwyżej raz.\n\nBez wyjątków.' });
     await twoPaints();
     await expect(answerIn(canvasElement)).toHaveTextContent('Najwyżej raz. Bez wyjątków.');
+    await expect(Math.abs(frame.getBoundingClientRect().top - top)).toBeLessThan(1);
 
     await sendAnswer(canvasElement);
     await expect(answering.sent).toEqual([

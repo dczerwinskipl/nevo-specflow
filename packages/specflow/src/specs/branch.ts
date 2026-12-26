@@ -6,6 +6,7 @@ import {
   abortBranchUpdate,
   continueBranchUpdate,
   fetchProjectRemote,
+  integrationName,
   pullBranch,
   pullIntegrationBranch,
   pushBranch,
@@ -16,6 +17,7 @@ import {
   updateBranch,
   type BranchRemoteState,
   type BranchUpdateBlocker,
+  type BranchUpdateFrom,
   type BranchUpdateOperationView,
   type BranchUpdatePreview,
   type BranchUpdateStatus,
@@ -24,7 +26,7 @@ import {
   type RepositoryRemoteState,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
-import { Command } from 'commander';
+import { Command, Option } from 'commander';
 
 import { engineAt } from '../engine-at';
 import { ReportedFailure } from '../exit-code';
@@ -47,22 +49,18 @@ export function blockerLines(blocker: BranchUpdateBlocker): string[] {
   ];
 }
 
-/** `origin/main`, or `main` for the local branch. */
-const integrationName = ({ branch, remote }: { branch: string; remote?: string }): string =>
-  remote === undefined ? branch : `${remote}/${branch}`;
-
 function previewLines(preview: BranchUpdatePreview): string[] {
   const lines = [
     `Branch: ${preview.branch ?? '(detached)'} (${preview.checkout} checkout)`,
     preview.integration
-      ? `Integration branch: ${integrationName(preview.integration)}${preview.integration.commit ? ` at ${preview.integration.commit.slice(0, 12)}` : ' (not found)'}`
+      ? `${preview.integration.source === 'upstream' ? 'Remote branch' : 'Integration branch'}: ${integrationName(preview.integration)}${preview.integration.commit ? ` at ${preview.integration.commit.slice(0, 12)}` : ' (not found)'}`
       : 'Integration branch: none',
   ];
   if (preview.relation) {
     const { ahead, behind, upToDate, bothSides } = preview.relation;
     lines.push(
       upToDate
-        ? 'Up to date: the integration branch is already in this branch.'
+        ? 'Up to date.'
         : `Behind by ${String(behind)} commits, ahead by ${String(ahead)}; ${String(bothSides.count)} files changed on both sides.`,
     );
   }
@@ -338,6 +336,13 @@ interface CommonOptions {
   readonly json?: boolean;
 }
 
+interface UpstreamOption {
+  readonly upstream?: boolean;
+}
+
+const fromOf = ({ upstream }: UpstreamOption): BranchUpdateFrom =>
+  upstream ? 'upstream' : 'integration';
+
 /**
  * `specs branch status|fetch|push|pull|update|continue|abort|recover`: the owner's branch of a
  * Specification against its integration branch (#264) and the project's remote (ADR 0044), through
@@ -364,12 +369,13 @@ export function createBranchCommand(context: BranchCommandContext): Command {
       'Show the branch against its integration branch (blockers, consequences, fingerprint) or the open update, and against the remote as of the last fetch',
     )
     .argument('<spec-id>', 'Canonical Specification UUID')
+    .option('--upstream', 'Preview the update from the same branch on the remote')
     .option('--project-root <path>', 'Require this verified Project Home root')
     .option('--json', 'Output machine-readable result')
-    .action(async (specId: string, options: CommonOptions) => {
+    .action(async (specId: string, options: CommonOptions & UpstreamOption) => {
       await reportingBranchRefusals(context, options.json, async () => {
         const engine = await engineAt(context.cwd, options.projectRoot);
-        const status = await readBranchUpdateStatus(engine, specId);
+        const status = await readBranchUpdateStatus(engine, specId, fromOf(options));
         const remoteState = await readBranchRemoteState(engine, specId, { commits: true });
         print(options.json, { ...status, remoteState }, () => [
           ...statusLines(status),
@@ -466,7 +472,7 @@ export function createBranchCommand(context: BranchCommandContext): Command {
   branch
     .command('update')
     .description(
-      'Merge the integration branch into the branch; stops in conflicts for you to resolve, then continue or abort',
+      'Merge the integration branch, or with --upstream the same branch on the remote, into the branch; stops in conflicts for you to resolve, then continue or abort',
     )
     .argument('<spec-id>', 'Canonical Specification UUID')
     .option(
@@ -474,7 +480,13 @@ export function createBranchCommand(context: BranchCommandContext): Command {
       'The preview fingerprint "status" showed (default: the current preview)',
     )
     .option('--operation-id <uuid>', 'Stable operation id; the same id replays the same update')
-    .option('--start-point', "Merge from the branch's start point instead of Git's merge base")
+    .option('--upstream', 'Merge the same branch on the remote, as last fetched')
+    .addOption(
+      new Option(
+        '--start-point',
+        "Merge from the branch's start point instead of Git's merge base",
+      ).conflicts('upstream'),
+    )
     .option(
       '--confirm-integrated <sha>',
       'With --start-point: confirm that the integration branch already contains this start commit',
@@ -485,19 +497,20 @@ export function createBranchCommand(context: BranchCommandContext): Command {
     .action(
       async (
         specId: string,
-        options: CommonOptions & {
-          fingerprint?: string;
-          operationId?: string;
-          startPoint?: boolean;
-          confirmIntegrated?: string;
-          confirm?: boolean;
-        },
+        options: CommonOptions &
+          UpstreamOption & {
+            fingerprint?: string;
+            operationId?: string;
+            startPoint?: boolean;
+            confirmIntegrated?: string;
+            confirm?: boolean;
+          },
       ) => {
         await reportingBranchRefusals(context, options.json, async () => {
           const engine = await engineAt(context.cwd, options.projectRoot);
           let fingerprint = options.fingerprint;
           if (fingerprint === undefined) {
-            const status = await readBranchUpdateStatus(engine, specId);
+            const status = await readBranchUpdateStatus(engine, specId, fromOf(options));
             if (status.kind === 'operation') {
               print(options.json, status, () => [
                 ...statusLines(status),
@@ -515,6 +528,7 @@ export function createBranchCommand(context: BranchCommandContext): Command {
             {
               specId,
               operationId: options.operationId ?? randomUUID(),
+              from: fromOf(options),
               base: options.startPoint ? 'start-point' : 'git',
               previewFingerprint: fingerprint,
               ...(options.confirm ? { confirmConsequences: true } : {}),

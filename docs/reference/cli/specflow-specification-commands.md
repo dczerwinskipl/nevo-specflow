@@ -43,12 +43,12 @@ nevo-specflow specs close-recover <operation-id> --preview
 nevo-specflow specs close-recover <operation-id> --confirmed-stopped
 nevo-specflow specs close-reconcile-scratch <operation-id> --confirmed-git-stopped --yes
 nevo-specflow specs recover <operation-id> --confirmed-stopped [--confirmed-git-stopped]
-nevo-specflow specs branch status <spec-id> [--json]
+nevo-specflow specs branch status <spec-id> [--upstream] [--json]
 nevo-specflow specs branch fetch [--json]
 nevo-specflow specs branch push <spec-id> [--publish] [--json]
 nevo-specflow specs branch pull <spec-id> [--json]
 nevo-specflow specs branch pull --integration [--json]
-nevo-specflow specs branch update <spec-id> [--fingerprint <hash>] [--confirm] [--start-point --confirm-integrated <sha>] [--operation-id <uuid>]
+nevo-specflow specs branch update <spec-id> [--upstream | --start-point --confirm-integrated <sha>] [--fingerprint <hash>] [--confirm] [--operation-id <uuid>]
 nevo-specflow specs branch continue <spec-id> [--include <path>]... [--accept <path>]... (--fingerprint <hash> | --confirm) [--operation-id <uuid>]
 nevo-specflow specs branch abort <spec-id> [--confirm] [--operation-id <uuid>]
 nevo-specflow specs branch recover <spec-id> [--release] [--confirmed-stopped] [--operation-id <uuid>]
@@ -88,6 +88,12 @@ Close or a branch update holds the checkout, when the remote has commits the bra
 the remote's push URL names another repository than its fetch URL.
 Your `pre-push` hook runs; when it fails, its output is printed and nothing is pushed. A push ends
 after 5 minutes, the hook included, and then asks the remote whether it has the commit.
+
+When the branch and the remote's have diverged, `specs branch update <spec-id> --upstream` merges the
+remote's branch, as last fetched, into the branch. It is the same update as from the integration
+branch, with `status --upstream` as its preview and the same `continue`, `abort` and `recover`. It is
+refused when the remote's commits change this Specification's own records: merge those with Git.
+Afterwards push the branch.
 
 `specs branch pull` moves the branch forward to the remote's, and `--integration` the local
 integration branch, with the files of the checkout that has it. It never merges: with commits of its

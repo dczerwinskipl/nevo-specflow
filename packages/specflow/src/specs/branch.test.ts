@@ -149,6 +149,13 @@ describe('specs branch', () => {
     });
     expect(vi.mocked(updateBranch).mock.calls[0]![3]).toEqual({ flushDocumentCommits: true });
     expect(stdout).toEqual(['Up to date: nothing to merge.']);
+
+    await branch.parseAsync(['update', SPEC, '--upstream'], { from: 'user' });
+    expect(vi.mocked(readBranchUpdateStatus).mock.lastCall![2]).toBe('upstream');
+    expect(vi.mocked(updateBranch).mock.lastCall![1]).toMatchObject({
+      base: 'git',
+      from: 'upstream',
+    });
   });
 
   it('continues with the repeated --include paths and prints a refusal with its reason', async () => {

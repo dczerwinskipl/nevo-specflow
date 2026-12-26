@@ -2684,6 +2684,12 @@
                     {
                       "type": "string",
                       "enum": [
+                        "not-on-remote"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
                         "on-integration-branch"
                       ]
                     },
@@ -2733,6 +2739,12 @@
                       "type": "string",
                       "enum": [
                         "branch-protected"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "push-target-differs"
                       ]
                     },
                     {
@@ -3882,6 +3894,12 @@
                             {
                               "type": "string",
                               "enum": [
+                                "not-on-remote"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
                                 "on-integration-branch"
                               ]
                             },
@@ -3931,6 +3949,12 @@
                               "type": "string",
                               "enum": [
                                 "branch-protected"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "push-target-differs"
                               ]
                             },
                             {
@@ -4654,6 +4678,12 @@
                     {
                       "type": "string",
                       "enum": [
+                        "not-on-remote"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
                         "on-integration-branch"
                       ]
                     },
@@ -4703,6 +4733,12 @@
                       "type": "string",
                       "enum": [
                         "branch-protected"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "push-target-differs"
                       ]
                     },
                     {
@@ -6217,6 +6253,12 @@
                         "enum": [
                           "configured"
                         ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "upstream"
+                        ]
                       }
                     ]
                   },
@@ -6718,6 +6760,12 @@
                         {
                           "type": "string",
                           "enum": [
+                            "not-on-remote"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
                             "on-integration-branch"
                           ]
                         },
@@ -6767,6 +6815,12 @@
                           "type": "string",
                           "enum": [
                             "branch-protected"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "push-target-differs"
                           ]
                         },
                         {
@@ -68690,8 +68744,29 @@
         "tags": [
           "Specifications"
         ],
-        "description": "The open update of the Specification's checkout with what Git shows against it (and, waiting in conflicts, the readiness with nothing included), or the preview: the branch against its integration branch, blockers (what, why, what to do), consequences (with the workflow runs a Project Home update stops), the start-point option and the fingerprint the update sends back, and whether the caller may change the branch (`canUpdate`) and open its comparisons with the integration branch (`canCompare`: `repository.view` at the project scope `{projectId}`; a Specification- or Session-scoped grant does not count). A pure read: queued document changes of the checkout are named (`documents-pending`, committed by the update first), and failed document commits are the `document-commits-failed` blocker; nothing is committed here. Refusals carry a machine-readable `code` (`BRANCH_UPDATE_*`), the message (what, why and what to do) and `reason` where a refusal has several; preconditions name `blockers`.",
+        "description": "The open update of the Specification's checkout with what Git shows against it (and, waiting in conflicts, the readiness with nothing included), or the preview: the branch against its integration branch, blockers (what, why, what to do), consequences (with the workflow runs a Project Home update stops), the start-point option and the fingerprint the update sends back, and whether the caller may change the branch (`canUpdate`) and open its comparisons with the integration branch (`canCompare`: `repository.view` at the project scope `{projectId}`; a Specification- or Session-scoped grant does not count). A pure read: queued document changes of the checkout are named (`documents-pending`, committed by the update first), and failed document commits are the `document-commits-failed` blocker; nothing is committed here. With `from=upstream` the preview merges the branch of the same name on the project's Git remote as of the last fetch instead (a diverged branch); it has no start-point option. Refusals carry a machine-readable `code` (`BRANCH_UPDATE_*`), the message (what, why and what to do) and `reason` where a refusal has several; preconditions name `blockers`.",
         "parameters": [
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "integration"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "upstream"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "from",
+            "required": false
+          },
           {
             "schema": {
               "type": "string",
@@ -68791,6 +68866,12 @@
                                       "type": "string",
                                       "enum": [
                                         "configured"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "upstream"
                                       ]
                                     }
                                   ]
@@ -69293,6 +69374,12 @@
                                       {
                                         "type": "string",
                                         "enum": [
+                                          "not-on-remote"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
                                           "on-integration-branch"
                                         ]
                                       },
@@ -69342,6 +69429,12 @@
                                         "type": "string",
                                         "enum": [
                                           "branch-protected"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "push-target-differs"
                                         ]
                                       },
                                       {
@@ -70316,6 +70409,12 @@
                                       "enum": [
                                         "configured"
                                       ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "upstream"
+                                      ]
                                     }
                                   ]
                                 },
@@ -70945,7 +71044,7 @@
         "tags": [
           "Specifications"
         ],
-        "description": "Rechecks the preview the owner saw (`previewFingerprint`; a change refuses BRANCH_UPDATE_STALE with the new preview), merges, and commits a clean merge in the same request; a merge with conflicts stops in `conflicts` and waits for Continue or Abort. Consequences that need a confirmation need `confirmConsequences`; `base: start-point` needs `confirmStartPointIntegrated` naming the start commit. The same `operationId` replays the same update. Refusals carry a machine-readable `code` (`BRANCH_UPDATE_*`), the message (what, why and what to do) and `reason` where a refusal has several; preconditions name `blockers`.",
+        "description": "Rechecks the preview the owner saw (`previewFingerprint`; a change refuses BRANCH_UPDATE_STALE with the new preview), merges, and commits a clean merge in the same request; a merge with conflicts stops in `conflicts` and waits for Continue or Abort. Consequences that need a confirmation need `confirmConsequences`; `base: start-point` needs `confirmStartPointIntegrated` naming the start commit. `from: upstream` merges the branch of the same name on the Git remote as of the last fetch instead, with the preview read with `from=upstream`. The same `operationId` replays the same update. Refusals carry a machine-readable `code` (`BRANCH_UPDATE_*`), the message (what, why and what to do) and `reason` where a refusal has several; preconditions name `blockers`.",
         "requestBody": {
           "required": true,
           "content": {
@@ -70960,6 +71059,22 @@
                   "operationId": {
                     "type": "string",
                     "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+                  },
+                  "from": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "integration"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "upstream"
+                        ]
+                      }
+                    ]
                   },
                   "base": {
                     "anyOf": [
@@ -71168,6 +71283,12 @@
                                       "type": "string",
                                       "enum": [
                                         "configured"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "upstream"
                                       ]
                                     }
                                   ]
@@ -71698,6 +71819,12 @@
                                   "type": "string",
                                   "enum": [
                                     "configured"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "upstream"
                                   ]
                                 }
                               ]
@@ -72262,6 +72389,12 @@
                               "type": "string",
                               "enum": [
                                 "configured"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "upstream"
                               ]
                             }
                           ]
@@ -73231,6 +73364,12 @@
                               "enum": [
                                 "configured"
                               ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "upstream"
+                              ]
                             }
                           ]
                         },
@@ -73820,6 +73959,12 @@
                                   "enum": [
                                     "configured"
                                   ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "upstream"
+                                  ]
                                 }
                               ]
                             },
@@ -74376,6 +74521,12 @@
                                   "type": "string",
                                   "enum": [
                                     "configured"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "upstream"
                                   ]
                                 }
                               ]
@@ -75869,6 +76020,12 @@
                                       {
                                         "type": "string",
                                         "enum": [
+                                          "not-on-remote"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
                                           "on-integration-branch"
                                         ]
                                       },
@@ -75918,6 +76075,12 @@
                                         "type": "string",
                                         "enum": [
                                           "branch-protected"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "push-target-differs"
                                         ]
                                       },
                                       {
@@ -77276,6 +77439,12 @@
                                       {
                                         "type": "string",
                                         "enum": [
+                                          "not-on-remote"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
                                           "on-integration-branch"
                                         ]
                                       },
@@ -77325,6 +77494,12 @@
                                         "type": "string",
                                         "enum": [
                                           "branch-protected"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "push-target-differs"
                                         ]
                                       },
                                       {
@@ -78643,6 +78818,12 @@
                                   {
                                     "type": "string",
                                     "enum": [
+                                      "not-on-remote"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
                                       "on-integration-branch"
                                     ]
                                   },
@@ -78692,6 +78873,12 @@
                                     "type": "string",
                                     "enum": [
                                       "branch-protected"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "push-target-differs"
                                     ]
                                   },
                                   {

@@ -54,10 +54,23 @@ export const BranchUpdateConflictSchema = Type.Object(
   closed,
 );
 
+/** What an update merges: the integration branch, or the branch of the same name on the remote. */
+export const BranchUpdateFromSchema = Type.Union([
+  Type.Literal('integration'),
+  Type.Literal('upstream'),
+]);
+export type BranchUpdateFrom = Static<typeof BranchUpdateFromSchema>;
+
+/** `upstream`: the branch's own counterpart on `remote`; else the integration branch. */
+const IntegrationSourceSchema = Type.Union([
+  Type.Literal('pinned'),
+  Type.Literal('configured'),
+  Type.Literal('upstream'),
+]);
 const IntegrationSchema = Type.Object(
   {
     branch: Type.String(),
-    source: Type.Union([Type.Literal('pinned'), Type.Literal('configured')]),
+    source: IntegrationSourceSchema,
     /** The remote the commit was read from (`origin/main`); absent: the local branch. */
     remote: Type.Optional(Type.String()),
     commit: Sha,
@@ -253,6 +266,8 @@ export const BranchUpdateBlockerSchema = Type.Object(
     kind: Type.Union([
       Type.Literal('integration-target-missing'),
       Type.Literal('integration-branch-not-found'),
+      /** `from: upstream`: the remote has no branch of this name. */
+      Type.Literal('not-on-remote'),
       Type.Literal('on-integration-branch'),
       Type.Literal('branch-detached'),
       Type.Literal('git-operation-in-progress'),
@@ -412,7 +427,7 @@ export const BranchUpdatePreviewSchema = Type.Object(
       Type.Object(
         {
           branch: Type.String(),
-          source: Type.Union([Type.Literal('pinned'), Type.Literal('configured')]),
+          source: IntegrationSourceSchema,
           /** The remote the commit was read from; absent: the local branch. */
           remote: Type.Optional(Type.String()),
           commit: Type.Optional(Sha),
@@ -488,10 +503,20 @@ export const BranchUpdateStatusSchema = Type.Union([
 ]);
 export type BranchUpdateStatusView = Static<typeof BranchUpdateStatusSchema>;
 
+export const BranchUpdateStatusQuerySchema = Type.Object(
+  {
+    /** What the preview merges; absent: the integration branch. An open update answers either way. */
+    from: Type.Optional(BranchUpdateFromSchema),
+  },
+  closed,
+);
+
 export const BranchUpdateRequestSchema = Type.Object(
   {
     /** Chosen by the caller: the same id replays the same update. */
     operationId: CloseUuidSchema,
+    /** As in the preview; absent: the integration branch. `upstream` has no `start-point`. */
+    from: Type.Optional(BranchUpdateFromSchema),
     base: Type.Optional(BranchUpdateBaseSchema),
     previewFingerprint: Hash,
     confirmConsequences: Type.Optional(Type.Boolean()),

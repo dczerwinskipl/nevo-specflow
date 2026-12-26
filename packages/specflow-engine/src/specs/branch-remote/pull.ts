@@ -4,7 +4,7 @@ import { executeGitMutation } from '../../git/mutation';
 import { withProjectControlLock } from '../../project/control-lock';
 import { createLocalGitClient } from '../../version-control/git/client';
 import { publishGitFastForward } from '../../version-control/git/integration';
-import { retryOnGitLockContention } from '../../version-control/git/ref-locks';
+import { isGitLockFileHeld, retryOnGitLockContention } from '../../version-control/git/ref-locks';
 import { remoteBranchRef } from '../../version-control/git/refs';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import {
@@ -248,7 +248,9 @@ async function isDirty(root: string): Promise<boolean> {
 
 async function moveRef(home: string, branch: string, from: string, to: string): Promise<void> {
   const args = ['update-ref', '-m', 'pull: Fast-forward', 'refs/heads/' + branch, to, from];
-  const { exitCode } = await retryOnGitLockContention(() => executeGitMutation(home, args));
+  const { exitCode } = await retryOnGitLockContention(() => executeGitMutation(home, args), {
+    isContention: isGitLockFileHeld,
+  });
   if (exitCode !== 0) {
     throw new GitCapabilityError(
       'GIT_OPERATION_FAILED',

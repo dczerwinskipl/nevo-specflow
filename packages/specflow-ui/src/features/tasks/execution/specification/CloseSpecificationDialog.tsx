@@ -636,8 +636,12 @@ function OpenCloseDialog({
           };
         }
 
-        // It may have closed all the same: nothing has failed for certain.
-        if (refused?.outcomeUnknown && outcome.kind === 'not-closed') {
+        // It may have closed all the same: nothing has failed for certain. An answer that was lost, and
+        // then looked up, is known.
+        if (
+          outcome.kind === 'not-closed' &&
+          outcome.reasonKey === 'workflowExecution.refusal.outcomeUnknown'
+        ) {
           return {
             status: attention({
               title: t('workflowExecution.close.unknown.title'),

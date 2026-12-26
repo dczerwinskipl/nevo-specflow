@@ -186,3 +186,37 @@ it('drops the note about an agent once the Overview shows that it ended', async 
   await waitFor(() => expect(screen.queryByText(/An agent is still working/)).toBeNull());
   expect(screen.getByRole('button', { name: 'Try removing again' })).toBeTruthy();
 });
+
+it.each([
+  [
+    'the commit of a merge that is not finished',
+    { unfinishedMerge: { branch: 'main', commit: '9f3c2a1b7d4e5f60718293a4b5c6d7e8f9012345' } },
+    'The merge is not finished',
+    /9f3c2a1/,
+    'Copy commit id',
+    'Try again',
+  ],
+  [
+    'the command that inspects the Close',
+    {},
+    'The branch is waiting to be merged',
+    /specs close-inspect/,
+    'Copy command',
+    'Finish closing',
+  ],
+])('keeps %s behind What to do', async (_name, details, title, what, copy, action) => {
+  const stopped = refusal('CLOSE_RECOVERY_REQUIRED', 503);
+  Object.assign((stopped.cause as { data: object }).data, { reason: 'recovery', ...details });
+  renderNotice({ ...interruptedClose, mergeState: 'pending' }, () => Promise.reject(stopped));
+  fireEvent.click(await screen.findByRole('button', { name: 'Finish closing' }));
+
+  const toggle = await screen.findByRole('button', { name: 'What to do', expanded: false });
+  expect(screen.getByRole('heading', { name: title })).toBeTruthy();
+  expect(screen.getByRole('button', { name: action })).toBeTruthy();
+  expect(screen.queryByText(what)).toBeNull();
+  expect(screen.queryByRole('button', { name: copy })).toBeNull();
+
+  fireEvent.click(toggle);
+  expect(screen.getByText(what)).toBeTruthy();
+  expect(screen.getByRole('button', { name: copy })).toBeTruthy();
+});

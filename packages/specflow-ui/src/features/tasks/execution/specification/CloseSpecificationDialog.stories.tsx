@@ -795,6 +795,9 @@ export const OverviewMergeNotFinished: Story = {
     await expect(
       await canvas.findByRole('heading', { name: 'The merge is not finished' }),
     ).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: 'Copy commit id' })).toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: 'What to do', expanded: false }));
+    await expect(canvas.getByRole('button', { name: 'Copy commit id' })).toBeVisible();
   },
 };
 

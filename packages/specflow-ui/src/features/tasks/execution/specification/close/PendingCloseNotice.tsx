@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AccentBlock, Button, Icon, Typography } from '@nevo/ui';
 import { useRuntimeMode } from '../../../../../app/useRuntimeMode';
+import { DisclosureToggle } from '../../../../../shared/actions';
 import { productIcons } from '../../../../../shared/product-icons';
 import {
   CloseSpecificationDialog,
@@ -9,40 +10,64 @@ import {
 } from '../CloseSpecificationDialog';
 import { SessionLinks, useSessionsEnd } from './AgentWorking';
 import { asksAboutFiles, CleanupActions, pendingStatus, workingSessions } from './CleanupPending';
+import { Behind } from './Row';
 import { pendingStateOf, type PendingState } from './pendingState';
 import { useContinueClose, usePendingClose } from './usePendingClose';
 
-/** Now's band with the attention bar: one line, why under it, and the actions at its end. */
+/** Closed at first, as in the dialogs: an instruction with a commit id or a command. */
+function WhatToDo({ children }: { readonly children: ReactNode }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <DisclosureToggle expanded={open} onClick={() => setOpen(!open)}>
+        {t('workflowExecution.close.whatToDo')}
+      </DisclosureToggle>
+      {open ? <Behind>{children}</Behind> : null}
+    </>
+  );
+}
+
+/**
+ * Now's band with the attention bar: one line, why under it, what to do behind a disclosure, and the
+ * actions at its end.
+ */
 function Band({
   icon,
   title,
   detail,
+  how,
   note,
   actions,
 }: {
   readonly icon: ReactNode;
   readonly title: string;
   readonly detail?: ReactNode;
+  readonly how?: ReactNode;
   readonly note?: ReactNode;
   readonly actions: ReactNode;
 }) {
   return (
     <AccentBlock bleed="narrow" className="border-status-attention" data-close-pending="">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <div className="flex min-w-0 flex-1 basis-72 items-start gap-2" role="status">
+        <div className="flex min-w-0 flex-1 basis-72 items-start gap-2">
           <span className="flex h-[1lh] shrink-0 items-center text-label-md text-status-attention">
             {icon}
           </span>
-          <div className="grid min-w-0 gap-0.5">
-            <Typography as="h2" variant="label-md">
-              {title}
-            </Typography>
-            {detail ? (
-              <Typography as="p" variant="body-sm" className="text-content-secondary">
-                {detail}
+          <div className="grid min-w-0 gap-0.5 [overflow-wrap:anywhere]">
+            <div className="grid min-w-0 gap-0.5" role="status">
+              <Typography as="h2" variant="label-md">
+                {title}
               </Typography>
-            ) : null}
-            {note}
+              {detail ? (
+                <Typography as="p" variant="body-sm" className="text-content-secondary">
+                  {detail}
+                </Typography>
+              ) : null}
+              {note}
+            </div>
+            {how ? <WhatToDo>{how}</WhatToDo> : null}
           </div>
         </div>
         <div className="flex flex-wrap gap-2 @max-[40rem]/app-content:w-full @max-[40rem]/app-content:flex-row-reverse @max-[40rem]/app-content:justify-end">
@@ -104,20 +129,9 @@ function UnfinishedClose(subject: Subject) {
   }
 
   const state = pendingStateOf(pending);
-  const { how, ...status } = pendingStatus(t, pending, continued);
+  const status = pendingStatus(t, pending, continued);
   const note = (
-    <>
-      {how ? (
-        <Typography
-          as="div"
-          variant="body-sm"
-          className="text-content-secondary [overflow-wrap:anywhere]"
-        >
-          {how}
-        </Typography>
-      ) : null}
-      <SessionLinks ids={workingSessions(continued.refusal)} sessions={subject.sessions ?? []} />
-    </>
+    <SessionLinks ids={workingSessions(continued.refusal)} sessions={subject.sessions ?? []} />
   );
   // An archive whose merge was refused is finished by a new Close, which checks first.
   const plans = pending.status === 'requires-resolution';

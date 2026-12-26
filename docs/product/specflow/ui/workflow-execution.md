@@ -719,7 +719,8 @@ the archived Specification:
 
 Leaving the dialog opens the Overview of the archived Specification. Its message is between the
 description and the sections, read from `GET .../close/pending`, so it is there after a reload: an
-attention bar, the status icon, the text, and the action at the right edge of the column, vertically
+attention bar, the status icon, the text, **What to do** when there is an instruction, closed at first as
+in the dialog, and the action at the right edge of the column, vertically
 centred. On a narrow screen the action goes under the text. A person who may not close the Specification
 does not see it. It is never red: a Specification whose merge succeeded does not look like a failed Close
 ([ADR 0045](../../../architecture/decisions/0045-close-ends-before-its-worktree-is-removed.md)).

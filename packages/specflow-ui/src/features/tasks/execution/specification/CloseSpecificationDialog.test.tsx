@@ -80,6 +80,7 @@ function renderDialog({
   branchRemoteApi = fakeBranchRemoteApi(undefined),
   closeOccupancy = vi.fn(() => Promise.resolve({ blockers: [] })),
   pendingClose = vi.fn(never),
+  closeOperation = vi.fn(never),
   sessions = [],
 }: {
   readonly closePreview: WorkflowExecutionApi['closePreview'];
@@ -101,6 +102,7 @@ function renderDialog({
   readonly branchRemoteApi?: BranchRemoteApi;
   readonly closeOccupancy?: WorkflowExecutionApi['closeOccupancy'];
   readonly pendingClose?: WorkflowExecutionApi['pendingClose'];
+  readonly closeOperation?: WorkflowExecutionApi['closeOperation'];
   readonly sessions?: CloseSpecificationDialogProps['sessions'];
 }) {
   stubLayoutApis();
@@ -135,7 +137,7 @@ function renderDialog({
     worktreeClosePreview,
     closeWorktree: vi.fn(never),
     pendingClose,
-    closeOperation: vi.fn(never),
+    closeOperation,
     resumeClose,
   };
   const defaults = createSpecFlowAppServices();
@@ -1067,6 +1069,24 @@ describe('CloseSpecificationDialog', () => {
     expect(within(dialog).getByText('The answer was lost. Check again.')).toBeTruthy();
     expect(within(dialog).queryByText('Closing was interrupted')).toBeNull();
     expect(within(dialog).getByRole('button', { name: 'Check again' })).toBeTruthy();
+    expectOneIcon(dialog);
+  });
+
+  it('says that nothing was closed when the answer was lost and there is no such Close', async () => {
+    const lost = Object.assign(refusal('NETWORK', 0), { outcome: 'unknown' });
+    const dialog = renderDialog({
+      closePreview: vi.fn(() => Promise.resolve(planned())),
+      close: vi.fn(() => Promise.reject(lost)),
+      pendingClose: vi.fn(() => Promise.resolve({})),
+      closeOperation: vi.fn(() =>
+        Promise.reject(Object.assign(refusal('NOT_FOUND', 404), { kind: 'not-found' })),
+      ),
+    });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Close specification' }));
+
+    expect(await within(dialog).findByText('Nothing was closed. Check again.')).toBeTruthy();
+    expect(within(dialog).getByText('Not closed')).toBeTruthy();
+    expect(within(dialog).queryByText('It is not known whether it closed')).toBeNull();
     expectOneIcon(dialog);
   });
 

@@ -55,7 +55,7 @@ export interface PendingStatus {
   readonly title: string;
   /** One short line. */
   readonly detail?: string;
-  /** What to do, when it needs a commit or a command: behind a disclosure in the dialog. */
+  /** What to do, when it needs a commit or a command: behind a disclosure. */
   readonly how?: ReactNode;
 }
 

@@ -203,8 +203,7 @@ export const hasAvailableCommand = (commands: readonly RowCommand[], stale: bool
 /**
  * The commands of a Task's open attempt on the Specification, by its `activeWorks` state: Stop,
  * Check outcome and Resume agent act here; Review result, Take over… and Finish ‹step›… open the
- * Task at its NOW, where their required facts and dialogs live. Open session
- * open the Session.
+ * Task at its NOW, where their required facts and dialogs live. Open session opens the Session.
  */
 export function taskWorkCommands(
   work: ActiveWork,
@@ -270,8 +269,12 @@ export function taskWorkCommands(
     case 'stopping':
       return session(t('workflowExecution.nowGrammar.openSession'));
     case 'waiting-for-owner':
-      // A question, a permission or a change of the Task: which one, its Session says.
-      return [...session(t('workflowExecution.nowGrammar.openSession')), stop];
+      // A question, a permission or a change of the Task: which one, its Session says. A change of
+      // the Task waits for its answer also once the Turn ended: then nothing runs that could stop.
+      return [
+        ...session(t('workflowExecution.nowGrammar.openSession')),
+        ...(work.turnEnded ? [] : [stop]),
+      ];
     case 'awaiting-confirmation':
       return [onTask('review', t('workflowExecution.nowGrammar.reviewResult'))];
     case 'stopped': {

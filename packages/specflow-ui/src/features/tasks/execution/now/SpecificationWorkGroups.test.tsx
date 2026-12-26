@@ -271,6 +271,35 @@ describe('SpecificationWorkGroups', () => {
     expect(commands.stop).toHaveBeenCalledWith('T-4');
   });
 
+  it('shows a Task whose agent waits after its Turn ended once, with nothing to stop', () => {
+    const waiting = work('T-1', 'waiting-for-owner', { turnEnded: true });
+    renderGroups({
+      activeWorks: [waiting],
+      // The item as the Runtime sends it: `targetId` is the Session.
+      attention: [
+        entry({
+          id: `session-attention.${waiting.sessionId}`,
+          kind: 'session',
+          title: 'Task T-1 · Implement',
+          reason: 'The session waits for your input.',
+          targetId: waiting.sessionId!,
+          priority: 'high',
+          code: 'session-input',
+          actor: 'owner',
+          action: 'answer-session',
+        }),
+      ],
+    });
+    const rows = within(group('Needs you')!).getAllByRole('listitem');
+
+    expect(rows).toHaveLength(1);
+    expect(
+      within(rows[0]!)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Open session']);
+  });
+
   it('fills one command: the first Needs you row, passing on a row without an available one', () => {
     renderGroups({
       attention: [{ ...entry({ id: 'a', code: 'task-broken' }), action: undefined }],

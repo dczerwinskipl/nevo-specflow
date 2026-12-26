@@ -144386,6 +144386,12 @@
                                             "enum": [
                                               true
                                             ]
+                                          },
+                                          "turnEnded": {
+                                            "type": "boolean",
+                                            "enum": [
+                                              true
+                                            ]
                                           }
                                         },
                                         "additionalProperties": false

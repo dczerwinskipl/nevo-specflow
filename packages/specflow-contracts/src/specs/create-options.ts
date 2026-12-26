@@ -126,15 +126,17 @@ export const CreateOptionsSchema = Type.Object(
       { additionalProperties: false },
     ),
     /**
-     * The configured base ref as written: `HEAD`, a full commit SHA, `refs/heads/...` or
-     * `refs/tags/...`, or a short local branch name without `/` (which designates
-     * `refs/heads/<name>`; a short tag name such as `v1.0` is therefore read as a branch). Not
-     * necessarily one of `baseRefs`; {@link designatedBaseRef} gives the ref it designates.
+     * The configured base ref as written: `HEAD`, a full commit SHA, `refs/heads/...`,
+     * `refs/tags/...` or `refs/remotes/<remote>/...`, or a short local branch name without `/`
+     * (which designates `refs/heads/<name>`; a short tag name such as `v1.0` is therefore read as a
+     * branch). When none is configured: the integration branch on the remote as of the last fetch
+     * (`refs/remotes/origin/main`), else `HEAD`. Not necessarily one of `baseRefs`;
+     * {@link designatedBaseRef} gives the ref it designates.
      */
     defaultBaseRef: Type.String({
       minLength: 1,
       description:
-        'Configured ref as written: HEAD, full SHA, refs/heads/..., refs/tags/... or a local short branch name. A short name denotes a branch, not a tag.',
+        'Configured ref as written: HEAD, full SHA, refs/heads/..., refs/tags/..., refs/remotes/<remote>/... or a local short branch name. A short name denotes a branch, not a tag. Without a configured ref: the integration branch on the remote (refs/remotes/origin/main), else HEAD.',
     }),
     /** Inspection of the configured ref, including HEAD, tags and commits. Absent without Git facts. */
     defaultBaseConfig: Type.Optional(DefaultBaseConfigSchema),
@@ -185,6 +187,7 @@ export const CreateOptionsSchema = Type.Object(
 export type CreateOptions = Static<typeof CreateOptionsSchema>;
 
 const LOCAL_BRANCH_REF_PREFIX = 'refs/heads/';
+const REMOTE_REF_PREFIX = 'refs/remotes/';
 
 /** The full ref of the local branch with this short name, written like `baseRefs[].ref`. */
 export function localBranchRef(branch: string): string {
@@ -205,7 +208,12 @@ export function designatedBaseRef(value: string): string {
     : localBranchRef(value);
 }
 
-/** How a ref is shown: a local branch by its short name, any other ref (`HEAD`, a tag) as is. */
+/**
+ * How a ref is shown: a local branch by its short name, a remote's branch as `origin/main`, any
+ * other ref (`HEAD`, a tag) as is.
+ */
 export function refDisplayName(ref: string): string {
-  return ref.startsWith(LOCAL_BRANCH_REF_PREFIX) ? ref.slice(LOCAL_BRANCH_REF_PREFIX.length) : ref;
+  const prefix = [LOCAL_BRANCH_REF_PREFIX, REMOTE_REF_PREFIX].find((name) => ref.startsWith(name));
+
+  return prefix === undefined ? ref : ref.slice(prefix.length);
 }

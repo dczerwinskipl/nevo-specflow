@@ -57,11 +57,14 @@ recovery.
   `baseRef`; `baseRef` determines where the new branch starts, not where it eventually merges.
 - `baseRefs[].ref` uses the full local ref `refs/heads/<branch>`. The branch names in
   `workspaces[].branch`, `integrationTargetBranch` and
-  `integrationDestination.branch` are **short** names. Remote refs are never offered.
+  `integrationDestination.branch` are **short** names. The branches of the remote are not in this list.
 - `defaultBaseRef` is the configured value as written: `HEAD`, a commit SHA,
-  `refs/heads/...`, `refs/tags/...` or a short local branch without a slash. The short name
-  denotes a branch, even if it resembles a tag. `defaultBaseRef` need not be in `baseRefs[]`
-  (it may be `HEAD`, tag or SHA); `defaultBaseConfig` inspects that effective configured base
+  `refs/heads/...`, `refs/tags/...`, `refs/remotes/<remote>/...` or a short local branch without a
+  slash. The short name denotes a branch, even if it resembles a tag. When none is configured it is
+  the integration branch on the project's remote (`refs/remotes/origin/main`), else `HEAD`
+  ([ADR 0044](../decisions/0044-git-remote.md)). This read does not fetch: it shows the last fetched
+  state, and Create fetches again before it starts from a branch of the remote. `defaultBaseRef` need
+  not be in `baseRefs[]` (it may be `HEAD`, a tag, a SHA or a branch of the remote); `defaultBaseConfig` inspects that effective configured base
   independently. A client selecting another usable base must send it explicitly.
 - Each `baseRefs[].projectConfig` represents validation of **committed** `.nevo/config.yaml`
   bytes at that ref, not dirty checkout configuration. A base can be offered yet unusable with

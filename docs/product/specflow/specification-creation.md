@@ -108,8 +108,8 @@ Spec, while future integration requires an eligible clean attached destination. 
 name gets neutral fallback copy and workspace ID, never an invented filesystem path or branch.
 
 For a new workspace, **Start from** is the source commit/ref; **Merge into** is a separate
-decision. The project's default `baseRef` can be `HEAD`, a full SHA or tag, not necessarily
-a local branch listed in `baseRefs[]`. Leaving a value untouched omits its request override;
+decision. The project's default `baseRef` can be a branch of the remote (`origin/main`), `HEAD`,
+a full SHA or tag, not necessarily a local branch listed in `baseRefs[]`. Leaving a value untouched omits its request override;
 explicit user selection sends it. A custom merge destination pins a verified registered
 workspace's checked-out branch and incarnation. Explicitly selecting primary differs from
 following the configured default if primary currently uses another branch.

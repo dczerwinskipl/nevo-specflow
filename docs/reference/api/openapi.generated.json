@@ -3865,6 +3865,9 @@
                       }
                     ]
                   },
+                  "remote": {
+                    "type": "string"
+                  },
                   "commit": {
                     "type": "string",
                     "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
@@ -61147,7 +61150,7 @@
                     "defaultBaseRef": {
                       "type": "string",
                       "minLength": 1,
-                      "description": "Configured ref as written: HEAD, full SHA, refs/heads/..., refs/tags/... or a local short branch name. A short name denotes a branch, not a tag."
+                      "description": "Configured ref as written: HEAD, full SHA, refs/heads/..., refs/tags/..., refs/remotes/<remote>/... or a local short branch name. A short name denotes a branch, not a tag. Without a configured ref: the integration branch on the remote (refs/remotes/origin/main), else HEAD."
                     },
                     "defaultBaseConfig": {
                       "anyOf": [
@@ -66110,6 +66113,9 @@
                                     }
                                   ]
                                 },
+                                "remote": {
+                                  "type": "string"
+                                },
                                 "commit": {
                                   "type": "string",
                                   "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
@@ -67625,6 +67631,9 @@
                                     }
                                   ]
                                 },
+                                "remote": {
+                                  "type": "string"
+                                },
                                 "commit": {
                                   "type": "string",
                                   "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
@@ -68475,6 +68484,9 @@
                                     }
                                   ]
                                 },
+                                "remote": {
+                                  "type": "string"
+                                },
                                 "commit": {
                                   "type": "string",
                                   "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
@@ -69001,6 +69013,9 @@
                                   ]
                                 }
                               ]
+                            },
+                            "remote": {
+                              "type": "string"
                             },
                             "commit": {
                               "type": "string",
@@ -69562,6 +69577,9 @@
                               ]
                             }
                           ]
+                        },
+                        "remote": {
+                          "type": "string"
                         },
                         "commit": {
                           "type": "string",
@@ -70528,6 +70546,9 @@
                             }
                           ]
                         },
+                        "remote": {
+                          "type": "string"
+                        },
                         "commit": {
                           "type": "string",
                           "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
@@ -71114,6 +71135,9 @@
                                 }
                               ]
                             },
+                            "remote": {
+                              "type": "string"
+                            },
                             "commit": {
                               "type": "string",
                               "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
@@ -71668,6 +71692,9 @@
                                 }
                               ]
                             },
+                            "remote": {
+                              "type": "string"
+                            },
                             "commit": {
                               "type": "string",
                               "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
@@ -72130,6 +72157,9 @@
                       ],
                       "properties": {
                         "branch": {
+                          "type": "string"
+                        },
+                        "remote": {
                           "type": "string"
                         },
                         "commit": {

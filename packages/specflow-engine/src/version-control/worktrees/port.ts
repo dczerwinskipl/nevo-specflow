@@ -29,7 +29,7 @@ export interface WorktreePlan {
 
 /** A new plan with the facts of its base that are not part of the Git effect. */
 export interface PlannedWorktree extends WorktreePlan {
-  /** The local branch the base ref named or HEAD was attached to (`startedFromBranch`). */
+  /** The branch, by its short name, the base ref named or HEAD was attached to (`startedFromBranch`). */
   readonly startedFrom?: string;
 }
 

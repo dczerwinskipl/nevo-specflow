@@ -291,6 +291,17 @@ describe('push and pull', () => {
     await publish('three\n');
     expect(await pull()).toEqual({ moved: false, reason: 'own-commits' });
 
+    // The remote has main from before the project had a configuration.
+    git(bare, 'update-ref', 'refs/heads/main', git(work, 'rev-list', '--max-parents=0', 'main'));
+    await fetchProjectRemote(engine);
+    await expect(
+      openVersionControl(engine).worktrees.plan({ slug: 'a', shortId: '12345678', key: 'nevo-9' }),
+    ).rejects.toMatchObject({
+      code: 'GIT_BASE_CONFIG_MISSING',
+      message:
+        'origin/main has no .nevo/config.yaml. Push it, or start from a local branch with --base-ref main.',
+    });
+
     git(work, 'switch', 'elsewhere');
     git(work, 'branch', '-D', 'main');
     expect(await pull()).toEqual({ moved: false, reason: 'no-local-branch' });

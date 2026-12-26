@@ -14,7 +14,7 @@ import type { SpecFlowEngine } from '../../application';
 import { GitCapabilityError } from '../../git/errors';
 import { isWorkspaceBranchName } from '../../project/workspace/registry/validation';
 import { createLocalGitClient, type LocalWorktreeFacts } from '../git/client';
-import { normalizeBaseRef, startedFromBranch } from '../git/refs';
+import { normalizeBaseRef, remoteBranchOf, startedFromBranch } from '../git/refs';
 import { effectiveWorktreesRoot, loadGitWorktreePolicy } from './config';
 import { defaultBaseRef, requireProjectRemote } from './default-base';
 import {
@@ -23,6 +23,23 @@ import {
   validateBranchName,
 } from './policy';
 import type { WorktreeEffect, WorktreePlan, WorktreePort } from './port';
+
+/** The refusal of a base on the remote without a configuration, with the base and the way out. */
+function namingBase(error: unknown, baseRef: string): unknown {
+  const base = remoteBranchOf(baseRef);
+
+  return error instanceof GitCapabilityError &&
+    error.code === 'GIT_BASE_CONFIG_MISSING' &&
+    error.reason === 'missing' &&
+    base !== undefined
+    ? new GitCapabilityError(
+        error.code,
+        `${base.remote}/${base.branch} has no .nevo/config.yaml. ` +
+          `Push it, or start from a local branch with --base-ref ${base.branch}.`,
+        error.reason,
+      )
+    : error;
+}
 
 /**
  * Internal Engine composition. The mutation port is not a public package export.
@@ -193,7 +210,9 @@ export function createGitWorktreePort(engine: SpecFlowEngine): WorktreePort {
         branch,
         targetPath,
       };
-      await validateReservedPlan(result);
+      await validateReservedPlan(result).catch((error: unknown) => {
+        throw namingBase(error, baseRef);
+      });
       await git.validateBranch(branch);
       if ((await inspect(result)) !== 'absent') {
         throw new GitCapabilityError(

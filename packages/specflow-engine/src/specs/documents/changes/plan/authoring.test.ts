@@ -31,7 +31,7 @@ describe('explicit authoring declarations', () => {
       record,
     );
     const parsed = parseSpecificationManifestText(
-      result.payloads[0]!.content,
+      String(result.payloads[0]!.content),
       snapshot.manifest.slug,
       'active',
     );
@@ -162,7 +162,7 @@ describe('explicit authoring declarations', () => {
     };
     value.registry.documents[0]!.authoring.approved = true;
     expect(() => decodePlan(JSON.stringify(value))).toThrow();
-    const invalid = result.payloads[0]!.content.replace('state: ready', 'state: approved');
+    const invalid = String(result.payloads[0]!.content).replace('state: ready', 'state: approved');
     expect(() =>
       parseSpecificationManifestText(invalid, snapshot.manifest.slug, 'active'),
     ).toThrow();

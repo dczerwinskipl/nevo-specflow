@@ -23,7 +23,7 @@ function run({ opened = false } = {}) {
     style: {} as Record<string, unknown>,
   };
   let measure = (): void => undefined;
-  const page = {
+  const page: Record<string, unknown> & { innerHeight: number } = {
     innerHeight: 120,
     setTimeout: vi.fn(),
     self,
@@ -50,6 +50,7 @@ function run({ opened = false } = {}) {
       listeners.set(type, listener),
     matchMedia: () => ({ matches: false }),
   };
+  page.window = page;
   runInNewContext(ARTIFACT_FRAME_SCRIPT, page);
 
   return { listeners, posted, root, write, stop, body, page, measure: () => measure() };
@@ -85,6 +86,24 @@ it('says only what the application understands', () => {
   ).toBeUndefined();
   expect(said('error', { message: 'ResizeObserver loop limit exceeded' })).toBeUndefined();
   expect(run().root.dataset).toEqual({ theme: 'dark', view: 'inline' });
+});
+
+it('passes on what the person chose, and says when it is too long', () => {
+  const { page, posted } = run();
+  const { answer } = page.artifact as { answer: (text?: unknown) => void };
+  answer('Do 24 godzin.');
+  answer();
+  answer('a'.repeat(3601));
+  const said = JSON.parse(JSON.stringify(posted)) as unknown[];
+  expect(said).toEqual([
+    { type: 'answer', text: 'Do 24 godzin.' },
+    { type: 'answer', text: '' },
+    { type: 'error', reason: 'script', detail: 'artifact.answer takes at most 3600 characters' },
+    { type: 'answer', text: '' },
+  ]);
+  expect(said.map(parseArtifactFrameMessage)).toEqual(said);
+  // Content with such a name of its own still starts.
+  expect(runInNewContext('const artifact = 1; artifact', page)).toBe(1);
 });
 
 it('stops growing with content that is as tall as its frame', () => {

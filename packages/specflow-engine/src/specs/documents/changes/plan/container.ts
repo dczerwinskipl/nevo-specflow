@@ -1,5 +1,6 @@
 import { TASK_MAIN_DOCUMENT } from '@nevo/specflow-contracts/documents';
 
+import { originEntry } from '../../../document-origin';
 import {
   OVERVIEW_DOCUMENT_TYPE,
   isProtectedDocument,
@@ -159,6 +160,7 @@ export function renderTaskRegistry(
         ...(document.baselineRevision !== undefined
           ? { baselineRevision: document.baselineRevision }
           : {}),
+        ...originEntry(document),
       })),
     });
   } catch (error) {

@@ -24,7 +24,7 @@ import {
   finishPlan,
   newDraft,
   occupancyAfter,
-  stateOfText,
+  stateOfContent,
   type Occupancy,
   type PlanResult,
 } from './draft';
@@ -99,21 +99,16 @@ export function planCreate(
   const occupancy = occupancyAfter(snapshot, () => false);
   const claimed: Claimed = { files: new Set(), folders: new Set() };
   const registry: ManifestDocument[] = [...snapshot.manifest.documents];
-  const ids = new Set(registry.map((entry) => entry.id));
   const draft = newDraft();
 
   for (const entry of documents) {
-    assertContainerRelative(entry.path);
-    if (!isCreatablePath(snapshot.container, entry.path)) {
-      throw documentChangeError('path-invalid', 'The document path is not allowed.');
-    }
-
+    assertCreatablePath(snapshot, entry.path);
     if (!entry.content.isWellFormed()) {
       throw documentChangeError('operation-invalid', 'The content is not well-formed text.');
     }
 
     assertFree(occupancy, claimed, entry.path, 'file');
-    const post = stateOfText(entry.content);
+    const post = stateOfContent(entry.content);
     draft.writes.push({ path: entry.path, pre: null, post, content: entry.content });
     if (entry.templateId !== undefined) {
       draft.templates.push({
@@ -134,32 +129,13 @@ export function planCreate(
       continue;
     }
 
-    if (!CATALOGUE_ID.test(entry.type)) {
-      throw documentChangeError('type-invalid', 'The document type id is not valid.');
-    }
-
-    if (entry.type === requiredDocumentType(snapshot.container)) {
-      throw documentChangeError('operation-invalid', `The ${entry.type} type cannot be added.`);
-    }
-
-    const id = allocate(snapshot.manifest.specId, entry.type, registry.length, ids);
-    ids.add(id);
-    registry.push({
-      id,
-      path: entry.path,
-      type: entry.type,
-      ...(snapshot.container.kind === 'specification' &&
-      classifyContent(extensionOf(entry.path), Buffer.from(entry.content)).kind === 'text'
-        ? {
-            authoring: initialDocumentAuthoring(
-              (options.operationId ?? snapshot.manifestText) + ':' + id,
-            ),
-          }
-        : {}),
+    const document = {
+      ...newRegistryEntry(snapshot, registry, { ...entry, type: entry.type }, options),
       ...(entry.templateId !== undefined ? { baselineRevision: post.sha256 } : {}),
-    });
-    draft.allocatedIds.push(id);
-    draft.documents.push({ id, path: entry.path, type: entry.type, ...post });
+    };
+    registry.push(document);
+    draft.allocatedIds.push(document.id);
+    draft.documents.push({ id: document.id, path: entry.path, type: entry.type, ...post });
   }
 
   const explicit = [...snapshot.manifest.folders];
@@ -204,13 +180,68 @@ export function planFolder(snapshot: PlanningSnapshot, request: FolderRequest): 
   return finishPlan(snapshot, 'folder', draft);
 }
 
-interface Claimed {
+/** A document to create that its container registers. */
+interface RegisteredEntry {
+  readonly path: string;
+  readonly type: string;
+  readonly content: string | Uint8Array;
+}
+
+/**
+ * The registry entry of a new document, with the next id of its type and, for a text of a
+ * Specification, its first authoring state. Its content is not baseline unless the caller says so.
+ */
+export function newRegistryEntry(
+  snapshot: PlanningSnapshot,
+  registry: readonly ManifestDocument[],
+  entry: RegisteredEntry,
+  options: PlanningOptions,
+): ManifestDocument {
+  if (!CATALOGUE_ID.test(entry.type)) {
+    throw documentChangeError('type-invalid', 'The document type id is not valid.');
+  }
+
+  if (entry.type === requiredDocumentType(snapshot.container)) {
+    throw documentChangeError('operation-invalid', `The ${entry.type} type cannot be added.`);
+  }
+
+  const id = allocate(
+    snapshot.manifest.specId,
+    entry.type,
+    registry.length,
+    new Set(registry.map((document) => document.id)),
+  );
+  const text = classifyContent(extensionOf(entry.path), Buffer.from(entry.content)).kind === 'text';
+
+  return {
+    id,
+    path: entry.path,
+    type: entry.type,
+    ...(snapshot.container.kind === 'specification' && text
+      ? {
+          authoring: initialDocumentAuthoring(
+            (options.operationId ?? snapshot.manifestText) + ':' + id,
+          ),
+        }
+      : {}),
+  };
+}
+
+/** A path a new document may have in the container. */
+export function assertCreatablePath(snapshot: PlanningSnapshot, path: string): void {
+  assertContainerRelative(path);
+  if (!isCreatablePath(snapshot.container, path)) {
+    throw documentChangeError('path-invalid', 'The document path is not allowed.');
+  }
+}
+
+export interface Claimed {
   readonly files: Set<string>;
   readonly folders: Set<string>;
 }
 
 /** A name that neither exists nor was already taken by an earlier entry of the same request. */
-function assertFree(
+export function assertFree(
   occupancy: Occupancy,
   claimed: Claimed,
   path: string,

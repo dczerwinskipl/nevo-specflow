@@ -1,9 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { HttpClientError, type HttpRequestClient } from '@nevo/http-client';
-import type { SessionSnapshot, SessionChange } from '@nevo/specflow-contracts/sessions';
+import {
+  artifactAddress,
+  type SessionChange,
+  type SessionSnapshot,
+} from '@nevo/specflow-contracts/sessions';
 import { ApiError } from '../../../api';
 import { createManagedSessionsApi, type ManagedSessionsApi } from './api';
-import { createSessionFeed, type FeedState } from './feed';
+import { answerMessage } from './artifacts/answer/answerMessage';
+import { createSessionFeed, type FeedState, type SessionFeed } from './feed';
 
 const snapshot = {
   session: { sessionId: 'session' },
@@ -537,6 +542,75 @@ describe('Session feed operation lifetime', () => {
     expect(start.mock.calls[0]).toEqual(start.mock.calls[1]);
     expect(second.getSnapshot().draft).toBe('');
     expect(second.getSnapshot().pending).toBeUndefined();
+  });
+  it('sends another message beside the draft, which stays through success, refusal and a lost answer', async () => {
+    const { storage, api } = setup();
+    const refusal = new ApiError({
+      kind: 'conflict',
+      operation: 'sessions.start',
+      outcome: 'not-applied',
+      retryable: false,
+      status: 409,
+      code: 'TURN_CONFLICT',
+    });
+    const start = vi
+      .fn<ManagedSessionsApi['start']>()
+      .mockResolvedValueOnce({ turnId: 'turn' })
+      .mockRejectedValueOnce(refusal)
+      .mockRejectedValue(new Error('Lost acknowledgement'));
+    api.start = start;
+    const feed = createSessionFeed(api, 'session', 'actor', storage);
+    const mode = { mode: 'workspace-write', providerModeId: 'acceptEdits' } as const;
+
+    expect(await feed.send(mode, 'With no draft')).toBe('sent');
+    expect(start.mock.calls[0]![1]).toMatchObject({ message: 'With no draft', ...mode });
+    feed.setDraft('Half a thought');
+    expect(await feed.send(undefined, 'Refused')).toBe('refused');
+    expect(feed.getSnapshot()).toMatchObject({
+      draft: 'Half a thought',
+      sendFailure: 'TURN_CONFLICT',
+    });
+    expect(await feed.send(undefined, 'Lost')).toBe('unconfirmed');
+    expect(feed.getSnapshot()).toMatchObject({
+      draft: 'Half a thought',
+      pending: { message: 'Lost' },
+    });
+    // The retained request goes first; another message does not replace or repeat it.
+    expect(await feed.send(undefined, 'Another')).toBe('refused');
+    expect(start).toHaveBeenCalledTimes(3);
+    await feed.checkUnconfirmed();
+    expect(feed.getSnapshot().draft).toBe('Half a thought');
+    expect(feed.getSnapshot().pending).toBeUndefined();
+
+    feed.setDraft('');
+    await feed.send(undefined, 'Lost again');
+    await feed.checkUnconfirmed();
+    expect(feed.getSnapshot().draft).toBe('');
+  });
+  it.each([
+    ['a retry', (feed: SessionFeed) => feed.send()],
+    ['a check of the Session', (feed: SessionFeed) => feed.checkUnconfirmed()],
+  ])('knows an answer to an artifact as sent after %s confirmed it', async (_how, confirm) => {
+    const { storage, api, start } = setup();
+    const feed = createSessionFeed(api, 'session', 'actor', storage);
+    const shown = {
+      artifactId: '1b4e28ba-2fa1-4d2e-883f-0016d3cca427',
+      version: 2,
+      title: 'Moving a visit',
+    };
+    expect(await feed.send(undefined, answerMessage('Answer to', shown, 'Twice.'))).toBe(
+      'unconfirmed',
+    );
+    expect(feed.getSnapshot().answers).toEqual({});
+    api.snapshot = vi.fn().mockResolvedValue({
+      ...snapshot,
+      activeTurn: { turnId: 'turn' },
+    });
+    await confirm(feed);
+    expect(start).toHaveBeenCalledTimes(2);
+    expect(feed.getSnapshot().answers).toEqual({
+      [artifactAddress(shown.artifactId, 2)]: { text: 'Twice.', at: expect.any(String) as string },
+    });
   });
   it('partitions private browser drafts by authenticated identity', () => {
     const { storage, api } = setup();

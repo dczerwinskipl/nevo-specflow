@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { lstat, mkdir, open, readdir, rm } from 'node:fs/promises';
+import { lstat, mkdir, open, readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { syncDirectoryWhenSupported } from '../../project/fs/atomic-json';
 import type { ResolvedProjectHome } from '../../project/home/home';
-import { readFileWindowsSafe, renameWindowsSafe } from '../../project/fs/windows-safe-fs';
+import { renameWindowsSafe, retryTransientFs } from '../../project/fs/windows-safe-fs';
 import { sha256Hex } from '../../hash';
 import {
   OPERATION_ID_PATTERN,
@@ -31,7 +31,7 @@ const PAYLOAD_DIRECTORY_NAME = new RegExp(
 
 export interface PayloadContent {
   readonly sha256: string;
-  readonly content: string;
+  readonly content: string | Uint8Array;
 }
 
 /** The recorded evidence of one payload file. */
@@ -84,7 +84,7 @@ export async function writePayload(
     const staged = join(directory, `.${file.sha256}.${randomUUID()}.tmp`);
     const handle = await open(staged, 'wx', 0o600);
     try {
-      await handle.writeFile(file.content, 'utf8');
+      await handle.writeFile(file.content);
       await handle.sync();
     } finally {
       await handle.close();
@@ -100,14 +100,14 @@ export async function writePayload(
  * The verified content of one journal file. A missing, redirected, truncated or modified payload
  * is the kind's `payloadUnprovable` error: the content cannot be proven, so nothing is regenerated.
  */
-export async function readPayload(
+export async function readPayloadBytes(
   context: ResolvedProjectHome,
   kind: JournalKindBase,
   operationId: string,
   file: PayloadEvidence,
-): Promise<string> {
+): Promise<Buffer> {
   const path = join(payloadDirectory(context, kind, operationId), file.sha256);
-  let content: string;
+  let content: Buffer;
   try {
     if (!SHA256.test(file.sha256)) {
       throw new Error('hash');
@@ -118,18 +118,28 @@ export async function readPayload(
       throw new Error('shape');
     }
 
-    content = await readFileWindowsSafe(path);
+    content = await retryTransientFs(() => readFile(path));
   } catch {
     throw kind.errors.payloadUnprovable(`${kind.label} payload is missing or unreadable.`);
   }
 
-  if (Buffer.byteLength(content, 'utf8') !== file.bytes || sha256Hex(content) !== file.sha256) {
+  if (content.byteLength !== file.bytes || sha256Hex(content) !== file.sha256) {
     throw kind.errors.payloadUnprovable(
       `${kind.label} payload does not match the recorded evidence.`,
     );
   }
 
   return content;
+}
+
+/** {@link readPayloadBytes} of a text. */
+export async function readPayload(
+  context: ResolvedProjectHome,
+  kind: JournalKindBase,
+  operationId: string,
+  file: PayloadEvidence,
+): Promise<string> {
+  return (await readPayloadBytes(context, kind, operationId, file)).toString('utf8');
 }
 
 /** Removes the payload directory of an operation; absent is fine. Best effort for retention. */

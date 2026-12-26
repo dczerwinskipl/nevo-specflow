@@ -28,8 +28,8 @@ related:
 # Session artifacts
 
 > **Status: direction, the mock of the whole experience, the [contract of PR 2](#contract-of-pr-2) and
-> the [contract of PR 3](#contract-of-pr-3) accepted by the owner on 2026-12-25. PR 1 and PR 2 are
-> merged.** Owner decisions are marked **[owner]**, the rest is a recommendation.
+> the [contract of PR 3](#contract-of-pr-3) accepted by the owner on 2026-12-25. PR 1 to PR 3
+> are merged; PR 4 is built.** Owner decisions are marked **[owner]**, the rest is a recommendation.
 
 The four conditions of the architecture [owner]: publishing also in Plan; a model independent of
 format and provider; artifacts that can be kept independently of the Session; isolation of untrusted
@@ -299,13 +299,13 @@ A document follows the access to its Specification.
 The frame gets **no access to SpecFlow operations** [owner]. A closed list, checked by source window,
 shape and size:
 
-| Direction      | Message  | Meaning                                                        |
-| -------------- | -------- | -------------------------------------------------------------- |
-| From the frame | `size`   | Height and width of the content; the application limits them   |
-| From the frame | `error`  | The first script error, or a script the policy blocked         |
-| From the frame | `escape` | Escape the content did not use; closes the full preview        |
-| From the frame | `answer` | PR 4: a proposed answer, plain text up to 4 KiB, optional data |
-| To the frame   | `theme`  | Light or dark                                                  |
+| Direction      | Message  | Meaning                                                            |
+| -------------- | -------- | ------------------------------------------------------------------ |
+| From the frame | `size`   | Height and width of the content; the application limits them       |
+| From the frame | `error`  | The first script error, or a script the policy blocked             |
+| From the frame | `escape` | Escape the content did not use; closes the full preview            |
+| From the frame | `answer` | What the person chose, as plain text; empty when nothing is chosen |
+| To the frame   | `theme`  | Light or dark                                                      |
 
 ## Answers from an artifact
 
@@ -321,6 +321,13 @@ answer [owner].
 - The send control may look like a part of the proposal, but it **belongs to the application**, not to
   the frame [owner]. The frame reports the current choice as it changes; the control beside it shows
   the full text that will be sent. So a choice takes one press, and a script cannot speak for the owner.
+- The content says the choice with `window.artifact.answer(text)` on every change, as a full sentence of the
+  owner; `''` withdraws it. There is no data beside the text and nothing goes back into the frame: the
+  message is all the agent gets, and it is what the owner saw.
+- A press sends the text the button was drawn with, and only when that text stood still, and the button stood
+  in one place of the window, for the 600 ms before the press. So content that swaps the text or brings the
+  button under the pointer, by its height or by a scroll, gets nothing sent. A text that has to be scrolled
+  can be sent only after its end was on screen.
 - It is sent as an ordinary message of the owner that names the artifact and version it answers, with
   the same rules as the Composer (busy Session, archived Session, permissions).
 - Answers work inline and in the full preview opened from a Session. A document opened from
@@ -463,8 +470,8 @@ Vary: Accept-Encoding, Sec-Fetch-Dest
 - The base style: no margin, transparent inline, 4 px of padding inline for focus rings, and `[data-page]`,
   which marks a whole screen that fills the window in the full preview. Anything else gets there a centred
   column of the width of the conversation, with padding, and a single narrower element stands in its middle.
-- The script sets the theme (`data-theme` and `color-scheme` on the root), reports size, the first error and
-  an unused Escape, keeps links and submitted forms from leaving the page (Chromium would replace it with
+- The script sets the theme (`data-theme` and `color-scheme` on the root), offers
+  `window.artifact.answer(text)`, reports size, the first error and an unused Escape, keeps links and submitted forms from leaving the page (Chromium would replace it with
   an error page), and lets `focus()` and `scrollIntoView()` act only while the frame has the focus. A
   dialog or popover that a script opens before that opens without taking the focus, and a dialog it closes
   does not take the focus back. Content sized by `100vh` would grow with its frame without end, so the
@@ -501,9 +508,12 @@ the system. A message counts only when `event.source` is the window of this fram
 | From      | `{type:'size', height, width}`                         | Finite numbers, a height from 1; both are cut to 8 000 px             |
 | From      | `{type:'error', reason:'script' or 'blocked', detail}` | Keeps the first, cut to 300 characters, shown as text                 |
 | From      | `{type:'escape'}`                                      | Closes the full preview while the frame has the focus; ignored inline |
+| From      | `{type:'answer', text}`                                | At most 3 600 characters, a longer one counts as empty; see below     |
 | To        | `{type:'theme', theme:'light' or 'dark'}`              | Sent when the theme changes, to `'*'`: an opaque origin has no name   |
 
-The shapes, the limits and the check are in `@nevo/specflow-contracts/sessions`.
+The text of an answer is made visible before it counts: line ends become one kind, control and invisible
+characters go, blank signs become spaces, and at most one empty line stays between paragraphs. The shapes, the limits and the check are
+in `@nevo/specflow-contracts/sessions`.
 
 ### Download
 
@@ -557,5 +567,8 @@ written with PR 2 and extended in PR 3.
 | Codex in Plan               | Transport only. A Turn with the model is needed before its transport is accepted |
 | Isolation in Chromium, Edge | Confirmed in a trial, WebRTC and host names included                             |
 | Isolation in Firefox        | Confirmed in a trial, except WebRTC, which counts as open (#524)                 |
-| Isolation in Safari         | To check. The iPhone is a condition of accepting PR 3                            |
+| Isolation in Safari         | To check                                                                         |
+| Answers                     | Confirmed with Claude in a trial, inline on a phone and from the full preview    |
+| Hand-over of a version      | Confirmed with Claude in a trial, a second time after a return too               |
+| Hand-over by Codex          | To check; Antigravity too                                                        |
 | Export of HTML              | Works in Chromium and Firefox; lets WebRTC and host names out (accepted)         |

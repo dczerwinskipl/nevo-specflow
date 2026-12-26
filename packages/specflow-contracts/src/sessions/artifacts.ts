@@ -1,4 +1,5 @@
 import { Type, type Static } from 'typebox';
+import { CATALOGUE_ID_PATTERN } from '../documents/vocabulary';
 import { SessionIdSchema, SessionInfoSchema, SessionUuidSchema } from './model';
 
 const closed = { additionalProperties: false } as const;
@@ -13,6 +14,8 @@ export const ArtifactLimits = {
   /** The most artifacts a list answers. */
   listed: 200,
   titleLength: 120,
+  /** Artifacts one finish hands over as documents. */
+  handedOver: 10,
 } as const;
 
 export const ArtifactTypeSchema = Type.Union([
@@ -142,8 +145,8 @@ export type SessionArtifact = Static<typeof SessionArtifactSchema>;
 export type SessionArtifactList = Static<typeof SessionArtifactListSchema>;
 export type SessionArtifactVersionRead = Static<typeof SessionArtifactVersionReadSchema>;
 
-const ADDRESS =
-  'artifact:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})@([1-9][0-9]{0,6})';
+const VERSION = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})@([1-9][0-9]{0,6})';
+const ADDRESS = `artifact:${VERSION}`;
 /** The longest address, so a scan of text that arrives in pieces knows how far to look back. */
 export const ARTIFACT_ADDRESS_MAX_LENGTH = 'artifact:'.length + 36 + '@'.length + 7;
 
@@ -166,6 +169,55 @@ export function parseArtifactAddress(address: string): ArtifactAddress | undefin
   const match = new RegExp(`^${ADDRESS}$`).exec(address);
 
   return match ? addressOf(match) : undefined;
+}
+
+/** An artifact an agent hands over as a document of its step's subject, as `--artifact` names it. */
+export interface ArtifactHandOver extends ArtifactAddress {
+  /** Relative to the folder of the Specification or Task. */
+  readonly path: string;
+  /** The document type; left out for a document that is already registered. */
+  readonly type?: string;
+}
+/** The form of a hand-over, for the messages about a malformed one. */
+export const ARTIFACT_HAND_OVER_FORM = '<artifact-id>@<version>=<path>[:<type>]';
+const HAND_OVER = new RegExp(
+  `^(?:artifact:)?${VERSION}=([^:\\s](?:[^:]*[^:\\s])?)(?::(${CATALOGUE_ID_PATTERN.slice(1, -1)}))?$`,
+);
+
+/**
+ * An artifact id that stands by itself (not a part of a URL or a path), with `=` right behind it or
+ * behind its version, whatever the version says.
+ */
+const ID_THEN_EQUALS =
+  /(?<=^|[\s([<"'`]|artifact:)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:\s*@[^\s=]*)?\s*=/iu;
+/** A reference that starts as a hand-over does, whatever stands in place of the id. */
+const VERSION_THEN_EQUALS = /^[^\s/=]+@\d+\s*=/u;
+
+/**
+ * Whether a reference is meant to hand an artifact over: it names an artifact, also by a damaged id,
+ * and says `=`. One that {@link parseArtifactHandOver} does not read is a mistake to refuse, never a
+ * plain reference: the agent would believe that its artifact was handed over.
+ */
+export function namesArtifactHandOver(reference: string): boolean {
+  return ID_THEN_EQUALS.test(reference) || VERSION_THEN_EQUALS.test(reference);
+}
+
+/**
+ * What `workflow finish --artifact` hands over: `[artifact:]<id>@<version>=<path>[:<type>]` (a
+ * document path never has a `:`). `undefined` for any other text: plain text of the step's result, as
+ * an address without a path is, unless {@link namesArtifactHandOver} recognises it.
+ */
+export function parseArtifactHandOver(reference: string): ArtifactHandOver | undefined {
+  const match = HAND_OVER.exec(reference);
+  if (!match) {
+    return undefined;
+  }
+
+  return {
+    ...addressOf(match),
+    path: match[3]!,
+    ...(match[4] !== undefined ? { type: match[4] } : {}),
+  };
 }
 
 /** The versions whose addresses occur in `text`, in their order. */

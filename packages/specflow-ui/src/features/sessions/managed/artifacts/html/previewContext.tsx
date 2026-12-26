@@ -22,6 +22,8 @@ export interface ArtifactPreview {
    * not loaded.
    */
   readonly reveal: Reveal;
+  /** The same, and says so when no answer shows it. */
+  readonly showInConversation: (shown: Parameters<Reveal>[0]) => void;
 }
 
 const ArtifactPreviewContext = createContext<ArtifactPreview | undefined>(undefined);
@@ -74,7 +76,14 @@ export function ArtifactPreviewProvider({
     opener.current = openerNow();
     setOpened({ shown, from: shown.version });
   }, []);
-  const value = useMemo(() => ({ open, reveal }), [open, reveal]);
+  const value = useMemo(
+    () => ({
+      open,
+      reveal,
+      showInConversation: (shown: Parameters<Reveal>[0]) => void showInConversation(shown),
+    }),
+    [open, reveal, showInConversation],
+  );
 
   // The panel over the application holds the focus until it is gone.
   const closeAnd = async (then: () => Promise<unknown>) => {
@@ -104,6 +113,8 @@ export function ArtifactPreviewProvider({
           onVersion={(version) => setOpened({ ...opened, shown: { ...opened.shown, version } })}
           onShowInConversation={() => void closeAnd(() => showInConversation(opened.shown))}
           onClose={() => close(opened)}
+          // The conversation goes to its end, where the message is.
+          onAnswered={() => setOpened(undefined)}
           onClosed={() => {
             // An answer brought into view has it already.
             if (document.activeElement === document.body) {

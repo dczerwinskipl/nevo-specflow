@@ -1,0 +1,163 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { ArtifactLimits } from '@nevo/specflow-contracts/sessions';
+
+import { SessionError } from '../../sessions/errors';
+import {
+  handedOverDocuments,
+  type HandedOverArtifacts,
+  type HandedOverVersion,
+} from './handed-over';
+
+const ID = '11111111-1111-4111-8111-111111111111';
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+
+/** The artifacts of a fake Runtime: one version, published by another Session than the one that asks. */
+function artifacts(stored: Partial<HandedOverVersion> & { text?: string } = {}) {
+  const { text = '', ...rest } = stored;
+  const version = vi.fn<HandedOverArtifacts['version']>(() =>
+    Promise.resolve({
+      type: 'html',
+      title: 'Reschedule a visit',
+      mediaType: 'text/html',
+      sourceSessionId: 'session-earlier',
+      content: Buffer.from(text),
+      ...rest,
+    }),
+  );
+
+  return { version };
+}
+
+const fileOf = async (stored: Parameters<typeof artifacts>[0], path: string) => {
+  const [handedOver] = await handedOverDocuments(artifacts(stored), 'session-now', [
+    `${ID}@2=${path}:ux`,
+  ]);
+
+  return handedOver!.document.content;
+};
+
+const refusal = (message: string) => ({ code: 'WORKFLOW_INPUT_INVALID', message });
+
+describe('the artifacts a finish hands over', () => {
+  it('reads each version for the Session of the Turn, and names the Session that published it', async () => {
+    const port = artifacts({ text: '<p>Page</p>' });
+    const reference = `artifact:${ID}@2=mocks/page.html:ux`;
+
+    expect(
+      await handedOverDocuments(port, 'session-now', [
+        'https://example.test/1',
+        `artifact:${ID}@2`,
+        reference,
+      ]),
+    ).toEqual([
+      {
+        document: {
+          reference,
+          path: 'mocks/page.html',
+          type: 'ux',
+          content: Buffer.from('<p>Page</p>'),
+          origin: { ref: `artifact:${ID}@2`, sessionId: 'session-earlier' },
+        },
+        artifact: { title: 'Reschedule a visit', version: 2 },
+      },
+    ]);
+    expect(port.version.mock.calls).toEqual([['session-now', ID, 2]]);
+  });
+
+  it('makes a file the project can show by itself', async () => {
+    expect(
+      String(
+        await fileOf({ text: '\ufeff<p>Page</p>', styles: Buffer.from('p{color:red}') }, 'a.html'),
+      ),
+    ).toBe('<!doctype html><meta charset="utf-8"><style>p{color:red}</style><p>Page</p>');
+    expect(
+      String(
+        await fileOf(
+          { type: 'mermaid', mediaType: 'text/vnd.mermaid', text: 'flowchart LR\n  a["```"]\n' },
+          'flow.md',
+        ),
+      ),
+    ).toBe('````mermaid\nflowchart LR\n  a["```"]\n````\n');
+    expect(
+      String(await fileOf({ type: 'markdown', mediaType: 'text/markdown', text: '# A' }, 'a.md')),
+    ).toBe('# A');
+    expect(
+      await fileOf({ type: 'image', mediaType: 'image/png', content: PNG }, 'shot.PNG'),
+    ).toEqual(PNG);
+    expect(
+      await fileOf({ type: 'image', mediaType: 'image/jpeg', content: PNG }, 'shot.jpeg'),
+    ).toEqual(PNG);
+  });
+
+  it.each<[string, Parameters<typeof artifacts>[0], string, string]>([
+    [
+      'html',
+      {},
+      'page.md',
+      'An HTML artifact becomes a file that ends with `.html`, not `page.md`.',
+    ],
+    [
+      'a diagram',
+      { type: 'mermaid', mediaType: 'text/vnd.mermaid' },
+      'flow.mmd',
+      'A Mermaid artifact becomes a file that ends with `.md`, not `flow.mmd`.',
+    ],
+    [
+      'an image',
+      { type: 'image', mediaType: 'image/jpeg' },
+      'shot.png',
+      'This image becomes a file that ends with `.jpg` or `.jpeg`, not `shot.png`.',
+    ],
+  ])('refuses %s under another extension', async (_name, stored, path, message) => {
+    await expect(fileOf(stored, path)).rejects.toMatchObject(
+      refusal(`${message} Nothing was written.`),
+    );
+  });
+
+  it('says that the conversation has no such artifact, and hides no other failure', async () => {
+    const port = artifacts();
+    port.version.mockRejectedValueOnce(new SessionError('SESSION_RESOURCE_NOT_FOUND', 'Missing.'));
+    const references = [`${ID}@9=page.html`];
+    await expect(handedOverDocuments(port, 'session-now', references)).rejects.toMatchObject(
+      refusal(
+        `There is no artifact \`${ID}\` version \`9\` in this conversation or its Specification. \`list_artifacts\` shows them. Nothing was written.`,
+      ),
+    );
+
+    const failure = new SessionError('SESSION_STORE_UNAVAILABLE', 'Closed.');
+    port.version.mockRejectedValueOnce(failure);
+    await expect(handedOverDocuments(port, 'session-now', references)).rejects.toBe(failure);
+  });
+
+  it('refuses a hand-over with a mistake in it instead of keeping it as text', async () => {
+    const port = artifacts();
+    await expect(
+      handedOverDocuments(port, 'session-now', [`${ID}@1=a.html:ux`, `${ID}@2=page.html:UX`]),
+    ).rejects.toMatchObject({
+      code: 'WORKFLOW_INPUT_INVALID',
+      message: expect.stringMatching(
+        /^`\S+@2=page\.html:UX` does not .*`<artifact-id>@<version>=<path>\[:<type>\]`.* Nothing was written\.$/u,
+      ) as string,
+    });
+    expect(port.version).not.toHaveBeenCalled();
+  });
+
+  it('refuses the same path twice and too many artifacts before it reads one', async () => {
+    const port = artifacts();
+    const many = Array.from(
+      { length: ArtifactLimits.handedOver + 1 },
+      (_, index) => `${ID}@1=page-${String(index)}.html`,
+    );
+
+    await expect(
+      handedOverDocuments(port, 'session-now', [`${ID}@1=page.html`, `${ID}@2=page.html`]),
+    ).rejects.toMatchObject(
+      refusal('`page.html` is named twice; one artifact becomes one file. Nothing was written.'),
+    );
+    await expect(handedOverDocuments(port, 'session-now', many)).rejects.toMatchObject(
+      refusal('One finish hands over at most 10 artifacts. Nothing was written.'),
+    );
+    expect(port.version).not.toHaveBeenCalled();
+  });
+});

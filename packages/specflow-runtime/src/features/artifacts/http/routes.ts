@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { Type } from 'typebox';
 import {
   SessionArtifactListSchema,
@@ -10,6 +10,7 @@ import {
 } from '@nevo/specflow-contracts/sessions';
 
 import { matchesEtag, sendNotModified } from '../../../server/etag';
+import { exportedHtml, framedHtmlRefusal, sendFramedHtml, sendHtml } from '../../agent-html';
 import {
   SESSION_ROUTE_REFUSALS,
   SessionError,
@@ -21,7 +22,6 @@ import {
   type SessionIdentity,
 } from '../../sessions';
 import type { Artifacts } from '../artifacts';
-import { exportedHtml, framedHtml, type HtmlAnswer } from '../html/document';
 
 export interface ArtifactRoutesOptions {
   /** Absent in the demo, where no Session has artifacts. */
@@ -50,33 +50,15 @@ const VersionParams = Type.Object(
   },
   closed,
 );
-/** The refusal of the capability, or of HTML opened outside a frame. */
-const contentRefusal = {
-  description:
-    'The caller may not view the Session; or, as plain text, HTML was requested for anything but a frame.',
-  content: {
-    'application/json': { schema: capabilityRefusal[403] },
-    'text/plain': { schema: Type.String() },
-  },
-};
 const route = {
   config: { rateLimit: { max: 600, timeWindow: '1 minute' } },
   tags: ['Sessions'],
 };
 
-/** Agent HTML with its own headers, compressed as the application is: it may carry a style file. */
-function sendHtml(request: FastifyRequest, reply: FastifyReply, { body, headers }: HtmlAnswer) {
-  reply.headers(headers);
-
-  return matchesEtag(request.headers['if-none-match'], headers.ETag!)
-    ? sendNotModified(reply)
-    : reply.type('text/html; charset=utf-8').compress(body);
-}
-
 /**
  * What agents published, read by a person through a Session they may view. Content is shown to
  * browsers only as what it is: a type of the fixed list, never sniffed. Only HTML runs, and only in
- * the sandboxed frame of the application (`html/document.ts`).
+ * the sandboxed frame of the application (`features/agent-html`).
  */
 export function registerArtifactRoutes(app: FastifyInstance, options: ArtifactRoutesOptions): void {
   const authorize = (request: FastifyRequest) =>
@@ -187,26 +169,21 @@ export function registerArtifactRoutes(app: FastifyInstance, options: ArtifactRo
         description:
           'Read the bytes of one version, for an image to show it. HTML is answered as the document of a sandboxed frame of the application: the script of the Runtime, the style file and the content, with a policy that isolates it. A request for HTML whose Sec-Fetch-Dest is anything but iframe gets 403 as plain text. The same access and the same 404 as the version itself. Cache-Control: private, no-cache with the digest as a strong ETag: every read is authorized again, and If-None-Match may then return 304.',
         params: VersionParams,
-        response: { 200: Type.Any(), 304: Type.Null(), 403: contentRefusal },
+        response: {
+          200: Type.Any(),
+          304: Type.Null(),
+          403: framedHtmlRefusal(capabilityRefusal[403]),
+        },
       },
       preHandler: authorize,
     },
     async (request, reply) => {
       const { artifact, digest, content, styles } = await stored(request);
       if (artifact.type === 'html') {
-        // Not sent over plain HTTP to another host: the script of the document covers that case.
-        const destination = request.headers['sec-fetch-dest'];
-        if (destination !== undefined && destination !== 'iframe') {
-          return reply
-            .code(403)
-            .headers({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
-            .type('text/plain; charset=utf-8')
-            .send('Open this preview in SpecFlow.');
-        }
-
-        const html = { content: await content(), styles: await styles() };
-
-        return sendHtml(request, reply, framedHtml(html));
+        return sendFramedHtml(request, reply, async () => ({
+          content: await content(),
+          styles: await styles(),
+        }));
       }
 
       const etag = `"${digest}"`;

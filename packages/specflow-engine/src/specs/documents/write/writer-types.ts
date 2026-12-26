@@ -103,6 +103,8 @@ export interface DocumentChangeResult {
   readonly action: DocumentChangeAction;
   /** Documents written or created, with their content hash and size (the revision of a text document). */
   readonly documents: readonly PlannedDocument[];
+  /** The files whose content it changed, checkout-relative; the registry file is not one. */
+  readonly changedPaths: readonly string[];
   readonly removedDocumentIds: readonly string[];
   readonly folders: readonly string[];
   readonly allocatedIds: readonly string[];
@@ -127,6 +129,7 @@ export function resultOf(
     slug: journal.slug,
     action: journal.action,
     documents: plan.documents,
+    changedPaths: plan.paths.filter(({ role }) => role === 'document').map(({ path }) => path),
     removedDocumentIds: plan.removedDocumentIds,
     folders: plan.folders,
     allocatedIds: plan.allocatedIds,

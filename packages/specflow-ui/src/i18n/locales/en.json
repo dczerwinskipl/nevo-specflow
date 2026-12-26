@@ -1190,10 +1190,15 @@
       "showPath": "Show path",
       "edit": "Edit document",
       "preview": "Show preview",
+      "showSource": "Show source",
       "save": "Save",
       "discard": "Discard changes",
       "closeTab": "Close tab",
       "download": "Download"
+    },
+    "origin": {
+      "artifact": "From an artifact, version {{version}}.",
+      "showInSession": "Show in the Session"
     },
     "dialogs": {
       "path": {
@@ -2065,7 +2070,6 @@
       "showVersion": "Show version {{version}}",
       "fromSession": "from session “{{title}}”",
       "openBesideNamed": "Open beside the conversation: {{title}}",
-      "loading": "Loading preview…",
       "unavailable": "The artifact “{{title}}” is not available.",
       "unavailableUntitled": "This artifact is not available.",
       "failed": "Couldn’t load the artifact “{{title}}”.",
@@ -2092,12 +2096,22 @@
       "theme": "Theme",
       "light": "Light",
       "dark": "Dark",
+      "answer": {
+        "yours": "Your answer",
+        "changed": "Changed answer",
+        "send": "Send answer",
+        "sent": "Sent at {{time}}. Change your choice to send again.",
+        "working": "{{agent}} is working. You can send when it finishes.",
+        "more": "Show more",
+        "pressAgain": "Press again to send.",
+        "refused": "Not sent. The reason is above the message box.",
+        "unconfirmed": "It is not known whether the answer arrived. Check it above the message box.",
+        "blocked": "You cannot send now. The reason is above the message box.",
+        "unconfirmedNotice": "SpecFlow got no answer, so it does not know whether your answer to the proposal arrived.",
+        "unconfirmedCheckBody": "Check the Session: if the answer arrived, SpecFlow confirms it; if not, you can send it again. If it still arrives later, it shows in the conversation.",
+        "to": "Answer to"
+      },
       "frame": {
-        "failed": "Couldn’t show the preview.",
-        "froze": "The page stopped responding while this preview was starting.",
-        "runAnyway": "Run anyway",
-        "scriptProblem": "A script in this preview reported an error, so parts of it may not work.",
-        "blockedProblem": "The preview tried to load a script from the network, so parts of it may not work.",
         "tellAgent": "Tell the agent",
         "scriptMessage": "The preview “{{title}}”, version {{version}}, has a script error: {{detail}}",
         "blockedMessage": "The preview “{{title}}”, version {{version}}, tries to load a script from the network, which is blocked: {{detail}}"
@@ -4868,6 +4882,14 @@
       "blocking_few": "Blocking specification · {{count}} tasks",
       "blocking_many": "Blocking specification · {{count}} tasks"
     }
+  },
+  "agentHtml": {
+    "loading": "Loading preview…",
+    "failed": "Couldn’t show the preview.",
+    "froze": "The page stopped responding while this preview was starting.",
+    "runAnyway": "Run anyway",
+    "scriptProblem": "A script in this preview reported an error, so parts of it may not work.",
+    "blockedProblem": "The preview tried to load a script from the network, so parts of it may not work."
   },
   "documentReading": {
     "outline": {

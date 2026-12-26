@@ -9,6 +9,7 @@ import {
   ClassificationSchema,
   ContentKindSchema,
   DocumentContentStateSchema,
+  DocumentOriginSchema,
   IdSchema,
   KEBAB_CASE_PATTERN,
   closedUnion,
@@ -79,6 +80,8 @@ export const DocumentTreeDocumentSchema = Type.Object(
      * section). Absent for unclassified files and where the source cannot tell (the demo Runtime).
      */
     contentState: Type.Optional(DocumentContentStateSchema),
+    /** `DocumentOrigin`: only while the file is the content that was handed over. */
+    origin: Type.Optional(DocumentOriginSchema),
     /**
      * While a queued, failed or recovery batch covers the path. `uncommitted` is a ledger entry
      * (`reason` `auto-commit-off` or `abandoned`), kept until a commit holds the path.
@@ -283,6 +286,8 @@ export const DocumentContentSchema = Type.Object(
     classification: ClassificationSchema,
     authoring: Type.Optional(DocumentAuthoringSchema),
     type: Type.Optional(CatalogueIdSchema),
+    /** As `DocumentTreeDocument.origin`. */
+    origin: Type.Optional(DocumentOriginSchema),
     kind: ContentKindSchema,
     mediaType: Type.String({ minLength: 1 }),
     size: Type.Integer({ minimum: 0 }),

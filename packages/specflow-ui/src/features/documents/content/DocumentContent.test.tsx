@@ -1,5 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { HttpClientError } from '@nevo/http-client';
+import { ThemeProvider } from '@nevo/ui';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
@@ -18,6 +19,7 @@ function renderDocument({
   timeout = false,
   content = 'Protected document body',
   omitTitle,
+  path = 'doc.md',
 }: {
   status?: number;
   id?: string;
@@ -27,10 +29,11 @@ function renderDocument({
   timeout?: boolean;
   content?: string;
   omitTitle?: string;
+  path?: string;
 } = {}) {
   const client = createSpecFlowQueryClient();
   const key = documentKeys.detail('spec', 'doc', expectedRevision);
-  client.setQueryData(key, { id, revision, title: 'Document', content });
+  client.setQueryData(key, { id, path, revision, title: 'Document', content });
   if (status || network || timeout) {
     client
       .getQueryCache()
@@ -49,12 +52,14 @@ function renderDocument({
     <QueryClientProvider client={client}>
       <TestServicesRouterContext services={createSpecFlowAppServices()}>
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
-          <DocumentContent
-            specId="spec"
-            documentId="doc"
-            expectedRevision={expectedRevision}
-            omitTitle={omitTitle}
-          />
+          <ThemeProvider>
+            <DocumentContent
+              specId="spec"
+              documentId="doc"
+              expectedRevision={expectedRevision}
+              omitTitle={omitTitle}
+            />
+          </ThemeProvider>
         </LocalizationProvider>
       </TestServicesRouterContext>
     </QueryClientProvider>,
@@ -62,6 +67,11 @@ function renderDocument({
 }
 
 describe('query-facing Document content retention', () => {
+  it('shows an HTML document in the frame of its route, never as text', () => {
+    const html = renderDocument({ path: 'screens/doc.html', content: '<p>Protected page</p>' });
+    expect(html).toContain('src="/api/specs/spec/documents/doc/framed"');
+    expect(html).not.toContain('Protected page');
+  });
   it.each([500, 502, 503])('retains matching content after transient HTTP %s', (status) => {
     const html = renderDocument({ status });
     expect(html).toContain('Protected document body');

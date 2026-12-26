@@ -17,7 +17,7 @@ import { useAgentCatalogue } from '../../../sessions';
 import { AgentName } from '../../../../shared/agents/AgentName';
 import { useViewer } from '../useViewer';
 import type { WorkflowSubjectRef } from '../api';
-import { SessionLink } from '../../../sessions';
+import { plainMessageText, SessionLink } from '../../../sessions';
 import { AttemptCommitNote, commitReason, type AttemptCommitView } from './AttemptCommitNote';
 import { AttemptChanges, CommittedRow } from './AttemptChanges';
 import { historyItemChanges, type OpenCommitChanges } from '../changes/commitChanges';
@@ -395,7 +395,7 @@ function OwnerNotes({ item }: { readonly item: AgentHistoryItem }) {
               : event.delivery === 'not-delivered'
                 ? 'workflowExecution.attemptHistory.ownerNoteNotDelivered'
                 : 'workflowExecution.attemptHistory.ownerNote',
-            { note: event.note },
+            { note: plainMessageText(event.note ?? '') },
           )}
           {event.at ? (
             <span className="text-content-muted"> · {formatWhen(t, event.at, i18n.language)}</span>

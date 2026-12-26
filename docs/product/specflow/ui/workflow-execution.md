@@ -1004,6 +1004,8 @@ Every other subject in the same checkout shows one note above its own content in
   block as before and opens nothing. Closing the dialog while the Continue is sent, leaving the
   screen or switching to another subject opens nothing (the Continue itself still goes through).
   The Activity history lists each note under its attempt ("Your note for the agent: …").
+  An answer to an artifact names the artifact by its title there, without the link; so do the messages
+  the agent never got, under its result.
 - **Did not start** (its Session could not be created): the row reads "Stopped, needs your
   decision"; an
   attention note says it has done nothing yet. The main action reads **Retry start** instead of

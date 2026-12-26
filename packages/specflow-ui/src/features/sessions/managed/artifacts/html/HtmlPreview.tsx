@@ -54,7 +54,8 @@ function PreviewBody({
   onVersion,
   onShowInConversation,
   onClose,
-}: HtmlPreviewProps & { onClose?: () => void }) {
+  onAnswered,
+}: HtmlPreviewProps & { onClose?: () => void; onAnswered?: () => void }) {
   const { t } = useTranslation();
   const { resolvedTheme } = useTheme();
   const phone = !useWindowAtLeast(640);
@@ -195,6 +196,7 @@ function PreviewBody({
         shown={shown}
         theme={theme}
         width={width === 'phone' ? (phone ? 'free' : 'phone') : phone ? 'desktop' : 'free'}
+        onAnswered={onAnswered}
         {...(onClose ? { onEscape: onClose } : {})}
       />
     </>
@@ -208,6 +210,8 @@ export function HtmlPreviewDialog({
   ...preview
 }: HtmlPreviewProps & {
   onClose: () => void;
+  /** The person sent what they chose in the content. */
+  onAnswered: () => void;
   /** The panel is gone: the focus goes back. */
   onClosed: () => void;
 }) {

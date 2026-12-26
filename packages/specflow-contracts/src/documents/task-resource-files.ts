@@ -1,7 +1,7 @@
 import { Type, type Static, type TSchema } from 'typebox';
 
 import { DOCUMENT_PATH_MAX_LENGTH, JSON_SCHEMA_DRAFT_2020_12 } from './definition';
-import { CATALOGUE_ID_PATTERN, DOCUMENT_ID_PATTERN } from './vocabulary';
+import { CATALOGUE_ID_PATTERN, DOCUMENT_ID_PATTERN, DocumentOriginSchema } from './vocabulary';
 
 /**
  * The files of a Task resource inside a Specification (draft F20, `ideas.specflow-engine.task-resource-and-context`):
@@ -120,6 +120,17 @@ export type TaskStatusChange = Static<typeof TaskStatusChangeSchema>;
 /** A lowercase sha256 hex digest (the revision of a file's bytes). */
 const sha256 = () => Type.String({ pattern: '^[0-9a-f]{64}$' });
 
+/**
+ * The origin of a registered document as its registry records it (`specification.yaml` and
+ * `task.yaml`): `revision` is the sha256 of the bytes that were handed over. Readers report the
+ * origin only while the file still has exactly this revision.
+ */
+export const RecordedDocumentOriginSchema = closed({
+  ...DocumentOriginSchema.properties,
+  revision: sha256(),
+});
+export type RecordedDocumentOrigin = Static<typeof RecordedDocumentOriginSchema>;
+
 /** One registered document of the Task: path relative to the Task folder. */
 export const TaskDocumentEntrySchema = closed({
   id: Type.String({ pattern: DOCUMENT_ID_PATTERN }),
@@ -132,6 +143,8 @@ export const TaskDocumentEntrySchema = closed({
    * revision. Absent for a document created from given content.
    */
   baselineRevision: Type.Optional(sha256()),
+  /** Engine-written: where the content came from, when an agent handed it over with a finish. */
+  origin: Type.Optional(RecordedDocumentOriginSchema),
 });
 export type TaskDocumentEntry = Static<typeof TaskDocumentEntrySchema>;
 

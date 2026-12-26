@@ -248,6 +248,7 @@ export {
   type AgentTurnAdmissionInput,
   type AttributionDetails,
   proposeAgentFinish,
+  proposeAgentFinishWithDocuments,
   readAgentAttempt,
   recoverAgentAttempts,
   recoverOwnerCommits,
@@ -337,6 +338,10 @@ export {
   type ProposeAgentFinishInput,
   type AgentFinishNotice,
   type ProposeAgentFinishResult,
+  type FinishDocument,
+  type ProposeAgentFinishWithDocumentsInput,
+  type ProposeAgentFinishWithDocumentsResult,
+  type WrittenFinishDocument,
   type AppliedTurnSettings,
   type StartAgentAttemptInput,
   type StartAgentAttemptResult,
@@ -389,6 +394,7 @@ export {
 } from './agent/scope';
 export type {
   DraftGateDescription,
+  DocumentGateDescription,
   NotesGateDescription,
   RestoredWork,
   StepContext,
@@ -480,7 +486,7 @@ export {
   type NotesGateStatus,
 } from './gates/evaluate';
 export { GATE_NOTES_LISTED } from './gates/notes';
-export { GateUnsatisfiedError } from './gates/read';
+export { GateUnsatisfiedError, handOverAdvice } from './gates/read';
 export type { TaskReferences } from './operations/task-references';
 export {
   setTaskStatus,

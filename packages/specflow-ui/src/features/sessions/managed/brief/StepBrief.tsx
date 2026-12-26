@@ -17,10 +17,29 @@ import { TextAction } from '../../../../shared/actions';
 import { translateNow } from '../../../../i18n/message';
 import { useMarkdownLabels } from '../../../../i18n/useMarkdownLabels';
 import type { ManagedSessionsApi } from '../api';
+import { AnswerRequest } from '../artifacts/answer/AnswerRequest';
+import { parseAnswerMessage } from '../artifacts/answer/answerMessage';
 import { ExternalLink, MessageImage } from '../messageLinks';
 import { ReadableText } from '../MessageText';
 import { ToolDetailCode } from '../ToolDetailCode';
 import { useCodeWrapPreference } from '../codeWrapPreference';
+
+/** The owner's own words; what they answered in a proposal shows as they saw it there. */
+function OwnerNote({ note }: { note: string }) {
+  const answer = parseAnswerMessage(note);
+
+  return answer ? (
+    <AnswerRequest answer={answer} />
+  ) : (
+    <Typography
+      as="p"
+      variant="body-md"
+      className="whitespace-pre-wrap text-content-primary [overflow-wrap:anywhere]"
+    >
+      {note}
+    </Typography>
+  );
+}
 
 /** One part of a brief: SpecFlow's own words, or a block it passed to the agent as data. */
 export type BriefPart =
@@ -233,13 +252,7 @@ export function BriefDocument({
       {origin.handoff ? <HandoffSection handoff={origin.handoff} /> : null}
       {origin.ownerNote ? (
         <BriefSection title={t('managedSession.brief.ownerNote')}>
-          <Typography
-            as="p"
-            variant="body-md"
-            className="whitespace-pre-wrap text-content-primary [overflow-wrap:anywhere]"
-          >
-            {origin.ownerNote}
-          </Typography>
+          <OwnerNote note={origin.ownerNote} />
         </BriefSection>
       ) : null}
       <Collapsible data-brief-full-text="">
@@ -367,13 +380,7 @@ export function StepBriefMessage({
             <Typography as="p" variant="body-sm" className="text-content-secondary">
               {t('managedSession.brief.ownerNote')}
             </Typography>
-            <Typography
-              as="p"
-              variant="body-md"
-              className="whitespace-pre-wrap text-content-primary [overflow-wrap:anywhere]"
-            >
-              {origin.ownerNote}
-            </Typography>
+            <OwnerNote note={origin.ownerNote} />
           </div>
         </div>
       ) : null}

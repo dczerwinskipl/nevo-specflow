@@ -5,7 +5,7 @@ import {
   changeAgentNote,
   createTask,
   editTask,
-  proposeAgentFinish,
+  proposeAgentFinishWithDocuments,
   removeTask,
   type AgentAttemptDependencies,
   type AgentNoteTurn,
@@ -15,6 +15,7 @@ import {
 
 import type { CapabilityBinding } from '../capability/registry';
 import type { BrokerWorkflow } from './dispatch';
+import { handedOverDocuments, type HandedOverArtifacts } from './handed-over';
 
 /**
  * The broker's workflow writes of an agent attempt's Turn: Task drafts of its producing step (create,
@@ -27,6 +28,8 @@ export function createEngineBrokerWorkflow(open: {
   /** The workflow operations whose writes the Turn's claim admits (`ownedExecution`). */
   workflow(owned: OwnedExecution): Promise<WorkflowDependencies>;
   attempts(): Promise<AgentAttemptDependencies>;
+  /** The artifacts a finish may hand over; `undefined` when the Runtime has none. */
+  artifacts(): HandedOverArtifacts | undefined;
   /**
    * The commit state of an ad-hoc note's (or note change's) document operation (its id is the note
    * id, or the event id), or `undefined` when there is none (Git off, or its record is no longer kept).
@@ -151,7 +154,13 @@ export function createEngineBrokerWorkflow(open: {
         binding.scope.taskId !== undefined
           ? { kind: 'task' as const, specId: binding.specId, taskId: binding.scope.taskId }
           : { kind: 'specification' as const, specId: binding.specId };
-      const result = await proposeAgentFinish(await open.attempts(), {
+      // The Session is the capability's: the request names an artifact, never whose it is.
+      const handedOver = await handedOverDocuments(
+        open.artifacts(),
+        binding.sessionId,
+        input.artifacts ?? [],
+      );
+      const result = await proposeAgentFinishWithDocuments(await open.attempts(), {
         turn: {
           attemptId: attempt.attemptId,
           invocationId: binding.invocationId,
@@ -163,6 +172,7 @@ export function createEngineBrokerWorkflow(open: {
         input,
         ...(changes !== undefined ? { changes } : {}),
         ...(work !== undefined ? { work } : {}),
+        documents: handedOver.map(({ document }) => document),
       });
 
       return {
@@ -172,6 +182,15 @@ export function createEngineBrokerWorkflow(open: {
         ...(result.work !== undefined ? { work: { ...result.work } } : {}),
         changes: { ...result.changes, paths: [...result.changes.paths] },
         notices: result.notices.map((notice) => ({ ...notice, paths: [...notice.paths] })),
+        ...(handedOver.length > 0
+          ? {
+              // In the order they were handed over.
+              documents: result.documents.map((document, index) => ({
+                ...document,
+                artifact: handedOver[index]!.artifact,
+              })),
+            }
+          : {}),
       };
     },
   };

@@ -6,10 +6,11 @@ import type {
   SessionChange,
   ReconcileTurnResult,
 } from '@nevo/specflow-contracts/sessions';
-import { utf8Bytes, SessionLimits } from '@nevo/specflow-contracts/sessions';
+import { artifactAddress, utf8Bytes, SessionLimits } from '@nevo/specflow-contracts/sessions';
 import { isApiError, type ApiErrorKind } from '../../../api';
 import { writeOutcomeUnknown } from '../../../shared/http/apiErrorCode';
 import { sendRetained, type RequestAttempt } from '../../../shared/operations/retainedRequest';
+import { parseAnswerMessage } from './artifacts/answer/answerMessage';
 import { refusalReason, sessionErrorCode, type ManagedSessionsApi } from './api';
 import {
   applySessionEvent,
@@ -60,6 +61,8 @@ export interface FeedState {
    * the Runtime's refusal code (a definite refusal: the request is released, the draft kept).
    */
   sendFailure?: string;
+  /** The last answer the Runtime took for each artifact version, by its address, in this view. */
+  answers: Readonly<Record<string, SentAnswer>>;
   /** The reader has scrolled away from the bottom (drives the "Jump to latest" pill). */
   away: boolean;
   /**
@@ -109,6 +112,15 @@ export interface FeedState {
   /** The user's check of the `unknown` Turn `turnId` (absent: nothing asked or it settled). */
   reconcile?: ReconcileState;
 }
+/** `refused`: nothing was sent; `unconfirmed`: nobody knows, and the exact request is kept. */
+export type SendOutcome = 'sent' | 'refused' | 'unconfirmed';
+
+export interface SentAnswer {
+  readonly text: string;
+  /** When it was first sent, ISO 8601. */
+  readonly at: string;
+}
+
 /**
  * `pending`: the request is in flight. `settled`: the Runtime answered 200; it stays until the
  * stream moves the Turn out of `unknown` (nothing to press meanwhile). `noEvidence`: 409
@@ -187,6 +199,10 @@ export function createSessionFeed(
   // What was known when the retained Send was first attempted in this view (absent after a reload):
   // a newer request entry is that Send arriving.
   let sentSince: ConversationPoint | undefined;
+  /** The last request first sent in this view; `beside` the draft, when it did not come from there. */
+  let attempted: { requestId: string; at: string; beside: boolean } | undefined;
+  /** What of the draft is being sent: out of `draft` meanwhile, but not out of the stored one. */
+  let sendingDraft: string | undefined;
   // `unreadable`: a record is there but malformed (explicit discard only); `unavailable`: the
   // storage itself cannot be read (blocks until it can).
   let retention: 'ready' | 'unreadable' | 'unavailable' = 'ready';
@@ -275,6 +291,7 @@ export function createSessionFeed(
     commandBusy: false,
     attemptHeld: false,
     commandError: false,
+    answers: {},
     away: false,
     detached: false,
     hasNew: false,
@@ -618,13 +635,23 @@ export function createSessionFeed(
     messageIds: new Set(),
   });
 
+  /** An answer to an artifact is no part of the draft, unless it was put there after a reload. */
+  const isBesideDraft = ({ requestId, message }: StartTurn) =>
+    (attempted?.requestId === requestId && attempted.beside) ||
+    (!!parseAnswerMessage(message) && withoutSent(message, state.draft) === state.draft);
+
   /**
    * `workModeDefault`: the work mode the Composer shows when nothing is picked but which the Session
    * would not inherit by itself (the catalogue default), so what is shown is what is sent.
+   *
+   * `message` is sent in place of the draft, which stays as it is: an answer to an artifact.
    */
-  async function send(workModeDefault?: FeedState['workModeOverride']) {
-    if (state.commandBusy || state.attemptHeld) {
-      return;
+  async function send(
+    workModeDefault?: FeedState['workModeOverride'],
+    message?: string,
+  ): Promise<SendOutcome> {
+    if (state.commandBusy || state.attemptHeld || (message !== undefined && state.pending)) {
+      return 'refused';
     }
 
     // A message to the open agent attempt keeps the attempt's agent, model and work mode.
@@ -638,7 +665,7 @@ export function createSessionFeed(
       !state.snapshot?.activeTurn &&
       state.attemptBlocked !== undefined
     ) {
-      return;
+      return 'refused';
     }
 
     const request =
@@ -646,7 +673,7 @@ export function createSessionFeed(
       (attempt
         ? ({
             requestId: newId(),
-            message: state.draft,
+            message: message ?? state.draft,
             agentAttempt: { attemptId: attempt.attemptId },
             // The Runtime journals this with the owner message. If the running Turn is ending,
             // that captured mode decides the later queued continuation even after another change.
@@ -657,19 +684,27 @@ export function createSessionFeed(
           } satisfies StartTurn)
         : ({
             requestId: newId(),
-            message: state.draft,
+            message: message ?? state.draft,
             ...(state.modelOverride ? { modelId: state.modelOverride } : {}),
             ...(state.effortOverride ? { effort: state.effortOverride } : {}),
             ...(state.workModeOverride ?? workModeDefault),
           } satisfies StartTurn));
     if (!request.message.trim()) {
-      return;
+      return 'refused';
     }
 
     if (utf8Bytes(request.message) > SessionLimits.messageBytes) {
       notify({ ...state, commandError: true, sendFailure: 'too-long' });
 
-      return;
+      return 'refused';
+    }
+
+    if (!state.pending) {
+      attempted = {
+        requestId: request.requestId,
+        at: new Date().toISOString(),
+        beside: message !== undefined,
+      };
     }
 
     try {
@@ -690,10 +725,11 @@ export function createSessionFeed(
     } catch {
       notify({ ...state, pending: request, commandError: true, sendFailure: 'unconfirmed' });
 
-      return;
+      return 'unconfirmed';
     }
 
     sentSince ??= state.pending ? undefined : conversationPoint();
+    sendingDraft = isBesideDraft(request) ? undefined : request.message;
     // The stored draft keeps the message in front until it is accepted, for a view opened meanwhile.
     notify({
       ...state,
@@ -703,7 +739,7 @@ export function createSessionFeed(
         ...state.outgoing,
         outgoingMessage(request, sentSince ?? beforeNewestRequest(), !!state.snapshot?.activeTurn),
       ],
-      draft: withoutSent(request.message, state.draft),
+      draft: sendingDraft === undefined ? state.draft : withoutSent(sendingDraft, state.draft),
       commandBusy: true,
       commandError: false,
     });
@@ -720,7 +756,11 @@ export function createSessionFeed(
         throw new Error('Pending command cleanup could not be confirmed.');
       }
 
-      save(':draft', withoutSent(request.message, read(':draft')));
+      if (sendingDraft !== undefined) {
+        save(':draft', withoutSent(sendingDraft, read(':draft')));
+        sendingDraft = undefined;
+      }
+
       const next: FeedState = {
         ...state,
         sending: false,
@@ -735,6 +775,17 @@ export function createSessionFeed(
         ),
         commandBusy: false,
       };
+      // Whichever way it got here: at once, by a retry, or by a check of a lost acknowledgement.
+      const answer = parseAnswerMessage(request.message);
+      if (answer) {
+        const at =
+          attempted?.requestId === request.requestId ? attempted.at : new Date().toISOString();
+        next.answers = {
+          ...state.answers,
+          [artifactAddress(answer.artifactId, answer.version)]: { text: answer.text, at },
+        };
+      }
+
       delete next.pending;
       notify(next);
       if (started.delivery === 'queued' || started.delivery === 'delivered') {
@@ -742,6 +793,8 @@ export function createSessionFeed(
         // Queued until the agent's conversation shows it Delivered.
         void refreshAttempt();
       }
+
+      return 'sent';
     } catch (error) {
       // A definite refusal (the server saw the command and said no) could never succeed when
       // replayed, so the Composer is released: the draft and overrides stay editable, the error
@@ -755,12 +808,13 @@ export function createSessionFeed(
         ...state,
         sending: false,
         outgoing: state.outgoing.filter((message) => message.entry.id !== request.requestId),
-        draft: withSent(request.message, state.draft),
+        draft: sendingDraft === undefined ? state.draft : withSent(sendingDraft, state.draft),
         commandBusy: false,
         // Archived elsewhere: a definite refusal with its own note, not the retry copy.
         commandError: !archived,
         archivedRefusal: archived || state.archivedRefusal,
       };
+      sendingDraft = undefined;
       const released = definite && releaseRetained(JSON.stringify(request));
       if (released) {
         delete next.pending;
@@ -781,6 +835,8 @@ export function createSessionFeed(
       }
 
       notify(next);
+
+      return released || archived ? 'refused' : 'unconfirmed';
     }
   }
 
@@ -847,8 +903,8 @@ export function createSessionFeed(
   /**
    * The way out of a Send whose answer was lost (`unconfirmed`): re-reads the Session. When the
    * message arrived (a Turn runs, or a newer request entry is there) the same request is sent again,
-   * which only confirms it (it never runs twice); when it did not, the request is dropped and the
-   * draft is editable again. A read that fails keeps the request.
+   * which only confirms it (it never runs twice); when it did not, the request is dropped and its
+   * message is the draft again, unless it came from an artifact. A read that fails keeps the request.
    */
   async function checkUnconfirmed() {
     const request = state.pending;
@@ -890,7 +946,11 @@ export function createSessionFeed(
     const next: FeedState = {
       ...state,
       commandError: false,
-      draft: withSent(request.message, withoutSent(request.message, state.draft)),
+      // An answer to an artifact goes to an empty draft only, and only after a reload: its proposal
+      // may no longer say it.
+      draft: isBesideDraft(request)
+        ? state.draft || (attempted?.requestId === request.requestId ? '' : request.message)
+        : withSent(request.message, withoutSent(request.message, state.draft)),
     };
     delete next.pending;
     notify(next);
@@ -1026,10 +1086,7 @@ export function createSessionFeed(
       controller?.abort();
     },
     setDraft(draft: string) {
-      save(
-        ':draft',
-        state.sending && state.pending ? withSent(state.pending.message, draft) : draft,
-      );
+      save(':draft', sendingDraft === undefined ? draft : withSent(sendingDraft, draft));
       notify({ ...state, draft });
     },
     /** Selects the next Turn's model/effort override; absent values inherit the Session's current pair. */

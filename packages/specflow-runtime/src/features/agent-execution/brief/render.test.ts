@@ -614,6 +614,59 @@ describe('agent brief', () => {
     expect(brief).toContain('an explicit list must match the changed files exactly');
   });
 
+  it('names the documents a finish requires, and that an artifact may become one', () => {
+    const finishing = (subject: object, gate: object) =>
+      renderAgentBrief({
+        context: {
+          ...base,
+          subject,
+          agent,
+          finish: {
+            transitions: [
+              {
+                id: 'done',
+                target: { kind: 'terminal', outcome: 'completed' },
+                feedback: 'optional',
+              },
+            ],
+            documentGates: [{ label: 'The rules', documentType: 'note', ...gate }],
+          },
+        } as unknown as StepContext,
+        scope: deriveAgentScope({
+          kind: 'attempt',
+          specId: 'S1',
+          attemptId: '00000000-0000-4000-8000-000000000001',
+          step: 'draft',
+          attempt: 1,
+          producesTasks: false,
+          taskScopeEditable: false,
+        }),
+      });
+
+    expect(
+      finishing(
+        { kind: 'specification', specId: 'S1' },
+        { scope: 'subject', requiredSections: ['Rules', 'Exceptions'], when: ['pass'] },
+      ),
+    ).toContain(
+      '- The rules (when you finish with `--result pass`): type `note` in the Specification; sections "Rules", "Exceptions". Write it, or hand an artifact over with the finish (`--artifact <id>@<version>=<path>:note`).',
+    );
+    // No finish hands over the required document of its subject.
+    expect(
+      finishing(
+        { kind: 'specification', specId: 'S1' },
+        { documentType: 'overview', scope: 'subject', requiredSections: ['Goal'] },
+      ),
+    ).toContain('- The rules: type `overview` in the Specification; sections "Goal".\n');
+    // A Task's finish adds no document to its Specification.
+    expect(
+      finishing(
+        { kind: 'task', specId: 'S1', taskId: 'api' },
+        { scope: 'specification', requiredSections: [] },
+      ),
+    ).toContain('- The rules: type `note` in the Specification.\n');
+  });
+
   it('tells the agent the result taken without --result and that an escalation is named', () => {
     const context = {
       ...base,

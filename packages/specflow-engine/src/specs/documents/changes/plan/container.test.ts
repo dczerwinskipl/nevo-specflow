@@ -147,6 +147,34 @@ describe('planning in a Task container', () => {
     expect(decodePlan(encodePlan(result).text)).toEqual(result);
   });
 
+  it('puts a document beside the others with its origin in task.yaml, never in a folder', () => {
+    const origin = { ref: 'artifact:x@1', sessionId: '20000000-0000-4000-8000-000000000001' };
+    const put = (path: string) =>
+      ({
+        action: 'put',
+        documents: [{ path, type: 'note', content: Buffer.from('<p>'), origin }],
+      }) satisfies DocumentChangeRequest;
+    const { plan: result, payloads } = planDocumentChange(taskSnapshot(), put('mock.html'));
+    const stored = parseTaskManifest(String(payloads.at(-1)!.content), 'local-store').documents;
+    expect(stored.at(-1)).toEqual({
+      id: result.allocatedIds[0],
+      path: 'mock.html',
+      type: 'note',
+      origin: { ...origin, revision: result.paths[0]!.post!.sha256 },
+    });
+    expect(decodePlan(encodePlan(result).text)).toEqual(result);
+
+    expect(() => plan(put('mocks/mock.html'))).toThrow(
+      expect.objectContaining({
+        code: 'DOCUMENT_PATH_INVALID',
+        message: 'A Task has no folders. Use a file name: "mock.html".',
+      }),
+    );
+    expect(() => plan(put('task.md'))).toThrow(
+      expect.objectContaining({ code: 'DOCUMENT_PROTECTED' }),
+    );
+  });
+
   it('renames and deletes other documents and keeps the rest of task.yaml', () => {
     const snapshot = taskSnapshot();
     const renamed = planDocumentChange(snapshot, {
@@ -159,7 +187,7 @@ describe('planning in a Task container', () => {
       (payload) => payload.sha256 === renamed.plan.paths.at(-1)!.post!.sha256,
     )!.content;
 
-    expect(parseTaskManifest(text, 'local-store')).toEqual({
+    expect(parseTaskManifest(String(text), 'local-store')).toEqual({
       ...taskManifest(),
       documents: [
         { id: 'task', path: 'task.md', type: 'task' },

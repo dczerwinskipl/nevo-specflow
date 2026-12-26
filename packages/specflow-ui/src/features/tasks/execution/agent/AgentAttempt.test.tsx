@@ -877,6 +877,8 @@ describe('a result that waits for the owner', () => {
   it('lists the messages the agent never got and sends them back with Reject', async () => {
     const rejectResult = vi.fn(() => Promise.resolve(settled as never));
     const shown = agentAttemptProjection('confirmation');
+    const answer =
+      'Answer to: [Waiting list](artifact:00000000-0000-4000-8000-000000000001@1)\n\nBy e-mail';
     renderNow(
       'confirmation',
       { rejectResult },
@@ -885,7 +887,7 @@ describe('a result that waits for the owner', () => {
           ...shown,
           position: {
             ...shown.position,
-            notDelivered: ['Also log the rollback.'],
+            notDelivered: ['Also log the rollback.', answer],
           } as typeof shown.position,
         },
       },
@@ -893,10 +895,12 @@ describe('a result that waits for the owner', () => {
 
     expect(screen.getByText(/Not delivered to the agent before it finished/)).toBeTruthy();
     expect(screen.getByText('Also log the rollback.')).toBeTruthy();
+    // An answer reads in plain words here; the agent gets it with the artifact's address.
+    expect(screen.getByText('Answer to: Waiting list By e-mail')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Send back to the agent with Reject' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole<HTMLTextAreaElement>('textbox').value).toBe(
-      'Also log the rollback.',
+      `Also log the rollback.\n\n${answer}`,
     );
   });
 

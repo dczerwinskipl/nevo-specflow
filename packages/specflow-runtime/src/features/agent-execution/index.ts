@@ -13,5 +13,7 @@ export {
   agentStepTitle,
   shownSessionTitle,
 } from './step-execution/session-titles';
+// What a finish asks of the artifacts it hands over; the artifacts feature implements it.
+export type { HandedOverArtifacts } from './broker/handed-over';
 // `nevo-specflow workflow brief`: the full brief of the current Turn (the agent's recovery read).
 export { readCurrentAgentBrief } from './brief/current';

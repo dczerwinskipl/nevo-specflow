@@ -152,6 +152,16 @@ describe('fingerprint', () => {
     documents: [{ path: 'a.md', type: 'behaviour', content: 'x' }],
     folders: ['f'],
   };
+  const put = {
+    action: 'put',
+    documents: [
+      {
+        path: 'a.html',
+        content: Buffer.from('x'),
+        origin: { ref: 'artifact:a@1', sessionId: 's' },
+      },
+    ],
+  } satisfies DocumentChangeRequest;
   const requests: DocumentChangeRequest[] = [
     save,
     { action: 'save-all', documents: [{ documentId: 'a', content: 'x', expectedRevision: 'r' }] },
@@ -180,6 +190,7 @@ describe('fingerprint', () => {
     },
     { action: 'accept-initial', documentId: 'a', expectedRevision: 'r' },
     { action: 'retype', documentId: 'a', type: 'notes', expectedRegistryRevision: 'r' },
+    put,
   ];
 
   it('is a stable sha256 and differs between actions', () => {
@@ -292,6 +303,18 @@ describe('fingerprint', () => {
     expect(
       fingerprintDocumentChange({ action: 'create', documents: [], folders: ['b', 'a', 'a'] }),
     ).toBe(fingerprintDocumentChange({ action: 'create', documents: [], folders: ['a', 'b'] }));
+  });
+
+  it('identifies a put by every document it writes and where the content came from', () => {
+    const [entry] = put.documents;
+    const variants = [
+      {},
+      { path: 'b.html' },
+      { type: 'notes' },
+      { content: Buffer.from('y') },
+      { origin: { ...entry!.origin, ref: 'artifact:a@2' } },
+    ].map((change) => ({ ...put, documents: [{ ...entry!, ...change }] }));
+    expect(new Set(variants.map((request) => fingerprintDocumentChange(request))).size).toBe(5);
   });
 
   it('identifies a template entry by the template, so a replay without the rendering matches', () => {

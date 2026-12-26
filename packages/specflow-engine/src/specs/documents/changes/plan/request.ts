@@ -1,4 +1,4 @@
-import type { DocumentOperationInput } from '@nevo/specflow-contracts/documents';
+import type { DocumentOperationInput, DocumentOrigin } from '@nevo/specflow-contracts/documents';
 
 import { documentChangeError } from '../errors';
 
@@ -129,6 +129,22 @@ export interface AcceptInitialRequest {
   readonly expectedRevision: string;
 }
 
+export interface PutEntry {
+  /** Relative to the container root. */
+  readonly path: string;
+  /** Required for a new document; a registered one keeps its own. */
+  readonly type?: string;
+  readonly content: Uint8Array;
+  /** Where the content comes from; its `ref` is opaque to the Engine. */
+  readonly origin: DocumentOrigin;
+}
+
+/** Give documents this content, whether they exist or not (`./put.ts`). Never a client's request. */
+export interface PutRequest {
+  readonly action: 'put';
+  readonly documents: readonly PutEntry[];
+}
+
 export type StructuralRequest = RenameRequest | MoveRequest | DeleteRequest | ClassifyRequest;
 
 export type DocumentChangeRequest =
@@ -136,6 +152,7 @@ export type DocumentChangeRequest =
   | SaveAllRequest
   | CreateRequest
   | FolderRequest
+  | PutRequest
   | StructuralRequest
   | RetypeRequest
   | AuthoringRequest

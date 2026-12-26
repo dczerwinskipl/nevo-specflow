@@ -1,7 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import { Button, DescriptionList, ScrollArea, Typography, cn } from '@nevo/ui';
 import type { DocumentContent } from '@nevo/specflow-contracts/documents';
-import { documentRawUrl } from '../api';
+import type { AgentHtml } from '../../../shared/agent-html/AgentHtmlFrame';
+import { AgentHtmlInText } from '../../../shared/agent-html/AgentHtmlInText';
+import { documentFrameUrl, documentRawUrl } from '../api';
+import { isHtmlPage } from '../content-kinds/kindId';
 import { typeTitle } from '../catalogue/documentTypePolicy';
 import { useDocumentCatalogue } from '../catalogue/useDocumentCatalogue';
 import { formatFileSize } from '../../../shared/file-size/formatFileSize';
@@ -44,6 +47,16 @@ export function DocumentImageView({
     <div className="flex min-h-0 flex-1 items-start justify-start p-6">{image}</div>
   );
 }
+
+/** An HTML document as its frame takes it: changed content is other content, and starts anew. */
+export const documentHtml = (
+  scope: string,
+  { id, path, revision }: Pick<DocumentContent, 'id' | 'path' | 'revision'>,
+): AgentHtml => ({
+  src: documentFrameUrl(scope, id),
+  address: `document:${scope}/${id}@${revision}`,
+  title: fileNameOf(path),
+});
 
 /** Downloads a document's bytes (the raw route answers as an attachment: the page stays). */
 export function downloadDocument(specId: string, document: Pick<DocumentContent, 'id' | 'path'>) {
@@ -121,17 +134,26 @@ export function DocumentFileSummary({
 }
 
 /**
- * The body of a document that has no text to render (image, binary, text above the read limit),
- * for read-only previews outside the Documents workspace: the image fitted to the width, else the
- * file summary with Download.
+ * The body of a document that has no text to render (HTML, image, binary, text above the read
+ * limit), for read-only previews outside the Documents workspace: the page as tall as its content,
+ * the image fitted to the width, else the file summary with Download.
  */
 export function DocumentNonTextPreview({
   specId,
   document,
 }: {
   specId: string;
-  document: Pick<DocumentContent, 'id' | 'path' | 'type' | 'kind' | 'size' | 'mediaType'>;
+  document: Pick<
+    DocumentContent,
+    'id' | 'path' | 'type' | 'kind' | 'size' | 'mediaType' | 'revision' | 'content'
+  >;
 }) {
+  if (isHtmlPage(document)) {
+    const html = documentHtml(specId, document);
+
+    return <AgentHtmlInText key={html.address} shown={html} />;
+  }
+
   if (document.kind === 'image') {
     return (
       <img

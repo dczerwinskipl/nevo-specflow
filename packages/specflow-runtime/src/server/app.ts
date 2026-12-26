@@ -277,6 +277,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
           engine,
           projectDocument,
           coordinator: () => sessionsHolder.runtime?.coordinator,
+          artifacts: () => artifacts,
           sessionOwners: () => sessionOwnersHolder.owner,
           projectId: () => engine.context.project.projectId,
           maxConcurrentAgents:

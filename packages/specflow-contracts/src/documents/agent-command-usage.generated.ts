@@ -1468,7 +1468,7 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "flags": "--artifact <ref>",
         "long": "--artifact",
         "required": false,
-        "description": "An artifact to hand over (repeatable)"
+        "description": "What the step hands over (repeatable): a reference kept in its result as you write it; or, inside an agent Turn, an artifact that becomes a document: <artifact-id>@<version>=<path>[:<type>]. The path is relative to the folder of the Specification or Task. A new document needs the type; leave it out to replace a registered one"
       },
       {
         "flags": "--tasks-file <path>",

@@ -956,14 +956,15 @@
       },
       "baseConfigNone": "Nie można utworzyć nowego środowiska. Żadna gałąź nie ma poprawnych ustawień SpecFlow.",
       "baseConfig": {
-        "missing": "Nie można zacząć od tej gałęzi. Wybierz inną gałąź.",
+        "missing": "{{base}} nie ma .nevo/config.yaml. Wybierz inną gałąź.",
+        "missingOnRemote": "{{base}} nie ma .nevo/config.yaml. Wypchnij ten plik albo zacznij od lokalnej gałęzi.",
         "not-regular-file": "Nie można zacząć od tej gałęzi. Wybierz inną gałąź.",
         "invalid-yaml": "Nie można zacząć od tej gałęzi. Wybierz inną gałąź.",
         "runtime-missing": "Nie można zacząć od tej gałęzi. Wybierz inną gałąź.",
         "ref-not-found": "Skonfigurowany punkt początkowy już nie istnieje. Wybierz inną gałąź."
       },
       "baseConfigReason": {
-        "missing": "Ta gałąź nie ma zapisanych ustawień SpecFlow (.nevo/config.yaml).",
+        "missing": "{{base}} nie ma zapisanych ustawień SpecFlow (.nevo/config.yaml).",
         "not-regular-file": "Zapisane ustawienia SpecFlow (.nevo/config.yaml) nie są zwykłym plikiem.",
         "invalid-yaml": "Zapisane ustawienia SpecFlow (.nevo/config.yaml) zawierają niepoprawny YAML.",
         "runtime-missing": "W zapisanych ustawieniach SpecFlow (.nevo/config.yaml) brakuje sekcji runtime.",
@@ -6671,6 +6672,7 @@
       "branchName": "Nazwa gałęzi",
       "branchExample": "Na przykład {{branch}}.",
       "startsFrom": "Punkt początkowy",
+      "startsFromDefault": "<code>{{ref}}</code> (domyślnie)",
       "currentCommit": "Bieżący commit w folderze projektu",
       "target": "Gałąź docelowa",
       "targetUnset": "Bez niej SpecFlow nie scali ukończonej specyfikacji.",
@@ -7082,6 +7084,7 @@
       "view": "Przeglądanie",
       "createAndEdit": "Tworzenie i edycja",
       "updateBranch": "Aktualizacja gałęzi",
+      "pushBranch": "Push gałęzi",
       "close": "Zamykanie",
       "merge": "Scalanie do gałęzi docelowej",
       "startAndSteer": "Rozpoczynanie i prowadzenie",
@@ -7091,6 +7094,7 @@
       "documentation": "Dokumentacja",
       "workspaces": "Lista obszarów roboczych",
       "repository": "Historia i zawartość repozytorium",
+      "fetch": "Pobieranie z remote",
       "closeWorkspaces": "Zamykanie obszarów roboczych",
       "settings": "Podgląd ustawień"
     },

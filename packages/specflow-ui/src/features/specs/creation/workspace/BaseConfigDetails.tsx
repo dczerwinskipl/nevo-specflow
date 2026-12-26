@@ -14,10 +14,13 @@ import { useTranslation } from 'react-i18next';
 
 /** The explanation stays available beside the short source error, without filling the form. */
 export function BaseConfigDetails({
+  base,
   config,
   hasUnavailableBases = false,
   noUsableBases = false,
 }: {
+  /** The name of the base `config` is of (`origin/main`). */
+  base: string;
   config: DefaultBaseConfig | undefined;
   hasUnavailableBases?: boolean;
   noUsableBases?: boolean;
@@ -61,6 +64,7 @@ export function BaseConfigDetails({
                 : noUsableBases
                   ? 'create.workspace.baseConfigDetails.inspectReasons'
                   : 'create.workspace.baseConfigDetails.unavailableDescription',
+              { base },
             )}
           </DrawerDescription>
         </DrawerHeader>

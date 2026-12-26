@@ -956,14 +956,15 @@
       },
       "baseConfigNone": "Cannot create a new workspace. No branch has valid SpecFlow settings.",
       "baseConfig": {
-        "missing": "Cannot start from this branch. Choose another branch.",
+        "missing": "{{base}} has no .nevo/config.yaml. Choose another branch.",
+        "missingOnRemote": "{{base}} has no .nevo/config.yaml. Push it, or start from a local branch.",
         "not-regular-file": "Cannot start from this branch. Choose another branch.",
         "invalid-yaml": "Cannot start from this branch. Choose another branch.",
         "runtime-missing": "Cannot start from this branch. Choose another branch.",
         "ref-not-found": "The configured starting point no longer exists. Choose another branch."
       },
       "baseConfigReason": {
-        "missing": "This branch has no saved SpecFlow settings (.nevo/config.yaml).",
+        "missing": "{{base}} has no saved SpecFlow settings (.nevo/config.yaml).",
         "not-regular-file": "The saved SpecFlow settings (.nevo/config.yaml) are not a regular file.",
         "invalid-yaml": "The saved SpecFlow settings (.nevo/config.yaml) contain invalid YAML.",
         "runtime-missing": "The saved SpecFlow settings (.nevo/config.yaml) have no runtime section.",
@@ -6671,6 +6672,7 @@
       "branchName": "Branch name",
       "branchExample": "For example {{branch}}.",
       "startsFrom": "Starting point",
+      "startsFromDefault": "<code>{{ref}}</code> (default)",
       "currentCommit": "Current commit in the project folder",
       "target": "Merge target",
       "targetUnset": "Without it SpecFlow cannot merge a finished specification.",
@@ -7082,6 +7084,7 @@
       "view": "View",
       "createAndEdit": "Create and edit",
       "updateBranch": "Update the branch",
+      "pushBranch": "Push the branch",
       "close": "Close",
       "merge": "Merge into the merge target",
       "startAndSteer": "Start and steer",
@@ -7091,6 +7094,7 @@
       "documentation": "Documentation",
       "workspaces": "List of workspaces",
       "repository": "Repository history and content",
+      "fetch": "Fetch from the remote",
       "closeWorkspaces": "Close workspaces",
       "settings": "View settings"
     },

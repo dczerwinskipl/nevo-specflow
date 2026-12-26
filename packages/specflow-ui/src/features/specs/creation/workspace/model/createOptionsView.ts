@@ -16,6 +16,26 @@ export type CreateOptionsView = Omit<CreateOptions, 'workspaces'> & {
 };
 
 /**
+ * The branches to start from, with the remote's integration branch (`origin/main`) first when it is
+ * the project's default: the Runtime lists local branches, and a choice must show what it changes.
+ */
+function withRemoteDefault(options: CreateOptions): CreateOptions['baseRefs'] {
+  const { defaultBaseRef: ref, defaultBaseConfig: config, baseRefs } = options;
+  if (
+    !ref.startsWith('refs/remotes/') ||
+    config === undefined ||
+    (config.status === 'unusable' && config.reason === 'ref-not-found')
+  ) {
+    return baseRefs;
+  }
+
+  const projectConfig: CreateOptions['baseRefs'][number]['projectConfig'] =
+    config.status === 'usable' ? config : { status: 'unusable', reason: config.reason };
+
+  return [{ ref, projectConfig }, ...baseRefs.filter((item) => item.ref !== ref)];
+}
+
+/**
  * Joins the two snapshots. A workspace of the options without a row in the list means the
  * registry changed between the two reads, so the pair is not coherent: nothing is joined and the
  * caller treats it as a failed read (error state, Retry reads both again). A list row without Create facts is not offered by Create and is ignored.
@@ -41,5 +61,5 @@ export function joinCreateOptions(
     });
   }
 
-  return { ...options, workspaces };
+  return { ...options, baseRefs: withRemoteDefault(options), workspaces };
 }

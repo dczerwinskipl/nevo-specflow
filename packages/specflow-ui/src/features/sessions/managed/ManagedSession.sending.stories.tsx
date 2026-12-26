@@ -20,7 +20,12 @@ import {
   SPLIT,
   STACKED,
 } from './managedSession.scrollPosition.stories-support';
-import { attemptWorkingSnapshot, transcriptApi } from './managedSession.transcript.stories-support';
+import {
+  attemptStoppedSnapshot,
+  attemptWorkingSnapshot,
+  continuedWith,
+  transcriptApi,
+} from './managedSession.transcript.stories-support';
 
 /**
  * A message from the press of Send until the Runtime's own copy of it is in the conversation, or
@@ -250,3 +255,50 @@ export const AttemptMessageSent: Story = {
     await expect(canvas.getAllByText('W kolejce')).toHaveLength(2);
   },
 };
+
+/**
+ * A message that makes the stopped agent continue is not Queued: it starts the agent. The brief of
+ * the new Turn brings it as the owner's note, in its place, before the message that waited.
+ */
+function resumeArrives(viewport: { width: number; height: number }): Scenario {
+  const stopped = attemptStoppedSnapshot();
+  const held = heldStart();
+  const live = liveFixtureApi(stopped, { base: transcriptApi(stopped) });
+
+  return {
+    args: { api: { ...live.api, start: held.start }, owner: `resume-arrives-${viewport.width}` },
+    play: async ({ canvasElement }) => {
+      await settleViewport(viewport.width, viewport.height);
+      const canvas = within(canvasElement);
+      await expect(await canvas.findAllByText('W kolejce')).toHaveLength(1);
+      await live.watched();
+      await userEvent.click(editorOf(canvasElement));
+      await userEvent.paste(FIRST_LINE);
+      await userEvent.click(canvas.getByRole('button', { name: 'Wznów z wiadomością' }));
+      await expect(canvas.getByText(FIRST_LINE)).toBeVisible();
+      await expect(canvas.getAllByText('W kolejce'), 'the earlier message').toHaveLength(1);
+      await nextFrames();
+
+      const stop = watchMessage(canvasElement);
+      const { turnId, entries } = continuedWith(FIRST_LINE);
+      held.accept({ turnId, delivery: 'continued' });
+      await waitFor(() => expect(canvas.queryByRole('status', { name: 'Wysyłanie…' })).toBeNull());
+      await expect(canvas.getAllByText('W kolejce')).toHaveLength(1);
+      live.push(...entries);
+      await waitFor(() =>
+        expect(canvasElement.querySelector('[data-brief-owner-note]')).not.toBeNull(),
+      );
+      await nextFrames();
+      await expect(
+        stop().filter((tops) => tops === '' || tops.includes('and')),
+        'one message on every frame',
+      ).toEqual([]);
+      await expect(canvas.getByText(FIRST_LINE).closest('[data-brief-owner-note]')).not.toBeNull();
+      await expect(canvas.queryByText('W kolejce')).toBeNull();
+      await expect(canvas.getByText('Dostarczono')).toBeVisible();
+    },
+  };
+}
+
+export const ResumeArrivesStacked: Story = { tags: ['contract'], ...resumeArrives(STACKED) };
+export const ResumeArrivesSplit: Story = { tags: ['contract'], ...resumeArrives(SPLIT) };

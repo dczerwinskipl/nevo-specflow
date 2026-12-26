@@ -28,6 +28,7 @@ const session = (
   entries: ConversationEntry[],
   eventSeq = 0,
   waiting?: { id: string; text: string }[],
+  working = true,
 ) =>
   ({
     session: {
@@ -52,7 +53,21 @@ const session = (
     revision: eventSeq,
     entries,
     history: { hasOlder: false },
+    ...(waiting && working ? { activeTurn: { turnId: 'running' } } : {}),
   }) as unknown as SessionSnapshot;
+
+/** The brief of a Turn that made the stopped agent continue, with the owner's note. */
+const brief = (ordinal: number, ownerNote: string) =>
+  request(ordinal, '# Brief', {
+    origin: {
+      kind: 'specflow-step-brief',
+      specId: 'spec',
+      step: { id: 'design', title: 'Design' },
+      attempt: 1,
+      continuation: true,
+      ownerNote,
+    },
+  });
 
 /** A connected feed whose Session reads, stream and answers the test gives one by one. */
 async function connected(first: SessionSnapshot) {
@@ -105,7 +120,7 @@ async function connected(first: SessionSnapshot) {
     );
 
     return [
-      ...entries.map((entry) => entry.text.text),
+      ...entries.map((entry) => entry.origin?.ownerNote ?? entry.text.text),
       ...waiting.map((message) => message.text),
       ...outgoing.map(({ entry }) => entry.text.text),
     ];
@@ -123,6 +138,24 @@ async function connected(first: SessionSnapshot) {
     arrive: (...entries: ConversationEntry[]) => {
       eventSeq += 1;
       push({ sessionId: 'session', eventSeq, kind: 'conversation', changes: { entries } });
+    },
+    /** A live change that carries `projected`'s Session, as the Runtime read it. */
+    project: (projected: SessionSnapshot, ...entries: ConversationEntry[]) => {
+      eventSeq += 1;
+      push({
+        sessionId: 'session',
+        eventSeq,
+        kind: 'conversation',
+        changes: {
+          entries,
+          projection: {
+            session: projected.session,
+            activeTurn: projected.activeTurn ?? null,
+            currentActivity: null,
+            interaction: null,
+          },
+        },
+      });
     },
     write: (message: string) => {
       feed.setDraft(message);
@@ -228,6 +261,84 @@ describe('a sent message in the conversation', () => {
     await second;
     await vi.waitFor(() => expect(feed.getSnapshot().outgoing).toEqual([]));
     expect(messages()).toEqual(['ok', 'ok']);
+    feed.disconnect();
+  });
+
+  it.each(['before', 'after'])(
+    'gives way to the note of the brief that made the stopped agent continue, %s the answer',
+    async (order) => {
+      const { feed, answers, messages, arrive, write } = await connected(
+        session([request(1, 'Go on')], 0, [{ id: 'm1', text: 'Earlier' }], false),
+      );
+      const continued = () => {
+        // The brief first, then the messages that waited.
+        arrive(brief(2, 'Go on'), request(3, 'Earlier', { id: 'm1', turnId: 't2' }));
+
+        return vi.waitFor(() => expect(feed.getSnapshot().snapshot!.entries).toHaveLength(3));
+      };
+
+      const sent = write('Go on');
+      expect(messages()).toEqual(['Go on', 'Earlier', 'Go on']);
+      // The agent is stopped: nothing to wait for.
+      expect(feed.getSnapshot().outgoing).toMatchObject([{ queued: false }]);
+      if (order === 'before') {
+        await continued();
+      }
+
+      answers[0]!.resolve({ turnId: 't2', delivery: 'continued' });
+      await sent;
+      if (order === 'after') {
+        expect(feed.getSnapshot().outgoing).toMatchObject([{ queued: false }]);
+        await continued();
+      }
+
+      expect(messages()).toEqual(['Go on', 'Go on', 'Earlier']);
+      expect(feed.getSnapshot().outgoing).toEqual([]);
+      feed.disconnect();
+    },
+  );
+
+  it('waits or continues the attempt as the Runtime answered, not as the press of Send found it', async () => {
+    const stopped = await connected(session([], 0, [], false));
+    const queued = stopped.write('One');
+    stopped.answers[0]!.resolve({ turnId: 't1', delivery: 'queued' });
+    await queued;
+    expect(stopped.feed.getSnapshot().outgoing).toMatchObject([{ queued: true }]);
+    stopped.feed.disconnect();
+
+    const working = await connected(session([request(9, 'Earlier')], 0, []));
+    const continued = working.write('One');
+    expect(working.feed.getSnapshot().outgoing).toMatchObject([{ queued: true }]);
+    working.answers[0]!.resolve({ turnId: 't1', delivery: 'continued' });
+    await continued;
+    expect(working.feed.getSnapshot().outgoing).toMatchObject([{ queued: false }]);
+    // Another Turn's note is another message; its own Turn's is this one, wherever it stands.
+    working.arrive(brief(5, 'Other'));
+    await vi.waitFor(() => expect(working.messages()).toEqual(['Other', 'Earlier', 'One']));
+    working.arrive(brief(1, 'One'));
+    await vi.waitFor(() => expect(working.feed.getSnapshot().outgoing).toEqual([]));
+    working.feed.disconnect();
+  });
+
+  it('keeps a waiting message through a live change read before it was sent', async () => {
+    const before = session([], 0, []);
+    const { feed, answers, messages, project, serve, write } = await connected(before);
+    const seen = new Set<string>();
+    const sent = write('Use the index');
+    feed.subscribe(() => seen.add(messages().join(', ')));
+    serve(session([], 0, [{ id: 'm1', text: 'Use the index' }]));
+    answers[0]!.resolve({ turnId: 'running', delivery: 'queued' });
+    await sent;
+    await vi.waitFor(() => expect(feed.getSnapshot().outgoing).toEqual([]));
+
+    project(before);
+    await vi.waitFor(() => expect(feed.getSnapshot().snapshot!.eventSeq).toBe(1));
+    expect(messages()).toEqual(['Use the index']);
+
+    project(before, request(1, 'Use the index', { id: 'm1', delivery: 'delivered' }));
+    await vi.waitFor(() => expect(feed.getSnapshot().snapshot!.entries).toHaveLength(1));
+    expect(feed.getSnapshot().snapshot!.session.agentAttempt!.messages).toEqual([]);
+    expect([...seen]).toEqual(['Use the index']);
     feed.disconnect();
   });
 

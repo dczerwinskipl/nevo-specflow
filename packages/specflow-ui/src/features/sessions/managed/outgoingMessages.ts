@@ -16,6 +16,11 @@ export interface OutgoingMessage {
   /** As the conversation shows it; its id is the request's. */
   readonly entry: ConversationEntry;
   readonly toAttempt: boolean;
+  /**
+   * It waits for the working agent: as it was at the press of Send, then as the Runtime answered. A
+   * message to a stopped agent makes it continue instead and never waits.
+   */
+  readonly queued: boolean;
   readonly since: ConversationPoint;
   /** The Turn that carries it, once the Runtime accepted it. */
   readonly turnId?: string;
@@ -24,6 +29,7 @@ export interface OutgoingMessage {
 export function outgoingMessage(
   request: { readonly requestId: string; readonly message: string; readonly agentAttempt?: object },
   since: ConversationPoint,
+  working: boolean,
 ): OutgoingMessage {
   return {
     entry: {
@@ -36,6 +42,7 @@ export function outgoingMessage(
       createdAt: new Date().toISOString(),
     },
     toAttempt: !!request.agentAttempt,
+    queued: !!request.agentAttempt && working,
     since,
   };
 }
@@ -50,7 +57,8 @@ function isTextOf(message: string, text: ConversationEntry['text']): boolean {
 /**
  * Replaces each sent message by its copy once `snapshot` has it, in the conversation or among the
  * messages waiting for the agent attempt. The Runtime does not name the request of a copy: it is the
- * same text, or the Turn the Runtime answered with, after the point the message was sent at. One
+ * same text, or the Turn the Runtime answered with, after the point the message was sent at. A
+ * message that made a stopped agent continue comes as the owner's note of that Turn's brief. One
  * copy replaces one message, the oldest first.
  */
 export function withArrived<
@@ -77,7 +85,21 @@ export function withArrived<
   };
 
   const entries = snapshot.entries.map((entry) => {
-    if (entry.kind !== 'request' || entry.origin) {
+    if (entry.kind !== 'request') {
+      return entry;
+    }
+
+    const { origin } = entry;
+    if (origin) {
+      take(
+        entry.id,
+        (message) =>
+          message.toAttempt &&
+          ((entry.ordinal > message.since.ordinal &&
+            origin.ownerNote === message.entry.text.text) ||
+            (!message.queued && message.turnId === entry.turnId)),
+      );
+
       return entry;
     }
 

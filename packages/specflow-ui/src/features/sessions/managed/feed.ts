@@ -11,7 +11,13 @@ import { isApiError, type ApiErrorKind } from '../../../api';
 import { writeOutcomeUnknown } from '../../../shared/http/apiErrorCode';
 import { sendRetained, type RequestAttempt } from '../../../shared/operations/retainedRequest';
 import { refusalReason, sessionErrorCode, type ManagedSessionsApi } from './api';
-import { applySessionEvent, conversationWindow, mergeEntries, prependHistory } from './model';
+import {
+  applySessionEvent,
+  conversationWindow,
+  mergeEntries,
+  prependHistory,
+  withWaitingMessages,
+} from './model';
 import {
   outgoingMessage,
   withArrived,
@@ -377,7 +383,9 @@ export function createSessionFeed(
     const wasUnavailable =
       state.snapshot.session.readiness === 'unavailable' ||
       state.snapshot.session.readiness === 'unknown';
-    const snapshot = applySessionEvent(state.snapshot, incoming);
+    const changed = applySessionEvent(state.snapshot, incoming);
+    // A detached window does not get the entry that says a message was delivered.
+    const snapshot = detached ? changed : withWaitingMessages(changed, state.snapshot);
     const activeTurnId =
       event.kind === 'turn'
         ? event.changes.turn.turnId
@@ -691,7 +699,10 @@ export function createSessionFeed(
       ...state,
       pending: request,
       sending: true,
-      outgoing: [...state.outgoing, outgoingMessage(request, sentSince ?? beforeNewestRequest())],
+      outgoing: [
+        ...state.outgoing,
+        outgoingMessage(request, sentSince ?? beforeNewestRequest(), !!state.snapshot?.activeTurn),
+      ],
       draft: withoutSent(request.message, state.draft),
       commandBusy: true,
       commandError: false,
@@ -714,7 +725,13 @@ export function createSessionFeed(
         ...state,
         sending: false,
         outgoing: state.outgoing.map((message) =>
-          message.entry.id === request.requestId ? { ...message, turnId: started.turnId } : message,
+          message.entry.id === request.requestId
+            ? {
+                ...message,
+                turnId: started.turnId,
+                queued: started.delivery ? started.delivery !== 'continued' : message.queued,
+              }
+            : message,
         ),
         commandBusy: false,
       };

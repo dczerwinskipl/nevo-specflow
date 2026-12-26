@@ -728,11 +728,13 @@ function ManagedSessionConversation({
   );
   // A Send in flight (not a Stop or another command): the Composer says so at once.
   const sending = state.commandBusy && !!state.pending && !canCancel;
-  // Each sent message shows where its copy will: a message to the attempt among those waiting for it.
-  const sentToAttempt = snapshot?.session.agentAttempt
-    ? state.outgoing.filter((message) => message.toAttempt)
+  // Each sent message shows where its copy will: among the messages waiting for a working agent, or
+  // at the end of the conversation, also when it makes a stopped agent continue (the brief and this
+  // message come before the messages that waited).
+  const sentWaiting = snapshot?.session.agentAttempt
+    ? state.outgoing.filter((message) => message.queued)
     : [];
-  const sentToSession = state.outgoing.filter((message) => !sentToAttempt.includes(message));
+  const sentToSession = state.outgoing.filter((message) => !sentWaiting.includes(message));
   const isEmpty = !snapshot?.entries.length && !state.outgoing.length;
   // The same action in every state; only what it does is named: with the attempt's agent stopped,
   // a message continues the attempt.
@@ -1026,7 +1028,7 @@ function ManagedSessionConversation({
                   {snapshot.session.agentAttempt ? (
                     <UndeliveredAttemptMessages
                       attempt={snapshot.session.agentAttempt}
-                      outgoing={sentToAttempt}
+                      outgoing={sentWaiting}
                       delivered={new Set(snapshot.entries.map((entry) => entry.id))}
                       working={!!snapshot.activeTurn}
                       agent={

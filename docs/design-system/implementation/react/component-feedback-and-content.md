@@ -48,7 +48,8 @@ ordinary query refreshes preserve its existing reading DOM.
 
 `DescriptionList` (`dl`) shows the facts of one thing as `Item` groups of one `Term` and one
 `Detail`. `layout="aligned"` (default) puts all terms in one column so every detail starts at the
-same edge; `layout="inline"` makes each pair one wrapping line for a few facts in a narrow region.
+same edge; `layout="inline"` makes each pair one wrapping line for a few facts in a narrow region;
+`layout="stacked"` puts each detail under its term, for long values and narrow screens.
 `Detail` takes `emphasis` (`primary` for a value the reader chose or must notice, `secondary` for a
 default) and an optional `note` (a quiet caveat under the value). Terms and details wrap anywhere, so
 long paths and branch names never overflow at 320 px. It is not a table and not a list of entities
@@ -56,12 +57,20 @@ long paths and branch names never overflow at 320 px. It is not a table and not 
 
 ## Inline note
 
-`InlineNote` is a short explanatory sentence with a leading icon and no container, the quiet
-counterpart of `Alert`: a fact or caveat that belongs to the content next to it, or the reason an
-action is unavailable. `tone` is `info` (muted icon), `attention` (status colour) or `danger` (a failure or a missing
-required thing: status-danger colour, circle-alert icon); the icon is decorative and the text
-carries the meaning. It has no live-region role: wrap it in one or use `Alert` when it must be announced.
-No Figma projection in v1.
+`InlineNote` is a status or a short explanation with a leading icon and no container: the status of
+a dialog or of a section, a fact or caveat that belongs to the content next to it, or the reason an
+action is unavailable. `Alert` is the boxed notice of a page or a pane.
+
+- `tone` is `info` (muted icon), `success` (circle-check), `attention` (triangle-alert) or `danger`
+  (a failure or a missing required thing: circle-alert). The icon is decorative and the text carries
+  the meaning. `icon={null}` shows the text alone, for a fact beside another status.
+- `title` is the status in one line; the children then explain it under the title. `actions` are what
+  to do about it, and `details` more on request, such as what Git printed, in a `Collapsible`. Use
+  them instead of building a title, a line and an indented disclosure by hand.
+- It has no live-region role: pass `role` when it must be announced.
+
+`InlineNote` and `Alert` share one icon size (14 px), one distance to the text (8 px) and one icon
+per tone; the icon is centred on the first line. No Figma projection in v1.
 
 ## Status glyphs
 

@@ -131,9 +131,9 @@ another Specification.
 | A push runs           | The counts and "Pushing…"                          | none                     |
 | A push cannot be sent | The counts and why, with what to do                | none                     |
 
-The first push asks "Publish the branch to github.com?" and says what it sends:
-"feature/single-sign-on is not on origin yet. The push sends 5 commits." The number is the sum of
-the counts under To push; the commits are behind **Show commits**, closed at first. A push that
+The first push opens **Publish branch**: the branch, the remote repository ("origin · github.com") and
+"5 commits to push". The number is the sum of the counts under To push; the commits are behind **Show
+commits**, closed at first. The button says **Publish branch** too. A push that
 failed says what stopped it in one line (the pre-push hook, the remote, no connection, no access),
 with Git's own text behind Details. The message goes with the next push, pull or fetch. A user
 without `spec.push-branch` or `spec.update-branch` sees the counts without the button. Nothing is
@@ -167,7 +167,7 @@ text, above the comparisons.
 - **Blockers** replace nothing: Update branch stays visible, disabled, with one line per blocker
   saying what to do (uncommitted files, a Git operation in progress, an agent working in the
   checkout, failed document commits), with Open changes, Open session or Open documents where it
-  helps. A blocker that appears while the confirmation is open is named there too and disables its
+  helps. Only the first has an icon. A blocker that appears while the confirmation is open is named there too and disables its
   action. Queued document saves are named and committed first.
 - **Not configured**: no integration branch is set, with the fix (`git.integrationTargetBranch`)
   and the local candidates; or neither the remote nor the repository has that branch ("Fetch it, or
@@ -190,10 +190,12 @@ to date, ahead) and never while an update is open or running, and only with `rep
 project (the status's `canCompare`): a viewer or a Specification-scoped grant sees neither.
 
 **Update branch** opens a confirmation: it merges `main` into the branch and creates a merge
-commit; nothing is pushed; conflicts wait for the owner. The dialog lists the consequences that
-need confirming: other Specifications in the same checkout, Project Home files under `.nevo/` and
-the runs that stop because their workflow changed, and stashes that may not apply cleanly
-afterwards. If the branch changed since the preview, the dialog says so and offers Refresh.
+commit; nothing is pushed; what happens with conflicts is behind **If files conflict**. The dialog
+names the consequences that need confirming: other Specifications in the same checkout, Project Home
+files under `.nevo/` and the runs that stop because their workflow changed, and stashes that may not
+apply cleanly afterwards. The first warning is the one status with an icon; the rest are lines, and
+files, runs and stashes are listed on request. If the branch changed since the preview, that is the
+status, with Refresh.
 
 While the update runs, the dialog shows its steps as Create shows its own: **Checking the branch**
 (the Engine compares the branch with `main` again before it reserves the update, often the longest
@@ -205,9 +207,10 @@ request is in flight. A merge that stops in conflicts closes the dialog and show
 
 Under **Advanced**, for a branch whose start commit the integration branch may contain by content
 (for example after a squash merge). It is never preselected and SpecFlow does not claim to have
-detected a squash. The dialog shows where the branch started, the files changed on both sides for
-both bases, and every file of the start commit whose integration-branch version wins, marked as
-"your change is dropped" or "its version replaces yours". Under the list, a copyable
+detected a squash. The dialog shows the files changed on both sides for both bases and how many
+files lose work. On request it lists every file of the start commit whose integration-branch version
+wins, marked as "your change is dropped" or "its version replaces yours", with where the branch
+started. Under the list, a copyable
 `git diff <start commit> <integration commit> -- <path>` lets the owner inspect a file locally.
 The owner confirms "I confirm the work of `<commit>` is already in `main`" before it runs.
 

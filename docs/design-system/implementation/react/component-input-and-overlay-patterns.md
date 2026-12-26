@@ -134,6 +134,36 @@ keeps the 20 px panel padding inside, like `DrawerBody`, so the scrollbar runs a
 panel. Keep the default side padding of `DialogContent` when it holds a `DialogBody`, and do not put
 the body into a wrapper with its own side padding.
 
+The distances of a dialog come from `DialogContent`, `AlertDialogContent` and their footers: 16 px
+from the header to the body and 20 px from the body to the buttons. In the body, use `gap-4` (16 px)
+between fields and blocks, and `gap-6` (24 px) only between groups that have headings of their own.
+
+The separator above the footer shows while content is cut off. It is measured from the content's own
+boxes, so the touch area of a last text action does not count as hidden content. The body is always
+the scroll container, also when its content fits.
+
+## Dialog title and status
+
+The title is plain text that names the operation. It has no icon and does not change while the
+operation runs or after it failed; the description or the progress in the body says that.
+
+A dialog, like a section of a page, shows at most one status with an icon:
+
+- The status is an [`InlineNote`](component-feedback-and-content.md#inline-note), with `title` when
+  it has something to add in a second line. It stands first in the body, under the header, also when
+  the dialog scrolls or the action was in the footer. A warning about one consequence stands with
+  the facts it belongs to.
+- A refused or failed command is the same note with `role="alert"`, without a box.
+- Several reasons are one-line rows without an icon under that status (`InlineNote icon={null}`),
+  each with one action or one disclosure at most.
+- When two things could be the status, the one the person must act on first keeps the icon. The
+  other is a row.
+- Explanations, file lists, commands and ids go into a `Collapsible` that is closed at first (the
+  `details` of the note). The consequence the person confirms stays visible.
+- Validation of a field stays with the field (`Field.Error`).
+
+`Alert` is not used in dialogs.
+
 ## Dialog footers
 
 `DialogContent stabilizeSize` retains the actual measured height of its first usable content.
@@ -149,7 +179,10 @@ intrinsically sized, and materials, focus trapping and portal ownership do not c
 `DialogFooter` and `AlertDialogFooter` own the responsive action layout; consumers must not override
 it. Put actions in DOM/focus order Cancel → secondary → primary/destructive. Below `sm` the footer
 stacks full-width actions with the primary/destructive action on top; from `sm` it is a right-aligned
-row that wraps (`sm:flex-wrap`) instead of clipping, which keeps 200% zoom readable. Use
+row that wraps (`sm:flex-wrap`) instead of clipping, which keeps 200% zoom readable. The button that
+leaves without the action (Cancel, Not now) is `DialogDismiss`: a secondary button from `sm` up, and
+without an outline in the stacked footer when other buttons stand above it. The only button of a
+footer keeps its outline. Use
 `AlertDialog` with a `destructive` action for irreversible or discarding confirmations.
 
 ## On-screen keyboard

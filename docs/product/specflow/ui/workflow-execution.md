@@ -737,7 +737,8 @@ allows it. **It is final**: there is no reopen.
   consequences: the Specification workflow ends as abandoned at its step, every active attempt is
   listed and ends as abandoned with its work kept, every open Task is cancelled (listed by id), and
   documents, Tasks and history stay readable. A reason is required.
-- **Blocked** uses the same grouped layout with only **Dismiss** when something is still running
+- **Blocked** says so in an attention note under the title, then lists the blockers in the same
+  grouped layout, with only **Dismiss**, when something is still running
   (pending writes, broken Tasks, another operation).
 - Afterwards the Now block reads **Abandoned** with the reason and offers **Close specification**; New
   task is gone, and Close lists every cancelled Task as not delivered.
@@ -842,8 +843,8 @@ footer outside the viewport. The compact Model/Effort menus remain reachable wit
 Escape closes an open menu before the dialog. This changes neither admission nor the dialog's
 action order. Then, in order:
 
-1. **What blocks the start**, only when something does: one attention alert per precondition with
-   what, why and what to do, and **Check again** at the bottom of the alert. The footer stays
+1. **What blocks the start**, only when something does: one attention note under the title with
+   what, why and what to do, and **Check again** under its text. The footer stays
    **Cancel** and **Run with agent** (primary, disabled while anything blocks; "Starting…" while it
    is sent; in the secondary look while it only waits, for the checkout or the selected session, below,
    and while no agent or model is chosen). A refusal of the start that names the agent or the dirty checkout is shown as the same
@@ -1836,18 +1837,17 @@ Specification's NOW and the Session's workflow notice (no navigation through the
 - **The dialog** "Switch agent · ‹step› · Attempt 2 → Attempt 3", its description the stopped
   agent and why it stopped, in the shared stop-cause sentence ("Claude Code · Claude reached its
   usage limit."). It reads the interrupt's check when it opens ("Reading attempt 2's work…"), then,
-  in this order: what happens to the work ("Commit 5 changed files." and "Unfinished, not
-  verified. Original attribution preserved: ‹agent› stays the author."; without work "Attempt 2
-  left no changed files." and nothing about a commit); the agent for the next attempt, the agent
+  in this order: what happens to the work ("Commit 5 files" and "Unfinished, not verified. ‹agent›
+  stays the author.", with the files and the notes attempt 2 resolved behind **View 5 files · 2
+  resolved notes**, at most 50 files named; without work "Attempt 2 left no changed files." and
+  nothing about a commit), without an icon when the dialog shows a status; the agent for the next attempt, the agent
   start picker of Run with agent, in a new Session only (Session reuse is not offered to a
   continuation), with the same default, marks and notes as there: an agent its provider stopped on
   a limit is disabled until the reset; a line that the new Session
-  gets a brief of attempt 2; then **Details** folded ("Details: 5 files · 2 resolved notes": the
-  files committed as work in progress, at most 50 named, and the notes attempt 2 resolved, which
-  stay resolved and are marked in Notes). The footer: Cancel, **Commit without starting** (**End
+  gets a brief of attempt 2. The resolved notes stay resolved and are marked in Notes. The footer: Cancel, **Commit without starting** (**End
   attempt 2 without starting** without work) and the primary **Switch to ‹agent›**. A check that
-  answers unavailable says why (its reason, or the files that cannot be attributed, with Check
-  again); a next agent that cannot start says so ("The new agent will not start:" and each gate
+  answers unavailable says why (its reason, with Check again and, on request, the files that cannot
+  be attributed); a next agent that cannot start says so ("The new agent will not start:" and each gate
   that blocks it, before anything is sent), **Switch to ‹agent›** is disabled, Commit without
   starting stays available, and Check again reads the interrupt's check once more.
 - **Two operations.** The dialog interrupts attempt 2 (committing its work), then starts the next
@@ -1889,9 +1889,9 @@ Specification's NOW and the Session's workflow notice (no navigation through the
 
 - **Take over** is offered once the agent's process is proven ended. Its dialog "Take over <step>":
   "The agent's attempt ends as taken over, and your own attempt N starts. You then finish the step
-  yourself." **The agent's work stays: N files** lists its paths (the first five, then "and N
-  more"): nothing is undone; the agent's files stay uncommitted until you commit them, and finishing
-  the step does not commit them
+  yourself." **The agent's work stays: N files** has a disclosure, closed at first, with what that
+  means (nothing is undone; the agent's files stay uncommitted until you commit them, and finishing
+  the step does not commit them) and the paths (the first five, then "and N more")
   ("The agent left no uncommitted files." when there are none). The list is the attempt's work as
   the checkout's Git state names it now (ADR 0029), the files the Repository block counts as "by the
   agent", never SpecFlow's own records. Opening the dialog reads that state again; until a read

@@ -83,7 +83,8 @@ Default treatment:
 - emphasis: primary content colour; an optional section icon is `sm`, `content-secondary`;
 - use a real heading element when it participates in the document/accessibility outline.
 
-Page sections are separated by the section divider (`divider-section`, 32 px between sections) and
+Page sections are separated by the section divider (`divider-section`, 32 px between sections,
+24 px on a phone) and
 never by a card, background or border of their own. A divider inside a section (between its groups
 or rows) is `divider`, so the section boundary always reads stronger than any boundary inside it.
 

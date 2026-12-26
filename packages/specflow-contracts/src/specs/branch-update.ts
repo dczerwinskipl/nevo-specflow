@@ -58,6 +58,8 @@ const IntegrationSchema = Type.Object(
   {
     branch: Type.String(),
     source: Type.Union([Type.Literal('pinned'), Type.Literal('configured')]),
+    /** The remote the commit was read from (`origin/main`); absent: the local branch. */
+    remote: Type.Optional(Type.String()),
     commit: Sha,
   },
   closed,
@@ -407,6 +409,8 @@ export const BranchUpdatePreviewSchema = Type.Object(
         {
           branch: Type.String(),
           source: Type.Union([Type.Literal('pinned'), Type.Literal('configured')]),
+          /** The remote the commit was read from; absent: the local branch. */
+          remote: Type.Optional(Type.String()),
           commit: Type.Optional(Sha),
         },
         closed,
@@ -650,7 +654,10 @@ export const BranchCommitSchema = Type.Object(
 export const BranchCommitPageSchema = Type.Object(
   {
     range: Type.Union([Type.Literal('branch'), Type.Literal('incoming')]),
-    integration: Type.Object({ branch: Type.String(), commit: Sha }, closed),
+    integration: Type.Object(
+      { branch: Type.String(), remote: Type.Optional(Type.String()), commit: Sha },
+      closed,
+    ),
     head: Sha,
     total: Type.Integer({ minimum: 0 }),
     commits: Type.Array(BranchCommitSchema),

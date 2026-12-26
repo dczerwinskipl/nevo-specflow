@@ -7,6 +7,7 @@
  */
 import type { SpecFlowEngine } from '../../application';
 import { ENGINE_EMAIL } from '../../version-control/commits/git-adapter';
+import { resolveIntegrationBranch } from '../integration-branch';
 import { gitRead, resolveCommit } from './git';
 import { branchUpdateError } from './model';
 import { parseSpecFlowTrailers, type SpecFlowTrailers, type TrailerAgent } from './message';
@@ -52,7 +53,12 @@ export interface BranchCommitRecord {
 
 export interface BranchCommitPage {
   readonly range: BranchCommitRange;
-  readonly integration: { readonly branch: string; readonly commit: string };
+  readonly integration: {
+    readonly branch: string;
+    /** The remote the tip was read from; absent: the local branch. */
+    readonly remote?: string;
+    readonly commit: string;
+  };
   readonly head: string;
   /** How many commits the range holds. */
   readonly total: number;
@@ -199,11 +205,15 @@ export async function readBranchCommits(
 
   const { root } = target;
   const head = await resolveCommit(root, 'HEAD');
-  const tip = await resolveCommit(root, 'refs/heads/' + target.integration.branch);
+  const { commit: tip, remote } = await resolveIntegrationBranch(
+    root,
+    target.integration,
+    target.policy,
+  );
   if (head === undefined || tip === undefined) {
     throw branchUpdateError(
       'BRANCH_UPDATE_BLOCKED',
-      `There is no local branch ${target.integration.branch}, or the checkout has no commit.`,
+      `There is no branch ${target.integration.branch}, or the checkout has no commit.`,
     );
   }
 
@@ -227,7 +237,11 @@ export async function readBranchCommits(
 
   return {
     range: input.range,
-    integration: { branch: target.integration.branch, commit: tip },
+    integration: {
+      branch: target.integration.branch,
+      ...(remote !== undefined ? { remote } : {}),
+      commit: tip,
+    },
     head,
     total,
     commits,

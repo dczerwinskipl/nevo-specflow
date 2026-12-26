@@ -95,9 +95,10 @@ function isPlan(value: unknown): boolean {
     isText(value.branch, 512) &&
     isObjectId(value.head) &&
     isRecord(integration) &&
-    exactKeys(integration, ['branch', 'source', 'commit']) &&
+    exactKeys(integration, ['branch', 'source', 'remote', 'commit'], ['remote']) &&
     isText(integration.branch, 512) &&
     (integration.source === 'pinned' || integration.source === 'configured') &&
+    (integration.remote === undefined || isText(integration.remote, 512)) &&
     isObjectId(integration.commit) &&
     (value.base === 'git' || value.base === 'start-point') &&
     (value.base === 'start-point') === (bridge !== undefined) &&

@@ -1,5 +1,6 @@
 import type { SpecFlowEngine } from '../../application';
 import { createLocalGitClient } from '../../version-control/git/client';
+import { remoteBranchRef } from '../../version-control/git/refs';
 import {
   aheadBehind,
   gitRead,
@@ -109,8 +110,6 @@ export async function readBranchAgainstRemote(
   };
 }
 
-const remoteRef = (remote: string, branch: string) => `refs/remotes/${remote}/${branch}`;
-
 async function integrationAgainstRemote(
   root: string,
   remote: string,
@@ -118,7 +117,7 @@ async function integrationAgainstRemote(
 ): Promise<IntegrationAgainstRemote | undefined> {
   const [local, published] = await Promise.all([
     resolveCommit(root, 'refs/heads/' + branch),
-    resolveCommit(root, remoteRef(remote, branch)),
+    resolveCommit(root, remoteBranchRef(remote, branch)),
   ]);
   if (published === undefined) {
     return undefined;
@@ -144,7 +143,7 @@ async function publishedBranch(
     return undefined;
   }
 
-  const published = await resolveCommit(root, remoteRef(remote, name));
+  const published = await resolveCommit(root, remoteBranchRef(remote, name));
   const sides = published === undefined ? undefined : await aheadBehind(root, head, published);
   const behind = sides?.behind ?? 0;
   const outgoing = [head, '--not', `--remotes=${remote}`];

@@ -1,4 +1,7 @@
 import type { WorkspaceRegistration } from '../project/workspace/registry/types';
+import { refCommit } from '../version-control/git/ref-commit';
+import { remoteBranchRef } from '../version-control/git/refs';
+import { findRemoteBranch } from '../version-control/remote/branches';
 import type { GitWorktreePolicy } from '../version-control/worktrees/policy';
 
 /** An integration branch and where it is named: pinned on the checkout, or the project's. */
@@ -26,3 +29,52 @@ export function integrationBranchOf(
     ? { branch: policy.integrationTargetBranch, source: 'configured' }
     : undefined;
 }
+
+/** An integration branch with the tip SpecFlow compares with and merges. */
+export interface ResolvedIntegrationBranch extends IntegrationBranch {
+  /** The remote the tip was read from; absent: the local branch. */
+  readonly remote?: string;
+  /** Absent: neither the remote nor this repository has the branch. */
+  readonly commit?: string;
+}
+
+/**
+ * The branch of the project's remote as of the last fetch, else the local branch (ADR 0044): what
+ * others see decides, not a local branch that may be behind or hold commits of its own.
+ */
+export async function resolveIntegrationBranch(
+  root: string,
+  integration: IntegrationBranch,
+  policy: GitWorktreePolicy,
+): Promise<ResolvedIntegrationBranch> {
+  const { branch, source } = integration;
+  const published = await findRemoteBranch(root, branch, policy.integrationTargetBranch);
+  if (published !== undefined) {
+    return { branch, source, remote: published.remote, commit: published.commit };
+  }
+
+  const commit = await integrationTip(root, { branch });
+
+  return { branch, source, ...(commit !== undefined ? { commit } : {}) };
+}
+
+type NamedIntegrationBranch = Pick<ResolvedIntegrationBranch, 'branch' | 'remote'>;
+
+/** The current tip of an integration branch resolved before. */
+export function integrationTip(
+  root: string,
+  integration: NamedIntegrationBranch,
+): Promise<string | undefined> {
+  return refCommit(
+    root,
+    integration.remote !== undefined
+      ? remoteBranchRef(integration.remote, integration.branch)
+      : 'refs/heads/' + integration.branch,
+  );
+}
+
+/** How an integration branch is named to people: `origin/main`, or `main` for the local one. */
+export const integrationName = (integration: NamedIntegrationBranch): string =>
+  integration.remote !== undefined
+    ? `${integration.remote}/${integration.branch}`
+    : integration.branch;

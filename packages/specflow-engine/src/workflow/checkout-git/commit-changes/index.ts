@@ -18,7 +18,7 @@ import { ATTR_SOURCE_MIN_GIT, supportsAttrSource } from '../../../git/attr-sourc
 import { GitCapabilityError } from '../../../git/errors';
 import { DocumentError } from '../../../specs/document-rules/errors';
 import { resolveSpecificationForRead } from '../../../specs/discovery';
-import { integrationBranchOf } from '../../../specs/integration-branch';
+import { integrationBranchOf, resolveIntegrationBranch } from '../../../specs/integration-branch';
 import { SPECIFICATION_ROOT } from '../../../specs/repository';
 import { readProjectGitPolicy } from '../../../version-control/worktrees/config';
 import type { AgentAttemptDependencies } from '../../agent/dependencies';
@@ -94,9 +94,13 @@ async function openReadableRange(
   const integration = workspace ? integrationBranchOf(workspace, policy) : undefined;
   if (
     integration === undefined ||
-    !(await readingRepository(() =>
-      isComparisonOf(found.workspaceRoot, base, head, integration.branch),
-    ))
+    !(await readingRepository(async () => {
+      const { commit } = await resolveIntegrationBranch(found.workspaceRoot, integration, policy);
+
+      return (
+        commit !== undefined && (await isComparisonOf(found.workspaceRoot, base, head, commit))
+      );
+    }))
   ) {
     throw commitNotFound();
   }

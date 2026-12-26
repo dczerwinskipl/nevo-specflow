@@ -1,0 +1,62 @@
+import { GitCapabilityError } from '../../git/errors';
+import { executeGit } from '../../git/process';
+import { refCommit } from '../git/ref-commit';
+import { remoteBranchRef } from '../git/refs';
+import { chooseRemote } from './remote-choice';
+
+/** A branch of the project's remote as the last fetch left it. */
+export interface RemoteBranch {
+  readonly remote: string;
+  /** `refs/remotes/<remote>/<branch>`. */
+  readonly ref: string;
+  readonly commit: string;
+}
+
+/**
+ * The name of the project's remote for the repository at `root`: the one the project's integration
+ * branch tracks, else `origin`, else the only one.
+ */
+export async function projectRemoteName(
+  root: string,
+  integration: string | undefined,
+): Promise<string | undefined> {
+  const listed = await executeGit(root, ['remote']);
+  if (listed.exitCode !== 0) {
+    throw new GitCapabilityError('GIT_OPERATION_FAILED', 'Unable to list Git remotes.');
+  }
+
+  const names = listed.stdout
+    .split(/\r?\n/u)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (names.length === 0) {
+    return undefined;
+  }
+
+  const tracked =
+    integration === undefined
+      ? undefined
+      : (await executeGit(root, ['config', '--get', `branch.${integration}.remote`])).stdout.trim();
+
+  return chooseRemote(names, tracked);
+}
+
+/**
+ * `branch` on the project's remote, or `undefined` without a remote or without this branch on it.
+ * Reads refs only: it never fetches.
+ */
+export async function findRemoteBranch(
+  root: string,
+  branch: string,
+  integration: string | undefined,
+): Promise<RemoteBranch | undefined> {
+  const remote = await projectRemoteName(root, integration);
+  if (remote === undefined) {
+    return undefined;
+  }
+
+  const ref = remoteBranchRef(remote, branch);
+  const commit = await refCommit(root, ref);
+
+  return commit !== undefined ? { remote, ref, commit } : undefined;
+}

@@ -41,6 +41,7 @@ import {
   resolveCommit,
   statusEntries,
 } from './git';
+import { integrationName, resolveIntegrationBranch } from '../integration-branch';
 import { resourcesForBranchUpdate, type IntegrationSource } from './model';
 import { createdForOf } from './created-for';
 import { decideStartPoint, type StartPointVerdict } from './start-point';
@@ -200,7 +201,9 @@ export interface BranchUpdatePreview {
   readonly integration?: {
     readonly branch: string;
     readonly source: IntegrationSource;
-    /** The local tip; absent when there is no local branch (SpecFlow does not fetch). */
+    /** The remote the tip was read from; absent: the local branch. */
+    readonly remote?: string;
+    /** Absent when neither the remote nor this repository has the branch. */
     readonly commit?: string;
   };
   readonly relation?: {
@@ -652,15 +655,14 @@ export async function previewForTarget(
       ),
     );
   } else {
-    const commit = await resolveCommit(root, 'refs/heads/' + target.integration.branch);
-    integration = { ...target.integration, ...(commit !== undefined ? { commit } : {}) };
-    if (commit === undefined) {
+    integration = await resolveIntegrationBranch(root, target.integration, target.policy);
+    if (integration.commit === undefined) {
       blockers.push(
         blocker(
           'integration-branch-not-found',
-          `There is no local branch ${target.integration.branch}.`,
-          'SpecFlow compares with the local branch and never fetches.',
-          `Create or pull ${target.integration.branch} locally, then update.`,
+          `There is no branch ${target.integration.branch}.`,
+          'Neither the remote, as of the last fetch, nor this repository has it.',
+          `Fetch, or create ${target.integration.branch} locally, then update.`,
           { branch: target.integration.branch },
         ),
       );
@@ -729,7 +731,7 @@ export async function previewForTarget(
         blockers.push(
           blocker(
             'spec-records-changed',
-            `${integration.branch} changed this checkout's own Specification records.`,
+            `${integrationName(integration)} changed this checkout's own Specification records.`,
             'SpecFlow does not merge its own execution state and documents from another branch.',
             'Undo those changes on the integration branch, or merge with Git yourself.',
             { paths: named(records) },

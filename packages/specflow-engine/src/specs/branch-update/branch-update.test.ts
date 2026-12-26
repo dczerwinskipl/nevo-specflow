@@ -430,6 +430,18 @@ describe('journal transitions', () => {
     expect(message.trailers).toContain('Nevo-Accepted-As-Is: 2');
   });
 
+  it('reads a journal with and without the remote the integration tip came from', () => {
+    const fromRemote = {
+      ...conflicts,
+      plan: { ...plan, integration: { ...plan.integration, remote: 'origin' } },
+    };
+    expect(parseBranchUpdateJournal(PROJECT, conflicts, ID)).toEqual(conflicts);
+    expect(parseBranchUpdateJournal(PROJECT, fromRemote, ID)).toEqual(fromRemote);
+    expect(branchUpdateMessage({ ...fromRemote, conflicts: 0, included: 0 }).subject).toBe(
+      'spec(update): merge origin/main into spec/a',
+    );
+  });
+
   it('refuses an illegal move and an incoherent record', () => {
     expect(() => nextBranchUpdate(conflicts, 'merge-initiated', {}, LATER)).toThrow(
       expect.objectContaining({ code: 'BRANCH_UPDATE_STATE_INVALID' }),

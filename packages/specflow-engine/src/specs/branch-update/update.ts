@@ -8,6 +8,7 @@ import { openVersionControl } from '../../version-control';
 import { flushDocumentCommits } from '../documents/queue';
 import { assertSharedResourcesAvailable } from '../coordination/resources';
 import { SharedResourceError } from '../durable/claims';
+import { integrationName, integrationTip } from '../integration-branch';
 import {
   gitOperationState,
   isAncestor,
@@ -121,8 +122,8 @@ export async function updateBranch(
     if (request.confirmStartPointIntegrated !== startPoint.startCommit) {
       throw branchUpdateError(
         'BRANCH_UPDATE_CONFIRMATION_REQUIRED',
-        `Confirm that ${integration.branch} already contains the work of ${startPoint.startCommit.slice(0, 12)}: ` +
-          `the update takes ${integration.branch}'s version of ${String(startPoint.skipped.length)} files of it.`,
+        `Confirm that ${integrationName(integration)} already contains the work of ${startPoint.startCommit.slice(0, 12)}: ` +
+          `the update takes ${integrationName(integration)}'s version of ${String(startPoint.skipped.length)} files of it.`,
         { startPoint },
       );
     }
@@ -130,7 +131,7 @@ export async function updateBranch(
     if (startPoint.specRecordsChanged.length > 0) {
       throw branchUpdateError(
         'BRANCH_UPDATE_BLOCKED',
-        `${integration.branch} changed this checkout's own Specification records.`,
+        `${integrationName(integration)} changed this checkout's own Specification records.`,
         { paths: startPoint.specRecordsChanged },
       );
     }
@@ -182,6 +183,7 @@ export async function updateBranch(
     integration: {
       branch: integration.branch,
       source: integration.source,
+      ...(integration.remote !== undefined ? { remote: integration.remote } : {}),
       commit: integrationCommit,
     },
     base: request.base,
@@ -274,8 +276,7 @@ async function reserve(
       registry.revision !== plan.registryRevision ||
       (await resolveCommit(plan.root, 'HEAD')) !== plan.head ||
       (await attachedBranch(plan.root)) !== plan.branch ||
-      (await resolveCommit(plan.root, 'refs/heads/' + plan.integration.branch)) !==
-        plan.integration.commit ||
+      (await integrationTip(plan.root, plan.integration)) !== plan.integration.commit ||
       (await statusEntries(plan.root)).length > 0 ||
       (await gitOperationState(plan.root)).mergeHead !== undefined
     ) {

@@ -1,10 +1,10 @@
-import { GitCapabilityError } from '../../git/errors';
 import { executeGit } from '../../git/process';
 import { retryOnGitLockContention } from '../git/ref-locks';
+import { projectRemoteName } from './branches';
 import { remoteFailureOf } from './failure';
 import type { RemotePort } from './port';
 import { runRemoteGit } from './process';
-import { chooseRemote, hostOfRemoteUrl } from './remote-choice';
+import { hostOfRemoteUrl } from './remote-choice';
 
 const FETCH_TIMEOUT_MS = 60_000;
 
@@ -30,21 +30,7 @@ export function fetchArguments(remote: string): readonly string[] {
 export function createGitRemotePort(): RemotePort {
   return {
     async describe(root, integration) {
-      const listed = await executeGit(root, ['remote']);
-      if (listed.exitCode !== 0) {
-        throw new GitCapabilityError('GIT_OPERATION_FAILED', 'Unable to list Git remotes.');
-      }
-
-      const tracked =
-        integration === undefined
-          ? undefined
-          : (
-              await executeGit(root, ['config', '--get', `branch.${integration}.remote`])
-            ).stdout.trim();
-      const name = chooseRemote(
-        listed.stdout.split(/\r?\n/u).map((line) => line.trim()),
-        tracked,
-      );
+      const name = await projectRemoteName(root, integration);
       if (name === undefined) {
         return undefined;
       }

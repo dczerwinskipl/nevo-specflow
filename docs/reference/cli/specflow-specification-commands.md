@@ -73,7 +73,9 @@ remote the integration branch tracks, else `origin`, else the only one). It chan
 tag or file and never asks for credentials: sign in with Git first. A failed fetch prints its kind
 (`unreachable`, `auth`, `timeout`, `other`) with Git's message and exits 1. `status` also shows the
 branch and the local integration branch against that remote as of the last fetch, without using the
-network (`remoteState` with `--json`), see
+network (`remoteState` with `--json`). `status` and `update` compare with and merge the integration
+branch of the remote as of the last fetch (`origin/main`), else the local one; run `fetch` first to
+get the current one. See
 [ADR 0044](../../architecture/decisions/0044-git-remote.md).
 
 `specs close-reconcile-scratch` is the operator step after a Worktree Close archived the linked

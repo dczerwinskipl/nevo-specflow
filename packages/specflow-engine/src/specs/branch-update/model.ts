@@ -3,9 +3,9 @@
  * update and its state machine. Pure model: the journal, the stages, their facts and the limits. No
  * I/O.
  *
- * The Engine merges the LOCAL integration branch into the branch of the Specification's checkout
- * (`git merge --no-ff --no-commit`), in that checkout, and concludes the merge itself. Nothing is
- * fetched, pushed or rebased.
+ * The Engine merges the integration branch (the remote's as of the last fetch, else the local one,
+ * ADR 0044) into the branch of the Specification's checkout (`git merge --no-ff --no-commit`), in
+ * that checkout, and concludes the merge itself. An update fetches, pushes and rebases nothing.
  */
 import type { ExecutorIdentity } from '../../project/process/executor-identity';
 import type { PayloadEvidence } from '../durable/payload-store';
@@ -200,7 +200,9 @@ export interface BranchUpdatePlan {
   readonly integration: {
     readonly branch: string;
     readonly source: IntegrationSource;
-    /** The local integration tip T, pinned. */
+    /** The remote T was read from; absent: the local branch. */
+    readonly remote?: string;
+    /** The integration tip T, pinned. */
     readonly commit: string;
   };
   readonly base: BranchUpdateBase;

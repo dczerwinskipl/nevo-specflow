@@ -42,11 +42,15 @@ export function blockerLines(blocker: BranchUpdateBlocker): string[] {
   ];
 }
 
+/** `origin/main`, or `main` for the local branch. */
+const integrationName = ({ branch, remote }: { branch: string; remote?: string }): string =>
+  remote === undefined ? branch : `${remote}/${branch}`;
+
 function previewLines(preview: BranchUpdatePreview): string[] {
   const lines = [
     `Branch: ${preview.branch ?? '(detached)'} (${preview.checkout} checkout)`,
     preview.integration
-      ? `Integration branch: ${preview.integration.branch}${preview.integration.commit ? ` at ${preview.integration.commit.slice(0, 12)}` : ' (no local branch)'}`
+      ? `Integration branch: ${integrationName(preview.integration)}${preview.integration.commit ? ` at ${preview.integration.commit.slice(0, 12)}` : ' (not found)'}`
       : 'Integration branch: none',
   ];
   if (preview.relation) {
@@ -117,7 +121,7 @@ function readinessLines(readiness: ContinueReadiness): string[] {
 function operationLines(operation: BranchUpdateOperationView): string[] {
   return [
     `Update ${operation.operationId}: ${operation.stage}${operation.outcome ? ` (${operation.outcome})` : ''}`,
-    `Merging ${operation.integration.branch} (${operation.integration.commit.slice(0, 12)}) into ${operation.branch}` +
+    `Merging ${integrationName(operation.integration)} (${operation.integration.commit.slice(0, 12)}) into ${operation.branch}` +
       (operation.base === 'start-point' ? ' from the start point' : ''),
     ...(operation.sha ? [`Merge commit: ${operation.sha}`] : []),
     ...(operation.reason ? [`Reason: ${operation.reason}`] : []),

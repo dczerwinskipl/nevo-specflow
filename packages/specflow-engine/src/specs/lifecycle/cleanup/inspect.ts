@@ -43,8 +43,7 @@ export async function inspectWorktree(
       [
         '--git-dir=' + gitDir,
         '--work-tree=' + root,
-        '-c',
-        'core.optionalLocks=false',
+        '--no-optional-locks',
         '-c',
         'core.longpaths=true',
         ...args,

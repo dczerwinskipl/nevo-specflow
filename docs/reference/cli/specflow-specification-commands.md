@@ -98,8 +98,9 @@ Afterwards push the branch.
 `specs branch pull` moves the branch forward to the remote's, and `--integration` the local
 integration branch, with the files of the checkout that has it. It never merges: with commits of its
 own, uncommitted files, or an agent or another operation in the checkout the branch stays as it is,
-and the command says why and exits 0. An interrupted pull can leave changed files; the next one then
-reports them as uncommitted, and Git restores them. When the pull changes the Project Home's
+and the command says why and exits 0. An interrupted pull can leave `index.lock`, changed files and
+new files. When no Git process runs in the checkout, delete the lock (`git rev-parse --git-path
+index.lock` prints its path), run `git restore --staged --worktree .` and remove the new files. When the pull changes the Project Home's
 `.nevo/`, the Git settings and definitions apply at once; what the Runtime reads at its start, such as
 Sessions and authorization, applies after a restart.
 

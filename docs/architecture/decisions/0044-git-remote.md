@@ -99,6 +99,9 @@ credentials the Engine does not have, and its result is on another machine.
 - Commits that are only on the local integration branch no longer reach a Specification through Update
   branch. The state shows how many there are.
 - The state is as old as the last fetch, and says so.
+- A pull writes the checkout under the control lock, and other operations wait at most 5 seconds for
+  it. With Git LFS the files are downloaded during that time, so a large pull can refuse them with
+  `CONTROL_LOCK_BUSY`. Nothing is lost; they can be repeated.
 - Not decided here: a Git host's API, pull requests, checks, pushing the integration branch, tags,
   submodules, several remotes per project.
 

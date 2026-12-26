@@ -23,6 +23,9 @@ import { BranchRemoteError } from './errors';
 import { fetchProjectRemote, type RepositoryRemoteState } from './fetch';
 import { readTargetRemoteState, type BranchRemoteState } from './state';
 
+/** Killing the merge leaves a half-written checkout, so it gets the time a large one needs. */
+const CHECKOUT_TIMEOUT_MS = 5 * 60_000;
+
 /** What a pull did to a local branch. A reason is information: the branch is as it was. */
 export type FastForward =
   | { readonly moved: true; readonly from: string; readonly to: string }
@@ -166,7 +169,8 @@ const refResource = (branch: string): string => 'ref:refs/heads/' + branch.toLow
 /**
  * Moves `branch` forward to the remote's, as of the last fetch, or says why not. Local only; the
  * caller holds the control lock. No journal: Git moves the ref last, so a pull killed in the middle
- * leaves changed files, and the next one answers `dirty`.
+ * leaves `index.lock`, changed files and new untracked ones, and the next one answers `dirty`. The
+ * user cleans up: SpecFlow cannot tell those files from the user's own.
  */
 async function fastForward(
   engine: SpecFlowEngine,
@@ -211,6 +215,7 @@ async function fastForward(
       expectedTargetBranch: branch,
       disabledHooksDirectory: await disabledIntegrationHooksDirectory(engine),
       sourceCommit: to,
+      timeoutMs: CHECKOUT_TIMEOUT_MS,
     });
   }
 

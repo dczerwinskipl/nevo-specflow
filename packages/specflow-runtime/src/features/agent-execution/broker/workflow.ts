@@ -13,6 +13,7 @@ import {
   type AgentTurnIdentity,
   type WorkflowDependencies,
   type OwnedExecution,
+  type RegisteredFiles,
 } from '@nevo/specflow-engine';
 
 import type { CapabilityBinding } from '../capability/registry';
@@ -33,12 +34,8 @@ export function createEngineBrokerWorkflow(open: {
   attempts(): Promise<AgentAttemptDependencies>;
   /** The artifacts a finish may hand over; `undefined` when the Runtime has none. */
   artifacts(): HandedOverArtifacts | undefined;
-  /** The text of a registered document of the Specification or Task, when it is there. */
-  documentText?(
-    specId: string,
-    taskId: string | undefined,
-    path: string,
-  ): Promise<string | undefined>;
+  /** The registered documents of the Specification or Task. */
+  files?(specId: string, taskId: string | undefined): Promise<RegisteredFiles>;
   /**
    * The commit state of an ad-hoc note's (or note change's) document operation (its id is the note
    * id, or the event id), or `undefined` when there is none (Git off, or its record is no longer kept).
@@ -195,9 +192,7 @@ export function createEngineBrokerWorkflow(open: {
         input.artifacts ?? [],
         {
           toTask: binding.scope.taskId !== undefined,
-          textAt: (path) =>
-            open.documentText?.(binding.specId, binding.scope.taskId, path) ??
-            Promise.resolve(undefined),
+          ...(open.files ? { files: () => open.files!(binding.specId, binding.scope.taskId) } : {}),
         },
       );
       const result = await proposeAgentFinishWithDocuments(await open.attempts(), {

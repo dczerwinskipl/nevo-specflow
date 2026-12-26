@@ -67,6 +67,26 @@ describe('the pictures of agent HTML', () => {
     expect(pictureReferences({ html: words }).files).toEqual(['a.jpg']);
   });
 
+  it('are found in strings and lists of a script, and beside a query or a fragment', () => {
+    const address = `artifact:${id}`;
+    const html = String.raw`<script>a=[\`a.jpg\`, "<img src=\"b.jpg\">"]</script>
+      <i data-all="c.jpg;d.jpg|${address}"><img src="e.jpg?v=2&amp;w=3"><img src="f.jpg#x"><img src="${address}?v=2">`;
+    const { artifacts, files } = pictureReferences({ html });
+    expect(files).toEqual(['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg', 'e.jpg', 'f.jpg']);
+    expect([...artifacts]).toEqual([[address, 2]]);
+
+    // Data with a query after it is no picture.
+    const { body } = framedHtml({
+      content: Buffer.from(html),
+      styles: undefined,
+      pictures: new Map([
+        ['e.jpg', png],
+        ['f.jpg', png],
+      ]),
+    });
+    expect(body).toContain(`<img src="${data}"><img src="${data}#x">`);
+  });
+
   it('get other addresses in a document', () => {
     expect(
       withReferences(`<img src="artifact:${id}@1">`, new Map([[`artifact:${id}@1`, 'a/b.jpg']])),
@@ -88,6 +108,10 @@ describe('the pictures of agent HTML', () => {
       '<style ',
       '= ',
       '<a b ',
+      '\\',
+      'a.jpg?',
+      'a.jpg?&amp;',
+      'a.jpg?&a',
     ]) {
       const html = `"${part.repeat(400_000 / part.length)}`;
       pictureReferences({ html });

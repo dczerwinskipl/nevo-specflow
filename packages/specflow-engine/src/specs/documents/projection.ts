@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { sha256Hex } from '../../hash';
 import { authoringOf } from '../document-authoring';
-import { originOf } from '../document-origin';
+import { isBroughtFile, originOf } from '../document-origin';
 
 import type {
   ArchetypeDefined,
@@ -295,7 +295,7 @@ function projectDocumentNodes(
       const editable = !archived && isEditable(file);
       const target = { kind: 'file', path: file.path } as const;
       const marker = context.commits.markers.get(file.path);
-      const minCount = entry ? (minCountByType.get(entry.type) ?? 0) : 0;
+      const minCount = entry && !isBroughtFile(entry) ? (minCountByType.get(entry.type) ?? 0) : 0;
 
       return {
         id: entry ? entry.id : deriveUnclassifiedDocumentId(file.path),

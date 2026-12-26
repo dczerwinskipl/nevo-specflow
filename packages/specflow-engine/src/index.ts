@@ -138,6 +138,7 @@ export {
   openTaskDocument,
   readDocumentPictures,
   readRegisteredDocumentSummaries,
+  readRegisteredFiles,
   readSpecificationDocument,
   readSpecificationDocumentTree,
   readTaskDocument,
@@ -155,6 +156,8 @@ export {
   type OpenedDocument,
   type OpenedDocumentMetadata,
   type RegisteredDocumentSummary,
+  type RegisteredFile,
+  type RegisteredFiles,
 } from './specs/documents/reading';
 export {
   applyDocumentChange,

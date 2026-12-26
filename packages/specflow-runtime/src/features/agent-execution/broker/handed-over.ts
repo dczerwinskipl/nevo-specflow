@@ -9,7 +9,7 @@ import {
   type ArtifactMediaType,
   type ArtifactType,
 } from '@nevo/specflow-contracts/sessions';
-import { WorkflowError, type FinishDocument } from '@nevo/specflow-engine';
+import { WorkflowError, type FinishDocument, type RegisteredFiles } from '@nevo/specflow-engine';
 
 import { pageWithPictures, sourcesBeside } from './page-with-pictures';
 import { SessionError } from '../../sessions/errors';
@@ -50,8 +50,10 @@ export interface HandedOverArtifacts {
 export interface HandOverTarget {
   /** The folder of a Task has no folders in it: files stand beside their page, named after it. */
   readonly toTask: boolean;
-  /** The text of the registered document at a path, when there is one. */
-  readonly textAt?: (path: string) => Promise<string | undefined>;
+  /** The documents that are there now. */
+  readonly files?: () => Promise<RegisteredFiles>;
+  /** The HTML of the pages of the same finish by their paths. */
+  readonly pages?: ReadonlyMap<string, string>;
 }
 
 /** A document a finish hands over, with the artifact version it is made from. */
@@ -104,20 +106,35 @@ export async function handedOverDocuments(
   }
 
   assertBounds(named);
+  const read: { readonly named: (typeof named)[number]; readonly artifact: HandedOverVersion }[] =
+    [];
+  for (const each of named) {
+    const artifact = await versionOf(artifacts, sessionId, each);
+    assertExtension(artifact, each.path);
+    read.push({ named: each, artifact });
+  }
+
+  const pages = new Map(
+    read.flatMap(({ named: { path }, artifact: { type, content } }) =>
+      type === 'html' ? [[path, content.toString('utf8')] as const] : [],
+    ),
+  );
   const documents: HandedOver[] = [];
-  for (const { reference, artifactId, version, path, type } of named) {
-    const artifact = await versionOf(artifacts, sessionId, { artifactId, version });
-    assertExtension(artifact, path);
+  for (const { named: each, artifact } of read) {
+    const { reference, artifactId, version, path, type } = each;
     const origin = {
       ref: artifactAddress(artifactId, version),
       sessionId: artifact.sourceSessionId,
     };
     const { content, files, uses } =
       artifact.type === 'html'
-        ? await pageWithPictures(artifact, path, target)
+        ? await pageWithPictures(artifact, path, { ...target, pages })
         : {
             content: fileOf(artifact),
-            files: artifact.type === 'image' ? sourcesBeside(path, artifact.credit) : undefined,
+            files:
+              artifact.type === 'image'
+                ? await sourcesBeside(path, artifact.credit, target)
+                : undefined,
             uses: undefined,
           };
     documents.push({

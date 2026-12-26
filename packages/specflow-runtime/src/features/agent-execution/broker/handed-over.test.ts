@@ -181,93 +181,214 @@ describe('the artifacts a finish hands over', () => {
     ]);
   });
 
-  it('keeps the files a page still names by relative addresses, with who made them', async () => {
-    const line = (file: string) =>
-      `- \`${file}\`: Ann, CC BY 4.0, Pexels: <https://www.pexels.com/1/>`;
-    const textAt = vi.fn(() =>
-      Promise.resolve(
-        ['# Photographs of page.html', '', line('a-1.jpg'), line('b-2.jpg')].join('\n'),
-      ),
+  const credit = { source: 'S', page: 'https://a.test/', author: 'Bo', licence: 'CC0' };
+  const lineOf = (file: string) => `- \`${file}\`: Bo, CC0, S: <https://a.test/>`;
+  const listOf = (...lines: string[]) =>
+    ['# Photographs of page.html', '', 'File, author, licence and page.', '', ...lines, ''].join(
+      '\n',
     );
-    const handOver = async (stored: Parameters<typeof artifacts>[0], toTask = false) => {
-      const [handedOver] = await handedOverDocuments(
-        artifacts(stored),
-        'session-now',
-        [`${ID}@2=${toTask ? '' : 'ux/'}page.html`],
-        { toTask, textAt },
-      );
-      const { files = [], uses } = handedOver!.document;
+  /** The registered files by path: their text, and the document that brought them. */
+  const projectOf = (
+    texts: Readonly<Record<string, string>>,
+    broughtBy: Readonly<Record<string, string>>,
+    changed: readonly string[] = [],
+  ) => {
+    const text = vi.fn((path: string) => Promise.resolve(texts[path]));
 
-      return {
-        uses,
-        files: files.map(({ path }) => path),
-        lines: String(files.at(-1)?.content ?? '')
-          .split('\n')
-          .filter((text) => text.startsWith('- ')),
-      };
+    return {
+      text,
+      documents: Object.keys({ ...texts, ...broughtBy }).map((path) => ({
+        path,
+        ...(path in broughtBy ? { broughtBy: broughtBy[path]! } : {}),
+        changed: () => Promise.resolve(changed.includes(path)),
+      })),
     };
+  };
 
-    const text = '<img src="page-photos/a-1.jpg" alt="b-2.jpg">';
-    expect(await handOver({ text })).toEqual({
-      uses: ['ux/page-photos/a-1.jpg'],
-      files: ['ux/page-photos/SOURCES.md'],
-      lines: [line('a-1.jpg')],
+  /** What a hand-over of `ux/page.html` keeps of two photographs, and its list afterwards. */
+  async function handOverAgain(
+    stored: Parameters<typeof artifacts>[0],
+    {
+      list = listOf(lineOf('pool-11111111.jpg'), lineOf('quay-22222222.jpg')),
+      texts = {},
+      changed = [],
+    }: {
+      list?: string;
+      texts?: Readonly<Record<string, string>>;
+      changed?: readonly string[];
+    } = {},
+  ) {
+    const project = projectOf(
+      { ...texts, 'ux/page-photos/SOURCES.md': list, 'ux/page.html': 'pool quay' },
+      Object.fromEntries(
+        ['pool-11111111.jpg', 'quay-22222222.jpg', 'SOURCES.md'].map((file) => [
+          `ux/page-photos/${file}`,
+          'ux/page.html',
+        ]),
+      ),
+      changed,
+    );
+    const [handedOver] = await handedOverDocuments(
+      artifacts(stored),
+      'session-now',
+      [`${ID}@2=ux/page.html`],
+      { toTask: false, files: () => Promise.resolve(project) },
+    );
+    const { files = [], uses = [] } = handedOver!.document;
+    const written = files.find(({ path }) => path === 'ux/page-photos/SOURCES.md');
+
+    return {
+      uses: uses.map((path) => path.slice('ux/page-photos/'.length)),
+      list: written && String(written.content),
+      read: project.text.mock.calls.map(([path]) => path),
+    };
+  }
+
+  it.each([
+    ['an address', '<img src="page-photos/pool-11111111.jpg">'],
+    ['an encoded address', '<img src="page-photos/pool%2D11111111.jpg?v=2">'],
+    ['a template string', '<script>a=[`page-photos/pool-11111111.jpg`]</script>'],
+    [
+      'escaped quotes',
+      String.raw`<script>a="<img src=\"page-photos/pool-11111111.jpg\">"</script>`,
+    ],
+    ['a list of its own', '<div data-photos="quay.jpg|page-photos/pool-11111111.jpg;b">'],
+    ['a name without its extension', "<script>show('page-photos/' + 'POOL-11111111' + e)</script>"],
+  ])('keeps a photograph a page still names in %s', async (_name, text) => {
+    expect(await handOverAgain({ text })).toEqual({
+      uses: ['pool-11111111.jpg'],
+      list: listOf(lineOf('pool-11111111.jpg')),
+      read: ['ux/page-photos/SOURCES.md'],
     });
-    expect(textAt).toHaveBeenCalledWith('ux/page-photos/SOURCES.md');
+  });
 
-    const reference = 'artifact:22222222-2222-4222-8222-222222222222@1';
+  it('adds new photographs to the list and leaves everything a person wrote in it', async () => {
+    const reference = 'artifact:33333333-2222-4222-8222-222222222222@1';
     const picture = {
       reference,
-      artifactId: '22222222-2222-4222-8222-222222222222',
+      artifactId: '33333333-2222-4222-8222-222222222222',
       version: 1,
       title: 'New',
       mediaType: 'image/jpeg' as const,
       data: Buffer.from('jpeg'),
-      credit: { source: 'S', page: 'https://a.test/', author: 'Bo', licence: 'CC0' },
+      credit,
     };
-    const mixed = await handOver({
-      text: `${text}<img src="${reference}">`,
-      pictures: [picture],
-    });
-    expect(mixed.files).toEqual(['ux/page-photos/new-22222222.jpg', 'ux/page-photos/SOURCES.md']);
-    expect(mixed.lines).toEqual([
-      line('a-1.jpg'),
-      '- `new-22222222.jpg`: Bo, CC0, S: <https://a.test/>',
-    ]);
-
-    // A gallery that writes the folder once, and a page that had another name before.
-    const script = '<script>show("page-photos/", ["a-1.jpg"])</script>';
-    expect(await handOver({ text: script })).toMatchObject({ lines: [line('a-1.jpg')] });
-    const { uses } = await handOver({ text: '<img src="old-photos/c-3.jpg">' });
-    expect(uses).toEqual(
-      expect.arrayContaining(['ux/old-photos/c-3.jpg', 'ux/old-photos/SOURCES.md']),
+    const own = 'The licence of `garden` is paid.';
+    const renamed = lineOf('garden-44444444.jpg');
+    const list = ['# Ours', '', lineOf('pool-11111111.jpg'), renamed, '', own, ''];
+    const stored = { text: `<img src="${reference}">`, pictures: [picture] };
+    expect((await handOverAgain(stored, { list: list.join('\r\n') })).list).toBe(
+      ['# Ours', '', renamed, lineOf('new-33333333.jpg'), '', own, ''].join('\r\n'),
     );
 
-    expect(await handOver({ text: '<img src="page-photos-b-2.jpg">' }, true)).toEqual({
-      uses: expect.arrayContaining(['page-photos-b-2.jpg']) as string[],
-      files: ['page-photos-SOURCES.md'],
-      lines: [line('b-2.jpg')],
+    // Without a photograph the list goes, unless somebody wrote in it or a line has another owner.
+    expect((await handOverAgain({ text: '' })).list).toBeUndefined();
+    expect((await handOverAgain({ text: '' }, { list: `${listOf()}${own}` })).list).toContain(own);
+    expect((await handOverAgain({ text: '' }, { list: listOf(renamed) })).list).toContain(renamed);
+    expect(
+      await handOverAgain({ text: '' }, { changed: ['ux/page-photos/quay-22222222.jpg'] }),
+    ).toMatchObject({ uses: ['quay-22222222.jpg'], list: listOf(lineOf('quay-22222222.jpg')) });
+  });
+
+  it('keeps a photograph another page of the project shows, or one of the same finish', async () => {
+    const shows = 'page-photos/quay-22222222.jpg';
+    const texts = { 'ux/b.html': `<img src="${shows}">`, 'ux/a.yaml': 'pool-11111111' };
+    expect(await handOverAgain({ text: '' }, { texts })).toMatchObject({
+      uses: ['quay-22222222.jpg'],
+      read: ['ux/b.html', 'ux/page-photos/SOURCES.md'],
     });
+
+    const port = artifacts();
+    port.version.mockImplementation((_session, _id, version) =>
+      Promise.resolve({
+        type: 'html',
+        title: 'Page',
+        mediaType: 'text/html',
+        sourceSessionId: 'session-earlier',
+        content: Buffer.from(version === 2 ? `<img src="${shows}">` : ''),
+      }),
+    );
+    const [page] = await handedOverDocuments(
+      port,
+      'session-now',
+      [`${ID}@1=ux/page.html`, `${ID}@2=ux/b.html:ux`],
+      {
+        toTask: false,
+        files: () => Promise.resolve(projectOf({}, { [`ux/${shows}`]: 'ux/page.html' })),
+      },
+    );
+    expect(page!.document.uses).toEqual([`ux/${shows}`]);
+  });
+
+  it('keeps the files of a page that had another name before, and those in a Task', async () => {
+    const handOver = async (brought: readonly string[], page: string, toTask: boolean) => {
+      const list = brought.find((path) => path.endsWith('SOURCES.md'))!;
+      const project = projectOf(
+        { [list]: listOf(lineOf('pool-11111111.jpg'), lineOf('quay-22222222.jpg')) },
+        Object.fromEntries(brought.map((path) => [path, page])),
+      );
+      const [handedOver] = await handedOverDocuments(
+        artifacts({ text: '<img src="pool-11111111.jpg">' }),
+        'session-now',
+        [`${ID}@2=${page}`],
+        { toTask, files: () => Promise.resolve(project) },
+      );
+      const { uses, files = [] } = handedOver!.document;
+
+      return { uses, files: files.map(({ path, content }) => [path, String(content)]) };
+    };
+
+    for (const [beside, page, toTask] of [
+      ['ux/old-photos/', 'ux/page.html', false],
+      ['page-photos-', 'page.html', true],
+    ] as const) {
+      const brought = ['pool-11111111.jpg', 'quay-22222222.jpg', 'SOURCES.md'];
+      expect(
+        await handOver(
+          brought.map((file) => `${beside}${file}`),
+          page,
+          toTask,
+        ),
+      ).toEqual({
+        uses: [`${beside}pool-11111111.jpg`],
+        files: [[`${beside}SOURCES.md`, listOf(lineOf('pool-11111111.jpg'))]],
+      });
+    }
   });
 
   it('writes the author and the licence of a photograph beside it', async () => {
-    const credit = { source: 'S', page: 'https://a.test/', author: 'Bo', licence: 'CC BY-SA 4.0' };
     const image = { type: 'image', mediaType: 'image/jpeg', content: PNG } as const;
-    const filesOf = async (stored: Parameters<typeof artifacts>[0]) => {
-      const [handedOver] = await handedOverDocuments(artifacts(stored), 'session-now', [
-        `${ID}@2=ux/quay.jpg:photo`,
-      ]);
+    const list = 'ux/quay.jpg.SOURCES.md';
+    const filesOf = async (stored: Parameters<typeof artifacts>[0], earlier?: string) => {
+      const [handedOver] = await handedOverDocuments(
+        artifacts(stored),
+        'session-now',
+        [`${ID}@2=ux/quay.jpg:photo`],
+        {
+          toTask: false,
+          files: () =>
+            Promise.resolve(
+              earlier === undefined
+                ? projectOf({}, {})
+                : projectOf({ [list]: earlier }, { [list]: 'ux/quay.jpg' }),
+            ),
+        },
+      );
 
       return handedOver!.document.files!.map(({ path, content }) => [path, String(content)]);
     };
 
-    expect(await filesOf({ ...image, credit })).toEqual([
-      [
-        'ux/quay.jpg.SOURCES.md',
-        '# Photographs of quay.jpg\n\nFile, author, licence and page.\n\n- `quay.jpg`: Bo, CC BY-SA 4.0, S: <https://a.test/>\n',
-      ],
-    ]);
+    const written = `# Photographs of quay.jpg\n\nFile, author, licence and page.\n\n${lineOf('quay.jpg')}\n`;
+    expect(await filesOf({ ...image, credit })).toEqual([[list, written]]);
     expect(await filesOf(image)).toEqual([]);
+
+    // Another photograph at the same path has another author; the note of a person stays.
+    const earlier = `${written.replace('Bo', 'Ann')}\nPaid.\n`;
+    const [[, again] = []] = await filesOf({ ...image, credit }, earlier);
+    expect(again).toContain(`${lineOf('quay.jpg')}\n`);
+    expect(again).toContain('\nPaid.\n');
+    expect(again).not.toContain('Ann');
+    expect(await filesOf(image, written)).toEqual([]);
   });
 
   it.each<[string, Parameters<typeof artifacts>[0], string, string]>([

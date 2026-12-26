@@ -17,8 +17,12 @@ export interface ArtifactPictureReference {
 
 const ARTIFACT =
   'artifact:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:@[1-9][0-9]{0,6})?';
-/** A relative path to an image, alone between quotes, brackets, spaces or commas. */
-const FILE = String.raw`(?<=["'(=,;\s])[^"'()=,;&\s<>\\:]{1,400}\.(?:jpe?g|png|gif|webp|svg)(?=["'),&\s>])`;
+/** What a list, a string or an attribute ends an address with. */
+const EDGE = '"\'`(),;|\\\\\\s';
+/** A relative path to an image, alone between quotes, brackets, spaces or the separators of a list. */
+const FILE = String.raw`(?<=[=${EDGE}])[^=:&<>#?${EDGE}]{1,400}\.(?:jpe?g|png|gif|webp|svg)(?=[&>#?${EDGE}])`;
+/** The query after an address. The bytes in place of the address have none. */
+const QUERY = String.raw`(?:\?(?:[^&<>#${EDGE}]|&(?:amp;)?(?=[\w-]+=))*)?`;
 
 const ATTRIBUTE = /([^\s"'>/=]+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]*))?/gu;
 /** Attributes that are words for a person, or the name of a file. */
@@ -86,13 +90,16 @@ function replaceEach(
   const words = kind === 'html' ? wordsOf(text) : [];
   let next = 0;
 
-  return text.replace(new RegExp(`${ARTIFACT}|${FILE}`, 'giu'), (found, offset: number) => {
-    while (next < words.length && words[next]![1] <= offset) {
-      next++;
-    }
+  return text.replace(
+    new RegExp(`(${ARTIFACT}|${FILE})${QUERY}`, 'giu'),
+    (found, reference: string, offset: number) => {
+      while (next < words.length && words[next]![1] <= offset) {
+        next++;
+      }
 
-    return (words[next]?.[0] ?? Infinity) <= offset ? found : (replacement(found) ?? found);
-  });
+      return (words[next]?.[0] ?? Infinity) <= offset ? found : (replacement(reference) ?? found);
+    },
+  );
 }
 
 const TO_ARTIFACT = new RegExp(`^${ARTIFACT}$`, 'u');

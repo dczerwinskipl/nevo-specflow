@@ -1,12 +1,4 @@
-import {
-  DocumentError,
-  readSpecificationDocument,
-  readSpecificationDocumentTree,
-  readTaskDocument,
-  readTaskDocuments,
-  resolveSpecificationForRead,
-  type SpecFlowEngine,
-} from '@nevo/specflow-engine';
+import { resolveSpecificationForRead, type SpecFlowEngine } from '@nevo/specflow-engine';
 
 import {
   createEngineDocumentWriteSource,
@@ -14,41 +6,6 @@ import {
   type EngineDocumentWriteOptions,
 } from '../../documents';
 import type { BrokerDocuments } from './dispatch';
-
-/** The text of the registered document at `path`; `undefined` when there is no such text. */
-export async function registeredDocumentText(
-  engine: SpecFlowEngine,
-  specId: string,
-  taskId: string | undefined,
-  path: string,
-): Promise<string | undefined> {
-  const { documents } =
-    taskId === undefined
-      ? await readSpecificationDocumentTree(engine, specId)
-      : await readTaskDocuments(engine, specId, taskId);
-  const document = documents.find(
-    (each) => each.path === path && each.classification === 'registered',
-  );
-  if (!document) {
-    return undefined;
-  }
-
-  try {
-    const { content } =
-      taskId === undefined
-        ? await readSpecificationDocument(engine, specId, document.id)
-        : await readTaskDocument(engine, specId, taskId, document.id);
-
-    return content;
-  } catch (error) {
-    // Its file is gone, or it is no text any more.
-    if (error instanceof DocumentError) {
-      return undefined;
-    }
-
-    throw error;
-  }
-}
 
 /**
  * The broker's document writes: the Engine write source the document routes use, opened per call

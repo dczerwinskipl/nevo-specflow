@@ -1,5 +1,6 @@
 import type { DocumentIssue, RequirementResult } from '@nevo/specflow-contracts/documents';
 
+import { isBroughtFile } from '../document-origin';
 import type { ManifestArchetype, ManifestDocument } from '../model';
 
 /**
@@ -61,7 +62,8 @@ export function validateDocuments(input: DocumentValidationInput): DocumentValid
 
   const counts = new Map<string, number>();
   for (const document of input.documents) {
-    if (observed.has(document.path)) {
+    // A file that another document brought along is a part of it, not one more document of the type.
+    if (observed.has(document.path) && !isBroughtFile(document)) {
       counts.set(document.type, (counts.get(document.type) ?? 0) + 1);
     }
   }

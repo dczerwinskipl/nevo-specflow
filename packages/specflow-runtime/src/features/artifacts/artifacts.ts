@@ -96,56 +96,68 @@ export function createArtifacts(options: {
         ...(version !== undefined ? { version } : {}),
       });
 
-    return {
-      async publish(input) {
+    /** The publications that began so far: an agent may ask for one before it has its answer. */
+    let published: Promise<unknown> = Promise.resolve();
+
+    async function publish(input: unknown): Promise<ArtifactVersion> {
+      running();
+      const { type, title, artifactId, ...source } = parsePublication(input);
+      const { data, mediaType, styles } = await publicationContent(
+        { type, ...source },
+        turn.workspace,
+      );
+      const digest = digestOf(data);
+      const stylesDigest = styles && digestOf(styles);
+
+      return queued(async () => {
         running();
-        const { type, title, artifactId, ...source } = parsePublication(input);
-        const { data, mediaType, styles } = await publicationContent(
-          { type, ...source },
-          turn.workspace,
-        );
-        const digest = digestOf(data);
-        const stylesDigest = styles && digestOf(styles);
-
-        return queued(async () => {
-          running();
-          try {
-            await files.write(digest, data);
-            if (styles && stylesDigest) {
-              await files.write(stylesDigest, styles);
-            }
-
-            return await store().call<ArtifactVersion>({
-              op: 'publish-artifact',
-              sessionId,
-              turnId,
-              invocationId,
-              ...(modelId !== undefined ? { modelId } : {}),
-              publication: {
-                type,
-                ...(title !== undefined ? { title } : {}),
-                ...(artifactId !== undefined ? { artifactId } : {}),
-              },
-              content: {
-                digest,
-                bytes: data.length,
-                mediaType,
-                ...(stylesDigest ? { stylesDigest } : {}),
-              },
-            });
-          } catch (error) {
-            await removeUnused().catch(() => undefined);
-
-            throw error;
+        try {
+          await files.write(digest, data);
+          if (styles && stylesDigest) {
+            await files.write(stylesDigest, styles);
           }
-        });
+
+          return await store().call<ArtifactVersion>({
+            op: 'publish-artifact',
+            sessionId,
+            turnId,
+            invocationId,
+            ...(modelId !== undefined ? { modelId } : {}),
+            publication: {
+              type,
+              ...(title !== undefined ? { title } : {}),
+              ...(artifactId !== undefined ? { artifactId } : {}),
+            },
+            content: {
+              digest,
+              bytes: data.length,
+              mediaType,
+              ...(stylesDigest ? { stylesDigest } : {}),
+            },
+          });
+        } catch (error) {
+          await removeUnused().catch(() => undefined);
+
+          throw error;
+        }
+      });
+    }
+
+    return {
+      publish(input) {
+        const publication = publish(input);
+        published = Promise.allSettled([published, publication]);
+
+        return publication;
       },
       async list() {
+        await published;
         running();
 
         return store().call<ListedArtifact[]>({ op: 'artifacts', sessionId, reader: 'agent' });
       },
       async read(input) {
+        await published;
         running();
         const { offset = 0, ...asked } = parseRead(input);
         const { artifact, digest, stylesDigest } = await stored(asked);
@@ -158,6 +170,7 @@ export function createArtifacts(options: {
         };
       },
       async view(input, cancelled) {
+        await published;
         running();
         const asked = parseView(input);
         const { artifact, digest, stylesDigest } = await stored(asked);

@@ -34,6 +34,10 @@ async function call(command: { op: string } & Record<string, unknown>): Promise<
     return digests;
   }
 
+  if (command.op === 'artifacts') {
+    return digests;
+  }
+
   if (command.op === 'artifact') {
     return { artifact: { ...latest, artifactId }, digest: digests.at(-1), stylesDigest };
   }
@@ -87,6 +91,25 @@ beforeEach(async () => {
   take.mockReset();
 });
 afterEach(() => rm(root, { recursive: true, force: true }));
+
+it('reads, lists and looks after what the same Turn began to publish before', async () => {
+  const row = Promise.withResolvers<void>();
+  beforeRow = () => row.promise;
+  const agent = turn();
+  take.mockRejectedValue(new PictureRefusal('No browser.'));
+  const publication = agent.publish({ type: 'html', title: 'Card', content: '<p>New</p>' });
+  const read = agent.read({ id: artifactId });
+  const view = agent.view({ id: artifactId }).catch(() => undefined);
+  const refused = agent.publish({ type: 'html' }).catch(() => 'refused');
+  const list = agent.list();
+  expect(await refused).toBe('refused');
+  row.resolve();
+  await publication;
+  expect((await read).data.toString()).toBe('<p>New</p>');
+  await view;
+  expect(take.mock.calls[0]![0].document.body).toContain('<p>New</p>');
+  expect(await list).toHaveLength(1);
+});
 
 describe('artifacts', () => {
   it('copies what it publishes and reads it back', async () => {

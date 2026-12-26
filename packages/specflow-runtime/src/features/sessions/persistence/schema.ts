@@ -6,7 +6,7 @@ import type { StoredSession } from './protocol';
 /** Meta key of the monotonic Session creation counter; `sessions.created_seq` is never rewritten. */
 export const CREATED_SEQ_KEY = 'created-seq';
 /** The current schema version; an older store is upgraded in place, a newer one is refused. */
-const SESSION_SCHEMA_VERSION = 5;
+const SESSION_SCHEMA_VERSION = 6;
 const LIST_COLUMNS = [
   'created_seq INTEGER',
   'archived_at TEXT',
@@ -102,12 +102,24 @@ export function initializeSessionSchema(db: DatabaseSync, get: StoreDatabase['ge
       addActivityColumns(db);
     }
 
+    if (current < 6) {
+      addArtifactStyles(db);
+    }
+
     db.exec(`PRAGMA user_version=${String(SESSION_SCHEMA_VERSION)}`);
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');
 
     throw error;
+  }
+}
+
+/** Schema v6: the digest of the style file of an `html` version. Runs inside the initialization transaction. */
+function addArtifactStyles(db: DatabaseSync): void {
+  const existing = db.prepare('PRAGMA table_info(artifact_versions)').all() as { name: string }[];
+  if (!existing.some((column) => column.name === 'styles')) {
+    db.exec('ALTER TABLE artifact_versions ADD COLUMN styles TEXT');
   }
 }
 

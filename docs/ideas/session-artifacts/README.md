@@ -27,9 +27,9 @@ related:
 
 # Session artifacts
 
-> **Status: direction, the mock of the whole experience and the [contract of PR 2](#contract-of-pr-2)
-> accepted by the owner on 2026-12-25; the security design of PR 3 is not accepted yet.** Owner
-> decisions are marked **[owner]**, the rest is a recommendation.
+> **Status: direction, the mock of the whole experience, the [contract of PR 2](#contract-of-pr-2) and
+> the [contract of PR 3](#contract-of-pr-3) accepted by the owner on 2026-12-25. PR 1 and PR 2 are
+> merged.** Owner decisions are marked **[owner]**, the rest is a recommendation.
 
 The four conditions of the architecture [owner]: publishing also in Plan; a model independent of
 format and provider; artifacts that can be kept independently of the Session; isolation of untrusted
@@ -141,14 +141,14 @@ versions, references and storage live in that service. A provider adapter only c
 | ------------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------- |
 | `publish_artifact` | `title`, `type`, `content` or `path`, optional `styles` and `artifactId` | The reference to paste                                              |
 | `list_artifacts`   | none                                                                     | Those of the Session and its Specification, each with its reference |
-| `read_artifact`    | `id`, optional `version`                                                 | The content and the reference                                       |
+| `read_artifact`    | `id`, optional `version` and `offset`                                    | The content and the reference; a long text in parts                 |
 
 - `content` goes directly to the Runtime; nothing is written to the repository first [owner].
 - `path` is for files that already exist in the checkout, mostly screenshots. The existing workspace
   file rules decide what may be read; the Runtime copies the bytes at once.
 - `artifactId` publishes the next version. It must be an artifact of the same Session or Specification.
 - Limits: 256 KiB for text, 10 MiB for an image, 20 publications in one Turn. A refusal names the
-  limit. PR 3 sets the limit for HTML.
+  limit.
 - **Allowed in every work mode, Plan included [owner].** Publishing changes no file of the project.
   A Plan Turn gets these three operations and no other write. Today a read-only Turn (Plan of Claude
   and Codex) has no capability at all, so it needs a narrow one of its own. Plan of Antigravity runs
@@ -248,12 +248,14 @@ The designed application need not look like SpecFlow [owner]. No setting names i
   design system. The role or the documentation of the design system names the file; several products in
   one repository simply have several files.
 - The Runtime copies the file into the version, under the same file rules as `path`, and puts it in the
-  frame before the content. An accepted design therefore does not change when the tokens do.
+  frame before the content. An accepted design therefore does not change when the tokens do. The next
+  version keeps it until the agent passes another file.
 - The frame sets light or dark on the document as `color-scheme` and `data-theme`. A file that switches
   by another attribute is adapted in the content; for Nevo UI that is `data-nevo-theme`.
 - The file may be a build output that Git ignores: for Nevo UI only the compiled
-  `packages/nevo-ui/dist/styles.css` (about 119 KB) holds all tokens for plain HTML. PR 3 decides
-  whether the file rules allow it, and what the agent is told when it is not built yet.
+  `packages/nevo-ui/dist/styles.css` (about 119 KB) holds all tokens for plain HTML. The file rules
+  allow it, for they do not look at `.gitignore`. When it is missing, the refusal says to build it first
+  or to publish without `styles`.
 - Only the text of the file is copied. A font it imports is not loaded, and the system font is used.
 - Nothing is provided beyond the file: no components and no library.
 
@@ -261,23 +263,31 @@ The designed application need not look like SpecFlow [owner]. No setting names i
 
 HTML from an agent is untrusted, whatever the provider and mode [owner].
 
-| Way of showing          | Protection                                                                                                             |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Inline and full preview | `<iframe sandbox="allow-scripts">`, and the content is served with `CSP: sandbox allow-scripts; default-src 'none'; …` |
-| Its own address         | A page of the application that embeds the same frame. The raw content is refused outside a frame                       |
-| Downloaded file         | A wrapper page with its own CSP that holds the content in a sandboxed `srcdoc` frame                                   |
+| Way of showing          | Protection                                                                                                                                                 |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Inline and full preview | `<iframe sandbox="allow-scripts allow-forms">`; the content comes with its own `CSP: sandbox …; default-src 'none'; …` and with `Connection-Allowlist: ()` |
+| Its own address         | A page of the application that embeds the same frame. The raw content is refused outside a frame                                                           |
+| Downloaded file         | A wrapper page with its own CSP that holds the content in a sandboxed `srcdoc` frame. It protects less, for a file has no headers                          |
 
-Never `allow-same-origin`. No second domain or port is needed.
+Never `allow-same-origin`, popups, modals, downloads or top navigation. No second domain or port is
+needed. The exact headers are in the [contract of PR 3](#contract-of-pr-3).
 
-**Verified in Chromium.** Network, images, cookies, storage, the parent page, popups and top
-navigation are blocked. Two holes were found, and both have a verified fix:
+**Measured in Chromium 161 and Firefox 159**, with 42 ways to reach another server. In the final design
+none arrived in either browser; without protection 37 and 33 did. Requests, images, forms, cookies,
+storage, the parent page, popups and top navigation are blocked by the sandbox and the CSP. The trials
+corrected four assumptions of this specification:
 
-- a frame can still **navigate itself** and carry data in the address. The application has no CSP
-  today; `frame-src 'self'` on it stops this. That header is a condition of showing any HTML;
-- raw content opened directly as a page can navigate too, also with the sandbox header. So the raw
-  address answers only requests of a frame (`Sec-Fetch-Dest: iframe`).
+- `frame-src 'self'` on the application stops the request of a frame that navigates itself, but Chromium
+  resolves the host name and opens a connection first, so data could leave inside a name;
+- CSP covers neither WebRTC nor `preconnect`. `Connection-Allowlist: ()` closes both, and the host name,
+  in Chrome and Edge from version 152. Firefox and Safari do not have it;
+- `Sec-Fetch-Dest` is not sent on plain HTTP to another host. Its absence therefore cannot mean a refusal,
+  and the first line of the Runtime's own script stops a page without a parent instead;
+- the exported file lets the same connections out, in every browser.
 
-The wrapped download let nothing out in the same attacks, and its scripts still run.
+**Accepted gap [owner, 2026-12-25].** Interactive proposals work in every browser. In Firefox and Safari a
+hostile script could send out by WebRTC what is in the proposal or typed into it; it cannot reach SpecFlow,
+the account or other files. The gap is recorded in #524.
 
 Other rules: SVG is shown as an image, never as markup. An image at a foreign address in a message is
 a link, not an automatic request. Who may read a Session that refers to an artifact, or another
@@ -291,9 +301,10 @@ shape and size:
 
 | Direction      | Message  | Meaning                                                        |
 | -------------- | -------- | -------------------------------------------------------------- |
-| From the frame | `size`   | Height of the content; the application limits it               |
-| From the frame | `answer` | A proposed answer: plain text up to 4 KiB, optional short data |
-| From the frame | `error`  | A script error, shown as "This preview has an error"           |
+| From the frame | `size`   | Height and width of the content; the application limits them   |
+| From the frame | `error`  | The first script error, or a script the policy blocked         |
+| From the frame | `escape` | Escape the content did not use; closes the full preview        |
+| From the frame | `answer` | PR 4: a proposed answer, plain text up to 4 KiB, optional data |
 | To the frame   | `theme`  | Light or dark                                                  |
 
 ## Answers from an artifact
@@ -354,8 +365,8 @@ Accepted by the owner on 2026-12-25. The decisions behind it are in
 | `image`: PNG, JPEG, GIF, WebP | `path`, checked by its first bytes          | 10 MiB  |
 | `image`: SVG                  | `content` or `path`, shown only as an image | 256 KiB |
 
-HTML and `styles` are refused until PR 3 can show them. Larger text does not fit the message limits of
-the provider adapters today, and a message over the limit ends the Turn.
+HTML and `styles` came with the [contract of PR 3](#contract-of-pr-3). Larger text does not fit the
+message limits of the provider adapters today, and a message over the limit ends the Turn.
 
 ### Names and versions
 
@@ -401,16 +412,115 @@ to the project.
 - Only an answer renders artifacts; the text between the agent's operations stays plain.
 - An artifact that cannot be read shows "Artefakt „…” nie jest dostępny."
 
+## Contract of PR 3
+
+Accepted by the owner on 2026-12-25, with the decisions about the gap of Firefox and Safari above and:
+
+- HTML can be downloaded as a file that works, although it protects less than SpecFlow [owner];
+- a proposal that froze the page is remembered, and then not started by itself, only if the application
+  can detect that reliably [owner].
+
+### HTML and `styles`
+
+| What     | Given as              | Limit                                         |
+| -------- | --------------------- | --------------------------------------------- |
+| `html`   | `content` or `path`   | 256 KiB, images and fonts as `data:` included |
+| `styles` | path of a `.css` file | 256 KiB; only with `html`; without `</style`  |
+
+- A publication that loads a script or a style sheet by address (`<script src>`,
+  `<link rel="stylesheet">`) is refused with the reason. It is a text check that helps the agent; the
+  headers protect.
+- `styles` is stored once by its digest, beside the digest of the content. The sweep knows both.
+- The next version keeps the styles of the previous one unless a new file is given. "The same content
+  again" compares both.
+- `read_artifact` returns at most 48 KiB of text at once and takes an `offset` in bytes, so an agent that
+  corrects a larger proposal can read all of it.
+- The read of a version has no `text` for HTML: a person sees it only in the frame.
+
+### The document in the frame
+
+`GET …/versions/:version/content` answers with one document: doctype, charset, viewport, one short script
+of the Runtime, a small base style, `styles`, then the content as the agent wrote it. There is no HTML
+parser; browsers merge a complete document after this prefix.
+
+```text
+Content-Type: text/html; charset=utf-8
+Content-Security-Policy: sandbox allow-scripts allow-forms; default-src 'none';
+  script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:;
+  media-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'
+Connection-Allowlist: ()
+X-Content-Type-Options: nosniff
+Referrer-Policy: no-referrer
+Cross-Origin-Resource-Policy: same-origin
+Cache-Control: private, no-cache
+ETag: digest of the document as sent
+Vary: Accept-Encoding, Sec-Fetch-Dest
+```
+
+- **Opened directly** it is refused: with `Sec-Fetch-Dest` present and not `iframe`, `403` and the plain
+  text "Open this preview in SpecFlow."; without that header the script stops a page that has no parent
+  before the content is parsed.
+- The base style: no margin, transparent inline, 4 px of padding inline for focus rings, and `[data-page]`,
+  which marks a whole screen that fills the window in the full preview. Anything else gets there a centred
+  column of the width of the conversation, with padding, and a single narrower element stands in its middle.
+- The script sets the theme (`data-theme` and `color-scheme` on the root), reports size, the first error and
+  an unused Escape, keeps links and submitted forms from leaving the page (Chromium would replace it with
+  an error page), and lets `focus()` and `scrollIntoView()` act only while the frame has the focus. A
+  dialog or popover that a script opens before that opens without taking the focus, and a dialog it closes
+  does not take the focus back. Content sized by `100vh` would grow with its frame without end, so the
+  script stops reporting after a few such steps. The script is a
+  convenience: whatever a frame sends is untrusted.
+- **Known limit, Firefox:** a script that runs while the person types elsewhere can still take the focus
+  with `select()` on a field, `window.focus()`, or a scripted click on a label or on a button that opens a
+  dialog or popover (`commandfor`, `popovertarget`). Chromium does not let a frame do this.
+
+### The page of the application
+
+Every response with `index.html` carries
+`Content-Security-Policy: frame-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'`. So
+SpecFlow cannot be embedded in another page. The development server of the UI sends the same.
+
+### The frame and its messages
+
+```html
+<iframe
+  sandbox="allow-scripts allow-forms"
+  allow=""
+  referrerpolicy="no-referrer"
+  name='{"theme":"dark","view":"inline"}'
+  src="/api/sessions/…/versions/2/content"
+></iframe>
+```
+
+The first theme and the view (`inline` or `window`) travel in `name`; without a theme the content follows
+the system. A message counts only when `event.source` is the window of this frame and `event.origin` is
+`'null'`. Everything else is ignored silently.
+
+| Direction | Shape                                                  | The application                                                       |
+| --------- | ------------------------------------------------------ | --------------------------------------------------------------------- |
+| From      | `{type:'size', height, width}`                         | Finite numbers, a height from 1; both are cut to 8 000 px             |
+| From      | `{type:'error', reason:'script' or 'blocked', detail}` | Keeps the first, cut to 300 characters, shown as text                 |
+| From      | `{type:'escape'}`                                      | Closes the full preview while the frame has the focus; ignored inline |
+| To        | `{type:'theme', theme:'light' or 'dark'}`              | Sent when the theme changes, to `'*'`: an opaque origin has no name   |
+
+The shapes, the limits and the check are in `@nevo/specflow-contracts/sessions`.
+
+### Download
+
+`GET …/versions/:version/export` answers with the wrapper as an attachment, for HTML only: a page without
+scripts of its own, with the same policy in `<meta>` and `frame-src 'none'`, that holds the document in a
+sandboxed `srcdoc` frame. The response has the CSP `sandbox` too, in case it is opened in place.
+
 ## Pull requests
 
 Each is useful alone. The order is fixed by dependencies.
 
-| PR                             | Contents                                                                                                                       | Done when                                                                                            |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| **1. Messages**                | Mermaid in messages, phone fixes, foreign images as links                                                                      | A diagram in an answer is readable and can be opened on a phone, also after turning it               |
-| **2. Artifacts**               | Model, storage, versions, the three operations on three providers in every mode, images and Mermaid inline, index in the panel | An agent in Plan publishes a screenshot and a diagram on each provider; no project file changes      |
-| **3. Interactive HTML**        | Isolated renderer, application CSP, `styles`, full preview, own address, download                                              | The attacks listed above fail in all three ways of showing; one file works in light, dark and 390 px |
-| **4. Working with a proposal** | Answers, versions as outputs of a step (`workflow finish --artifact`), reading from later Sessions                             | Claude makes three versions, the owner accepts the second, Codex implements exactly that one         |
+| PR                             | Contents                                                                                                                       | Done when                                                                                           |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| **1. Messages**                | Mermaid in messages, phone fixes, foreign images as links                                                                      | A diagram in an answer is readable and can be opened on a phone, also after turning it              |
+| **2. Artifacts**               | Model, storage, versions, the three operations on three providers in every mode, images and Mermaid inline, index in the panel | An agent in Plan publishes a screenshot and a diagram on each provider; no project file changes     |
+| **3. Interactive HTML**        | Isolated renderer, application CSP, `styles`, full preview, own address, download                                              | The attacks fail inside SpecFlow, except the accepted gap; one file works in light, dark and 390 px |
+| **4. Working with a proposal** | Answers, versions as outputs of a step (`workflow finish --artifact`), reading from later Sessions                             | Claude makes three versions, the owner accepts the second, Codex implements exactly that one        |
 
 They are stages of one feature, not four projects [owner]. Before PR 2 and PR 3 the owner accepts
 **one coherent mock of the whole experience**, after an independent UX review. It shows, each also on a
@@ -440,11 +550,12 @@ written with PR 2 and extended in PR 3.
 
 ## Verification status
 
-| Area                         | Status                                                                           |
-| ---------------------------- | -------------------------------------------------------------------------------- |
-| Claude in Plan               | Confirmed in a trial                                                             |
-| Antigravity in Plan          | Confirmed in a trial; its Plan mode is a separate defect (#515)                  |
-| Codex in Plan                | Transport only. A Turn with the model is needed before its transport is accepted |
-| Isolation in Chromium        | Confirmed in a trial                                                             |
-| Isolation in Safari, Firefox | To check. The iPhone is a condition of accepting PR 3                            |
-| Export of HTML               | Trial passed in Chromium; needs a security review in PR 3                        |
+| Area                        | Status                                                                           |
+| --------------------------- | -------------------------------------------------------------------------------- |
+| Claude in Plan              | Confirmed in a trial                                                             |
+| Antigravity in Plan         | Confirmed in a trial; its Plan mode is a separate defect (#515)                  |
+| Codex in Plan               | Transport only. A Turn with the model is needed before its transport is accepted |
+| Isolation in Chromium, Edge | Confirmed in a trial, WebRTC and host names included                             |
+| Isolation in Firefox        | Confirmed in a trial, except WebRTC, which counts as open (#524)                 |
+| Isolation in Safari         | To check. The iPhone is a condition of accepting PR 3                            |
+| Export of HTML              | Works in Chromium and Firefox; lets WebRTC and host names out (accepted)         |

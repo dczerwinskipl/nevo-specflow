@@ -1,0 +1,369 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test';
+import { settleViewport } from '../../../../../test-support/viewportSettle.stories-support';
+import { ManagedSession } from '../../ManagedSession';
+import { fixtureSessionId } from '../../managedSession.stories-support';
+import {
+  Environment,
+  NARROW_VIEWPORT,
+  WIDE_VIEWPORT,
+} from '../../managedSession.storyHelpers.stories-support';
+import { scrollOwnerSettled } from '../../managedSession.scrollPosition.stories-support';
+import {
+  htmlFixtures,
+  htmlReference,
+  htmlSessionApi,
+  htmlSnapshot,
+} from './htmlArtifacts.stories-support';
+
+/**
+ * Interactive proposals of an agent: in an answer, beside the conversation, in the full preview and
+ * at their own address. See `htmlArtifacts.stories-support.ts` for what these stories do not prove.
+ */
+const meta = {
+  title: 'SpecFlow/Screens/Managed Session/HTML Artifacts',
+  component: ManagedSession,
+  parameters: { layout: 'fullscreen' },
+  decorators: [
+    (Story) => (
+      <Environment>
+        <Story />
+      </Environment>
+    ),
+  ],
+  args: {
+    sessionId: fixtureSessionId,
+    owner: 'html-artifacts-story',
+    sessionContext: { scope: { kind: 'standalone' } },
+    api: htmlSessionApi(htmlSnapshot([])),
+  },
+} satisfies Meta<typeof ManagedSession>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const desktop = { globals: WIDE_VIEWPORT, tags: ['contract'] };
+const phone = { globals: NARROW_VIEWPORT, tags: ['contract'] };
+const { picker, rooms, broken, leaving } = htmlFixtures;
+
+const session = (owner: string, ...turns: Parameters<typeof htmlSnapshot>[0]) => ({
+  owner: `html-${owner}`,
+  api: htmlSessionApi(htmlSnapshot(turns)),
+});
+const versions = session(
+  'versions',
+  [
+    'Zaproponuj wybór godziny.',
+    [
+      'Godziny stoją w siatce, a zajęte są przerywane:',
+      htmlReference(picker, 1),
+      'Wybrana godzina pojawia się pod siatką.',
+    ],
+  ],
+  [
+    'Dodaj potwierdzenie.',
+    [
+      'Wybór kończy przycisk obok podsumowania:',
+      htmlReference(picker),
+      'Reszta ekranu się nie zmieniła.',
+    ],
+  ],
+);
+const tall = session('tall', [
+  'Pokaż całą listę sal.',
+  [
+    'Każda sala ma liczbę miejsc i piętro:',
+    htmlReference(rooms),
+    'Długą listę można zawęzić godziną.',
+  ],
+]);
+
+const frameOf = (within: ParentNode, title: string) =>
+  waitFor(async () => {
+    const frame = within.querySelector<HTMLIFrameElement>(`iframe[title="${title}"]`);
+    await expect(frame).not.toBeNull();
+    await expect(frame).toBeVisible();
+    await expect(frame!.parentElement!.offsetHeight).toBeGreaterThan(100);
+
+    return frame!;
+  });
+/** A message as the browser delivers one; only a frame with an opaque origin sends as `'null'`. */
+const deliver = (frame: HTMLIFrameElement, data: unknown, from: Partial<MessageEventInit> = {}) =>
+  window.dispatchEvent(
+    new MessageEvent('message', { data, origin: 'null', source: frame.contentWindow, ...from }),
+  );
+const twoPaints = () =>
+  new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+const preview = () => document.querySelector<HTMLElement>('[data-artifact-preview]');
+const scrollerOf = (canvasElement: HTMLElement) =>
+  canvasElement.querySelector<HTMLElement>('[data-session-scroller]')!;
+
+/** The proposal is as tall as its content, and only its own isolated frame can say so. */
+export const InAnAnswer: Story = {
+  ...desktop,
+  args: versions,
+  play: async ({ canvasElement }) => {
+    await settleViewport();
+    const frame = await frameOf(canvasElement, 'Wybór godziny');
+    await expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-forms');
+    const box = () => frame.parentElement!.getBoundingClientRect().height;
+    const before = box();
+    const size = { type: 'size', height: 900, width: 100 };
+    deliver(frame, size, { source: window });
+    deliver(frame, size, { origin: window.location.origin });
+    deliver(frame, { ...size, height: '900' });
+    deliver(frame, { ...size, type: 'navigate' });
+    await twoPaints();
+    await expect(box()).toBe(before);
+
+    deliver(frame, { ...size, height: 1e9 });
+    await waitFor(() => expect(frame.getBoundingClientRect().height).toBe(8000));
+    // Nobody acted in it, so growing far past the window cuts it; there is nothing to fold after.
+    const canvas = within(canvasElement);
+    await expect(box()).toBe(Math.round(window.innerHeight * 0.72));
+    await expect(canvas.getByRole('button', { name: 'Pokaż całość' })).toBeVisible();
+    deliver(frame, { ...size, height: window.innerHeight * 1.2 });
+    await waitFor(() => expect(box()).toBe(window.innerHeight * 1.2));
+    await expect(canvas.queryByRole('button', { name: 'Pokaż całość' })).toBeNull();
+    deliver(frame, { ...size, height: before });
+    await waitFor(() => expect(box()).toBe(before));
+    // Escape means something in the full preview only.
+    frame.focus();
+    deliver(frame, { type: 'escape' });
+    await twoPaints();
+    await expect(frame).toBeVisible();
+  },
+};
+
+export const InAnAnswerPhone: Story = {
+  ...phone,
+  args: versions,
+  play: async ({ canvasElement }) => {
+    await settleViewport(390, 844);
+    await frameOf(canvasElement, 'Wybór godziny');
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+    // No panel on a phone: the name opens the full preview.
+    await userEvent.click(
+      within(canvasElement).getAllByRole('button', { name: 'Otwórz podgląd: Wybór godziny' })[0]!,
+    );
+    await frameOf(preview()!, 'Wybór godziny');
+    await expect(preview()!.getBoundingClientRect().width).toBe(390);
+  },
+};
+
+/** A proposal clearly taller than the window is cut, and opens where the person looks or acts. */
+export const TallProposal: Story = {
+  ...desktop,
+  args: tall,
+  play: async ({ canvasElement }) => {
+    await settleViewport();
+    const frame = await frameOf(canvasElement, 'Lista sal');
+    const box = frame.parentElement!;
+    await expect(box.offsetHeight).toBe(Math.round(window.innerHeight * 0.72));
+    await scrollOwnerSettled(scrollerOf(canvasElement));
+    const top = () => box.getBoundingClientRect().top;
+    const canvas = within(canvasElement);
+
+    const cutTop = top();
+    await userEvent.click(canvas.getByRole('button', { name: 'Pokaż całość' }));
+    await expect(box.offsetHeight).toBeGreaterThan(window.innerHeight);
+    await twoPaints();
+    await expect(Math.abs(top() - cutTop)).toBeLessThan(1);
+
+    const close = canvas.getByRole('button', { name: 'Zwiń' });
+    close.scrollIntoView({ block: 'center' });
+    await scrollOwnerSettled(scrollerOf(canvasElement));
+    const pressed = close.getBoundingClientRect().top;
+    await userEvent.click(close);
+    await twoPaints();
+    await expect(box.offsetHeight).toBe(Math.round(window.innerHeight * 0.72));
+    await expect(Math.abs(close.getBoundingClientRect().top - pressed)).toBeLessThan(1);
+
+    const foldedTop = top();
+    frame.focus();
+    await canvas.findByRole('button', { name: 'Zwiń' });
+    await twoPaints();
+    await expect(box.offsetHeight).toBeGreaterThan(window.innerHeight);
+    await expect(Math.abs(top() - foldedTop)).toBeLessThan(1);
+    deliver(frame, { type: 'size', height: 300, width: 100 });
+    await waitFor(() => expect(canvas.queryByRole('button', { name: 'Zwiń' })).toBeNull());
+  },
+};
+
+/** The content may grow long after the person read on, with the focus still in it. */
+export const GrowsAwayFromTheReader: Story = {
+  ...desktop,
+  args: session(
+    'grows',
+    ['Zaproponuj wybór godziny.', ['Godziny stoją w siatce:', htmlReference(picker)]],
+    [
+      'Opisz sale.',
+      Array.from({ length: 40 }, (_, index) => `Sala ${index + 1} ma okna na dziedziniec.`),
+    ],
+  ),
+  play: async ({ canvasElement }) => {
+    await settleViewport();
+    const read = await within(canvasElement).findByText('Sala 20 ma okna na dziedziniec.');
+    const scroller = scrollerOf(canvasElement);
+    await scrollOwnerSettled(scroller);
+    void fireEvent.wheel(scroller);
+    scroller.scrollTop = 0;
+    const frame = await frameOf(canvasElement, 'Wybór godziny');
+    const box = frame.parentElement!;
+    frame.focus();
+    const grow = async (height: number) => {
+      deliver(frame, { type: 'size', height, width: 100 });
+      await waitFor(() => expect(box.offsetHeight).toBe(height));
+      await twoPaints();
+    };
+
+    void fireEvent.wheel(scroller);
+    read.scrollIntoView({ block: 'center' });
+    await scrollOwnerSettled(scroller);
+    await expect(box.getBoundingClientRect().bottom).toBeLessThan(0);
+    const before = read.getBoundingClientRect().top;
+    await grow(box.offsetHeight + 300);
+    await expect(Math.abs(read.getBoundingClientRect().top - before)).toBeLessThan(1);
+
+    void fireEvent.wheel(scroller);
+    scroller.scrollTop = scroller.scrollHeight;
+    await scrollOwnerSettled(scroller);
+    await grow(box.offsetHeight + 300);
+    await expect(
+      scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop,
+    ).toBeLessThanOrEqual(1);
+    await expect(canvasElement.querySelector('[data-return-to-latest]')).toBeNull();
+  },
+};
+
+export const TallProposalPhone: Story = {
+  ...phone,
+  args: tall,
+  play: async ({ canvasElement }) => {
+    await settleViewport(390, 844);
+    await frameOf(canvasElement, 'Lista sal');
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+    // The arrow to the end takes a press only on itself: "Show all" may stand level with it.
+    const scroller = scrollerOf(canvasElement);
+    await scrollOwnerSettled(scroller);
+    void fireEvent.wheel(scroller);
+    scroller.scrollTop = 0;
+    const arrow = await waitFor(() => {
+      const button = canvasElement.querySelector('[data-return-to-latest]');
+      if (!button) {
+        throw new Error('No arrow yet');
+      }
+
+      return button;
+    });
+    const { left, top, width, height } = arrow.getBoundingClientRect();
+    const pressed = (x: number) => document.elementFromPoint(x, top + height / 2);
+    await expect(arrow.contains(pressed(left + width / 2))).toBe(true);
+    await expect(arrow.parentElement!.contains(pressed(left - 40))).toBe(false);
+  },
+};
+
+/** The agent hears about a broken proposal only from the person: the message is prepared, not sent. */
+export const ScriptError: Story = {
+  ...desktop,
+  args: session('broken', [
+    'Pokaż, które godziny są zajęte.',
+    ['Zajętość widać przy każdej godzinie:', htmlReference(broken)],
+  ]),
+  play: async ({ canvasElement }) => {
+    await settleViewport();
+    await frameOf(canvasElement, 'Wybór godziny z zajętością');
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('button', { name: 'Napisz o tym do agenta' }));
+    const editor = canvasElement.querySelector<HTMLTextAreaElement>('#managed-message')!;
+    await expect(editor).toHaveFocus();
+    await expect(editor.value).toMatch(
+      /^W podglądzie „Wybór godziny z zajętością”, wersja 1, jest błąd skryptu: .*showOccupancy/,
+    );
+  },
+};
+
+/** Content that left for another page is gone; a new start brings it back. */
+export const LeftForAnotherPage: Story = {
+  ...desktop,
+  args: session('leaving', [
+    'Dodaj przejście do szczegółów.',
+    ['Szczegóły otwiera przycisk:', htmlReference(leaving)],
+  ]),
+  play: async ({ canvasElement }) => {
+    await settleViewport();
+    const frame = await frameOf(canvasElement, 'Szczegóły sali');
+    void fireEvent.load(frame);
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText('Nie udało się pokazać podglądu.')).toBeVisible();
+    await expect(canvasElement.querySelector('iframe')).toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: 'Spróbuj ponownie' }));
+    await frameOf(canvasElement, 'Szczegóły sali');
+    await expect(canvas.queryByText('Nie udało się pokazać podglądu.')).toBeNull();
+  },
+};
+
+/** The last start of this proposal froze the page, so it waits for the person. */
+export const FrozeThePage: Story = {
+  ...desktop,
+  args: session('froze', [
+    'Pokaż, które godziny są zajęte.',
+    ['Zajętość widać przy każdej godzinie:', htmlReference(picker, 1)],
+  ]),
+  beforeEach: () => {
+    const key = `nevo-specflow.preview-starting.artifact:${picker.artifact.artifactId}@1`;
+    localStorage.setItem(key, String(Date.now() - 60_000));
+
+    return () => localStorage.removeItem(key);
+  },
+  play: async ({ canvasElement }) => {
+    await settleViewport();
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findByText('Strona przestała odpowiadać, gdy ten podgląd się uruchamiał.'),
+    ).toBeVisible();
+    await expect(canvasElement.querySelector('iframe')).toBeNull();
+    // Which proposal waits, and the download, which starts nothing.
+    await expect(
+      await canvas.findByRole('button', { name: 'Więcej działań: Wybór godziny' }),
+    ).toBeVisible();
+  },
+};
+
+/** Beside the conversation, then in the full preview, which leaves the panel at the version chosen. */
+export const BesideAndFullPreview: Story = {
+  ...desktop,
+  args: versions,
+  play: async ({ canvasElement }) => {
+    await settleViewport();
+    await frameOf(canvasElement, 'Wybór godziny');
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      canvas.getAllByRole('button', { name: 'Otwórz obok rozmowy: Wybór godziny' })[0]!,
+    );
+    const stage = () => canvasElement.querySelector<HTMLElement>('[data-artifact-stage]');
+    await waitFor(() => expect(stage()).not.toBeNull());
+    await frameOf(stage()!, 'Wybór godziny');
+
+    const opener = canvas.getByRole('button', { name: 'Otwórz podgląd' });
+    await userEvent.click(opener);
+    await frameOf(preview()!, 'Wybór godziny');
+    const dialog = within(preview()!);
+    await userEvent.click(dialog.getByRole('radio', { name: 'Telefon' }));
+    await waitFor(() =>
+      expect(preview()!.querySelector('iframe')!.getBoundingClientRect().width).toBe(390),
+    );
+    await userEvent.click(dialog.getByRole('button', { name: 'Pokaż wersję 2' }));
+    const frame = await frameOf(preview()!, 'Wybór godziny');
+    // Without the focus the content cannot close anything.
+    deliver(frame, { type: 'escape' });
+    await twoPaints();
+    await expect(preview()).not.toBeNull();
+    frame.focus();
+    deliver(frame, { type: 'escape' });
+    await waitFor(() => expect(preview()).toBeNull());
+    await waitFor(() => expect(document.activeElement).toHaveAccessibleName('Otwórz podgląd'));
+    await expect(
+      within(stage()!.closest('[data-workspace-surface]')!).getByText('Wersja 2'),
+    ).toBeVisible();
+  },
+};

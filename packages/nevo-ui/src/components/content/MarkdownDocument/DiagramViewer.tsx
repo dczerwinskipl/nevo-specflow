@@ -65,7 +65,7 @@ function DiagramControls({
         className={button}
         disabled={zoom.fitted}
         icon="zoom-fit"
-        onClick={zoom.reset}
+        onClick={zoom.showFit}
         size="sm"
         variant="ghost"
       />
@@ -76,7 +76,7 @@ function DiagramControls({
 
 /**
  * The drawing in its zoomable, pannable viewport. The viewport is one keyboard stop (`+`/`-`
- * zoom, arrows pan, `0` resets); plain wheel and one-finger touch scroll the page.
+ * zoom, arrows pan, `0` is Fit); plain wheel and one-finger touch scroll the page.
  */
 function DiagramViewport({
   svg,
@@ -128,7 +128,8 @@ function DiagramViewport({
 
 /**
  * Full screen: a copy of the drawing under fresh SVG ids (no id is on the page twice, and nothing
- * is drawn again), opening readable (text never below 10 px), with the same zoom and pan. It stays
+ * is drawn again), opening readable (text never below 10 px), with the same zoom and pan; Fit and zooming
+ * out reach the whole drawing. It stays
  * open when the window's width changes (a turned phone): the layout below waits until it closes.
  */
 function FullScreenDiagram({

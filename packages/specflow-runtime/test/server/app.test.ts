@@ -47,6 +47,10 @@ describe('Runtime product web surface', () => {
       expect(root.statusCode).toBe(200);
       expect(root.headers['content-type']).toMatch(/text\/html/u);
       expect(root.body).toContain('<div id="root"></div>');
+      // Frames of artifacts stay inside the application, and nothing frames the application.
+      expect(root.headers['content-security-policy']).toBe(
+        "frame-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+      );
 
       const asset = await app.inject({ method: 'GET', url: '/assets/app.js' });
       expect(asset.statusCode).toBe(200);
@@ -56,6 +60,9 @@ describe('Runtime product web surface', () => {
       const clientRoute = await app.inject({ method: 'GET', url: '/login?returnTo=%2F' });
       expect(clientRoute.statusCode).toBe(200);
       expect(clientRoute.body).toContain('<div id="root"></div>');
+      expect(clientRoute.headers['content-security-policy']).toBe(
+        root.headers['content-security-policy'],
+      );
 
       const session = await app.inject({ method: 'GET', url: '/api/auth/session' });
       expect(session.statusCode).toBe(200);

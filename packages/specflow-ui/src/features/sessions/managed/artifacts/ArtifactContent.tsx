@@ -17,7 +17,7 @@ import { isArtifactUnavailable, useArtifactVersion, useSessionArtifacts } from '
 const quietLine = 'text-body-sm text-content-muted';
 
 /** Said only when the wait is noticeable. */
-function ArtifactLoading() {
+export function ArtifactLoading() {
   const { t } = useTranslation();
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -175,7 +175,11 @@ export function ArtifactContent({
 
   return errorUpdateCount > 0 ? (
     <ReadFailed
-      text={t('managedSession.artifacts.failed', { title })}
+      text={
+        title
+          ? t('managedSession.artifacts.failed', { title })
+          : t('managedSession.artifacts.failedUntitled')
+      }
       retrying={isFetching}
       onRetry={() => void refetch()}
     />

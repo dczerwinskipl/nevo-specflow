@@ -221,19 +221,21 @@ shadows (Mermaid's filter attributes and filter declarations are removed at the 
 Size: a diagram opens readable first: fitted to the column but never below 10 px text (scale `10/14`, the
 labels being 14 px); a diagram that fits keeps its natural size and is never enlarged. What does not fit
 pans inside the block, which never widens the page; a tall diagram that fits the column is as tall as it
-is, and the page scrolls through it. Fit returns to this opening view (there is no separate overview).
+is, and the page scrolls through it. Inline, Fit returns to this opening view.
 Zoom and pan are always available: the block's viewport is one keyboard
 stop (`role="group"` named by `labels.diagram`; the picture inside is `role="img"` with the same name) where
-`+`/`-` zoom, the arrows pan (an arrow that cannot move the drawing scrolls the page) and `0` returns to
-the opening view; Ctrl/Cmd + wheel and pinch zoom about the pointer; a mouse or pen drag and two fingers
-pan. Inline, plain wheel and one-finger touch scroll the page. The zoom runs from the opening scale to 4x
-the natural size and the drawing never leaves its pan bounds. A quiet
+`+`/`-` zoom, the arrows pan (an arrow that cannot move the drawing scrolls the page) and `0` does what
+Fit does; Ctrl/Cmd + wheel and pinch zoom about the pointer; a mouse or pen drag and two fingers
+pan. Inline, plain wheel and one-finger touch scroll the page. Inline the zoom runs from the opening scale,
+in full screen from the scale that shows the whole drawing, to 4x the natural size, and the drawing never leaves its pan bounds. A quiet
 control strip above the drawing (so it never covers it) holds Zoom out, Zoom in, Fit and Full screen
 (32 px `IconButton`s with the 44 px touch target; icons `zoom-out`, `zoom-in`, `zoom-fit`, `fullscreen`).
 Full screen opens the DS `Dialog` with a copy of the drawing under fresh SVG ids (Mermaid derives every id
 and style selector from the root id, so the copy renames that prefix instead of drawing again: no id is on
 the page twice and it opens at once). It opens fitted to the window, never enlarged and, as inline, never
-below 10 px text (a large diagram pans instead of shrinking), with the same controls and gestures; there
+below 10 px text (a large diagram pans instead of shrinking), with the same controls and gestures. A large
+diagram can then be zoomed out to the whole of it, however small its text gets, and Fit shows that whole at
+once and keeps showing it when the window changes. There
 is no page to scroll, so one finger pans the drawing too (`touch-action: none` on its viewport). A tap of
 a finger on the inline drawing opens it too; a scroll, a pinch, a mouse click and a tap on a link in the
 drawing do not. Escape closes it and focus returns to the button. While it is open, `AppShell` keeps the

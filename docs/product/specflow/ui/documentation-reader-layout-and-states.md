@@ -47,7 +47,7 @@ Wide / Compact                                   Narrow
 
 - **Content:** shared Documents preview: Properties (path, type, status, summary, ID), `MarkdownDocument` body without frontmatter, then Related links.
 - **Contents:** at panel width 840 px or more, sticky Contents/Properties column beside text. Below that, Properties precede text and a Contents sheet opens from the header.
-- **Diagrams:** Mermaid fences use the shared renderer with zoom/pan/full screen and minimum 10 px readable text; one-finger pan in full screen. A tap on a diagram opens it full screen, and turning the phone keeps it open.
+- **Diagrams:** Mermaid fences use the shared renderer with zoom/pan/full screen and a diagram opens at no less than 10 px text; one-finger pan in full screen, where it can also be zoomed out to the whole and Fit shows the whole. A tap on a diagram opens it full screen, and turning the phone keeps it open.
 - **Actions:** document title in header; menu has **Copy link** (workspace-specific URL) and **Copy path** (portable).
 - **Proposals:** quiet notice identifies non-current guidance and reminds readers that search excludes proposals by default.
 

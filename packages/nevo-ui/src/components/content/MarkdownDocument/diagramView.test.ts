@@ -8,6 +8,8 @@ import {
   naturalSize,
   panStep,
   viewForKey,
+  wholeScale,
+  wholeView,
   zoomAt,
   type DiagramGeometry,
 } from './diagramView';
@@ -56,7 +58,7 @@ describe('diagram view', () => {
     expect((150 - view.y) / view.scale).toBe(200);
   });
 
-  it('answers the keyboard: + and - zoom, arrows pan, 0 resets, other keys are ignored', () => {
+  it('answers the keyboard: + and - zoom, arrows pan, 0 is Fit, other keys are ignored', () => {
     const geometry: DiagramGeometry = { content: wide, box: { width: 600, height: 300 }, fit: 0.3 };
     const start = { scale: 1, x: -400, y: -50 };
 
@@ -66,7 +68,7 @@ describe('diagram view', () => {
     expect(viewForKey('ArrowUp', start, geometry)).toEqual({ ...start, y: -50 + panStep });
     // Never past the drawing's edge.
     expect(viewForKey('ArrowLeft', { ...start, x: -10 }, geometry)).toEqual({ ...start, x: 0 });
-    expect(viewForKey('0', start, geometry)).toBe('reset');
+    expect(viewForKey('0', start, geometry)).toBe('fit');
     expect(viewForKey('a', start, geometry)).toBeUndefined();
   });
 
@@ -124,7 +126,29 @@ describe('diagram view', () => {
     );
   });
 
-  it('Fit returns to the start view after zooming and panning', () => {
+  it('full screen on a phone opens a large diagram readable and zooms out to the whole of it', () => {
+    const content = { width: 1400, height: 900 };
+    const box = { width: 327, height: 650 };
+    const geometry: DiagramGeometry = {
+      content,
+      box,
+      fit: fitScale(content, box, 'window'),
+      whole: wholeScale(content, box),
+    };
+    const start = fitView(geometry);
+    expect(start.scale).toBe(minimumReadableScale);
+
+    const whole = wholeView(geometry);
+    expect(whole.scale).toBeCloseTo(327 / 1400);
+    expect(whole.x).toBeCloseTo(0);
+    expect(whole.y).toBeCloseTo((650 - 900 * whole.scale) / 2);
+    // Zooming out ends there.
+    expect(zoomAt(start, 0.01, { x: 0, y: 0 }, geometry)).toEqual(whole);
+    // What fits at a readable size has one view: it opens as Fit shows it.
+    expect(wholeScale({ width: 300, height: 200 }, box)).toBe(1);
+  });
+
+  it('inline Fit returns to the start view after zooming and panning', () => {
     const geometry = { content: wide, box: { width: 600, height: 300 }, fit: minimumReadableScale };
     const start = fitView(geometry);
     const moved = viewForKey(
@@ -134,7 +158,7 @@ describe('diagram view', () => {
     );
 
     expect(moved).not.toEqual(start);
-    expect(viewForKey('0', start, geometry)).toBe('reset');
-    expect(fitView(geometry)).toEqual(start);
+    expect(viewForKey('0', start, geometry)).toBe('fit');
+    expect(wholeView(geometry)).toEqual(start);
   });
 });

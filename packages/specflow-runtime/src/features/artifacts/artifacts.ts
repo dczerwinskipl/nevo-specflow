@@ -15,6 +15,8 @@ import { parsePublication, parseRead, publicationContent } from './publication';
 
 export interface ArtifactWithContent extends StoredArtifactVersion {
   readonly content: () => Promise<Buffer>;
+  /** The style file of `html`; `undefined` when it has none. */
+  readonly styles: () => Promise<Buffer | undefined>;
 }
 
 /** The one application service of artifacts: agents use it through a Turn, people through a Session. */
@@ -24,6 +26,8 @@ export interface Artifacts extends SessionArtifacts {
   /** One of these artifacts; anything else is not found, whether or not it exists. */
   read(sessionId: string, artifactId: string, version?: number): Promise<ArtifactWithContent>;
 }
+
+const digestOf = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 
 export function createArtifacts(options: {
   /** Holds the metadata; `undefined` until the Sessions feature opened it, or without Sessions. */
@@ -82,13 +86,21 @@ export function createArtifacts(options: {
       async publish(input) {
         running();
         const { type, title, artifactId, ...source } = parsePublication(input);
-        const { data, mediaType } = await publicationContent({ type, ...source }, turn.workspace);
-        const digest = createHash('sha256').update(data).digest('hex');
+        const { data, mediaType, styles } = await publicationContent(
+          { type, ...source },
+          turn.workspace,
+        );
+        const digest = digestOf(data);
+        const stylesDigest = styles && digestOf(styles);
 
         return queued(async () => {
           running();
-          await files.write(digest, data);
           try {
+            await files.write(digest, data);
+            if (styles && stylesDigest) {
+              await files.write(stylesDigest, styles);
+            }
+
             return await store().call<ArtifactVersion>({
               op: 'publish-artifact',
               sessionId,
@@ -100,7 +112,12 @@ export function createArtifacts(options: {
                 ...(title !== undefined ? { title } : {}),
                 ...(artifactId !== undefined ? { artifactId } : {}),
               },
-              content: { digest, bytes: data.length, mediaType },
+              content: {
+                digest,
+                bytes: data.length,
+                mediaType,
+                ...(stylesDigest ? { stylesDigest } : {}),
+              },
             });
           } catch (error) {
             await removeUnused().catch(() => undefined);
@@ -116,8 +133,8 @@ export function createArtifacts(options: {
       },
       async read(input) {
         running();
-        const { id, version } = parseRead(input);
-        const { artifact, digest } = await store().call<StoredArtifactVersion>({
+        const { id, version, offset = 0 } = parseRead(input);
+        const { artifact, digest, stylesDigest } = await store().call<StoredArtifactVersion>({
           op: 'artifact',
           sessionId,
           reader: 'agent',
@@ -125,7 +142,12 @@ export function createArtifacts(options: {
           ...(version !== undefined ? { version } : {}),
         });
 
-        return { artifact, data: await content(digest) };
+        return {
+          artifact,
+          data: await content(digest),
+          hasStyles: stylesDigest !== undefined,
+          offset,
+        };
       },
     };
   }
@@ -144,7 +166,13 @@ export function createArtifacts(options: {
         ...(version !== undefined ? { version } : {}),
       });
 
-      return { ...stored, content: () => content(stored.digest) };
+      const { digest, stylesDigest } = stored;
+
+      return {
+        ...stored,
+        content: () => content(digest),
+        styles: async () => (stylesDigest ? content(stylesDigest) : undefined),
+      };
     },
   };
 }

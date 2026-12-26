@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { Type } from 'typebox';
 import {
   SessionArtifactListSchema,
@@ -21,6 +21,7 @@ import {
   type SessionIdentity,
 } from '../../sessions';
 import type { Artifacts } from '../artifacts';
+import { exportedHtml, framedHtml, type HtmlAnswer } from '../html/document';
 
 export interface ArtifactRoutesOptions {
   /** Absent in the demo, where no Session has artifacts. */
@@ -49,14 +50,33 @@ const VersionParams = Type.Object(
   },
   closed,
 );
+/** The refusal of the capability, or of HTML opened outside a frame. */
+const contentRefusal = {
+  description:
+    'The caller may not view the Session; or, as plain text, HTML was requested for anything but a frame.',
+  content: {
+    'application/json': { schema: capabilityRefusal[403] },
+    'text/plain': { schema: Type.String() },
+  },
+};
 const route = {
   config: { rateLimit: { max: 600, timeWindow: '1 minute' } },
   tags: ['Sessions'],
 };
 
+/** Agent HTML with its own headers, compressed as the application is: it may carry a style file. */
+function sendHtml(request: FastifyRequest, reply: FastifyReply, { body, headers }: HtmlAnswer) {
+  reply.headers(headers);
+
+  return matchesEtag(request.headers['if-none-match'], headers.ETag!)
+    ? sendNotModified(reply)
+    : reply.type('text/html; charset=utf-8').compress(body);
+}
+
 /**
  * What agents published, read by a person through a Session they may view. Content is shown to
- * browsers only as what it is: a type of the fixed list, never sniffed, never a page that runs.
+ * browsers only as what it is: a type of the fixed list, never sniffed. Only HTML runs, and only in
+ * the sandboxed frame of the application (`html/document.ts`).
  */
 export function registerArtifactRoutes(app: FastifyInstance, options: ArtifactRoutesOptions): void {
   const authorize = (request: FastifyRequest) =>
@@ -114,7 +134,7 @@ export function registerArtifactRoutes(app: FastifyInstance, options: ArtifactRo
         tags: route.tags,
         summary: 'Read one version of an artifact',
         description:
-          'Read the facts of one version, the numbers and times of every version, and the text of a Mermaid or Markdown artifact. Requires session.view of a Session that published or shows the artifact. An artifact or version that does not exist and one this Session does not show get the same 404. A version never changes.',
+          'Read the facts of one version, the numbers and times of every version, and the text of a Mermaid or Markdown artifact; an image and HTML have no text. Requires session.view of a Session that published or shows the artifact. An artifact or version that does not exist and one this Session does not show get the same 404. A version never changes.',
         params: VersionParams,
         response: { 200: SessionArtifactVersionReadSchema, ...capabilityRefusal },
       },
@@ -126,7 +146,9 @@ export function registerArtifactRoutes(app: FastifyInstance, options: ArtifactRo
       return {
         artifact,
         versions,
-        ...(artifact.type === 'image' ? {} : { text: (await content()).toString('utf8') }),
+        ...(artifact.type === 'image' || artifact.type === 'html'
+          ? {}
+          : { text: (await content()).toString('utf8') }),
       };
     },
   );
@@ -144,9 +166,12 @@ export function registerArtifactRoutes(app: FastifyInstance, options: ArtifactRo
             headers: {
               'Content-Type': 'The media type of the version, of the fixed list.',
               'X-Content-Type-Options': 'nosniff',
-              'Content-Security-Policy': 'Sandbox policy: no script and no other resource.',
+              'Content-Security-Policy':
+                'Sandbox policy: no other resource, and no script except inline ones of HTML.',
+              'Connection-Allowlist': '() for HTML: no connection of any kind.',
+              Vary: 'Accept-Encoding, Sec-Fetch-Dest, for HTML.',
               'Cross-Origin-Resource-Policy': 'same-origin',
-              ETag: 'Strong validator: the digest of the bytes.',
+              ETag: 'Strong validator: the digest of the bytes as sent.',
             },
           },
           ...sessionErrors(
@@ -160,14 +185,30 @@ export function registerArtifactRoutes(app: FastifyInstance, options: ArtifactRo
         tags: route.tags,
         summary: 'Read the content of one version of an artifact',
         description:
-          'Read the bytes of one version, for an image to show it. The same access and the same 404 as the version itself. Cache-Control: private, no-cache with the digest as a strong ETag: every read is authorized again, and If-None-Match may then return 304.',
+          'Read the bytes of one version, for an image to show it. HTML is answered as the document of a sandboxed frame of the application: the script of the Runtime, the style file and the content, with a policy that isolates it. A request for HTML whose Sec-Fetch-Dest is anything but iframe gets 403 as plain text. The same access and the same 404 as the version itself. Cache-Control: private, no-cache with the digest as a strong ETag: every read is authorized again, and If-None-Match may then return 304.',
         params: VersionParams,
-        response: { 200: Type.Any(), 304: Type.Null(), ...capabilityRefusal },
+        response: { 200: Type.Any(), 304: Type.Null(), 403: contentRefusal },
       },
       preHandler: authorize,
     },
     async (request, reply) => {
-      const { artifact, digest, content } = await stored(request);
+      const { artifact, digest, content, styles } = await stored(request);
+      if (artifact.type === 'html') {
+        // Not sent over plain HTTP to another host: the script of the document covers that case.
+        const destination = request.headers['sec-fetch-dest'];
+        if (destination !== undefined && destination !== 'iframe') {
+          return reply
+            .code(403)
+            .headers({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
+            .type('text/plain; charset=utf-8')
+            .send('Open this preview in SpecFlow.');
+        }
+
+        const html = { content: await content(), styles: await styles() };
+
+        return sendHtml(request, reply, framedHtml(html));
+      }
+
       const etag = `"${digest}"`;
       reply.headers({
         ETag: etag,
@@ -181,6 +222,53 @@ export function registerArtifactRoutes(app: FastifyInstance, options: ArtifactRo
       }
 
       return reply.type(artifact.mediaType).send(await content());
+    },
+  );
+
+  app.get(
+    '/api/sessions/:sessionId/artifacts/:artifactId/versions/:version/export',
+    {
+      config: {
+        ...route.config,
+        openApiBinaryResponse: true,
+        openApiResponses: {
+          200: {
+            description: 'A page that holds the version in a sandboxed frame.',
+            mediaType: '*/*',
+            headers: {
+              'Content-Type': 'text/html; charset=utf-8',
+              'Content-Disposition': 'attachment, named by the title.',
+              'X-Content-Type-Options': 'nosniff',
+              'Content-Security-Policy': 'Sandbox policy, in case the file is opened in place.',
+              ETag: 'Strong validator: the digest of the bytes as sent.',
+            },
+          },
+          ...sessionErrors(
+            ...SESSION_ROUTE_REFUSALS,
+            'SESSION_NOT_FOUND',
+            'SESSION_RESOURCE_NOT_FOUND',
+          ),
+        },
+      },
+      schema: {
+        tags: route.tags,
+        summary: 'Download one version of an HTML artifact',
+        description:
+          'Download HTML as one file that works without SpecFlow. A file has no headers, so it isolates the content less than SpecFlow does. The same access and the same 404 as the version itself; any other type has no export and answers that 404 too.',
+        params: VersionParams,
+        response: { 200: Type.Any(), 304: Type.Null(), ...capabilityRefusal },
+      },
+      preHandler: authorize,
+    },
+    async (request, reply) => {
+      const { artifact, content, styles } = await stored(request);
+      if (artifact.type !== 'html') {
+        throw new SessionError('SESSION_RESOURCE_NOT_FOUND', 'Only an HTML artifact is exported.');
+      }
+
+      const html = { content: await content(), styles: await styles() };
+
+      return sendHtml(request, reply, exportedHtml(artifact.title, html));
     },
   );
 }

@@ -75,7 +75,7 @@ const comparison = `| Wariant | Kliknięcia | Na telefonie |
 
 **Zalecam siatkę godzin**: od razu widać, kiedy sala jest zajęta.`;
 
-interface Fixture {
+export interface Fixture {
   readonly artifact: Omit<SessionArtifact, 'version' | 'createdAt' | 'bytes'>;
   /** Oldest first. */
   readonly versions: readonly { readonly createdAt: string; readonly content: string }[];
@@ -85,6 +85,20 @@ const alone = { count: 0 };
 const image = { type: 'image', mediaType: 'image/svg+xml' } as const;
 const diagram = { type: 'mermaid', mediaType: 'text/vnd.mermaid' } as const;
 const text = { type: 'markdown', mediaType: 'text/markdown' } as const;
+
+/** An HTML artifact; `documents` are the addresses of its versions, oldest first. */
+export const htmlArtifact = (
+  index: number,
+  title: string,
+  documents: readonly string[],
+  otherSessions: SessionArtifact['otherSessions'],
+): Fixture => ({
+  artifact: { type: 'html', mediaType: 'text/html', artifactId: id(index), title, otherSessions },
+  versions: documents.map((content, version) => ({
+    createdAt: at(version === documents.length - 1 ? '14:45' : '14:12'),
+    content,
+  })),
+});
 
 /** Newest first. */
 export const artifactFixtures = (): readonly Fixture[] => [
@@ -189,11 +203,18 @@ export function artifactsApi(fixtures: () => readonly Fixture[]): SessionArtifac
         versions: fixture.versions
           .map((item, index) => ({ version: index + 1, createdAt: item.createdAt }))
           .reverse(),
-        ...(fixture.artifact.type === 'image' ? {} : { text: content }),
+        ...(['image', 'html'].includes(fixture.artifact.type) ? {} : { text: content }),
       });
     },
-    contentUrl: (_sessionId, artifactId, version) =>
-      `data:image/svg+xml,${encodeURIComponent(find(artifactId)?.versions[version - 1]?.content ?? '')}`,
+    contentUrl: (_sessionId, artifactId, version) => {
+      const fixture = find(artifactId);
+      const content = fixture?.versions[version - 1]?.content ?? '';
+
+      return fixture?.artifact.type === 'html'
+        ? content
+        : `data:image/svg+xml,${encodeURIComponent(content)}`;
+    },
+    exportUrl: () => 'data:text/html,',
   };
 }
 

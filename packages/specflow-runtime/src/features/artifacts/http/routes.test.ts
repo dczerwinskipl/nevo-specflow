@@ -192,6 +192,8 @@ describe('artifact routes', () => {
     const etag = content.headers.etag!;
     expect((await get(version + '/content', { 'if-none-match': etag })).statusCode).toBe(304);
     caller = { ...guest, id: 'nobody' };
-    expect((await get(version + '/content', { 'if-none-match': etag })).statusCode).toBe(403);
+    const refused = await get(version + '/content', { 'if-none-match': etag });
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json()).toEqual((await get(version)).json());
   });
 });

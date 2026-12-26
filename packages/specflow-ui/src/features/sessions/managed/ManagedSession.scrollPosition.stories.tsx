@@ -303,6 +303,43 @@ export const ScrollPositionFollowsThroughWritingAndSending: Story = {
   })(),
 };
 
+/** Who writes while reading above goes back to the end, where the message comes. */
+function sendingWhileReadingAbove(viewport: { width: number; height: number }): Scenario {
+  const snapshot = longConversationSnapshot();
+  const live = liveFixtureApi(snapshot);
+
+  return {
+    args: { api: live.api, owner: `send-while-above-${viewport.width}-story` },
+    play: async ({ canvasElement }) => {
+      await settleViewport(viewport.width, viewport.height);
+      const scroller = await followingLongConversation(canvasElement, longConversationLastMessage);
+      await live.watched();
+      setDraft(within(canvasElement).getByLabelText<HTMLTextAreaElement>('Wiadomość'), 'Dalej');
+      // A scroll right after an edit of the Composer counts as the layout's.
+      await scrollOwnerSettled(scroller);
+      readerScrollsTo(scroller, scroller.scrollTop - 900);
+      await awaySettled(canvasElement);
+
+      await userEvent.click(within(canvasElement).getByRole('button', { name: 'Wyślij' }));
+      live.push({ ...nextAnswer(snapshot, 1, 'Dalej'), kind: 'request' });
+      await waitFor(() => entryOffset(scroller, 'live-answer-1'));
+      await waitFor(async () =>
+        expect(distanceFromBottom(scroller), 'at the own message').toBeLessThanOrEqual(2),
+      );
+      await waitFor(async () => expect(latestPill(canvasElement)).toBeNull());
+    },
+  };
+}
+
+export const ScrollPositionSendingWhileReadingAboveStacked: Story = {
+  tags: ['contract'],
+  ...sendingWhileReadingAbove(STACKED),
+};
+export const ScrollPositionSendingWhileReadingAboveSplit: Story = {
+  tags: ['contract'],
+  ...sendingWhileReadingAbove(SPLIT),
+};
+
 // --- 4. Older history loads while a new event arrives --------------------------------------------
 
 function olderHistoryWithNewEvent(viewport: { width: number; height: number }): Scenario {

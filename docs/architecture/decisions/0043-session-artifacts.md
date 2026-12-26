@@ -6,13 +6,14 @@ status: current
 date: 2026-12-25
 scope: specflow
 areas: [ai, runtime, security]
-tags: [sessions, artifacts, read-only, plan-mode, mcp, access-control]
+tags: [sessions, artifacts, read-only, plan-mode, mcp, access-control, html, isolation, csp]
 summary: >
   An artifact is a model of its own, independent of its format and of the provider. Every Turn, also
   one that only reads, gets a port with three operations: publish, list and read. The port is not the
   broker of agent step execution. References from Sessions are the only thing that keeps an artifact,
   a person reads it only through a Session they may view, and each provider carries the same three
-  tools in the way it supports.
+  tools in the way it supports. HTML is untrusted: it runs only in a sandboxed frame, isolated by the
+  headers of its own response, with no SpecFlow operation, token or cookie.
 related:
   - architecture.ai.provider-boundary
   - adr.0026-agent-step-execution
@@ -24,8 +25,10 @@ related:
 
 ## Status
 
-Current. Owner decisions of 2026-12-25. The contract, with its limits, is in the
-[specification of session artifacts](../../ideas/session-artifacts/README.md#contract-of-pr-2).
+Current. Owner decisions of 2026-12-25; decisions 8 to 10 were added with HTML. The contract, with its
+limits and exact headers, is in the specification of session artifacts
+([PR 2](../../ideas/session-artifacts/README.md#contract-of-pr-2),
+[PR 3](../../ideas/session-artifacts/README.md#contract-of-pr-3)).
 
 ## Context
 
@@ -65,6 +68,21 @@ tied to its own account or its own application.
 7. **A transcript holds facts, not content.** It keeps the size of what was published, the facts of
    what was read and the number of what was listed. The content is in the artifact, and a reader of the
    Session may not know the other artifacts of the Specification.
+8. **HTML is untrusted, whatever the provider and the mode, and the response isolates it.** The Runtime
+   answers it from the address of its version as a document for
+   `<iframe sandbox="allow-scripts allow-forms">`, never with `allow-same-origin`. Its own headers carry
+   the isolation: a CSP with `sandbox` and `default-src 'none'`, and `Connection-Allowlist: ()`. The page
+   of the application has `frame-src 'self'` and `frame-ancestors 'none'`, which a frame cannot undo, so
+   SpecFlow cannot be embedded in another page. Opened directly, the address refuses to answer.
+9. **The frame can only say something.** The application takes a closed list of messages, checked by
+   window, origin, shape and size, and none starts an operation. The script the Runtime puts in front of
+   the content (theme, height, first error, links) is a constant and a convenience: the isolation never
+   depends on it, except to stop a page opened directly over plain HTTP, where a browser says nothing
+   about the destination of a request.
+10. **Usefulness goes before the last gap.** Interactive proposals work in every browser and can be
+    downloaded as a working file, although only Chrome and Edge know `Connection-Allowlist`. In Firefox, in
+    Safari and in an exported file a hostile script could send what is in the proposal, or typed into it,
+    over WebRTC. It reaches neither SpecFlow, the account nor other files (#524).
 
 ## Consequences
 
@@ -72,6 +90,11 @@ tied to its own account or its own application.
 - The store of Sessions has tables that outlive a Session, and content files beside the database that a
   sweep has to follow ([storage](../ai/session-storage-and-lifecycle.md#artifacts)).
 - Deleting the Session that published an artifact does not take it away from Sessions that show it.
+- A style file is copied into the version, so an accepted proposal does not change with the design system.
+- A proposal that needs the network does not work; a script or a style sheet by address is refused when it
+  is published.
+- An endless loop in a proposal can freeze the whole page in a browser that runs the frame in the same
+  process, such as Firefox.
 - An artifact is not a document of the project. Handing an accepted version over to the Specification is
   a later step, through the Engine.
 
@@ -83,3 +106,8 @@ tied to its own account or its own application.
   network in its sandbox.
 - **Files in the checkout.** Plan forbids them, and proposals would mix with the work to commit.
 - **Artifacts owned by their Session.** An answer in another Session would lose what it shows.
+- **HTML in `srcdoc` or a `blob:` address of the application.** `srcdoc` cannot have
+  `Connection-Allowlist`, breaks links to a section in Chromium and ties the policy of the application to
+  that of the proposal. A `blob:` address belongs to the origin of the application.
+- **A second domain or port for untrusted content.** The sandbox already gives the frame an origin of its
+  own, and a local tool would need another address to configure and to tunnel.

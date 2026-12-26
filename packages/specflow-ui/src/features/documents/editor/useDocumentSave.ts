@@ -181,18 +181,28 @@ export function useDocumentSave({
             ? reconcileSavedDraft(saved, variables.content, result.document.revision)
             : undefined,
         );
-        cache.setQueryData<DocumentContent>(
-          documentKeys.detail(variables.specId, variables.documentId),
-          (existing) =>
-            existing
-              ? {
-                  ...existing,
-                  content: variables.content,
-                  size: new TextEncoder().encode(variables.content).length,
-                  revision: result.document.revision,
-                }
-              : existing,
+        const queryKey = documentKeys.detail(variables.specId, variables.documentId);
+        const before = cache.getQueryData<DocumentContent>(queryKey)?.revision;
+        // Another version was read while the save ran, or a read is still running: it may be newer
+        // than this save or older, so the document is read again (the running read is dropped).
+        const readAgain =
+          cache.isFetching({ queryKey, exact: true }) > 0 ||
+          (before !== undefined &&
+            before !== variables.expectedRevision &&
+            before !== result.document.revision);
+        cache.setQueryData<DocumentContent>(queryKey, (existing) =>
+          existing
+            ? {
+                ...existing,
+                content: variables.content,
+                size: new TextEncoder().encode(variables.content).length,
+                revision: result.document.revision,
+              }
+            : existing,
         );
+        if (readAgain) {
+          void cache.invalidateQueries({ queryKey, exact: true });
+        }
       } else {
         await cache.invalidateQueries({
           queryKey: documentKeys.detail(variables.specId, variables.documentId),

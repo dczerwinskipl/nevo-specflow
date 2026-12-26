@@ -31,7 +31,13 @@ import {
   type MutableRefObject,
   type ReactNode,
 } from 'react';
-import { documentDraftKey, draftFor, isDraftDirty, type DocumentDraft } from './documentDraftStore';
+import {
+  documentDraftKey,
+  draftFor,
+  draftOnRecord,
+  isDraftDirty,
+  type DocumentDraft,
+} from './documentDraftStore';
 import { useDocumentDraft, useDocumentDraftStore } from './DocumentDraftProvider';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog';
 import { DocumentPathDialog } from './DocumentPathDialog';
@@ -355,7 +361,24 @@ export function DocumentEditorProvider({
     return { checked, toggle: () => setWrapLines(sourcePane, !checked) };
   }, [sourcePane, wrapPreference]);
   const owner = useDocumentSave({ specId, document, draft, onSaved });
-  const { save: saveOwned } = owner;
+  const { save: saveOwned, pendingOf } = owner;
+  /** The stored draft of the shown document follows the version read (see `draftOnRecord`). */
+  const followRecord = useCallback(
+    (record: DocumentContent) => {
+      // A draft whose save has no final result yet is compared with its base only after it.
+      if (pendingOf(record.id) === undefined) {
+        store.update(specId, record.id, (current) => current && draftOnRecord(current, record));
+      }
+    },
+    [store, specId, pendingOf],
+  );
+  // The draft store outlives this view and does not read documents: each version read is handed to
+  // it here. Only a new read counts: right after a save the draft is ahead of the record shown.
+  useLayoutEffect(() => {
+    if (document) {
+      followRecord(document);
+    }
+  }, [document, followRecord]);
 
   const { editorRoot, focusEditor, focusContent, focusEditorSoon, focusContentSoon } =
     useEditorFocus();
@@ -690,6 +713,8 @@ export function DocumentEditorProvider({
             onDiscard={() => {
               focusAfterDiscard.current = true;
               session.setDraft({ content: session.draft.baseline, editing: true });
+              // A version that arrived while the text was unsaved is taken now.
+              followRecord(session.document);
               setGuardFor(undefined);
             }}
             onSave={() =>

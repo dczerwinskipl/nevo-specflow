@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { EditorView } from '@codemirror/view';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { useTranslation } from 'react-i18next';
@@ -30,8 +31,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** The document `path`, which cannot be edited here, open in its editor. */
-function open(path: string) {
+/** The document `path` open in its editor; by default one that cannot be edited here. */
+function open(path: string, { editable = false }: { editable?: boolean } = {}) {
   const query = createSpecFlowQueryClient();
   const store = createDocumentDraftStore();
   const write = (content: string, more: Partial<DocumentContent> = {}) =>
@@ -42,7 +43,7 @@ function open(path: string) {
         path,
         content,
         revision: content,
-        editable: false,
+        editable,
         ...more,
       }),
     );
@@ -80,6 +81,8 @@ function open(path: string) {
     /** Leaves the document for another place and comes back later. */
     show: (shown: boolean) => rerender(view(shown)),
     source: () => container.querySelector('.cm-content')?.textContent,
+    preview: () => container.querySelector('[data-document-preview]')?.textContent,
+    editor: () => EditorView.findFromDOM(container.querySelector<HTMLElement>('.cm-editor')!)!,
   };
 }
 
@@ -115,4 +118,54 @@ it('keeps unsaved text on screen when its file can no longer be edited', async (
   );
   write('Second');
   await waitFor(() => expect(source()).toBe('Mine'));
+});
+
+it('shows the new version in the preview after Edit was opened and left without a change', async () => {
+  const { store, press, write, source, preview } = open('notes.md', { editable: true });
+  press('document-edit');
+  await waitFor(() => expect(source()).toBe('First'));
+  press('document-preview');
+  await waitFor(() => expect(preview()).toContain('First'));
+
+  write('Second');
+
+  await waitFor(() => expect(preview()).toContain('Second'));
+  expect(preview()).not.toContain('First');
+  expect(store.get('spec', 'doc')).toMatchObject({
+    content: 'Second',
+    baseline: 'Second',
+    revision: 'Second',
+    editing: false,
+  });
+});
+
+it('takes the new version while editing without a change, and keeps the mode and the caret', async () => {
+  const { store, press, write, source, preview, editor } = open('notes.md', { editable: true });
+  write('One\nTwo\nThree');
+  await waitFor(() => expect(preview()).toContain('Three'));
+  press('document-edit');
+  await waitFor(() => expect(source()).toBe('OneTwoThree'));
+  const before = editor();
+  act(() => before.dispatch({ selection: { anchor: 'One\nTwo\nTh'.length } }));
+
+  write('One\nAdded\nTwo\nThree');
+
+  await waitFor(() => expect(source()).toBe('OneAddedTwoThree'));
+  expect(editor()).toBe(before);
+  expect(before.state.selection.main.head).toBe('One\nAdded\nTwo\nTh'.length);
+  expect(store.get('spec', 'doc')).toMatchObject({
+    baseline: 'One\nAdded\nTwo\nThree',
+    revision: 'One\nAdded\nTwo\nThree',
+    editing: true,
+  });
+});
+
+it('shows a version that arrived while the document was not on screen', async () => {
+  const { show, press, write, preview } = open('notes.md', { editable: true });
+  press('document-edit');
+  press('document-preview');
+  show(false);
+  write('Second');
+  show(true);
+  await waitFor(() => expect(preview()).toContain('Second'));
 });

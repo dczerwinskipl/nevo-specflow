@@ -94,14 +94,25 @@ export function createDecisionStartStore(directory: () => string): DecisionStart
 
         throw error;
       });
+      // The record of another Specification that does not read back must not hide this one.
+      const failures: unknown[] = [];
       for (const file of files.filter((name) => name.endsWith('.json'))) {
         const specId = basename(file, '.json');
-        const start = (await read(specId)).find(
+        const starts = await read(specId).catch((error: unknown) => {
+          failures.push(error);
+
+          return [];
+        });
+        const start = starts.find(
           (entry) => entry.sessionId === sessionId && entry.invocationId === invocationId,
         );
         if (start) {
           return { specId, start };
         }
+      }
+
+      if (failures.length > 0) {
+        throw failures[0];
       }
 
       return undefined;

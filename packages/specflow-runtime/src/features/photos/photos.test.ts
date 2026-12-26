@@ -81,6 +81,7 @@ const photos = createPhotos({
   key: () => ({ name: 'PEXELS_API_KEY', value: key }),
   pictures: { take },
   network: { get },
+  pausesMs: [1, 1],
 });
 const search = (asked: object = {}) =>
   photos.search({ query: 'hotel lobby', page: 1, ...asked }, signal);
@@ -275,7 +276,7 @@ describe('photographs from Wikimedia Commons', () => {
     }
   });
 
-  it('come as a list when no browser draws the sheet, and as nothing for a damaged answer', async () => {
+  it('come as a list when no browser draws the sheet, or not at all for a damaged answer', async () => {
     answers = ({ hostname }) =>
       hostname === 'commons.wikimedia.org'
         ? { json: { query: { pages: [commonsPhoto(1)] } } }
@@ -286,7 +287,19 @@ describe('photographs from Wikimedia Commons', () => {
     expect(found.remarks).toEqual([expect.stringContaining('no picture of them')]);
 
     answers = () => ({ data: Buffer.from('<html>') });
+    expect(await refusal(search())).toContain('too busy');
+  });
+
+  it('are asked for again when the service is too busy, which is never "none found"', async () => {
+    const busy = { json: { error: { code: 'cirrussearch-too-busy-error' } } };
+    let calls = 0;
+    answers = () => (++calls < 3 ? busy : { json: { batchcomplete: true } });
     expect((await search()).photos).toEqual([]);
+    expect(calls).toBe(3);
+
+    answers = () => busy;
+    expect(await refusal(search())).toContain('too busy');
+    expect(get).toHaveBeenCalledTimes(6);
   });
 
   it('a photograph of Pexels needs the key again', async () => {

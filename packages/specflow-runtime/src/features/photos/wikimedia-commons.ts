@@ -1,3 +1,5 @@
+import { setTimeout as pause } from 'node:timers/promises';
+
 import { jsonOf, refusedBy, type PhotoNetwork } from './network';
 import { PhotoRefusal, type FoundPhoto } from './port';
 import {
@@ -19,6 +21,8 @@ const ASKED = 30;
 const SMALLEST_WIDTH = 1200;
 /** The only widths the service makes: https://www.mediawiki.org/wiki/Common_thumbnail_sizes. */
 const WIDTHS = [330, 500, 960, 1280, 1920];
+/** How long to wait before asking again; the search is often too busy for a moment. */
+const PAUSES_MS: readonly number[] = [1_000, 3_000];
 const FACTS = 'License|LicenseShortName|LicenseUrl|Artist|NonFree';
 
 /** Licences that allow anybody to use and change the photograph, also for money. */
@@ -73,7 +77,7 @@ const shapeOf = (width: number, height: number) => {
 };
 
 /** https://www.mediawiki.org/wiki/API:Imageinfo. Every file has a licence and an author of its own. */
-export function createWikimediaCommons(network: PhotoNetwork): PhotoSource {
+export function createWikimediaCommons(network: PhotoNetwork, pauses = PAUSES_MS): PhotoSource {
   async function ask(
     parameters: Readonly<Record<string, string>>,
     thumbnail: number,
@@ -90,16 +94,30 @@ export function createWikimediaCommons(network: PhotoNetwork): PhotoSource {
       iiextmetadatalanguage: 'en',
       ...parameters,
     });
-    const { status, data } = await network.get(`https://${HOST}/w/api.php?${search.toString()}`, {
-      hosts: [HOST],
-      maxBytes: ANSWER_BYTES,
-      signal,
-    });
-    if (status !== 200) {
-      throw refusedBy(NAME, status);
+    for (const wait of [...pauses, undefined]) {
+      const { status, data } = await network.get(`https://${HOST}/w/api.php?${search.toString()}`, {
+        hosts: [HOST],
+        maxBytes: ANSWER_BYTES,
+        signal,
+      });
+      if (status !== 200) {
+        throw refusedBy(NAME, status);
+      }
+
+      // Its errors are a 200 too, such as "Search is currently too busy".
+      const answer = recordOf(jsonOf(data));
+      if (Object.keys(answer).length > 0 && answer.error === undefined) {
+        return answer;
+      }
+
+      if (wait !== undefined) {
+        await pause(wait, undefined, { signal });
+      }
     }
 
-    return recordOf(jsonOf(data));
+    throw new PhotoRefusal(
+      `${NAME} is too busy at the moment. This says nothing about what it has. Try the same again later, or go on without photographs and say so.`,
+    );
   }
 
   function photoOf(value: unknown): (FoundPhoto & { address: string }) | undefined {

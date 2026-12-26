@@ -39,9 +39,10 @@ export function createPhotos(options: {
   readonly pictures: Pick<PagePictures, 'take'>;
   readonly network?: PhotoNetwork;
   readonly limitMs?: number;
+  readonly pausesMs?: readonly number[];
 }): Photos {
   const { pictures, network = createPhotoNetwork(), limitMs = CALL_LIMIT_MS } = options;
-  const commons = createWikimediaCommons(network);
+  const commons = createWikimediaCommons(network, options.pausesMs);
   function pexels(): PhotoSource | undefined {
     const { name, value } = options.key();
 

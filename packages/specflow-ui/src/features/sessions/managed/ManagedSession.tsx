@@ -1250,7 +1250,13 @@ function ManagedSessionConversation({
                                   : 'managedSession.sendFailure.unconfirmed',
                               )}
                             >
-                              <p>{t('managedSession.unconfirmedCheckBody')}</p>
+                              <p>
+                                {t(
+                                  parseAnswerMessage(state.pending.message)
+                                    ? 'managedSession.artifacts.answer.unconfirmedCheckBody'
+                                    : 'managedSession.unconfirmedCheckBody',
+                                )}
+                              </p>
                               <Button
                                 size="sm"
                                 disabled={state.commandBusy}

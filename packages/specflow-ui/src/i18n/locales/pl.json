@@ -2102,7 +2102,8 @@
         "refused": "Nie wysłano. Powód jest nad polem wiadomości.",
         "unconfirmed": "Nie wiadomo, czy odpowiedź dotarła. Sprawdź to nad polem wiadomości.",
         "blocked": "Teraz nie można wysłać. Powód jest nad polem wiadomości.",
-        "unconfirmedNotice": "SpecFlow nie dostał potwierdzenia, więc nie wie, czy Twoja odpowiedź na propozycję dotarła. Ponów wysyła tę samą odpowiedź; nie wykona się dwa razy.",
+        "unconfirmedNotice": "SpecFlow nie dostał potwierdzenia, więc nie wie, czy Twoja odpowiedź na propozycję dotarła.",
+        "unconfirmedCheckBody": "Sprawdź sesję: jeśli odpowiedź dotarła, SpecFlow to potwierdzi; jeśli nie, możesz wysłać ją ponownie. Jeśli dotrze później, pojawi się w rozmowie.",
         "to": "Odpowiedź na"
       },
       "frame": {

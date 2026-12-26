@@ -2102,7 +2102,8 @@
         "refused": "Not sent. The reason is above the message box.",
         "unconfirmed": "It is not known whether the answer arrived. Check it above the message box.",
         "blocked": "You cannot send now. The reason is above the message box.",
-        "unconfirmedNotice": "SpecFlow got no answer, so it does not know whether your answer to the proposal arrived. Retry sends the same answer; it will not run twice.",
+        "unconfirmedNotice": "SpecFlow got no answer, so it does not know whether your answer to the proposal arrived.",
+        "unconfirmedCheckBody": "Check the Session: if the answer arrived, SpecFlow confirms it; if not, you can send it again. If it still arrives later, it shows in the conversation.",
         "to": "Answer to"
       },
       "frame": {

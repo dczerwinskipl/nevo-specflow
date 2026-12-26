@@ -99,6 +99,8 @@ export interface WorkspaceCorpora {
 interface Entry {
   readonly root: string;
   readonly fingerprint: string;
+  /** The embedding and reranking keys it was opened with: another one opens another instance. */
+  readonly keys: readonly (string | undefined)[];
   readonly instance: Promise<CorpusInstance>;
 }
 
@@ -164,6 +166,7 @@ export function createWorkspaceCorpora(options: WorkspaceCorporaOptions): Worksp
     corpus: DocsCorpus,
     configuration: DocsConfiguration,
     projectHome: boolean,
+    keys: Entry['keys'],
   ): Entry => {
     const previous = disposing.get(workspaceId) ?? Promise.resolve();
     const instance = previous.then(() =>
@@ -181,7 +184,7 @@ export function createWorkspaceCorpora(options: WorkspaceCorporaOptions): Worksp
       }),
     );
 
-    return { root, fingerprint, instance };
+    return { root, fingerprint, keys, instance };
   };
 
   type Acquired =
@@ -228,10 +231,15 @@ export function createWorkspaceCorpora(options: WorkspaceCorporaOptions): Worksp
 
     // C10: only the checkout's `docs.search.semantic` decides, and only to turn it off.
     const embeddings = settings.docs.search.semantic ? options.trustedEmbeddings : undefined;
+    const keys = [embeddings, options.trustedReranking].map((endpoint) =>
+      endpoint?.apiKeyEnv === undefined ? undefined : options.env[endpoint.apiKeyEnv],
+    );
     let entry = entries.get(workspaceId);
     if (
       entry !== undefined &&
-      (entry.root !== root || entry.fingerprint !== settings.fingerprint)
+      (entry.root !== root ||
+        entry.fingerprint !== settings.fingerprint ||
+        entry.keys.some((key, index) => key !== keys[index]))
     ) {
       void evict(workspaceId);
       entry = undefined;
@@ -254,7 +262,15 @@ export function createWorkspaceCorpora(options: WorkspaceCorporaOptions): Worksp
         embeddings,
         ...(options.trustedReranking === undefined ? {} : { reranking: options.trustedReranking }),
       };
-      entry = open(workspaceId, root, settings.fingerprint, corpus, configuration, projectHome);
+      entry = open(
+        workspaceId,
+        root,
+        settings.fingerprint,
+        corpus,
+        configuration,
+        projectHome,
+        keys,
+      );
       entries.set(workspaceId, entry);
       for (const oldest of entries.keys()) {
         if (entries.size <= MAX_WORKSPACE_INSTANCES) {

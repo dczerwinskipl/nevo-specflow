@@ -181,6 +181,8 @@ export interface AgentArchetype {
    * this archetype's agents worked in the run, `fresh` always a new one. Absent: `any`.
    */
   readonly sessionPolicy?: Exclude<SessionPolicy, 'any'>;
+  /** Set only when the role may not search the web or read its pages. */
+  readonly webAccess?: false;
   readonly providers: readonly AgentArchetypeProvider[];
 }
 

@@ -129,7 +129,7 @@ describe('Session schema v3', () => {
         updated_at: '2026-11-03T00:00:00.000Z',
       },
     ]);
-    expect(inspect((db) => db.prepare('PRAGMA user_version').get())).toEqual({ user_version: 6 });
+    expect(inspect((db) => db.prepare('PRAGMA user_version').get())).toEqual({ user_version: 7 });
     // v5 starts each Session's activity at its last update.
     expect(
       inspect((db) => db.prepare('SELECT id,activity_at FROM sessions ORDER BY created_seq').all()),
@@ -282,7 +282,7 @@ describe('Session schema v3', () => {
     ]);
   });
 
-  it('adds the styles of artifact versions to a v5 database and keeps its versions', async () => {
+  it('adds the styles and pictures of artifact versions to a v5 database and keeps its versions', async () => {
     directory = await mkdtemp(join(tmpdir(), 'nevo-session-schema-'));
     store = await openSessionStore({ directory, projectId: 'project' });
     const { sessionId } = await store.call<{ sessionId: string }>({
@@ -296,6 +296,8 @@ describe('Session schema v3', () => {
     inspect((db) =>
       db.exec(`
         ALTER TABLE artifact_versions DROP COLUMN styles;
+        ALTER TABLE artifact_versions DROP COLUMN credit;
+        ALTER TABLE artifact_versions DROP COLUMN pictures;
         INSERT INTO artifacts VALUES('${ids[1]!}','markdown','Notes',NULL,1);
         INSERT INTO artifact_versions VALUES('${ids[1]!}',1,'${digest}',2,'text/markdown','${sessionId}','turn','mock',NULL,1);
         INSERT INTO artifact_references VALUES('${sessionId}','${ids[1]!}');
@@ -310,7 +312,8 @@ describe('Session schema v3', () => {
       reader: 'person',
       artifactId: ids[1]!,
     });
-    expect(read).toMatchObject({ digest, artifact: { title: 'Notes', version: 1 } });
+    expect(read).toMatchObject({ digest, pictures: [], artifact: { title: 'Notes', version: 1 } });
+    expect(read.artifact).not.toHaveProperty('credit');
     expect(read).not.toHaveProperty('stylesDigest');
     expect(await store.call({ op: 'artifact-digests' })).toEqual([digest]);
   });
@@ -318,13 +321,13 @@ describe('Session schema v3', () => {
   it('refuses a newer schema version without changing it', async () => {
     directory = await mkdtemp(join(tmpdir(), 'nevo-session-schema-'));
     const db = new DatabaseSync(join(directory, 'sessions.sqlite'));
-    db.exec('CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL); PRAGMA user_version=7');
+    db.exec('CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL); PRAGMA user_version=8');
     db.close();
     await expect(openSessionStore({ directory, projectId: 'project' })).rejects.toMatchObject({
       code: 'SESSION_STORE_UNAVAILABLE',
     });
     expect(inspect((check) => check.prepare('PRAGMA user_version').get())).toEqual({
-      user_version: 7,
+      user_version: 8,
     });
   });
 });

@@ -82,10 +82,10 @@ Discovery never submits inference or edits user files.
 ## Launch profile
 
 - Private native home outside the project (physical-path and Windows short-name containment
-  checked), projected environment, strict config, disabled hooks, plugins, network,
+  checked), projected environment, strict config, disabled hooks, plugins, network of commands,
   extensions, bundled skills and JavaScript code mode, and the unelevated Windows sandbox. The
   native tool-host backend stays enabled because built-in patch tools require it.
-- Only the process of a Turn has an MCP server: SpecFlow's four artifact tools, on a private loopback
+- Only the process of a Turn has an MCP server: SpecFlow's artifact tools, on a private loopback
   port with a random bearer credential in its environment. The app-server calls them outside the
   command sandbox, so they work in Plan and without network. Codex is configured not to ask before
   these calls; if it asks all the same, the Runtime allows exactly them. A Turn does not start when
@@ -102,13 +102,32 @@ Discovery never submits inference or edits user files.
   the Runtime's primary checkout, so an invalid installation or configuration state in the primary
   checkout makes Codex unavailable even for a separate worktree.
 
+## The web
+
+A Turn that may use the web (`webAllowed`, see
+[execution authorities](../../architecture/ai/provider-boundary.md#execution-authorities)) runs with
+`web_search="live"` in every mode, any other process and a Turn without the web with
+`web_search="disabled"`, which takes the tool away.
+
+- The one native tool searches and opens pages. Both run on OpenAI's servers, so no request leaves this
+  computer and none can reach a service of this computer or its network. The Runtime sees a call only
+  when Codex reports it and does not judge its address.
+- The sandbox and the network of commands do not change.
+- Codex shows its model no instructions of an MCP server, so the rule for untrusted pages and private
+  data goes into `developerInstructions`. A new thread has it from its start. A thread that began before
+  SpecFlow sent the rule gets the web on resume without it: Codex keeps the instructions the thread
+  started with.
+- Codex reports a search and an opened page as the same `webSearch` item. The conversation shows both as
+  use of the web, with the query or the address of the page.
+
 ## Authentication
 
 - Supported login: the installed CLI's ChatGPT file login. API-key and machine-managed
   authentication are unavailable.
 - **Only the original CLI owns refresh authority.** The private home receives current access/ID
-  tokens and an empty refresh token; each inspection replaces the older private snapshot. The
-  adapter never rotates or writes back the source login.
+  tokens and an empty refresh token; an inspection replaces a private snapshot that differs. Inspections
+  at the same moment write one after the other, because Windows refuses two replacements of one file at
+  once. The adapter never rotates or writes back the source login.
 - Access-token expiry, when present, is checked before launch with a one-minute margin; this is an
   availability hint, not local JWT authentication.
 - Context scope binds the selected account/workspace and the stable ChatGPT user identity; token

@@ -18,6 +18,7 @@ import {
 } from './config/index';
 import { isLoopbackHost } from './features/auth/authentication/configuration/runtime-policy';
 import { windowsProcessCreation } from './features/sessions/providers/process/windows-process';
+import { localEnvironment } from './config/local-environment';
 import type { RuntimeConfig } from './config/types';
 import {
   configureRuntimeApp,
@@ -59,6 +60,7 @@ export async function startRuntime(options: RuntimeStartOptions): Promise<Runtim
       readDocuments: () => readConfigurationDocuments(options),
       projectRoot: options.projectRoot,
     },
+    environment: localEnvironment(options.projectRoot),
     ...options.dependencies,
     ...(options.demo
       ? { dataMode: 'demo' as const, ...(options.demoScenarios ? { demoScenarios: true } : {}) }

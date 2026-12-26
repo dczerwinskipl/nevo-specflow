@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   ArtifactLimits,
   referencedArtifacts,
+  type ArtifactCredit,
   type ArtifactMediaType,
   type ArtifactType,
   type ArtifactVersion,
@@ -13,7 +14,7 @@ import { fail, type Row } from './encoding';
 /**
  * The artifact sidecar of the Session store: what agents published, its immutable versions and the
  * Sessions that refer to it. The content is not here: a version names its file by `digest`, and that
- * of its styles by `styles`.
+ * of its styles by `styles`, and those of the pictures it shows in `pictures`.
  *
  * A reference is a Session that published a version or whose answer shows one. References alone keep
  * an artifact alive, and they are the only artifacts a person sees through a Session. The agent of a
@@ -21,6 +22,21 @@ import { fail, type Row } from './encoding';
  */
 export type ArtifactReader = 'agent' | 'person';
 
+/**
+ * A picture an `html` version shows, as it was when that version was published. Its file stays as
+ * long as the version does, whatever happens to the artifact it comes from.
+ */
+export interface ShownPicture {
+  /** As the page writes it: `artifact:<id>`, with or without a version. */
+  reference: string;
+  artifactId: string;
+  version: number;
+  title: string;
+  digest: string;
+  mediaType: ArtifactMediaType;
+  bytes: number;
+  credit?: ArtifactCredit;
+}
 /** What the Runtime knows of content it checked and is about to publish. */
 export interface PublishedContent {
   digest: string;
@@ -28,6 +44,10 @@ export interface PublishedContent {
   mediaType: ArtifactMediaType;
   /** The style file of `html`; without it a next version keeps that of the version before. */
   stylesDigest?: string;
+  /** The author and licence, for a photograph the Runtime fetched. */
+  credit?: ArtifactCredit;
+  /** What `html` shows; none when it is absent. */
+  pictures?: readonly ShownPicture[];
 }
 export interface ArtifactPublication {
   type: ArtifactType;
@@ -50,6 +70,7 @@ export interface StoredArtifactVersion {
   sourceSessionId: string;
   digest: string;
   stylesDigest?: string;
+  pictures: readonly ShownPicture[];
   /** Every version, newest first. */
   versions: { version: number; createdAt: string }[];
 }
@@ -60,7 +81,7 @@ const sameName = (a: string, b: string) =>
   a.trim().normalize('NFC').toLowerCase() === b.trim().normalize('NFC').toLowerCase();
 
 const VERSION_COLUMNS =
-  'a.id,a.type,a.title,v.version,v.digest,v.styles,v.bytes,v.media_type,v.created AS published,v.session AS publisher';
+  'a.id,a.type,a.title,v.version,v.digest,v.styles,v.bytes,v.media_type,v.credit,v.pictures,v.created AS published,v.session AS publisher';
 const LATEST =
   'JOIN artifact_versions v ON v.artifact=a.id AND v.version=(SELECT max(version) FROM artifact_versions WHERE artifact=a.id)';
 /** `?1` is the Session; the agent also reaches the artifacts of its home Specification. */
@@ -79,6 +100,7 @@ function versionOf(row: Row): ArtifactVersion {
     mediaType: row.media_type as ArtifactMediaType,
     bytes: Number(row.bytes),
     createdAt: new Date(Number(row.published)).toISOString(),
+    ...(row.credit != null ? { credit: JSON.parse(String(row.credit)) as ArtifactCredit } : {}),
   };
 }
 
@@ -175,11 +197,14 @@ export function createSessionArtifacts({ get, all, run }: StoreDatabase) {
       const existing = target(sessionId, publication);
       const styles =
         content.stylesDigest ?? (existing?.styles as string | null | undefined) ?? null;
+      const credit = content.credit ? JSON.stringify(content.credit) : null;
+      const pictures = content.pictures?.length ? JSON.stringify(content.pictures) : null;
       // The same content again, for example after a lost answer: nothing new to publish.
       if (
         existing?.type === publication.type &&
         existing.digest === content.digest &&
-        existing.styles === styles
+        existing.styles === styles &&
+        existing.pictures === pictures
       ) {
         return {
           artifact: versionOf(existing),
@@ -194,11 +219,18 @@ export function createSessionArtifacts({ get, all, run }: StoreDatabase) {
         );
       }
 
-      const published = get('SELECT count(*) AS n FROM artifact_versions WHERE turn=?', turnId);
-      if (Number(published?.n) >= ArtifactLimits.publicationsPerTurn) {
+      const published = get(
+        'SELECT count(*) AS n FROM artifact_versions WHERE turn=? AND (credit IS NULL)=?',
+        turnId,
+        credit === null ? 1 : 0,
+      );
+      const [most, what] = credit
+        ? [ArtifactLimits.photosPerTurn, 'photographs']
+        : [ArtifactLimits.publicationsPerTurn, 'publications'];
+      if (Number(published?.n) >= most) {
         fail(
           'SESSION_PAYLOAD_TOO_LARGE',
-          `At most ${String(ArtifactLimits.publicationsPerTurn)} publications are possible in one Turn.`,
+          `At most ${String(most)} ${what} are possible in one Turn.`,
         );
       }
 
@@ -215,7 +247,7 @@ export function createSessionArtifacts({ get, all, run }: StoreDatabase) {
       }
 
       run(
-        'INSERT INTO artifact_versions VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+        'INSERT INTO artifact_versions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
         artifactId,
         Number(existing?.version ?? 0) + 1,
         content.digest,
@@ -227,6 +259,8 @@ export function createSessionArtifacts({ get, all, run }: StoreDatabase) {
         context.model ?? null,
         at,
         styles,
+        credit,
+        pictures,
       );
       refer(sessionId, artifactId);
 
@@ -279,6 +313,7 @@ export function createSessionArtifacts({ get, all, run }: StoreDatabase) {
         sourceSessionId: String(row.publisher),
         digest: String(row.digest),
         ...(row.styles != null ? { stylesDigest: String(row.styles) } : {}),
+        pictures: row.pictures != null ? (JSON.parse(String(row.pictures)) as ShownPicture[]) : [],
         versions: all(
           'SELECT version,created FROM artifact_versions WHERE artifact=? ORDER BY version DESC',
           artifactId,
@@ -291,7 +326,9 @@ export function createSessionArtifacts({ get, all, run }: StoreDatabase) {
     /** The content files that must stay. */
     digests(): string[] {
       return all(
-        'SELECT digest FROM artifact_versions UNION SELECT styles FROM artifact_versions WHERE styles IS NOT NULL',
+        `SELECT digest FROM artifact_versions
+        UNION SELECT styles FROM artifact_versions WHERE styles IS NOT NULL
+        UNION SELECT json_extract(p.value,'$.digest') FROM artifact_versions v,json_each(v.pictures) p WHERE v.pictures IS NOT NULL`,
       ).map((row) => String(row.digest));
     },
   };

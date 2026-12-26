@@ -309,7 +309,8 @@ refresh.
 ### Secrets
 
 The API key is never stored in configuration. `apiKeyEnv` names the variable; the command reads it
-when it calls the endpoint and sends it as a bearer token. These are rejected when the file is
+when it calls the endpoint and sends it as a bearer token. The Runtime also finds it in
+`.nevo/local/.env` ([keys of outside services](../../architecture/runtime/configuration.md#keys-of-outside-services)). These are rejected when the file is
 loaded, with a message naming the file and key:
 
 - a key that would hold a secret (`apiKey`, `key`, `token`, `accessToken`, `secret`, `password`,

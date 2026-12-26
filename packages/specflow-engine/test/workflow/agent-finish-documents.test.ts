@@ -9,6 +9,8 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { applyDocumentChange } from '../../src/specs/documents/api';
+import { readRegisteredDocumentsOfType } from '../../src/specs/documents/document-reader';
+import { readDocumentPictures } from '../../src/specs/documents/open';
 import { readSpecificationDocumentTree } from '../../src/specs/documents/reading';
 import { WriterInterrupted } from '../../src/specs/documents/write/file-effects';
 import type { OwnedExecution } from '../../src/specs/durable';
@@ -133,6 +135,32 @@ describe('a document handed over again', () => {
       expect(await readFile(file, 'utf8')).toBe(`version ${String(number)}`);
       expect(await document()).toMatchObject({ origin: { ref: `thing@${String(number)}` } });
     }
+  });
+
+  it('brings its files along, and takes away those it does not use any more', async () => {
+    const { finish, project } = await startedAttempt();
+    const { origin } = version(1);
+    const photo = (name: string) => ({
+      path: `mocks/a-photos/${name}.jpg`,
+      content: Buffer.from(name),
+      origin,
+    });
+    const there = (name: string) => existsSync(join(project.dir, photo(name).path));
+
+    expect(await finish({ ...version(1), files: [photo('one'), photo('two')] })).toBe('created');
+    expect([there('one'), there('two')]).toEqual([true, true]);
+    const ref = { kind: 'specification', specId: project.specId } as const;
+    expect(await readRegisteredDocumentsOfType(project.engine, ref, 'mock')).toHaveLength(1);
+    const paths = ['mocks/a-photos/one.jpg', 'mocks/a.md', '../a.jpg', 'mocks/none.jpg'];
+    const pictures = await readDocumentPictures(project.engine, ref, paths, 3);
+    expect([...pictures]).toEqual([
+      [paths[0], { mediaType: 'image/jpeg', data: Buffer.from('one') }],
+    ]);
+    // One that does not fit any more is left out; the page is shown without it.
+    expect(await readDocumentPictures(project.engine, ref, paths, 2)).toEqual(new Map());
+
+    expect(await finish({ ...version(2), files: [photo('two')] })).toBe('replaced');
+    expect([there('one'), there('two')]).toEqual([false, true]);
   });
 
   it('comes back after it was changed or deleted in between', async () => {

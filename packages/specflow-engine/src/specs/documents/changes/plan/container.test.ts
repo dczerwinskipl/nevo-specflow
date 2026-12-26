@@ -175,6 +175,22 @@ describe('planning in a Task container', () => {
     );
   });
 
+  it('names the limit of a Task when the pictures of a page are too many', () => {
+    const origin = { ref: 'artifact:x@1', sessionId: '20000000-0000-4000-8000-000000000001' };
+    const file = { content: Buffer.from('a'), origin };
+    const files = Array.from({ length: 47 }, (_, index) => ({
+      ...file,
+      path: `mock-photos-${String(index)}.jpg`,
+    }));
+    const put = (count: number) =>
+      planDocumentChange(taskSnapshot(), {
+        action: 'put',
+        documents: [{ ...file, path: 'mock.html', type: 'note', files: files.slice(0, count) }],
+      });
+    expect(put(46).plan.registry!.documents).toHaveLength(50);
+    expect(() => put(47)).toThrow(/at most 50 files.*this would make 51\. Use fewer pictures/u);
+  });
+
   it('renames and deletes other documents and keeps the rest of task.yaml', () => {
     const snapshot = taskSnapshot();
     const renamed = planDocumentChange(snapshot, {

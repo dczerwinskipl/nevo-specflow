@@ -144,6 +144,7 @@ const schemas: Record<string, { required: readonly string[]; fields: Record<stri
       Instruction: text,
     },
   },
+  search_web: { required: ['query'], fields: { ...metadata, query: text, domain: text } },
   edit_file: {
     required: ['Path', 'Target', 'Replacement'],
     fields: {
@@ -157,9 +158,9 @@ const schemas: Record<string, { required: readonly string[]; fields: Record<stri
 
 /** Only this explicitly supported native argument subset is admitted. Unverified
  * artifact/lint metadata and unknown variants cannot silently extend execution. */
-export function validateAntigravityFileArguments(name: string, args: unknown) {
+export function validateAntigravityToolArguments(name: string, args: unknown) {
   const schema = Object.hasOwn(schemas, name) ? schemas[name] : undefined;
   if (!schema || !matches(args, schema.fields, schema.required)) {
-    throw new Error('Unsupported native file tool arguments.');
+    throw new Error('Unsupported native tool arguments.');
   }
 }

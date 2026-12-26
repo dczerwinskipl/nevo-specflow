@@ -140,7 +140,9 @@ function setup() {
         return Promise.resolve(state.option ?? { kind: 'available', launch });
       },
       permissionsFor: () => Promise.resolve({ source: 'default', allow: ALLOW }),
+      webOffer: (role) => Promise.resolve(role === 'implementer' ? 'search' : undefined),
     },
+    roleOfSession: () => Promise.resolve(undefined),
     inForce: (decision) =>
       Promise.resolve(() =>
         decision.decisionId === state.current.eventId
@@ -187,9 +189,16 @@ describe('the start of an agent for a decision', () => {
       },
     ]);
     expect(f.started).toMatchObject([
-      { sessionId, turnId, options: { mustWrite: true, agentPermissions: { allow: ALLOW } } },
+      {
+        sessionId,
+        turnId,
+        options: { mustWrite: true, agentPermissions: { allow: ALLOW } },
+      },
     ]);
+    // The role of its later Turns, and what it says of the web.
+    expect(await f.store.read(SPEC)).toMatchObject([{ sessionId, archetype: 'implementer' }]);
     const { message } = f.started[0]!.input;
+    expect(message).toContain('- Searching the web, with the search tool you have, and');
     expect(message).toContain('Add a Task for the export.');
     expect(message).toContain(`notes resolve ${SPEC} note-1`);
     expect(message).toContain('--decision decision-1');

@@ -17,6 +17,7 @@ export async function runAntigravityHook(options: {
 }): Promise<{
   decision?: 'allow' | 'deny' | 'auto_approve' | 'stop' | 'continue';
   overwrite?: { Overwrite: true };
+  reason?: string;
 }> {
   try {
     options.signal.throwIfAborted();
@@ -123,7 +124,7 @@ export async function runAntigravityHook(options: {
     }
 
     if (
-      Object.keys(output).some((key) => key !== 'decision' && key !== 'overwrite') ||
+      Object.keys(output).some((key) => !['decision', 'overwrite', 'reason'].includes(key)) ||
       typeof output.decision !== 'string' ||
       !(
         options.hook === 'stop' ? ['stop', 'deny', 'continue'] : ['allow', 'deny', 'auto_approve']
@@ -131,7 +132,11 @@ export async function runAntigravityHook(options: {
       (output.overwrite !== undefined &&
         (options.hook !== 'pre-tool-use' ||
           output.decision !== 'allow' ||
-          JSON.stringify(output.overwrite) !== '{"Overwrite":true}'))
+          JSON.stringify(output.overwrite) !== '{"Overwrite":true}')) ||
+      (output.reason !== undefined &&
+        (options.hook !== 'pre-tool-use' ||
+          output.decision !== 'deny' ||
+          typeof output.reason !== 'string'))
     ) {
       throw new Error('Invalid hook decision.');
     }

@@ -45,6 +45,7 @@ export type {
   ArtifactReader,
   ListedArtifact,
   PublishedContent,
+  ShownPicture,
   StoredArtifactVersion,
 } from './artifacts';
 export type {

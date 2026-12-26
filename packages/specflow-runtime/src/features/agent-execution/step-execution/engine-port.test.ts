@@ -20,6 +20,7 @@ const engine = vi.hoisted(() => ({
   contextChanged: false,
   previousAttempt: undefined as object | undefined,
   claims: [] as object[],
+  actor: { details: { provider: 'controlled', archetype: undefined as string | undefined } },
   /** The scope of the attempt when it is not the Specification's. */
   taskScope: undefined as object | undefined,
 }));
@@ -62,7 +63,8 @@ vi.mock('@nevo/specflow-engine', async (original) => ({
         },
       ],
     }),
-  agentAttemptScope: () => Promise.resolve({ scope: engine.taskScope ?? scope }),
+  agentAttemptScope: () =>
+    Promise.resolve({ scope: engine.taskScope ?? scope, journal: { actor: engine.actor } }),
   readCurrentAgentTurnContext: () =>
     Promise.resolve({
       context: {
@@ -73,8 +75,12 @@ vi.mock('@nevo/specflow-engine', async (original) => ({
     }),
 }));
 
+const catalogue = {
+  archetype: (id: string) =>
+    ({ reader: { id }, writer: { id, webAccess: false } })[id as 'reader' | 'writer'],
+};
 const attempts = {
-  workflow: {},
+  workflow: { catalogue },
   journal: {
     read: () => Promise.resolve({ turns: [{ invocationId: 'turn-1', turnId: 'turn-1' }] }),
   },
@@ -85,13 +91,40 @@ describe('workflow brief (renderCurrentAgentBrief)', () => {
   it('(k) prints the full brief, every section, as a fresh Session gets it', async () => {
     engine.active = { attemptId: 'attempt-1' };
     engine.contextChanged = false;
-    const { brief, contextChanged } = await renderCurrentAgentBrief(attempts, subject, 'AGENTS.md');
+    const { brief, contextChanged } = await renderCurrentAgentBrief(attempts, subject, {
+      agentInstructions: 'AGENTS.md',
+      webEnabled: false,
+    });
     const full = composeAgentBrief({ context, scope, repositoryInstructions: 'AGENTS.md' });
 
     expect(contextChanged).toBe(false);
     expect(brief.sections).toEqual(full);
     expect(brief.text).toBe(renderBriefSections(full));
   });
+
+  it.each([
+    ['claude', 'reader', true, 'Searching the web and reading public web pages'],
+    ['codex', 'reader', true, 'Searching the web and reading public web pages'],
+    ['antigravity', 'reader', true, 'You cannot open web pages.'],
+    // Off for the project, for the role, and for a role that has no definition any more.
+    ['claude', 'reader', false, undefined],
+    ['claude', 'writer', true, undefined],
+    ['claude', 'lost', true, undefined],
+    ['another', 'reader', true, undefined],
+  ])(
+    'says what %s in the role %s has of the web (project: %s)',
+    async (provider, archetype, webEnabled, line) => {
+      engine.active = { attemptId: 'attempt-1' };
+      engine.contextChanged = false;
+      engine.actor = { details: { provider, archetype } };
+      const { brief } = await renderCurrentAgentBrief(attempts, subject, { webEnabled });
+      const lines = brief.sections.find(({ id }) => id === 'operations-syntax')!.lines;
+      const said = lines.filter((text) => text.startsWith('- Searching the web'));
+      expect(said).toHaveLength(line === undefined ? 0 : 1);
+      expect(said.join('')).toContain(line ?? '');
+      expect(lines.join('').includes('fetch_image')).toBe(line !== undefined);
+    },
+  );
 
   it('asks the owner unless automation runs this very Task', async () => {
     engine.active = { attemptId: 'attempt-1' };
@@ -110,7 +143,7 @@ describe('workflow brief (renderCurrentAgentBrief)', () => {
       const { brief } = await renderCurrentAgentBrief(
         {
           ...attempts,
-          workflow: { decisionAutomation: () => Promise.resolve(automation) },
+          workflow: { catalogue, decisionAutomation: () => Promise.resolve(automation) },
         } as unknown as AgentAttemptDependencies,
         subject,
       );
@@ -203,7 +236,7 @@ describe('whether the outcome of an agent is known', () => {
       openWorkflow: () => Promise.resolve({} as never),
       openAttempts: () =>
         Promise.resolve({
-          workflow: {},
+          workflow: { catalogue },
           journal: {
             read: () =>
               Promise.resolve(

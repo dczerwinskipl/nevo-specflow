@@ -41,7 +41,8 @@ D20) and the owner decision of 2026-11-27 (the owner talks to an open attempt fr
 D23, superseding the rule of this PR that refused an owner message during an open attempt), and the
 owner decisions of 2026-12-02 (the agent profile as a mandatory reference and the layers of what an
 agent works with, D13; one meaning for owner messages, D23), and the owner decision of 2026-12-26 (an
-agent asks to change its own Task, D24). D15 is amended by
+agent asks to change its own Task, D24), and the owner decision of the same day that every agent may
+search the web and read public pages (D20). D15 is amended by
 [ADR 0035](0035-held-suspension-of-an-agent-attempt.md) for escalating finishes with uncommitted
 work only.
 Builds on [ADR 0023](0023-neutral-workflow-coordinator-and-manual-execution.md) (executors
@@ -298,7 +299,7 @@ the command table and a CLI test checks they use only the program's options and 
 lists the task types of a step that produces Tasks, the Specification's Tasks (id, type, title,
 status, dependencies; at most 40, then a count and `tasks list`), the documentation commands
 (`docs search` in natural language, `docs find`, `docs get`) and which tools run without the owner:
-Read/Grep/Glob and Write/Edit inside the worktree, and product CLI command lists as D20 approves them;
+Read/Grep/Glob and Write/Edit inside the worktree, the web where the Turn may use it, and product CLI command lists as D20 approves them;
 any other shell command is decided by the Session's work mode (in Auto it may run without asking, in
 other modes it may wait for the owner).
 
@@ -565,6 +566,14 @@ commit would otherwise take it as the agent's work. The owner commits or undoes 
 is asked; the owner's note to the agent is optional, as for Run with agent.
 
 ### D20 — Permission allowlist
+
+**Amended** (owner decision 2026-12-26): the web is no part of the allowlist. Every agent, in a step and
+in a plain conversation, may search the web, read public pages and
+get photographs in every mode without a question. The
+project (`sessions.web.enabled`) and the role (`webAccess`) can each switch it off, for every Turn of a
+Session of that role; a role whose definition cannot be read has no web. The brief names the web among
+what runs without the owner only where the Turn has it, and by what the provider offers. The rules are in
+[execution authorities](../ai/provider-boundary.md#execution-authorities).
 
 An agent attempt Turn starts with the archetype's per-provider `permissions.allow`, else the
 provider's default (every product CLI command of the command table). Rules are opaque provider

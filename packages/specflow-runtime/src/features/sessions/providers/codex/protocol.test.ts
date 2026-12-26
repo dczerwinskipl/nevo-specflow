@@ -555,11 +555,16 @@ describe('Codex MCP tool call and web search items', () => {
         key: 'action:web',
         parentKey: 'item:web',
         title: 'Web search',
-        operation: 'other',
+        operation: 'web',
       },
       { kind: 'text', key: 'action:web', channel: 'tool-input', text: 'codex app-server' },
       { kind: 'text', key: 'action:web', channel: 'tool-output', text: JSON.stringify(results) },
-      { kind: 'action-update', key: 'action:web', state: 'completed' },
+      {
+        kind: 'action-update',
+        key: 'action:web',
+        state: 'completed',
+        subject: 'codex app-server',
+      },
       { kind: 'work-update', key: 'item:web', state: 'completed' },
     ]);
   });
@@ -575,12 +580,31 @@ describe('Codex MCP tool call and web search items', () => {
       channel: 'tool-input',
       text: JSON.stringify(action),
     });
+    expect(f.facts).toContainEqual({
+      kind: 'action-update',
+      key: 'action:web',
+      state: 'completed',
+      subject: 'https://example.com',
+    });
     const g = fixture();
     await g.start();
     await g.send('item/started', { item: search });
     await expect(
       g.send('item/completed', { item: { ...search, action: { type: 'browse' } } }),
     ).rejects.toThrow();
+  });
+  it('names an opened page by its result when the item says nothing else about it', async () => {
+    const f = fixture();
+    await f.start();
+    await f.send('item/started', { item: { ...search, action: { type: 'other' } } });
+    const results = [{ type: 'text_result', url: 'https://example.com/docs' }];
+    await f.send('item/completed', { item: { ...search, action: { type: 'other' }, results } });
+    expect(f.facts).toContainEqual({
+      kind: 'action-update',
+      key: 'action:web',
+      state: 'completed',
+      subject: 'https://example.com/docs',
+    });
   });
   it('leaves a web search open when the Turn fails, so settlement applies the terminal state', async () => {
     const f = fixture();

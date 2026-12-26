@@ -67,14 +67,17 @@ export const rawDocumentEndpoint: FastifyPluginCallback<DocumentReadEndpointOpti
         tags: ['Documents'],
         summary: 'Read an HTML document for a frame',
         description:
-          'Answer an .html document of a Specification as the document of a sandboxed frame of the application, under spec.view: the script of the Runtime and the content, with the policy and headers that isolate an HTML artifact. A request whose Sec-Fetch-Dest is anything but iframe gets 403 as plain text. Any other document is 404 DOCUMENT_NOT_FOUND, HTML above 1 MiB 413 DOCUMENT_TOO_LARGE. A strong ETag permits If-None-Match/304. The raw route keeps serving HTML as plain text.',
+          'Answer an .html document of a Specification as the document of a sandboxed frame of the application, under spec.view: the script of the Runtime, the content and, as data in it, the images of the Specification that it refers to by relative paths, up to 16 MiB together, with the policy and headers that isolate an HTML artifact. A request whose Sec-Fetch-Dest is anything but iframe gets 403 as plain text. Any other document is 404 DOCUMENT_NOT_FOUND, HTML above 1 MiB 413 DOCUMENT_TOO_LARGE. A strong ETag permits If-None-Match/304. The raw route keeps serving HTML as plain text.',
         params: SpecificationDocumentParamsSchema,
         response: FRAMED_RESPONSES,
       },
     },
     documentRoute((request, reply) =>
-      sendFramedDocument(request, reply, async () =>
-        open(request.params.specId, request.params.documentId),
+      sendFramedDocument(
+        request,
+        reply,
+        async () => open(request.params.specId, request.params.documentId),
+        options.source?.pictures?.bind(options.source, request.params.specId),
       ),
     ),
   );

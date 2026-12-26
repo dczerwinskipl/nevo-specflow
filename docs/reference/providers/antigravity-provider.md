@@ -254,13 +254,30 @@ outstanding file operations per Turn.
 - In unrestricted mode, commands run without owner approval and may access the host with the
   Runtime account's permissions. The hook still requires a declared tool, validates command shape
   and absolute CWD, and rejects daemon, background/reused-terminal and unknown argument variants.
-- Unknown native tools, arbitrary MCP, resources, browser, scheduling and messaging are denied.
+- **The web**: `search_web` alone, see [below](#the-web).
+- Unknown native tools, arbitrary MCP, resources, browser, page reading, scheduling and messaging are denied.
   Additional tools in a compatible CLI minor do not disable the installation.
 
 The fixed Windows hook launcher encodes only trusted executable paths and the hook role, compresses
 its fixed script to stay below the 8191-character `cmd.exe` limit, and passes native tool input
 only through bounded UTF-8 stdin. Helper errors produce denial. Path checks plus retained handles do
 not protect against an arbitrary malicious process already running as the user.
+
+## The web
+
+A Turn that may use the web (`webAllowed`, see
+[execution authorities](../../architecture/ai/provider-boundary.md#execution-authorities)) can search it
+in every mode, without a question for a person. It cannot open pages.
+
+- `search_web` runs on Google's servers; no request leaves this computer. The hook allows it with a
+  checked query.
+- `read_url_content` would open a page from this computer. It is always denied, with the reason that only
+  the search is available. No tested model of CLI 1.6.4 was offered the tool.
+- The CLI has no setting that hides the search. With the web switched off the hook denies it and tells
+  the agent that the web is switched off for the Turn.
+- Antigravity shows its model no instructions of an MCP server, so the rule for untrusted pages and
+  private data is written to `.gemini/GEMINI.md` of the private home, which the CLI loads for every
+  conversation.
 
 ## Questions
 
@@ -273,7 +290,7 @@ expire live interactions; lost acknowledgement never retransmits.
 
 ## Artifacts
 
-The invocation-private `specflow-artifacts` MCP server on the same loopback port offers SpecFlow's four
+The invocation-private `specflow-artifacts` MCP server on the same loopback port offers SpecFlow's
 artifact tools in every mode, from dispatch until the Turn ends. Its path and the tool hooks take
 bodies up to 1 MiB, so a whole document passes; every other path keeps 64 KiB. Antigravity tells the
 agent only the names of MCP tools and writes their descriptions to its private home: the hook allows

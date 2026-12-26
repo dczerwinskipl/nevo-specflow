@@ -1,6 +1,6 @@
 // Filesystem integration (no Git operations of its own): the typed document read of the workflow gates.
 import { randomUUID } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -9,6 +9,8 @@ import { getProjectCatalogue } from '../../src/definitions/process-catalogue';
 import { sha256Hex } from '../../src/hash';
 import { applyDocumentChange } from '../../src/specs/documents/api';
 import { readRegisteredDocumentsOfType } from '../../src/specs/documents/document-reader';
+import { readRegisteredFiles } from '../../src/specs/documents/registered-files';
+import { noSleep, writableProject } from '../support/document-writes';
 import {
   GIT_OFF,
   documentsProject,
@@ -79,4 +81,44 @@ describe('readRegisteredDocumentsOfType', () => {
       ),
     ).resolves.toMatchObject([{ id: 'retired', present: true, text: '# Retired\n' }]);
   }, 240000);
+});
+
+describe('readRegisteredFiles', () => {
+  it('says which document brought a file, whether somebody changed it, and reads a text', async () => {
+    const { engine, specId, dir } = await writableProject({ notes: 1 });
+    const origin = { ref: `artifact:${randomUUID()}@1`, sessionId: randomUUID() };
+    const file = (path: string, text: string) => ({ path, content: Buffer.from(text), origin });
+    const files = ['a.jpg', 'b.jpg', 'c.jpg', 'SOURCES.md'].map((name) =>
+      file(`page-photos/${name}`, name),
+    );
+    const documents = [{ ...file('page.html', '<p>Page</p>'), type: 'notes', files }];
+    await applyDocumentChange(
+      engine,
+      specId,
+      randomUUID(),
+      { action: 'put', documents },
+      { sleep: noSleep },
+    );
+    await writeFile(join(dir, 'page-photos/b.jpg'), 'of a person');
+    await rm(join(dir, 'page-photos/c.jpg'));
+    await writeFile(join(dir, 'loose.md'), 'nobody registered it');
+
+    const read = await readRegisteredFiles(engine, { kind: 'specification', specId });
+    const brought = read.documents.filter(({ broughtBy }) => broughtBy !== undefined);
+    expect(
+      await Promise.all(
+        brought.map(async (file) => [file.path, file.broughtBy, await file.changed()]),
+      ),
+    ).toEqual([
+      ['page-photos/a.jpg', 'page.html', false],
+      ['page-photos/b.jpg', 'page.html', true],
+      ['page-photos/c.jpg', 'page.html', false],
+      ['page-photos/SOURCES.md', 'page.html', false],
+    ]);
+    expect(read.documents.map(({ path }) => path)).toContain('notes-1.md');
+    expect(await read.text('page-photos/SOURCES.md')).toBe('SOURCES.md');
+    for (const path of ['page-photos/a.jpg', 'loose.md', 'none.md']) {
+      expect(await read.text(path)).toBeUndefined();
+    }
+  });
 });

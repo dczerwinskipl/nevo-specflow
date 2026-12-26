@@ -8,9 +8,9 @@ import {
   readAgentTaskChangeWaits,
 } from './sessions';
 
-const agent = (sessionId: string) => ({
+const agent = (sessionId: string, archetype = 'planner') => ({
   class: 'agent',
-  details: { archetype: 'planner', provider: 'claude', sessionId },
+  details: { archetype, provider: 'claude', sessionId },
 });
 const owner = { class: 'human', details: { userId: 'owner' } };
 const attempt = (step: string, number: number, startedAt: string, actor: unknown) => ({
@@ -36,7 +36,7 @@ function workflowOf(): Pick<WorkflowDependencies, 'catalogue' | 'store'> {
           attempt('breakdown', 1, '2026-11-20T10:00:00Z', agent('s-spec')),
           attempt('breakdown', 2, '2026-11-20T11:00:00Z', owner),
           // A reused Session keeps the attempt it was made for.
-          attempt('breakdown', 3, '2026-11-20T12:00:00Z', agent('s-spec')),
+          attempt('breakdown', 3, '2026-11-20T12:00:00Z', agent('s-spec', 'reviewer')),
         ]),
       },
     },
@@ -74,12 +74,15 @@ describe('the agent attempt each agent Session was made for', () => {
         subject: { kind: 'specification', specId: 'SPEC-1' },
         step: { id: 'breakdown', title: 'Break the solution down' },
         attempt: 1,
+        // It works in the role of its latest attempt.
+        latestArchetype: 'reviewer',
       },
       's-task': {
         subject: { kind: 'task', specId: 'SPEC-1', taskId: 'T-1' },
         step: { id: 'implement', title: 'Implement' },
         attempt: 1,
         task: { id: 'T-1', title: 'Login form' },
+        latestArchetype: 'planner',
       },
       // A step the pinned workflow no longer defines is named by its id.
       's-gone': {
@@ -87,6 +90,7 @@ describe('the agent attempt each agent Session was made for', () => {
         step: { id: 'gone', title: 'gone' },
         attempt: 1,
         task: { id: 'T-1', title: 'Login form' },
+        latestArchetype: 'planner',
       },
     });
   });

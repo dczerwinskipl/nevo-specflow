@@ -2,7 +2,7 @@ import { McpQuestionTransportLimits } from '../../interactions/mcp/limits';
 import { createLoopbackListener } from '../../interactions/mcp/loopback';
 import { handleArtifactRequest } from '../../turn-artifacts/http';
 import type { TurnArtifacts } from '../../turn-artifacts/port';
-import { artifactServerName, artifactToolNames } from '../../turn-artifacts/tools';
+import { artifactServerName, offeredArtifactTools } from '../../turn-artifacts/tools';
 import { rpcObject, type RpcMessage } from './rpc';
 
 const path = '/artifacts';
@@ -39,7 +39,7 @@ export async function createCodexArtifactChannel(options: {
   const server = [
     'url=' + JSON.stringify(listener.endpoint.baseUrl + path),
     'bearer_token_env_var=' + JSON.stringify(tokenVariable),
-    'enabled_tools=' + JSON.stringify(artifactToolNames),
+    'enabled_tools=' + JSON.stringify(offeredArtifactTools(options.port)),
     // They change nothing in the project, so no mode asks before a call.
     'default_tools_approval_mode="approve"',
   ];

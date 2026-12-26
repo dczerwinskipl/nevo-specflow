@@ -711,6 +711,7 @@ export function createAntigravityDriver(
                         commandsAllowed: true,
                         discoveryEnabled: true,
                         artifactsEnabled: invocation.artifacts !== undefined,
+                        webAllowed: invocation.webAllowed !== false,
                         toolDescriptions: join(home, '.gemini', 'antigravity-cli', 'mcp'),
                         conversations: join(home, '.gemini', 'antigravity-cli', 'brain'),
                       }

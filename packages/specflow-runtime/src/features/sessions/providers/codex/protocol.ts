@@ -15,6 +15,7 @@ import {
   artifactToolResultSubject,
   artifactToolSubject,
 } from '../../turn-artifacts/tools';
+import { firstLine } from '../claude/subjects';
 import type { EmitFact } from '../driver';
 import { CodexRpcError, rpcObject, type RpcMessage } from './rpc';
 import { nativeToolOperation, type NativeToolOperations } from '../tool-operations';
@@ -36,13 +37,14 @@ export const codexItemTypes = [
 ] as const;
 
 /** Codex app-server ThreadItem types that open a ToolAction. A fileChange is a patch, so `edit`.
- * An MCP tool call and a native web search are `other` by owner decision; both are listed so the
- * inventory of action-opening items stays closed. */
+ * An MCP tool call is `other` by owner decision; it is listed so the inventory of action-opening
+ * items stays closed. */
 export const codexToolOperations: NativeToolOperations = {
   commandExecution: 'command',
   fileChange: 'edit',
   mcpToolCall: 'other',
-  webSearch: 'other',
+  // Searches and opened pages alike: which one it is, only the completed item says.
+  webSearch: 'web',
 };
 
 const codexWorkTitles: Readonly<Record<string, string>> = {
@@ -144,6 +146,20 @@ function webSearchInput(item: Record<string, unknown>): string | undefined {
   }
 
   return action.type === 'other' ? undefined : textValue(JSON.stringify(action));
+}
+
+/** What was searched for, or the address of an opened page, which only its result may name. */
+function webSearchSubject(item: Record<string, unknown>): string | undefined {
+  const [result] = Array.isArray(item.results) ? (item.results as unknown[]) : [];
+  const found = [item.query, address(item.action), address(result)].find(
+    (value) => typeof value === 'string' && value,
+  );
+
+  return found === undefined ? undefined : firstLine(found as string);
+}
+
+function address(value: unknown): unknown {
+  return value && typeof value === 'object' && 'url' in value ? value.url : undefined;
 }
 
 /** Streaming notifications and the only active item kind each may refer to. */
@@ -666,7 +682,13 @@ export function createCodexProtocol(
 
           // A native web search carries no status; its completion is the only success signal.
           // A search still open when the Turn ends is settled with the Turn's terminal state.
-          await emit({ kind: 'action-update', key: 'action:' + id, state: 'completed' });
+          const subject = webSearchSubject(item);
+          await emit({
+            kind: 'action-update',
+            key: 'action:' + id,
+            state: 'completed',
+            ...(subject ? { subject } : {}),
+          });
           await emit({ kind: 'work-update', key: 'item:' + id, state: 'completed' });
         } else if (kind === 'plan') {
           await text('plan:' + id, 'commentary', textValue(item.text));

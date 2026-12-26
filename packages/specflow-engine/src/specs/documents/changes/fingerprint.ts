@@ -90,6 +90,15 @@ function canonicalRequest(request: DocumentWriteRequest): Record<string, unknown
           type: entry.type ?? null,
           content: sha256Hex(entry.content),
           origin: { ref: entry.origin.ref, sessionId: entry.origin.sessionId },
+          ...(entry.files !== undefined
+            ? {
+                files: entry.files.map((file) => ({
+                  path: file.path,
+                  content: sha256Hex(file.content),
+                  origin: { ref: file.origin.ref, sessionId: file.origin.sessionId },
+                })),
+              }
+            : {}),
         })),
       };
     case 'folder':

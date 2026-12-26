@@ -61,6 +61,19 @@ async function unfinishedMerge(
   );
 }
 
+/** Refuses with `unfinishedMerge` when the target checkout is not proven to be on `commit`. */
+export async function provingMerge<T>(
+  target: { readonly root: string; readonly branch: string },
+  commit: string,
+  proof: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await proof();
+  } catch {
+    throw await unfinishedMerge(target, commit);
+  }
+}
+
 /**
  * The registrations of the checkouts a Close uses, as it pinned them. From its publication on, a Close
  * does not depend on other changes of the registry: its claims keep its branches, checkouts and
@@ -321,14 +334,14 @@ export async function reconcileCloseGitPublication(
       await requireRecordedDivergentCandidate(engine, journal);
     }
 
-    await verifyPublishedGitCheckout({
-      root: target.root,
-      expectedBranch: target.branch,
-      expectedCommit: candidate,
-      expectedTree: candidateTree,
-    }).catch(async () => {
-      throw await unfinishedMerge(target, candidate);
-    });
+    await provingMerge(target, candidate, () =>
+      verifyPublishedGitCheckout({
+        root: target.root,
+        expectedBranch: target.branch,
+        expectedCommit: candidate,
+        expectedTree: candidateTree,
+      }),
+    );
     await verifyCloseSpecificationTrees(journal, integration.sourceCommit, candidate);
   } catch (error) {
     if (error instanceof CloseOperationError && error.unfinishedMerge) {
@@ -544,6 +557,11 @@ export async function requireVerifiedCloseIntegration(
     const registry = await engine.readRegistry();
     const targetPlan = record.plan.target;
     const integration = record.integration;
+    const expectedCommit = integration.publishedCommit;
+    if (!expectedCommit) {
+      throw conflict('Published commit evidence is missing.');
+    }
+
     const { source: sourceRegistration, target: targetRegistration } = requirePinnedWorkspaces(
       registry,
       record.plan,
@@ -559,32 +577,33 @@ export async function requireVerifiedCloseIntegration(
     const sourceFacts = await inspectCleanGitWorkspace(sourceRegistration, {
       acceptUntrackedOutside: removedWorktreeFolders(record.plan),
     });
-    const targetFacts = await inspectCleanGitWorkspace(targetRegistration);
     if (
       sourceFacts.head !== integration.sourceCommit ||
-      sourceFacts.branch !== record.plan.source.branch ||
-      targetFacts.branch !== targetPlan.branch ||
-      targetFacts.head !== integration.publishedCommit
+      sourceFacts.branch !== record.plan.source.branch
     ) {
-      throw conflict('Pinned Git source or published target checkout has changed.');
+      throw conflict('Pinned Git source checkout has changed.');
     }
 
-    const expectedCommit = integration.publishedCommit;
-    if (!expectedCommit) {
-      throw conflict('Published commit evidence is missing.');
-    }
+    await provingMerge(targetPlan, expectedCommit, async () => {
+      const targetFacts = await inspectCleanGitWorkspace(targetRegistration);
+      if (targetFacts.branch !== targetPlan.branch || targetFacts.head !== expectedCommit) {
+        throw conflict('Published target checkout has changed.');
+      }
+    });
 
     if (record.plan.finishAfterExternalMerge === true) {
       // No scratch is ever created for this mode, and `relationship` stays at its true,
       // ancestry-derived value (typically `divergent`) throughout — never select the
       // scratch-candidate-tree branch below for it. Fix 3: re-run the SAME whole-branch content
       // proof `proveExternallyMergedClose` already performed once, not only a tree-hash comparison.
-      await verifyPublishedGitCheckout({
-        root: targetPlan.root,
-        expectedBranch: targetPlan.branch,
-        expectedCommit,
-        expectedTree: integration.targetTree,
-      });
+      await provingMerge(targetPlan, expectedCommit, () =>
+        verifyPublishedGitCheckout({
+          root: targetPlan.root,
+          expectedBranch: targetPlan.branch,
+          expectedCommit,
+          expectedTree: integration.targetTree,
+        }),
+      );
       await verifyExternallyMergedContent(
         { root: targetPlan.root, head: expectedCommit },
         record.plan.source.head,
@@ -604,12 +623,14 @@ export async function requireVerifiedCloseIntegration(
       throw conflict('Merge candidate tree is not recorded.');
     }
 
-    await verifyPublishedGitCheckout({
-      root: targetPlan.root,
-      expectedBranch: targetPlan.branch,
-      expectedCommit,
-      expectedTree,
-    });
+    await provingMerge(targetPlan, expectedCommit, () =>
+      verifyPublishedGitCheckout({
+        root: targetPlan.root,
+        expectedBranch: targetPlan.branch,
+        expectedCommit,
+        expectedTree,
+      }),
+    );
     await verifyCloseSpecificationTrees(record, integration.sourceCommit, expectedCommit);
     if (record.plan.occupants) {
       // Do not CAS before proving EVERY pinned ID, slug, status and location
@@ -662,7 +683,11 @@ export async function requireVerifiedCloseIntegration(
     ) {
       throw conflict('Pinned whole-branch Git ancestry does not match the Close journal.');
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof CloseOperationError && error.unfinishedMerge) {
+      throw error;
+    }
+
     throw recovery('Close integration journal is not backed by a verified physical checkout.');
   }
 

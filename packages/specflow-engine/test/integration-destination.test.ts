@@ -20,6 +20,7 @@ import {
   cleanUpClosedWorktree,
   readWorkspaceSpecification,
   closeSpecification,
+  type CloseOperationError,
   type GitClosePlan,
 } from '../src/testing';
 import { workspaceRegistryPath } from '../src/project/workspace/registry/registry';
@@ -459,6 +460,12 @@ describe('E2.I02 workspace-owned integration destination', () => {
 
     await createInOther('Created before the rebind');
     await reconcileCloseGitPublication(engine, operationId, true);
+    const merged = git(feature.workspaceRoot, 'rev-parse', 'HEAD');
+    git(feature.workspaceRoot, 'commit', '--allow-empty', '-m', 'later work');
+    await expect(resumeCloseOperation(engine, operationId)).rejects.toMatchObject({
+      unfinishedMerge: { branch: 'feature/x', commit: merged, laterCommits: true },
+    });
+    git(feature.workspaceRoot, 'reset', '--keep', merged);
     await expect(
       rebindVerifiedClose(engine, operationId, () =>
         Promise.reject(new Error('injected crash after rebind')),
@@ -466,6 +473,17 @@ describe('E2.I02 workspace-owned integration destination', () => {
     ).rejects.toThrow('injected crash after rebind');
     const rebound = (await engine.readRegistry()).revision;
     await createInOther('Created after the rebind');
+    const uncommitted = join(feature.workspaceRoot, 'uncommitted.txt');
+    await writeFile(uncommitted, 'not committed');
+    const dirty: unknown = await resumeCloseOperation(engine, operationId).catch(
+      (error: unknown) => error,
+    );
+    expect(dirty).toMatchObject({ code: 'CLOSE_RECOVERY_REQUIRED' });
+    expect((dirty as CloseOperationError).unfinishedMerge).toEqual({
+      branch: 'feature/x',
+      commit: merged,
+    });
+    await rm(uncommitted);
     expect(await resumeCloseOperation(engine, operationId)).toMatchObject({ status: 'completed' });
     expect((await inspectCloseOperation(engine, operationId))?.reboundRevision).toBe(rebound);
     expect(

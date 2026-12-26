@@ -8,7 +8,11 @@ import {
   verifyGitTreePathEquivalent,
   verifyPublishedGitCheckout,
 } from '../../../version-control/git/integration';
-import { requirePinnedWorkspaces, requireVerifiedCloseIntegration } from '../git/publication';
+import {
+  provingMerge,
+  requirePinnedWorkspaces,
+  requireVerifiedCloseIntegration,
+} from '../git/publication';
 import { requireRecordedDivergentCandidate } from '../git/scratch';
 import { readCloseJournal } from '../journal/store';
 import { CloseOperationError, type CloseJournal } from '../model';
@@ -76,7 +80,8 @@ async function stage(
 async function assertPublication(engine: SpecFlowEngine, record: CloseJournal): Promise<void> {
   const target = record.plan.target,
     integration = record.integration;
-  if (!target || !integration?.publishedCommit) {
+  const published = integration?.publishedCommit;
+  if (!target || !published) {
     throw recovery('Close integration has no durable published target proof.');
   }
 
@@ -94,12 +99,14 @@ async function assertPublication(engine: SpecFlowEngine, record: CloseJournal): 
     throw recovery('Published integration tree evidence is absent.');
   }
 
-  await verifyPublishedGitCheckout({
-    root: target.root,
-    expectedBranch: target.branch,
-    expectedCommit: integration.publishedCommit,
-    expectedTree: tree,
-  });
+  await provingMerge(target, published, () =>
+    verifyPublishedGitCheckout({
+      root: target.root,
+      expectedBranch: target.branch,
+      expectedCommit: published,
+      expectedTree: tree,
+    }),
+  );
   if (integration.relationship === 'divergent' && !record.plan.finishAfterExternalMerge) {
     const candidate = record.scratch?.candidateCommit;
     const candidateTree = record.scratch?.candidateTree;

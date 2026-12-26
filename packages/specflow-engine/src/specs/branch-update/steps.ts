@@ -7,7 +7,9 @@
 import type { SpecFlowEngine } from '../../application';
 import { GitCapabilityError } from '../../git/errors';
 import { ownExecutorIdentity } from '../../project/process/executor-identity';
+import { KEEP_ADDED_FILES_IN_PLACE } from '../../version-control/git/integration-scratch';
 import { disabledIntegrationHooksDirectory } from '../lifecycle/git/scratch-directories';
+import { findCloseAwaitingMerge } from '../lifecycle/pending';
 import { openVersionControl } from '../../version-control';
 import { assertNoForeignExecutionClaim } from '../coordination/resources';
 import { SharedResourceError, type ClaimHolder } from '../durable/claims';
@@ -154,10 +156,17 @@ export async function runMergeStep(
     executor: await ownExecutorIdentity(),
   });
   await hooks.afterMergeInitiated?.();
+  // The branch of an archived Specification moved its folder, as in the merge of its Close.
+  const archived = await findCloseAwaitingMerge(
+    engine,
+    await engine.readRegistry(),
+    journal.plan.specId,
+  );
   const outcome = await runMerge(
     journal.plan.root,
     journal.plan.mergeCommit,
     await disabledIntegrationHooksDirectory(engine),
+    archived ? KEEP_ADDED_FILES_IN_PLACE : [],
   );
   await hooks.afterMerge?.();
   // Only a merge Git reported as successful is committed without the owner. A failed one, or one

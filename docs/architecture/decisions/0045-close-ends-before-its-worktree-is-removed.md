@@ -13,6 +13,7 @@ summary: >
   are copied, deleted or kept as the person decides. A refusal without effects leaves no operation.
 related:
   - adr.0022-workspace-scoped-documentation-reader
+  - adr.0038-specification-branch-update
   - architecture.runtime.specification-close-admission
   - architecture.runtime.specification-worktree-integration
   - engineering.shared.specflow-git-recovery
@@ -57,6 +58,11 @@ delete.
    target behind its upstream. A refused operation without effects is deleted, and its id can be used
    again. No scratch checkout is kept for a conflict. A Specification Close refused after its archive
    commit ends as archived and not merged, and a Worktree Close merges it.
+7. **An archive that is not merged can get its branch updated.** The merge may stop on a conflict that
+   was not predicted, and only a [branch update](0038-specification-branch-update.md) resolves it. The
+   update is allowed while the Specification is still bound to the worktree in which its Close archived
+   it. It changes the repository only: the Specification stays archived, and its workflow, Tasks and
+   documents cannot change.
 
 ## Consequences
 

@@ -378,8 +378,12 @@ async function claimBlocker(
 
 /** The occupants' own records the incoming side changes (ADR 0038 D2): SpecFlow never merges them. */
 function specRecordsChanged(target: BranchUpdateTarget, incoming: readonly string[]): string[] {
+  const directories = target.occupants.flatMap(({ directory, formerDirectory }) =>
+    formerDirectory === undefined ? [directory] : [directory, formerDirectory],
+  );
+
   return incoming
-    .filter((path) => target.occupants.some((entry) => path.startsWith(entry.directory + '/')))
+    .filter((path) => directories.some((directory) => path.startsWith(directory + '/')))
     .sort();
 }
 

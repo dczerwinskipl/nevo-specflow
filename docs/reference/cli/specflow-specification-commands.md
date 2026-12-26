@@ -108,7 +108,8 @@ again or keep it, and exits 0 (`status: "cleanup-pending"` in `--json`).
 
 A Specification Close that archived the Specification and could not merge its branch prints
 `Archived, not merged` and the Worktree Close that merges it (`reason: "archived-not-merged"` in `--json`).
-`specs close-resume` does not merge it.
+`specs close-resume` does not merge it. When the merge conflicts, run `specs branch update` for the
+archived Specification first.
 
 A refused Close prints on stderr what stops it, the files or work it is about, the command to continue
 with when there is one, and a last line `Details:` with the code. `--json` also prints

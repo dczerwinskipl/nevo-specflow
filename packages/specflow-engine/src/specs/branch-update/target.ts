@@ -11,6 +11,7 @@ import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import type { GitWorktreePolicy } from '../../version-control/worktrees/policy';
 import { resolveSpecification } from '../discovery';
 import type { CloseRepositoryBlocker } from '../lifecycle/model';
+import { findCloseAwaitingMerge } from '../lifecycle/pending';
 import { targetMissingBlocker } from '../lifecycle/preflight';
 import { integrationBranchOf } from '../integration-branch';
 import { listWorkspaceSpecifications } from '../repository';
@@ -19,8 +20,10 @@ import { branchUpdateError, type IntegrationSource } from './model';
 /** A Specification of the checkout, with the directory of its own records. */
 export interface BranchUpdateOccupant {
   readonly specId: string;
-  /** `specs/active/<slug>`. */
+  /** `specs/active/<slug>`, or `specs/archive/<slug>` of one whose Close is not merged. */
   readonly directory: string;
+  /** The `specs/active/<slug>` of an archived one: the integration branch still has its records there. */
+  readonly formerDirectory?: string;
 }
 
 /** What an update of a Specification's branch acts on, resolved from the registry and the policy. */
@@ -30,7 +33,7 @@ export interface BranchUpdateTarget {
   readonly workspace: WorkspaceRegistration;
   /** The verified checkout root. */
   readonly root: string;
-  /** Every active Specification of the checkout (sorted by id), the asking one included. */
+  /** The Specifications of the checkout the update concerns (sorted by id), the asking one included. */
   readonly occupants: readonly BranchUpdateOccupant[];
   readonly policy: GitWorktreePolicy;
   readonly configRevision: string;
@@ -41,8 +44,9 @@ export interface BranchUpdateTarget {
 }
 
 /**
- * Every active Specification of the checkout `specId` is in (sorted, `specId` included): an update
- * of a shared checkout changes the branch of each of them.
+ * Every Specification of the checkout `specId` is in that is active or archived by a Close that is
+ * not merged (sorted, `specId` included): an update of a shared checkout changes the branch of each
+ * of them.
  */
 export async function readBranchUpdateOccupants(
   engine: SpecFlowEngine,
@@ -59,7 +63,8 @@ export async function readBranchUpdateOccupants(
  * 3. else the `integration-target-missing` blocker with the candidate branches (never `main` assumed).
  *
  * Refuses `BRANCH_UPDATE_GIT_OFF` with Git off and `BRANCH_UPDATE_UNAVAILABLE` when the
- * Specification or its checkout cannot be used. Reads only.
+ * Specification or its checkout cannot be used. An archived Specification is accepted only while the
+ * Close that archived it in its linked worktree is not merged (ADR 0045). Reads only.
  */
 export async function resolveBranchUpdateTarget(
   engine: SpecFlowEngine,
@@ -74,14 +79,22 @@ export async function resolveBranchUpdateTarget(
   }
 
   const canonical = await resolveSpecification(engine, specId);
-  if (canonical.status !== 'available' || canonical.specification.location !== 'active') {
+  if (canonical.status !== 'available') {
     throw branchUpdateError(
       'BRANCH_UPDATE_UNAVAILABLE',
-      'Only an active Specification whose checkout is available has a branch to update.',
+      'The checkout of this Specification is not available.',
     );
   }
 
   const registry = await engine.readRegistry();
+  const { location } = canonical.specification;
+  if (location === 'archive' && !(await findCloseAwaitingMerge(engine, registry, specId))) {
+    throw branchUpdateError(
+      'BRANCH_UPDATE_UNAVAILABLE',
+      'This Specification is archived. Its branch can be updated only while its Close is not merged.',
+    );
+  }
+
   const inspected = await inspectRegisteredWorkspace(
     engine.context,
     registry,
@@ -95,14 +108,7 @@ export async function resolveBranchUpdateTarget(
   }
 
   const workspace = inspected.workspace;
-  const occupants = (await listWorkspaceSpecifications(inspected.root))
-    .filter(
-      (entry) =>
-        entry.location === 'active' &&
-        resolveSpecWorkspaceId(registry, entry.specId) === workspace.workspaceId,
-    )
-    .map((entry) => ({ specId: entry.specId, directory: 'specs/active/' + entry.slug }))
-    .sort((a, b) => (a.specId < b.specId ? -1 : a.specId > b.specId ? 1 : 0));
+  const occupants = await occupantsOf(engine, registry, workspace, inspected.root);
   if (!occupants.some((entry) => entry.specId === specId)) {
     throw branchUpdateError(
       'BRANCH_UPDATE_UNAVAILABLE',
@@ -124,4 +130,34 @@ export async function resolveBranchUpdateTarget(
     configRevision: revision,
     integration,
   };
+}
+
+async function occupantsOf(
+  engine: SpecFlowEngine,
+  registry: WorkspaceRegistry,
+  workspace: WorkspaceRegistration,
+  root: string,
+): Promise<BranchUpdateOccupant[]> {
+  const occupants: BranchUpdateOccupant[] = [];
+  for (const { specId, slug, location } of await listWorkspaceSpecifications(root)) {
+    if (resolveSpecWorkspaceId(registry, specId) !== workspace.workspaceId) {
+      continue;
+    }
+
+    const active = 'specs/active/' + slug;
+    if (location === 'active') {
+      occupants.push({ specId, directory: active });
+    } else if (
+      workspace.kind === 'linked' &&
+      (await findCloseAwaitingMerge(engine, registry, specId))
+    ) {
+      occupants.push({
+        specId,
+        directory: 'specs/archive/' + slug,
+        formerDirectory: active,
+      });
+    }
+  }
+
+  return occupants.sort((a, b) => (a.specId < b.specId ? -1 : a.specId > b.specId ? 1 : 0));
 }

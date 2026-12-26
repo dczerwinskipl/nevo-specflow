@@ -1,4 +1,5 @@
 import type { SpecFlowEngine } from '../../application';
+import type { WorkspaceRegistry } from '../../project/workspace/registry/types';
 import { listCloseJournals } from './journal/store';
 import {
   CloseOperationError,
@@ -9,6 +10,34 @@ import {
 import type { CloseRequest } from './preflight';
 
 /**
+ * The Close that archived a Specification in its linked worktree and did not merge it. The Close
+ * that merges the archive later binds the Specification to another checkout, which ends this.
+ */
+export async function findCloseAwaitingMerge(
+  engine: SpecFlowEngine,
+  registry: WorkspaceRegistry,
+  specId: string,
+): Promise<CloseJournal | undefined> {
+  return awaitingMerge(await listCloseJournals(engine.context), registry, specId);
+}
+
+function awaitingMerge(
+  journals: readonly CloseJournal[],
+  registry: WorkspaceRegistry,
+  specId: string,
+): CloseJournal | undefined {
+  const binding = registry.specBindings.find((item) => item.specId === specId);
+
+  return journals.find(
+    (journal) =>
+      concerns(journal, specId) &&
+      journal.stage === 'archived-linked-awaiting-integration' &&
+      binding?.workspaceId === journal.plan.source.workspaceId &&
+      binding.generation === journal.plan.bindingGeneration,
+  );
+}
+
+/**
  * The Close of a Specification that is still to be finished: one that stopped on its way, before one
  * whose archive is not merged, before one that only has a worktree to remove.
  */
@@ -16,21 +45,14 @@ export async function findPendingClose(
   engine: SpecFlowEngine,
   specId: string,
 ): Promise<CloseJournal | undefined> {
-  const { specBindings } = await engine.readRegistry();
-  const binding = specBindings.find((item) => item.specId === specId);
+  const registry = await engine.readRegistry();
   const journals = (await listCloseJournals(engine.context)).filter((journal) =>
     concerns(journal, specId),
   );
 
   return (
     journals.find((journal) => !isCloseEffective(journal.stage)) ??
-    // The Close that merges the archive binds the Specification to another checkout.
-    journals.find(
-      ({ stage, plan }) =>
-        stage === 'archived-linked-awaiting-integration' &&
-        binding?.workspaceId === plan.source.workspaceId &&
-        binding.generation === plan.bindingGeneration,
-    ) ??
+    awaitingMerge(journals, registry, specId) ??
     journals.find((journal) => isCleanupPending(journal.stage))
   );
 }

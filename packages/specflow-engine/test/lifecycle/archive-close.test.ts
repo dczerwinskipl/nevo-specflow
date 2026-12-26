@@ -18,8 +18,20 @@ import {
   requireVerifiedCloseIntegration,
   readWorkspaceSpecification,
   reserveCloseOperation,
+  openSpecFlowEngine,
+  openWorkflow,
+  startSpecificationExecution,
 } from '../../src/testing';
+import {
+  abortBranchUpdate,
+  continueBranchUpdate,
+  previewBranchUpdate,
+  readBranchCommits,
+  readContinueReadiness,
+  updateBranch,
+} from '../../src/specs/branch-update';
 import { pendingCloseOperation, resumeCloseOperation } from '../../src/specs/operations/api';
+import { predictMergeConflicts } from '../../src/specs/lifecycle/admission/merge-prediction';
 import { createGitTestProject, git, commitStaged } from '../support/git-project';
 
 /** What every mutating Git process of the Engine printed as warnings or errors. */
@@ -40,7 +52,7 @@ vi.mock('../../src/git/mutation', async (original) => {
 
 // As with a Git older than 2.38: a conflict is then found by the merge itself.
 vi.mock('../../src/specs/lifecycle/admission/merge-prediction', () => ({
-  predictMergeConflicts: () => Promise.resolve([]),
+  predictMergeConflicts: vi.fn(() => Promise.resolve([])),
 }));
 
 const roots: string[] = [];
@@ -211,6 +223,108 @@ describe('E2.T14 physical archive and exact scoped Git commit', () => {
       specId: spec.specId,
     });
     expect(next.journal.stage).toBe('reserved');
+  }, 120000);
+
+  it('updates the branch of an archive that is not merged, then a Worktree Close merges it', async () => {
+    const { root, engine, spec } = await linkedFixture();
+    const { specId, workspaceRoot: worktree } = spec;
+    git(root, 'merge', '-q', '--ff-only', git(worktree, 'rev-parse', 'HEAD'));
+    await writeFile(join(worktree, 'conflicting.txt'), 'linked version\n');
+    git(worktree, 'add', 'conflicting.txt');
+    commitStaged(worktree, 'linked edit');
+    // Git takes the emptied `specs/active` for a renamed folder and would move this file.
+    await writeFile(join(root, 'specs/active/README.md'), 'about the folder\n');
+    await writeFile(join(root, 'conflicting.txt'), 'primary version\n');
+    git(root, 'add', 'conflicting.txt', 'specs/active/README.md');
+    commitStaged(root, 'primary edit');
+    const closeId = randomUUID();
+    const { predictMergeConflicts: predict } = await vi.importActual<
+      typeof import('../../src/specs/lifecycle/admission/merge-prediction')
+    >('../../src/specs/lifecycle/admission/merge-prediction');
+    vi.mocked(predictMergeConflicts).mockImplementation(predict);
+    await expect(
+      closeSpecification(engine, { operationId: closeId, specId }),
+    ).rejects.toMatchObject({ repository: [{ kind: 'merge-conflict' }] });
+    vi.mocked(predictMergeConflicts).mockReset();
+    expect((await readWorkspaceSpecification(worktree, specId)).location).toBe('active');
+
+    await closeSpecification(engine, { operationId: closeId, specId });
+
+    const pending = { operationId: closeId, reason: 'archived-not-merged' };
+    const reload = () => openSpecFlowEngine({ cwd: root });
+    const mergeArchive = async () =>
+      closeWorktree(await reload(), { operationId: randomUUID(), specId });
+    const update = async () => {
+      const on = await reload();
+      const preview = await previewBranchUpdate(on, specId);
+      expect(preview.blockers).toEqual([]);
+      const operationId = randomUUID();
+      const result = await updateBranch(on, {
+        specId,
+        operationId,
+        base: 'git',
+        previewFingerprint: preview.fingerprint,
+      });
+      expect(result).toMatchObject({
+        operation: { stage: 'conflicts', conflicts: [{ path: 'conflicting.txt' }] },
+      });
+
+      return { specId, operationId };
+    };
+
+    const assertCannotStart = async () => {
+      await expect(
+        startSpecificationExecution(await openWorkflow(await reload()), {
+          specId,
+          archetype: 'feature',
+          actor: { class: 'human', details: { actorId: 'local:owner', trust: 'local' } },
+        }),
+      ).rejects.toThrow('The Specification source is unavailable.');
+    };
+
+    await assertCannotStart();
+
+    // The records it left in `specs/active` are still its own.
+    await writeFile(join(root, 'specs/active', spec.slug, 'overview.md'), 'changed\n');
+    git(root, 'commit', '-qam', 'change the records');
+    expect((await previewBranchUpdate(await reload(), specId)).blockers).toMatchObject([
+      { kind: 'spec-records-changed' },
+    ]);
+    git(root, 'reset', '-q', '--hard', 'HEAD~1');
+
+    const archivedHead = git(worktree, 'rev-parse', 'HEAD');
+    const aborted = await update();
+    await expect(mergeArchive()).rejects.toMatchObject({
+      code: 'CLOSE_PREFLIGHT',
+      repository: [{ kind: 'git-operation-in-progress' }],
+    });
+    await abortBranchUpdate(await reload(), { ...aborted, confirmDestructive: true });
+    expect(git(worktree, 'rev-parse', 'HEAD')).toBe(archivedHead);
+    expect(git(worktree, 'status', '--porcelain')).toBe('');
+    expect(await pendingCloseOperation(await reload(), specId)).toMatchObject(pending);
+
+    const id = await update();
+    await writeFile(join(worktree, 'conflicting.txt'), 'both versions\n');
+    const { ready, reviewFingerprint } = await readContinueReadiness(await reload(), id);
+    expect(ready).toBe(true);
+    expect(await continueBranchUpdate(await reload(), { ...id, reviewFingerprint })).toMatchObject({
+      stage: 'completed',
+    });
+    expect(
+      (await readBranchCommits(await reload(), { specId, range: 'branch' })).commits.length,
+    ).toBeGreaterThan(0);
+    await assertCannotStart();
+    expect(await pendingCloseOperation(await reload(), specId)).toMatchObject(pending);
+
+    expect(await mergeArchive()).toMatchObject({ status: 'completed' });
+    expect(git(root, 'worktree', 'list', '--porcelain').match(/worktree /gu)).toHaveLength(1);
+    expect(await readFile(join(root, 'conflicting.txt'), 'utf8')).toBe('both versions\n');
+    expect(await readFile(join(root, 'specs/active/README.md'), 'utf8')).toContain('about');
+    expect((await readWorkspaceSpecification(root, specId)).location).toBe('archive');
+    // Merged: an archived Specification like any other.
+    await expect(previewBranchUpdate(await reload(), specId)).rejects.toMatchObject({
+      code: 'BRANCH_UPDATE_UNAVAILABLE',
+    });
   }, 120000);
 
   it('settles a Close refused between its archive commit and the merge', async () => {

@@ -550,13 +550,22 @@ async function mutationStep(
   }
 }
 
-/** `git merge --no-ff --no-commit <commit>` with hooks off; the evidence read after it decides. */
-export function runMerge(root: string, commit: string, hooks: string): Promise<GitStepOutcome> {
+/**
+ * `git merge --no-ff --no-commit <commit>` with hooks off; the evidence read after it decides.
+ * `options` are further `git` options.
+ */
+export function runMerge(
+  root: string,
+  commit: string,
+  hooks: string,
+  options: readonly string[] = [],
+): Promise<GitStepOutcome> {
   return mutationStep(
     root,
     [
       '-c',
       'core.hooksPath=' + hooks,
+      ...options,
       'merge',
       '--no-ff',
       '--no-commit',

@@ -76,7 +76,7 @@ Specification Close also exposes `/occupancy`.
 `GET /api/specs/{specId}/close/pending` names the unfinished Close of a Specification, and
 `POST .../close/operations/{operationId}/resume` of each family continues one. `cleanup-pending` is a
 successful Close (200) whose worktree is still on disk. A Close with `reason: "archived-not-merged"` is
-continued with a new Worktree Close instead
+continued with a new Worktree Close instead, after a branch update when the merge conflicts
 ([continuing a Close](../../architecture/runtime/specification-close-admission.md#continuing-a-close)).
 
 See [Close admission and refusals](../../architecture/runtime/specification-close-admission.md)

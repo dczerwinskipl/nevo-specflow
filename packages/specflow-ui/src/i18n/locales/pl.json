@@ -4444,7 +4444,7 @@
       "unread": "Nie udało się wczytać zmiany.",
       "whoAnswers": "Odpowiedź wymaga uprawnienia do zarządzania tą specyfikacją.",
       "onContinue": "Wznów agenta, aby przekazać mu odpowiedź.",
-      "closed": "Krok zakończył się przed odpowiedzią na prośbę o zmianę zadania.",
+      "closed": "Agent zakończył pracę przed odpowiedzią na prośbę o zmianę zadania.",
       "openNote": "Otwórz notatkę",
       "failed": {
         "unknown": "SpecFlow nie odpowiada, więc odpowiedź mogła się nie zapisać. Możesz bezpiecznie wysłać ją ponownie.",

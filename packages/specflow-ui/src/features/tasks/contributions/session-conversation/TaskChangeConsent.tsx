@@ -81,6 +81,8 @@ export function TaskChangeConsent({
               {patch !== undefined || loading ? (
                 <Button
                   className={loading ? 'invisible' : undefined}
+                  // Never a disabled primary while an answer is sent.
+                  variant={answered ? 'secondary' : 'primary'}
                   disabled={answered || loading}
                   aria-busy={answer.isPending && answer.variables === 'allow'}
                   onClick={() => answer.mutate('allow')}

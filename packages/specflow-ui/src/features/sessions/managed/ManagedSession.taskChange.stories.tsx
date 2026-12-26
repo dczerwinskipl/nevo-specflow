@@ -96,6 +96,21 @@ export const Allowed: Story = { args: { state: 'allowed' } };
 export const Denied: Story = { args: { state: 'denied' } };
 /** The Task changed before the owner allowed it: the agent asks again. */
 export const Outdated: Story = { args: { state: 'outdated' } };
+/** A later attempt works in the Session: the answer to the earlier one stays. */
+export const LaterAttempt: Story = {
+  tags: ['contract'],
+  args: { state: 'later-attempt' },
+  play: async ({ canvasElement }) => {
+    await waitFor(
+      () => expect(canvasElement.querySelectorAll('[data-entry-origin]')).toHaveLength(2),
+      wait,
+    );
+    await expect(
+      canvasElement.querySelectorAll('[data-task-change-answer="allowed"]'),
+    ).toHaveLength(1);
+    await expect(within(canvasElement).queryByText(/The owner answered/)).toBeNull();
+  },
+};
 /** The agent stopped before it heard the answer: the owner resumes it. */
 export const OnContinue: Story = {
   tags: ['contract'],

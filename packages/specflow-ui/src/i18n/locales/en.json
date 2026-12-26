@@ -4444,7 +4444,7 @@
       "unread": "The change could not be loaded.",
       "whoAnswers": "Answering needs permission to manage this specification.",
       "onContinue": "Resume the agent to pass on your answer.",
-      "closed": "The step ended before you answered the request to change the Task.",
+      "closed": "The agent ended its work before you answered the request to change the Task.",
       "openNote": "Open note",
       "failed": {
         "unknown": "SpecFlow is not responding, so your answer may not be saved. You can safely send it again.",

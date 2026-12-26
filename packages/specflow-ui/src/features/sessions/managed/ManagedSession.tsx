@@ -857,7 +857,7 @@ function ManagedSessionConversation({
 
   // What the agent received opens like a Work: a tab from the split width, a flow below it.
   const openBrief = (entry: ConversationEntry) => {
-    if (!entry.origin) {
+    if (entry.origin?.kind !== 'specflow-step-brief') {
       return;
     }
 
@@ -992,17 +992,6 @@ function ManagedSessionConversation({
                     workflowNotice ? (snapshot.session.stepAttempts ?? []) : [],
                     snapshot.entries,
                   ).map((item) => {
-                    const answer = 'entry' in item ? answers.get(item.entry.id) : undefined;
-                    if (answer && 'entry' in item) {
-                      return (
-                        <TaskChangeAnswer
-                          key={item.entry.id}
-                          messageId={item.entry.id}
-                          state={answer}
-                        />
-                      );
-                    }
-
                     switch (item.type) {
                       case 'attempt-end':
                         // What the workflow says of an ended step attempt, flat at the end of the
@@ -1014,6 +1003,14 @@ function ManagedSessionConversation({
                             attemptId={item.attemptId}
                           />
                         ) : null;
+                      case 'task-change-answer':
+                        return (
+                          <TaskChangeAnswer
+                            key={item.entry.id}
+                            messageId={item.entry.id}
+                            state={item.answer}
+                          />
+                        );
                       case 'brief':
                         return (
                           <article

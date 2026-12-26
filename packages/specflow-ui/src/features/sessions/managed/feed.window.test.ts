@@ -360,6 +360,56 @@ describe('reading the Session’s step attempts again', () => {
     feed.disconnect();
   });
 
+  it('takes only the step attempts and waiting messages of a read older than a live change', async () => {
+    const waiting = { messageId: 'm1', text: 'Note', sentAt: 'now', state: 'queued' };
+    const asking = (eventSeq: number, state: string, messages: unknown[] = []) => ({
+      ...withRead(eventSeq, eventSeq === 0 ? undefined : 't3'),
+      session: {
+        ...withRead(eventSeq).session,
+        agentAttempt: {
+          attemptId: 'a2',
+          open: true,
+          input: 'live',
+          messages,
+          taskChanges: [{ proposalId: 'p1', state }],
+        },
+      },
+    });
+    const { feed, push, snapshotRead } = scripted(asking(0, 'open') as unknown as SessionSnapshot);
+    feed.connect();
+    await vi.waitFor(() => expect(feed.getSnapshot().connection).toBe('connected'));
+    const older = Promise.withResolvers<SessionSnapshot>();
+    snapshotRead.mockReturnValueOnce(older.promise);
+    void feed.refreshAttempts();
+    push({
+      sessionId: 'session',
+      eventSeq: 1,
+      kind: 'session',
+      changes: {
+        projection: {
+          session: asking(1, 'allowed').session,
+          activeTurn: null,
+          currentActivity: null,
+          interaction: null,
+        },
+      },
+    } as unknown as SessionChange);
+    await vi.waitFor(() => expect(seq(feed)).toBe(1));
+
+    const read = asking(0, 'open', [waiting]);
+    older.resolve({
+      ...read,
+      session: { ...read.session, stepAttempts: [{ ...stepAttempt, finishedTurnId: 't3' }] },
+    } as unknown as SessionSnapshot);
+    await vi.waitFor(() => expect(finishedTurn(feed)).toBe('t3'));
+
+    expect(feed.getSnapshot().snapshot?.session.agentAttempt).toMatchObject({
+      taskChanges: [{ proposalId: 'p1', state: 'allowed' }],
+      messages: [waiting],
+    });
+    feed.disconnect();
+  });
+
   it('keeps a later attempts read when a resync’s earlier Session read answers after it', async () => {
     const { feed, push, snapshotRead } = scripted(withRead(0));
     feed.connect();

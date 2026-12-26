@@ -579,6 +579,20 @@ export const RequestOriginSchema = Type.Object(
   closed,
 );
 export type RequestOrigin = Static<typeof RequestOriginSchema>;
+/**
+ * The `request` entry that tells the agent the owner's answer to the change of its Task it proposed
+ * (`AgentTaskChange`, ADR 0026 D24). Its `text` is written for the agent: a client shows `answer`.
+ */
+export const TaskChangeAnswerOriginSchema = Type.Object(
+  {
+    kind: Type.Literal('specflow-task-change-answer'),
+    proposalId: SessionUuidSchema,
+    taskId: text(128),
+    answer: Type.Union([Type.Literal('allowed'), Type.Literal('denied'), Type.Literal('outdated')]),
+  },
+  closed,
+);
+export type TaskChangeAnswerOrigin = Static<typeof TaskChangeAnswerOriginSchema>;
 export const ConversationEntrySchema = Type.Object(
   {
     id: SessionUuidSchema,
@@ -606,8 +620,11 @@ export const ConversationEntrySchema = Type.Object(
      * of this severity, apart from the agent's commentary.
      */
     notice: Type.Optional(Type.Object({ severity: NoticeSeveritySchema }, closed)),
-    /** Only on a `request` entry SpecFlow wrote itself (the brief of an agent attempt). */
-    origin: Type.Optional(RequestOriginSchema),
+    /**
+     * Only on a `request` entry SpecFlow wrote itself: the brief of an agent attempt, or the owner's
+     * answer to a change of the agent's Task.
+     */
+    origin: Type.Optional(Type.Union([RequestOriginSchema, TaskChangeAnswerOriginSchema])),
     /**
      * Only on a `request` entry that is the owner's message to an open agent attempt: `delivered`,
      * the provider took it into the agent's conversation at this point (Claude echoed it with its

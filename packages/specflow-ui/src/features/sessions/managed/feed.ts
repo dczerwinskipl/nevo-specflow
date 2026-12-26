@@ -20,6 +20,7 @@ import {
   withWaitingMessages,
 } from './model';
 import {
+  isSentRequest,
   outgoingMessage,
   withArrived,
   withoutSent,
@@ -462,6 +463,23 @@ export function createSessionFeed(
     };
   }
 
+  /**
+   * `shown` with what a read older than it still knows better: the step attempts, which no live
+   * change carries, and a message waiting for the same open attempt, which no change announces.
+   */
+  function withOlderAttemptsRead(
+    shown: SessionSnapshot,
+    { agentAttempt, stepAttempts }: SessionSnapshot['session'],
+  ): SessionSnapshot {
+    const { stepAttempts: _steps, ...rest } = shown.session;
+    const next = { ...shown, session: { ...rest, ...(stepAttempts ? { stepAttempts } : {}) } };
+
+    // A detached window does not have the entry that says a message was delivered.
+    return agentAttempt && !state.detached
+      ? withWaitingMessages(next, { ...shown, session: { ...rest, agentAttempt } })
+      : next;
+  }
+
   async function run(signal: AbortSignal, token: number) {
     try {
       while (!signal.aborted && token === generation) {
@@ -612,9 +630,7 @@ export function createSessionFeed(
    * when it says the same.
    */
   const beforeNewestRequest = (): ConversationPoint => ({
-    ordinal:
-      (state.snapshot?.entries.findLast((entry) => entry.kind === 'request')?.ordinal ??
-        latestOrdinal + 1) - 1,
+    ordinal: (state.snapshot?.entries.findLast(isSentRequest)?.ordinal ?? latestOrdinal + 1) - 1,
     messageIds: new Set(),
   });
 
@@ -836,6 +852,13 @@ export function createSessionFeed(
         return;
       }
 
+      if (fresh.eventSeq < state.snapshot.eventSeq) {
+        // Read before a live change already shown, which has the newer attempt.
+        notify({ ...state, snapshot: withOlderAttemptsRead(state.snapshot, fresh.session) });
+
+        return;
+      }
+
       const session = withAttemptsOf(state.snapshot.session, fresh.session);
       const nextSnapshot: SessionSnapshot = { ...state.snapshot, session };
       if (fresh.checkoutWriteLock) {
@@ -905,7 +928,7 @@ export function createSessionFeed(
       return;
     }
 
-    const requests = fresh.entries.filter((entry) => entry.kind === 'request');
+    const requests = fresh.entries.filter(isSentRequest);
     const newest = requests.at(-1);
     const arrived =
       !!fresh.activeTurn ||

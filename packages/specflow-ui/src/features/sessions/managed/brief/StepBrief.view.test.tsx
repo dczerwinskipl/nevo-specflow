@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
+import type { RequestOrigin } from '@nevo/specflow-contracts/sessions';
 import { StoryLocalization } from '../../../../i18n/StoryLocalization';
 import { BriefDocument } from './StepBrief';
 import { stepBriefSnapshot } from './stepBrief.stories-support';
@@ -20,7 +21,7 @@ it('shows a foreign image of the hand-off as a link, never requesting it', () =>
       unobserve = vi.fn();
     },
   );
-  const origin = stepBriefSnapshot().entries[0]!.origin!;
+  const origin = stepBriefSnapshot().entries[0]!.origin as RequestOrigin;
   const { container } = render(
     <StoryLocalization>
       <BriefDocument

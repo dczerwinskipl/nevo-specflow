@@ -379,7 +379,8 @@ RESULT                        Copy    the original output, verbatim, no gutter
     the Session mode before the continuation starts.
   - The message that tells the agent the owner's answer about a change of its Task is one line instead:
     **Allowed**, **Denied** or "The Task changed in the meantime. The agent will ask again." It is
-    where the message would be, before and after the agent gets it.
+    where the message would be, before and after the agent gets it, and it stays when a later attempt
+    works in the same Session.
   - A delivered message is the owner's own message in the conversation, where the agent got it
     (between its steps, or after the brief of a Continue). A message not delivered yet follows the
     conversation in the same bubble, in the order sent. Sent to a working agent, it shows Queued

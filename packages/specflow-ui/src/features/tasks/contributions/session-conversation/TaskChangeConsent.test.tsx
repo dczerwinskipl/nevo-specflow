@@ -65,8 +65,11 @@ it('shows the reason and the difference, and sends one answer', async () => {
   expect(button('Deny').disabled).toBe(false);
   expect((await screen.findByTestId('diff')).textContent).toContain('+Return 410.');
 
+  const primary = button('Allow').className;
   fireEvent.click(button('Allow'));
   await waitFor(() => expect(button('Allow').disabled).toBe(true));
+  // Never a disabled primary.
+  expect(button('Allow').className).not.toBe(primary);
   expect(button('Deny').disabled).toBe(true);
   fireEvent.click(button('Deny'));
   expect(refreshSession).not.toHaveBeenCalled();

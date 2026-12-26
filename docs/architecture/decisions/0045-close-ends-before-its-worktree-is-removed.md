@@ -1,0 +1,66 @@
+---
+id: adr.0045-close-ends-before-its-worktree-is-removed
+type: adr
+title: A Close ends when it is merged and bound; its worktree is removed after that
+status: current
+date: 2026-12-26
+scope: specflow
+areas: [runtime, cli, workflow]
+tags: [specification, close, worktree, recovery, files]
+summary: >
+  A Close is done once the branch is merged and the Specifications are bound to the target. The
+  worktree is removed after that, as a step that can stop and be repeated. Files that are not in Git
+  are copied, deleted or kept as the person decides. A refusal without effects leaves no operation.
+related:
+  - adr.0022-workspace-scoped-documentation-reader
+  - architecture.runtime.specification-close-admission
+  - architecture.runtime.specification-worktree-integration
+  - engineering.shared.specflow-git-recovery
+  - reference.configuration.specflow-git-worktrees
+---
+
+# 0045 — A Close ends when it is merged and bound; its worktree is removed after that
+
+## Status
+
+Current. It amends [ADR 0022](0022-workspace-scoped-documentation-reader.md) on the local
+configuration of a worktree that is removed.
+
+## Context
+
+A Close merges a branch, binds its Specifications to the target checkout and removes the worktree.
+The first two can be proven and are final. The removal depends on the machine: a program holds a
+file, or the worktree has files that Git does not know. Treated as one operation, a removal that
+stops looks like a failed Close and keeps the target branch claimed, so no other Specification can
+be closed. Refusing every untracked file instead makes the person clean a worktree they are about to
+delete.
+
+## Decision
+
+1. **End of a Close.** A Close is effective once it is merged and the bindings are published. It then
+   releases its claims on the target. `cleanup-pending`, with the worktree still on disk, is a
+   successful Close.
+2. **Removal is resumable.** The removal can stop for a reason the person sees and be continued in
+   any process. It does not depend on later commits of the target or on other changes of the
+   registry.
+3. **Files that are not in Git.** Build output (`git.worktrees.buildOutput`) and SpecFlow's own state
+   are deleted. The other files of `.nevo/local/` are copied to `.nevo/local/closed/` of the Project
+   Home. Everything else is the person's decision, and a file is deleted only when they named it from
+   the list they were shown. When the list changed, they are asked again.
+4. **How it is removed.** The folder is renamed, listed again, copied from and then deleted. Git's own
+   `worktree remove` is not used: it refuses untracked files or, forced, deletes them all.
+5. **Keeping the worktree.** The person can keep it on disk. SpecFlow ends its registration, because
+   no later Close could remove it.
+6. **Refusals before effects.** What the repository can tell is checked before anything is reserved:
+   a predicted merge conflict, files of another Specification, a changed project configuration, a
+   target behind its upstream. A refused operation without effects is deleted, and its id can be used
+   again. No scratch checkout is kept for a conflict.
+
+## Consequences
+
+- One stuck file no longer stops other Specifications from being closed.
+- `.nevo/local/closed/` grows until the person deletes it; SpecFlow never does.
+- A file written into the renamed folder between the last listing and the deletion is lost. An open
+  file normally stops the rename on Windows, and does not on Linux and macOS.
+- Whether a branch was merged outside SpecFlow is judged from local refs. Without a fetch it cannot be
+  known.

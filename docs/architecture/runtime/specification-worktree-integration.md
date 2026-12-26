@@ -8,8 +8,10 @@ areas: [runtime, cli, security]
 read_when:
   - changing worktree integration, publication proof, CAS rebind or disposal
   - reviewing external merge, conflict and recovery scenarios
+  - changing how Close removes a worktree or finishes a pending removal
 summary: >-
-  Physical Git proof, integration, CAS registry rebind, shared-worktree safety and disposal refusal rules.
+  Physical Git proof, integration, CAS registry rebind, shared-worktree safety, and the resumable
+  removal of the worktree.
 related:
   - architecture.runtime.specflow-lifecycle
   - architecture.runtime.specification-close-admission
@@ -22,7 +24,8 @@ related:
 
 Git integration requires verified source and destination checkout identity, committed branch,
 pinned HEAD/index/tree and physical publication proof. An already-integrated branch, fast-forward
-or controlled divergent candidate may be supported; merge conflicts are reported and fenced.
+or controlled divergent candidate may be supported; merge conflicts are predicted and refused before
+the archive commit, so a Close keeps no scratch checkout.
 No silent checkout, forced merge, rebasing, deletion of refs or synthetic confirmation of
 external agent quiescence is allowed.
 
@@ -77,11 +80,34 @@ restriction; it needs its own design, ideally aligned with the project's PR poli
 > through the existing branch-pattern matcher; that recommendation is **not yet implemented** — this
 > package only adds the content proof and the disposal reuse above.
 
-Only after publication proof does one CAS transfer every pinned binding. A second registry
-revision retires the workspace registration only after a separate non-force physical removal.
-The Engine checks source incarnation and inventories ignored/untracked user data before removing
-any managed checkout. Failed or unknown effects preserve the journal, claims and recovery
-evidence. Changed incarnation returns recovery-required instead of deleting the new occupant.
+Only after publication proof does one CAS transfer every pinned binding. With it the Close is done:
+its claims on the target branch, the target checkout and the Git worktree administration are
+released, and another Specification can be closed into the target. Failed or unknown effects before
+that point preserve the journal, claims and recovery evidence.
+
+### Removal of the worktree
+
+The worktree is removed after the rebind, as a step that can be repeated in any process. The files are
+[listed and decided about](specification-close-admission.md#files-of-the-worktree) before the Close
+reserves anything.
+
+1. The folder has to be the registered worktree, on the integrated commit and branch, without a
+   changed tracked file, and with the files the decision was made about. No agent may work in it.
+2. The folder is renamed. A program that holds a file in it stops the rename on Windows, and the
+   folder stays as it is.
+3. The renamed folder is listed again and the files to keep are copied. It is then listed and
+   compared once more. When something changed meanwhile, the folder gets its name back.
+4. The folder is deleted, its Git worktree entry is removed, and its registration ends. The branch
+   stays.
+
+A removal that stops leaves the Close `cleanup-pending`, which is a successful Close. The reason is
+`files-in-use`, `files-need-decision`, `worktree-changed` or `interrupted`. Continuing the Close tries
+again, and `{worktree:"keep"}` ends it with the worktree left on disk. Once the deletion has begun it is
+finished, whatever is asked for then.
+
+A file that a program writes into the renamed folder after the last comparison and before its
+deletion is lost. On Windows such a program normally stops the rename; on Linux and macOS an open file
+does not.
 
 A managed agent execution holds a project-wide
 [workspace execution claim](workspace-execution-claims.md), so Create and Close are not admitted
@@ -90,8 +116,9 @@ while one is unsettled.
 A read-only Session Turn holds no durable claim, yet its agent works in the checkout and Close MUST
 NOT remove it from under the agent. The Engine does not know agent Sessions: the host process supplies
 a checkout quiescence port (`withCheckoutQuiescence`), and Close asks it when it starts and again right
-before the durable disposal intent; without the port Close does not remove a checkout. A refusal is a
-resumable `CLOSE_BLOCKED` with a `session-turn-running` blocker. Agent Sessions run only inside the
+before it renames the worktree; without the port Close does not remove a checkout. A refusal when
+it starts is `CLOSE_BLOCKED` with a `session-turn-running` blocker; an agent that works there later leaves
+the Close `cleanup-pending`. Agent Sessions run only inside the
 Runtime that owns the Project's Session store (one local owner, see
 [Session storage](../ai/session-storage-and-lifecycle.md#storage-choice-and-process-model)), so:
 

@@ -1589,9 +1589,10 @@
       "file": "docs/architecture/runtime/specification-worktree-integration.md",
       "read_when": [
         "changing worktree integration, publication proof, CAS rebind or disposal",
-        "reviewing external merge, conflict and recovery scenarios"
+        "reviewing external merge, conflict and recovery scenarios",
+        "changing how Close removes a worktree or finishes a pending removal"
       ],
-      "summary": "Physical Git proof, integration, CAS registry rebind, shared-worktree safety and disposal refusal rules.",
+      "summary": "Physical Git proof, integration, CAS registry rebind, shared-worktree safety, and the resumable removal of the worktree.",
       "related": [
         "architecture.runtime.specflow-lifecycle",
         "architecture.runtime.specification-close-admission",
@@ -3684,6 +3685,35 @@
         "html",
         "isolation",
         "csp"
+      ]
+    },
+    {
+      "id": "adr.0045-close-ends-before-its-worktree-is-removed",
+      "type": "adr",
+      "title": "A Close ends when it is merged and bound; its worktree is removed after that",
+      "status": "current",
+      "file": "docs/architecture/decisions/0045-close-ends-before-its-worktree-is-removed.md",
+      "read_when": [],
+      "summary": "A Close is done once the branch is merged and the Specifications are bound to the target. The worktree is removed after that, as a step that can stop and be repeated. Files that are not in Git are copied, deleted or kept as the person decides. A refusal without effects leaves no operation.",
+      "related": [
+        "adr.0022-workspace-scoped-documentation-reader",
+        "architecture.runtime.specification-close-admission",
+        "architecture.runtime.specification-worktree-integration",
+        "engineering.shared.specflow-git-recovery",
+        "reference.configuration.specflow-git-worktrees"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "cli",
+        "workflow"
+      ],
+      "tags": [
+        "specification",
+        "close",
+        "worktree",
+        "recovery",
+        "files"
       ]
     },
     {

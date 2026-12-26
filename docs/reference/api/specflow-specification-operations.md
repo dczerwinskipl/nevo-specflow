@@ -71,8 +71,12 @@ refuses `CLOSE_SECURED_WORK_CHANGED` and deletes nothing unless the work is exac
 While the Close is in progress, Drop and Restore of that work are refused
 (`WORKFLOW_SPECIFICATION_BUSY`); a deletion that fails keeps the Close in progress
 (`CLOSE_SECURED_WORK_DELETION_FAILED`, 503) instead of completing it.
-Specification Close also exposes `/occupancy`; recovery actions are available under
-the documented operation paths.
+Specification Close also exposes `/occupancy`.
+
+`GET /api/specs/{specId}/close/pending` names the unfinished Close of a Specification, and
+`POST .../close/operations/{operationId}/resume` of each family continues one. `cleanup-pending` is a
+successful Close (200) whose worktree is still on disk
+([continuing a Close](../../architecture/runtime/specification-close-admission.md#continuing-a-close)).
 
 See [Close admission and refusals](../../architecture/runtime/specification-close-admission.md)
 for blockers and required confirmation, and

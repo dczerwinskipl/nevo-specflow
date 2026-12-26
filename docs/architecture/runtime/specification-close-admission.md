@@ -44,10 +44,39 @@ and errors are generated in [OpenAPI](../../reference/api/openapi.md) from
    Spec-scoped integration of a shared checkout is rejected with
    `409 CLOSE_SHARED_WORKTREE`.
 
-Mutating Close requests carry an `operationId` (UUID). A completed outcome answers 200;
-an unsettled operation answers 202. Retry the **same** id and unchanged request; changing the
-requested mode under that id answers `409 CLOSE_CONFLICT`. An operation inspection is a
-read-only projection, never a request to repeat uncertain Git side effects.
+Mutating Close requests carry an `operationId` (UUID). A Close that is `completed` or
+`cleanup-pending` (merged and bound, with its worktree still on disk) answers 200; an unsettled
+operation answers 202. Retry the **same** id and unchanged request; changing the requested mode
+under that id answers `409 CLOSE_CONFLICT`. An operation inspection is a read-only projection,
+never a request to repeat uncertain Git side effects.
+
+A refused Close that had no effect leaves nothing behind: its record is deleted, so its id reads as
+`404 CLOSE_NOT_FOUND` and can be used again.
+
+## Continuing a Close
+
+- `GET /api/specs/{specId}/close/pending` names the Close of the Specification that is to be
+  finished: one that stopped on its way, or a closed one whose worktree is still on disk.
+- `POST .../close/operations/{operationId}/resume` (and the same below `worktree/close` and
+  `workspaces/{workspaceId}/close`) continues it from where it stopped, with the mode it was
+  reserved with. Only the decision about the files of the worktree (`files`) can be replaced, until
+  the deletion of the folder has begun. After the rebind it does not depend on later commits of the
+  target branch.
+- Both need the permissions of the Close they are about. `pending` also needs the permission to
+  close the Specification.
+- A new Close of a Specification with one to be finished is refused `409 CLOSE_OPERATION_PENDING`,
+  and `heldBy` names the operation. A merged Worktree Close that only has its worktree left does not
+  stop a Specification Close.
+
+## Refusals
+
+Every refusal has a `code`, a `reason` and a `message`. `reason` groups the codes by what the person
+can do (`repository`, `workflow`, `agent-working`, `changed-meanwhile`, `held-by-operation`,
+`operation-pending`, `shared-worktree`, `files-need-decision`, `set-aside-work`,
+`documents-pending`, `not-merged`, `not-applicable`, `git-unavailable`, `unavailable`, `recovery`).
+`message` is for that person and holds no absolute path; the diagnostic text of an error goes to the
+Runtime log, and to the last line of the CLI. The API and the CLI take both from
+`describeCloseRefusal` in the Engine, where every code has its text.
 
 ## Git off: archive only
 
@@ -93,7 +122,8 @@ read-only projection, never a request to repeat uncertain Git side effects.
 
 - Ordinary Git preconditions answer `422 CLOSE_PREFLIGHT` with a bounded array of
   `repository` blockers: `uncommitted-changes`, `integration-target-missing`,
-  `integration-target-branch`, `git-operation-in-progress`, `branch-detached`.
+  `integration-target-branch`, `git-operation-in-progress`, `branch-detached`, and those of
+  [what the branch brings to the target](#what-the-branch-brings-to-the-target).
   The preview and mutation report the same known blockers, never the first one alone.
 - For `uncommitted-changes`, the response identifies the **registered workspaceId** holding
   dirty files, the total `count`, the `specificationCount` and up to **10** checkout-relative
@@ -110,12 +140,61 @@ read-only projection, never a request to repeat uncertain Git side effects.
   `primary-checkout`. A candidate may carry more than one fact. The linked source branch
   and branches matching the Specification branch pattern are excluded from other branches.
   Nothing is written to project config by preview.
+- Untracked files outside the Specification's folder do not refuse a Close that removes the
+  worktree: they are [decided about](#files-of-the-worktree).
 - Merge previews distinguish `integrates` (source, target, commitsAhead) from
   `not-integrated`: `archive-only`, `primary-checkout`,
   `already-merged-externally` or `git-off`. `commitsAhead:0` means nothing to merge;
   Specification Close may still add its archive commit.
 
-## Externally merged branches and local config
+## What the branch brings to the target
+
+An integrating Close compares the branch with the target by commits, before it reserves anything:
+
+- `other-specification-changes`: the branch changes files of a Specification that is not being
+  closed. A file the target already has with the same content does not count.
+- `project-config-changed`: the branch changes `.nevo/config.yaml`, which has to be merged first.
+- `merge-conflict`: the files that conflict. A conflict is found before the archive commit, so
+  nothing is archived and no scratch checkout is left.
+- `several-merge-bases`: the branch and the target were merged into each other; the target has to be
+  merged into the branch again.
+- `specification-folder`: the Specification folder cannot be archived, with the `reason` and `path`.
+- `target-behind-upstream`: the upstream of the target, as last fetched, already has the changes of
+  the branch and the local target does not. Update it with `git pull`.
+- `already-merged` (Worktree Close): the target has the changes and not the commits;
+  `finishAfterExternalMerge` closes it. A Specification Close is allowed, and its preview says that
+  only the archive is new (`contentOnTarget`).
+
+Close does not fetch. When the remote was not fetched after an external merge, or the target later
+changed the same files, it cannot tell that the branch was merged, and the Close is an ordinary
+merge.
+
+## Files of the worktree
+
+A Close that removes a worktree lists what is in it besides unchanged tracked files (`worktree` in
+the preview, and with `409 CLOSE_FILES_NEED_DECISION`):
+
+| Group    | Files                                                                                                                            | What happens                                                |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `remove` | Ignored build output (`git.worktrees.buildOutput`), the local cache, SpecFlow's own state, an unchanged copy of the local config | Deleted with the worktree                                   |
+| `copy`   | The rest of `.nevo/local/`, such as the scratch files of agents                                                                  | Copied to `.nevo/local/closed/<key>/` of the Project Home   |
+| `ask`    | Untracked and other ignored files, links, a local config that was changed, tracked files Git is told not to compare              | The person decides: copied below `files/` there, or deleted |
+
+- `files` of the Close request holds the decision: `{worktree:"remove", delete, seen}` or
+  `{worktree:"keep"}`. Every asked file that `delete` does not name is copied. `seen` is the digest of
+  the list that was shown; when the files changed since, the Close asks again.
+- A changed tracked file refuses with `uncommitted-changes`.
+- A worktree with more than 200 asked files, with another Git repository in it, or locked in Git can
+  only be kept (`keepOnly`).
+- Copies are proven by their hash and never replace a file: other content gets the start of the
+  operation ID in its name. A link is not followed; its target is written to `<name>.link.txt`.
+- Sizes are "at least" when they are `partial`: counting stops at 10,000 files.
+- `keep` leaves the worktree on disk and ends its registration, so SpecFlow stops managing it.
+
+[Removal of the worktree](specification-worktree-integration.md#removal-of-the-worktree) describes
+the steps and `cleanup-pending`.
+
+## Externally merged branches
 
 - `finishAfterExternalMerge:true` is accepted **only** by Worktree Close and its preview
   (query value is literal string `true`, unlike the JSON boolean in the mutation). It
@@ -129,12 +208,3 @@ read-only projection, never a request to repeat uncertain Git side effects.
   `400 CLOSE_EXTERNAL_MERGE_UNSUPPORTED`: this mode cannot prove that the canonical
   Specification ended archived on the destination, so reporting Specification Close success
   would be false.
-- Worktree Close treats `.nevo/local/cache/**` (local semantic-docs index) as disposable.
-  When Create copies `.nevo/local/config.yaml`, it records the original SHA-256 in
-  `.nevo/local/state/local-config-copy.json`. Close disposes of this copy only if its bytes
-  still match. A changed/unrecorded/unreadable local config refuses
-  `409 CLOSE_LOCAL_CONFIG_MODIFIED`, with `localConfig:"changed"|"unrecorded"|"unreadable"`;
-  the owner must move/remove it and retry the **same** operation.
-- Reconciliation of an ambiguous scratch checkout requires the explicit trusted
-  `confirmedNoActiveGitProcess:true` acknowledgement, plus independent physical checks.
-  This is operator recovery, never automatic inferred process liveness.

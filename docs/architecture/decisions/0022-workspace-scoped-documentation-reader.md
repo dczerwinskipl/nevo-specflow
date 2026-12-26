@@ -27,7 +27,8 @@ related:
 
 ## Status
 
-Current. The decisions below were taken by the product owner on 2026-11-11 and 2026-11-12, and the
+Current. Amended by [ADR 0045](0045-close-ends-before-its-worktree-is-removed.md): a changed local
+configuration is a file the person decides about, not a refusal. The decisions below were taken by the product owner on 2026-11-11 and 2026-11-12, and the
 naming of proposals (section 5) on 2026-11-13. This ADR **amends**
 [ADR 0020](0020-documentation-discovery-is-a-product-capability.md) sections 2 (taxonomy, the
 naming only), 3 (command surface), 5 (index freshness) and 6 (Runtime endpoint); where they differ,
@@ -143,14 +144,10 @@ workspace response carries the bound `workspaceId`.
 - **Worktree disposal.** Worktree disposal treats `.nevo/local/cache/` as disposable, so a read
   index does not block Close from removing the worktree. When Create copies the local
   configuration, it first records the SHA-256 of the copied bytes in the worktree's Engine state
-  (`.nevo/local/state/local-config-copy.json`). Close deletes `.nevo/local/config.yaml` only while
-  its bytes still match that record. A configuration that was edited, that the Engine never copied,
-  or that cannot be read makes Close refuse with `CLOSE_LOCAL_CONFIG_MODIFIED` before it removes
-  anything; the user moves or deletes the file and resumes the same Close operation. The check is
-  the last step before Close records its durable disposal intent, which `git worktree remove`
-  follows; an edit made in that short residual window (the intent write and, for a divergent
-  integration, the scratch removal) is not detected, because a refusal after the intent could not
-  be resumed and the scratch belongs to that intent.
+  (`.nevo/local/state/local-config-copy.json`). Close deletes `.nevo/local/config.yaml` without
+  asking only while its bytes still match that record. A configuration that was edited, that the
+  Engine never copied, or that cannot be read is a file the person decides about, like any other
+  file that is not in Git ([ADR 0045](0045-close-ends-before-its-worktree-is-removed.md)).
 
 ### 4. Corpus behaviour (amends sections 3, 5 and 6)
 

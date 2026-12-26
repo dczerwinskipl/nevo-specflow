@@ -43,9 +43,16 @@ A persisted Create status of `in-progress` does **not** prove its worker is aliv
 a SIGKILL after Git publication, group CAS or physical removal must be reconciled from actual
 Git/filesystem/registry state, with no repeat merge/rebind/remove.
 
-Before worktree disposal, verify ownership/incarnation, original physical index and complete
-filesystem inventory, including ignored local data. Do not delete unmanaged files, automatically
-delete a source branch or force-remove a worktree.
+Before worktree disposal, verify ownership/incarnation, the integrated commit and the complete list of
+files that are not in Git, including ignored ones. Delete such a file only when it is build output,
+SpecFlow's own state, or named by the person; copy the others first and prove the copies. List
+the folder again after it was renamed. Do not delete a source branch automatically or let Git
+force-remove a worktree
+([removal of the worktree](../../architecture/runtime/specification-worktree-integration.md#removal-of-the-worktree)).
+
+An operation that is refused before any effect deletes its journal. A Close that is merged and bound
+is done: what stops the removal of its worktree is recorded as a reason and tried again, never
+reported as a failed Close.
 
 ## Verification and limits
 

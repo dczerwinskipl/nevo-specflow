@@ -36,7 +36,9 @@ Nevo SpecFlow uses one repository namespace:
 └── local/                      # entirely Git-ignored
     ├── config.yaml             # workstation/operator configuration + secrets
     ├── state/                  # persistent application-owned local data; must not be deleted
-    └── cache/                  # disposable, rebuildable data; safe to delete
+    ├── cache/                  # disposable, rebuildable data; safe to delete
+    ├── scratch/                # files agents write while they work; kept until the worktree is closed
+    └── closed/                 # copies of files from closed worktrees; the person deletes them
 ```
 
 The canonical ignore entry is:
@@ -47,7 +49,7 @@ The canonical ignore entry is:
 
 Do not introduce a sibling `.nevo-local/` namespace.
 
-`.nevo/local/` has exactly these three top-level entries. A capability that needs local data adds a
+`.nevo/local/` has exactly these five top-level entries. A capability that needs local data adds a
 subdirectory inside `state/` or `cache/` (for example `cache/docs-index/`). It MUST NOT add another
 top-level entry under `.nevo/local/`, another ignore entry, or a setup step for its directory: the
 single ignore entry already covers it, and the capability creates its subdirectory on first use.
@@ -251,6 +253,14 @@ such as the semantic documentation index (`cache/docs-index/`). Cache contents a
 a capability that finds an incompatible cache discards and rebuilds it. Deleting `cache/` or any
 subdirectory is always safe and costs only the rebuild. Data that cannot be rebuilt belongs in
 `state/`, not `cache/`.
+
+`.nevo/local/scratch/` holds the output files of agents in the checkout they work in
+([agent step execution](agent-step-execution.md)).
+
+`.nevo/local/closed/<key>/` of the Project Home holds what a Close copied from the worktree it removed:
+the scratch files, and below `files/` the files a person decided to keep
+([files of the worktree](specification-close-admission.md#files-of-the-worktree)). SpecFlow does not
+read or delete them.
 
 ## Definitions are not flattened into config.yaml
 

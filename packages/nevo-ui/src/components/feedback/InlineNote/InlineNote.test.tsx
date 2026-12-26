@@ -26,6 +26,44 @@ describe('InlineNote', () => {
     );
   });
 
+  it('marks a finished state with the success glyph and colour', () => {
+    const markup = renderToStaticMarkup(<InlineNote tone="success">Ready</InlineNote>);
+    expect(markup).toContain('text-status-success');
+    expect(markup.startsWith('<p')).toBe(true);
+  });
+
+  it('shows a title, its explanation, actions and details on one text edge, outside a paragraph', () => {
+    const markup = renderToStaticMarkup(
+      <InlineNote
+        role="alert"
+        tone="attention"
+        title="Not started"
+        actions={<button type="button">Open</button>}
+        details={<pre>fatal</pre>}
+      >
+        An agent works here.
+      </InlineNote>,
+    );
+    expect(markup).toMatch(/^<div class="[^"]*items-start gap-2[^"]*" role="alert"/u);
+    expect(markup).not.toMatch(/<p[ >]/u);
+    expect(markup).not.toContain('title="');
+    const order = ['Not started', 'An agent works here.', 'Open', 'fatal'].map((text) =>
+      markup.indexOf(text),
+    );
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    // The icon follows the title's line, the taller of the two.
+    expect(markup).toContain('flex h-[1lh] shrink-0 items-center text-label-md');
+  });
+
+  it('stays a paragraph when the optional parts are absent or false', () => {
+    const markup = renderToStaticMarkup(
+      <InlineNote title={undefined} actions={false} details={null}>
+        Plain
+      </InlineNote>,
+    );
+    expect(markup.startsWith('<p')).toBe(true);
+  });
+
   it('can drop the icon and merges the consumer class', () => {
     const markup = renderToStaticMarkup(
       <InlineNote icon={null} className="col-start-2">

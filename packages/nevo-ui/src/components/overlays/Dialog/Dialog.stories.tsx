@@ -12,6 +12,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from './Dialog';
+import { DialogDismiss } from './DialogDismiss';
 
 /** Polls until the portal content exists (no storybook/test import in the design-system package). */
 async function until<T>(read: () => T | null | undefined): Promise<T> {
@@ -47,13 +48,13 @@ export const Default: Story = {
           <DialogTitle>Edit customer</DialogTitle>
           <DialogDescription>Update the customer record.</DialogDescription>
         </DialogHeader>
-        <DialogBody className="grid gap-3">
+        <DialogBody className="grid gap-4">
           <TextInput aria-label="Customer name" defaultValue="Acme Industries" />
           <TextInput aria-label="Country" defaultValue="PL" />
         </DialogBody>
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="secondary">Cancel</Button>
+            <DialogDismiss>Cancel</DialogDismiss>
           </DialogClose>
           <Button>Save</Button>
         </DialogFooter>
@@ -78,7 +79,7 @@ export const CompactContent: Story = {
         </DialogBody>
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="secondary">Cancel</Button>
+            <DialogDismiss>Cancel</DialogDismiss>
           </DialogClose>
           <Button>Rename</Button>
         </DialogFooter>
@@ -146,7 +147,7 @@ export const TallBodyScrollsBetweenHeaderAndFooter: Story = {
           <DialogTitle>Choose a document type</DialogTitle>
           <DialogDescription>The list is longer than the screen.</DialogDescription>
         </DialogHeader>
-        <DialogBody className="grid gap-3">
+        <DialogBody className="grid gap-4">
           {Array.from({ length: 40 }, (_, index) => (
             <label key={index} className="flex items-start gap-2 text-body-md">
               <input type="radio" name="tall-dialog-option" defaultChecked={index === 0} />
@@ -156,7 +157,7 @@ export const TallBodyScrollsBetweenHeaderAndFooter: Story = {
         </DialogBody>
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="secondary">Cancel</Button>
+            <DialogDismiss>Cancel</DialogDismiss>
           </DialogClose>
           <Button>Create</Button>
         </DialogFooter>

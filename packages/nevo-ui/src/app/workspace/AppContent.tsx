@@ -20,6 +20,8 @@ const bodyPadding = {
   none: '[--app-body-padding-inline:0px]',
   sm: 'p-3 px-(--app-body-padding-inline) [--app-body-padding-inline:--spacing(3)]',
   md: 'p-4 px-(--app-body-padding-inline) [--app-body-padding-inline:--spacing(4)]',
+  /** A page: 16 px above and below on a phone, 24 px from `md` up. */
+  page: 'py-4 px-(--app-body-padding-inline) [--app-body-padding-inline:--spacing(4)] md:py-6',
 } as const;
 
 const appWorkspaceBodyVariants = tv({
@@ -151,7 +153,7 @@ export function AppWorkspaceBody({
      * ScrollArea root; in `native` mode they apply to the body element itself.
      */
     contentClassName?: string;
-    padding?: 'none' | 'sm' | 'md';
+    padding?: keyof typeof bodyPadding;
     scroll?: 'native' | 'area';
     /**
      * The id the body's scroller is remembered under in a Secondary tab panel (default `body`), or

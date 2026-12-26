@@ -5,20 +5,23 @@ import { cn } from '../../../lib';
  * - `aligned`: all terms share one column and every detail starts at the same edge (facts of one
  *   thing, a key/value table);
  * - `inline`: each item is one wrapping line, term then detail (a few diagnostic facts in a narrow
- *   region).
+ *   region);
+ * - `stacked`: the detail under its term, for long values and narrow screens.
  */
-export type DescriptionListLayout = 'aligned' | 'inline';
+export type DescriptionListLayout = 'aligned' | 'inline' | 'stacked';
 
 const LayoutContext = createContext<DescriptionListLayout>('aligned');
 
 const rootClasses = {
   aligned: 'grid grid-cols-[minmax(0,max-content)_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2',
   inline: 'grid gap-1',
+  stacked: 'grid gap-x-6 gap-y-2',
 } as const satisfies Record<DescriptionListLayout, string>;
 
 const itemClasses = {
   aligned: 'contents',
   inline: 'flex min-w-0 flex-wrap gap-x-2',
+  stacked: 'min-w-0',
 } as const satisfies Record<DescriptionListLayout, string>;
 
 export interface DescriptionListProps extends HTMLAttributes<HTMLDListElement> {

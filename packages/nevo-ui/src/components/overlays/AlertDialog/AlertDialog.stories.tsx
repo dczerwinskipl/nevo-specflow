@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Button } from '../../actions/Button';
+import { DialogDismiss } from '../Dialog';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -36,7 +37,7 @@ export const Destructive: Story = {
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
-            <Button variant="secondary">Cancel</Button>
+            <DialogDismiss>Cancel</DialogDismiss>
           </AlertDialogCancel>
           <AlertDialogAction asChild>
             <Button variant="destructive">Delete</Button>
@@ -93,7 +94,7 @@ function FooterExample({ actions }: { actions: 2 | 3 }) {
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
-            <Button variant="secondary">Kontynuuj edycję</Button>
+            <DialogDismiss>Kontynuuj edycję</DialogDismiss>
           </AlertDialogCancel>
           {actions === 3 ? <Button variant="destructive">Odrzuć zmiany</Button> : null}
           <AlertDialogAction asChild>

@@ -27,6 +27,7 @@ import {
   readDocumentChangeJournal,
   readSettledDocumentChangeJournal,
 } from '../../src/specs/documents/write/journal-store';
+import { readSpecificationDocumentTree } from '../../src/specs/documents/reading';
 import type { BatchPathView } from '../../src/specs/documents/write/reservation-guard';
 import {
   WriterInterrupted,
@@ -634,6 +635,53 @@ describe('journal reads', () => {
     );
     expect(await readDocumentChangeJournal(project.engine.context, randomUUID())).toBeUndefined();
     expect((await readdir(project.dir)).sort()).toContain('specification.yaml');
+  });
+});
+
+describe('a put of an image', () => {
+  it('writes its exact bytes, also when the writer stopped before the file', async () => {
+    const project = await writableProject({ notes: 1 });
+    // Not UTF-8: read as a text these bytes would change.
+    const content = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe, 0x00, 0x0d]);
+    const origin = {
+      ref: 'artifact:10000000-0000-4000-8000-000000000001@2',
+      sessionId: '20000000-0000-4000-8000-000000000001',
+    };
+    const request = {
+      action: 'put',
+      documents: [{ path: 'mocks/a.png', type: 'notes', content, origin }],
+    } as const;
+    const operationId = randomUUID();
+    const interrupted = await failure(
+      applyDocumentChange(project.engine, project.specId, operationId, request, {
+        hooks: {
+          afterJournalWrite: (stage) =>
+            stage === 'reserved'
+              ? Promise.reject(new WriterInterrupted('reserved'))
+              : Promise.resolve(),
+        },
+      }),
+    );
+    expect(interrupted).toBeInstanceOf(WriterInterrupted);
+    expect(existsSync(join(project.dir, 'mocks', 'a.png'))).toBe(false);
+
+    const result = await applyDocumentChange(project.engine, project.specId, operationId, request, {
+      sleep: noSleep,
+    });
+    expect(result).toMatchObject({ action: 'put', stage: 'completed', replayed: true });
+    expect((await readFile(join(project.dir, 'mocks', 'a.png'))).equals(content)).toBe(true);
+    const tree = await readSpecificationDocumentTree(project.engine, project.specId);
+    expect(tree.documents.find((document) => document.path === 'mocks/a.png')).toMatchObject({
+      type: 'notes',
+      kind: 'image',
+      origin,
+    });
+
+    // A person's own change ends the origin.
+    await writeFile(join(project.dir, 'mocks', 'a.png'), 'other');
+    const changed = await readSpecificationDocumentTree(project.engine, project.specId);
+    const document = changed.documents.find((entry) => entry.path === 'mocks/a.png');
+    expect(document).not.toHaveProperty('origin');
   });
 });
 

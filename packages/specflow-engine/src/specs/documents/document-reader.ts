@@ -1,5 +1,6 @@
 import { sha256Hex } from '../../hash';
 import { authoringOf } from '../document-authoring';
+import { originOf } from '../document-origin';
 import type { DocumentContent } from '@nevo/specflow-contracts/documents';
 
 import type { SpecFlowEngine } from '../../application';
@@ -229,6 +230,11 @@ async function readDocumentOfLoaded(
     const content =
       analysis.kind === 'text' && analysis.bytes ? decodeText(analysis.bytes) : undefined;
 
+    const entry =
+      located.classification === 'registered'
+        ? loaded.manifest.documents.find((candidate) => candidate.id === located.id)
+        : undefined;
+
     return {
       id: located.id,
       path: located.path,
@@ -238,12 +244,11 @@ async function readDocumentOfLoaded(
       located.classification === 'registered' &&
       analysis.kind === 'text'
         ? {
-            authoring: authoringOf(
-              loaded.manifest.documents.find((entry) => entry.id === located.id)?.authoring,
-            ),
+            authoring: authoringOf(entry?.authoring),
           }
         : {}),
       ...(located.type !== undefined ? { type: located.type } : {}),
+      ...(entry !== undefined ? originOf(entry, analysis.revision) : {}),
       kind: analysis.kind,
       mediaType: analysis.mediaType,
       size: analysis.size,

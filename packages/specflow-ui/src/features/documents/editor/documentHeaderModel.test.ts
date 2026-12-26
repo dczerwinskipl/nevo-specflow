@@ -34,6 +34,8 @@ function session(editing: boolean): DocumentEditorSession {
     download: noop,
     actualSize: false,
     toggleActualSize: noop,
+    sourceShown: false,
+    toggleSource: noop,
   } as unknown as DocumentEditorSession;
 }
 

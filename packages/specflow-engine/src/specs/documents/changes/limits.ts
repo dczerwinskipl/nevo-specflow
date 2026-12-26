@@ -36,3 +36,8 @@ export const BATCH_SAVE_MAX_TOTAL_BYTES = 4 * MIB;
 export const CREATE_DOCUMENTS_MAX_FILES = 10;
 export const CREATE_DOCUMENTS_MAX_FOLDERS = 100;
 export const CREATE_DOCUMENTS_MAX_TOTAL_BYTES = 1 * MIB;
+
+/** A file of a put that is not text (an image); a text has the limit of any other text. */
+export const PUT_FILE_MAX_BYTES = 10 * MIB;
+/** Total content of one put. Its document count cap is {@link CREATE_DOCUMENTS_MAX_FILES}. */
+export const PUT_DOCUMENTS_MAX_TOTAL_BYTES = 20 * MIB;

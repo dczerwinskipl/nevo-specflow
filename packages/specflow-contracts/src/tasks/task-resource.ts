@@ -17,6 +17,7 @@ import {
   ClassificationSchema,
   ContentKindSchema,
   DocumentContentStateSchema,
+  DocumentOriginSchema,
 } from '../documents/vocabulary';
 import { TaskIdSchema } from '../identifiers';
 import { StartBlockerSchema, WorkflowAttentionItemSchema } from '../workflow/projection';
@@ -210,6 +211,8 @@ export const TaskDocumentListingSchema = Type.Object({
   required: Type.Boolean(),
   /** `DocumentContentState` of a registered document with a readable file; absent otherwise. */
   contentState: Type.Optional(DocumentContentStateSchema),
+  /** `DocumentOrigin`: only while the file is the content that was handed over. */
+  origin: Type.Optional(DocumentOriginSchema),
   /**
    * What may be done with the document now, with the reason when not (`archived`, `busy`,
    * `attempt-commit`, the Git policy reasons, `commit-blocked`): `acceptInitial` accepts the

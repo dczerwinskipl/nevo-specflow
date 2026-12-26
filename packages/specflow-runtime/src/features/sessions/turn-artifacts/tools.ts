@@ -39,9 +39,11 @@ export const artifactTools = [
 Publish the smallest thing that answers the question; your answer carries the words. Publish each alternative as its own artifact with its own title.
 It must be readable on a light and a dark page, and in a column 390 px wide. An SVG paints its own background.
 HTML is one self-contained file that runs in a sandboxed frame. Scripts work; there is no network and no storage: put every script, style, font and image into it (images and fonts as data: addresses). A script or a style sheet loaded by address is refused, localStorage throws, alert, confirm and prompt do nothing, and links work only to a #section. The frame has the height of the content, so reserve no empty space, size nothing by the window (100vh), and give no background to body. html carries data-theme "light" or "dark" and the matching color-scheme. Put data-page on the one element of a whole screen, never of a part of one: it then fills the window in the full preview. Without a style of the project keep a neutral look: greys and one accent colour; use the real names and data of the project.
+When the page lets the user choose, call window.artifact?.answer(text) on every change, with the whole choice as a full sentence in the user's words, and '' when nothing is chosen. The application shows that text with a send button under the page, so draw none.
 The result is a reference. The user sees the artifact only where you put that reference: copy it unchanged into your final answer, on a line of its own, next to the sentence about it.
 To correct an artifact, publish it again with its artifactId: that makes its next version, and the earlier one stays.
-To show an artifact that exists, also one of an earlier conversation, never publish it again: copy its reference from list_artifacts or read_artifact into your final answer. Publish again only what changes.`,
+To show an artifact that exists, also one of an earlier conversation, never publish it again: copy its reference from list_artifacts or read_artifact into your final answer. Publish again only what changes.
+A version becomes a file of the project only as an output of a workflow step: \`workflow finish --artifact <artifact-id>@<version>=<path>[:<type>]\`.`,
     inputSchema: {
       type: 'object',
       additionalProperties: false,

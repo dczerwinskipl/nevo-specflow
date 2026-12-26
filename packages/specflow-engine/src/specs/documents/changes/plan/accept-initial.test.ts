@@ -67,7 +67,7 @@ describe('accepting the initial content of a document', () => {
     ]);
     expect(plan.registry?.documents).toEqual([{ id: 'task', path: 'task.md', type: 'task' }]);
     expect(decodePlan(encodePlan(plan).text)).toEqual(plan);
-    const written = parseTaskManifest(payloads[0]!.content, 'local-store');
+    const written = parseTaskManifest(String(payloads[0]!.content), 'local-store');
     expect(written.documents).toEqual([{ id: 'task', path: 'task.md', type: 'task' }]);
     expect(contentStateOf(written.documents[0]!, snapshot.files[0]!.revision)).toBe('authored');
   });

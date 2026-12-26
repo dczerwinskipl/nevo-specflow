@@ -111,7 +111,7 @@ export interface DocumentChangePlan {
 /** Content the writer must put in the payload store before the journal is published. */
 export interface PlanPayload {
   readonly sha256: string;
-  readonly content: string;
+  readonly content: string | Uint8Array;
 }
 
 /** The checkout-relative registry file of the plan's container. */

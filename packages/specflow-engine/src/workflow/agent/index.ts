@@ -113,6 +113,13 @@ export {
   type ProposeAgentFinishResult,
 } from './proposal/propose';
 export {
+  proposeAgentFinishWithDocuments,
+  type FinishDocument,
+  type ProposeAgentFinishWithDocumentsInput,
+  type ProposeAgentFinishWithDocumentsResult,
+  type WrittenFinishDocument,
+} from './proposal/with-documents';
+export {
   resumeAgentTurnContext,
   readCurrentAgentTurnContext,
   agentStartProfileProblem,

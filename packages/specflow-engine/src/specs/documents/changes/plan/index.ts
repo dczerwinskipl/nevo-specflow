@@ -2,6 +2,7 @@ import { documentChangeError } from '../errors';
 import { planCreate, planFolder } from './create';
 import { planAcceptInitial } from './accept-initial';
 import { planAuthoring } from './authoring';
+import { planPut } from './put';
 import { planRetype } from './retype';
 import type { PlanResult } from './draft';
 import type { DocumentChangeRequest } from './request';
@@ -45,6 +46,8 @@ export function planDocumentChange(
       return planCreate(snapshot, request, options);
     case 'folder':
       return planFolder(snapshot, request);
+    case 'put':
+      return planPut(snapshot, request, options);
     case 'rename':
     case 'move':
     case 'delete':
@@ -59,7 +62,7 @@ export function planDocumentChange(
 }
 
 /**
- * A Task container has no folders (T5): save, batch save, create of typed documents, rename or
+ * A Task container has no folders (T5): save, batch save, create and put of typed documents, rename or
  * delete of a document, and accepting a document's initial content. Everything else is refused
  * before any plan exists.
  */
@@ -69,6 +72,7 @@ function assertTaskAction(request: DocumentChangeRequest): void {
     case 'save-all':
     case 'accept-initial':
     case 'retype':
+    case 'put':
       return;
     case 'create':
       if (request.folders.length > 0) {

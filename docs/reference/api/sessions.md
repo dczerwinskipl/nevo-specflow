@@ -114,6 +114,9 @@ same-origin`. Its `ETag` is the digest of the bytes, with `Cache-Control: privat
   (`parseArtifactFrameMessage`), and none starts an operation.
 - An export is an attachment that works without SpecFlow. A file has no headers, so it isolates the
   content less ([ADR 0043](../../architecture/decisions/0043-session-artifacts.md)).
+- An artifact becomes a file of the project only when an agent hands it over with its finish
+  ([agent step execution](../../architecture/runtime/agent-step-execution.md)); no route here does it. The
+  document then names the version in its `origin` ([documents](specification-documents.md#browse-and-read)).
 - The event `artifacts` (`{artifactId}`) says to read the list again: the Session published a version
   or an answer began to show an artifact. A new version published in another Session sends no event
   here.

@@ -7,7 +7,7 @@ import { CONTENT_HASH_MAX_BYTES } from '../limits';
 import { errnoCode } from '../../document-rules/errno';
 import { DocumentError } from '../../document-rules/errors';
 import { aliasedPhysicalPath } from '../../document-rules/verified-file';
-import { readPayload, removePayload, removePayloadFilesExcept } from '../../durable';
+import { readPayloadBytes, removePayload, removePayloadFilesExcept } from '../../durable';
 import {
   CASE_ONLY_RENAME_MESSAGE,
   documentChangeError,
@@ -131,12 +131,10 @@ async function contentOf(
   }
 
   if (planned.source.kind === 'payload') {
-    const text = await readPayload(rt.context, DOCUMENT_CHANGE_JOURNAL_KIND, journal.operationId, {
+    return readPayloadBytes(rt.context, DOCUMENT_CHANGE_JOURNAL_KIND, journal.operationId, {
       sha256: planned.post.sha256,
       bytes: planned.post.bytes,
     });
-
-    return Buffer.from(text, 'utf8');
   }
 
   if (planned.source.kind === 'moved-from') {

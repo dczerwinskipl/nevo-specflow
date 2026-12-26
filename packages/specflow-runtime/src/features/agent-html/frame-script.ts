@@ -1,5 +1,7 @@
+import { ArtifactFrameLimits } from '@nevo/specflow-contracts/sessions';
+
 /**
- * The script in front of the content of an HTML artifact: a constant, nothing is ever put into it.
+ * The script in front of the content of an HTML artifact: a constant, nothing of an artifact is ever put into it.
  * It is a convenience, not a protection. The first line covers the one case no header does: a page
  * opened directly over plain HTTP, where browsers send no `Sec-Fetch-Dest`; the content behind it is
  * then never parsed. The messages are those of `parseArtifactFrameMessage`.
@@ -30,6 +32,16 @@ export const ARTIFACT_FRAME_SCRIPT = `(() => {
   addEventListener('securitypolicyviolation', (event) => {
     if (event.effectiveDirective.startsWith('script-src') && !/eval$/.test(event.blockedURI)) fail('blocked', event.blockedURI);
   });
+
+  // Assigned, so content with a name of its own like this one takes it.
+  window.artifact = {
+    answer: (value) => {
+      const text = String(value ?? '');
+      const long = text.length > ${ArtifactFrameLimits.answer};
+      if (long) fail('script', 'artifact.answer takes at most ${ArtifactFrameLimits.answer} characters');
+      post({ type: 'answer', text: long ? '' : text });
+    },
+  };
 
   addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('dialog[open],:popover-open')) post({ type: 'escape' });

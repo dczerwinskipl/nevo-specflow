@@ -17,6 +17,7 @@ import {
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { focusInitial } from '../focusInitial';
 import { TextAction } from '../../../../shared/actions';
+import { plainMessageText } from '../../../sessions';
 import type { NowLinks } from '../StartBlockerLines';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 
@@ -45,7 +46,7 @@ export function NotDeliveredMessages({
         <ul className="grid gap-1">
           {messages.map((message, index) => (
             <li key={index} className="line-clamp-3 whitespace-pre-wrap [overflow-wrap:anywhere]">
-              {message}
+              {plainMessageText(message)}
             </li>
           ))}
         </ul>

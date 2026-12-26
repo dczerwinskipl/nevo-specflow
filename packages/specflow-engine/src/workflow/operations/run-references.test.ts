@@ -215,7 +215,7 @@ describe('a document gate of a started run whose document type was deleted', () 
 
     await expect(finishImplement(after)).rejects.toMatchObject({
       code: 'WORKFLOW_GATE_UNSATISFIED',
-      message: `The step "Implement" cannot finish yet: The change is described (no-document): no document of the type "note" is registered; add it (\`specs documents add ${SPEC} --task api --type note --path <path> --content-file <file>\`).`,
+      message: `The step "Implement" cannot finish yet: The change is described (no-document): no document of the type "note" is registered; add it (\`specs documents add ${SPEC} --task api --type note --path <path> --content-file <file>\`), or hand an artifact over with the finish (\`--artifact <id>@<version>=<path>:note\`).`,
     });
     expect(await positionOf(after, task('api'))).toMatchObject({
       state: 'active',

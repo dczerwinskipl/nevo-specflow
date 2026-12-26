@@ -805,7 +805,7 @@ it('with automatic commits on, commits an attempt’s documents and code as its 
   expect(dirty()).toEqual([]);
 }, 600_000);
 
-it('with automatic commits on, commits a documents-only attempt as its one attempt commit', async () => {
+it('with automatic commits on, commits a documents-only attempt, a handed over document included, as its one attempt commit', async () => {
   await autoCommitDocuments(true);
   const spec = await newSpecification('Documents only');
   const head = git(root, 'rev-parse', 'HEAD');
@@ -815,6 +815,16 @@ it('with automatic commits on, commits a documents-only attempt as its one attem
     step: 'requirements',
     archetype: 'spec-writer',
     work: (owned) => saveDocument(spec, 'overview', overview, '# Only documents\n', owned),
+    input: { artifacts: ['mock@1=mocks/page.html:ux'] },
+    handsOver: [
+      {
+        reference: 'mock@1=mocks/page.html:ux',
+        path: 'mocks/page.html',
+        type: 'ux',
+        content: Buffer.from('<p>Handed over</p>\n'),
+        origin: { ref: 'mock@1', sessionId: '6e5fbfa7-bf98-4baa-8c8d-6acfd27ed106' },
+      },
+    ],
   });
   expect(await attempt.finalize(attempt.agent)).toMatchObject({
     kind: 'finished',
@@ -829,7 +839,15 @@ it('with automatic commits on, commits a documents-only attempt as its one attem
 
   const [sha] = attemptCommits(attempt.attemptId);
   expect(commitsSince(head)).toEqual([sha]);
-  expect(filesOf(sha!)).toContain(overview);
+  const files = filesOf(sha!);
+  const page = `${spec.directory}/mocks/page.html`;
+  expect(files).toEqual(expect.arrayContaining([overview, page]));
+  expect(git(root, 'show', `${sha!}:${page}`)).toBe('<p>Handed over</p>');
+  // The step's state is in the same commit, and its result names the file.
+  const attempts = files.filter((path) =>
+    path.startsWith(`${spec.directory}/.execution/history/specification/0`),
+  );
+  expect(attempts.map((path) => git(root, 'show', `${sha!}:${path}`)).join('\n')).toContain(page);
   expect(dirty()).toEqual([]);
 }, 600_000);
 

@@ -82,6 +82,16 @@ function canonicalRequest(request: DocumentWriteRequest): Record<string, unknown
         documentId: request.documentId,
         expectedRevision: request.expectedRevision,
       };
+    case 'put':
+      return {
+        action: request.action,
+        documents: request.documents.map((entry) => ({
+          path: entry.path,
+          type: entry.type ?? null,
+          content: sha256Hex(entry.content),
+          origin: { ref: entry.origin.ref, sessionId: entry.origin.sessionId },
+        })),
+      };
     case 'folder':
       return { action: request.action, path: request.path };
     case 'rename':

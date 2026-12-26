@@ -60,6 +60,24 @@ export const DOCUMENT_CONTENT_STATES = ['baseline', 'authored'] as const;
 export const DocumentContentStateSchema = closedUnion(DOCUMENT_CONTENT_STATES);
 export type DocumentContentState = (typeof DOCUMENT_CONTENT_STATES)[number];
 
+/** Longest `ref` of a document's origin, in characters. */
+export const DOCUMENT_ORIGIN_REF_MAX_LENGTH = 200;
+
+/**
+ * Where a registered document's content came from, while its file still is exactly that content:
+ * `ref` names the source (the version of a Session artifact, `artifact:<id>@<version>`) and
+ * `sessionId` the Session that published it. A changed file has no origin any more. The Session and
+ * the source may be gone: the document does not depend on them.
+ */
+export const DocumentOriginSchema = Type.Object(
+  {
+    ref: Type.String({ minLength: 1, maxLength: DOCUMENT_ORIGIN_REF_MAX_LENGTH }),
+    sessionId: UuidSchema,
+  },
+  { additionalProperties: false },
+);
+export type DocumentOrigin = Static<typeof DocumentOriginSchema>;
+
 /** Reasons an action is unavailable (kebab-case). Advisory in reads, authoritative in write errors. */
 export const ACTION_REASONS = [
   'protected',

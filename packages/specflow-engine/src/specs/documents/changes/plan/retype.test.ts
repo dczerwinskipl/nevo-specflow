@@ -94,7 +94,7 @@ describe('planRetype', () => {
     expect(roundTripped.registry?.documents.find((entry) => entry.id === 'notes')).toEqual(updated);
 
     const parsed = parseSpecificationManifestText(
-      result.payloads[0]!.content,
+      String(result.payloads[0]!.content),
       snapshot.manifest.slug,
       'active',
     );

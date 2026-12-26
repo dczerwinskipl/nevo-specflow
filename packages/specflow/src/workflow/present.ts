@@ -890,8 +890,21 @@ export type FinishProposalResult = Extract<
 
 const PROPOSAL_PATHS_SHOWN = 100;
 
+/** What a finish did with a document it hands over, up to the name of the artifact. */
+const HANDED_OVER: Readonly<
+  Record<
+    NonNullable<FinishProposalResult['documents']>[number]['outcome'],
+    (document: string) => string
+  >
+> = {
+  created: (document) => `Wrote ${document} from`,
+  replaced: (document) => `Replaced ${document} with`,
+  unchanged: (document) => `${document} already has the content of`,
+};
+
 /**
- * `workflow finish` inside an agent Turn: the recorded proposal, the changed files it carries (what
+ * `workflow finish` inside an agent Turn: the recorded proposal, the documents written from the
+ * artifacts it handed over, the changed files it carries (what
  * the attempt commit takes besides SpecFlow's own files), its informational notices, and that
  * another finish of the Turn replaces it until the Turn ends.
  */
@@ -915,6 +928,10 @@ export function proposalLines(result: FinishProposalResult): string[] {
 
   return [
     `Proposal ${result.kind}: ${result.transition}.`,
+    ...(result.documents ?? []).map(
+      ({ path, type, outcome, artifact }) =>
+        `${HANDED_OVER[outcome](`${path} (${type})`)} ${artifact.title}, version ${String(artifact.version)}.`,
+    ),
     ...files,
     ...result.notices.map((notice) => `Note: ${notice.message}`),
     ...(result.escalates

@@ -75,6 +75,38 @@ export function applySessionEvent(
   return next;
 }
 
+/**
+ * `next`, a live change applied to `known`, with the messages `known` has waiting for the same open
+ * agent attempt. A live change may carry the attempt as it was read a little earlier, without a
+ * message sent since. The Runtime never takes a message off an open attempt except by delivering it,
+ * and then the conversation shows it under the same id: until it does, the message still waits.
+ */
+export function withWaitingMessages(
+  next: SessionSnapshot,
+  known: SessionSnapshot,
+): SessionSnapshot {
+  const attempt = next.session.agentAttempt;
+  const before = known.session.agentAttempt;
+  if (!attempt?.open || attempt === before || attempt.attemptId !== before?.attemptId) {
+    return next;
+  }
+
+  const shown = new Set([
+    ...attempt.messages.map((message) => message.messageId),
+    ...next.entries.map((entry) => entry.id),
+  ]);
+  const missing = before.messages.filter((message) => !shown.has(message.messageId));
+  if (missing.length === 0) {
+    return next;
+  }
+
+  const messages = [...attempt.messages, ...missing].sort(
+    (a, b) => Date.parse(a.sentAt) - Date.parse(b.sentAt),
+  );
+
+  return { ...next, session: { ...next.session, agentAttempt: { ...attempt, messages } } };
+}
+
 export function prependHistory(snapshot: SessionSnapshot, page: HistoryPage): SessionSnapshot {
   if (page.sessionId !== snapshot.session.sessionId) {
     return snapshot;

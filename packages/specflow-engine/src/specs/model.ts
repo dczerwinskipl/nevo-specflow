@@ -1,7 +1,11 @@
 import { CATALOGUE_ID_PATTERN } from '@nevo/specflow-contracts/documents';
 import { parse } from 'yaml';
-import type { DocumentAuthoringRecord } from '@nevo/specflow-contracts/documents';
+import type {
+  DocumentAuthoringRecord,
+  RecordedDocumentOrigin,
+} from '@nevo/specflow-contracts/documents';
 import { isDocumentAuthoringRecord } from './document-authoring';
+import { isRecordedDocumentOrigin } from './document-origin';
 
 import {
   MANIFEST_MAX_BYTES,
@@ -58,6 +62,8 @@ export interface ManifestDocument {
    * (`./documents/content-state.ts`); a write by a person or an agent makes it `authored`.
    */
   readonly baselineRevision?: string;
+  /** Where the content came from, when it was handed over (`./document-origin.ts`). */
+  readonly origin?: RecordedDocumentOrigin;
 }
 
 /**
@@ -141,7 +147,14 @@ export function specificationSlugFromTitle(title: string, specId: string): strin
 /** Keys of each strict manifest object. Unknown top-level keys are tolerated; these are not. */
 const ARCHETYPE_KEYS: readonly string[] = ['id', 'version', 'requirements'];
 const REQUIREMENT_KEYS: readonly string[] = ['documentType', 'minCount'];
-const DOCUMENT_KEYS: readonly string[] = ['id', 'path', 'type', 'baselineRevision', 'authoring'];
+const DOCUMENT_KEYS: readonly string[] = [
+  'id',
+  'path',
+  'type',
+  'baselineRevision',
+  'authoring',
+  'origin',
+];
 const BASELINE_REVISION = /^[0-9a-f]{64}$/u;
 
 /**
@@ -346,12 +359,17 @@ function parseDocuments(value: unknown, slug: string): ManifestDocument[] {
       throw sourceInvalid(slug, `${field}.authoring`, 'must be a valid authoring declaration');
     }
 
+    if (entry.origin !== undefined && !isRecordedDocumentOrigin(entry.origin)) {
+      throw sourceInvalid(slug, `${field}.origin`, 'must be a valid document origin');
+    }
+
     return {
       ...(entry.authoring !== undefined ? { authoring: entry.authoring } : {}),
       id: entry.id,
       path: entry.path,
       type: entry.type,
       ...(entry.baselineRevision !== undefined ? { baselineRevision: entry.baselineRevision } : {}),
+      ...(entry.origin !== undefined ? { origin: entry.origin } : {}),
     };
   });
 

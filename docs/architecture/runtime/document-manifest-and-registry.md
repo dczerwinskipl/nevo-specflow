@@ -48,6 +48,10 @@ documents: # REQUIRED registry
     authoring: # optional, explicit advisory declaration; Specification text documents only
       state: draft # draft | ready
       generation: <sha256> # a new generation for each explicit change; separate from content revision
+    origin: # optional, Engine-written: where content that an agent's finish handed over came from
+      ref: <string> # opaque to the Engine, for example the address of an artifact version
+      sessionId: <uuid> # the Session it came from
+      revision: <sha256> # the content that was handed over
 folders: # OPTIONAL: explicit folders that may hold no file (see below)
   - research
 ```
@@ -70,6 +74,9 @@ Parser rules (strict, `SPEC_SOURCE_INVALID` otherwise; no alias, no default, no 
    - A created document with given content (including a Task's `task.md` given at creation) records none.
    - The read's **content state** (`contentState`) of a registered document with a file is `baseline` exactly while its current revision equals the record, else `authored`, so the check costs no read beyond the revision the documents section computes anyway.
    - Archetype templates are not offered for Task documents.
+   - `documents[].origin`, the same field in `task.yaml`, is written only by the Engine action `put` (an agent's
+     finish that hands documents over). A read reports it exactly while the file's current revision equals its
+     `revision`, so a changed file needs no rewrite of the registry. Rename and move keep it.
 5. The registry contains exactly one entry with `id: overview`, `path: overview.md`, `type: overview`. Its id
    and path are fixed, so rename and move of `overview` are refused with the `protected` reason like delete
    (confirmed by the owner).
@@ -174,7 +181,8 @@ type served by the raw endpoint.
 | `image`  | `png jpg jpeg gif webp avif svg`                                                                    | Preview. `svg` is an image, never inline-rendered markup                |
 | `binary` | everything else, or text with NUL                                                                   | Info and download only. No archive (zip) inspection                     |
 
-Limits are in the Limits table below. Binary import and replace are not offered.
+Limits are in the [limits table](document-limits.md). A person cannot import or replace a binary file; only the
+finish of an agent can hand one over, as an image.
 
 Implemented refinement: when the whole file is within the content-hash limit (1 MiB) the reader has every byte,
 and a text-extension file is `text` only if the whole file is valid UTF-8 (the NUL rule stays on the first 8 KiB), so

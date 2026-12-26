@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { parseDocument, stringify } from 'yaml';
 
+import { originEntry } from './document-origin';
 import {
   SpecificationError,
   parseSpecificationManifestText,
@@ -151,6 +152,7 @@ function plainDocuments(documents: readonly ManifestDocument[]): unknown[] {
     path: item.path,
     type: item.type,
     ...(item.baselineRevision !== undefined ? { baselineRevision: item.baselineRevision } : {}),
+    ...originEntry(item),
   }));
 }
 

@@ -209,6 +209,39 @@ export interface NotesGateDescription {
   readonly when?: readonly string[];
 }
 
+/** A `document` exit gate on the step's subject or its Specification, as the executor reads it. */
+export interface DocumentGateDescription {
+  /** Display text: the declared label, else derived (`labelOf`). */
+  readonly label: string;
+  readonly documentType: string;
+  /** Whose document counts: the step's own subject's, or the Specification's. */
+  readonly scope: 'subject' | 'specification';
+  readonly requiredSections: readonly string[];
+  readonly content?: 'non-baseline';
+  /** Only for the finishes with these results; absent: every finish. */
+  readonly when?: readonly string[];
+}
+
+/** The `document` exit gates of a step other than its `drafts` gates, in declared order. */
+function documentGatesOf(step: WorkflowStep): DocumentGateDescription[] {
+  return step.kind === 'work'
+    ? (step.annotations.exitGates ?? []).flatMap((gate) =>
+        gate.type === 'document' && gate.scope !== 'drafts'
+          ? [
+              {
+                label: labelOf(gate),
+                documentType: gate.documentType,
+                scope: gate.scope,
+                requiredSections: [...gate.requiredSections],
+                ...(gate.content !== undefined ? { content: gate.content } : {}),
+                ...(gate.when !== undefined ? { when: [...gate.when] } : {}),
+              },
+            ]
+          : [],
+      )
+    : [];
+}
+
 /** The `notes` exit gates of a step, in declared order. */
 function notesGatesOf(step: WorkflowStep): NotesGateDescription[] {
   return step.kind === 'work'
@@ -282,6 +315,11 @@ export interface StepContext extends PriorWork {
      * handled (the finish is refused otherwise). Absent when the step declares none.
      */
     readonly notesGates?: readonly NotesGateDescription[];
+    /**
+     * The step's other `document` exit gates, as declared: the documents the finish requires (it is
+     * refused otherwise). Absent when the step declares none.
+     */
+    readonly documentGates?: readonly DocumentGateDescription[];
     /**
      * The finish may decide the status of Tasks (`taskDecisions`): a Specification work step. An
      * agent's decisions are a proposal the owner confirms. Absent: the finish is refused with one.
@@ -439,6 +477,7 @@ export function compileStepContext(input: StepContextInput): StepContext {
           }
         : {}),
       ...(notesGatesOf(step).length > 0 ? { notesGates: notesGatesOf(step) } : {}),
+      ...(documentGatesOf(step).length > 0 ? { documentGates: documentGatesOf(step) } : {}),
       ...(step.kind === 'work' && input.subject.kind === 'specification'
         ? { taskDecisions: true as const }
         : {}),

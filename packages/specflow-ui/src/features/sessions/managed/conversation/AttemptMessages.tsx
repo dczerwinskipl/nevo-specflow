@@ -2,6 +2,9 @@ import { useTranslation } from 'react-i18next';
 import { Check, CircleAlert, Clock } from 'lucide-react';
 import { InlineNote, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, cn } from '@nevo/ui';
 import type { SessionSnapshot } from '@nevo/specflow-contracts/sessions';
+import type { OutgoingMessage } from '../outgoingMessages';
+import { parseAnswerMessage } from '../artifacts/answer/answerMessage';
+import { AnswerRequest } from '../artifacts/answer/AnswerRequest';
 
 type AgentAttempt = NonNullable<SessionSnapshot['session']['agentAttempt']>;
 
@@ -58,18 +61,28 @@ export function AttemptMessageStatus({
  */
 export function UndeliveredAttemptMessages({
   attempt,
+  outgoing,
   delivered,
   working,
   agent,
 }: {
   readonly attempt: AgentAttempt;
+  /** Sent here and not among the attempt's messages yet: they wait for the agent like them. */
+  readonly outgoing: readonly OutgoingMessage[];
   /** The ids of the conversation's entries (a delivered message's entry is its id). */
   readonly delivered: ReadonlySet<string>;
   readonly working: boolean;
   readonly agent: string;
 }) {
   const { t } = useTranslation();
-  const messages = attempt.messages.filter((message) => !delivered.has(message.messageId));
+  const messages = [
+    ...attempt.messages.filter((message) => !delivered.has(message.messageId)),
+    ...outgoing.map(({ entry }) => ({
+      messageId: entry.id,
+      text: entry.text.text,
+      state: 'queued' as const,
+    })),
+  ];
   if (messages.length === 0) {
     return null;
   }
@@ -82,32 +95,36 @@ export function UndeliveredAttemptMessages({
 
   return (
     <div className="grid min-w-0 gap-4" data-attempt-undelivered="">
-      {messages.map((message) => (
-        <article
-          key={message.messageId}
-          data-entry-id={message.messageId}
-          className="grid min-w-0 justify-items-end gap-1"
-        >
-          <span className="sr-only">{t('managedSession.entry.request')}</span>
-          <div
-            className={cn(
-              'max-w-content-standard rounded-composite bg-surface-primary px-4 py-3 whitespace-pre-wrap [overflow-wrap:anywhere]',
-              // Not given to the agent: the same bubble, quieter.
-              'opacity-80',
-            )}
+      {messages.map((message) => {
+        const answer = parseAnswerMessage(message.text);
+
+        return (
+          <article
+            key={message.messageId}
+            data-entry-id={message.messageId}
+            className="grid min-w-0 justify-items-end gap-1"
           >
-            {message.text}
-          </div>
-          <AttemptMessageStatus
-            state={message.state}
-            help={
-              message.state === 'queued'
-                ? queuedHelp
-                : t('managedSession.attemptMessage.help.notDelivered')
-            }
-          />
-        </article>
-      ))}
+            <span className="sr-only">{t('managedSession.entry.request')}</span>
+            <div
+              className={cn(
+                'max-w-content-standard rounded-composite bg-surface-primary px-4 py-3 whitespace-pre-wrap [overflow-wrap:anywhere]',
+                // Not given to the agent: the same bubble, quieter.
+                'opacity-80',
+              )}
+            >
+              {answer ? <AnswerRequest answer={answer} /> : message.text}
+            </div>
+            <AttemptMessageStatus
+              state={message.state}
+              help={
+                message.state === 'queued'
+                  ? queuedHelp
+                  : t('managedSession.attemptMessage.help.notDelivered')
+              }
+            />
+          </article>
+        );
+      })}
       {attempt.open && attempt.continueRefusal ? (
         <InlineNote tone="attention" data-attempt-continue-refused="">
           {/* A refused resume (ADR 0036) has its own words; any other reason, the Runtime's. */}

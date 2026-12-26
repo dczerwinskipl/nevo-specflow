@@ -51,7 +51,7 @@ export function documentHeaderModel(
   }
 
   const kind = documentKindOf(session.document);
-  const view = documentViewOf(kind, session.draft);
+  const view = documentViewOf(kind, session);
   const { onAssignType } = options;
   const assignType: WorkspaceHeaderAction[] =
     onAssignType && session.document.classification === 'unclassified'

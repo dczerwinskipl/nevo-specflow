@@ -17,6 +17,7 @@ import {
   type WorkspaceHeaderAction,
 } from '@nevo/ui';
 import { artifactAddress } from '@nevo/specflow-contracts/sessions';
+import { stackedStageScreenClassName } from '../../../../shared/agent-html/AgentHtmlStage';
 import { translateNow } from '../../../../i18n/message';
 import type { OpenSecondaryStack } from '../../extensions/sessionWorkflowNotices';
 import { ContextSkeletonRows } from '../context/ContextSectionFrame';
@@ -26,7 +27,7 @@ import { useArtifactsPanel, type ShownArtifact } from './artifactsPanel';
 import { HtmlStage } from './html/HtmlStage';
 import { useHtmlActions } from './html/htmlActions';
 import { useArtifactPreview } from './html/previewContext';
-import { ArtifactsNotRead, useListRetry } from './ReadFailed';
+import { ArtifactsNotRead, useListRetry } from './ArtifactsNotRead';
 import { useArtifactVersion, useLatestVersion, useSessionArtifacts } from './sessionArtifacts';
 import { VersionLine } from './VersionLine';
 
@@ -122,8 +123,7 @@ function ArtifactScreen() {
       <AppContent
         className={cn(
           'flex w-full flex-col',
-          // A stacked screen scrolls as a page: this one is exactly the window under its header.
-          mode === 'stacked' ? 'h-[calc(100dvh-3.5rem-1px)]' : 'h-full',
+          mode === 'stacked' ? stackedStageScreenClassName : 'h-full',
         )}
       >
         <div className="flex min-h-0 flex-1 flex-col border-t border-divider">

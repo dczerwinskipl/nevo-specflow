@@ -36,6 +36,7 @@ import {
   AGENT_ROUTING_TITLE,
   PRIOR_WORK_BRIEF_LIMITS,
   draftGateLines,
+  handOverAdvice,
 } from '@nevo/specflow-engine';
 
 import {
@@ -340,6 +341,7 @@ function renderFinish(context: StepContext, finish: string): string[] {
         ]
       : []),
     ...notesGateLines(context.subject.specId, notesGates),
+    ...documentGateLines(context),
     ...decisionFinishLines(context),
     `Do not commit anything yourself. Once you finished and your Turn ended, SpecFlow makes the commit of this attempt itself (when the project uses Git), with your saved documents and Tasks${
       escalating.length > 0 ? '; after an escalating result, only as the suspension decides' : ''
@@ -551,6 +553,40 @@ function notesGateLines(
     }),
     'Handle each one: resolve it, reject it with the reason, or move it to the Task that will do it (`notes edit --target-task`, which keeps it open for that Task). The gate counts every note, not only the ones listed in this brief.',
     `A note can be moved to, or resolved \`task-created\`/\`task-updated\` with, only a Task that exists already and will still handle it (not cancelled, not finished): create it first (\`tasks create ${specId} ...\`); a draft that only your finish's \`--tasks-file\` would create cannot be named yet.`,
+  ];
+}
+
+/** A step with `document` gates says which documents its finish requires, and how to add one. */
+function documentGateLines({ subject, finish }: StepContext): string[] {
+  const gates = finish.documentGates ?? [];
+  if (gates.length === 0) {
+    return [];
+  }
+
+  return [
+    'This step finishes only with these documents; otherwise the finish is refused and nothing of it is applied:',
+    ...gates.map((gate) => {
+      const own = gate.scope === 'subject' && subject.kind === 'task';
+      const type = oneLine(gate.documentType);
+      const needs = [
+        `type \`${type}\` in ${own ? 'this Task' : 'the Specification'}`,
+        ...(gate.requiredSections.length > 0
+          ? [`sections ${gate.requiredSections.map((name) => `"${oneLine(name)}"`).join(', ')}`]
+          : []),
+        ...(gate.content === 'non-baseline' ? ['more than its initial content'] : []),
+      ];
+      const when =
+        gate.when !== undefined
+          ? ` (when you finish with ${gate.when.map((result) => `\`--result ${oneLine(result)}\``).join(' or ')})`
+          : '';
+      // A finish adds documents to its own subject only.
+      const handOver =
+        own || subject.kind === 'specification' ? handOverAdvice(subject, type) : undefined;
+
+      return `- ${oneLine(gate.label)}${when}: ${needs.join('; ')}.${
+        handOver === undefined ? '' : ` Write it, or ${handOver}.`
+      }`;
+    }),
   ];
 }
 

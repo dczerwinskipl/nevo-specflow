@@ -1,38 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   MarkdownDocument,
-  Spinner,
   cn,
   type MarkdownDocumentImageProps,
   type MarkdownDocumentLinkProps,
 } from '@nevo/ui';
 import type { SessionArtifactVersionRead } from '@nevo/specflow-contracts/sessions';
+import { AgentHtmlLoading } from '../../../../shared/agent-html/AgentHtmlLoading';
+import { ReadFailed } from '../../../../shared/unreadable/ReadFailed';
 import { useMarkdownLabels } from '../../../../i18n/useMarkdownLabels';
 import { ExternalLink, MessageImage, isForeignAddress } from '../messageLinks';
 import { classifyMarkdownHref } from '../workspaceFiles/fileReferences';
-import { ReadFailed } from './ReadFailed';
 import { isArtifactUnavailable, useArtifactVersion, useSessionArtifacts } from './sessionArtifacts';
-
-const quietLine = 'text-body-sm text-content-muted';
-
-/** Said only when the wait is noticeable. */
-export function ArtifactLoading() {
-  const { t } = useTranslation();
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setSlow(true), 300);
-
-    return () => clearTimeout(timer);
-  }, []);
-
-  return slow ? (
-    <span className={cn('flex items-center gap-2', quietLine)}>
-      <Spinner size="sm" />
-      {t('managedSession.artifacts.loading')}
-    </span>
-  ) : null;
-}
 
 /** In place of an artifact that is missing or not allowed: which of the two is not said. */
 export function ArtifactUnavailable({ title }: { title: string | undefined }) {
@@ -63,7 +43,7 @@ function ArtifactImage({
 
   return (
     <>
-      {state === 'loading' && <ArtifactLoading />}
+      {state === 'loading' && <AgentHtmlLoading />}
       {(state === 'failed' || state === 'retrying') && (
         <ReadFailed
           text={t('managedSession.artifacts.failed', { title })}
@@ -184,6 +164,6 @@ export function ArtifactContent({
       onRetry={() => void refetch()}
     />
   ) : (
-    <ArtifactLoading />
+    <AgentHtmlLoading />
   );
 }

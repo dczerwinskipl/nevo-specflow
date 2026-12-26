@@ -80,8 +80,13 @@ export function createRuntimeDocumentApi(http: HttpRequestClient): DocumentApi {
  * URL of a document's bytes (`GET .../raw`): an image source or a download link. Served with the
  * safe headers of the contract in every Runtime.
  */
-export function documentRawUrl(specId: string, documentId: string, download = false): string {
-  return `${specPath(specId)}/documents/${encodeURIComponent(documentId)}/raw${download ? '?download=1' : ''}`;
+export function documentRawUrl(scope: string, documentId: string, download = false): string {
+  return `${scopePath(scope)}/documents/${encodeURIComponent(documentId)}/raw${download ? '?download=1' : ''}`;
+}
+
+/** URL of an HTML document as the document of a sandboxed frame (`GET .../framed`), for nothing else. */
+export function documentFrameUrl(scope: string, documentId: string): string {
+  return `${scopePath(scope)}/documents/${encodeURIComponent(documentId)}/framed`;
 }
 
 /** The body of a folder creation (`FolderInput`, the same in the demo). */

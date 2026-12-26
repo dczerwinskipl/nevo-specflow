@@ -10,10 +10,12 @@ import type { TaskDocumentTree } from '@nevo/specflow-contracts/tasks';
 import {
   applyTaskDocumentChange,
   normalizeDocumentOperationInput,
+  openTaskDocument,
   readTaskDocument,
   readTaskDocuments,
   type DocumentChangeResult,
   type DocumentWriteOptions,
+  type OpenedDocument,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 
@@ -32,6 +34,8 @@ export interface TaskDocumentSource {
     documentId: string,
     revision?: string,
   ): Promise<DocumentContent>;
+  /** Raw bytes, as `DocumentReadSource.open`; absent in the demo, whose Tasks have only text. */
+  open?(specId: string, taskId: string, documentId: string): Promise<OpenedDocument>;
   save(specId: string, taskId: string, documentId: string, input: SaveInput): Promise<SaveResult>;
   create(
     specId: string,
@@ -70,6 +74,7 @@ export function createEngineTaskDocumentSource(
         classification: document.classification,
         required: document.required,
         ...(document.contentState !== undefined ? { contentState: document.contentState } : {}),
+        ...(document.origin !== undefined ? { origin: { ...document.origin } } : {}),
         ...(document.actions
           ? {
               actions: {
@@ -103,6 +108,7 @@ export function createEngineTaskDocumentSource(
       readTaskDocument(engine, specId, taskId, documentId, {
         ...(revision !== undefined ? { revision } : {}),
       }),
+    open: (specId, taskId, documentId) => openTaskDocument(engine, specId, taskId, documentId),
     async save(specId, taskId, documentId, input) {
       const result = await applyTaskDocumentChange(
         engine,

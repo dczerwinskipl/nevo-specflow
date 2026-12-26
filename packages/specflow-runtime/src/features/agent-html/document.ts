@@ -61,6 +61,15 @@ export function framedHtml(html: HtmlContent): HtmlAnswer {
   });
 }
 
+/** One file with the styles in it, as a document of the project: the content itself without styles. */
+export function htmlFile({ content, styles }: HtmlContent): Buffer {
+  return styles
+    ? Buffer.from(
+        `<!doctype html><meta charset="utf-8"><style>${textOf(styles)}</style>${textOf(content)}`,
+      )
+    : content;
+}
+
 const attribute = (value: string) => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
 
 /**

@@ -227,6 +227,8 @@ export const DOCUMENT_OPERATION_STATUS_ACTIONS = [
   'retype',
   'authoring',
   'accept-initial',
+  /** Content an agent handed over with a finish: created, or replaced in place. */
+  'put',
   /** The commit of writes of the Specification execution store (`.execution/**`, `tasks/**`). */
   'workflow',
   'manual-commit',

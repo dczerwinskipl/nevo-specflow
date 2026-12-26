@@ -27,6 +27,20 @@ const port = {
   read: vi.fn<TurnArtifacts['read']>(() =>
     Promise.resolve({ artifact, data: Buffer.from('# Content'), hasStyles: false, offset: 0 }),
   ),
+  view: vi.fn<TurnArtifacts['view']>(() =>
+    Promise.resolve({
+      artifact: { ...artifact, type: 'html', mediaType: 'text/html' },
+      width: 390,
+      height: 2400,
+      theme: 'dark',
+      parts: { from: 1, to: 2, of: 2 },
+      report: 'The page is 2400 px high.',
+      pictures: [
+        { data: Buffer.from('first'), mediaType: 'image/png' },
+        { data: Buffer.from('second'), mediaType: 'image/jpeg' },
+      ],
+    }),
+  ),
 };
 let client: Client;
 async function connect() {
@@ -48,13 +62,14 @@ const call = async (name: string, input: Record<string, unknown> = {}) =>
   };
 
 describe('artifact tools', () => {
-  it('offers exactly three tools and says how a reference is shown', async () => {
+  it('offers exactly four tools and says how a reference is shown', async () => {
     await connect();
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name)).toEqual([
       'publish_artifact',
       'list_artifacts',
       'read_artifact',
+      'view_artifact',
     ]);
     expect(tools[0]!.description).toMatch(/no project file.*Plan/s);
     expect(tools[0]!.description).toMatch(/final answer, on a line of its own/);
@@ -144,6 +159,43 @@ describe('artifact tools', () => {
       offset: 0,
     });
     expect((await call('read_artifact')).content[2]).toMatchObject({ type: 'text' });
+  });
+
+  it('answers a look with facts, the report and the pictures; a transcript keeps the facts', async () => {
+    await connect();
+    const input = { id: artifact.artifactId, width: 390 };
+    const seen = await call('view_artifact', input);
+    expect(port.view).toHaveBeenCalledWith(input, expect.any(AbortSignal));
+    expect(seen.content.slice(1)).toEqual([
+      { type: 'text', text: 'The page is 2400 px high.' },
+      { type: 'image', data: Buffer.from('first').toString('base64'), mimeType: 'image/png' },
+      { type: 'image', data: Buffer.from('second').toString('base64'), mimeType: 'image/jpeg' },
+    ]);
+    const kept = artifactToolOutput('view_artifact', seen.content);
+    expect(kept).toBe(seen.content[0]!.text);
+    expect(JSON.parse(kept)).toMatchObject({ width: 390, height: 2400, parts: '1-2 of 2' });
+    expect(artifactToolResultSubject(kept)).toBe('Plan [draft]');
+    expect(artifactToolOutput('view_artifact', JSON.stringify(seen))).toBe(
+      'The result is not kept here.',
+    );
+  });
+
+  it('stops a look with its call', async () => {
+    await connect();
+    const stop = new AbortController();
+    const stopped = Promise.withResolvers<void>();
+    port.view.mockImplementationOnce((_input, cancelled) => {
+      cancelled!.addEventListener('abort', () => {
+        stopped.resolve();
+      });
+      stop.abort();
+
+      return new Promise(() => undefined);
+    });
+    await expect(
+      client.callTool({ name: 'view_artifact' }, undefined, { signal: stop.signal }),
+    ).rejects.toThrow();
+    await stopped.promise;
   });
 
   it('gives a refusal to the agent as an error of the tool, and no internal reason', async () => {

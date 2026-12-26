@@ -37,9 +37,9 @@ describe('Claude native launch contract', () => {
       }),
     ).toThrow();
   });
-  it('offers a Turn only the artifact server and its three tools, and accepts no other', () => {
+  it('offers a Turn only the artifact server and its four tools, and accepts no other', () => {
     const workspace = resolve('workspace');
-    const names = ['publish_artifact', 'list_artifacts', 'read_artifact'].map(
+    const names = ['publish_artifact', 'list_artifacts', 'read_artifact', 'view_artifact'].map(
       (tool) => `mcp__specflow-artifacts__${tool}`,
     );
     const value = (args: string[], flag: string) => args[args.indexOf(flag) + 1];

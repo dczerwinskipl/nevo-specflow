@@ -41,4 +41,5 @@ semantics live under [workflow architecture](../workflow/).
 ## Runtime reads and policy
 
 - [Task read composition](task-read-composition.md)
+- [Pictures of pages for agents](page-pictures.md): the browser of `view_artifact`, its isolation and limits
 - [Endpoint policy](endpoint-policy.md)

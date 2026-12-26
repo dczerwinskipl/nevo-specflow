@@ -242,6 +242,25 @@ describe('Session configuration: product defaults, project config, and local ove
     ).toThrow('sessions.providers.codex.defaultModeId must name a supported mode');
   });
 
+  it('takes the browser that draws pages from the local config only', () => {
+    const browser = { executable: '/opt/browser/chrome' };
+    expect(
+      parseSessionsFeatureConfig({ project: enableAll, local: { browser } }).browserExecutable,
+    ).toBe(browser.executable);
+    expect(() => parseSessionsFeatureConfig({ project: { ...enableAll, browser } })).toThrow(
+      'Move it to sessions.browser in .nevo/local/config.yaml',
+    );
+    for (const [invalid, reason] of [
+      [{ executable: 'chrome' }, 'sessions.browser.executable must be an absolute'],
+      [{ path: '/opt/chrome' }, 'path'],
+      ['/opt/chrome', 'sessions.browser'],
+    ] as const) {
+      expect(() =>
+        parseSessionsFeatureConfig({ project: enableAll, local: { browser: invalid } }),
+      ).toThrow(reason);
+    }
+  });
+
   it('takes the logging of Codex error output from the local config only', () => {
     const codex = (logErrorOutput: unknown) => ({ providers: { codex: { logErrorOutput } } });
     const project = { enabled: true, providers: { codex: { enabled: true } } };

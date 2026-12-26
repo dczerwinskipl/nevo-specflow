@@ -53,6 +53,7 @@ const toolsWithOwnWords = {
   AskUserQuestion: 'question',
   read_artifact: 'readArtifact',
   list_artifacts: 'listArtifacts',
+  view_artifact: 'viewArtifact',
 } as const;
 
 function ownWords(tool: string) {

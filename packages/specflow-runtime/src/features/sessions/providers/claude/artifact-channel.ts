@@ -3,6 +3,7 @@ import {
   isJSONRPCNotification,
   isJSONRPCRequest,
   type JSONRPCMessage,
+  type RequestId,
 } from '@modelcontextprotocol/sdk/types.js';
 
 import type { TurnArtifacts } from '../../turn-artifacts/port';
@@ -30,13 +31,20 @@ export function claudeArtifactMessage(
 
 /**
  * Carries the artifact tools over Claude's own control protocol (an MCP server of type `sdk`): no
- * port, no credential and no process. The reader of Claude's output sends one message at a time.
+ * port, no credential and no process. Claude may call several tools at once: an answer belongs to the
+ * request with its id.
  */
 export async function createClaudeArtifactChannel(port: TurnArtifacts) {
   const [claude, served] = InMemoryTransport.createLinkedPair();
   const server = createArtifactToolServer(port);
-  let answered: ((message: JSONRPCMessage) => void) | undefined;
-  claude.onmessage = (message) => answered?.(message);
+  const waiting = new Map<RequestId, (message: JSONRPCMessage) => void>();
+  claude.onmessage = (message) => {
+    if ('id' in message && message.id !== undefined) {
+      waiting.get(message.id)?.(message);
+      waiting.delete(message.id);
+    }
+  };
+
   await server.connect(served);
   await claude.start();
 
@@ -53,7 +61,7 @@ export async function createClaudeArtifactChannel(port: TurnArtifacts) {
         throw new ClaudeProtocolError('It sent an artifact message that is not a request.');
       }
 
-      const answer = new Promise<JSONRPCMessage>((resolve) => (answered = resolve));
+      const answer = new Promise<JSONRPCMessage>((resolve) => waiting.set(message.id, resolve));
       await claude.send(message);
 
       return { mcp_response: await answer };

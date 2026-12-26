@@ -585,6 +585,7 @@ describe('controlled Antigravity driver invocation composition', () => {
       publish: vi.fn(),
       list: vi.fn(),
       read: vi.fn(),
+      view: vi.fn(),
     });
     const operation = test.start();
     try {

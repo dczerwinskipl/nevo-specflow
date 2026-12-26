@@ -5,6 +5,16 @@ const integer: Check = (value) => Number.isSafeInteger(value) && (value as numbe
 const line: Check = (value) => integer(value) && (value as number) >= 1;
 const strings: Check = (value) => Array.isArray(value) && value.length <= 256 && value.every(text);
 const metadata = { toolSummary: text, toolAction: text };
+/** How sharp a picture is read; it names nothing outside the file of the call. */
+const imageOptions: Check = (value) =>
+  matches(
+    value,
+    {
+      MediaResolution: (resolution) =>
+        typeof resolution === 'string' && /^\w{1,32}$/.test(resolution),
+    },
+    [],
+  );
 const lineRange = { StartLine: line, EndLine: line };
 
 function matches(
@@ -46,11 +56,23 @@ const chunks: Check = (value) =>
 const schemas: Record<string, { required: readonly string[]; fields: Record<string, Check> }> = {
   view_file: {
     required: ['AbsolutePath'],
-    fields: { ...metadata, ...lineRange, AbsolutePath: text, ContentOffset: integer },
+    fields: {
+      ...metadata,
+      ...lineRange,
+      AbsolutePath: text,
+      ContentOffset: integer,
+      ImageOptions: imageOptions,
+    },
   },
   read_file: {
     required: ['Path'],
-    fields: { ...metadata, ...lineRange, Path: text, ByteOffset: integer },
+    fields: {
+      ...metadata,
+      ...lineRange,
+      Path: text,
+      ByteOffset: integer,
+      ImageOptions: imageOptions,
+    },
   },
   list_dir: { required: ['DirectoryPath'], fields: { ...metadata, DirectoryPath: text } },
   find_by_name: {

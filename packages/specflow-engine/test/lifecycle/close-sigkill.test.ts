@@ -339,7 +339,17 @@ describe('E2.T11 actual OS-process SIGKILL and physical reconciliation', () => {
     expect(await inspectCloseOperation(reopened, operationId)).toEqual(unproven);
     expect(git(root, 'rev-parse', 'HEAD')).toBe(target);
     git(root, 'merge', '--ff-only', candidate!);
-    git(root, 'commit', '--allow-empty', '-m', 'later work');
+    git(
+      root,
+      '-c',
+      'user.name=SpecFlow Test',
+      '-c',
+      'user.email=specflow@example.invalid',
+      'commit',
+      '--allow-empty',
+      '-m',
+      'later work',
+    );
     await expect(resumeCloseOperation(reopened, operationId)).rejects.toMatchObject({
       unfinishedMerge: { commit: candidate, laterCommits: true },
     });

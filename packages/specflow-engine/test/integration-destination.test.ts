@@ -461,7 +461,17 @@ describe('E2.I02 workspace-owned integration destination', () => {
     await createInOther('Created before the rebind');
     await reconcileCloseGitPublication(engine, operationId, true);
     const merged = git(feature.workspaceRoot, 'rev-parse', 'HEAD');
-    git(feature.workspaceRoot, 'commit', '--allow-empty', '-m', 'later work');
+    git(
+      feature.workspaceRoot,
+      '-c',
+      'user.name=SpecFlow Test',
+      '-c',
+      'user.email=specflow@example.invalid',
+      'commit',
+      '--allow-empty',
+      '-m',
+      'later work',
+    );
     await expect(resumeCloseOperation(engine, operationId)).rejects.toMatchObject({
       unfinishedMerge: { branch: 'feature/x', commit: merged, laterCommits: true },
     });

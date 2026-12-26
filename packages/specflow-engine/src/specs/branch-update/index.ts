@@ -11,17 +11,20 @@ export {
 export {
   BRANCH_COMMITS_DEFAULT_LIMIT,
   BRANCH_COMMITS_MAX_LIMIT,
+  listCommits,
   readBranchCommits,
   type BranchCommit,
   type BranchCommitPage,
   type BranchCommitRange,
   type BranchCommitRecord,
 } from './history';
+export { aheadBehind, gitRead, resolveCommit } from './git';
 export { findBranchUpdateJournal, listBranchUpdateJournals } from './journal-store';
 export { parseSpecFlowTrailers, type SpecFlowTrailers, type TrailerAgent } from './message';
 export {
   BRANCH_UPDATE_STAGES,
   BranchUpdateError,
+  branchUpdateError,
   CONFLICT_KINDS,
   type BranchUpdateBase,
   type BranchUpdateErrorCode,
@@ -34,7 +37,11 @@ export {
   type ResolverAgent,
   type ResolverRecord,
 } from './model';
-export { readBranchUpdateOccupants, type BranchUpdateOccupant } from './target';
+export {
+  readBranchUpdateOccupants,
+  resolveBranchUpdateTarget,
+  type BranchUpdateOccupant,
+} from './target';
 export { abortBranchUpdate, type BranchUpdateAbortReport } from './abort';
 export { continueBranchUpdate, type ContinueRequest } from './continue';
 export { type BranchUpdateOperationView } from './operation-view';

@@ -120,6 +120,57 @@ export function recordOf(
   };
 }
 
+/** At most `limit` commits of the `revisions` (as `git log` takes them), newest first. */
+export async function listCommits(
+  root: string,
+  revisions: readonly string[],
+  page: {
+    readonly limit: number;
+    readonly offset?: number;
+    /** The Specifications of the checkout: they complete the record of a commit that names none. */
+    readonly occupants: readonly string[];
+  },
+): Promise<readonly BranchCommit[]> {
+  const out = await gitRead(root, [
+    'log',
+    '--no-color',
+    `--max-count=${String(page.limit)}`,
+    `--skip=${String(page.offset ?? 0)}`,
+    `--format=${['%H', '%h', '%an', '%ae', '%aI', '%P', '%ce', '%s', '%(trailers:only,unfold)'].join('%x1f')}%x1e`,
+    ...revisions,
+  ]);
+  const commits: BranchCommit[] = [];
+  for (const record of out.split(RECORD)) {
+    const fields = record.replace(/^\n+/u, '').split(FIELD);
+    if (fields.length < 9 || fields[0] === '') {
+      continue;
+    }
+
+    const [sha, shortSha, name, email, authoredAt, parents, committer, subject, trailers] =
+      fields as [string, string, string, string, string, string, string, string, string];
+    const parentList = parents.split(' ').filter(Boolean);
+    commits.push({
+      sha,
+      shortSha,
+      subject,
+      author: { name, email },
+      authoredAt,
+      parents: parentList,
+      merge: parentList.length > 1,
+      ...(committer === ENGINE_EMAIL
+        ? {
+            specflow: recordOf(
+              trailers.split('\n').filter((line) => line.trim() !== ''),
+              page.occupants,
+            ),
+          }
+        : {}),
+    });
+  }
+
+  return commits;
+}
+
 /**
  * The commits of `range`, newest first: `limit` (default 50, at most 200) after the cursor's
  * offset. A cursor from before HEAD or the integration tip moved is refused (`BRANCH_UPDATE_STALE`):
@@ -167,44 +218,11 @@ export async function readBranchCommits(
   const offset = cursor?.offset ?? 0;
   const spec = input.range === 'branch' ? `${tip}..${head}` : `${head}..${tip}`;
   const total = Number((await gitRead(root, ['rev-list', '--count', spec])).trim());
-  const out = await gitRead(root, [
-    'log',
-    '--no-color',
-    `--max-count=${String(limit)}`,
-    `--skip=${String(offset)}`,
-    `--format=${['%H', '%h', '%an', '%ae', '%aI', '%P', '%ce', '%s', '%(trailers:only,unfold)'].join('%x1f')}%x1e`,
-    spec,
-  ]);
-  const occupants = target.occupants.map((entry) => entry.specId);
-  const commits: BranchCommit[] = [];
-  for (const record of out.split(RECORD)) {
-    const fields = record.replace(/^\n+/u, '').split(FIELD);
-    if (fields.length < 9 || fields[0] === '') {
-      continue;
-    }
-
-    const [sha, shortSha, name, email, authoredAt, parents, committer, subject, trailers] =
-      fields as [string, string, string, string, string, string, string, string, string];
-    const parentList = parents.split(' ').filter(Boolean);
-    commits.push({
-      sha,
-      shortSha,
-      subject,
-      author: { name, email },
-      authoredAt,
-      parents: parentList,
-      merge: parentList.length > 1,
-      ...(committer === ENGINE_EMAIL
-        ? {
-            specflow: recordOf(
-              trailers.split('\n').filter((line) => line.trim() !== ''),
-              occupants,
-            ),
-          }
-        : {}),
-    });
-  }
-
+  const commits = await listCommits(root, [spec], {
+    limit,
+    offset,
+    occupants: target.occupants.map((entry) => entry.specId),
+  });
   const next = offset + commits.length;
 
   return {

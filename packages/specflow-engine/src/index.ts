@@ -262,6 +262,12 @@ export {
   type ResolverAgentInput,
   type SkippedFile,
 } from './specs/branch-update';
+export {
+  fetchProjectRemote,
+  readBranchRemoteState,
+  type BranchRemoteState,
+  type RepositoryRemoteState,
+} from './specs/branch-remote';
 export type { ControlLockTakeoverResult } from './project/control-lock-takeover';
 /** Windows-safe state-file primitives, for host-owned state records next to the Engine's. */
 export {

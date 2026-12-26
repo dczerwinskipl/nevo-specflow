@@ -1,0 +1,198 @@
+import type { SpecFlowEngine } from '../../application';
+import { createLocalGitClient } from '../../version-control/git/client';
+import {
+  aheadBehind,
+  gitRead,
+  listCommits,
+  resolveBranchUpdateTarget,
+  resolveCommit,
+  type BranchCommit,
+} from '../branch-update';
+import { SPECIFICATION_ROOT } from '../repository';
+import { projectRemote, remoteStateOf, type RepositoryRemoteState } from './fetch';
+import { readRemoteFetchRecord } from './store';
+
+/** Most commits listed on each side; the counts cover all of them. */
+export const REMOTE_COMMITS_MAX = 20;
+
+export type BranchRemoteRelation = 'unpublished' | 'in-sync' | 'to-push' | 'to-pull' | 'diverged';
+
+/** A Specification's branch against the branch of the same name on the remote. */
+export interface PublishedBranch {
+  readonly name: string;
+  readonly head: string;
+  readonly state: BranchRemoteRelation;
+  /** Commits of the branch that no branch of the remote has. */
+  readonly outgoing: {
+    /** Commits that change files outside the Specification folder, and merges. */
+    readonly code: number;
+    /** The rest: commits that change only SpecFlow's records. */
+    readonly records: number;
+    readonly commits?: readonly BranchCommit[];
+  };
+  /** Commits the remote's branch has and this one does not. */
+  readonly incoming: { readonly total: number; readonly commits?: readonly BranchCommit[] };
+}
+
+/** The local integration branch against the one of the remote. */
+export interface IntegrationAgainstRemote {
+  readonly branch: string;
+  /** How the remote's branch is shown: `origin/main`. */
+  readonly ref: string;
+  /** Absent: there is no local branch of this name. */
+  readonly local?: { readonly ahead: number; readonly behind: number };
+}
+
+export interface BranchAgainstRemote {
+  /** Absent: no integration branch is set, or the remote has none of its name. */
+  readonly integration?: IntegrationAgainstRemote;
+  /** Absent: HEAD is detached, or the branch has no commit. */
+  readonly branch?: PublishedBranch;
+}
+
+export type BranchRemoteState =
+  | { readonly remote: null }
+  | (Exclude<RepositoryRemoteState, { readonly remote: null }> & BranchAgainstRemote);
+
+export interface BranchRemoteReadOptions {
+  /** List the commits of both sides too, not only their counts. */
+  readonly commits: boolean;
+}
+
+/**
+ * How a Specification's branch and its integration branch stand against the project's remote, as of
+ * the last fetch. A pure read without network: everything but the time of that fetch comes from the
+ * refs, so it is never out of date with them.
+ */
+export async function readBranchRemoteState(
+  engine: SpecFlowEngine,
+  specId: string,
+  options: BranchRemoteReadOptions,
+): Promise<BranchRemoteState> {
+  const target = await resolveBranchUpdateTarget(engine, specId);
+  const remote = await projectRemote(engine, target.policy);
+  if (remote === undefined) {
+    return { remote: null };
+  }
+
+  const [record, relation] = await Promise.all([
+    readRemoteFetchRecord(engine.context, remote.name),
+    readBranchAgainstRemote(target.root, remote.name, {
+      ...('branch' in target.integration ? { integration: target.integration.branch } : {}),
+      occupants: target.occupants.map((entry) => entry.specId),
+      commits: options.commits,
+    }),
+  ]);
+
+  return { ...remoteStateOf(remote, record), ...relation };
+}
+
+/** The Git part of {@link readBranchRemoteState}, for the checkout at `root`. */
+export async function readBranchAgainstRemote(
+  root: string,
+  remote: string,
+  input: BranchRemoteReadOptions & {
+    readonly integration?: string;
+    readonly occupants: readonly string[];
+  },
+): Promise<BranchAgainstRemote> {
+  const [integration, branch] = await Promise.all([
+    input.integration === undefined
+      ? undefined
+      : integrationAgainstRemote(root, remote, input.integration),
+    publishedBranch(root, remote, input),
+  ]);
+
+  return {
+    ...(integration !== undefined ? { integration } : {}),
+    ...(branch !== undefined ? { branch } : {}),
+  };
+}
+
+const remoteRef = (remote: string, branch: string) => `refs/remotes/${remote}/${branch}`;
+
+async function integrationAgainstRemote(
+  root: string,
+  remote: string,
+  branch: string,
+): Promise<IntegrationAgainstRemote | undefined> {
+  const [local, published] = await Promise.all([
+    resolveCommit(root, 'refs/heads/' + branch),
+    resolveCommit(root, remoteRef(remote, branch)),
+  ]);
+  if (published === undefined) {
+    return undefined;
+  }
+
+  return {
+    branch,
+    ref: `${remote}/${branch}`,
+    ...(local !== undefined ? { local: await aheadBehind(root, local, published) } : {}),
+  };
+}
+
+async function publishedBranch(
+  root: string,
+  remote: string,
+  input: { readonly occupants: readonly string[]; readonly commits: boolean },
+): Promise<PublishedBranch | undefined> {
+  const [name, head] = await Promise.all([
+    createLocalGitClient(root).attachedBranch(),
+    resolveCommit(root, 'HEAD'),
+  ]);
+  if (name === undefined || head === undefined) {
+    return undefined;
+  }
+
+  const published = await resolveCommit(root, remoteRef(remote, name));
+  const sides = published === undefined ? undefined : await aheadBehind(root, head, published);
+  const behind = sides?.behind ?? 0;
+  const outgoing = [head, '--not', `--remotes=${remote}`];
+  const list = (revisions: readonly string[]) =>
+    listCommits(root, revisions, { limit: REMOTE_COMMITS_MAX, occupants: input.occupants });
+  const [counts, outgoingCommits, incomingCommits] = await Promise.all([
+    countOutgoing(root, outgoing),
+    input.commits ? list(outgoing) : undefined,
+    !input.commits ? undefined : behind > 0 ? list([`${head}..${published!}`]) : [],
+  ]);
+
+  return {
+    name,
+    head,
+    state: relationOf(sides),
+    outgoing: { ...counts, ...(outgoingCommits ? { commits: outgoingCommits } : {}) },
+    incoming: { total: behind, ...(incomingCommits ? { commits: incomingCommits } : {}) },
+  };
+}
+
+function relationOf(
+  sides: { readonly ahead: number; readonly behind: number } | undefined,
+): BranchRemoteRelation {
+  if (sides === undefined) {
+    return 'unpublished';
+  }
+
+  if (sides.ahead > 0) {
+    return sides.behind > 0 ? 'diverged' : 'to-push';
+  }
+
+  return sides.behind > 0 ? 'to-pull' : 'in-sync';
+}
+
+async function countOutgoing(
+  root: string,
+  revisions: readonly string[],
+): Promise<{ readonly code: number; readonly records: number }> {
+  const count = async (options: readonly string[], paths: readonly string[] = []) =>
+    Number(
+      (await gitRead(root, ['rev-list', '--count', ...options, ...revisions, ...paths])).trim(),
+    );
+  const [total, merges, changes] = await Promise.all([
+    count([]),
+    count(['--merges']),
+    count(['--no-merges', '--full-history'], ['--', '.', `:(exclude)${SPECIFICATION_ROOT}`]),
+  ]);
+  const code = merges + changes;
+
+  return { code, records: total - code };
+}

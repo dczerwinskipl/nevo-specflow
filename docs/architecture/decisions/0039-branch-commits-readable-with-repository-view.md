@@ -15,6 +15,7 @@ summary: >
 related:
   - adr.0029-owner-commit-of-checkout-files
   - adr.0038-specification-branch-update
+  - adr.0044-git-remote
   - architecture.runtime.authorization
   - reference.configuration.authorization
   - reference.api.specification-documents
@@ -70,7 +71,8 @@ Specification-scoped grant or a viewer can read, and without rebuilding the auth
 - Developers and admins open any commit of a Specification's branch; viewers and
   Specification-scoped grants keep the attempt-only rule, so no existing access widens.
 - The capability is the hook for later repository reads, which need their own decision on what
-  they open.
+  they open. [ADR 0044](0044-git-remote.md) adds `repository.fetch` to the resource, and lists the
+  commits to push and to pull under `repository.view`.
 - **Branch comparison (#428 B4)** follows the same rule. The range reads
   (`/git/compare/:base/:head/changes` and `/patches`) need `spec.view` and `repository.view` at
   `{projectId}`, with no attempt route; `head` must be reachable from the checkout's HEAD or from

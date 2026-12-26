@@ -117,6 +117,20 @@ describe('pushBranch', () => {
     ]);
   });
 
+  it('reports a push that arrived, whatever fails after it', async () => {
+    const online = vi.mocked(fetchProjectRemote).getMockImplementation()!;
+    vi.mocked(fetchProjectRemote)
+      .mockImplementationOnce(online)
+      .mockRejectedValueOnce(new Error('disk full'));
+    vi.mocked(readTargetRemoteState).mockRejectedValue(new Error('unreadable'));
+
+    expect(await pushBranch(engine, request)).toEqual({
+      pushed: true,
+      commit: head,
+      state: { remote, blockers: [] },
+    });
+  });
+
   it('asks the remote what a push that ran out of time did', async () => {
     const late = { kind: 'failed', failure: { kind: 'timeout', detail: '' } } as const;
     gitPush.mockResolvedValue(late);

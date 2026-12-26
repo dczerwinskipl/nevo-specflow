@@ -125,13 +125,26 @@ async function push(
     );
   }
 
-  // Git does not update the remote-tracking ref for every configured refspec, and a push that ran
-  // out of time may have arrived.
-  await fetchProjectRemote(engine, { fresh: true });
-  if (result.kind === 'pushed' || (await holds(root, published, commit))) {
-    await trackBranch(root, branch, published);
+  // Git does not update the remote-tracking ref for every configured refspec.
+  const refreshed = () => fetchProjectRemote(engine, { fresh: true });
+  const pushed = async (): Promise<BranchPushResult> => ({
+    pushed: true,
+    commit,
+    // The remote has the commit: nothing that fails from here on may hide it.
+    state: await trackBranch(root, branch, published)
+      .then(state)
+      .catch(() => ({ remote, blockers: [] })),
+  });
+  if (result.kind === 'pushed') {
+    await refreshed().catch(() => undefined);
 
-    return { pushed: true, commit, state: await state() };
+    return pushed();
+  }
+
+  // A push that ran out of time may have arrived.
+  await refreshed();
+  if (await holds(root, published, commit)) {
+    return pushed();
   }
 
   if (result.kind === 'non-fast-forward') {

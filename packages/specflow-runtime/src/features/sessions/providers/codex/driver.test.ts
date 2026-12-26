@@ -254,7 +254,7 @@ it('gives the process of a Turn its artifact tools, and their token to nothing i
       executionContext: { kind: 'read-only', workspace: resolve('workspace'), temporaryRoot },
       providerContext: { nativeSessionId: 'reservation', resume: false, scope: 'account-scope' },
       beforeDispatch: () => Promise.resolve(),
-      artifacts: { publish: vi.fn(), list: vi.fn(), read: vi.fn() },
+      artifacts: { publish: vi.fn(), list: vi.fn(), read: vi.fn(), view: vi.fn() },
     },
     () => Promise.resolve(),
     signal(),

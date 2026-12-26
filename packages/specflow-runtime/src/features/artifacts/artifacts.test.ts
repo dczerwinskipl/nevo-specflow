@@ -1,8 +1,9 @@
 import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ArtifactLimits, type ArtifactVersion } from '@nevo/specflow-contracts/sessions';
+import { PictureRefusal, type PagePictures } from '../page-pictures';
 import { createArtifacts, type Artifacts } from './artifacts';
 
 const PNG = Buffer.concat([
@@ -21,8 +22,11 @@ let directory = '';
 /** The digests the store names; each publication adds its own. */
 let digests: string[] = [];
 let stylesDigest: string | undefined;
+/** What the last publication said of itself. */
+let latest: object = {};
 let beforeRow: () => Promise<void> = () => Promise.resolve();
 let artifacts: Artifacts;
+const take = vi.fn<PagePictures['take']>();
 
 /** The store of these tests keeps digests only: its own rules have their own test. */
 async function call(command: { op: string } & Record<string, unknown>): Promise<unknown> {
@@ -31,7 +35,7 @@ async function call(command: { op: string } & Record<string, unknown>): Promise<
   }
 
   if (command.op === 'artifact') {
-    return { artifact: { artifactId }, digest: digests.at(-1), stylesDigest };
+    return { artifact: { ...latest, artifactId }, digest: digests.at(-1), stylesDigest };
   }
 
   await beforeRow();
@@ -41,6 +45,7 @@ async function call(command: { op: string } & Record<string, unknown>): Promise<
   };
   digests.push(content.digest);
   stylesDigest = content.stylesDigest;
+  latest = { type: publication.type, mediaType: content.mediaType };
 
   return {
     ...publication,
@@ -77,7 +82,9 @@ beforeEach(async () => {
   artifacts = createArtifacts({
     sessionStore: () => ({ call: <T>(command: object) => call(command as never) as Promise<T> }),
     directory,
+    pictures: { take },
   });
+  take.mockReset();
 });
 afterEach(() => rm(root, { recursive: true, force: true }));
 
@@ -208,6 +215,7 @@ describe('artifacts', () => {
     await expect(publication).rejects.toMatchObject(refused);
     await expect(port.list()).rejects.toMatchObject(refused);
     await expect(port.read({ id: artifactId })).rejects.toMatchObject(refused);
+    await expect(port.view({ id: artifactId })).rejects.toMatchObject(refused);
     expect(digests).toEqual([]);
   });
 
@@ -251,5 +259,109 @@ describe('artifacts', () => {
     await expect(port.read({ id: artifactId })).rejects.toMatchObject({
       code: 'SESSION_RESOURCE_NOT_FOUND',
     });
+  });
+
+  it('draws the same document as the frame of the application, with its styles and headers', async () => {
+    await writeFile(join(workspace, 'tokens.css'), 'body{color:red}');
+    await publish({ type: 'html', title: 'Page', content: '<h1>Rooms</h1>', styles: 'tokens.css' });
+    const report = {
+      height: 5000,
+      contentWidth: 500,
+      tooWide: [{ name: 'table "Prices"', size: 500 }],
+      scrolling: [{ name: 'div "Rows"', size: 900 }],
+      brokenImages: ['"Hotel" data:'],
+      left: true,
+      scriptError: 'x is not defined',
+    };
+    const picture = { data: PNG, mediaType: 'image/png' as const };
+    take.mockResolvedValueOnce({
+      report,
+      sizedByWindow: true,
+      parts: 6,
+      pictures: [picture, picture],
+      failedStep: { step: 1, reason: 'Nothing says "Menu".', found: ['Book', 'Call'] },
+    });
+    const steps = [{ click: 'Menu' }];
+    const view = await turn().view({ id: artifactId, width: 390, theme: 'dark', part: 2, steps });
+    const [asked] = take.mock.calls[0]!;
+    expect(asked).toMatchObject({ width: 390, theme: 'dark', area: 'page', part: 2, steps });
+    expect(asked.document.body).toContain('body{color:red}</style><h1>Rooms</h1>');
+    expect(asked.document.headers['Content-Security-Policy']).toContain("default-src 'none'");
+    expect(view).toMatchObject({ height: 5000, parts: { from: 2, to: 3, of: 6 } });
+    for (const line of [
+      'Step 1 failed',
+      '"Book", "Call"',
+      'left for another address',
+      'x is not defined',
+      'Images that did not load: "Hotel"',
+      '500 px wide in a frame of 390 px',
+      '- table "Prices": 500 px',
+      '- div "Rows": 900 px',
+      'parts 2 to 3 of 6',
+      'with part 4',
+      '100vh',
+    ]) {
+      expect(view.report).toContain(line);
+    }
+
+    take.mockResolvedValueOnce({
+      report: { ...report, height: 700, contentWidth: 1440, brokenImages: [], scrolling: [] },
+      sizedByWindow: false,
+      parts: 1,
+      pictures: [picture],
+    });
+    await publish({ type: 'image', title: 'Icon', content: SVG });
+    expect(await turn().view({ id: artifactId })).toMatchObject({ width: 1440, theme: 'light' });
+    expect(take.mock.lastCall![0].document.body).toContain('src="data:image/svg+xml;base64,');
+  });
+
+  it('refuses a look at what has no page, a wrong input, and passes on why there is no picture', async () => {
+    const id = artifactId;
+    const refusedLook = (input: object) =>
+      turn()
+        .view(input)
+        .then(
+          () => 'seen',
+          (error: Error) => error.message,
+        );
+    for (const [type, content] of [
+      ['mermaid', 'flowchart LR\n  a --> b'],
+      ['markdown', '# Notes'],
+    ]) {
+      await publish({ type, title: 'Any', content });
+      expect(await refusedLook({ id })).toContain('Only html and image');
+    }
+
+    await publish({ type: 'image', title: 'Icon', content: SVG });
+    expect(await refusedLook({ id, steps: [{ click: 'a' }] })).toContain('no steps');
+    await publish({ type: 'html', title: 'Page', content: '<h1>Rooms</h1>' });
+    for (const [input, reason] of [
+      [{ id, width: 200 }, '/width'],
+      [{ id, theme: 'blue' }, '/theme'],
+      [{ id, steps: [{ click: 'a', fill: 'b' }] }, '/steps'],
+      [{ id, steps: [{ fill: 'b' }] }, '/steps'],
+      [{ id, steps: Array(11).fill({ click: 'a' }) }, '/steps'],
+      [{ id, area: 'screen', part: 2 }, 'Only area "page"'],
+      [{ id, path: 'x' }, 'Invalid input'],
+    ] as const) {
+      expect(await refusedLook(input)).toContain(reason);
+    }
+
+    expect(take).not.toHaveBeenCalled();
+    take.mockRejectedValueOnce(new PictureRefusal('There is no browser.'));
+    await expect(turn().view({ id })).rejects.toMatchObject({
+      code: 'CAPABILITY_UNSUPPORTED',
+      message: 'There is no browser.',
+    });
+
+    // The Turn, and the call alone, stop a look.
+    const ended = new AbortController();
+    const cancelled = new AbortController();
+    take.mockImplementation(() => Promise.reject(new PictureRefusal('stopped')));
+    await expect(turn(ended.signal).view({ id }, cancelled.signal)).rejects.toThrow('stopped');
+    const stop = take.mock.lastCall![1];
+    expect(stop.aborted).toBe(false);
+    cancelled.abort();
+    expect(stop.aborted).toBe(true);
   });
 });

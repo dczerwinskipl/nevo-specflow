@@ -973,6 +973,7 @@ const artifactPort = () => ({
   publish: vi.fn(),
   list: vi.fn(() => Promise.resolve([])),
   read: vi.fn(),
+  view: vi.fn(),
 });
 const artifactServer = { name: 'specflow-artifacts', tools: { publish_artifact: {} } };
 
@@ -1004,7 +1005,7 @@ it('serves the artifact tools to its own process while the Turn runs, also when 
   });
   await f.ready();
   expect(f.launched[0]!.settings[0]).toContain(
-    'enabled_tools=["publish_artifact","list_artifacts","read_artifact"],default_tools_approval_mode="approve"',
+    'enabled_tools=["publish_artifact","list_artifacts","read_artifact","view_artifact"],default_tools_approval_mode="approve"',
   );
   expect(early?.status).toBe(403);
   expect((await call()).status).toBe(200);

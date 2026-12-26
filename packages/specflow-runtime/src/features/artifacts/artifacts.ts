@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { ArtifactVersion } from '@nevo/specflow-contracts/sessions';
+import type { ArtifactVersion, ReadArtifact } from '@nevo/specflow-contracts/sessions';
 
 import {
   SessionError,
@@ -11,8 +11,10 @@ import {
   type TurnArtifacts,
 } from '../sessions';
 import type { HandedOverArtifacts } from '../agent-execution';
+import type { PagePictures } from '../page-pictures';
 import { createContentFiles } from './content-files';
-import { parsePublication, parseRead, publicationContent } from './publication';
+import { parsePublication, parseRead, parseView, publicationContent } from './publication';
+import { viewArtifact } from './view';
 
 export interface ArtifactWithContent extends StoredArtifactVersion {
   readonly content: () => Promise<Buffer>;
@@ -35,6 +37,8 @@ export function createArtifacts(options: {
   sessionStore: () => Pick<SessionStore, 'call'> | undefined;
   /** Holds the content files and nothing else, beside the Session database. */
   directory: string;
+  /** Draws what an agent asks to look at. */
+  pictures: Pick<PagePictures, 'take'>;
 }): Artifacts {
   const files = createContentFiles(options.directory);
   let queue: Promise<unknown> = Promise.resolve();
@@ -82,6 +86,15 @@ export function createArtifacts(options: {
         throw new SessionError('TURN_CONFLICT', 'The Turn of these artifacts has ended.');
       }
     }
+
+    const stored = ({ id, version }: Pick<ReadArtifact, 'id' | 'version'>) =>
+      store().call<StoredArtifactVersion>({
+        op: 'artifact',
+        sessionId,
+        reader: 'agent',
+        artifactId: id,
+        ...(version !== undefined ? { version } : {}),
+      });
 
     return {
       async publish(input) {
@@ -134,14 +147,8 @@ export function createArtifacts(options: {
       },
       async read(input) {
         running();
-        const { id, version, offset = 0 } = parseRead(input);
-        const { artifact, digest, stylesDigest } = await store().call<StoredArtifactVersion>({
-          op: 'artifact',
-          sessionId,
-          reader: 'agent',
-          artifactId: id,
-          ...(version !== undefined ? { version } : {}),
-        });
+        const { offset = 0, ...asked } = parseRead(input);
+        const { artifact, digest, stylesDigest } = await stored(asked);
 
         return {
           artifact,
@@ -149,6 +156,18 @@ export function createArtifacts(options: {
           hasStyles: stylesDigest !== undefined,
           offset,
         };
+      },
+      async view(input, cancelled) {
+        running();
+        const asked = parseView(input);
+        const { artifact, digest, stylesDigest } = await stored(asked);
+
+        return viewArtifact(options.pictures, asked, {
+          artifact,
+          content: () => content(digest),
+          styles: async () => (stylesDigest ? content(stylesDigest) : undefined),
+          stopped: cancelled ? AbortSignal.any([turn.ended, cancelled]) : turn.ended,
+        });
       },
     };
   }

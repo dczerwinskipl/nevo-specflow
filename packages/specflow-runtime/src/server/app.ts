@@ -55,6 +55,7 @@ import {
   type DocumentsFeatureDependencies,
 } from '../features/documents';
 import { createArtifacts, createArtifactsFeature } from '../features/artifacts';
+import { createWorkstationPagePictures } from '../features/page-pictures';
 import { createGitFeature } from '../features/git';
 import { createAgentNotesFeature, engineOperationCommit } from '../features/notes';
 import {
@@ -354,12 +355,27 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
           workspace: engine.context.workspace.root,
         }
       : undefined);
-  const artifacts = sessionStorage
-    ? createArtifacts({
-        sessionStore: () => sessionsHolder.runtime?.coordinator?.store,
-        directory: join(sessionStorage.directory, 'artifacts'),
+  const pictures = sessionStorage
+    ? createWorkstationPagePictures({
+        owner: sessionStorage.directory,
+        ...(config.sessions?.browserExecutable !== undefined
+          ? { executable: config.sessions.browserExecutable }
+          : {}),
       })
     : undefined;
+  if (pictures) {
+    app.addHook('onReady', () => pictures.sweep());
+    app.addHook('onClose', () => pictures.close());
+  }
+
+  const artifacts =
+    sessionStorage && pictures
+      ? createArtifacts({
+          sessionStore: () => sessionsHolder.runtime?.coordinator?.store,
+          directory: join(sessionStorage.directory, 'artifacts'),
+          pictures,
+        })
+      : undefined;
   const sessionsFeature = createSessionsFeature({
     ...(engine ? { engine } : {}),
     events,

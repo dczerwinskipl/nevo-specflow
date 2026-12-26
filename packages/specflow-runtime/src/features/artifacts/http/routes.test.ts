@@ -37,6 +37,7 @@ beforeEach(async () => {
   artifacts = createArtifacts({
     sessionStore: () => store,
     directory: join(directory, 'artifacts'),
+    pictures: { take: () => Promise.reject(new Error('unused')) },
   });
   caller = owner;
   assignments = [

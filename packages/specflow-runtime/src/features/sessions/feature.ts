@@ -32,6 +32,7 @@ import { createSpecificationWorkspaceResolver } from './workspace/specification-
 import { withheldProviderDescriptor } from './providers/withheld';
 import type { InvocationCapabilities } from './lifecycle/invocation-capabilities';
 import type { SessionArtifacts } from './turn-artifacts/port';
+import type { SessionWebAccess } from './web-access/session';
 
 /**
  * The registered Sessions runtime, read at request time by the features composed over it (the
@@ -67,6 +68,8 @@ export function createSessionsFeature(
     agentTurns?: AgentTurnAdmission;
     /** What follows the end of a Turn without an attempt (the decision Sessions feature). */
     turnSettled?: SettledTurn;
+    /** Whether the role a Session works in may use the web (the decision Sessions feature). */
+    webAccess?: SessionWebAccess;
     /** The step and attempt of agent step execution Sessions (the agent-execution feature). */
     agentStepOrigins?: AgentStepOrigins;
     /** The agent step attempts of a Session with their finishing Turns (agent-execution). */
@@ -243,7 +246,12 @@ export function createSessionsFeature(
             app.log,
             options.events,
             options.artifacts,
-            options.config?.webEnabled,
+            {
+              ...(options.config?.webEnabled === undefined
+                ? {}
+                : { enabled: options.config.webEnabled }),
+              ...(options.webAccess ? { allowedFor: options.webAccess } : {}),
+            },
           )
         : undefined;
       if (coordinator) {

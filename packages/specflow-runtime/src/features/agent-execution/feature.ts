@@ -84,6 +84,8 @@ export interface AgentExecutionFeatureOptions {
   maxConcurrentAgents?: number;
   /** The repository's instructions for agents (`sessions.agentInstructions`), named in each brief. */
   agentInstructions?: string;
+  /** Whether agents may use the web (`sessions.web.enabled`), as each brief says. */
+  webEnabled?: boolean;
   /** Live progress of an agent start (SSE); absent: no stream is served. */
   progress?: {
     readonly registry: OperationProgressRegistry;
@@ -110,6 +112,11 @@ export function createAgentExecutionFeature(
   readonly agentTurns: AgentTurnAdmission;
   /** The agent step attempts of a Session with their finishing Turns (`stepAttempts`). */
   readonly stepAttempts: SessionStepAttempts;
+  /**
+   * The archetype of the latest step attempt that worked in a Session (`''`: it had none);
+   * `undefined` when no attempt did.
+   */
+  readonly archetypeOfSession: (specId: string, sessionId: string) => Promise<string | undefined>;
   /** The Sessions whose agent waits for the answer to a change of its Task, with when it asked. */
   readonly taskChangeWaits: (specId: string) => Promise<ReadonlyMap<string, string>>;
   readonly agentAvailability: ReturnType<typeof createAgentStepExecution>['decorate'];
@@ -191,6 +198,7 @@ export function createAgentExecutionFeature(
       ...(options.agentInstructions !== undefined
         ? { agentInstructions: options.agentInstructions }
         : {}),
+      ...(options.webEnabled !== undefined ? { webEnabled: options.webEnabled } : {}),
       turnEnding: (sessionId, turnId) =>
         options.coordinator?.()?.turnEnding(sessionId, turnId) ?? Promise.resolve(undefined),
       sessions: () => options.coordinator?.(),
@@ -418,6 +426,11 @@ export function createAgentExecutionFeature(
       const attempts = await openAttempts();
 
       return sessionStepAttempts(attempts.workflow, attempts.journal, specId, sessionId);
+    },
+    archetypeOfSession: async (specId, sessionId) => {
+      const origin = await originOf(specId, sessionId);
+
+      return origin && (origin.latestArchetype ?? '');
     },
     taskChangeWaits: async (specId) => {
       const attempts = await openAttempts();

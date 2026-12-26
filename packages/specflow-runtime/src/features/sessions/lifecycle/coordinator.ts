@@ -21,6 +21,7 @@ import { failureDetails, type SessionLog } from './log';
 import { createTurnEvents } from './turn-events';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { SessionArtifacts } from '../turn-artifacts/port';
+import type { SessionWebAccess } from '../web-access/session';
 import type { SessionStore } from '../persistence/store';
 import {
   createFingerprint,
@@ -83,8 +84,6 @@ export interface TurnStartOptions {
   readonly admissible?: () => Promise<void>;
   /** The archetype's provider allowlist for this Turn (D20); applied only by a driver that supports it. */
   readonly agentPermissions?: { readonly allow: readonly string[] };
-  /** In-process only: `false` when the role the Turn works in may not use the web (`webAccess`). */
-  readonly webAllowed?: boolean;
   /** In-process only (agent step execution): the Turn's request is SpecFlow's brief of this step. */
   readonly origin?: RequestOrigin;
   /**
@@ -163,8 +162,8 @@ export function createSessionCoordinator(
   events: EventPublisher<SessionEvents> = { emit: () => undefined },
   /** Gives every Turn its artifacts, whatever its work mode. */
   artifacts?: SessionArtifacts,
-  /** The project's switch of the web (`sessions.web.enabled`). */
-  webEnabled = true,
+  /** The two switches of the web: the project's (on without it), and the one of a Session's role. */
+  web: { readonly enabled?: boolean; readonly allowedFor?: SessionWebAccess } = {},
 ) {
   const driverList: readonly SessionDriver[] = Array.isArray(drivers)
     ? drivers
@@ -283,6 +282,33 @@ export function createSessionCoordinator(
     try {
       return (await specificationWorkspace(specId)).root !== executionContext.workspace;
     } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Whether a Turn of the Session may use the web: the one place that says so. Off in either switch is
+   * off, and so is a role that cannot be read. A conversation without a role follows the project.
+   */
+  async function mayUseWeb(sessionId: string): Promise<boolean> {
+    if (web.enabled === false) {
+      return false;
+    }
+
+    try {
+      const home = await call<StoredAssociation | null>({ op: 'association', sessionId });
+
+      return (
+        !home ||
+        !web.allowedFor ||
+        (await web.allowedFor({ sessionId, specId: home.specId, origin: home.origin }))
+      );
+    } catch (error) {
+      log?.warn(
+        { err: error, sessionId },
+        'The role of a Session could not be read, so its Turn has no web',
+      );
+
       return false;
     }
   }
@@ -1150,7 +1176,7 @@ export function createSessionCoordinator(
               await publishWriteAccessNote(note, emit);
             }
 
-            const webAllowed = webEnabled && options.webAllowed !== false;
+            const webAllowed = await mayUseWeb(sessionId);
             const invocation: Invocation = {
               sessionId,
               turnId: admitted.turnId,

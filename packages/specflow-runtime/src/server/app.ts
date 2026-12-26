@@ -298,6 +298,9 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
           ...(config.sessions?.agentInstructions !== undefined
             ? { agentInstructions: config.sessions.agentInstructions }
             : {}),
+          ...(config.sessions?.webEnabled !== undefined
+            ? { webEnabled: config.sessions.webEnabled }
+            : {}),
           progress: { registry: progressRegistry, stream: progressStream },
         })
       : undefined;
@@ -318,6 +321,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
           openWorkflow: taskEngine.openWorkflow,
           sessions: () => sessionsHolder.runtime?.coordinator,
           agents: agentExecution.agentStepExecution,
+          archetypeOfStep: agentExecution.archetypeOfSession,
           automationOf: (specId) => automation.read(specId),
           projectId: () => engine.context.project.projectId,
           log: app.log,
@@ -395,7 +399,9 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
           stepAttempts: agentExecution.stepAttempts,
         }
       : {}),
-    ...(decisionSessions ? { turnSettled: decisionSessions.turnSettled } : {}),
+    ...(decisionSessions
+      ? { turnSettled: decisionSessions.turnSettled, webAccess: decisionSessions.webAccess }
+      : {}),
     ...(dependencies.sessions?.stepAttempts
       ? { stepAttempts: dependencies.sessions.stepAttempts }
       : {}),

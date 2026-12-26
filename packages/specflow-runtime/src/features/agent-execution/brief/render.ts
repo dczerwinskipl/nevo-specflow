@@ -39,6 +39,7 @@ import {
   handOverAdvice,
 } from '@nevo/specflow-engine';
 
+import type { WebOffer } from '../../sessions/web-access/offer';
 import { webContentRule } from '../../sessions/web-access/rule';
 import {
   findingRows,
@@ -109,6 +110,8 @@ export interface BriefInput {
    * its path from the repository root. Absent: the brief points to `AGENTS.md` when there is one.
    */
   readonly repositoryInstructions?: string;
+  /** What the Turn has of the web; absent: nothing. */
+  readonly web?: WebOffer;
   /** Automation runs this Task: a question would stop it. */
   readonly automated?: boolean;
 }
@@ -1905,7 +1908,7 @@ function renderRules(routed: boolean): string[] {
 
 /** The brief's sections in order; a section that does not apply to this Turn is left out. */
 export function composeAgentBrief(input: BriefInput): readonly BriefSection[] {
-  const { context, scope, docsSearch, repositoryInstructions } = input;
+  const { context, scope, docsSearch, repositoryInstructions, web } = input;
   const agent = context.agent;
   const taskId = context.task?.id;
   const reads = readsOf(scope, context);
@@ -2123,7 +2126,7 @@ export function composeAgentBrief(input: BriefInput): readonly BriefSection[] {
   // The operation forms name no attempt number (`--attempt <number>`), so the same step renders the
   // same syntax in every attempt; `finishing` gives this attempt's exact finish command.
   add('operations-allowed', renderAllowedOperations(scope, formContext));
-  add('operations-syntax', renderOperationSyntax(scope, formContext));
+  add('operations-syntax', renderOperationSyntax(scope, formContext, web));
   if (scope.attempt !== undefined) {
     add('routing', renderRouting(context, scope, input.automated ?? false));
     add(

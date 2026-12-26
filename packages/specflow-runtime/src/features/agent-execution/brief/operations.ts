@@ -7,6 +7,8 @@ import {
 } from '@nevo/specflow-contracts/runtime';
 import type { AgentWriteOperation, AgentWriteScope } from '@nevo/specflow-engine';
 
+import type { WebOffer } from '../../sessions/web-access/offer';
+
 /**
  * The operations sections of the agent brief (D13): the names allowed in this Turn
  * (`operations-allowed`) and their full syntax (`operations-syntax`). Its forms come from the one
@@ -136,7 +138,11 @@ export function renderAllowedOperations(
  * The full syntax of the allowed operations: how they run, what runs without the owner, then each
  * write of the scope and each read with its form and options. It names no attempt number.
  */
-export function renderOperationSyntax(scope: AgentWriteScope, context: AgentFormContext): string[] {
+export function renderOperationSyntax(
+  scope: AgentWriteScope,
+  context: AgentFormContext,
+  web?: WebOffer,
+): string[] {
   const line = (operation: BriefOperation) =>
     [
       `- \`${operation.form}\` - ${operation.purpose}`,
@@ -147,7 +153,7 @@ export function renderOperationSyntax(scope: AgentWriteScope, context: AgentForm
     '## Operation syntax',
     'Run them with the product CLI. Add `--json` for machine output.',
     '',
-    ...renderApprovals(),
+    ...renderApprovals(web),
     '',
     scope.attempt !== undefined
       ? 'Writes (your exact `workflow finish` command is under "Finishing this step"):'
@@ -162,13 +168,20 @@ export function renderOperationSyntax(scope: AgentWriteScope, context: AgentForm
 /**
  * What runs without the owner (ADR 0026, D20), so the agent reads and writes with the tools that do
  * not ask, and issues product CLI calls in the form the host approves (`judgeAgentCliCommand`).
- * Any other command is the provider's work mode's decision (D20, owner decision of 2026-11-26).
+ * Any other command is the provider's work mode's decision (D20, owner decision of 2026-11-26). `web`:
+ * what the Turn has of the web; without it the web is not mentioned.
  */
-export function renderApprovals(): string[] {
+export function renderApprovals(web?: WebOffer): string[] {
   return [
     'What runs without asking the owner:',
     `- Read, Grep and Glob, and Write and Edit inside this worktree. Read and search code and documents with them, and write files (document texts, findings, Task lists, feedback) with them under \`${AGENT_SCRATCH_DIRECTORY}/\`, not with \`cat\`, \`grep\`, \`sed\`, here-documents or scripts in the shell.`,
     `- A shell command made only of the calls listed here: one or more \`nevo-specflow\` calls joined by \`&&\`, \`;\` or new lines, optionally after \`cd <absolute path of this worktree or a folder in it>\`. Write ids and values literally, quoted when they contain spaces or symbols. No variables (\`S=...; $S\`), \`$(...)\`, backticks, globs, \`~\` or pipes into other commands such as \`head\`. A relative file path (\`--content-file\`, \`--feedback-file\`, \`--findings-file\`, \`--tasks-file\`, \`--reason-file\`, a redirection) needs that leading absolute \`cd\`; files you pass must be inside this worktree, and output may be redirected only into \`${AGENT_SCRATCH_DIRECTORY}/\`.`,
+    ...(web === 'search-and-pages'
+      ? ['- Searching the web and reading public web pages, with the web tools you have.']
+      : []),
+    ...(web === 'search'
+      ? ['- Searching the web, with the search tool you have. You cannot open web pages.']
+      : []),
     "- Any other shell command is decided by your work mode's own permission check: in Auto it may run without asking, in other modes it may wait until the owner approves it.",
   ];
 }

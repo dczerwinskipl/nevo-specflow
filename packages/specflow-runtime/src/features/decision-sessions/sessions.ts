@@ -7,6 +7,7 @@ import type { RequestAuthorization } from '../auth';
 import type { SessionCoordinator } from '../sessions';
 import { AgentUnavailableError, WorkflowUnavailableError } from '../workflow';
 import { decisionMessage } from './message';
+import { roleThatAsked, type RoleOfSession } from './roles';
 import type { DecisionStart, DecisionStartStore } from './store';
 
 export interface DecisionSessionsDependencies {
@@ -25,7 +26,8 @@ export interface DecisionSessionsDependencies {
         | 'snapshot'
       >
     | undefined;
-  readonly agents: Pick<AgentStepExecution, 'checkSession' | 'permissionsFor' | 'webAllowedFor'>;
+  readonly agents: Pick<AgentStepExecution, 'checkSession' | 'permissionsFor' | 'webOffer'>;
+  readonly roleOfSession: RoleOfSession;
   /**
    * The check that the decision is still in force, for the admission of its Turn: it runs there with the
    * project's control lock held, so it takes none.
@@ -74,6 +76,7 @@ export function createDecisionSessions({
   readNote,
   sessions: coordinator,
   agents,
+  roleOfSession,
   inForce,
   commitsMade,
   now = () => new Date(),
@@ -241,8 +244,9 @@ export function createDecisionSessions({
     };
     await sessions.validate(selection, { specId });
     await commitsMade(specId);
+    const role = await roleThatAsked(entry, specId, roleOfSession);
 
-    return { sessions, entry, decision, archetype, selection };
+    return { sessions, entry, decision, archetype, role, selection };
   }
 
   async function carryOut(
@@ -264,10 +268,10 @@ export function createDecisionSessions({
       return { sessionId, turnId };
     }
 
-    const { sessions, entry, decision, archetype, selection } = await prepare(request);
+    const { sessions, entry, decision, archetype, role, selection } = await prepare(request);
     const admissible = await inForce(request);
     const { allow } = await agents.permissionsFor({ archetype, provider: selection.providerId });
-    const webAllowed = await agents.webAllowedFor({ archetype });
+    const web = await agents.webOffer(role, selection.providerId);
     await request.stillWanted?.();
     const reserved: DecisionStart = {
       decisionId,
@@ -276,6 +280,7 @@ export function createDecisionSessions({
       turnId,
       invocationId,
       provider: selection.providerId,
+      ...(role ? { archetype: role } : {}),
       startedBy,
       startedAt: now().toISOString(),
     };
@@ -320,7 +325,7 @@ export function createDecisionSessions({
         sessionId,
         {
           requestId: derivedId(requestId, 'turn-request'),
-          message: decisionMessage(specId, entry.note, decision),
+          message: decisionMessage(specId, entry.note, decision, web),
           mode: selection.mode,
         },
         {
@@ -328,7 +333,6 @@ export function createDecisionSessions({
           mustWrite: true,
           admissible,
           agentPermissions: { allow },
-          webAllowed,
         },
       );
     } catch (error) {

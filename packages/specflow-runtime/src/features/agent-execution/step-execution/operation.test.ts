@@ -127,8 +127,6 @@ function fakes(
     operation?: true;
     /** The archetype's own tool rules (default: it names none). */
     allowlist?: readonly string[];
-    /** `false`: the archetype switched the web off. */
-    webAccess?: false;
     /** What the subject's projection is before an agent attempt exists (default: ready). */
     before?: ActionProjection;
     /** The active attempt has no journal in this Project. */
@@ -234,7 +232,6 @@ function fakes(
   const createdTitles: (string | undefined)[] = [];
   /** The tool rules every Turn was started with, in order. */
   const startedRules: (readonly string[] | undefined)[] = [];
-  const startedWeb: (boolean | undefined)[] = [];
   const origins: unknown[] = [];
   /** The origins of the owner's messages each started Turn carried. */
   const carriedOrigins: unknown[] = [];
@@ -288,7 +285,8 @@ function fakes(
     runningAgents: () => Promise.resolve(options.slots?.claims ?? []),
     checkoutHold: () => Promise.resolve(options.hold),
     archetypeAllowlist: () => Promise.resolve(options.allowlist),
-    archetypeWebAccess: () => Promise.resolve(options.webAccess !== false),
+    archetypeWebAccess: () => Promise.resolve(true),
+    webOffer: () => Promise.resolve(undefined),
     profileProblem: () => Promise.resolve(undefined),
     workspaceIdOf: () => Promise.resolve(WORKSPACE),
     baseline: (_subject, _workspaceId, expected) => {
@@ -602,7 +600,6 @@ function fakes(
       origins.push(turnOptions?.origin);
       carriedOrigins.push(turnOptions?.ownerMessages?.map((message) => message.origin));
       startedRules.push(turnOptions?.agentPermissions?.allow);
-      startedWeb.push(turnOptions?.webAllowed);
       await options.slowTurn;
       if (failTurnStart) {
         failTurnStart = false;
@@ -745,7 +742,6 @@ function fakes(
     delivery,
     createdModes,
     startedRules,
-    startedWeb,
     createdTitles,
     origins,
     carriedOrigins,
@@ -2110,15 +2106,6 @@ describe('Hand to agent', () => {
     await manual.execution.startAgentStepExecution(request('00000000-0000-4000-8000-0000000000f5'));
     expect(manual.createdModes).toEqual(['acceptEdits']);
   });
-
-  it.each([undefined, false] as const)(
-    'starts a Turn with the web access of its role: %s',
-    async (webAccess) => {
-      const { execution, startedWeb } = fakes(webAccess === undefined ? {} : { webAccess });
-      await execution.startAgentStepExecution(request('00000000-0000-4000-8000-0000000000e4'));
-      expect(startedWeb).toEqual([webAccess !== false]);
-    },
-  );
 
   it('records the tool rules and the work mode the first Turn is started with', async () => {
     const own = fakes({ autoFor: ['m'], allowlist: ['Bash(nevo-specflow tasks list *)'] });

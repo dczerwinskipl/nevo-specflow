@@ -74,6 +74,7 @@ import {
   type BriefSection,
   type InterruptedTurnEnding,
 } from '../brief/render';
+import { webOfferOf, type WebOffer } from '../../sessions/web-access/offer';
 import { turnEndOf, type TurnEndingRecord } from './turn-end';
 import { checkoutHoldOf, withKnownOutcome, type ClaimedSessions } from './checkout-hold';
 import { workLeftBy } from './left-by';
@@ -148,6 +149,8 @@ export interface AgentStepEngine {
    * no readable definition, which could say so. Without an archetype (`''`) nothing forbids it.
    */
   archetypeWebAccess(archetype: string): Promise<boolean>;
+  /** What an agent of `archetype` on `provider` has of the web; `undefined`: nothing. */
+  webOffer(archetype: string, provider: string): Promise<WebOffer | undefined>;
   /**
    * Why a Turn at `expected` could not use the agent profile of `archetype`, judged as the start
    * does (with the secured work it restores), in the Engine's words; `undefined` when it can or the
@@ -319,6 +322,35 @@ async function previousAttemptTurnsOf(
   return (await attempts.journal.read(previous.agentAttemptId))?.turns.map((turn) => turn.turnId);
 }
 
+function archetypeMayUseWeb(
+  catalogue: WorkflowDependencies['catalogue'],
+  archetype: string,
+): boolean {
+  if (archetype === '') {
+    return true;
+  }
+
+  const role = catalogue.archetype(archetype);
+
+  return role !== undefined && role.webAccess !== false;
+}
+
+function webOf(
+  catalogue: WorkflowDependencies['catalogue'],
+  { archetype = '', provider }: { readonly archetype?: string; readonly provider: string },
+  enabled = true,
+): WebOffer | undefined {
+  return enabled && archetypeMayUseWeb(catalogue, archetype) ? webOfferOf(provider) : undefined;
+}
+
+/** What a brief says of the project's own settings. */
+export interface BriefProject {
+  /** The repository's instructions for agents the project names (the brief points to them). */
+  readonly agentInstructions?: string;
+  /** Whether agents may use the web (`sessions.web.enabled`); on without it. */
+  readonly webEnabled?: boolean;
+}
+
 /**
  * The brief of a Turn of the agent attempt `attemptId` from its step context: the full brief, every
  * section, with the scope the Engine derives from the attempt's journal.
@@ -327,13 +359,16 @@ async function renderedBrief(
   attempts: AgentAttemptDependencies,
   attemptId: string,
   context: StepContext,
-  agentInstructions: string | undefined,
+  { agentInstructions, webEnabled }: BriefProject,
   turnEnding?: TurnEndingReader,
 ): Promise<AgentBrief> {
-  const scope = (await agentAttemptScope(attempts, attemptId))?.scope;
-  if (!scope) {
+  const found = await agentAttemptScope(attempts, attemptId);
+  if (!found) {
     throw new WorkflowError('WORKFLOW_STATE_CORRUPT', 'The agent attempt has no journal.');
   }
+
+  const { scope, journal } = found;
+  const web = webOf(attempts.workflow.catalogue, journal.actor.details, webEnabled);
 
   const interruptedTurn = turnEnding
     ? await interruptedTurnEnding(attempts, context, turnEnding)
@@ -349,6 +384,7 @@ async function renderedBrief(
       (automation.tasks ?? []).includes(scope.taskId),
     ...(interruptedTurn ? { interruptedTurn } : {}),
     ...(agentInstructions !== undefined ? { repositoryInstructions: agentInstructions } : {}),
+    ...(web ? { web } : {}),
   });
 
   return {
@@ -377,7 +413,7 @@ async function renderedBrief(
 export async function renderCurrentAgentBrief(
   attempts: AgentAttemptDependencies,
   subject: WorkflowSubject,
-  agentInstructions?: string,
+  project: BriefProject = {},
 ): Promise<{ readonly brief: AgentBrief; readonly contextChanged: boolean }> {
   return inOperation(attempts, async () => {
     const active = await activeAgentAttempt(attempts.workflow, subject);
@@ -396,7 +432,7 @@ export async function renderCurrentAgentBrief(
     });
 
     return {
-      brief: await renderedBrief(attempts, active.attemptId, context, agentInstructions),
+      brief: await renderedBrief(attempts, active.attemptId, context, project),
       contextChanged,
     };
   });
@@ -438,17 +474,17 @@ export async function interruptedTurnEnding(
 }
 
 /** The production port over an opened Engine. */
-export function createAgentStepEngine(dependencies: {
-  readonly engine: SpecFlowEngine;
-  readonly openWorkflow: () => Promise<WorkflowDependencies>;
-  readonly openAttempts: () => Promise<AgentAttemptDependencies>;
-  /** The repository's instructions for agents the project names (the brief points to them). */
-  readonly agentInstructions?: string;
-  /** The Sessions' record of a Turn's end, for the brief of a continuation (ADR 0036). */
-  readonly turnEnding?: TurnEndingReader;
-  /** What tells whether the outcome of a claimed Turn is known; absent: only the claim does. */
-  readonly sessions?: () => ClaimedSessions | undefined;
-}): AgentStepEngine {
+export function createAgentStepEngine(
+  dependencies: BriefProject & {
+    readonly engine: SpecFlowEngine;
+    readonly openWorkflow: () => Promise<WorkflowDependencies>;
+    readonly openAttempts: () => Promise<AgentAttemptDependencies>;
+    /** The Sessions' record of a Turn's end, for the brief of a continuation (ADR 0036). */
+    readonly turnEnding?: TurnEndingReader;
+    /** What tells whether the outcome of a claimed Turn is known; absent: only the claim does. */
+    readonly sessions?: () => ClaimedSessions | undefined;
+  },
+): AgentStepEngine {
   const { engine } = dependencies;
 
   /** The title of a subject: a Task's from the execution store, a Specification's from its manifest. */
@@ -475,13 +511,7 @@ export function createAgentStepEngine(dependencies: {
     attemptId: string,
     context: StepContext,
   ): Promise<AgentBrief> =>
-    renderedBrief(
-      attempts,
-      attemptId,
-      context,
-      dependencies.agentInstructions,
-      dependencies.turnEnding,
-    );
+    renderedBrief(attempts, attemptId, context, dependencies, dependencies.turnEnding);
 
   /** Every unsettled execution claim of the project (a page holds more than any limit allows). */
   async function unsettled() {
@@ -659,13 +689,12 @@ export function createAgentStepEngine(dependencies: {
         ?.providers.find((entry) => entry.provider === provider)?.permissions?.allow;
     },
     async archetypeWebAccess(archetype) {
-      if (archetype === '') {
-        return true;
-      }
+      return archetypeMayUseWeb((await dependencies.openWorkflow()).catalogue, archetype);
+    },
+    async webOffer(archetype, provider) {
+      const { catalogue } = await dependencies.openWorkflow();
 
-      const role = (await dependencies.openWorkflow()).catalogue.archetype(archetype);
-
-      return role !== undefined && role.webAccess !== false;
+      return webOf(catalogue, { archetype, provider }, dependencies.webEnabled);
     },
     async workspaceIdOf(specId) {
       const found = await resolveSpecificationForRead(engine, specId);

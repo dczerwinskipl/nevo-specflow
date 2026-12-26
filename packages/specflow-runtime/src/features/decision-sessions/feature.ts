@@ -13,9 +13,12 @@ import {
 import type { FastifyBaseLogger } from 'fastify';
 
 import type { RuntimeFeature } from '../runtime-feature';
+import type { AgentStepExecution } from '../agent-execution';
+import type { SessionWebAccess } from '../sessions';
 import type { ProjectIdSource } from '../specs';
 import { commitsMade } from './commits';
 import { decisionSessionsEndpoint } from './endpoint';
+import { createRoleOfSession, createWebAccess } from './roles';
 import {
   createDecisionSessions,
   type DecisionSessions,
@@ -26,8 +29,12 @@ import { createDecisionTurnCommit } from './turn-commit';
 
 export interface DecisionSessionsFeatureOptions extends Omit<
   DecisionSessionsDependencies,
-  'store' | 'readNote' | 'inForce' | 'commitsMade'
+  'store' | 'readNote' | 'inForce' | 'commitsMade' | 'agents' | 'roleOfSession'
 > {
+  readonly agents: DecisionSessionsDependencies['agents'] &
+    Pick<AgentStepExecution, 'archetypeWebAccess'>;
+  /** The archetype of the latest step attempt of a Session; `undefined` when it has none. */
+  readonly archetypeOfStep: (specId: string, sessionId: string) => Promise<string | undefined>;
   readonly engine: SpecFlowEngine;
   readonly openWorkflow: () => Promise<WorkflowDependencies>;
   /** Whether automation of the Specification is on, and for which Tasks. */
@@ -59,16 +66,21 @@ export function createDecisionSessionsFeature(
   readonly decisionAutomation: (specId: string) => Promise<DecisionAutomation>;
   /** For Sessions, when the claim of a Turn without an attempt settled. */
   readonly turnSettled: ReturnType<typeof createDecisionTurnCommit>;
+  /** For Sessions: whether the role of a Session, from a step or a decision, may use the web. */
+  readonly webAccess: SessionWebAccess;
 } {
-  const { engine, openWorkflow, automationOf, projectId, log, ...dependencies } = options;
+  const { engine, openWorkflow, automationOf, archetypeOfStep, projectId, log, ...dependencies } =
+    options;
   const store = createDecisionStartStore(() =>
     join(engine.context.project.stateRoot, DECISION_SESSIONS_RELATIVE_DIR),
   );
   const readNote = async (specId: string, noteId: string) =>
     readAgentNoteForRead(await openWorkflow(), specId, noteId);
+  const roleOfSession = createRoleOfSession({ archetypeOfStep, store, readNote });
   const decisions = createDecisionSessions({
     ...dependencies,
     readNote,
+    roleOfSession,
     inForce: async (decision) => {
       const workflow = await openWorkflow();
 
@@ -80,6 +92,7 @@ export function createDecisionSessionsFeature(
 
   return {
     decisions,
+    webAccess: createWebAccess(roleOfSession, dependencies.agents),
     turnSettled: createDecisionTurnCommit({
       store,
       readNote,

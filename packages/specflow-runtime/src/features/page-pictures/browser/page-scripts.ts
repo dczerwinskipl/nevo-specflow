@@ -57,6 +57,43 @@ export const INSPECT = `(() => {
   };
 })()`;
 
+/**
+ * A number that changes when an element moves or gets another size. Transforms do not count, so an
+ * animation is no change. Without the body: its background covers the window whatever its size is.
+ */
+export const LAYOUT = `(() => {
+  let sum = document.documentElement.scrollHeight;
+  for (const element of document.body.querySelectorAll('*')) {
+    if (!element.offsetWidth || !element.offsetHeight || getComputedStyle(element).visibility === 'hidden') continue;
+    for (const side of [element.offsetLeft, element.offsetTop, element.offsetWidth, element.offsetHeight]) {
+      sum = (Math.imul(sum, 31) + side) | 0;
+    }
+  }
+  return sum;
+})()`;
+
+/**
+ * Keeps every `min-height` as it is in the window of now. A whole screen (`min-height: 100vh`) with
+ * more under it would otherwise grow with a higher window, though nothing else in the page does.
+ */
+export const KEEP_MIN_HEIGHTS = `(() => {
+  for (const element of document.querySelectorAll('*')) {
+    const { minHeight } = getComputedStyle(element);
+    if (/^[1-9][0-9.]*px$/.test(minHeight)) element.style.setProperty('min-height', minHeight, 'important');
+  }
+})()`;
+
+/** Where the page snaps to would leave out what is between. */
+export const scrollScript = (top: number) => `(() => {
+  document.documentElement.style.setProperty('scroll-snap-type', 'none', 'important');
+  scrollTo({ top: ${String(top)}, behavior: 'instant' });
+})()`;
+
+export const CLICKABLE_ELEMENTS =
+  'button,a,summary,label,[role=button],[role=tab],[role=link],[role=menuitem],[role=option],[onclick],input[type=button],input[type=submit]';
+export const FIELD_ELEMENTS =
+  'input:not([type=button],[type=submit],[type=hidden]),textarea,select,[contenteditable]';
+
 const visibleTexts = (selector: string, text: string) => `(() => {
   const texts = [...document.querySelectorAll('${selector}')]
     .filter((element) => element.checkVisibility())
@@ -66,13 +103,13 @@ const visibleTexts = (selector: string, text: string) => `(() => {
 
 /** The texts a person could click. */
 export const CLICKABLE = visibleTexts(
-  'button,a,summary,label,[role=button],[role=tab],[role=link],[role=menuitem],[role=option],[onclick],input[type=button],input[type=submit]',
+  CLICKABLE_ELEMENTS,
   "element.innerText || element.getAttribute('aria-label') || element.value || ''",
 );
 
 /** The labels of the fields a person could fill. */
 export const FIELDS = visibleTexts(
-  'input:not([type=button],[type=submit],[type=hidden]),textarea,select,[contenteditable]',
+  FIELD_ELEMENTS,
   "element.labels?.[0]?.innerText || element.getAttribute('aria-label') || element.placeholder || ''",
 );
 

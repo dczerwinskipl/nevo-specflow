@@ -101,7 +101,12 @@ export function windowsKernel() {
 }
 
 /** Job ownership is process liveness evidence, not an OS security sandbox. */
-export function createWindowsJob(executable: string, args: readonly string[]) {
+export function createWindowsJob(
+  executable: string,
+  args: readonly string[],
+  /** The most bytes all processes of the job may commit together; more is refused to them. */
+  memory?: number,
+) {
   const { koffiPath, kernelPath, systemRoot, kernel } = windowsKernel();
   const create = kernel.func('void * __stdcall CreateJobObjectW(void *, const char16_t *)') as (
     security: null,
@@ -127,7 +132,17 @@ export function createWindowsJob(executable: string, args: readonly string[]) {
   // JOBOBJECT_EXTENDED_LIMIT_INFORMATION: 144 bytes on Windows x64/arm64,
   // 112 on ia32. LimitFlags follows two LARGE_INTEGER fields at offset 16.
   const limits = Buffer.alloc(process.arch === 'ia32' ? 112 : 144);
-  limits.writeUInt32LE(0x2000, 16); // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE; no breakaway.
+  // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, with a limit also JOB_OBJECT_LIMIT_JOB_MEMORY; no breakaway.
+  limits.writeUInt32LE(memory === undefined ? 0x2000 : 0x2200, 16);
+  if (memory !== undefined) {
+    // JobMemoryLimit, a SIZE_T.
+    if (process.arch === 'ia32') {
+      limits.writeUInt32LE(memory, 100);
+    } else {
+      limits.writeBigUInt64LE(BigInt(memory), 120);
+    }
+  }
+
   if (!configure(job, 9, limits, limits.length)) {
     close(job);
 

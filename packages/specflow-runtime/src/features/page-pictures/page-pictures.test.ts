@@ -20,7 +20,7 @@ const report = (height: number): PageReport => ({
   brokenImages: [],
   left: false,
 });
-/** A page of this height, whose pictures have the size that `bytes` gives them. */
+/** A page of this height, whose pictures have the size that `bytes` gives them. One that is a function moves with its window. */
 function fakePage(
   height: number | (() => number),
   bytes: (format: PictureFormat, top: number) => number = () => 10 * KIB,
@@ -35,7 +35,7 @@ function fakePage(
     resize: vi.fn((next: number) => {
       window = next;
 
-      return Promise.resolve();
+      return Promise.resolve(typeof height === 'number');
     }),
     scrollTo: vi.fn((top: number) => {
       scrolled = top;
@@ -57,6 +57,7 @@ function fakePage(
 const request = (changes: Partial<PictureRequest> = {}): PictureRequest => ({
   document: { body: '', headers: {} },
   width: 1440,
+  height: 900,
   theme: 'light',
   area: 'page',
   steps: [],
@@ -83,21 +84,33 @@ describe('pictures of a page', () => {
     expect(short.strips).toEqual([{ top: 0, height: 300 }]);
     expect(short.page.resize).not.toHaveBeenCalled();
     const phone = fakePage(5000);
-    await drawPictures(phone.page, request({ area: 'screen', width: 390 }));
+    await drawPictures(phone.page, request({ area: 'screen', width: 390, height: 844 }));
     expect(phone.strips).toEqual([{ top: 0, height: 844 }]);
     await expect(drawPictures(fakePage(16_001).page, request())).rejects.toThrow('16001');
   });
 
-  it('scrolls a page that grows with its window, and not one with a margin over a whole screen', async () => {
+  it('scrolls a page whose layout follows its window, and leaves nothing out', async () => {
     const hero = fakePage(() => hero.window() + 1500);
     const taken = await drawPictures(hero.page, request());
     expect(taken).toMatchObject({ sizedByWindow: true, parts: 3, report: { height: 2400 } });
-    expect(hero.strips.map(({ top }) => top)).toEqual([0, 900, 1800]);
+    expect(hero.strips).toEqual([
+      { top: 0, height: 900 },
+      { top: 750, height: 900 },
+      { top: 1500, height: 900 },
+    ]);
+    expect(hero.window()).toBe(900);
 
-    const margin = fakePage(() => margin.window() + 21);
-    const whole = await drawPictures(margin.page, request());
-    expect(whole).toMatchObject({ sizedByWindow: false, parts: 1, report: { height: 921 } });
-    expect(margin.strips).toEqual([{ top: 0, height: 921 }]);
+    // A footer under a whole screen: only what the first picture did not show, with some of it again.
+    const footer = fakePage(() => footer.window() + 60);
+    expect(await drawPictures(footer.page, request())).toMatchObject({ parts: 2 });
+    expect(footer.strips).toEqual([
+      { top: 0, height: 900 },
+      { top: 750, height: 210 },
+    ]);
+
+    const low = fakePage(() => low.window() + 400);
+    await drawPictures(low.page, request({ height: 400, part: 5 }));
+    expect(low.strips).toEqual([{ top: 1000, height: 300 }]);
   });
 
   it('returns the smaller format within the limits of one picture and of one answer', async () => {

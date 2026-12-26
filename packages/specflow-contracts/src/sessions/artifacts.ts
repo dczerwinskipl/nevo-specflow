@@ -18,6 +18,8 @@ export const ArtifactLimits = {
   handedOver: 10,
   /** The width an agent may look at an artifact in, in CSS pixels. */
   viewWidth: { minimum: 320, maximum: 1920, default: 1440 },
+  /** The height of the window; without it that of a usual computer or phone, by the width. */
+  viewHeight: { minimum: 320, maximum: 1600 },
   /** What an agent may do in the page before the picture. */
   viewSteps: 10,
 } as const;
@@ -73,13 +75,17 @@ export const ReadArtifactSchema = Type.Object(
   closed,
 );
 
-/** Either a click on what shows this text, or a value for the field with this label. */
+/** Which one is meant when several have the same name, from 1 in the order of the page. */
+const nth = Type.Optional(Type.Integer({ minimum: 1, maximum: 1_000 }));
+
+/** Either a click on the control with this name, or a value for the field with this label. */
 export const ArtifactViewStepSchema = Type.Union([
-  Type.Object({ click: Type.String({ minLength: 1, maxLength: 200 }) }, closed),
+  Type.Object({ click: Type.String({ minLength: 1, maxLength: 200 }), nth }, closed),
   Type.Object(
     {
       fill: Type.String({ minLength: 1, maxLength: 200 }),
       value: Type.String({ maxLength: 2_000 }),
+      nth,
     },
     closed,
   ),
@@ -93,6 +99,12 @@ export const ViewArtifactSchema = Type.Object(
       Type.Integer({
         minimum: ArtifactLimits.viewWidth.minimum,
         maximum: ArtifactLimits.viewWidth.maximum,
+      }),
+    ),
+    height: Type.Optional(
+      Type.Integer({
+        minimum: ArtifactLimits.viewHeight.minimum,
+        maximum: ArtifactLimits.viewHeight.maximum,
       }),
     ),
     theme: Type.Optional(Type.Union([Type.Literal('light'), Type.Literal('dark')])),

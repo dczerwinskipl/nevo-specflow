@@ -1,4 +1,4 @@
-import type { BrowserContext, Frame, Locator } from 'playwright-core';
+import type { BrowserContext, Frame } from 'playwright-core';
 
 import {
   ARTIFACT_FRAME_SANDBOX,
@@ -9,15 +9,22 @@ import {
 
 import type { HtmlAnswer } from '../../agent-html';
 import type { DrawerOrder } from '../drawer/messages';
-import { windowHeight } from '../drawing';
 import { PictureRefusal } from '../port';
 import { launchBrowser } from './launch';
-import { CLICKABLE, FIELDS, INSPECT, SETTLED, namesOf, reportOf } from './page-scripts';
+import {
+  INSPECT,
+  KEEP_MIN_HEIGHTS,
+  LAYOUT,
+  SETTLED,
+  namesOf,
+  reportOf,
+  scrollScript,
+} from './page-scripts';
 import type { BrowserPage } from './port';
+import { click, fill } from './steps';
 
 const HOST = 'https://view.invalid/';
 const CONTENT = `${HOST}content`;
-const STEP_LIMIT_MS = 2_000;
 
 /** The place of the frame in the application, with nothing around it. */
 function hostPage(theme: ArtifactFrameTheme): string {
@@ -52,7 +59,7 @@ async function answerOnly(
 const MOST_NAVIGATIONS = 10;
 
 /** The frame with the content, and looks into it that a navigation of the page does not end. */
-interface Content {
+export interface Content {
   frame(): Frame;
   /**
    * A script can send the page somewhere else at any moment, which ends what runs in it. What is there
@@ -102,91 +109,6 @@ function contentOf(context: BrowserContext): Content {
   };
 }
 
-/** The first of `places` that shows something, waiting a little for what an earlier step opens. */
-async function visible(
-  content: Content,
-  placesIn: (frame: Frame) => readonly Locator[],
-): Promise<Locator | undefined> {
-  const until = performance.now() + STEP_LIMIT_MS;
-  do {
-    const found = await content.look(async (frame) => {
-      for (const place of placesIn(frame)) {
-        const shown = place.filter({ visible: true });
-        if ((await shown.count()) > 0) {
-          return shown.first();
-        }
-      }
-
-      return undefined;
-    });
-    if (found) {
-      return found;
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  } while (performance.now() < until);
-
-  return undefined;
-}
-
-const limit = { timeout: STEP_LIMIT_MS };
-const offered = (content: Content, script: string) =>
-  content.look(async (frame) => namesOf(await frame.evaluate(script)));
-
-async function click(content: Content, text: string) {
-  const target = await visible(content, (frame) => [
-    frame.getByText(text, { exact: true }),
-    frame.getByLabel(text, { exact: true }),
-    // As the picture shows it, for example in capitals of the style.
-    frame.getByText(text),
-    frame.getByLabel(text),
-  ]);
-  if (!target) {
-    return { reason: `Nothing visible says "${text}".`, found: await offered(content, CLICKABLE) };
-  }
-
-  try {
-    await target.click(limit);
-  } catch {
-    return {
-      reason: `"${text}" is there, but it cannot be clicked: it is disabled, moves, or something covers it.`,
-      found: await offered(content, CLICKABLE),
-    };
-  }
-
-  return undefined;
-}
-
-async function fill(content: Content, label: string, value: string) {
-  const target = await visible(content, (frame) => [
-    frame.getByLabel(label, { exact: true }),
-    frame.getByPlaceholder(label, { exact: true }),
-    frame.getByLabel(label),
-    frame.getByPlaceholder(label),
-  ]);
-  if (!target) {
-    return {
-      reason: `No visible field has the label "${label}".`,
-      found: await offered(content, FIELDS),
-    };
-  }
-
-  try {
-    if ((await target.evaluate(({ localName }: { localName: string }) => localName)) === 'select') {
-      await target.selectOption(value, limit);
-    } else {
-      await target.fill(value, limit);
-    }
-  } catch {
-    return {
-      reason: `The field "${label}" is there, but it does not take "${value.slice(0, 60)}".`,
-      found: await offered(content, FIELDS),
-    };
-  }
-
-  return undefined;
-}
-
 function browserPage(context: BrowserContext): BrowserPage {
   const page = context.pages()[0]!;
   // The Runtime has the one limit, for everything together.
@@ -201,10 +123,7 @@ function browserPage(context: BrowserContext): BrowserPage {
       await settled();
     },
     async step(step) {
-      const failed =
-        'click' in step
-          ? await click(content, step.click)
-          : await fill(content, step.fill, step.value);
+      const failed = 'click' in step ? await click(content, step) : await fill(content, step);
       await settled();
 
       return failed;
@@ -233,13 +152,16 @@ function browserPage(context: BrowserContext): BrowserPage {
       };
     },
     async resize(height) {
+      const layout = () => content.look((frame) => frame.evaluate(LAYOUT));
+      await content.look((frame) => frame.evaluate(KEEP_MIN_HEIGHTS));
+      const before = await layout();
       await page.setViewportSize({ width: page.viewportSize()!.width, height });
       await settled();
+
+      return (await layout()) === before;
     },
     async scrollTo(top) {
-      await content.look((frame) =>
-        frame.evaluate(`scrollTo({ top: ${String(top)}, behavior: 'instant' })`),
-      );
+      await content.look((frame) => frame.evaluate(scrollScript(top)));
       await settled();
     },
     picture: ({ top, height }, format) =>
@@ -263,8 +185,8 @@ async function processOf(context: BrowserContext): Promise<number> {
 export async function openPage(
   order: DrawerOrder,
 ): Promise<{ readonly page: BrowserPage; readonly browser: number }> {
-  const { document, width, theme } = order.request;
-  const context = await launchBrowser({ ...order, width, height: windowHeight(width), theme });
+  const { document, width, height, theme } = order.request;
+  const context = await launchBrowser({ ...order, width, height, theme });
   const browser = await processOf(context);
   await answerOnly(context, document, theme);
 

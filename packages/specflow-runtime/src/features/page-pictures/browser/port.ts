@@ -9,8 +9,8 @@ export interface BrowserPage {
   /** `undefined` when it was done; otherwise why not, and what the page offers instead. */
   step(step: PageStep): Promise<{ reason: string; found: readonly string[] } | undefined>;
   inspect(): Promise<PageReport>;
-  /** Gives the window of the page this height. */
-  resize(height: number): Promise<void>;
+  /** Gives the window of the page this height; `true` when everything stayed in its place. */
+  resize(height: number): Promise<boolean>;
   scrollTo(top: number): Promise<void>;
   /** A strip of the window over its whole width. */
   picture(strip: { top: number; height: number }, format: PictureFormat): Promise<Buffer>;

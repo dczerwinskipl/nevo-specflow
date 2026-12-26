@@ -14,6 +14,8 @@ export interface DrawerOrder {
   readonly driver: string;
   /** The memory the program may take, in MiB: a page that needs more sends far too much. */
   readonly memory: number;
+  /** The memory the browser may take with all its processes, in MiB. */
+  readonly browserMemory: number;
   readonly extraArguments?: readonly string[];
 }
 

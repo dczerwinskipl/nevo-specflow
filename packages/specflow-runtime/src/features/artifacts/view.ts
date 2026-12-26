@@ -33,12 +33,19 @@ const imageDocument = (artifact: ArtifactVersion, data: Buffer): HtmlAnswer =>
     styles: undefined,
   });
 
+/** A usual window of a computer or, for a narrow frame, of a phone. */
+const windowHeight = (width: number) => (width <= 500 ? 844 : 900);
+
 const px = (size: number) => `${String(size)} px`;
 const listed = (elements: readonly { name: string; size: number }[]) =>
   elements.map(({ name, size }) => `- ${name}: ${px(size)}`);
 
 /** What the agent can act on, the most important first. */
-function reportText(asked: ViewArtifact, width: number, taken: PagePicturesTaken): string {
+function reportText(
+  asked: ViewArtifact,
+  { width, height }: { readonly width: number; readonly height: number },
+  taken: PagePicturesTaken,
+): string {
   const { report, failedStep, parts, pictures, sizedByWindow } = taken;
   const from = asked.part ?? 1;
   const next = from + pictures.length;
@@ -46,9 +53,9 @@ function reportText(asked: ViewArtifact, width: number, taken: PagePicturesTaken
   if (failedStep) {
     lines.push(
       `Step ${String(failedStep.step)} failed, and the steps after it were not done. ${failedStep.reason}`,
-      failedStep.found.length > 0
-        ? `The page offers: ${failedStep.found.map((text) => `"${text}"`).join(', ')}.`
-        : 'The page offers nothing for such a step.',
+      ...(failedStep.found.length > 0
+        ? [`The page offers: ${failedStep.found.map((text) => `"${text}"`).join(', ')}.`]
+        : []),
       'The picture shows the page as it was then.',
     );
   }
@@ -91,7 +98,9 @@ function reportText(asked: ViewArtifact, width: number, taken: PagePicturesTaken
         }`,
   );
   if (sizedByWindow) {
-    lines.push('It sizes itself by the window (100vh), so each picture is one window of it.');
+    lines.push(
+      `Its layout follows the height of the window (100vh, or something fixed to an edge), so the pictures show it scrolled in a window ${px(height)} high. Each repeats the end of the one before, and what is fixed is in every picture.`,
+    );
   }
 
   return lines.join('\n');
@@ -109,6 +118,7 @@ export async function viewArtifact(
   }
 
   const { width = ArtifactLimits.viewWidth.default, theme = 'light', part = 1, steps = [] } = asked;
+  const { height = windowHeight(width) } = asked;
   if (artifact.type === 'image' && steps.length > 0) {
     throw new SessionError('SESSION_INPUT_INVALID', 'An image takes no steps.');
   }
@@ -119,7 +129,7 @@ export async function viewArtifact(
       : framedHtml({ content: await content(), styles: await styles() });
   try {
     const taken = await pages.take(
-      { document, width, theme, part, steps, area: asked.area ?? 'page' },
+      { document, width, height, theme, part, steps, area: asked.area ?? 'page' },
       stopped,
     );
 
@@ -129,7 +139,7 @@ export async function viewArtifact(
       height: taken.report.height,
       theme,
       parts: { from: part, to: part + taken.pictures.length - 1, of: taken.parts },
-      report: reportText(asked, width, taken),
+      report: reportText(asked, { width, height }, taken),
       pictures: taken.pictures,
     };
   } catch (error) {

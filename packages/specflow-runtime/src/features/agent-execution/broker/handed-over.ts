@@ -1,6 +1,8 @@
 import {
+  ARTIFACT_HAND_OVER_FORM,
   ArtifactLimits,
   artifactAddress,
+  namesArtifactHandOver,
   parseArtifactHandOver,
   type ArtifactHandOver,
   type ArtifactMediaType,
@@ -51,7 +53,8 @@ const IMAGE_EXTENSIONS: Readonly<Partial<Record<ArtifactMediaType, readonly stri
 
 /**
  * The documents a finish names among its `references`, read for the Session of the Turn. Any other
- * reference is text the step's result keeps. Nothing is written here, and every refusal says so.
+ * reference is text the step's result keeps, except a hand-over with a mistake in it, which is
+ * refused. Nothing is written here, and every refusal says so.
  */
 export async function handedOverDocuments(
   artifacts: HandedOverArtifacts | undefined,
@@ -60,6 +63,11 @@ export async function handedOverDocuments(
 ): Promise<HandedOver[]> {
   const named = references.flatMap((reference) => {
     const handOver = parseArtifactHandOver(reference);
+    if (!handOver && namesArtifactHandOver(reference)) {
+      refuse(
+        `\`${reference}\` does not hand an artifact over. Write \`${ARTIFACT_HAND_OVER_FORM}\`: the id and the version number as \`list_artifacts\` shows them, the path relative to the folder of the Specification or Task, and a document type of the project.`,
+      );
+    }
 
     return handOver ? [{ reference, ...handOver }] : [];
   });

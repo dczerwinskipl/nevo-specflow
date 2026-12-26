@@ -130,6 +130,19 @@ describe('the artifacts a finish hands over', () => {
     await expect(handedOverDocuments(port, 'session-now', references)).rejects.toBe(failure);
   });
 
+  it('refuses a hand-over with a mistake in it instead of keeping it as text', async () => {
+    const port = artifacts();
+    await expect(
+      handedOverDocuments(port, 'session-now', [`${ID}@1=a.html:ux`, `${ID}@2=page.html:UX`]),
+    ).rejects.toMatchObject({
+      code: 'WORKFLOW_INPUT_INVALID',
+      message: expect.stringMatching(
+        /^`\S+@2=page\.html:UX` does not .*`<artifact-id>@<version>=<path>\[:<type>\]`.* Nothing was written\.$/u,
+      ) as string,
+    });
+    expect(port.version).not.toHaveBeenCalled();
+  });
+
   it('refuses the same path twice and too many artifacts before it reads one', async () => {
     const port = artifacts();
     const many = Array.from(

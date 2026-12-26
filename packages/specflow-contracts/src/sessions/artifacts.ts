@@ -178,14 +178,32 @@ export interface ArtifactHandOver extends ArtifactAddress {
   /** The document type; left out for a document that is already registered. */
   readonly type?: string;
 }
+/** The form of a hand-over, for the messages about a malformed one. */
+export const ARTIFACT_HAND_OVER_FORM = '<artifact-id>@<version>=<path>[:<type>]';
 const HAND_OVER = new RegExp(
-  `^(?:artifact:)?${VERSION}=([^:]+)(?::(${CATALOGUE_ID_PATTERN.slice(1, -1)}))?$`,
+  `^(?:artifact:)?${VERSION}=([^:\\s](?:[^:]*[^:\\s])?)(?::(${CATALOGUE_ID_PATTERN.slice(1, -1)}))?$`,
 );
 
 /**
+ * An artifact id that stands by itself (not a part of a URL or a path), with `=` behind it or behind
+ * its version.
+ */
+const NAMES_HAND_OVER =
+  /(?<=^|[\s([<"'`]|artifact:)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:\s*@[^=]*|[^\s=]*\s*)=/iu;
+
+/**
+ * Whether a reference is meant to hand an artifact over: it names an artifact id and says `=`. One
+ * that {@link parseArtifactHandOver} does not read is a mistake to refuse, never a plain reference: the
+ * agent would believe that its artifact was handed over.
+ */
+export function namesArtifactHandOver(reference: string): boolean {
+  return NAMES_HAND_OVER.test(reference);
+}
+
+/**
  * What `workflow finish --artifact` hands over: `[artifact:]<id>@<version>=<path>[:<type>]` (a
- * document path never has a `:`). `undefined` for any other text, which stays plain text in the
- * step's result, also an address without a path.
+ * document path never has a `:`). `undefined` for any other text: plain text of the step's result, as
+ * an address without a path is, unless {@link namesArtifactHandOver} recognises it.
  */
 export function parseArtifactHandOver(reference: string): ArtifactHandOver | undefined {
   const match = HAND_OVER.exec(reference);

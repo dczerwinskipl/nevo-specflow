@@ -28,7 +28,7 @@ import {
 } from '@nevo/specflow-engine';
 import { readCurrentAgentBrief } from '@nevo/specflow-runtime';
 import type { FindingEntry } from '@nevo/specflow-contracts/documents';
-import { parseArtifactHandOver } from '@nevo/specflow-contracts/sessions';
+import { namesArtifactHandOver } from '@nevo/specflow-contracts/sessions';
 import { Command, Option } from 'commander';
 
 import type { AgentBrokerTransport, BrokerOperation } from '../agent-broker/client';
@@ -168,7 +168,7 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
     options: CommonOptions & { readonly artifact: readonly string[] },
   ): Promise<void> =>
     reportingWorkflowRefusals(context, options.json, () =>
-      options.artifact.some((reference) => parseArtifactHandOver(reference) !== undefined)
+      options.artifact.some(namesArtifactHandOver)
         ? Promise.reject(
             new WorkflowError(
               'WORKFLOW_INPUT_INVALID',

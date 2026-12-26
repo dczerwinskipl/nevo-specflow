@@ -1,0 +1,92 @@
+---
+id: reference.configuration.git-hosting
+type: reference
+title: Git host configuration
+status: current
+scope: specflow
+areas: [configuration, runtime, security]
+tags: [git, github, gitlab, pull-request, credentials]
+read_when:
+  - connecting SpecFlow to GitHub, or to a GitHub server of a company
+  - pull requests or CI do not appear for a Specification
+  - using a token from an environment variable instead of the GitHub CLI
+summary: >
+  How SpecFlow finds the Git host it reads pull requests and checks from, how to sign in with the
+  GitHub CLI or an environment variable, and the keys of git.hosting in the project and the local file.
+related:
+  - adr.0046-pull-requests-of-the-git-host
+  - reference.api.change-requests
+  - reference.configuration.specflow-git-worktrees
+  - architecture.runtime.configuration
+---
+
+# Git host configuration
+
+SpecFlow reads the pull requests of a Specification's branch and their checks from the project's Git
+host. It only reads. A project on GitHub.com needs no configuration, only a sign-in on the computer that
+runs SpecFlow:
+
+```bash
+gh auth login --hostname github.com
+```
+
+SpecFlow asks the [GitHub CLI](https://cli.github.com) for the token of this login when it needs one and
+does not store it. A new login counts at once.
+
+## Which host
+
+The host is the one of the project's Git remote.
+
+| Host                                   | Result                                                       |
+| -------------------------------------- | ------------------------------------------------------------ |
+| `github.com`, `<company>.ghe.com`      | GitHub                                                       |
+| `gitlab.com`                           | Recognised, not supported yet; SpecFlow sends nothing        |
+| Any other                              | Unknown until `git.hosting.provider` is set; nothing is sent |
+| No remote, a local path, or Git is off | No pull requests                                             |
+
+## Settings
+
+```yaml
+# .nevo/config.yaml: a GitHub server of the company
+git:
+  enabled: true
+  hosting:
+    provider: github
+    host: git.example.com
+```
+
+```yaml
+# .nevo/local/config.yaml: a token of this computer
+git:
+  hosting:
+    tokenEnv:
+      git.example.com: COMPANY_GITHUB_TOKEN
+```
+
+| Key                    | File       | Effect                                                                                                                                                  |
+| ---------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `git.hosting.provider` | Both       | `github`, `gitlab` or `none`. Needed for an own server. `none` switches pull requests off                                                               |
+| `git.hosting.host`     | Both       | The web address of the server without `https://`, with a port if it has one. Needed only when the remote uses another name, for example a host for SSH  |
+| `git.hosting.tokenEnv` | Local only | For each host, the name of the environment variable that holds its token: capital letters, digits and `_`. The variable must be set where SpecFlow runs |
+
+The local file overrides the project file key by key. The keys are read on every request, without a
+restart. An invalid value refuses the `git` section with `GIT_POLICY_INVALID`, and the message never
+repeats the value.
+
+## Token from a variable
+
+With `tokenEnv` for a host, SpecFlow uses this variable for exactly this host and does not ask the
+GitHub CLI. A variable that is not set is a missing sign-in: SpecFlow does not use the login of the CLI
+in its place. `GH_TOKEN` and `GITHUB_TOKEN` are not used unless `tokenEnv` names them.
+
+The token needs read access to the repository: pull requests, checks, commit statuses and contents.
+When it may read pull requests and not checks, SpecFlow shows them without a result of CI.
+
+Everybody who may read the repository in SpecFlow (`repository.view`) sees what this account may read,
+see [Authorization configuration](authorization.md).
+
+## When nothing is shown
+
+Settings, Git shows the provider, the host and whether there is a sign-in. A read that fails keeps the
+last answer with its time; the reasons are listed in
+[Pull requests HTTP API](../api/change-requests.md#a-host-that-cannot-be-read).

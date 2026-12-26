@@ -28,6 +28,7 @@ Choose the resource first:
 | Read one Specification's combined workspace view       | [Specification Workspace](api/specification-workspace.md)         |
 | List workspaces and availability                       | [Workspaces](api/workspaces.md)                                   |
 | Define document types and Specification archetypes     | [Project definitions](configuration/specification-definitions.md) |
+| Read the pull requests of a branch and their checks    | [Pull requests](api/change-requests.md)                           |
 | Read, write or commit Specification and Task documents | [Documents](api/specification-documents.md)                       |
 | List, inspect, create or edit Tasks                    | [Tasks](api/task-reads.md)                                        |
 | Start, finish, return or abandon workflow steps        | [Workflow](api/specification-workflow.md)                         |
@@ -48,6 +49,7 @@ It does not imply that a physical Git checkout or native provider was started.
 - [Offline Specification CLI commands](cli/specflow-specification-commands.md)
 - [Authorization configuration](configuration/authorization.md)
 - [Git and worktree configuration](configuration/specflow-git-worktrees.md)
+- [Git host configuration](configuration/git-hosting.md)
 - [Documentation and embeddings configuration](configuration/documentation-and-embeddings.md)
 - [Session provider driver protocol](protocols/session-provider-driver.md)
 - [Session provider compatibility](providers/README.md)

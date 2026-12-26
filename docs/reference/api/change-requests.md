@@ -1,0 +1,102 @@
+---
+id: reference.api.change-requests
+type: reference
+title: Pull requests HTTP API
+status: current
+scope: specflow
+areas: [runtime, server, ui]
+tags: [git, github, pull-request, ci, checks]
+read_when:
+  - calling or changing the change-requests endpoints
+  - showing a pull request, its checks or the result of CI
+  - adding a provider of a Git host
+summary: >
+  Three reads of the project's Git host: the pull requests of a Specification's branch, one of them
+  with its checks and error messages, and the newest one of every active Specification. When there is
+  nothing to read, how a failed read is answered, what the result of CI counts and how often to ask.
+related:
+  - adr.0046-pull-requests-of-the-git-host
+  - reference.configuration.git-hosting
+  - architecture.runtime.authorization
+  - reference.api.openapi
+---
+
+# Pull requests HTTP API
+
+The API says "change request" for GitHub's pull request and GitLab's merge request. `provider.term` is
+the word to show.
+
+| Read                                               | Answer                                                           | Operation                                |
+| -------------------------------------------------- | ---------------------------------------------------------------- | ---------------------------------------- |
+| `GET /api/specs/{specId}/change-requests`          | The ones of the Specification's branch, newest first, at most 20 | `getSpecsBySpecIdChangeRequests`         |
+| `GET /api/specs/{specId}/change-requests/{number}` | One of them with its checks                                      | `getSpecsBySpecIdChangeRequestsByNumber` |
+| `GET /api/change-requests`                         | The newest one of each active Specification that has any         | `getChangeRequests`                      |
+
+All need `repository.view` at the project scope. The first two also need `spec.view` on the
+Specification; the third leaves out the ones the caller may not view. The answers have
+`Cache-Control: no-store`. The schemas are in [OpenAPI](openapi.md).
+
+Pull requests from forks are left out. The integration branch, a protected branch and a detached HEAD
+belong to no Specification, so they have none.
+
+## Nothing to read
+
+`status: unavailable` has a `reason`, and nothing was sent: `git-off`, `no-remote`, `switched-off`,
+`unknown-host` or `unsupported` (with the `provider`). See
+[Git host configuration](../configuration/git-hosting.md#which-host). The demo Runtime has no Git and
+answers 503 `ENGINE_UNAVAILABLE`.
+
+## A host that cannot be read
+
+The answer is still 200. `failure` says why the last read failed, and the rest is what was read before,
+as of `readAt`. Without `readAt` nothing was read yet.
+
+| `failure.kind`                    | Meaning                                                                                       |
+| --------------------------------- | --------------------------------------------------------------------------------------------- |
+| `no-credentials`                  | No sign-in. `signIn` has the `command` to run or the name of the `variable` to set            |
+| `auth`                            | The host refused the token. `signIn` as above                                                 |
+| `forbidden`, `not-found`          | The account may not read the repository, or there is none                                     |
+| `rate-limited`                    | The host said to wait. SpecFlow sends nothing to it before `retryAt`                          |
+| `unreachable`, `timeout`, `other` | No connection or an error of the host, no answer in 10 seconds, an answer SpecFlow cannot use |
+
+## The result of CI
+
+`ci` counts the checks the base branch requires (`required: true`), or all of them in a repository that
+requires none. `passed` of `total` includes skipped checks.
+
+| `ci.result`   | Meaning                                                                                          |
+| ------------- | ------------------------------------------------------------------------------------------------ |
+| `not-started` | No check has reported. A repository without CI looks the same                                    |
+| `running`     | A check that counts runs or can still come                                                       |
+| `failed`      | One failed or was cancelled, even if others still run                                            |
+| `passed`      | All passed or were skipped                                                                       |
+| `waiting`     | Nothing runs, and one waits for a person, another service or a required report that did not come |
+
+`ci.seconds` is the time in which at least one check ran, so the time between two runs does not count.
+Without `ci` the token may not read checks.
+
+## Checks
+
+A check has a `name`, a `group` (the workflow), `required`, a `state`, its times and a `url`. `expected`
+is a required check that has not reported, only while the pull request is open. Of a check that ran
+twice the newer run counts.
+
+A failed check has `notes` when the host has error messages that say more than an exit code: at most
+five, those about files first. They come with the checks, without a second request. Without `notes` the
+log at `url` is all there is.
+
+`skipHint` is present when a workflow ran for more than two minutes, the pull request changes only
+`specs/`, and the file of the workflow does not name that folder. `skipHint.required` says that a check
+of it is required: a path filter would then block the merge, and the jobs need a condition instead.
+
+Texts come from the host. They have no control characters and a bounded length, and must be shown as
+plain text.
+
+## How often to ask
+
+An answer is repeated for 15 seconds, the one of all Specifications for a minute, and equal reads at the
+same time share one request. Ask when the page opens or gets the focus back. Ask in between, not more
+often than every 15 seconds, only while a check is `queued` or `running` and the page is visible.
+
+GitHub gives an account 5,000 points an hour. Each of these reads costs one; the list of Specifications
+costs more only with many branches.

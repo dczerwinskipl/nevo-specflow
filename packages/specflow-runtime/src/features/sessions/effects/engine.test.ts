@@ -86,7 +86,9 @@ it.each([
   const engine = engineIn(join(tmpdir(), 'checkout'));
   const error = failure();
   admit.mockRejectedValueOnce(error);
-  await expect(createEngineSessionEffects(engine).admit(identityIn(engine))).rejects.toMatchObject({
+  await expect(
+    createEngineSessionEffects(engine, { admissionWaitMs: 0 }).admit(identityIn(engine)),
+  ).rejects.toMatchObject({
     code: 'TURN_CONFLICT',
     details: { reason },
     cause: error,
@@ -317,7 +319,7 @@ describe('a checkout another writer holds', () => {
     claims();
 
     await expect(
-      createEngineSessionEffects(engine).admit(identityIn(engine), stillHolds),
+      createEngineSessionEffects(engine).admit(identityIn(engine), { admissible: stillHolds }),
     ).rejects.toMatchObject({ code: 'TURN_CONFLICT', message: 'The decision changed.' });
     expect(stillHolds).toHaveBeenCalledTimes(2);
   });
@@ -340,6 +342,53 @@ describe('a checkout another writer holds', () => {
       createEngineSessionEffects(engine).admit(identityIn(engine)),
     ).rejects.toMatchObject({ code: 'TURN_CONFLICT' });
     expect(flush).not.toHaveBeenCalled();
+    expect(admit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a control lock another operation holds', () => {
+  it('is asked for again until it is free, with what the Turn is for checked in each section', async () => {
+    const engine = engineIn(join(tmpdir(), 'checkout'));
+    const stillHolds = vi.fn(() => Promise.resolve());
+    admit.mockRejectedValueOnce(busy()).mockRejectedValueOnce(busy());
+    admit.mockImplementationOnce(async (_engine, _intent, _target, options) => {
+      await options?.admissible?.();
+
+      return { phase: 'admitted', workspace: { root: engine.workspace.root } } as Awaited<
+        ReturnType<typeof admitWorkspaceExecution>
+      >;
+    });
+
+    await expect(
+      createEngineSessionEffects(engine).admit(identityIn(engine), { admissible: stillHolds }),
+    ).resolves.toMatchObject({ workspace: engine.workspace.root });
+    expect(admit).toHaveBeenCalledTimes(3);
+    expect(stillHolds).toHaveBeenCalledTimes(1);
+    expect(flush).not.toHaveBeenCalled();
+  });
+
+  it('refuses the Turn once the wait is over', async () => {
+    const engine = engineIn(join(tmpdir(), 'checkout'));
+    admit.mockRejectedValue(busy());
+
+    await expect(
+      createEngineSessionEffects(engine, { admissionWaitMs: 400 }).admit(identityIn(engine)),
+    ).rejects.toMatchObject({ code: 'TURN_CONFLICT', details: { reason: 'project-busy' } });
+    expect(admit.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it('is not asked for again after the Turn was stopped', async () => {
+    const engine = engineIn(join(tmpdir(), 'checkout'));
+    const stop = new AbortController();
+    admit.mockImplementation(() => {
+      setTimeout(() => stop.abort(), 10);
+
+      return Promise.reject(busy());
+    });
+
+    await expect(
+      createEngineSessionEffects(engine).admit(identityIn(engine), { signal: stop.signal }),
+    ).rejects.toMatchObject({ code: 'TURN_CONFLICT' });
     expect(admit).toHaveBeenCalledTimes(1);
   });
 });
@@ -375,7 +424,7 @@ it('ends a Turn whose admission found the control lock busy as not started, with
       temporaryRoot: root,
       workspaceIdentity: workspaceExecutionIdentity(engine),
     },
-    createEngineSessionEffects(engine),
+    createEngineSessionEffects(engine, { admissionWaitMs: 0 }),
     undefined,
     undefined,
     undefined,

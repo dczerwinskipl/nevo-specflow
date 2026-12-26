@@ -185,6 +185,10 @@ names the note and the `decide` event the caller saw.
   carrier is the owner with `no-agent`. A start of the owner that never ran leaves the carrier as it was.
 - **Waiting commits** of the checkout are made before a Session is opened, for up to 15 seconds. When one failed,
   nothing is started and automation stops with `uncommitted-changes` until it is repaired.
+- **A busy project.** The admission of any Turn asks for a held control lock, and for a checkout with waiting
+  commits, again for up to 15 seconds in all, before the provider starts. After that the Turn ends as never
+  started (`project-busy`): for a decision that is no try (above), but a step's attempt stays open and automation
+  stops with `agent-failed` until the owner continues it.
 - **The decision in force** is checked again in the section that admits the Turn (`assertDecisionInForce`). A
   decision that was replaced, given back or settled since the start was asked for ends that Turn as never
   started.

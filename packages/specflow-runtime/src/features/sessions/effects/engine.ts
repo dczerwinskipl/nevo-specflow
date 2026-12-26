@@ -18,6 +18,7 @@ import {
 } from '@nevo/specflow-engine';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import {
   engineCode,
   isProjectBusy,
@@ -113,8 +114,62 @@ const waitsForCommits = (error: unknown): boolean =>
   codeOf(error) === 'RESOURCE_CONFLICT' &&
   (error as { readonly holder?: { readonly kind: string } }).holder?.kind === 'document-change';
 
-/** A start waits no longer than this for them. */
-const COMMITS_WAIT_MS = 15_000;
+/** Whether another operation held the control lock: thrown before the refused section ran. */
+const lockWasHeld = (error: unknown): boolean =>
+  codeOf(error) === 'CONTROL_LOCK_BUSY' || codeOf(error) === 'CONTROL_LOCK_RECOVERY_REQUIRED';
+
+/** How long an admission is asked for again while it waits for those commits or for the control lock. */
+const ADMISSION_WAIT_MS = 15_000;
+
+/** The pause before a busy control lock is asked for again; each ask waits for it as well. */
+const LOCK_PAUSE_MS = 250;
+
+/**
+ * Asks for the claim again while something that passes by itself refuses it: the control lock is held, or
+ * commits wait, which `commit` makes once. One limit for all of it. Nothing of the provider runs yet, so
+ * the stopped Turn (`signal`) just ends with the last refusal.
+ */
+async function admittedInTime<T>(
+  claim: () => Promise<T>,
+  commit: (within: {
+    readonly waitCapMs: number;
+    sleep(ms: number): Promise<void>;
+  }) => Promise<unknown>,
+  { waitMs, signal }: { readonly waitMs: number; readonly signal: AbortSignal | undefined },
+): Promise<T> {
+  const until = performance.now() + waitMs;
+  const left = () => (signal?.aborted ? 0 : until - performance.now());
+  const pause = async (ms: number) => {
+    await delay(ms, undefined, signal ? { signal } : {});
+  };
+
+  let committed = false;
+  for (;;) {
+    try {
+      return await claim();
+    } catch (error) {
+      const commits = waitsForCommits(error) && !committed;
+      if ((!commits && !lockWasHeld(error)) || left() <= 0) {
+        throw error;
+      }
+
+      try {
+        if (commits) {
+          committed = true;
+          await commit({ waitCapMs: left(), sleep: pause });
+        } else {
+          await pause(Math.min(LOCK_PAUSE_MS, left()));
+        }
+      } catch (interrupted) {
+        if (signal?.aborted) {
+          throw error;
+        }
+
+        throw interrupted;
+      }
+    }
+  }
+}
 
 /**
  * An admission failure that proves no claim was recorded, as a refusal with its reason: the project
@@ -163,6 +218,8 @@ export function createEngineSessionEffects(
     readonly turnSettled?: SettledTurn;
     /** The project's limit of agents writing at once (`sessions.maxConcurrentAgents`). */
     readonly maxConcurrentAgents?: number;
+    /** How long an admission waits for what passes by itself; tests shorten it. */
+    readonly admissionWaitMs?: number;
     readonly log?: SessionLog;
   } = {},
 ): SessionEffects {
@@ -306,7 +363,7 @@ export function createEngineSessionEffects(
         after = page.nextAfter;
       }
     },
-    async admit(identity, stillHolds) {
+    async admit(identity, { admissible: stillHolds, signal } = {}) {
       const target = await claimTarget(identity);
       if (!target) {
         throw new SessionError(
@@ -361,14 +418,11 @@ export function createEngineSessionEffects(
             : {}),
         });
       const record = await guarded(() =>
-        claim()
-          .catch(async (error: unknown) => {
-            if (!waitsForCommits(error)) {
-              throw error;
-            }
-
-            // What the owner or the agent before this one saved a moment ago is still in the queue.
-            await flushDocumentCommits(
+        admittedInTime(
+          claim,
+          // What the owner or the agent before this one saved a moment ago is still in the queue.
+          (within) =>
+            flushDocumentCommits(
               engine,
               {
                 workspaceId:
@@ -376,14 +430,12 @@ export function createEngineSessionEffects(
                   engine.workspace.workspaceId,
                 root: identity.workspace,
               },
-              { waitCapMs: COMMITS_WAIT_MS },
-            );
-
-            return claim();
-          })
-          .catch((error: unknown) => {
-            throw notAdmitted(error) ?? error;
-          }),
+              within,
+            ),
+          { waitMs: options.admissionWaitMs ?? ADMISSION_WAIT_MS, signal },
+        ).catch((error: unknown) => {
+          throw notAdmitted(error) ?? error;
+        }),
       );
       if (record.phase !== 'admitted') {
         throw new SessionError(

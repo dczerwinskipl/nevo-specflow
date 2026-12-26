@@ -958,8 +958,8 @@ describe('per-turn read-only conversation while checkout write lock is active', 
       Promise.reject(new SessionError('TURN_CONFLICT', 'The decision changed.')),
     );
     (admit as unknown as MockInstance<SessionEffects['admit']>).mockImplementationOnce(
-      async (_identity, stillHolds) => {
-        await stillHolds!();
+      async (_identity, options) => {
+        await options!.admissible!();
 
         throw new Error('Admitted.');
       },

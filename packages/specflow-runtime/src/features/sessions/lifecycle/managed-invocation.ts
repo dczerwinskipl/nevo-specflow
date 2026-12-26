@@ -191,7 +191,10 @@ export function createManagedInvocation(options: {
               }
             : {}),
         },
-        options.admissible,
+        {
+          ...(options.admissible ? { admissible: options.admissible } : {}),
+          signal: options.signal,
+        },
       );
       options.onAdmitted?.();
       // Every write driver works only in the root the Engine claimed; checked before dispatch, so a
@@ -365,16 +368,18 @@ export function createManagedInvocation(options: {
         !claim
       ) {
         await options.finalize(
-          {
-            kind: 'outcome',
-            outcome: 'failed',
-            // The project's limit of agents at once keeps its reason, so a client words it.
-            error: {
-              code: 'TURN_CONFLICT',
-              message: error.message,
-              ...(error.details?.reason ? { reason: error.details.reason } : {}),
-            },
-          },
+          options.signal.aborted
+            ? { kind: 'outcome', ...stoppedOutcome(options.signal.reason) }
+            : {
+                kind: 'outcome',
+                outcome: 'failed',
+                // The project's limit of agents at once keeps its reason, so a client words it.
+                error: {
+                  code: 'TURN_CONFLICT',
+                  message: error.message,
+                  ...(error.details?.reason ? { reason: error.details.reason } : {}),
+                },
+              },
           'not-dispatched',
         );
 

@@ -30,6 +30,7 @@ import type { RuntimeConfig } from '../config/types';
 import {
   checkoutSessions,
   DEFAULT_MAX_CONCURRENT_AGENTS,
+  DEFAULT_PHOTOS_KEY_ENV,
   createSessionsFeature,
   type AgentStepOrigins,
   type SessionStepAttempts,
@@ -57,6 +58,7 @@ import {
 } from '../features/documents';
 import { createArtifacts, createArtifactsFeature } from '../features/artifacts';
 import { createWorkstationPagePictures } from '../features/page-pictures';
+import { createPhotos } from '../features/photos';
 import { createGitFeature } from '../features/git';
 import { createAgentNotesFeature, engineOperationCommit } from '../features/notes';
 import {
@@ -372,12 +374,17 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
     app.addHook('onClose', () => pictures.close());
   }
 
+  const photosKey = config.sessions?.photosKeyEnv ?? DEFAULT_PHOTOS_KEY_ENV;
   const artifacts =
     sessionStorage && pictures
       ? createArtifacts({
           sessionStore: () => sessionsHolder.runtime?.coordinator?.store,
           directory: join(sessionStorage.directory, 'artifacts'),
           pictures,
+          photos: createPhotos({
+            key: () => ({ name: photosKey, value: environment[photosKey] }),
+            pictures,
+          }),
         })
       : undefined;
   const sessionsFeature = createSessionsFeature({

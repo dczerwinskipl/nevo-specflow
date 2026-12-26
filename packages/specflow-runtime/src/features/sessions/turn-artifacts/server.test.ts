@@ -41,11 +41,12 @@ const port = {
       ],
     }),
   ),
+  fetchImage: vi.fn<NonNullable<TurnArtifacts['fetchImage']>>(),
 };
 let client: Client;
-async function connect() {
+async function connect(offered: TurnArtifacts = port) {
   const [near, far] = InMemoryTransport.createLinkedPair();
-  await createArtifactToolServer(port).connect(far);
+  await createArtifactToolServer(offered).connect(far);
   client = new Client({ name: 'test', version: '1' });
   await client.connect(near);
 }
@@ -62,7 +63,7 @@ const call = async (name: string, input: Record<string, unknown> = {}) =>
   };
 
 describe('artifact tools', () => {
-  it('offers exactly four tools and says how a reference is shown', async () => {
+  it('offers exactly five tools and says how a reference is shown', async () => {
     await connect();
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name)).toEqual([
@@ -70,6 +71,7 @@ describe('artifact tools', () => {
       'list_artifacts',
       'read_artifact',
       'view_artifact',
+      'fetch_image',
     ]);
     expect(tools[0]!.description).toMatch(/no project file.*Plan/s);
     expect(tools[0]!.description).toMatch(/final answer, on a line of its own/);
@@ -178,6 +180,61 @@ describe('artifact tools', () => {
     expect(artifactToolOutput('view_artifact', JSON.stringify(seen))).toBe(
       'The result is not kept here.',
     );
+  });
+
+  it('offers no photographs to a Turn that may not use the web', async () => {
+    await connect({ ...port, fetchImage: undefined });
+    const { tools } = await client.listTools();
+    expect(tools).toHaveLength(4);
+    expect(tools.map((tool) => tool.name)).not.toContain('fetch_image');
+    await expect(client.callTool({ name: 'fetch_image' })).rejects.toThrow('Unknown');
+  });
+
+  it('answers a search with numbers and authors, and a photograph with its address', async () => {
+    await connect();
+    const credit = {
+      source: 'Pexels',
+      page: 'https://www.pexels.com/photo/1/',
+      author: 'Ann',
+      licence: 'Pexels License',
+    };
+    port.fetchImage.mockResolvedValueOnce({
+      source: 'Pexels',
+      photos: [{ id: 'pexels:1', title: 'Lobby', width: 3000, height: 2000, credit }],
+      sheet: { data: Buffer.from('sheet'), mediaType: 'image/jpeg' },
+      more: true,
+      remarks: ['A remark.'],
+    });
+    const input = { query: 'hotel lobby' };
+    const found = await call('fetch_image', input);
+    expect(port.fetchImage).toHaveBeenCalledWith(input, expect.any(AbortSignal));
+    expect(found.content[0]!.text).toContain(
+      '1. pexels:1, 3000 x 2000, "Lobby", by Ann, Pexels License',
+    );
+    expect(found.content[0]!.text).toContain('A remark.');
+    expect(found.content[1]).toMatchObject({ type: 'image', mimeType: 'image/jpeg' });
+    expect(artifactToolSubject(input)).toBe('hotel lobby');
+    expect(artifactToolOutput('fetch_image', found.content)).toBe('1 photograph from Pexels.');
+
+    port.fetchImage.mockResolvedValueOnce({
+      artifact: { ...artifact, type: 'image', mediaType: 'image/jpeg', credit },
+      width: 1600,
+      height: 1067,
+    });
+    const fetched = await call('fetch_image', { photo: 'pexels:1' });
+    expect(fetched.content[1]!.text).toContain(`artifact:${artifact.artifactId}`);
+    expect(fetched.content[1]!.text).toContain('by Ann, Pexels License');
+    const kept = artifactToolOutput('fetch_image', fetched.content);
+    expect(JSON.parse(kept)).toMatchObject({ width: 1600, height: 1067 });
+    expect(artifactToolResultSubject(kept)).toBe('Plan [draft]');
+  });
+
+  it('names the pictures a page does not show before the reference', async () => {
+    await connect();
+    port.publish.mockResolvedValueOnce({ ...artifact, missingPictures: ['artifact:x: gone'] });
+    const text = (await call('publish_artifact')).content[0]!.text!;
+    expect(text).toContain('- artifact:x: gone');
+    expect(text.split('\n').at(-1)).toMatch(/^!\[Plan/u);
   });
 
   it('stops a look with its call', async () => {

@@ -29,7 +29,7 @@ import type { ProductCliTrust } from './cli-path';
 import { commandPathsInsideWorkspace } from './command-paths';
 import { claudeUserMessage } from './requests';
 import { prepareClaudeRequest } from './permissions';
-import { artifactServerName } from '../../turn-artifacts/tools';
+import { artifactServerName, offeredArtifactTools } from '../../turn-artifacts/tools';
 import { claudeArtifactMessage, createClaudeArtifactChannel } from './artifact-channel';
 import { claudeArtifactTools, claudeMode, toolsForClaudeMode } from './modes';
 import { claudeToolSubject } from './subjects';
@@ -293,7 +293,7 @@ export function createClaudeOperation(
     context.nativeSessionId,
     [
       ...toolsForClaudeMode(claudeMode(invocation.selection)),
-      ...(invocation.artifacts ? claudeArtifactTools : []),
+      ...claudeArtifactTools(offeredArtifactTools(invocation.artifacts)),
     ],
     !context.resume,
     invocation.executionContext.kind === 'no-effects'

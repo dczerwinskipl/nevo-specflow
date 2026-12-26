@@ -11,6 +11,7 @@ export { antigravityHookInputBytes, runAntigravityHook } from './providers/antig
 export { runAntigravityDiscovery } from './providers/antigravity/discovery/run';
 export {
   DEFAULT_MAX_CONCURRENT_AGENTS,
+  DEFAULT_PHOTOS_KEY_ENV,
   parseSessionsFeatureConfig,
   resolveSessionsConfiguration,
   type ResolvedSessionsConfiguration,
@@ -31,6 +32,9 @@ export type {
   ArtifactContent,
   ArtifactTurn,
   ArtifactView,
+  PhotosOffered,
+  PublishedArtifact,
+  PublishedPhoto,
   SessionArtifacts,
   TurnArtifacts,
 } from './turn-artifacts/port';
@@ -50,6 +54,7 @@ export type {
   StoredListSummary,
   StoredAssociation,
   ListedArtifact,
+  ShownPicture,
   StoredArtifactVersion,
 } from './persistence/protocol';
 export { registerSessionErrorHandling } from './http/error-handling';

@@ -5,14 +5,15 @@ import {
   type ViewArtifact,
 } from '@nevo/specflow-contracts/sessions';
 
-import { framedHtml, type HtmlAnswer } from '../agent-html';
+import { framedHtml, type HtmlAnswer, type HtmlContent } from '../agent-html';
 import { PictureRefusal, type PagePictures, type PagePicturesTaken } from '../page-pictures';
 import { SessionError, type ArtifactView } from '../sessions';
+import { unshownPictures } from './shown-pictures';
 
 interface ViewedVersion {
   readonly artifact: ArtifactVersion;
   readonly content: () => Promise<Buffer>;
-  readonly styles: () => Promise<Buffer | undefined>;
+  readonly html: () => Promise<HtmlContent>;
   readonly stopped: AbortSignal;
 }
 
@@ -38,7 +39,12 @@ const listed = (elements: readonly { name: string; size: number }[]) =>
   elements.map(({ name, size }) => `- ${name}: ${px(size)}`);
 
 /** What the agent can act on, the most important first. */
-function reportText(asked: ViewArtifact, width: number, taken: PagePicturesTaken): string {
+function reportText(
+  asked: ViewArtifact,
+  width: number,
+  taken: PagePicturesTaken,
+  missing: readonly string[],
+): string {
   const { report, failedStep, parts, pictures, sizedByWindow } = taken;
   const from = asked.part ?? 1;
   const next = from + pictures.length;
@@ -61,6 +67,12 @@ function reportText(asked: ViewArtifact, width: number, taken: PagePicturesTaken
 
   if (report.scriptError !== undefined) {
     lines.push(`The first error of a script: ${report.scriptError}`);
+  }
+
+  if (missing.length > 0) {
+    lines.push(
+      `These addresses show nothing, for the version has no such picture: ${missing.join(', ')}. Publish the next version with the address of an image artifact.`,
+    );
   }
 
   if (report.brokenImages.length > 0) {
@@ -101,7 +113,7 @@ function reportText(asked: ViewArtifact, width: number, taken: PagePicturesTaken
 export async function viewArtifact(
   pages: Pick<PagePictures, 'take'>,
   asked: ViewArtifact,
-  { artifact, content, styles, stopped }: ViewedVersion,
+  { artifact, content, html, stopped }: ViewedVersion,
 ): Promise<ArtifactView> {
   const drawnElsewhere = DRAWN_BY_THE_APPLICATION[artifact.type];
   if (drawnElsewhere !== undefined) {
@@ -113,10 +125,8 @@ export async function viewArtifact(
     throw new SessionError('SESSION_INPUT_INVALID', 'An image takes no steps.');
   }
 
-  const document =
-    artifact.type === 'image'
-      ? imageDocument(artifact, await content())
-      : framedHtml({ content: await content(), styles: await styles() });
+  const page = artifact.type === 'html' ? await html() : undefined;
+  const document = page ? framedHtml(page) : imageDocument(artifact, await content());
   try {
     const taken = await pages.take(
       { document, width, theme, part, steps, area: asked.area ?? 'page' },
@@ -129,7 +139,7 @@ export async function viewArtifact(
       height: taken.report.height,
       theme,
       parts: { from: part, to: part + taken.pictures.length - 1, of: taken.parts },
-      report: reportText(asked, width, taken),
+      report: reportText(asked, width, taken, page ? unshownPictures(page) : []),
       pictures: taken.pictures,
     };
   } catch (error) {

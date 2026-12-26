@@ -37,13 +37,12 @@ describe('Claude native launch contract', () => {
       }),
     ).toThrow();
   });
-  it('offers a Turn only the artifact server and its four tools, and accepts no other', () => {
+  it('offers a Turn only the artifact server and its tools, and accepts no other', () => {
     const workspace = resolve('workspace');
-    const names = ['publish_artifact', 'list_artifacts', 'read_artifact', 'view_artifact'].map(
-      (tool) => `mcp__specflow-artifacts__${tool}`,
-    );
+    const tools = ['publish_artifact', 'list_artifacts', 'read_artifact', 'view_artifact'] as const;
+    const names = tools.map((tool) => `mcp__specflow-artifacts__${tool}`);
     const value = (args: string[], flag: string) => args[args.indexOf(flag) + 1];
-    const args = claudeArguments(undefined, undefined, undefined, true);
+    const args = claudeArguments(undefined, undefined, undefined, tools);
     expect(JSON.parse(value(args, '--mcp-config')!)).toEqual({
       mcpServers: { 'specflow-artifacts': { type: 'sdk', name: 'specflow-artifacts' } },
     });
@@ -62,7 +61,7 @@ describe('Claude native launch contract', () => {
       tools: [...readTools, ...names],
       mcp_servers: [server],
     };
-    const verify = (changed: object, artifacts = true) =>
+    const verify = (changed: object, artifacts: typeof tools | [] = tools) =>
       verifyClaudeInit({ ...frame, ...changed }, workspace, undefined, undefined, artifacts);
     expect(() => verify({})).not.toThrow();
     for (const changed of [
@@ -73,14 +72,15 @@ describe('Claude native launch contract', () => {
       { mcp_servers: [{ ...server, source: 'project' }] },
       { tools: [...readTools, ...names.slice(1)] },
       { tools: [...frame.tools, 'mcp__specflow-artifacts__other'] },
+      { tools: [...frame.tools, 'mcp__specflow-artifacts__fetch_image'] },
       { tools: [...frame.tools, 'Bash'] },
     ]) {
       expect(() => verify(changed)).toThrow();
     }
 
-    expect(() => verify({}, false)).toThrow();
-    expect(() => verify({ tools: readTools }, false)).toThrow();
-    expect(() => verify({ mcp_servers: [] }, false)).toThrow();
+    expect(() => verify({}, [])).toThrow();
+    expect(() => verify({ tools: readTools }, [])).toThrow();
+    expect(() => verify({ mcp_servers: [] }, [])).toThrow();
   });
   it('uses exact native context without resume-to-new fallback and fixes effect restrictions', () => {
     const nativeSessionId = randomUUID();

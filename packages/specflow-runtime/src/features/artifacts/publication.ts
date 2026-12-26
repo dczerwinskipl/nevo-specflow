@@ -1,11 +1,13 @@
 import { Value } from 'typebox/value';
 import {
   ArtifactLimits,
+  FetchImageSchema,
   PublishArtifactSchema,
   ReadArtifactSchema,
   ViewArtifactSchema,
   type ArtifactMediaType,
   type ArtifactType,
+  type FetchImage,
   type PublishArtifact,
   type ReadArtifact,
   type ViewArtifact,
@@ -38,7 +40,11 @@ function tooLarge(what: string, limit: string): never {
 }
 
 function problem(
-  schema: typeof PublishArtifactSchema | typeof ReadArtifactSchema | typeof ViewArtifactSchema,
+  schema:
+    | typeof PublishArtifactSchema
+    | typeof ReadArtifactSchema
+    | typeof ViewArtifactSchema
+    | typeof FetchImageSchema,
   input: unknown,
 ) {
   const [first] = Value.Errors(schema, input);
@@ -94,6 +100,43 @@ export function parseView(input: unknown): ViewArtifact {
   }
 
   return input;
+}
+
+/** What an agent asks of the photo services: a search, or one photograph of a search. */
+export type PhotoRequest =
+  | (Pick<FetchImage, 'orientation' | 'color'> & { readonly query: string; readonly page: number })
+  | { readonly photo: string; readonly width: number };
+
+export function parseFetchImage(input: unknown): PhotoRequest {
+  if (!Value.Check(FetchImageSchema, input)) {
+    return refuse(problem(FetchImageSchema, input));
+  }
+
+  const { query, photo, orientation, color, page, width } = input;
+  if (photo !== undefined) {
+    return [query, orientation, color, page].some((value) => value !== undefined)
+      ? refuse('photo goes only with width. Search with query in a call of its own.')
+      : { photo, width: width ?? ArtifactLimits.photoWidth.default };
+  }
+
+  const words = (query ?? '').replace(/[\p{C}\p{Z}\s]+/gu, ' ').trim();
+  if (!words) {
+    return refuse('Give exactly one of query and photo.');
+  }
+
+  if (width !== undefined) {
+    refuse('width goes only with photo.');
+  }
+
+  // It leaves the workstation: neither a capability nor the address of anything goes with it.
+  assertNoCapability(words);
+
+  return {
+    query: words,
+    page: page ?? 1,
+    ...(orientation === undefined ? {} : { orientation }),
+    ...(color === undefined ? {} : { color }),
+  };
 }
 
 function assertNoCapability(text: string): void {

@@ -7,7 +7,7 @@ import { createMcpQuestionTransport } from '../../interactions/mcp/question-tran
 import { McpQuestionTransportLimits } from '../../interactions/mcp/limits';
 import { McpQuestionEndpoint } from '../../interactions/mcp/questions';
 import { handleArtifactRequest } from '../../turn-artifacts/http';
-import { artifactServerName, artifactToolNames } from '../../turn-artifacts/tools';
+import { artifactServerName, offeredArtifactTools } from '../../turn-artifacts/tools';
 import { stable } from '../../persistence/encoding';
 import type { ProductCliTrust } from '../claude/cli-path';
 import { commandPathsInsideWorkspace } from '../claude/command-paths';
@@ -438,7 +438,7 @@ export async function createAntigravityQuestionBridge(
               [artifactServerName]: {
                 serverUrl: transport.endpoint.baseUrl + '/artifacts',
                 headers: { Authorization: transport.endpoint.authorization },
-                enabledTools: [...artifactToolNames],
+                enabledTools: [...offeredArtifactTools(artifacts)],
                 timeoutSeconds: 30,
               },
             }
@@ -457,9 +457,9 @@ export async function createAntigravityQuestionBridge(
           (name) => 'mcp(' + DiscoveryEndpoint.serverName + '/' + name + ')',
         )
       : [],
-    artifactPermissionRules: artifacts
-      ? artifactToolNames.map((name) => 'mcp(' + artifactServerName + '/' + name + ')')
-      : [],
+    artifactPermissionRules: offeredArtifactTools(artifacts).map(
+      (name) => 'mcp(' + artifactServerName + '/' + name + ')',
+    ),
     nativeHookClientConfiguration: {
       baseUrl: transport.endpoint.baseUrl,
       token: transport.endpoint.authorization,

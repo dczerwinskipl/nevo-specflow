@@ -47,6 +47,7 @@ function inNow(
         specId: 'spec-1',
         requests,
         attention,
+        readAt: 1,
         held,
         noteHref: (noteId) => `/notes/${noteId}`,
         onOpenNote,
@@ -180,4 +181,93 @@ it('says shortly why an agent gave the decision back', async () => {
     ),
   );
   expect(result.current.attention[0]!.line!.length).toBeLessThan(170);
+});
+
+type Requests = Parameters<typeof useDecisionsInNow>[0]['requests'];
+interface Reads {
+  readonly requests?: Requests;
+  readonly attention?: readonly AttentionEntry[];
+  readonly readAt?: number;
+}
+const NONE: Requests = [];
+const decided: Requests = [
+  { noteId: id, title, decisionId: 'decision-1', carrier: { kind: 'automation' } },
+];
+const required = (...notes: { noteId: string; title: string }[]): AttentionEntry => {
+  const entry = attentionOf('decision-required');
+
+  return { ...entry, item: { ...entry.item, title: notes[0]!.title, notes } };
+};
+
+/** Now while its reads land one after the other. */
+function reading(first: Reads) {
+  const client = new QueryClient();
+  const { result, rerender } = renderHook(
+    ({ requests = NONE, attention = [], readAt = 1 }: Reads) =>
+      useDecisionsInNow({ specId: 'spec-1', requests, attention, readAt, held: false }),
+    {
+      initialProps: first,
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <LocalizationProvider instance={createSpecFlowI18n('en')}>
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        </LocalizationProvider>
+      ),
+    },
+  );
+
+  return {
+    rerender,
+    now: () => result.current,
+    rows: () => [
+      ...result.current.rows.map((row) => `decided ${row.title}`),
+      ...result.current.attention.map(({ item }) => `${item.code} ${item.title}`),
+    ],
+  };
+}
+
+it('has one row for a request that is decided while the attention still asks for it', () => {
+  list.mockResolvedValue(agentNoteListOf([decidedDecisionNote]));
+  const other = { noteId: 'other', title: 'Another question' };
+  const { rows, rerender, now } = reading({ attention: [required({ noteId: id, title }, other)] });
+  expect(rows()).toEqual([`decision-required ${title}`]);
+
+  rerender({ requests: decided, attention: [required({ noteId: id, title }, other)] });
+  expect(rows()).toEqual([`decided ${title}`, 'decision-required Another question']);
+  expect(now().attention[0]?.item.notes).toEqual([other]);
+  expect(now().attention[0]?.reason).toMatchObject({
+    key: 'taskOverview.attention.reason.decisionRequired',
+  });
+
+  rerender({ requests: decided, attention: [required({ noteId: id, title })] });
+  expect(rows()).toEqual([`decided ${title}`]);
+});
+
+it('keeps a row for a request given back until the attention asks for it', async () => {
+  let answer: (notes: ReturnType<typeof agentNoteListOf>) => void = () => undefined;
+  list.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  const { rows, rerender, now } = reading({ requests: decided });
+
+  rerender({});
+  expect(rows()).toEqual([`decided ${title}`]);
+  expect(now().rows[0]?.commands).toEqual([]);
+
+  answer(agentNoteListOf([givenBackDecisionNote]));
+  await waitFor(() => expect(rows()).toEqual([`decision-required ${title}`]));
+  expect(now().attention[0]?.line).toMatch(/^An agent gave the decision back/);
+
+  rerender({ readAt: 2, attention: [required({ noteId: id, title })] });
+  expect(rows()).toEqual([`decision-required ${title}`]);
+});
+
+it('keeps no row for a request that is closed', async () => {
+  const { decision: _asked, ...state } = decidedDecisionNote.state;
+  list.mockResolvedValue(
+    agentNoteListOf([
+      { ...decidedDecisionNote, state: { ...state, status: 'done', decision: {} } },
+    ]),
+  );
+  const { rows, rerender } = reading({ requests: decided });
+
+  rerender({ attention: [attentionOf('decision-unexecuted')] });
+  await waitFor(() => expect(rows()).toEqual([]));
 });

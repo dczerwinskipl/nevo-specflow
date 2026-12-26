@@ -344,6 +344,9 @@ decision out has no second row. The requests
 that wait for the decision share one row in Needs you: **Waits for your decision** (`· N more`) titled
 by the oldest, with **Decide** (opens it; the row opens it too). When an agent gave that one back, the
 row says so with the first sentence of its reason; the note has all of it. No decision row hides Next.
+A request has exactly one row also while the reads of the workflow and of the workspace land one after
+the other: once it is decided it is no longer among those that wait, and one that is given back keeps
+a row.
 
 **Completion.** A result that would complete the Specification while requests
 are open is unavailable. Now names as links with their phase only those without a row of

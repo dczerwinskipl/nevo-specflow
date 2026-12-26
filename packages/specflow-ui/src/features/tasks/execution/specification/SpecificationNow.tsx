@@ -162,6 +162,8 @@ export function SpecificationNow(props: SpecificationNowProps) {
   );
 }
 
+const NO_REQUESTS: NonNullable<WorkflowActionProjection['decisions']>['requests'] = [];
+
 function SpecificationNowBlock({
   documents,
   progress,
@@ -207,7 +209,16 @@ function SpecificationNowBlock({
   const { position } = projection;
   const terminal = position.kind === 'terminal';
   const git = useCheckoutGitState(specId);
-  const items = attention.map(({ item }) => item);
+  const decided = useDecisionsInNow({
+    specId,
+    requests: (terminal ? undefined : projection.decisions?.requests) ?? NO_REQUESTS,
+    attention,
+    readAt: workspace.dataUpdatedAt,
+    held: checkoutInUse,
+    noteHref,
+    onOpenNote: onOpenNotes,
+  });
+  const items = decided.attention.map(({ item }) => item);
   const request = openRequestOf(items);
   const automation = useAutomationControls({
     specId,
@@ -222,14 +233,6 @@ function SpecificationNowBlock({
         : undefined,
     onOpenTask: (taskId) => onOpenTask(taskId),
     ...(git.state && onOpenRepository ? { onReviewChanges: onOpenRepository } : {}),
-  });
-  const decided = useDecisionsInNow({
-    specId,
-    requests: terminal ? [] : (projection.decisions?.requests ?? []),
-    attention,
-    held: checkoutInUse,
-    noteHref,
-    onOpenNote: onOpenNotes,
   });
   // Off, and nothing to say about it: the Tasks' own line offers it.
   const automate =
@@ -343,7 +346,10 @@ function SpecificationNowBlock({
   const otherWork =
     position.kind !== 'waiting' &&
     !terminal &&
-    (activeWorks.length > 0 || attention.length > 0 || decided.rows.length > 0 || rowElsewhere) ? (
+    (activeWorks.length > 0 ||
+      decided.attention.length > 0 ||
+      decided.rows.length > 0 ||
+      rowElsewhere) ? (
       <SpecificationWorkGroups
         specId={specId}
         activeWorks={activeWorks}
@@ -485,7 +491,7 @@ function SpecificationNowBlock({
           holdShown: !terminal && showsUnknownHold(projection.checkoutHold, specId, activeWorks),
           ...(heldBy !== undefined ? { agentHeldBy: heldBy } : {}),
           ...(otherWork ? { activeWorks: otherWork } : {}),
-          notesInNeedsYou: notesInNeedsYou(attention, activeWorks, decided.shown),
+          notesInNeedsYou: notesInNeedsYou(decided.attention, activeWorks, decided.shown),
           ...(abandonment
             ? {
                 // One archive icon, on the title; the reason under it, said once.

@@ -300,14 +300,13 @@ operations that refuse it and leads this Specification's to here with **Open Doc
 The checkout is shared, so the `commit-failed` hold of a Close covers every failed document commit of
 the checkout and every manual commit that needs recovery. The refusal names them
 (`details.operations`: `operationId`, `kind`, `specId`, `title`; manual commits first, at most 25, with
-the total in `details.operationCount`). The Close dialog shows the refusal as "A document commit failed" and
-lists them under it, each led to where it is resolved, then "and N more" for the ones not named:
+the total in `details.operationCount`). The Close dialog shows the refusal as "A document commit failed"
+with a row for each, then "and N more" for the ones not named:
 
 - this Specification's changes (counted): **Open Documents**;
 - another Specification's changes (counted, per Specification, its title, else its short id): **Open
-  its Documents**,
-  that Specification's Documents;
-- a manual commit: the command that recovers it,
+  Documents**, that Specification's Documents;
+- **Manual commit**: behind **What to do** the command that recovers it,
   `nevo-specflow specs documents recover <operationId> --resume` (or `--adopt`, `--abandon`), with
   **Copy command**. Manual commits are recovered with the CLI only.
 

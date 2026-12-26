@@ -104,8 +104,6 @@ describe('message catalogues', () => {
       'switchAgent.dialog.description',
       // "{{limit}} · {{time}}": a limit's short reason with when it resets.
       'switchAgent.limitHintAt',
-      // " · {{count}}": the count after a linked group title, the same in both languages.
-      'workflowExecution.exit.groupCount',
       // "{{content}} · {{relation}}": the document state label template (A6).
       'documents.state.withContent',
       // "{{action}} · {{task}}": a list row's attention action on a Task.

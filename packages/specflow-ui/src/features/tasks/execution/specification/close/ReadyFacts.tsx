@@ -1,17 +1,19 @@
 import { Trans, useTranslation } from 'react-i18next';
-import { Typography } from '@nevo/ui';
 import type { CloseMerge, WorktreeFiles } from '@nevo/specflow-contracts/specs';
+import type { SecuredWorkSummary } from '@nevo/specflow-contracts/workflow';
 import { documentStateLabel } from '../../../../documents';
+import type { IntegrationPull } from '../../../../git';
 import type { DocumentItem } from '../../../../specs/read-model';
 import { TextAction } from '../../../../../shared/actions';
 import { ITEMS_SHOWN, type BlockerTask } from '../BlockerGroups';
-import { Fact } from './Fact';
-import { WorktreeFact } from './WorktreeFact';
+import { PathList } from './PathList';
+import { pullAction } from './RepositoryActions';
+import { Row, Rows } from './Row';
+import { SecuredWorkDeleted } from './SecuredWork';
+import { StatusFact } from './StatusFact';
+import { WorktreeFileLists } from './WorktreeFileLists';
 
 const CODE = <span className="font-mono" />;
-
-/** Documents the Documents fact names before "+N". */
-const DOCUMENT_NAMES = 3;
 
 function effectOf(merge: CloseMerge, archives: boolean) {
   if (merge.status === 'integrates') {
@@ -57,19 +59,23 @@ function effectOf(merge: CloseMerge, archives: boolean) {
 export const mergesNothing = (merge: CloseMerge) =>
   effectOf(merge, false).key === 'workflowExecution.close.effect.merged';
 
-/** The Close is planned, and what it does. `archives`: false when the Specification is archived. */
+/** The Close is planned, and what it does. */
 export function ReadyStatus({
   merge,
   archives,
+  removes,
 }: {
   readonly merge: CloseMerge;
+  /** False when the Specification is archived. */
   readonly archives: boolean;
+  /** The files of the worktree, when all that is planned is to remove it. */
+  readonly removes?: WorktreeFiles | undefined;
 }) {
   const { t } = useTranslation();
   const effect = effectOf(merge, archives);
 
   return (
-    <Fact
+    <StatusFact
       tone="success"
       title={
         !archives && mergesNothing(merge)
@@ -83,27 +89,49 @@ export function ReadyStatus({
           components={{ code: CODE }}
         />
       }
-    />
+      show={t('workflowExecution.close.showFiles')}
+    >
+      {removes ? filesOf(removes) : null}
+    </StatusFact>
   );
 }
 
 /**
- * What else a planned Close is about, a row each and only what applies: an abandoned Specification,
- * the documents still only their initial content, and the worktree.
+ * What else a planned Close is about, a row each and only what applies: that the local branch it goes
+ * to is behind the remote's, which the Close would make diverge, what happens to the worktree,
+ * the documents still only their initial content, what is not delivered, and the discarded agent work
+ * that goes with it.
  */
-export function ReadyFacts({
+export function ReadyRows({
+  behind,
   abandoned,
   reason,
   documents,
   worktree,
   keepsWorktree,
+  tasks,
+  securedWork,
+  onSeeTasks,
 }: {
+  readonly behind?:
+    | {
+        readonly branch: string;
+        readonly pull: IntegrationPull;
+        /** The Close runs. */
+        readonly disabled: boolean;
+        readonly onPulled: () => void;
+      }
+    | undefined;
   readonly abandoned: boolean;
   /** Why it was abandoned. */
   readonly reason?: string | undefined;
   readonly documents: readonly Pick<DocumentItem, 'id' | 'title' | 'filename' | 'contentState'>[];
   readonly worktree?: WorktreeFiles | undefined;
   readonly keepsWorktree: boolean;
+  /** Those the Close may record as not delivered; none once the Specification is archived. */
+  readonly tasks?: ReadonlyMap<string, BlockerTask> | undefined;
+  readonly securedWork: readonly SecuredWorkSummary[];
+  readonly onSeeTasks: () => void;
 }) {
   const { t } = useTranslation();
   // The run has ended or ends with the Close: no relation applies, only the content state.
@@ -113,80 +141,104 @@ export function ReadyFacts({
         documentStateLabel(document.contentState, undefined, { stepOnScreen: false })?.contentOnly,
     )
     .map((document) => document.filename ?? document.title);
-  if (!abandoned && initialOnly.length === 0 && !worktree) {
+  const notDelivered = [...(tasks?.values() ?? [])].filter(
+    (task) => task.statusId === 'cancelled' || task.statusId === 'abandoned',
+  );
+  if (
+    !behind &&
+    !abandoned &&
+    !worktree &&
+    [initialOnly, notDelivered, securedWork].every(({ length }) => length === 0)
+  ) {
     return null;
   }
 
   return (
-    <div className="grid min-w-0 gap-5">
-      {abandoned ? (
-        <Fact
-          title={
-            reason === undefined
-              ? t('workflowExecution.close.effect.notDelivered')
-              : t('workflowExecution.close.afterAbandon', { reason })
-          }
-          detail={
-            reason === undefined ? undefined : t('workflowExecution.close.effect.notDelivered')
-          }
+    <Rows>
+      {behind ? (
+        <Row
+          name={t('workflowExecution.close.repository.behindUpstream.title', {
+            branch: behind.branch,
+          })}
+          action={pullAction(t, behind.pull, behind.onPulled, behind.disabled)}
+          outcome={behind.pull.notice}
         />
       ) : null}
+      {worktree ? <WorktreeRow files={worktree} keeps={keepsWorktree} /> : null}
       {initialOnly.length > 0 ? (
-        <Fact
-          title={t('workflowExecution.close.initialDocuments')}
-          detail={[
-            ...initialOnly.slice(0, DOCUMENT_NAMES),
-            ...(initialOnly.length > DOCUMENT_NAMES
-              ? [
-                  t('workflowExecution.close.documentsMore', {
-                    count: initialOnly.length - DOCUMENT_NAMES,
-                  }),
-                ]
-              : []),
-          ].join(', ')}
-        />
+        <Row
+          name={t('workflowExecution.close.initialDocuments', { count: initialOnly.length })}
+          show={t('workflowExecution.close.show')}
+        >
+          <PathList paths={initialOnly} />
+        </Row>
       ) : null}
-      {worktree ? <WorktreeFact files={worktree} keeps={keepsWorktree} /> : null}
-    </div>
+      {abandoned || notDelivered.length > 0 ? (
+        <Row
+          name={
+            notDelivered.length > 0
+              ? t('workflowExecution.close.notDelivered', { count: notDelivered.length })
+              : t('workflowExecution.close.abandoned')
+          }
+          show={t('workflowExecution.close.show')}
+        >
+          <p>
+            {reason === undefined
+              ? null
+              : `${t('workflowExecution.close.afterAbandon', { reason })} `}
+            {t('workflowExecution.close.effect.notDelivered')}
+          </p>
+          {notDelivered.length > 0 ? (
+            <ul className="grid list-disc gap-0.5 pl-5 marker:text-content-muted">
+              {notDelivered.slice(0, ITEMS_SHOWN).map((task) => (
+                <li key={task.id} className="[overflow-wrap:anywhere]">
+                  {task.title}
+                </li>
+              ))}
+              {notDelivered.length > ITEMS_SHOWN ? (
+                <li className="list-none">
+                  <TextAction onClick={onSeeTasks}>
+                    {t('workflowExecution.exit.more', { count: notDelivered.length - ITEMS_SHOWN })}
+                  </TextAction>
+                </li>
+              ) : null}
+            </ul>
+          ) : null}
+        </Row>
+      ) : null}
+      <SecuredWorkDeleted items={securedWork} tasks={tasks ?? new Map()} />
+    </Rows>
   );
 }
 
-/** The Tasks the Close records as not delivered; nothing when every Task is done. */
-export function NotDeliveredTasks({
-  tasks,
-  onSeeTasks,
-}: {
-  readonly tasks: ReadonlyMap<string, BlockerTask>;
-  readonly onSeeTasks: () => void;
-}) {
+const filesOf = (files: WorktreeFiles) =>
+  files.remove.count + files.copy.count > 0 ? <WorktreeFileLists files={files} /> : null;
+
+/** What the Close does with the worktree: removes it, or leaves it on disk and why. */
+function WorktreeRow({ files, keeps }: { readonly files: WorktreeFiles; readonly keeps: boolean }) {
   const { t } = useTranslation();
-  const notDelivered = [...tasks.values()].filter(
-    (task) => task.statusId === 'cancelled' || task.statusId === 'abandoned',
-  );
-  if (notDelivered.length === 0) {
-    return null;
+  if (files.keepOnly !== undefined) {
+    return (
+      <Row
+        name={t('workflowExecution.close.worktree.stays')}
+        show={t('workflowExecution.close.why')}
+      >
+        <p>
+          {t(`workflowExecution.close.pending.keepOnly.${files.keepOnly}`)}{' '}
+          {t('workflowExecution.close.files.keepConsequence')}
+        </p>
+      </Row>
+    );
   }
 
-  return (
-    <section className="grid gap-2" aria-label={t('workflowExecution.close.notDelivered')}>
-      <Typography as="h3" variant="label-sm">
-        {t('workflowExecution.close.notDelivered')}
-      </Typography>
-      <ul className="grid gap-1 text-body-sm">
-        {notDelivered.slice(0, ITEMS_SHOWN).map((task) => (
-          <li key={task.id} className="grid min-w-0 gap-0.5 [overflow-wrap:anywhere]">
-            <span>{task.title}</span>
-            <span className="font-mono text-content-muted">{task.id}</span>
-          </li>
-        ))}
-        {notDelivered.length > ITEMS_SHOWN ? (
-          <li>
-            <TextAction onClick={onSeeTasks}>
-              {t('workflowExecution.exit.more', { count: notDelivered.length - ITEMS_SHOWN })}
-            </TextAction>
-          </li>
-        ) : null}
-      </ul>
-    </section>
+  return keeps ? (
+    <Row name={t('workflowExecution.close.worktree.stays')} />
+  ) : (
+    <Row
+      name={t('workflowExecution.close.worktree.isRemoved')}
+      show={t('workflowExecution.close.showFiles')}
+    >
+      {filesOf(files)}
+    </Row>
   );
 }

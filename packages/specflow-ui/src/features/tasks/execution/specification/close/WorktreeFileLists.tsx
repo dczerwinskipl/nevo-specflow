@@ -2,7 +2,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { Typography } from '@nevo/ui';
 import type { WorktreeFiles } from '@nevo/specflow-contracts/specs';
 import { formatFileSize } from '../../../../../shared/file-size/formatFileSize';
-import { MONO } from '../CloseGroup';
+import { MONO } from './PathList';
 
 /** A list of files that may have hundreds of rows: it scrolls in itself, so what follows stays near. */
 export const LONG_LIST = '-mx-1 my-0 max-h-64 min-w-0 list-none overflow-y-auto px-1 py-0';
@@ -42,7 +42,7 @@ function FileList({
 
   return (
     <section className="grid min-w-0 gap-1" aria-label={title}>
-      <Typography as="h3" variant="label-sm">
+      <Typography as="h3" variant="label-sm" className="text-content-primary">
         {title}
       </Typography>
       {destination === undefined ? null : (
@@ -78,14 +78,7 @@ function FileList({
 }
 
 /** What happens to the files nobody has to decide about: build output is deleted, notes are copied. */
-export function WorktreeFileLists({
-  files,
-  namesDestination,
-}: {
-  readonly files: WorktreeFiles;
-  /** Where the notes are copied to, when the fact above does not say it. */
-  readonly namesDestination: boolean;
-}) {
+export function WorktreeFileLists({ files }: { readonly files: WorktreeFiles }) {
   const { t } = useTranslation();
 
   return (
@@ -97,7 +90,7 @@ export function WorktreeFileLists({
       />
       <FileList
         title={t('workflowExecution.close.worktree.copied')}
-        {...(namesDestination ? { destination: files.copy.destination } : {})}
+        destination={files.copy.destination}
         entries={files.copy.entries}
         count={files.copy.count}
       />

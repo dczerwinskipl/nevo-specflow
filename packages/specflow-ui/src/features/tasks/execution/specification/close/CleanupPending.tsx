@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import { Trans, useTranslation } from 'react-i18next';
-import { Button, InlineNote } from '@nevo/ui';
+import { Button } from '@nevo/ui';
 import type { CloseCleanup } from '@nevo/specflow-contracts/specs';
 import type { CloseOperation } from '../../api';
 import type { WorkflowRefusal } from '../../refusal';
 import { closeRefusalKey } from '../closeDialogOutcome';
 import { CopyAction } from '../CopyAction';
-import { SessionLinks, type SpecificationSession } from './AgentWorking';
+import { MONO } from './PathList';
 import { pendingStateOf, type PendingState } from './pendingState';
 import type { ContinuedClose } from './usePendingClose';
 import type { WorktreeChoice } from './useWorktreeChoice';
@@ -53,7 +53,10 @@ const SHORT_COMMIT = 7;
 
 export interface PendingStatus {
   readonly title: string;
-  readonly detail?: ReactNode;
+  /** One short line. */
+  readonly detail?: string;
+  /** What to do, when it needs a commit or a command: behind a disclosure in the dialog. */
+  readonly how?: ReactNode;
 }
 
 /**
@@ -74,23 +77,29 @@ export function unprovenMerge(
         ? 'changedTarget'
         : 'unprovenMerge';
 
+  const line = t(`workflowExecution.close.pending.${key}.line`, {
+    branch,
+    commit: commit.slice(0, SHORT_COMMIT),
+  });
+
   return {
     title: t(`workflowExecution.close.pending.${key}.title`, { branch }),
-    detail: (
-      <>
-        {t(`workflowExecution.close.pending.${key}.line`, {
-          branch,
-          commit: commit.slice(0, SHORT_COMMIT),
-        })}{' '}
-        {key === 'changedTarget' ? null : (
-          <CopyAction text={commit} label={t('git.changes.copySha')} />
-        )}
-      </>
-    ),
+    ...(key === 'changedTarget'
+      ? { detail: line }
+      : {
+          how: (
+            <span>
+              {line} <CopyAction text={commit} label={t('git.changes.copySha')} />
+            </span>
+          ),
+        }),
   };
 }
 
-/** What is left of a Close, or what refused to finish it, in the words of the dialog and Overview. */
+/**
+ * What is left of a Close, in the words of the dialog and Overview. When the request to continue was
+ * refused, or its answer lost, the line says that.
+ */
 export function pendingStatus(
   t: TFunction,
   operation: CloseOperation,
@@ -101,12 +110,22 @@ export function pendingStatus(
     return unprovenMerge(t, refusal.unfinishedMerge, operation.mergeState);
   }
 
+  const title = titleOf(t, pendingStateOf(operation));
+  if (refusal) {
+    const how = howToResolve(t, refusal, operation);
+
+    return {
+      title,
+      detail: refusal.outcomeUnknown
+        ? t('workflowExecution.close.pending.noAnswer')
+        : refusalText(t, refusal),
+      ...(how ? { how } : {}),
+    };
+  }
+
   const detail = detailOf(t, operation, continued);
 
-  return {
-    title: titleOf(t, pendingStateOf(operation)),
-    ...(detail === undefined ? {} : { detail }),
-  };
+  return { title, ...(detail === undefined ? {} : { detail }) };
 }
 
 /** The files are listed and the person can decide about them; else the removal is tried again. */
@@ -115,21 +134,56 @@ export const asksAboutFiles = (cleanup: CloseCleanup | undefined) =>
   cleanup.files.keepOnly === undefined &&
   cleanup.files.ask.count > 0;
 
-const CODE = <code className="font-mono text-content-primary [overflow-wrap:anywhere]" />;
+const CODE = <code className={MONO} />;
 
-/** The command that shows how far the Close `operationId` got. */
-export function InspectClose({ operationId }: { readonly operationId: string }) {
+/**
+ * What to do about a refusal that the command line explains or resolves: how far the Close
+ * `operationId` got, which check of the Specification stops it, or another way to close. Nothing when
+ * the line says it all.
+ */
+export function howToResolve(
+  t: TFunction,
+  refusal: WorkflowRefusal,
+  { specId, operationId }: { readonly specId?: string; readonly operationId?: string | undefined },
+): ReactNode {
+  if (refusal.outcomeUnknown) {
+    return undefined;
+  }
+
+  if (refusal.code === 'CLOSE_RECOVERY_REQUIRED') {
+    return operationId && <Command text="inspect" command={`close-inspect ${operationId}`} />;
+  }
+
+  switch (closeRefusalKey(refusal)) {
+    case 'workflowExecution.close.refusal.preflight':
+    case 'workflowExecution.close.refusal.unknown':
+      return specId && <Command text="findReason" command={`close ${specId} --preview`} />;
+    case 'workflowExecution.close.refusal.sharedWorktree':
+      return t('workflowExecution.close.sharedWorktreeHow');
+    default:
+      return undefined;
+  }
+}
+
+function Command({
+  text,
+  command,
+}: {
+  readonly text: 'inspect' | 'findReason';
+  /** After `nevo-specflow specs`. */
+  readonly command: string;
+}) {
   const { t } = useTranslation();
-  const command = `nevo-specflow specs close-inspect ${operationId}`;
+  const full = `nevo-specflow specs ${command}`;
 
   return (
-    <span className="block text-body-sm">
+    <span>
       <Trans
-        i18nKey="workflowExecution.close.inspect"
-        values={{ command }}
+        i18nKey={`workflowExecution.close.${text}`}
+        values={{ command: full }}
         components={{ code: CODE }}
       />{' '}
-      <CopyAction text={command} label={t('workflowExecution.close.failedCommits.copyCommand')} />
+      <CopyAction text={full} label={t('workflowExecution.close.failedCommits.copyCommand')} />
     </span>
   );
 }
@@ -139,7 +193,7 @@ function refusalText(t: TFunction, refusal: WorkflowRefusal): string {
   const text = t(closeRefusalKey(refusal));
   switch (refusal.documentCause) {
     case 'commit-uncommitted':
-      return `${t('workflowExecution.close.heldBy.checkout')}. ${text}`;
+      return `${t('workflowExecution.close.uncommitted.title')}. ${text}`;
     case 'commit-failed':
       return `${t('workflowExecution.close.documentCommitFailed')}. ${text}`;
     default:
@@ -152,41 +206,6 @@ export const workingSessions = (refusal: WorkflowRefusal | undefined): readonly 
   refusal?.closeReason === 'agent-working'
     ? refusal.blockers.flatMap(({ subjectIds }) => subjectIds)
     : [];
-
-/**
- * The request to continue was refused, or its answer was lost. A merge that is not proven is the
- * status itself ({@link pendingStatus}).
- */
-export function ContinueRefused({
-  refusal,
-  operationId,
-  sessions = [],
-}: {
-  readonly refusal: WorkflowRefusal | undefined;
-  /** The Close that was continued. */
-  readonly operationId: string;
-  /** To name the Session of an agent that still works. */
-  readonly sessions?: readonly SpecificationSession[] | undefined;
-}) {
-  const { t } = useTranslation();
-  if (!refusal || refusal.unfinishedMerge) {
-    return null;
-  }
-
-  return (
-    <InlineNote tone="attention" role="status">
-      <span className="[overflow-wrap:anywhere]">
-        {refusal.outcomeUnknown
-          ? t('workflowExecution.close.pending.noAnswer')
-          : refusalText(t, refusal)}
-        {refusal.code === 'CLOSE_RECOVERY_REQUIRED' && !refusal.outcomeUnknown ? (
-          <InspectClose operationId={operationId} />
-        ) : null}
-        <SessionLinks ids={workingSessions(refusal)} sessions={sessions} />
-      </span>
-    </InlineNote>
-  );
-}
 
 /**
  * Remove the worktree or Try removing again, and beside it Keep the worktree once the Close itself
@@ -215,7 +234,9 @@ export function CleanupActions({
       >
         {choice.keeps
           ? t('workflowExecution.close.files.keep')
-          : t('workflowExecution.close.pending.remove')}
+          : continued.removes
+            ? t('workflowExecution.close.pending.removing')
+            : t('workflowExecution.close.pending.remove')}
       </Button>
     );
   }
@@ -243,9 +264,11 @@ export function CleanupActions({
         >
           {continued.refusal?.unfinishedMerge
             ? t('workflowExecution.close.tryAgain')
-            : state === 'worktree-in-use'
-              ? t('workflowExecution.close.pending.tryRemoving')
-              : t('workflowExecution.close.pending.remove')}
+            : continued.removes
+              ? t('workflowExecution.close.pending.removing')
+              : state === 'worktree-in-use'
+                ? t('workflowExecution.close.pending.tryRemoving')
+                : t('workflowExecution.close.pending.remove')}
         </Button>
       )}
     </>

@@ -6,19 +6,18 @@ import type { SessionSummary } from '../../../../specs/read-model';
 import { useOpenSession } from '../../agent/useOpenSession';
 import { usePolling } from '../../agent/usePolling';
 import { Fact } from './Fact';
+import { Row, Rows } from './Row';
 
 /** A Session of the Specification, to name the one that works and to see it end. */
 export type SpecificationSession = Pick<SessionSummary, 'id' | 'title' | 'navigationStatus'>;
 
-/** Links to Sessions by their titles; nothing without an id or without a router. */
+/** On the Overview, links to Sessions by their titles; nothing without an id or without a router. */
 export function SessionLinks({
   ids,
   sessions,
-  onLeave,
 }: {
   readonly ids: readonly string[];
   readonly sessions: readonly SpecificationSession[];
-  readonly onLeave?: () => void;
 }) {
   const { t } = useTranslation();
   const openSession = useOpenSession();
@@ -29,13 +28,7 @@ export function SessionLinks({
   return (
     <span className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-body-sm">
       {ids.map((id) => (
-        <TextAction
-          key={id}
-          onClick={() => {
-            onLeave?.();
-            openSession(id);
-          }}
-        >
+        <TextAction key={id} onClick={() => openSession(id)}>
           {sessions.find((session) => session.id === id)?.title ??
             t('workflowExecution.nowGrammar.openSession')}
         </TextAction>
@@ -102,6 +95,7 @@ export function AgentWorking({
 }) {
   const { t } = useTranslation();
   const { workflowExecutionApi } = useAppServices();
+  const openSession = useOpenSession();
   const [found, setFound] = useState<readonly string[]>([]);
   const wasBusy = useRef(false);
   const mounted = useRef(false);
@@ -133,14 +127,32 @@ export function AgentWorking({
   });
 
   return (
-    <Fact
-      tone="attention"
-      title={t('workflowExecution.close.agent.title')}
-      detail={t('workflowExecution.close.agent.line')}
-    >
-      {ids.length > 0 ? (
-        <SessionLinks ids={ids} sessions={sessions} onLeave={onLeave} />
-      ) : undefined}
-    </Fact>
+    <div className="grid min-w-0 gap-5">
+      <Fact
+        tone="attention"
+        title={t('workflowExecution.close.agent.title')}
+        detail={t('workflowExecution.close.agent.line')}
+      />
+      {openSession && ids.length > 0 ? (
+        <Rows>
+          {ids.map((id) => (
+            <Row
+              key={id}
+              name={
+                sessions.find((session) => session.id === id)?.title ??
+                t('workflowExecution.close.agent.session')
+              }
+              action={{
+                label: t('workflowExecution.nowGrammar.openSession'),
+                onSelect: () => {
+                  onLeave();
+                  openSession(id);
+                },
+              }}
+            />
+          ))}
+        </Rows>
+      ) : null}
+    </div>
   );
 }

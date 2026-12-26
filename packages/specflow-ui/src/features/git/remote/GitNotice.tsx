@@ -24,6 +24,24 @@ export function GitDetails({ children }: { readonly children: string }) {
   );
 }
 
+/** The line without an icon, under a status that has one; what Git printed waits behind Details. */
+export function PlainGitNotice({
+  text,
+  detail,
+}: {
+  readonly text: Message | string;
+  readonly detail?: string | undefined;
+}) {
+  const say = useMessage();
+
+  return (
+    <div className="grid min-w-0 gap-1 text-body-sm text-content-secondary" role="status">
+      <p className="[overflow-wrap:anywhere]">{say(text)}</p>
+      {detail ? <GitDetails>{detail}</GitDetails> : null}
+    </div>
+  );
+}
+
 /** One line on what did not work, with its action; what Git printed waits behind Details. */
 export function GitNotice({
   tone,

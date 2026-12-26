@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { CheckboxField, InlineNote, RadioGroup, RadioGroupOption, Typography } from '@nevo/ui';
 import type { WorktreeFiles } from '@nevo/specflow-contracts/specs';
-import { MONO } from '../CloseGroup';
+import { MONO } from './PathList';
 import { FileSize, LONG_LIST } from './WorktreeFileLists';
 import type { WorktreeChoice } from './useWorktreeChoice';
 
@@ -29,6 +29,11 @@ export function WorktreeFilesChoice({
     return null;
   }
 
+  const counts = t('workflowExecution.close.files.counts', {
+    kept: files.ask.count - choice.deleted,
+    deleted: choice.deleted,
+  });
+
   return (
     <section className="grid min-w-0 gap-3" aria-labelledby={titleId} data-close-files="">
       <div className="grid gap-1">
@@ -36,7 +41,9 @@ export function WorktreeFilesChoice({
           {t('workflowExecution.close.files.title')}
         </Typography>
         {changed ? (
-          <InlineNote role="status">{t('workflowExecution.close.files.changed')}</InlineNote>
+          <Typography as="p" role="status" variant="body-sm" className="text-content-secondary">
+            {t('workflowExecution.close.files.changed')}
+          </Typography>
         ) : null}
       </div>
       <RadioGroup
@@ -79,16 +86,13 @@ export function WorktreeFilesChoice({
                 </li>
               ))}
             </ul>
-            <InlineNote
-              tone={choice.deleted > 0 ? 'attention' : 'info'}
+            <div
               role="status"
+              className="text-body-sm text-content-secondary"
               data-close-files-counts=""
             >
-              {t('workflowExecution.close.files.counts', {
-                kept: files.ask.count - choice.deleted,
-                deleted: choice.deleted,
-              })}
-            </InlineNote>
+              {choice.deleted > 0 ? <InlineNote tone="attention">{counts}</InlineNote> : counts}
+            </div>
           </div>
         )}
         <RadioGroupOption

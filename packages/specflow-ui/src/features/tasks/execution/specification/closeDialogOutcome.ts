@@ -467,30 +467,6 @@ function heldBy(refusal: WorkflowRefusal | undefined): CloseDialogOutcome | unde
   };
 }
 
-/**
- * Who holds the checkout, for the status: another Specification (`other`), only the one being closed
- * (`own`), or files of several kinds or of no named Specification (`checkout`).
- */
-export function uncommittedHolder(
-  hold: UncommittedHoldDetails | undefined,
-  specId: string,
-): 'other' | 'own' | 'checkout' {
-  if (hold && hold.owners.length > 0 && (hold.attempts?.length ?? 0) > 0) {
-    return 'checkout';
-  }
-
-  const specifications = (hold?.owners ?? []).flatMap((owner) =>
-    owner.kind === 'specification' ? [owner.specId] : [],
-  );
-  if (specifications.some((id) => id !== specId)) {
-    return 'other';
-  }
-
-  return specifications.length > 0 && specifications.length === hold?.owners.length
-    ? 'own'
-    : 'checkout';
-}
-
 const NO_FACTS: WorkflowRefusal = {
   gates: [],
   blockers: [],

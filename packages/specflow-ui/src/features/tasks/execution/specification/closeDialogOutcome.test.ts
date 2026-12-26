@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CloseMerge, CloseResult, RepositoryBlocker } from '@nevo/specflow-contracts/specs';
 import type { WorkflowRefusal } from '../refusal';
 import { askingWorktree } from './close/close.stories-support';
-import { closeDialogOutcome, uncommittedHolder, type CloseDialogFacts } from './closeDialogOutcome';
+import { closeDialogOutcome, type CloseDialogFacts } from './closeDialogOutcome';
 
 const refusal = (code: string, extra: Partial<WorkflowRefusal> = {}): WorkflowRefusal => ({
   code,
@@ -268,16 +268,6 @@ describe('closeDialogOutcome', () => {
       reasonKey: 'workflowExecution.close.refusal.workflowStateUncommitted',
       uncommitted: facts,
     });
-    // Who holds the checkout, for the status.
-    expect(uncommittedHolder(facts, 'this-spec')).toBe('other');
-    expect(uncommittedHolder(facts, other.specId)).toBe('own');
-    expect(
-      uncommittedHolder(
-        { ...facts, owners: [{ kind: 'definitions', count: 1, paths: ['.nevo/a.yaml'] }] },
-        'this-spec',
-      ),
-    ).toBe('checkout');
-    expect(uncommittedHolder(undefined, 'this-spec')).toBe('checkout');
     // The step finish is named only when a step is in progress there.
     expect(ledger({ ...facts, owners: [{ ...other, stepInProgress: true }] })).toMatchObject({
       reasonKey: 'workflowExecution.close.refusal.workflowStateUncommittedStep',

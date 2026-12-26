@@ -1,18 +1,16 @@
-import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Typography } from '@nevo/ui';
 import type { CloseRefusalBlocker } from '@nevo/specflow-contracts/specs';
-import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { SemanticSupportingLine } from '../../../../shared/operational-list';
 import { taskStatusSupporting } from '../../read-model/statusPresentation';
 import { TextAction } from '../../../../shared/actions';
 
 export const ITEMS_SHOWN = 5;
 
-type Group = 'sessions' | 'workflow' | 'tasks' | 'broken' | 'writes' | 'state';
+export type BlockerGroup = 'sessions' | 'workflow' | 'tasks' | 'broken' | 'writes' | 'state';
 
 /** Which group each blocker kind belongs to; the group order is fixed. */
-const GROUP_OF: Record<CloseRefusalBlocker['kind'], Group> = {
+export const GROUP_OF: Record<CloseRefusalBlocker['kind'], BlockerGroup> = {
   'specification-run': 'workflow',
   'draft-tasks': 'tasks',
   'on-hold-tasks': 'tasks',
@@ -25,16 +23,8 @@ const GROUP_OF: Record<CloseRefusalBlocker['kind'], Group> = {
   'session-turn-running': 'sessions',
 };
 
-/** Close: Workflow → Unfinished tasks → Pending writes; Abandon starts with Pending writes. */
-const CLOSE_ORDER: readonly Group[] = [
-  'sessions',
-  'workflow',
-  'tasks',
-  'broken',
-  'writes',
-  'state',
-];
-const ABANDON_ORDER: readonly Group[] = [
+/** Pending writes first: an abandon waits only for those. */
+const ORDER: readonly BlockerGroup[] = [
   'writes',
   'state',
   'sessions',
@@ -43,9 +33,10 @@ const ABANDON_ORDER: readonly Group[] = [
   'broken',
 ];
 
-const taskIdsOf = (
+/** The blocking Tasks of a group. */
+export const taskIdsOf = (
   blockers: readonly CloseRefusalBlocker[],
-  group: Group,
+  group: BlockerGroup,
   tasks: ReadonlyMap<string, BlockerTask>,
 ) => [
   ...new Set(
@@ -55,89 +46,6 @@ const taskIdsOf = (
       .filter((id) => tasks.has(id)),
   ),
 ];
-
-/** Where the Specification's workflow stands: its current step, and whether it waits for Tasks. */
-export interface WorkflowAt {
-  readonly stepTitle?: string;
-  readonly waiting: boolean;
-}
-
-export function workflowAtOf(position: WorkflowActionProjection['position']): WorkflowAt {
-  switch (position.kind) {
-    case 'waiting':
-      return { stepTitle: position.step.title, waiting: true };
-    case 'active':
-      return { stepTitle: position.step.title, waiting: false };
-    case 'ready':
-      return { stepTitle: position.next.step.title, waiting: false };
-    default:
-      return { waiting: false };
-  }
-}
-
-/**
- * Why a Specification cannot close, as one list of clauses with counts ("its workflow is waiting
- * for 4 unfinished tasks and 1 task document is still being saved"). The workflow waits for Tasks
- * only on its wait step; on any other step it is "still at" that step and the unfinished Tasks are
- * a clause of their own.
- */
-export function closeReasons(
-  t: TFunction,
-  locale: string,
-  blockers: readonly CloseRefusalBlocker[],
-  tasks: ReadonlyMap<string, BlockerTask>,
-  at: WorkflowAt = { waiting: false },
-): string {
-  const has = (group: Group) => blockers.some((blocker) => GROUP_OF[blocker.kind] === group);
-  const unfinished = taskIdsOf(blockers, 'tasks', tasks).length;
-  const reasons: string[] = [];
-  if (has('sessions')) {
-    // An agent works in the worktree Close would remove (subjects are Session ids).
-    const sessions = blockers
-      .filter((blocker) => GROUP_OF[blocker.kind] === 'sessions')
-      .reduce((count, blocker) => count + blocker.subjectIds.length, 0);
-    reasons.push(t('workflowExecution.close.reason.sessions', { count: sessions }));
-  }
-
-  if (has('workflow') && at.waiting && unfinished > 0) {
-    reasons.push(t('workflowExecution.close.reason.waiting', { count: unfinished }));
-  } else {
-    if (has('workflow')) {
-      reasons.push(
-        at.stepTitle !== undefined
-          ? t('workflowExecution.close.reason.atStep', { step: at.stepTitle })
-          : t('workflowExecution.close.reason.workflow'),
-      );
-    }
-
-    if (unfinished > 0) {
-      reasons.push(t('workflowExecution.close.reason.unfinished', { count: unfinished }));
-    }
-  }
-
-  if (has('broken')) {
-    reasons.push(
-      t('workflowExecution.close.reason.broken', {
-        count: taskIdsOf(blockers, 'broken', tasks).length,
-      }),
-    );
-  }
-
-  if (has('writes')) {
-    const saving = taskIdsOf(blockers, 'writes', tasks).length;
-    reasons.push(
-      saving > 0
-        ? t('workflowExecution.close.reason.saving', { count: saving })
-        : t('workflowExecution.close.reason.change'),
-    );
-  }
-
-  if (has('state')) {
-    reasons.push(t('workflowExecution.close.reason.state'));
-  }
-
-  return new Intl.ListFormat(locale, { type: 'conjunction' }).format(reasons);
-}
 
 export interface BlockerTask {
   readonly id: string;
@@ -150,54 +58,96 @@ export interface BlockerTask {
   readonly holdReason?: string;
 }
 
-export interface BlockerGroupsProps {
-  readonly blockers: readonly CloseRefusalBlocker[];
-  readonly order: 'close' | 'abandon';
-  /** The Specification's Tasks by id, to name each blocking Task and its state. */
+/**
+ * The blocking Tasks, at most five (then "and N more" where there is a way to all of them): each a
+ * link with its key and why it blocks.
+ */
+export function BlockingTasks({
+  ids,
+  group,
+  tasks,
+  onOpenTask,
+  onSeeTasks,
+}: {
+  readonly ids: readonly string[];
+  readonly group: BlockerGroup;
+  /** The Specification's Tasks by id, to name each one and its state. */
   readonly tasks: ReadonlyMap<string, BlockerTask>;
   readonly onOpenTask: (taskId: string) => void;
-  readonly onSeeWorkflow?: () => void;
   readonly onSeeTasks?: () => void;
-  /** Where the workflow stands, to explain the Workflow group; a generic explanation without it. */
-  readonly workflowAt?: WorkflowAt;
+}) {
+  const { t } = useTranslation();
+  const shown = ids.slice(0, ITEMS_SHOWN);
+  const more = ids.length - shown.length;
+
+  return (
+    <ul className="grid gap-2">
+      {shown.map((id) => {
+        const task = tasks.get(id);
+
+        return (
+          <li key={id} className="grid min-w-0 gap-0.5 text-body-sm" data-task-id={id}>
+            {/* As on a Task row: the title, then the id on its own secondary line. */}
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              <TextAction className="font-normal" onClick={() => onOpenTask(id)}>
+                {task?.title ?? id}
+              </TextAction>
+            </span>
+            {task?.title ? (
+              <span
+                className="min-w-0 font-mono text-content-muted [overflow-wrap:anywhere]"
+                data-task-identity=""
+              >
+                {id}
+              </span>
+            ) : null}
+            {/* A pending write names what is being saved, not the status of the Task. */}
+            {group === 'writes' ? (
+              <span className="text-content-muted">{t('workflowExecution.exit.saving')}</span>
+            ) : task ? (
+              <SemanticSupportingLine line={taskStatusSupporting(task.statusId, task.state)} />
+            ) : null}
+            {group !== 'writes' && task?.statusId === 'on-hold' && task.holdReason ? (
+              <span className="text-content-secondary">{task.holdReason}</span>
+            ) : null}
+          </li>
+        );
+      })}
+      {more > 0 && onSeeTasks ? (
+        <li className="text-body-sm">
+          <TextAction onClick={onSeeTasks}>
+            {t('workflowExecution.exit.more', { count: more })}
+          </TextAction>
+        </li>
+      ) : null}
+    </ul>
+  );
 }
 
 /**
- * What keeps a Specification from ending, grouped in a fixed order: each group with one
- * explanation, at most five Tasks (then "and N more"; the heading counts them) with a link and their
- * status, and its resolving action.
+ * What keeps a Specification from being abandoned, grouped in a fixed order: each group with one
+ * explanation and its Tasks (the heading counts them). The Close shows its own as rows
+ * (`WorkflowBlockers`).
  */
 export function BlockerGroups({
   blockers,
-  order,
   tasks,
   onOpenTask,
-  onSeeWorkflow,
-  onSeeTasks,
-  workflowAt,
-}: BlockerGroupsProps) {
+}: {
+  readonly blockers: readonly CloseRefusalBlocker[];
+  readonly tasks: ReadonlyMap<string, BlockerTask>;
+  readonly onOpenTask: (taskId: string) => void;
+}) {
   const { t } = useTranslation();
-  const groups = (order === 'close' ? CLOSE_ORDER : ABANDON_ORDER).flatMap((group) => {
-    const members = blockers.filter((blocker) => GROUP_OF[blocker.kind] === group);
-    if (members.length === 0) {
-      return [];
-    }
-
-    return [{ group, taskIds: taskIdsOf(blockers, group, tasks) }];
-  });
+  const groups = ORDER.filter((group) =>
+    blockers.some((blocker) => GROUP_OF[blocker.kind] === group),
+  );
 
   return (
     <div className="grid gap-5">
-      {groups.map(({ group, taskIds }) => {
+      {groups.map((group) => {
         const title = t(`workflowExecution.exit.group.${group}`);
-        const shown = taskIds.slice(0, ITEMS_SHOWN);
-        const more = taskIds.length - shown.length;
-        const action =
-          group === 'workflow' && onSeeWorkflow
-            ? { label: t('workflowExecution.exit.seeWorkflow'), onSelect: onSeeWorkflow }
-            : (group === 'tasks' || group === 'broken') && onSeeTasks
-              ? { label: t('workflowExecution.exit.goToTasks'), onSelect: onSeeTasks }
-              : undefined;
+        const taskIds = taskIdsOf(blockers, group, tasks);
 
         return (
           <section key={group} className="grid gap-2" aria-label={title}>
@@ -209,63 +159,11 @@ export function BlockerGroups({
                   : title}
               </Typography>
               <Typography as="p" variant="body-sm" className="text-content-secondary">
-                {group === 'workflow' && workflowAt?.stepTitle !== undefined && !workflowAt.waiting
-                  ? t('workflowExecution.exit.explanation.workflowAtStep', {
-                      step: workflowAt.stepTitle,
-                    })
-                  : t(`workflowExecution.exit.explanation.${group}`)}
+                {t(`workflowExecution.exit.explanation.${group}`)}
               </Typography>
             </div>
-            {shown.length > 0 ? (
-              <ul className="grid gap-2">
-                {shown.map((id) => {
-                  const task = tasks.get(id);
-
-                  return (
-                    <li key={id} className="grid min-w-0 gap-0.5 text-body-sm" data-task-id={id}>
-                      {/* As on a Task row: the title, then the id on its own secondary line. */}
-                      <span className="min-w-0 [overflow-wrap:anywhere]">
-                        <TextAction className="font-normal" onClick={() => onOpenTask(id)}>
-                          {task?.title ?? id}
-                        </TextAction>
-                      </span>
-                      {task?.title ? (
-                        <span
-                          className="min-w-0 font-mono text-content-muted [overflow-wrap:anywhere]"
-                          data-task-identity=""
-                        >
-                          {id}
-                        </span>
-                      ) : null}
-                      {/* A pending write names what is being saved, not the status of the Task. */}
-                      {group === 'writes' ? (
-                        <span className="text-content-muted">
-                          {t('workflowExecution.exit.saving')}
-                        </span>
-                      ) : task ? (
-                        <SemanticSupportingLine
-                          line={taskStatusSupporting(task.statusId, task.state)}
-                        />
-                      ) : null}
-                      {group !== 'writes' && task?.statusId === 'on-hold' && task.holdReason ? (
-                        <span className="text-content-secondary">{task.holdReason}</span>
-                      ) : null}
-                    </li>
-                  );
-                })}
-                {more > 0 && onSeeTasks ? (
-                  <li className="text-body-sm">
-                    <TextAction onClick={onSeeTasks}>
-                      {t('workflowExecution.exit.more', { count: more })}
-                    </TextAction>
-                  </li>
-                ) : null}
-              </ul>
-            ) : null}
-            {action ? (
-              <div className="text-body-sm">
-                <TextAction onClick={action.onSelect}>{action.label}</TextAction>
-              </div>
+            {taskIds.length > 0 ? (
+              <BlockingTasks ids={taskIds} group={group} tasks={tasks} onOpenTask={onOpenTask} />
             ) : null}
           </section>
         );

@@ -88,6 +88,8 @@ export interface ContinuedClose {
   readonly filesChanged: boolean;
   readonly refusal?: WorkflowRefusal;
   readonly isPending: boolean;
+  /** The request that runs is not the one that keeps the worktree. */
+  readonly removes: boolean;
   readonly send: (operation: CloseOperation, files?: CloseFilesChoice) => void;
   /** The same request again. */
   readonly retry: () => void;
@@ -140,6 +142,7 @@ export function useContinueClose(specId: string, onCompleted?: () => void): Cont
     filesChanged: answer?.filesChanged ?? false,
     ...(resume.isError ? { refusal: workflowRefusalOf(resume.error) } : {}),
     isPending: resume.isPending,
+    removes: resume.isPending && resume.variables.files?.worktree !== 'keep',
     send: (operation, files) => resume.mutate({ operation, ...(files ? { files } : {}) }),
     retry: () => resume.variables && resume.mutate(resume.variables),
     forgetRefusal: resume.reset,

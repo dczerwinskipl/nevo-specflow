@@ -145,6 +145,7 @@ it('removes the worktree of a merged archive with a new Close, never by resuming
   expect(await screen.findByText('The branch is already in', { exact: false })).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Remove the worktree' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Remove the worktree' }));
+  expect(await screen.findByRole('button', { name: 'Removing…' })).toBeTruthy();
   await waitFor(() => expect(closeWorktree).toHaveBeenCalledWith(SPEC, { operationId: 'op-2' }));
   expect(resumeClose).not.toHaveBeenCalled();
 });

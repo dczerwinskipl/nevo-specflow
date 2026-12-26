@@ -49,11 +49,9 @@ describe('IntegrationBranchChoice', () => {
     ]);
     expect(screen.getByText('Remote default (origin) · SSO sign-in started from it')).toBeTruthy();
     expect(screen.getByText('Checked out in the main folder')).toBeTruthy();
-    expect(setting()).toBe('git:\n  integrationTargetBranch: <choose a branch>');
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Copy setting' }).disabled).toBe(
-      true,
-    );
-    expect(screen.getByText('Choose a branch first')).toBeTruthy();
+    // The setting shows once there is a branch to name.
+    expect(screen.queryByLabelText('Setting for .nevo/config.yaml')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy setting' })).toBeNull();
   });
 
   it('copies the setting with the chosen branch', async () => {
@@ -63,9 +61,7 @@ describe('IntegrationBranchChoice', () => {
 
     fireEvent.click(screen.getByRole('radio', { name: 'develop' }));
     expect(setting()).toBe('git:\n  integrationTargetBranch: develop');
-    const copy = screen.getByRole<HTMLButtonElement>('button', { name: 'Copy setting' });
-    expect(copy.disabled).toBe(false);
-    fireEvent.click(copy);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy setting' }));
 
     await waitFor(() =>
       expect(writeText).toHaveBeenCalledWith('git:\n  integrationTargetBranch: develop'),
@@ -73,20 +69,21 @@ describe('IntegrationBranchChoice', () => {
     expect(await screen.findByText('Copied')).toBeTruthy();
   });
 
-  it('says so when no local branch can receive the Close', () => {
-    renderChoice({ ...blocker, candidates: [], otherBranches: [], otherBranchCount: 0 });
+  it('has nothing to choose when no local branch can receive the Close', () => {
+    const { container } = renderChoice({
+      ...blocker,
+      candidates: [],
+      otherBranches: [],
+      otherBranchCount: 0,
+    });
 
-    expect(screen.queryByRole('radio')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Copy setting' })).toBeNull();
-    expect(screen.getByText(/No local branch can receive it/)).toBeTruthy();
+    expect(container.textContent).toBe('');
   });
 });
 
 describe('the integration branch setting', () => {
   it('is two lines of YAML that keep the branch a string', () => {
-    expect(integrationTargetSetting(undefined, '<choose a branch>')).toBe(
-      'git:\n  integrationTargetBranch: <choose a branch>',
-    );
+    expect(integrationTargetSetting('develop')).toBe('git:\n  integrationTargetBranch: develop');
     expect(yamlScalar('release/2026.11')).toBe('release/2026.11');
     // Names YAML would read as a boolean, a number or syntax are quoted.
     expect(yamlScalar('yes')).toBe('"yes"');

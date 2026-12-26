@@ -1,7 +1,9 @@
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@nevo/ui';
 import type { RepositoryBlocker } from '@nevo/specflow-contracts/specs';
 import type { IntegrationPull } from '../../../../git';
+import type { RowAction } from './Row';
 
 /** Only an update of the branch, on Repository, clears it. */
 const isClearedByUpdate = ({ kind }: RepositoryBlocker) =>
@@ -20,10 +22,23 @@ export const shownBlockers = (repository: readonly RepositoryBlocker[]) =>
     ? repository.filter((blocker) => !isClearedByUpdate(blocker))
     : repository;
 
+/** Pull at a row; `onPulled` once nothing more is left to pull. */
+export const pullAction = (
+  t: TFunction,
+  pull: IntegrationPull,
+  onPulled: () => void,
+  disabled = false,
+): RowAction => ({
+  label: pull.pending ? t('git.remote.pulling') : t('git.remote.pull'),
+  busy: pull.pending,
+  disabled,
+  onSelect: () => pull.send(onPulled),
+});
+
 /**
  * The way on from what stops the branch: Pull for a local integration branch that is out of date (at
- * its row instead when something else stops it too), Open repository for an update that is not finished, Update branch where only that helps, each with
- * Check again beside it; else Check again.
+ * its row instead when something else stops it too), Open repository for an update that is not
+ * finished, Update branch where only that helps, each with Check again beside it; else Check again.
  */
 export function RepositoryActions({
   repository,

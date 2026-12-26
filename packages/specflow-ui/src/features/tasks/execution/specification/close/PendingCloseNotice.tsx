@@ -7,14 +7,8 @@ import {
   CloseSpecificationDialog,
   type CloseSpecificationDialogProps,
 } from '../CloseSpecificationDialog';
-import { useSessionsEnd } from './AgentWorking';
-import {
-  asksAboutFiles,
-  CleanupActions,
-  ContinueRefused,
-  pendingStatus,
-  workingSessions,
-} from './CleanupPending';
+import { SessionLinks, useSessionsEnd } from './AgentWorking';
+import { asksAboutFiles, CleanupActions, pendingStatus, workingSessions } from './CleanupPending';
 import { pendingStateOf, type PendingState } from './pendingState';
 import { useContinueClose, usePendingClose } from './usePendingClose';
 
@@ -110,13 +104,20 @@ function UnfinishedClose(subject: Subject) {
   }
 
   const state = pendingStateOf(pending);
-  const status = pendingStatus(t, pending, continued);
+  const { how, ...status } = pendingStatus(t, pending, continued);
   const note = (
-    <ContinueRefused
-      refusal={continued.refusal}
-      operationId={pending.operationId}
-      sessions={subject.sessions}
-    />
+    <>
+      {how ? (
+        <Typography
+          as="div"
+          variant="body-sm"
+          className="text-content-secondary [overflow-wrap:anywhere]"
+        >
+          {how}
+        </Typography>
+      ) : null}
+      <SessionLinks ids={workingSessions(continued.refusal)} sessions={subject.sessions ?? []} />
+    </>
   );
   // An archive whose merge was refused is finished by a new Close, which checks first.
   const plans = pending.status === 'requires-resolution';
@@ -140,7 +141,9 @@ function UnfinishedClose(subject: Subject) {
               {continued.refusal?.unfinishedMerge
                 ? t('workflowExecution.close.tryAgain')
                 : state === 'worktree-left'
-                  ? t('workflowExecution.close.pending.remove')
+                  ? continued.removes
+                    ? t('workflowExecution.close.pending.removing')
+                    : t('workflowExecution.close.pending.remove')
                   : t('workflowExecution.close.unfinished.finish')}
             </Button>
           }

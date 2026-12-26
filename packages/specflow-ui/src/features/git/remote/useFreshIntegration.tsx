@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { GitNotice } from './GitNotice';
+import { PlainGitNotice } from './GitNotice';
 import { LastFetchedNotice } from './LastFetchedNotice';
 import { pullErrorNotice, pullNotice } from './outcomes';
 import { useFetchFromRemote, usePulls, useRemoteRead } from './queries';
@@ -83,6 +83,7 @@ export function useFreshIntegration(
     fetching: waits && state ? t('git.remote.fetching', { remote: state.remote.name }) : undefined,
     notice: failure ? (
       <LastFetchedNotice
+        plain
         text={failure.text}
         // Without access, signing in is what helps: the age says nothing more.
         at={fetch?.failure?.kind === 'auth' ? undefined : fetch?.at}
@@ -92,7 +93,9 @@ export function useFreshIntegration(
       local?.canPull && local.branch === branch
         ? {
             pending: pull.isPending,
-            notice: refused ? <GitNotice {...refused} /> : undefined,
+            notice: refused ? (
+              <PlainGitNotice text={refused.text} detail={refused.detail} />
+            ) : undefined,
             send: (onPulled) =>
               pull.mutate(
                 { branch },

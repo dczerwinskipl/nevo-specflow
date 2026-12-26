@@ -3414,7 +3414,6 @@
       },
       "explanation": {
         "workflow": "The specification workflow has not ended. A wait for tasks ends by itself once every task is done or cancelled.",
-        "workflowAtStep": "The specification workflow has not ended: it is at “{{step}}”. Take its steps to the end.",
         "tasks": "Finish, cancel or remove each one.",
         "broken": "Their files do not match their workflow records. Repair or remove them.",
         "writes": "A save or another change is still in progress; it settles by itself in a moment.",
@@ -3422,7 +3421,6 @@
         "sessions": "An agent Session is working in this worktree. Wait for its Turn to finish or cancel it, then close."
       },
       "groupHeading": "{{title}} · {{count}}",
-      "groupCount": " · {{count}}",
       "more_one": "and {{count}} more",
       "more_few": "and {{count}} more",
       "more_many": "and {{count}} more",
@@ -3439,57 +3437,56 @@
       "abandonPrompt": "Not going to finish this work?",
       "abandonInstead": "Abandon instead",
       "afterAbandon": "Abandoned: “{{reason}}”",
-      "notDelivered": "Cancelled, not delivered",
       "failed": "Not closed",
       "reason": {
-        "waiting_one": "its workflow is waiting for {{count}} unfinished task",
-        "waiting_few": "its workflow is waiting for {{count}} unfinished tasks",
-        "waiting_many": "its workflow is waiting for {{count}} unfinished tasks",
-        "waiting_other": "its workflow is waiting for {{count}} unfinished tasks",
-        "workflow": "its workflow has not ended",
-        "atStep": "its workflow is still at “{{step}}”",
-        "unfinished_one": "{{count}} task is unfinished",
-        "unfinished_few": "{{count}} tasks are unfinished",
-        "unfinished_many": "{{count}} tasks are unfinished",
-        "unfinished_other": "{{count}} tasks are unfinished",
-        "broken_one": "{{count}} task is broken",
-        "broken_few": "{{count}} tasks are broken",
-        "broken_many": "{{count}} tasks are broken",
-        "broken_other": "{{count}} tasks are broken",
-        "saving_one": "{{count}} task document is still being saved",
-        "saving_few": "{{count}} task documents are still being saved",
-        "saving_many": "{{count}} task documents are still being saved",
-        "saving_other": "{{count}} task documents are still being saved",
-        "change": "a change is still being saved",
-        "state": "its workflow state cannot be read",
-        "sessions_one": "an agent Session is working in its worktree",
-        "sessions_few": "{{count}} agent Sessions are working in its worktree",
-        "sessions_many": "{{count}} agent Sessions are working in its worktree",
-        "sessions_other": "{{count}} agent Sessions are working in its worktree"
+        "waiting_one": "The workflow is waiting for {{count}} task",
+        "waiting_few": "The workflow is waiting for {{count}} tasks",
+        "waiting_many": "The workflow is waiting for {{count}} tasks",
+        "waiting_other": "The workflow is waiting for {{count}} tasks",
+        "workflow": "The workflow has not ended",
+        "atStep": "The workflow is at “{{step}}”",
+        "unfinished_one": "{{count}} unfinished task",
+        "unfinished_few": "{{count}} unfinished tasks",
+        "unfinished_many": "{{count}} unfinished tasks",
+        "unfinished_other": "{{count}} unfinished tasks",
+        "broken_one": "{{count}} broken task",
+        "broken_few": "{{count}} broken tasks",
+        "broken_many": "{{count}} broken tasks",
+        "broken_other": "{{count}} broken tasks",
+        "saving_one": "{{count}} document is being saved",
+        "saving_few": "{{count}} documents are being saved",
+        "saving_many": "{{count}} documents are being saved",
+        "saving_other": "{{count}} documents are being saved",
+        "change": "A change is being saved",
+        "state": "The workflow state cannot be read",
+        "sessions_one": "An agent is working in the worktree",
+        "sessions_few": "{{count}} agent Sessions are working in the worktree",
+        "sessions_many": "{{count}} agent Sessions are working in the worktree",
+        "sessions_other": "{{count}} agent Sessions are working in the worktree"
       },
       "refusal": {
-        "preflight": "A repository check stops the Close. To see which one, run “nevo-specflow specs close <specification id> --preview” in the project folder.",
-        "sharedWorktree": "Other specifications share this worktree, so it cannot be integrated for this one alone. Close the whole workspace, or archive this specification without integration from the command line.",
-        "conflict": "The project changed while Close was being prepared. Check again to read it once more.",
-        "unavailable": "The specification files cannot be read now. Check that its checkout is present, then check again.",
+        "preflight": "A repository check stops the Close.",
+        "sharedWorktree": "Other Specifications share this worktree.",
+        "conflict": "The project changed meanwhile. Check again.",
+        "unavailable": "The Specification files cannot be read. Check that their folder exists.",
         "recovery": "The Close stopped part way.",
-        "gitConfig": "The git section of .nevo/config.yaml is invalid or incomplete. Correct it, then check again.",
-        "git": "Git cannot run in the project folder now. Check the repository, then check again.",
-        "documentsPending": "Saved documents in this checkout are still being committed. Wait a moment, then check again.",
-        "commitBlocked": "Git does not accept a commit on this branch now. Check the branch protection and the repository state, then check again.",
+        "gitConfig": "Correct the git section of .nevo/config.yaml.",
+        "git": "Git cannot run in the project folder. Check the repository.",
+        "documentsPending": "Documents are still being committed. Wait a moment.",
+        "commitBlocked": "Git does not accept a commit on this branch. Check its protection.",
         "engine": "Close is not available in this Runtime.",
-        "unknown": "Close did not start, and the reason cannot be shown here. Check again; if it fails again, run “nevo-specflow specs close <specification id> --preview” in the project folder.",
+        "unknown": "SpecFlow does not know the reason.",
         "documentsUncommitted": "Commit them in that specification's Documents or with Git.",
         "workflowStateUncommitted": "Commit them with Git.",
         "workflowStateUncommittedStep": "Commit them with Git, or finish the step in progress there.",
         "uncommittedAbandoned": "Commit them with Git.",
         "uncommittedGit": "Commit them with Git.",
-        "agentCommitFailed": "An agent finished its work, but its commit failed. Retry the commit below, then check again.",
-        "agentAndOthers": "Each group below says how to commit its files.",
+        "agentCommitFailed": "Retry the commit of the agent.",
+        "agentAndOthers": "Commit them first.",
         "documentsFailed": "Retry or resolve it in Documents.",
-        "securedWorkUnreadable": "The agents' discarded work of this specification cannot be read, so Close cannot name what it would delete, and nothing is deleted. Check the repository, then check again.",
-        "securedWorkChanged": "The agents' discarded work changed since this check, so Close would not delete exactly what was named. Nothing changed. Check again to see it as it is now.",
-        "setAsideWork": "This specification has stashed changes, and Close never deletes them. Restore or drop them from their task, then check again.",
+        "securedWorkUnreadable": "The discarded work of agents cannot be read. Check the repository.",
+        "securedWorkChanged": "The discarded work of agents changed meanwhile. Check again.",
+        "setAsideWork": "Restore or drop the stashed changes first.",
         "agentWorking": "An agent is still working. Wait until the session ends.",
         "heldByOperation": "Another operation is using the branch or its worktree. Try again when it ends.",
         "operationPending": "An earlier Close is not finished. Check again.",
@@ -3506,11 +3503,6 @@
           "integrationTarget": "the checkout it is integrated into"
         },
         "uncommitted": {
-          "discardWarningLead": "Commit them first.",
-          "discardWarning": "If you discard them instead (for example with git restore or git clean), they are gone for good: Git keeps no copy of uncommitted work.",
-          "ownerThisSpecification": "{{title}} (this specification)",
-          "ownerUnknownSpecification": "Another specification ({{id}})",
-          "ownerDefinitions": "Installed definitions",
           "specification": {
             "title": "There are uncommitted changes",
             "line": "Commit or discard them."
@@ -3522,8 +3514,6 @@
         },
         "targetMissing": {
           "title": "No integration branch configured",
-          "explanationLinked": "Closing merges this specification into the project's integration branch, and the project names none. Choose the branch, add it to <code>.nevo/config.yaml</code> as <code>git.integrationTargetBranch</code>, then check again.",
-          "explanationPrimary": "Closing archives this specification on the project's integration branch in the main folder, and the project names none. Choose the branch, add it to <code>.nevo/config.yaml</code> as <code>git.integrationTargetBranch</code>, then check again.",
           "choiceLabel": "Integration branch",
           "fact": {
             "remoteDefault": "Remote default ({{remote}})",
@@ -3534,14 +3524,13 @@
           "otherLabel": "Local branch",
           "otherPlaceholder": "Choose a branch",
           "otherLimited": "Showing {{shown}} of {{count}} local branches.",
-          "noBranch": "No local branch can receive it. Create the integration branch in the repository, then check again.",
-          "placeholder": "<choose a branch>",
+          "noBranch": "Create it in the repository first.",
           "settingLabel": "Setting for .nevo/config.yaml",
-          "chooseFirst": "Choose a branch first"
+          "line": "Choose a branch and add the setting to .nevo/config.yaml."
         },
         "targetBranch": {
-          "title": "Integration checkout on another branch",
-          "explanation": "Close integrates the specification into {{expected}}, but the checkout of {{expected}} is on {{branch}}. Switch it back to {{expected}}, then check again."
+          "title": "The {{expected}} folder is on another branch",
+          "line": "Switch it from {{branch}} back to {{expected}}."
         },
         "gitOperation": {
           "specification": {
@@ -3555,7 +3544,7 @@
         },
         "detached": {
           "title": "Not on a branch",
-          "explanation": "HEAD is detached in {{checkout}}: it is not on a local branch. Check out its branch, then check again."
+          "line": "Check out a branch in {{checkout}}."
         },
         "copyPath": "Copy path",
         "copySetting": "Copy setting",
@@ -3623,66 +3612,45 @@
         }
       },
       "documentsCheckingTitle": "Saving document commits…",
-      "documentsCheckingBody": "Saved documents in this checkout are still being committed. The check runs again by itself, and Close can start once they are committed.",
+      "documentsCheckingBody": "Closing can start when they are done.",
       "checkAgain": "Check again",
       "checking": "Checking whether it can close…",
-      "checkingSlow": "Checking the repository. This can take a few seconds.",
+      "checkingSlow": "This can take a few seconds.",
       "checkFailed": "Could not check whether it can close",
-      "documentsMore": "+{{count}} more",
       "merge": {
         "failed": "Not merged"
       },
       "submitting": "Closing…",
-      "heldBy": {
-        "other": "Another specification has uncommitted changes in this checkout",
-        "own": "This Specification has uncommitted changes",
-        "checkout": "Files in this checkout are not committed"
-      },
       "agentCommit": {
-        "title": "Agent work whose commit failed",
-        "lead": "An agent finished its step, but Git did not accept its commit. The files stay uncommitted until the commit is made.",
         "stepTask": "{{step}} of {{task}}, attempt {{attempt}}",
         "stepSpecification": "{{step}} of this specification, attempt {{attempt}}",
-        "reason_one": "the commit failed: {{reason}} ({{code}}). {{count}} file.",
-        "reason_few": "the commit failed: {{reason}} ({{code}}). {{count}} files.",
-        "reason_many": "the commit failed: {{reason}} ({{code}}). {{count}} files.",
-        "reason_other": "the commit failed: {{reason}} ({{code}}). {{count}} files.",
-        "retryLabel": "Retry commit of {{step}}"
+        "name": "Agent work",
+        "nameOf": "Agent work, {{subject}}",
+        "reason": "The commit failed: {{reason}} ({{code}})."
       },
       "openDocuments": "Open Documents",
       "failedCommits": {
         "label": "Failed document commits",
-        "thisSpecification_one": "{{count}} change of this specification: retry or recover it in its Documents.",
-        "thisSpecification_few": "{{count}} changes of this specification: retry or recover them in its Documents.",
-        "thisSpecification_many": "{{count}} changes of this specification: retry or recover them in its Documents.",
-        "thisSpecification_other": "{{count}} changes of this specification: retry or recover them in its Documents.",
-        "otherSpecification_one": "{{count}} change of {{name}} in the same checkout: retry or recover it in that specification's Documents.",
-        "otherSpecification_few": "{{count}} changes of {{name}} in the same checkout: retry or recover them in that specification's Documents.",
-        "otherSpecification_many": "{{count}} changes of {{name}} in the same checkout: retry or recover them in that specification's Documents.",
-        "otherSpecification_other": "{{count}} changes of {{name}} in the same checkout: retry or recover them in that specification's Documents.",
-        "openOtherDocuments": "Open its Documents",
-        "manualCommit": "A manual commit needs recovery. It is recovered from the command line: <code>{{command}}</code> (or <code>--adopt</code>, <code>--abandon</code>).",
+        "manualCommit": "Recover it with <code>{{command}}</code> (or <code>--adopt</code>, <code>--abandon</code>).",
         "copyCommand": "Copy command",
-        "unnamedSpecification": "another specification ({{id}})"
+        "changes_one": "{{name}} · {{count}} change",
+        "changes_few": "{{name}} · {{count}} changes",
+        "changes_many": "{{name}} · {{count}} changes",
+        "changes_other": "{{name}} · {{count}} changes",
+        "manual": "Manual commit"
       },
-      "securedWork_one": "Close deletes the discarded work of {{count}} agent attempt for good: {{list}}.",
-      "securedWork_few": "Close deletes the discarded work of {{count}} agent attempts for good: {{list}}.",
-      "securedWork_many": "Close deletes the discarded work of {{count}} agent attempts for good: {{list}}.",
-      "securedWork_other": "Close deletes the discarded work of {{count}} agent attempts for good: {{list}}.",
       "securedWorkItem_one": "{{subject}}: {{step}} attempt {{attempt}} ({{count}} file)",
       "securedWorkItem_few": "{{subject}}: {{step}} attempt {{attempt}} ({{count}} files)",
       "securedWorkItem_many": "{{subject}}: {{step}} attempt {{attempt}} ({{count}} files)",
       "securedWorkItem_other": "{{subject}}: {{step}} attempt {{attempt}} ({{count}} files)",
-      "securedWorkSpecification": "specification",
-      "setAsideUnreadable": "Unreadable stash: no attempt record names it.",
+      "setAsideUnreadable": "Unreadable stash",
       "setAsideOpen": "Open task",
       "setAsideOpenWorkflow": "See workflow",
       "setAsideTitle_one": "{{count}} attempt has stashed changes",
       "setAsideTitle_few": "{{count}} attempts have stashed changes",
       "setAsideTitle_many": "{{count}} attempts have stashed changes",
       "setAsideTitle_other": "{{count}} attempts have stashed changes",
-      "setAsideDescription": "Close never deletes stashed changes. Restore or drop them first.",
-      "setAsideUnreadableHow": "How to remove it",
+      "setAsideDescription": "Restore or drop them first.",
       "setAsideUnreadableInspect": "Inspect it: <code>git log {{ref}}</code>",
       "setAsideUnreadableDelete": "Once nothing in it is needed, delete it: <code>git update-ref -d {{ref}}</code>",
       "closed": "The Specification is closed",
@@ -3697,19 +3665,11 @@
         "gitOffLinked": "Archives the Specification in its worktree, without a commit.",
         "notDelivered": "Recorded as not delivered."
       },
-      "initialDocuments": "Documents with initial content only",
       "worktree": {
-        "title": "Worktree",
-        "isRemoved": "Will be removed.",
-        "removedWithNotes": "Will be removed. Agent notes: <code>{{path}}</code>",
-        "stays": "Stays on disk.",
+        "isRemoved": "The worktree will be removed",
+        "stays": "The worktree stays on disk",
         "removed": "To be deleted",
-        "copied": "To be copied",
-        "keepOnly": {
-          "too-many-files": "Stays on disk: too many files are not in Git.",
-          "nested-repository": "Stays on disk: it contains another Git repository.",
-          "locked": "Stays on disk: it is locked in Git."
-        }
+        "copied": "To be copied"
       },
       "files": {
         "title": "Files not in Git",
@@ -3752,7 +3712,8 @@
         "laterCommits": {
           "title": "The branch is merged, but {{branch}} has later commits",
           "line": "Keep them on another branch, then set {{branch}} to commit {{commit}} and try again."
-        }
+        },
+        "removing": "Removing…"
       },
       "notMerged": "The branch is waiting to be merged",
       "unfinished": {
@@ -3767,7 +3728,42 @@
       "ready": "Ready to close",
       "agent": {
         "title": "An agent is still working",
-        "line": "Wait until the session ends."
+        "line": "Wait until the session ends.",
+        "session": "Agent session"
+      },
+      "whatToDo": "What to do",
+      "why": "Why",
+      "show": "Show",
+      "openSpecification": "Open Specification",
+      "abandoned": "The Specification was abandoned",
+      "notDelivered_one": "{{count}} cancelled task",
+      "notDelivered_few": "{{count}} cancelled tasks",
+      "notDelivered_many": "{{count}} cancelled tasks",
+      "notDelivered_other": "{{count}} cancelled tasks",
+      "initialDocuments_one": "{{count}} document with initial content only",
+      "initialDocuments_few": "{{count}} documents with initial content only",
+      "initialDocuments_many": "{{count}} documents with initial content only",
+      "initialDocuments_other": "{{count}} documents with initial content only",
+      "uncommitted": {
+        "title": "Some files are not committed",
+        "files_one": "{{name}} · {{count}} file",
+        "files_few": "{{name}} · {{count}} files",
+        "files_many": "{{name}} · {{count}} files",
+        "files_other": "{{name}} · {{count}} files",
+        "thisSpecification": "This Specification",
+        "otherSpecification": "Another Specification",
+        "definitions": "Installed definitions",
+        "keep": "Do not discard them, Git has no copy."
+      },
+      "securedWork": "Discarded work will be deleted",
+      "securedWorkGone": "It is the work of agents. It cannot be recovered after the Close.",
+      "setAsideItem": "{{subject}}, attempt {{attempt}}",
+      "setAsideUnreadableWhy": "No attempt record names it.",
+      "findReason": "Find the reason: <code>{{command}}</code>",
+      "sharedWorktreeHow": "Close the whole workspace, or archive this Specification from the command line without integration.",
+      "unknown": {
+        "title": "It is not known whether it closed",
+        "line": "The answer was lost. Check again."
       }
     },
     "abandon": {

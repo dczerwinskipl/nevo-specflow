@@ -230,9 +230,10 @@ its type and gets the new content.
 - **After it.** The documents are uncommitted files of the attempt, as any document the agent saves: the
   attempt commit takes them, and they stay when the owner sends the step back or the proposal is
   replaced. A document left uncommitted by a step that was sent back during its running Turn belongs to that
-  attempt, so another attempt's hand-over to its path is refused until the owner commits it. The step's
-  result names the path in the repository instead of the artifact, and the answer lists the documents
-  (`documents`: path, type, `outcome`, title and version of the artifact).
+  attempt, and so does the changed registry file. Another attempt's hand-over into that Specification or
+  Task, to any path, is therefore refused until the owner commits them. The step's result names the path
+  in the repository instead of the artifact, and the answer lists the documents (`documents`: path, type,
+  `outcome`, title and version of the artifact).
 - **Tasks.** A Task drafted before the finish may already name the file: as a process artifact
   (`tasks create --context artifact:path:<path in the repository>`) it is awaited until the finish writes it.
 - The Engine knows no artifacts. It gets content and an `origin`, which it stores without reading its `ref`.

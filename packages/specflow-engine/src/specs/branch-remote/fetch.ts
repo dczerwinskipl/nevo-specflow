@@ -74,7 +74,7 @@ export interface RemoteFetchOptions {
   readonly ifOlderThanSeconds?: number;
   /** For a caller that must not wait long: a fetch still running then answers as the last one did. */
   readonly timeoutMs?: number;
-  /** Start a fetch after this call instead of joining one that may have read the remote before it. */
+  /** Start a fetch of its own: a running one may have read the remote before this call. */
   readonly fresh?: boolean;
 }
 
@@ -106,8 +106,9 @@ export async function fetchProjectRemote(
   }
 
   const repository = engine.context.project.gitCommonDir;
-  if (options.fresh) {
-    // Two fetches at once would compete for the same refs.
+  // Two fetches at once would compete for the same refs. One that starts meanwhile is waited for too:
+  // it may have a shorter limit.
+  while (options.fresh && running.has(repository)) {
     await running.get(repository)?.catch(() => undefined);
   }
 

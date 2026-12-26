@@ -102,6 +102,7 @@ describe('fetchProjectRemote', () => {
     const running = fetchProjectRemote(engine);
     await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     const fresh = fetchProjectRemote(engine, { fresh: true });
+    const second = fetchProjectRemote(engine, { fresh: true });
     finish({ ok: false, failure: offline });
 
     expect(await running).toMatchObject({ fetch: { failure: offline } });
@@ -109,7 +110,9 @@ describe('fetchProjectRemote', () => {
       remote: { name: 'origin' },
       fetch: { at: expect.any(String) as string },
     });
-    expect(fetch).toHaveBeenCalledTimes(2);
+    // It joins no fetch that started while it waited either.
+    await second;
+    expect(fetch).toHaveBeenCalledTimes(3);
   });
 
   it('treats an unreadable record as never fetched', async () => {

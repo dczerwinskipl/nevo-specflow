@@ -828,7 +828,9 @@ the proposal, or something above it. What the person presses in the proposal kee
 under it appears or changes, as long as the conversation is long enough to hold it. The answer is an ordinary message
 of the person: its first line links to the version answered and the rest is the text. The draft in the
 Composer stays, and the conversation goes to its end. In the message the text comes first, then the link
-"Answer to: Title", which leads to that version. Sending follows the Composer:
+"Answer to: Title", which leads to that version, also in the note of a brief that made a stopped agent
+continue. It is there from the press on, as every sent message, and the Composer can be used meanwhile. One
+that fails leaves the conversation and stays only in the proposal. Sending follows the Composer:
 
 | State                                                  | In place of the button                                               |
 | ------------------------------------------------------ | -------------------------------------------------------------------- |

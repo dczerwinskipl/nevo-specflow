@@ -7,7 +7,8 @@ import type {
 } from '@nevo/specflow-contracts/sessions';
 import { ApiError } from '../../../api';
 import type { ManagedSessionsApi } from './api';
-import { createSessionFeed } from './feed';
+import { answerMessage } from './artifacts/answer/answerMessage';
+import { createSessionFeed, type SessionFeed } from './feed';
 
 const request = (
   ordinal: number,
@@ -99,11 +100,13 @@ async function connected(first: SessionSnapshot) {
       }
     },
   };
-  const feed = createSessionFeed(api as unknown as ManagedSessionsApi, 'session', 'actor', {
-    getItem: (key) => data.get(key) ?? null,
-    setItem: (key, value) => void data.set(key, value),
-    removeItem: (key) => void data.delete(key),
-  });
+  const open = () =>
+    createSessionFeed(api as unknown as ManagedSessionsApi, 'session', 'actor', {
+      getItem: (key) => data.get(key) ?? null,
+      setItem: (key, value) => void data.set(key, value),
+      removeItem: (key) => void data.delete(key),
+    });
+  const feed = open();
   feed.connect();
   await vi.waitFor(() => expect(feed.getSnapshot().connection).toBe('connected'));
   const push = (event: SessionChange | undefined) => {
@@ -128,6 +131,8 @@ async function connected(first: SessionSnapshot) {
 
   return {
     feed,
+    /** Another view of the Session in the same browser: what it reads is what was stored. */
+    open,
     answers,
     messages,
     serve: (next: SessionSnapshot) => {
@@ -387,5 +392,130 @@ describe('a sent message in the conversation', () => {
     await retried;
     expect(messages()).toEqual(['Go on']);
     feed.disconnect();
+  });
+});
+
+describe('an answer to an artifact in the conversation', () => {
+  const shown = {
+    artifactId: '0b8f7c1e-5a52-4a5e-9d0c-3a8f0c5b7a11',
+    version: 2,
+    title: 'Moving a visit',
+  };
+  const answer = answerMessage('Answer to', shown, 'Twice.');
+  const sentAnswers = (feed: SessionFeed) => Object.values(feed.getSnapshot().answers);
+
+  it('is there at once, once, beside a draft that can be written on', async () => {
+    const { feed, open, answers, messages, arrive } = await connected(session([]));
+    feed.setDraft('A question');
+    const sent = feed.send(undefined, answer);
+    expect(messages()).toEqual([answer]);
+    // Only what the Session took counts as sent.
+    expect(sentAnswers(feed)).toEqual([]);
+    expect(feed.getSnapshot()).toMatchObject({ sending: true, draft: 'A question' });
+
+    feed.setDraft('A question, longer');
+    expect(open().getSnapshot().draft).toBe('A question, longer');
+    expect(await feed.send()).toBe('refused');
+    expect(answers).toHaveLength(1);
+
+    answers[0]!.resolve({ turnId: 't1' });
+    expect(await sent).toBe('sent');
+    expect(sentAnswers(feed)).toMatchObject([{ text: 'Twice.' }]);
+    expect(messages()).toEqual([answer]);
+    arrive(request(1, answer));
+    await vi.waitFor(() => expect(feed.getSnapshot().outgoing).toEqual([]));
+    expect(messages()).toEqual([answer]);
+    expect(feed.getSnapshot().draft).toBe('A question, longer');
+    expect(open().getSnapshot().draft).toBe('A question, longer');
+    feed.disconnect();
+  });
+
+  it('waits for a working agent and is delivered under its own id', async () => {
+    const { feed, answers, messages, arrive, serve } = await connected(session([], 0, []));
+    const sent = feed.send(undefined, answer);
+    expect(feed.getSnapshot().outgoing).toMatchObject([{ queued: true }]);
+    serve(session([], 0, [{ id: 'm1', text: answer }]));
+    answers[0]!.resolve({ turnId: 'running', delivery: 'queued' });
+    await sent;
+    await vi.waitFor(() => expect(feed.getSnapshot().outgoing).toEqual([]));
+    expect(messages()).toEqual([answer]);
+    arrive(request(1, answer, { id: 'm1', delivery: 'delivered' }));
+    await vi.waitFor(() => expect(feed.getSnapshot().snapshot!.entries).toHaveLength(1));
+    expect(messages()).toEqual([answer]);
+    feed.disconnect();
+  });
+
+  it('gives way to the note of the brief that made the stopped agent continue', async () => {
+    const { feed, answers, messages, arrive } = await connected(session([], 0, [], false));
+    const sent = feed.send(undefined, answer);
+    expect(feed.getSnapshot().outgoing).toMatchObject([{ queued: false }]);
+    answers[0]!.resolve({ turnId: 't1', delivery: 'continued' });
+    await sent;
+    arrive(brief(1, answer));
+    await vi.waitFor(() => expect(feed.getSnapshot().outgoing).toEqual([]));
+    expect(messages()).toEqual([answer]);
+    feed.disconnect();
+  });
+
+  it.each([
+    ['refused', 'A question'],
+    ['refused', ''],
+    ['unconfirmed', 'A question'],
+    ['unconfirmed', ''],
+  ])('leaves the conversation when %s and never enters the draft "%s"', async (outcome, draft) => {
+    const { feed, open, answers, messages } = await connected(session([]));
+    feed.setDraft(draft);
+    const untouched = () => {
+      expect(messages()).toEqual([]);
+      expect(feed.getSnapshot().draft).toBe(draft);
+      expect(open().getSnapshot().draft).toBe(draft);
+      expect(sentAnswers(feed)).toEqual([]);
+    };
+
+    const sent = feed.send(undefined, answer);
+    answers[0]!.reject(
+      outcome === 'unconfirmed'
+        ? lost
+        : new ApiError({
+            kind: 'conflict',
+            operation: 'sessions.start',
+            outcome: 'not-applied',
+            retryable: false,
+            status: 409,
+            code: 'TURN_CONFLICT',
+          }),
+    );
+    expect(await sent).toBe(outcome);
+    untouched();
+    if (outcome === 'unconfirmed') {
+      // The Session does not have it.
+      await feed.checkUnconfirmed();
+      untouched();
+      expect(feed.getSnapshot().pending).toBeUndefined();
+    }
+
+    feed.disconnect();
+  });
+
+  it('stays out of another draft also when it is sent again after a reload', async () => {
+    const { feed, open, answers } = await connected(session([]));
+    feed.setDraft('A question');
+    const sent = feed.send(undefined, answer);
+    answers[0]!.reject(lost);
+    await sent;
+    feed.disconnect();
+
+    const reloaded = open();
+    const again = reloaded.send();
+    expect(reloaded.getSnapshot()).toMatchObject({ sending: true, draft: 'A question' });
+    answers[1]!.reject(lost);
+    await again;
+    expect(reloaded.getSnapshot().draft).toBe('A question');
+    const confirmed = reloaded.send();
+    answers[2]!.resolve({ turnId: 't1' });
+    await confirmed;
+    expect(reloaded.getSnapshot().draft).toBe('A question');
+    expect(open().getSnapshot()).toMatchObject({ draft: 'A question' });
+    expect(open().getSnapshot().pending).toBeUndefined();
   });
 });

@@ -946,12 +946,11 @@ export function createSessionFeed(
     const next: FeedState = {
       ...state,
       commandError: false,
-      // It was never in the draft. After a reload nobody knows that: it is not lost, and never put
-      // into another draft.
-      draft: !parseAnswerMessage(request.message)
-        ? withSent(request.message, withoutSent(request.message, state.draft))
-        : state.draft ||
-          (attempted?.requestId === request.requestId && attempted.beside ? '' : request.message),
+      // An answer to an artifact goes to an empty draft only, and only after a reload: its proposal
+      // may no longer say it.
+      draft: isBesideDraft(request)
+        ? state.draft || (attempted?.requestId === request.requestId ? '' : request.message)
+        : withSent(request.message, withoutSent(request.message, state.draft)),
     };
     delete next.pending;
     notify(next);

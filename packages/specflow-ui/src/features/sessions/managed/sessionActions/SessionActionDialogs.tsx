@@ -13,6 +13,7 @@ import {
   Dialog,
   DialogBody,
   DialogContent,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -212,9 +213,7 @@ function ConfirmSessionDialog({
         <FailureAlert view={view} />
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
-            <Button variant="secondary" disabled={locked}>
-              {t('common.cancel')}
-            </Button>
+            <DialogDismiss disabled={locked}>{t('common.cancel')}</DialogDismiss>
           </AlertDialogCancel>
           <Button
             {...(destructive ? { variant: 'destructive' as const } : {})}

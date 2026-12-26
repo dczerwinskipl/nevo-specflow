@@ -6,6 +6,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -110,7 +111,7 @@ function NewTaskForm({
         </DialogDescription>
       </DialogHeader>
       <DialogBody>
-        <form id={formId} noValidate onSubmit={submit} className="grid gap-6">
+        <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
           {create.isError ? <RefusalAlert error={create.error} /> : null}
           {taskTypes.length === 0 ? (
             <InlineNote tone="attention">{t('taskAuthoring.newTask.noTypes')}</InlineNote>
@@ -198,9 +199,7 @@ function NewTaskForm({
         </form>
       </DialogBody>
       <DialogFooter>
-        <Button variant="secondary" onClick={() => onOpenChange(false)}>
-          {t('common.cancel')}
-        </Button>
+        <DialogDismiss onClick={() => onOpenChange(false)}>{t('common.cancel')}</DialogDismiss>
         <Button type="submit" form={formId} disabled={taskTypes.length === 0 || create.isPending}>
           {t('taskAuthoring.newTask.create')}
         </Button>

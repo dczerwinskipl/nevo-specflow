@@ -165,12 +165,15 @@ describe('Push', () => {
     });
     await push();
     const dialog = within(await screen.findByRole('dialog'));
-    expect(dialog.getByText('Publish the branch to github.com?')).toBeTruthy();
-    expect(dialog.getByText(/The push sends 5 commits\./)).toBeTruthy();
+    expect(dialog.getByRole('heading', { name: 'Publish branch' })).toBeTruthy();
+    expect(dialog.getByText('Remote repository').nextSibling?.textContent).toBe(
+      'origin · github.com',
+    );
+    expect(dialog.getByText('5 commits to push')).toBeTruthy();
     expect(dialog.queryByText('docs(specification): create Single sign-on')).toBeNull();
     fireEvent.click(dialog.getByRole('button', { name: 'Show commits' }));
     expect(dialog.getByText('docs(specification): create Single sign-on')).toBeTruthy();
-    fireEvent.click(dialog.getByRole('button', { name: 'Push' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Publish branch' }));
 
     await waitFor(() => expect(screen.getByText('In sync with origin')).toBeTruthy());
     expect(pushes()).toEqual([SEEN, { ...SEEN, publish: true }]);

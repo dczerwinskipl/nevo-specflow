@@ -7,6 +7,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -138,7 +139,7 @@ function AbandonBody({
         <DialogDescription>{t('workflowExecution.abandon.description')}</DialogDescription>
       </DialogHeader>
       <DialogBody>
-        <form id={formId} noValidate onSubmit={submit} className="grid gap-5">
+        <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
           {abandon.isError ? <WorkflowRefusalAlert error={abandon.error} /> : null}
           <div className="grid gap-1.5">
             <Typography as="h3" variant="label-sm">
@@ -192,9 +193,7 @@ function AbandonBody({
         </form>
       </DialogBody>
       <DialogFooter>
-        <Button variant="secondary" onClick={dismiss}>
-          {t('common.cancel')}
-        </Button>
+        <DialogDismiss onClick={dismiss}>{t('common.cancel')}</DialogDismiss>
         <Button
           type="submit"
           form={formId}

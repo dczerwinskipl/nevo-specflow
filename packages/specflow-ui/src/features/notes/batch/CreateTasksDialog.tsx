@@ -7,6 +7,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -111,7 +112,7 @@ export function CreateTasksDialog({
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
-            <form id={formId} noValidate onSubmit={submit} className="grid gap-5">
+            <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
               {create.error ? (
                 create.error instanceof TasksStepGoneError ? (
                   <Alert role="alert" tone="attention">
@@ -136,9 +137,9 @@ export function CreateTasksDialog({
             </form>
           </DialogBody>
           <DialogFooter>
-            <Button variant="secondary" disabled={create.isPending} onClick={close}>
+            <DialogDismiss disabled={create.isPending} onClick={close}>
               {t('common.cancel')}
-            </Button>
+            </DialogDismiss>
             <Button
               type="submit"
               form={formId}

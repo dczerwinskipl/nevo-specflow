@@ -6,6 +6,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -210,9 +211,9 @@ export function FindingAnswerDialog({
           </form>
         </DialogBody>
         <DialogFooter>
-          <Button variant="secondary" disabled={saving} onClick={onClose}>
+          <DialogDismiss disabled={saving} onClick={onClose}>
             {t(over ? 'common.close' : 'common.cancel')}
-          </Button>
+          </DialogDismiss>
           {over ? null : (
             <Button type="submit" form={formId} disabled={saving}>
               {saving

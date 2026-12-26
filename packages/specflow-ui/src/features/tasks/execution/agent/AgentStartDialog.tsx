@@ -9,6 +9,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -1242,7 +1243,7 @@ export function AgentStartDialog({
             ) : null}
             {startRefused ? (
               <div ref={blockerRef} tabIndex={-1} className="outline-none">
-                <Alert
+                <InlineNote
                   role="alert"
                   tone="attention"
                   title={t('workflowExecution.agent.session.refusedTitle')}
@@ -1251,7 +1252,7 @@ export function AgentStartDialog({
                     (checkoutRefused
                       ? t('workflowExecution.agent.session.checkout.freed')
                       : t('workflowExecution.agent.session.refusedBody'))}
-                </Alert>
+                </InlineNote>
               </div>
             ) : null}
             {otherRefusal ? <WorkflowRefusalAlert error={start.error} /> : null}
@@ -1461,15 +1462,14 @@ export function AgentStartDialog({
           </div>
         </DialogBody>
         <DialogFooter>
-          <Button
+          <DialogDismiss
             data-initial-focus=""
-            variant="secondary"
             onClick={() => close(false)}
             // The interrupt runs to its end: its work is committed whatever the dialog does.
             disabled={interrupt.isPending}
           >
             {interrupted || launching ? t('common.close') : t('common.cancel')}
-          </Button>
+          </DialogDismiss>
           {switchFrom && !interrupted && interruptOption?.kind === 'available' ? (
             <Button
               variant="secondary"

@@ -7,6 +7,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -133,7 +134,7 @@ function NewNoteBody({
           id={formId}
           noValidate
           onSubmit={submit}
-          className="grid gap-5"
+          className="grid gap-4"
           data-new-note-dialog=""
         >
           {busy ? <CheckoutBusyNote busy={busy} /> : null}
@@ -226,9 +227,9 @@ function NewNoteBody({
         </form>
       </DialogBody>
       <DialogFooter>
-        <Button variant="secondary" disabled={pending} onClick={onCancel}>
+        <DialogDismiss disabled={pending} onClick={onCancel}>
           {t('common.cancel')}
-        </Button>
+        </DialogDismiss>
         <Button
           type="submit"
           form={formId}

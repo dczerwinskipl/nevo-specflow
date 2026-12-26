@@ -6,6 +6,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -125,9 +126,9 @@ export function FindingDecisionDialog({
           </form>
         </DialogBody>
         <DialogFooter>
-          <Button variant="secondary" disabled={pending} onClick={onClose}>
+          <DialogDismiss disabled={pending} onClick={onClose}>
             {t(holdReason ? 'common.close' : 'common.cancel')}
-          </Button>
+          </DialogDismiss>
           {holdReason ? null : (
             <Button type="submit" form={formId} disabled={pending}>
               {pending

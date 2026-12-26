@@ -8,6 +8,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -131,12 +132,12 @@ export function TypeDialogFrame({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription className="break-words">{description}</DialogDescription>
         </DialogHeader>
-        <DialogBody className="grid gap-6">{body}</DialogBody>
+        <DialogBody className="grid gap-4">{body}</DialogBody>
         {footerError}
         <DialogFooter>
-          <Button variant="secondary" disabled={busy || unknown} onClick={onClose}>
+          <DialogDismiss disabled={busy || unknown} onClick={onClose}>
             {t('common.cancel')}
-          </Button>
+          </DialogDismiss>
           <Button disabled={busy} onClick={onSubmit}>
             {submitLabel}
           </Button>

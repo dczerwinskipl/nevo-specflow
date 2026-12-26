@@ -13,6 +13,7 @@ import {
   Dialog,
   DialogBody,
   DialogContent,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -79,8 +80,8 @@ export function DocumentOperationDialogs({
                 : t('documents.tree.moveFileTitle')}
             </DialogTitle>
           </DialogHeader>
-          <DialogBody>
-            <p className="mb-3 break-all text-body-sm">{request?.path}</p>
+          <DialogBody className="grid gap-4">
+            <p className="break-all text-body-sm">{request?.path}</p>
             {request?.action === 'move' && (
               <Field>
                 <Field.Label>{t('documents.tree.targetFolder')}</Field.Label>
@@ -104,7 +105,7 @@ export function DocumentOperationDialogs({
               </Field>
             )}
             {error && (
-              <p role="alert" className="mt-3 text-body-sm text-content-error">
+              <p role="alert" className="text-body-sm text-content-error">
                 {error}
               </p>
             )}
@@ -141,9 +142,7 @@ export function DocumentOperationDialogs({
           )}
           <AlertDialogFooter>
             <AlertDialogCancel asChild>
-              <Button variant="secondary" disabled={busy || unknown}>
-                {t('common.cancel')}
-              </Button>
+              <DialogDismiss disabled={busy || unknown}>{t('common.cancel')}</DialogDismiss>
             </AlertDialogCancel>
             <Button variant="destructive" disabled={busy} onClick={onConfirm}>
               {t('documents.tree.delete')}
@@ -176,9 +175,7 @@ export function DocumentOperationDialogs({
           {error && <Alert role="alert" tone="attention" title={error} />}
           <AlertDialogFooter>
             <AlertDialogCancel asChild>
-              <Button variant="secondary" disabled={busy || unknown}>
-                {t('common.cancel')}
-              </Button>
+              <DialogDismiss disabled={busy || unknown}>{t('common.cancel')}</DialogDismiss>
             </AlertDialogCancel>
             <Button variant="destructive" disabled={busy} onClick={onConfirm}>
               {resumable

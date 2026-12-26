@@ -10,6 +10,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Button,
+  DialogDismiss,
 } from '@nevo/ui';
 
 /**
@@ -71,9 +72,9 @@ export function UnsavedChangesDialog({
         )}
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
-            <Button variant="secondary" disabled={pending}>
+            <DialogDismiss disabled={pending}>
               {t('documents.dialogs.unsaved.continue')}
-            </Button>
+            </DialogDismiss>
           </AlertDialogCancel>
           <Button variant="destructive" disabled={pending} onClick={onDiscard}>
             {discardLabel ?? t('documents.dialogs.unsaved.discard')}

@@ -6,6 +6,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -78,7 +79,7 @@ export function ContinueDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
-          <form id={formId} noValidate onSubmit={submit} className="grid gap-6">
+          <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
             <Field invalid={tooLong}>
               <Field.Label>
                 {t('workflowExecution.agentAttempt.continueDialog.noteLabel')}
@@ -95,9 +96,7 @@ export function ContinueDialog({
           </form>
         </DialogBody>
         <DialogFooter>
-          <Button variant="secondary" onClick={() => onOpenChange(false)}>
-            {t('common.cancel')}
-          </Button>
+          <DialogDismiss onClick={() => onOpenChange(false)}>{t('common.cancel')}</DialogDismiss>
           <Button
             data-initial-focus=""
             type="submit"

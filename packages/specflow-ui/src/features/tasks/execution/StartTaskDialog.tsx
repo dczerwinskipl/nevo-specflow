@@ -8,6 +8,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -82,7 +83,7 @@ export function StartTaskDialog({
               : t('workflowExecution.start.description', { version: preview.version })}
           </DialogDescription>
         </DialogHeader>
-        <DialogBody className="grid gap-5">
+        <DialogBody className="grid gap-4">
           {changed ? (
             <Alert role="alert" tone="attention" title={t('workflowExecution.start.changedTitle')}>
               {t('workflowExecution.start.changedBody', {
@@ -147,14 +148,9 @@ export function StartTaskDialog({
           </DescriptionList>
         </DialogBody>
         <DialogFooter>
-          <Button
-            ref={dismissRef}
-            data-initial-focus=""
-            variant="secondary"
-            onClick={() => onOpenChange(false)}
-          >
+          <DialogDismiss ref={dismissRef} data-initial-focus="" onClick={() => onOpenChange(false)}>
             {typeNotAllowed ? t('workflowExecution.start.notNow') : t('common.cancel')}
-          </Button>
+          </DialogDismiss>
           {typeNotAllowed ? (
             <>
               {onCancelTask ? (

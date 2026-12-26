@@ -9,6 +9,7 @@ import {
   AlertDialogTitle,
   Button,
   Collapsible,
+  DialogDismiss,
 } from '@nevo/ui';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 import type { SecureDisposition } from '../agent/switchAgent';
@@ -87,9 +88,7 @@ export function SecureWorkDialog({
         </div>
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
-            <Button variant="secondary" disabled={pending}>
-              {t('common.cancel')}
-            </Button>
+            <DialogDismiss disabled={pending}>{t('common.cancel')}</DialogDismiss>
           </AlertDialogCancel>
           <Button
             variant={setAside ? 'primary' : 'destructive'}

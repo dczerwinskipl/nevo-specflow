@@ -14,6 +14,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -170,7 +171,7 @@ export function LongDialog({
           {description === undefined ? null : <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
         {/* A long dialog on a low screen: a clear edge while more content is below. */}
-        <DialogBody className="grid gap-3 text-body-sm data-[more=true]:border-b-border-strong">
+        <DialogBody className="grid gap-4 text-body-sm data-[more=true]:border-b-border-strong">
           {children}
         </DialogBody>
         <DialogFooter>{footer}</DialogFooter>
@@ -264,9 +265,9 @@ export function BranchUpdatePreviewDialog({
           })}
       footer={
         <>
-          <Button variant="secondary" disabled={pending} onClick={onCancel}>
+          <DialogDismiss disabled={pending} onClick={onCancel}>
             {t('common.cancel')}
-          </Button>
+          </DialogDismiss>
           <Button
             variant={blocked ? 'secondary' : 'primary'}
             disabled={blocked}
@@ -434,9 +435,9 @@ export function StartPointDialog({
       })}
       footer={
         <>
-          <Button variant="secondary" disabled={pending} onClick={onCancel}>
+          <DialogDismiss disabled={pending} onClick={onCancel}>
             {t('common.cancel')}
-          </Button>
+          </DialogDismiss>
           <Button
             variant={blocked ? 'secondary' : 'destructive'}
             disabled={blocked}
@@ -645,9 +646,7 @@ export function ConfirmDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
-            <Button variant="secondary" disabled={pending}>
-              {t('common.cancel')}
-            </Button>
+            <DialogDismiss disabled={pending}>{t('common.cancel')}</DialogDismiss>
           </AlertDialogCancel>
           <Button
             variant="destructive"

@@ -6,6 +6,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -136,7 +137,7 @@ function DocumentForm({
         ) : null}
       </DialogHeader>
       <DialogBody>
-        <form id={formId} noValidate onSubmit={submit} className="grid gap-6">
+        <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
           {mutation.isError ? <RefusalAlert error={mutation.error} /> : null}
           {request.mode !== 'delete' ? (
             <Field>
@@ -182,9 +183,7 @@ function DocumentForm({
         </form>
       </DialogBody>
       <DialogFooter>
-        <Button variant="secondary" onClick={onClose}>
-          {t('common.cancel')}
-        </Button>
+        <DialogDismiss onClick={onClose}>{t('common.cancel')}</DialogDismiss>
         <Button
           type="submit"
           form={formId}

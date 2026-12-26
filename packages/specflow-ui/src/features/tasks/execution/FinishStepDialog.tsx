@@ -9,6 +9,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -341,9 +342,9 @@ export function FinishStepDialog({
   };
 
   const cancel = (
-    <Button key="cancel" variant="secondary" onClick={() => changeOpen(false)}>
+    <DialogDismiss key="cancel" onClick={() => changeOpen(false)}>
       {t('common.cancel')}
-    </Button>
+    </DialogDismiss>
   );
   const submitButton = (
     <Button

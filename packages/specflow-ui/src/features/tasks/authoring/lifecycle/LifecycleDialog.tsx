@@ -7,6 +7,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -125,9 +126,9 @@ function DecisionForm({
         ) : null}
       </DialogBody>
       <DialogFooter>
-        <Button variant="secondary" onClick={onClose} disabled={pending}>
+        <DialogDismiss onClick={onClose} disabled={pending}>
           {destructive ? t('taskAuthoring.lifecycle.keep') : t('common.cancel')}
-        </Button>
+        </DialogDismiss>
         <Button
           variant={destructive ? 'destructive' : 'primary'}
           disabled={pending}

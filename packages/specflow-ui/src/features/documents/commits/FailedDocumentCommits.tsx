@@ -17,6 +17,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Button,
+  DialogDismiss,
   IconButton,
   Menu,
   MenuContent,
@@ -418,9 +419,7 @@ function AbandonCommitDialog({
         {error}
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
-            <Button variant="secondary" disabled={busy}>
-              {t('common.cancel')}
-            </Button>
+            <DialogDismiss disabled={busy}>{t('common.cancel')}</DialogDismiss>
           </AlertDialogCancel>
           <Button
             variant="destructive"

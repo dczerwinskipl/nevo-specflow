@@ -6,6 +6,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -199,7 +200,7 @@ function NotesForm({
         ) : null}
       </DialogHeader>
       <DialogBody>
-        <form ref={formRef} id={formId} noValidate onSubmit={submit} className="grid gap-5">
+        <form ref={formRef} id={formId} noValidate onSubmit={submit} className="grid gap-4">
           {about && kind !== 'postpone' ? (
             <Typography
               variant="body-sm"
@@ -315,9 +316,9 @@ function NotesForm({
         </form>
       </DialogBody>
       <DialogFooter>
-        <Button variant="secondary" disabled={pending} onClick={onCancel}>
+        <DialogDismiss disabled={pending} onClick={onCancel}>
           {t(noTask ? 'common.close' : 'common.cancel')}
-        </Button>
+        </DialogDismiss>
         {noTask ? (
           onCreateTasks ? (
             <Button onClick={onCreateTasks}>

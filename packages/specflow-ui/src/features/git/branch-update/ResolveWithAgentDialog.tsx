@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react';
 import { focusManager, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, RadioGroup, RadioGroupOption, SegmentedControl, Typography } from '@nevo/ui';
+import {
+  Button,
+  DialogDismiss,
+  RadioGroup,
+  RadioGroupOption,
+  SegmentedControl,
+  Typography,
+} from '@nevo/ui';
 import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import type { SessionReuseOption, SessionSelection } from '@nevo/specflow-contracts/workflow';
 import { useTranslation } from 'react-i18next';
@@ -232,9 +239,9 @@ export function ResolveWithAgentDialog({
       description={t('git.branchUpdate.resolveDialogBody', { count })}
       footer={
         <>
-          <Button variant="secondary" disabled={pending} onClick={onCancel}>
+          <DialogDismiss disabled={pending} onClick={onCancel}>
             {t('common.cancel')}
-          </Button>
+          </DialogDismiss>
           <Button
             leadingIcon={productIcons.agent}
             disabled={!ready || pending}

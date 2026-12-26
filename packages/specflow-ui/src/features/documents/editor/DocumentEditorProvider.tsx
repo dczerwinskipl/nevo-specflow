@@ -14,6 +14,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Button,
+  DialogDismiss,
 } from '@nevo/ui';
 import { useAppServices } from '../../../app/useAppServices';
 import { useAnnouncer } from '../../../shared/a11y/useAnnouncer';
@@ -648,7 +649,7 @@ export function DocumentEditorProvider({
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel asChild>
-                  <Button variant="secondary">{t('common.cancel')}</Button>
+                  <DialogDismiss>{t('common.cancel')}</DialogDismiss>
                 </AlertDialogCancel>
                 <Button
                   variant="destructive"

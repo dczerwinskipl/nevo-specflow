@@ -6,6 +6,7 @@ import {
   Dialog,
   DialogBody,
   DialogContent,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -106,7 +107,7 @@ function EditForm({
         <DialogTitle>{t('taskAuthoring.edit.title', { id: taskId })}</DialogTitle>
       </DialogHeader>
       <DialogBody>
-        <form id={formId} noValidate onSubmit={submit} className="grid gap-6">
+        <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
           {conflict ? (
             <Alert
               role="alert"
@@ -148,9 +149,7 @@ function EditForm({
         </form>
       </DialogBody>
       <DialogFooter>
-        <Button variant="secondary" onClick={() => onOpenChange(false)}>
-          {t('common.cancel')}
-        </Button>
+        <DialogDismiss onClick={() => onOpenChange(false)}>{t('common.cancel')}</DialogDismiss>
         <Button type="submit" form={formId} disabled={conflict || titleInvalid || edit.isPending}>
           {t('taskAuthoring.edit.save')}
         </Button>

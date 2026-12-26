@@ -7,6 +7,7 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -359,7 +360,7 @@ function ActionBody({
         </DialogDescription>
       </DialogHeader>
       <DialogBody>
-        <form ref={formRef} id={formId} noValidate onSubmit={submit} className="grid gap-5">
+        <form ref={formRef} id={formId} noValidate onSubmit={submit} className="grid gap-4">
           <Typography variant="body-sm" className="text-content-secondary [overflow-wrap:anywhere]">
             {t('agentNotes.dialog.note', { title: entry.note.title })}
           </Typography>
@@ -484,9 +485,9 @@ function ActionBody({
         </form>
       </DialogBody>
       <DialogFooter>
-        <Button variant="secondary" disabled={pending} onClick={onCancel}>
+        <DialogDismiss disabled={pending} onClick={onCancel}>
           {t('common.cancel')}
-        </Button>
+        </DialogDismiss>
         <Button type="submit" form={formId} disabled={pending}>
           {t(`agentNotes.dialog.${action}.submit`)}
         </Button>

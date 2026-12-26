@@ -9,12 +9,23 @@ interface DecisionCarrierWords {
 }
 
 /**
+ * An agent works in the checkout and the request can be neither decided nor its decision changed: the
+ * Runtime says which ones can (`whileAgentWorks`). Any other change of a note waits for the agent.
+ */
+export const decidingHeld = (
+  decision: AgentNoteEntry['state']['decision'],
+  held: boolean,
+): boolean => held && decision?.whileAgentWorks !== true;
+
+/**
  * What the owner can do now with a decision left to them: start an agent, or, where none can carry it
- * out, decide again. Nothing (`wait`) until a step ends, or while another agent works.
+ * out, decide again. Nothing (`wait`) until a step ends, or while another agent works; deciding again
+ * may be possible even then (`decideHeld`).
  */
 export function ownerMoveOf(
   carrier: DecisionCarrier | undefined,
   held: boolean,
+  decideHeld = held,
 ): 'start' | 'change' | 'wait' | undefined {
   if (carrier?.kind !== 'owner') {
     return undefined;
@@ -25,7 +36,7 @@ export function ownerMoveOf(
     case 'person-working':
       return 'wait';
     case 'no-step':
-      return held ? 'wait' : 'change';
+      return decideHeld ? 'wait' : 'change';
     default:
       return held ? 'wait' : 'start';
   }

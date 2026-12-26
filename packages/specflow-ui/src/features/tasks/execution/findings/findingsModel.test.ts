@@ -126,6 +126,7 @@ describe('whose turn it is, and why a decision has to wait', () => {
   it.each<[string, WorkflowActionProjection, string | undefined, string | undefined]>([
     ['an agent works', agent('working'), 'agentWorking', 'agentWorking'],
     ['an agent waits for an answer', agent('waiting-for-owner'), 'agentWaiting', 'agentWorking'],
+    ['an agent asks to change its Task', agent('task-change'), 'agentWaiting', undefined],
     ['an agent is being stopped', agent('stopping'), undefined, 'agentStopping'],
     ['an agent’s outcome is unknown', agent('unknown'), undefined, 'unknown'],
     ['an agent stopped', agent('stopped'), 'agentStopped', undefined],

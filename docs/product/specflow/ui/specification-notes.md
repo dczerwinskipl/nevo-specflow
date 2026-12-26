@@ -337,7 +337,9 @@ graph.
   Specification and says why.
 - **Busy.** While an agent Turn holds the Specification's checkout (its own attempt's Turn or an
   agent of one of its Tasks), the details say so with the work it does and a link to its Session, and
-  every action is disabled. A decided request says it only in its menu, at **Change decision**: **When
+  every action is disabled. Where the Runtime allows it (`state.decision.whileAgentWorks`), **Decide**
+  and **Change decision** stay enabled: the dialog decides without going back, and the return says that
+  it is possible once the agent finishes. Such a request is listed as if no agent worked. A decided request says it only in its menu, at **Change decision**: **When
   the agent finishes**. A write refused `WORKFLOW_SPECIFICATION_BUSY` names the Session in the
   dialog as well.
 
@@ -345,7 +347,7 @@ graph.
 in: **Next** (automation or a step carries it out), **In progress** (an agent works on it: its tool and
 how long, **Open session**) or **Needs you** (an agent asks: **Open session**; or the owner starts
 one: **Run with agent**). A row the owner can do nothing about yet (a result to confirm, a person on the
-step, another agent at work) is in **Next** and says what it waits for; the result to confirm is in the
+step, another agent at work while the decision cannot change) is in **Next** and says what it waits for; the result to confirm is in the
 step's own block. When no agent can carry the decision out, its row stays in Needs you with **Change
 decision**. Otherwise that is in the row's menu. **Change decision** and **Resolve** open the note
 with their dialog; a reload or Back shows the note alone. The question of a Session that carries a

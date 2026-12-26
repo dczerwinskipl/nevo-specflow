@@ -56,7 +56,8 @@ stops where the owner is needed.
    comes before the first start of another one, and first starts follow the order of the Tasks page.
 5. **What holds what.**
    - Everything waits for what concerns the Specification or its checkout: an open agent attempt, whether
-     its agent works, asks, ended without a result or cannot be read; the commit of an attempt; a held
+     its agent works, asks (also for a change of its Task, [ADR 0026](0026-agent-step-execution.md), D24), ended
+     without a result or cannot be read; the commit of an attempt; a held
      suspension; a result of the Specification that awaits confirmation; notes that do not read back; a
      decision request without a Task.
    - A decision request of a Task holds that Task and those that depend on it. It holds everything when it
@@ -114,6 +115,9 @@ stops where the owner is needed.
     SpecFlow is committed when its Turn ends ([ADR 0026](0026-agent-step-execution.md), D15), so it does not
     stop the next start. When that commit is refused, or the agent changed other files, automation stops with
     the uncommitted changes and names them.
+16. **It never answers for the owner.** It does not allow or deny the change an agent asks for its Task (D24).
+    What the owner decided while an agent worked is committed after that Turn, before the next start
+    ([ADR 0034](0034-decision-requests-are-escalated-agent-notes.md)).
 
 ## Alternatives considered
 

@@ -17,7 +17,8 @@
  *   Tasks, which grants no other write) with their lifecycle (`notes.resolve|reject|reopen|retarget|escalate`,
  *   ADR 0032; a Task subject only the notes about its Task). A Task subject writes its Task's documents, never the
  *   Specification's own, and its Task's scope (the main document `task.md`) only when the step
- *   declares `taskScope: edit`: otherwise `task.md` is read-only for the attempt.
+ *   declares `taskScope: edit`: otherwise `task.md` is read-only for the attempt, and it may only
+ *   propose a change of it to the owner (`tasks.propose-change`, ADR 0026 D24; its own Task alone).
  *   An attempt whose archetype continues other agents' work (`sessionPolicy: any`) may also read
  *   the conversation of the interrupted attempts it continues (`workflow.previous`, ADR 0036): the
  *   one brokered read, served by the Runtime because only it holds the Session store. An
@@ -48,6 +49,7 @@ export const AGENT_WRITE_OPERATIONS = [
   'tasks.create',
   'tasks.edit',
   'tasks.remove',
+  'tasks.propose-change',
   'workflow.finish',
   'notes.add',
   'notes.resolve',
@@ -156,6 +158,9 @@ export function deriveAgentScope(binding: AgentScopeBinding): AgentWriteScope {
     ...DOCUMENT_OPERATIONS,
     ...(binding.taskId === undefined ? ['documents.authoring' as const] : []),
     ...(binding.producesTasks ? (['tasks.create', 'tasks.edit', 'tasks.remove'] as const) : []),
+    ...(binding.taskId !== undefined && !binding.taskScopeEditable
+      ? ['tasks.propose-change' as const]
+      : []),
     'workflow.finish',
     ...NOTE_OPERATIONS,
     ...(binding.readsPredecessor === true ? (['workflow.previous'] as const) : []),
@@ -181,7 +186,8 @@ export interface AgentOperationTarget {
   readonly specId: string;
   /**
    * The Task the request names: a Task's documents, or (`workflow.finish`) the Task subject it
-   * finishes; it must be the scope's Task subject. A Task draft's own id is not named here.
+   * finishes and the Task whose change it proposes (`tasks.propose-change`); it must be the scope's
+   * Task subject. A Task draft's own id is not named here.
    */
   readonly taskId?: string;
   /**
@@ -266,7 +272,8 @@ export function admitAgentOperation(
   // Documents and the finish proposal name the attempt's own subject (a Task's documents for a Task
   // subject); a Task draft and an agent note name no subject (a note's target Task is its content).
   const expectedTask =
-    target.operation.startsWith('tasks.') || target.operation.startsWith('notes.')
+    (target.operation.startsWith('tasks.') && target.operation !== 'tasks.propose-change') ||
+    target.operation.startsWith('notes.')
       ? undefined
       : scope.taskId;
   if (

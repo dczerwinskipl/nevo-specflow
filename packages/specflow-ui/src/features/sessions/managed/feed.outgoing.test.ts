@@ -34,6 +34,7 @@ const session = (
   ({
     session: {
       sessionId: 'session',
+      capabilities: {},
       ...(waiting
         ? {
             agentAttempt: {
@@ -123,7 +124,9 @@ async function connected(first: SessionSnapshot) {
     );
 
     return [
-      ...entries.map((entry) => entry.origin?.ownerNote ?? entry.text.text),
+      ...entries.map(({ origin, text }) =>
+        origin?.kind === 'specflow-step-brief' ? (origin.ownerNote ?? text.text) : text.text,
+      ),
       ...waiting.map((message) => message.text),
       ...outgoing.map(({ entry }) => entry.text.text),
     ];

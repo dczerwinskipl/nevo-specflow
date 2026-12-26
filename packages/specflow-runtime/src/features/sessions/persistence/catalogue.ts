@@ -194,6 +194,12 @@ export function createSessionCatalogue({ get, all, projectId, associations }: De
         hasMore: scanned.length > scanBudget,
       };
     },
+    /** The associated Sessions stored as waiting for the answer to a change of their Task. */
+    taskChangeSessions(): SessionIdentity[] {
+      return all(
+        "SELECT s.id,s.project,a.spec FROM sessions s JOIN session_associations a ON a.session=s.id WHERE json_extract(s.data,'$.taskChangeOpen')=1",
+      ).map(identity);
+    },
     /** Decodes only the Sessions a page returns; unknown Session IDs are omitted. */
     summaries(sessionIds: readonly string[]): StoredListSummary[] {
       ids(sessionIds, SUMMARIES_MAX);
@@ -209,7 +215,9 @@ export function createSessionCatalogue({ get, all, projectId, associations }: De
       )
         .sort((a, b) => order.get(String(a.id))! - order.get(String(b.id))!)
         .map((row) => {
-          const { session, activeTurn } = decode<StoredSession>(row).snapshot;
+          const { snapshot, taskChangeOpen } = decode<StoredSession>(row);
+          const { session, activeTurn } = snapshot;
+          const { readiness } = session;
 
           return {
             sessionId: session.sessionId,
@@ -219,7 +227,11 @@ export function createSessionCatalogue({ get, all, projectId, associations }: De
             ...(session.effort ? { effort: session.effort } : {}),
             mode: session.mode,
             ...(session.providerModeId ? { providerModeId: session.providerModeId } : {}),
-            readiness: session.readiness,
+            // As the Session's own read says it (`withAgentAttempt`).
+            readiness:
+              taskChangeOpen && (readiness === 'ready' || readiness === 'busy')
+                ? 'requiresAttention'
+                : readiness,
             ...(activeTurn
               ? { activeTurn: { turnId: activeTurn.turnId, state: activeTurn.state } }
               : {}),

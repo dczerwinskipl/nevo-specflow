@@ -6,9 +6,11 @@ import {
   createTask,
   editTask,
   proposeAgentFinishWithDocuments,
+  proposeTaskChange,
   removeTask,
   type AgentAttemptDependencies,
   type AgentNoteTurn,
+  type AgentTurnIdentity,
   type WorkflowDependencies,
   type OwnedExecution,
 } from '@nevo/specflow-engine';
@@ -36,6 +38,8 @@ export function createEngineBrokerWorkflow(open: {
    * id, or the event id), or `undefined` when there is none (Git off, or its record is no longer kept).
    */
   noteCommit?(specId: string, noteId: string): Promise<CommitInfo | undefined>;
+  /** The Turn asked the owner for a change of its Task: whoever shows its Session reads it again. */
+  taskChangeProposed?(binding: CapabilityBinding): Promise<void> | undefined;
 }): BrokerWorkflow {
   const attemptOf = (binding: CapabilityBinding) => {
     const attempt = binding.scope.attempt;
@@ -44,6 +48,23 @@ export function createEngineBrokerWorkflow(open: {
     }
 
     return attempt;
+  };
+
+  /** The attempt's Turn as the Engine's journal writes take it. */
+  const attemptTurn = (binding: CapabilityBinding): AgentTurnIdentity => {
+    const attempt = attemptOf(binding);
+
+    return {
+      attemptId: attempt.attemptId,
+      invocationId: binding.invocationId,
+      actor: binding.actor,
+      subject:
+        binding.scope.taskId !== undefined
+          ? { kind: 'task', specId: binding.specId, taskId: binding.scope.taskId }
+          : { kind: 'specification', specId: binding.specId },
+      step: attempt.step,
+      attempt: attempt.attempt,
+    };
   };
 
   /** The Turn as the Engine's note use cases take it: its attempt, or (ad-hoc) only its Session. */
@@ -114,6 +135,16 @@ export function createEngineBrokerWorkflow(open: {
         agentAttempt: { attemptId },
       });
     },
+    async proposeTaskChange(binding, proposalId, input) {
+      const result = await proposeTaskChange(await open.attempts(), {
+        ...input,
+        turn: attemptTurn(binding),
+        proposalId,
+      });
+      await open.taskChangeProposed?.(binding);
+
+      return result;
+    },
     async addNote(binding, noteId, input) {
       // The source is the binding's: the attempt's, or (an ad-hoc Turn) only its Session's.
       const adHoc = binding.scope.kind === 'ad-hoc';
@@ -150,12 +181,7 @@ export function createEngineBrokerWorkflow(open: {
       };
     },
     async propose(binding, request) {
-      const attempt = attemptOf(binding);
       const { step: _step, attempt: _attempt, changes, work, ...input } = request;
-      const subject =
-        binding.scope.taskId !== undefined
-          ? { kind: 'task' as const, specId: binding.specId, taskId: binding.scope.taskId }
-          : { kind: 'specification' as const, specId: binding.specId };
       // The Session is the capability's: the request names an artifact, never whose it is.
       const handedOver = await handedOverDocuments(
         open.artifacts(),
@@ -163,14 +189,7 @@ export function createEngineBrokerWorkflow(open: {
         input.artifacts ?? [],
       );
       const result = await proposeAgentFinishWithDocuments(await open.attempts(), {
-        turn: {
-          attemptId: attempt.attemptId,
-          invocationId: binding.invocationId,
-          actor: binding.actor,
-          subject,
-          step: attempt.step,
-          attempt: attempt.attempt,
-        },
+        turn: attemptTurn(binding),
         input,
         ...(changes !== undefined ? { changes } : {}),
         ...(work !== undefined ? { work } : {}),

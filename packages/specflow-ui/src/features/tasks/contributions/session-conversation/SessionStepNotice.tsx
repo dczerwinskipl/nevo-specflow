@@ -8,6 +8,8 @@ import type {
 import { usePolling } from '../../execution/agent/usePolling';
 import { AttemptHandoffEntry } from './AttemptHandoffEntry';
 import { HandoffSkeleton } from './handoff/HandoffRows';
+import { TaskChangeClosed } from './TaskChangeClosed';
+import { TaskChangeConsent } from './TaskChangeConsent';
 import { StepContinueNotice } from './StepContinueNotice';
 import { useSwitchAgentDialog } from '../../execution/agent/SwitchAgentDialog';
 import { outcomePlacement, StepOutcomeNotice } from './StepOutcomeNotice';
@@ -63,6 +65,7 @@ function executionKey(projection: WorkflowActionProjection): string {
       ? position.attempt.number
       : null,
     agentAttempt?.attemptId ?? null,
+    agentAttempt?.taskChange?.proposalId ?? null,
     handoff?.kind ?? null,
     handoff?.kind === 'transition' ? [handoff.from.step, handoff.from.attempt] : null,
     handoff?.kind === 'return' ? handoff.at : (handoff?.from.at ?? null),
@@ -180,7 +183,7 @@ export function SessionStepNotice(made: SessionWorkflowNoticeContext) {
     }
 
     if (!first || anchorMissing) {
-      refreshAttempts();
+      void refreshAttempts();
     }
   }, [execution, anchorMissing, refreshAttempts, queryClient, specId]);
   // Anything else changes when someone acts, possibly in another Session or tab: the projection is
@@ -202,7 +205,23 @@ export function SessionStepNotice(made: SessionWorkflowNoticeContext) {
     step.taskId === undefined ? { specId } : { specId, taskId: step.taskId },
   );
 
+  const { taskChanges } = context;
+  const asked = taskChanges?.changes.find((change) => change.state === 'open');
   const notice = () => {
+    // The agent waits for this answer, whether or not its Turn still runs: nothing else to do first.
+    if (taskChanges && asked) {
+      return (
+        <TaskChangeConsent
+          key={asked.proposalId}
+          specId={specId}
+          attemptId={taskChanges.attemptId}
+          change={asked}
+          canAnswer={taskChanges.canAnswer}
+          refreshSession={refreshAttempts}
+        />
+      );
+    }
+
     if (state === 'continue') {
       return <StepContinueNotice {...context} openSwitch={switching.open} />;
     }
@@ -236,6 +255,27 @@ export function SessionStepNotice(made: SessionWorkflowNoticeContext) {
  * workflow is doing now is never said here.
  */
 export function SessionStepHistoryEntry(made: SessionWorkflowHistoryContext) {
+  const { taskChanges } = made;
+  const unanswered =
+    taskChanges?.attemptId === made.attemptId
+      ? taskChanges.changes.findLast((change) => change.state === 'closed')
+      : undefined;
+
+  return (
+    <>
+      <AttemptRecord {...made} />
+      {unanswered ? (
+        <TaskChangeClosed
+          specId={made.specId}
+          collection={made.collection}
+          noteId={unanswered.noteId}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function AttemptRecord(made: SessionWorkflowHistoryContext) {
   const context = withLatestStep(made);
   const { step, attempts, attemptId } = context;
   const { projection, attempt, state } = useSessionStep(context, false);

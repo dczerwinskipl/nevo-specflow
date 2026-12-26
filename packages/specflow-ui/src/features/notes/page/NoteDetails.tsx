@@ -38,6 +38,7 @@ import { closingEvent, inTasks, isConflict, noteNext, type NoteNext } from './no
 import { refText, type NoteText } from './useNoteText';
 import {
   carrierNoteText,
+  decidingHeld,
   ownerMoveOf,
   startsAskingAgent,
   type InterruptedResolution,
@@ -256,7 +257,9 @@ export function NoteDetails({
   const decided = decisionEvents(entry);
   // Who carries out the decision in force, as the Runtime says it.
   const carrier = phase === 'awaiting-execution' ? decision?.carrier : undefined;
-  const move = ownerMoveOf(carrier, writesHeld);
+  // Deciding it may be possible while an agent works; every other change of the note is not.
+  const decideHeld = decidingHeld(decision, writesHeld);
+  const move = ownerMoveOf(carrier, writesHeld, decideHeld);
   // The Session of the agent that ended without carrying the decision out.
   const endedSession = carrier?.kind === 'owner' ? carrier.sessionId : undefined;
   const openSession = useOpenSession();
@@ -298,6 +301,10 @@ export function NoteDetails({
     </Section>
   ) : null;
 
+  const waits = (held: boolean) =>
+    held
+      ? { disabled: true, description: t('agentNotes.decision.carrier.whenFinished') }
+      : { disabled: false };
   const actionMenu = (align: 'start' | 'end') => (
     <Menu modal={false}>
       <MenuTrigger asChild>
@@ -305,7 +312,7 @@ export function NoteDetails({
           size="sm"
           variant="secondary"
           // A decided request says in the menu why nothing in it can be used now.
-          disabled={writesHeld && phase === 'awaiting-owner'}
+          disabled={decideHeld && phase === 'awaiting-owner'}
           aria-label={t('agentNotes.decision.moreActions')}
         >
           <Icon name="ellipsis" size="sm" />
@@ -313,18 +320,14 @@ export function NoteDetails({
       </MenuTrigger>
       <MenuContent align={align}>
         {phase === 'awaiting-execution' && move !== 'change' ? (
-          <MenuItem
-            disabled={writesHeld}
-            {...(writesHeld ? { description: t('agentNotes.decision.carrier.whenFinished') } : {})}
-            onSelect={() => onDecisionAction?.('decide')}
-          >
+          <MenuItem {...waits(decideHeld)} onSelect={() => onDecisionAction?.('decide')}>
             {t('agentNotes.decision.changeDecision')}
           </MenuItem>
         ) : null}
-        <MenuItem disabled={writesHeld} onSelect={() => onAction('resolve')}>
+        <MenuItem {...waits(writesHeld)} onSelect={() => onAction('resolve')}>
           {t('agentNotes.actions.resolve')}
         </MenuItem>
-        <MenuItem disabled={writesHeld} onSelect={() => onAction('reject')}>
+        <MenuItem {...waits(writesHeld)} onSelect={() => onAction('reject')}>
           {t('agentNotes.actions.reject')}
         </MenuItem>
         {endedSession && openSession ? (
@@ -340,8 +343,8 @@ export function NoteDetails({
     specEnded || !openDecision ? undefined : phase === 'awaiting-owner' ? (
       <Button
         size="sm"
-        variant={writesHeld ? 'secondary' : 'primary'}
-        disabled={writesHeld}
+        variant={decideHeld ? 'secondary' : 'primary'}
+        disabled={decideHeld}
         onClick={() => onDecisionAction?.('decide')}
       >
         {t('agentNotes.decision.decide')}
@@ -531,9 +534,9 @@ export function NoteDetails({
 
         {/*
           The checkout is held by an agent Turn: why nothing below can be used, before it is. A
-          decided request says it at the action itself.
+          request that is decided, or can be decided now, says it at the action itself.
         */}
-        {busy && !specEnded && phase !== 'awaiting-execution' ? (
+        {busy && !specEnded && phase !== 'awaiting-execution' && decideHeld ? (
           <CheckoutBusyNote busy={busy} />
         ) : null}
 

@@ -100,7 +100,35 @@ export const asksOwnerToCarryOut = (carrier: DecisionCarrier | undefined): boole
   carrier.reason !== 'awaiting-confirmation' &&
   carrier.reason !== 'person-working';
 
-/** The entry with `state.decision.carrier` while its request is open. */
+/**
+ * Whether the owner may decide the request in place, or change that decision, while an agent holds the
+ * checkout (ADR 0034): nobody started on it. A step an agent works on now carries it out itself, so
+ * that agent must not read two decisions; a Task that works on it (`plan`) likewise.
+ */
+export function decidableWhileAgentWorks(
+  { decision, plan }: AgentNoteEntry['state'],
+  { executor, automation }: CarrierContext,
+): boolean {
+  if (
+    decision?.phase === undefined ||
+    plan !== undefined ||
+    executor === undefined ||
+    (executor.kind === 'step' && executor.active === true)
+  ) {
+    return false;
+  }
+
+  const made = decision.current ? [decision.current.eventId] : (decision.conflict?.decisions ?? []);
+
+  // A decision that was made may have been started on: only the Runtime knows that it was not.
+  return made.every((id) => {
+    const tried = automation?.tries.get(id);
+
+    return automation !== undefined && (tried === undefined || tried.state === 'refused');
+  });
+}
+
+/** The entry with `state.decision.carrier` and `whileAgentWorks` while its request is open. */
 export function withCarrier(entry: AgentNoteEntry, context: CarrierContext): AgentNoteEntry {
   const { decision, diverged } = entry.state;
   if (decision?.phase === undefined) {
@@ -122,5 +150,17 @@ export function withCarrier(entry: AgentNoteEntry, context: CarrierContext): Age
 
   return carrier === undefined
     ? entry
-    : { ...entry, state: { ...entry.state, decision: { ...decision, carrier } } };
+    : {
+        ...entry,
+        state: {
+          ...entry.state,
+          decision: {
+            ...decision,
+            carrier,
+            ...(decidableWhileAgentWorks(entry.state, context)
+              ? { whileAgentWorks: true as const }
+              : {}),
+          },
+        },
+      };
 }

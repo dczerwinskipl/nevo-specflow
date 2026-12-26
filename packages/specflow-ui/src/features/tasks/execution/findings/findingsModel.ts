@@ -8,6 +8,7 @@ import type {
   WorkflowActionProjection,
   WorkflowHistory,
 } from '@nevo/specflow-contracts/workflow';
+import { openTaskChangeOf } from '../agent/agentAttempt';
 
 /** Where an open finding stands: who said something about it last. */
 export type FindingStanding =
@@ -257,7 +258,8 @@ export function wayOutOf(
   const { agentAttempt, checkoutHold } = projection;
   switch (decisionHoldOf(projection)) {
     case 'agentWorking':
-      return agentAttempt?.turn.state === 'working' && agentAttempt.turn.waitingForOwner
+      return agentAttempt?.turn.state === 'working' &&
+        (agentAttempt.turn.waitingForOwner || openTaskChangeOf(agentAttempt))
         ? { kind: 'session', sessionId: agentAttempt.sessionId }
         : { kind: 'step' };
     case 'unknown':
@@ -449,6 +451,10 @@ function agentTurnOf(
 
   if (!agentAttempt || agentAttempt.proposal) {
     return undefined;
+  }
+
+  if (openTaskChangeOf(agentAttempt)) {
+    return named('agentWaiting', step);
   }
 
   switch (agentAttempt.turn.state) {

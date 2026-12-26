@@ -501,6 +501,15 @@ function renderRouting(context: StepContext, scope: AgentWriteScope, automated: 
               ? 'Continue without asking the owner; the note rule of your finish counts such a note too'
               : 'Continue without asking the owner',
           ] as const,
+          ...(scope.operations.includes('tasks.propose-change')
+            ? [
+                [
+                  `The text of your own Task (\`${TASK_MAIN_DOCUMENT.path}\`) is wrong or incomplete, you know what it must say, and it is more than a small mistake you may settle`,
+                  '`tasks propose-change` with the whole new text and why: the owner allows or denies it, and SpecFlow writes it. No question, note or decision request for the same change',
+                  'End your Turn without a finish; you are continued with the answer',
+                ] as const,
+              ]
+            : []),
           ...ownerChoiceRows(
             scope,
             automated,

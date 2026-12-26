@@ -20,6 +20,7 @@ export function NowExecutor({
   agent,
   state,
   title,
+  asks,
   at,
   sessionId,
   sessionGone = false,
@@ -38,6 +39,8 @@ export function NowExecutor({
   readonly state: ActiveWorkState;
   /** The row's title when the state's own would not be true (a result that cannot be confirmed). */
   readonly title?: string | undefined;
+  /** What a waiting agent asks for, in the row's line ("asks to change its Task"). */
+  readonly asks?: string | undefined;
   /** When that state began (its time: how long it runs, or when it asked, finished, stopped). */
   readonly at: string;
   /** The agent's Session; without one there is no Session command. */
@@ -120,6 +123,7 @@ export function NowExecutor({
           taskTitle: subject ?? '',
         }}
         ownTitle={title}
+        asks={asks}
         hint={hint}
         detail={
           detail && gone ? (

@@ -41,6 +41,8 @@ function renderNow(ui: ReactNode, start: WorkflowExecutionApi['start'] = vi.fn(n
       checkAgentExecution: vi.fn(never),
       startAgentExecution: vi.fn(never),
       stopAgentExecution: vi.fn(never),
+      taskChange: vi.fn(never),
+      answerTaskChange: vi.fn(never),
       findings: vi.fn(never),
       decideFinding: vi.fn(never),
       answerFinding: vi.fn(never),

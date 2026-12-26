@@ -480,7 +480,7 @@ async function finishNotices(
  * The owner returned the step during the attempt (the request is recorded, or applied) or took the
  * attempt over: the agent's proposal is refused (D19), `WORKFLOW_ATTEMPT_MISMATCH`.
  */
-function assertOwnerHasNotEnded(
+export function assertOwnerHasNotEnded(
   journal: AgentAttemptJournal | undefined,
   turn: AgentTurnIdentity,
 ): void {
@@ -502,7 +502,7 @@ function assertOwnerHasNotEnded(
 }
 
 /** The journal is the attempt's, and the Turn submitting is its current one. */
-function assertCurrentTurn(
+export function assertCurrentTurn(
   journal: AgentAttemptJournal | undefined,
   turn: AgentTurnIdentity,
 ): asserts journal is AgentAttemptJournal {

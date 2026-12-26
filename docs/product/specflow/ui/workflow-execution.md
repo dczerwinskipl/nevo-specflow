@@ -912,6 +912,10 @@ of the provider after a restart.
   While the agent waits for you (a question or a permission), the row reads "Waiting for your
   answer" (yellow, "asked … ago") with the way to answer in the Session as its primary and Stop
   agent in its ⋯.
+- **Asks to change its Task**: the same row, its line says so ("Claude Code · asks to change its Task ·
+  2 min ago"; a permission reads "asks for permission"), with **Open session**, also once
+  the agent's Turn ended: then nothing says that it stopped, there is no Resume agent, and no Stop
+  agent. The answer continues it.
 - **Stopping**: the row reads "Stopping the agent" (neutral, the spinner) with Open session, and an
   info note with a spinning icon: the step stays locked until SpecFlow sees the agent's process has
   ended; then you can continue or return. It never says stopped before that proof. The ⋯ menu is
@@ -1057,6 +1061,16 @@ marks: `stopped` (pause, attention tone, the Now row's mark for a stopped agent)
 can be resumed; `blocking` when it did not start, its result was not accepted or the agent cannot
 resume; `waiting` while a suspension the agent proposed waits for the owner's decision. The state
 is a sentence when it names a stop cause, so it wraps rather than being cut.
+
+**The agent asks to change its Task.** The card of a pending permission ("Response required") stands
+in the place of this notice, in every work mode, whether or not a Turn runs: the agent's reason, the
+difference of the Task's text, **Allow** and **Deny**. The difference scrolls; the buttons stay in
+view. Allow appears once the difference is read; when it cannot be read, **Retry** is under the reason
+and Deny still works. Without the right to answer the card says which permission that needs. A refused
+or lost answer is one sentence above the buttons, and the Session is read again. The header says
+"Response required". When the agent stopped before it heard the answer, the notice is back with
+"Resume the agent to pass on your answer." When the step ended before an answer, the attempt's record
+says so and links the note left in its place. A change replaced by a newer one is not shown.
 
 - **The agent can be resumed** (the projection's active attempt works in this Session, no Turn runs
   in it): "Implementation · Attempt 2 · Interrupted" (or "· Result not accepted", or "· Did not

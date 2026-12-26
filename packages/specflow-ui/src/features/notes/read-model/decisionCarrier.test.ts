@@ -81,6 +81,10 @@ describe('who carries a decision out', () => {
     expect(ownerMoveOf(confirmation, false)).toBe('wait');
     expect(ownerMoveOf({ kind: 'owner', reason: 'person-working' }, false)).toBe('wait');
     expect(ownerMoveOf({ kind: 'owner', reason: 'no-step' }, false)).toBe('change');
+    // While an agent works, the Runtime may allow deciding again, never another start.
+    expect(ownerMoveOf({ kind: 'owner', reason: 'no-step' }, true)).toBe('wait');
+    expect(ownerMoveOf({ kind: 'owner', reason: 'no-step' }, true, false)).toBe('change');
+    expect(ownerMoveOf({ kind: 'owner', reason: 'automation-off' }, true, false)).toBe('wait');
     expect(ownerMoveOf({ kind: 'automation' }, false)).toBeUndefined();
   });
 });

@@ -73,6 +73,37 @@ describe('authorizeSessionReferences: recent results', () => {
   });
 });
 
+describe('authorizeSessionReferences: an agent that waits for the owner after its Turn', () => {
+  it('works, without a word of its Turn, for a caller who may not view its Session', () => {
+    const waiting = {
+      taskId: 'task-1',
+      taskTitle: 'Task',
+      step: { id: 'build', title: 'Build' },
+      attempt: 1,
+      state: 'waiting-for-owner' as const,
+      needsOwner: true,
+      actor: { provider: 'claude' },
+      activityAt: '2026-12-01T10:00:00.000Z',
+      sessionId: HIDDEN,
+      turnEnded: true as const,
+    };
+    const response = workspace([]);
+    if (response.sections.tasks.state === 'available') {
+      response.sections.tasks.data.activeWorks = [waiting];
+    }
+
+    const worksFor = (allowed: boolean) => {
+      const { tasks } = authorizeSessionReferences(response, () => allowed, true).sections;
+
+      return tasks.state === 'available' ? tasks.data.activeWorks : undefined;
+    };
+
+    const { sessionId: _session, turnEnded: _ended, ...rest } = waiting;
+    expect(worksFor(true)).toEqual([waiting]);
+    expect(worksFor(false)).toEqual([{ ...rest, state: 'working', needsOwner: false }]);
+  });
+});
+
 describe('authorizeSessionReferences: an agent its provider stopped on a limit', () => {
   it('ended with an error for a caller who may not view limits', () => {
     const stop = {

@@ -23,6 +23,7 @@ import { SessionLink } from '../../../sessions';
 import { useCheckContinueAgain } from './useCheckContinueAgain';
 import {
   agentStageOf,
+  openTaskChangeOf,
   continuableAttemptOf,
   continueRefusal,
   needsPolling,
@@ -971,6 +972,24 @@ function useAgentAttemptNowParts({
     };
   }
 
+  // The agent asks to change its Task: it waits for the answer in its Session, also once its Turn
+  // ended, so nothing here says that it stopped.
+  const taskChange = openTaskChangeOf(view);
+  if (taskChange && !(failed && stage.stage === 'working')) {
+    return {
+      executor: row('waiting-for-owner', taskChange.proposedAt, view, {
+        asks: t('workflowExecution.agentAttempt.waiting.asks.taskChange'),
+        ...(stage.stage === 'working' ? { stop: stopOf(view.attemptId) } : {}),
+        primary: !stale,
+      }),
+      note: null,
+      actions: false,
+      dialogs: null,
+      keepsMenu: true,
+      showHandoff: true,
+    };
+  }
+
   // The agent stopped or never got its Turn: Continue or Retry start, as the agent's Session offers it.
   const continuable = continuableAttemptOf(projection);
   if (continuable) {
@@ -1277,7 +1296,7 @@ function useAgentAttemptNowParts({
   switch (stage.stage) {
     case 'working': {
       // A pending question or permission: the agent does nothing until the owner answers it, so
-      // the note never says there is nothing to do (dogfood #189, N4).
+      // the row says that it waits, and for what (dogfood #189, N4).
       const waiting = waitingForOwnerOf(view, sessionFacts.status);
       if (waiting && !failed) {
         const what = waiting.kind ?? 'input';
@@ -1285,18 +1304,14 @@ function useAgentAttemptNowParts({
         return {
           // Answer the question opens the Session and leads; Stop agent is the row's `⋯`.
           executor: row('waiting-for-owner', view.turn.boundAt, view, {
+            ...(what === 'permission'
+              ? { asks: t('workflowExecution.agentAttempt.waiting.asks.permission') }
+              : {}),
             sessionLabel: t(`workflowExecution.agentAttempt.waiting.open.${what}`),
             stop: stopOf(view.attemptId),
             primary: !stale,
           }),
-          note: (
-            <InlineNote tone="attention" role="status">
-              <span className={STRONG}>
-                {t(`workflowExecution.agentAttempt.waiting.title.${what}`)}
-              </span>{' '}
-              {t('workflowExecution.agentAttempt.waiting.body')}
-            </InlineNote>
-          ),
+          note: null,
           actions: false,
           dialogs: null,
           keepsMenu: true,

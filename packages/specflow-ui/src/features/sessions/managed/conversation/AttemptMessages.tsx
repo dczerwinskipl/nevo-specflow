@@ -5,6 +5,7 @@ import type { SessionSnapshot } from '@nevo/specflow-contracts/sessions';
 import type { OutgoingMessage } from '../outgoingMessages';
 import { parseAnswerMessage } from '../artifacts/answer/answerMessage';
 import { AnswerRequest } from '../artifacts/answer/AnswerRequest';
+import { TaskChangeAnswer, taskChangeAnswers } from './TaskChangeAnswer';
 
 type AgentAttempt = NonNullable<SessionSnapshot['session']['agentAttempt']>;
 
@@ -57,7 +58,8 @@ export function AttemptMessageStatus({
  * will be (Not delivered, the attempt ended), after the conversation, in the order sent: the same
  * bubble as a delivered message, with its state. A message the conversation already shows delivered
  * (its entry is the message's id) is not repeated. While the attempt did not continue with them, the
- * reason and what to do are said once, under them.
+ * reason and what to do are said once, under them. The owner's answer to a proposed change of the Task
+ * reads as that answer, not as the message that carries it.
  */
 export function UndeliveredAttemptMessages({
   attempt,
@@ -87,6 +89,7 @@ export function UndeliveredAttemptMessages({
     return null;
   }
 
+  const answers = taskChangeAnswers(attempt.taskChanges);
   const queuedHelp = !working
     ? t('managedSession.attemptMessage.help.queuedStopped', { agent })
     : attempt.input === 'live'
@@ -96,9 +99,16 @@ export function UndeliveredAttemptMessages({
   return (
     <div className="grid min-w-0 gap-4" data-attempt-undelivered="">
       {messages.map((message) => {
+        const taskChange = answers.get(message.messageId);
         const answer = parseAnswerMessage(message.text);
 
-        return (
+        return taskChange ? (
+          <TaskChangeAnswer
+            key={message.messageId}
+            messageId={message.messageId}
+            state={taskChange}
+          />
+        ) : (
           <article
             key={message.messageId}
             data-entry-id={message.messageId}

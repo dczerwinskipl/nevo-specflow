@@ -42,6 +42,7 @@ export interface AgentCommandEntry {
     | 'tasks.create'
     | 'tasks.edit'
     | 'tasks.remove'
+    | 'tasks.propose-change'
     | 'workflow.finish'
     | 'workflow.previous'
     | 'notes.add'
@@ -75,6 +76,13 @@ const finishResult = (context: AgentFormContext): string =>
  * A longer one is refused before it runs, so document text goes in a file (`--content-file`).
  */
 export const AGENT_COMMAND_MAX_BYTES = 7000;
+
+/** The longest text an agent proposes for its Task's `task.md` (bytes of UTF-8). */
+export const AGENT_TASK_CHANGE_MAX_BYTES = 64 * 1024;
+/** The longest reason of a proposed Task change, in characters. */
+export const AGENT_TASK_CHANGE_REASON_MAX_LENGTH = 2000;
+/** One agent attempt proposes at most this many changes of its Task. */
+export const AGENT_TASK_CHANGES_MAX = 10;
 
 /** The longest owner note to an agent (a start's or a Continue's `message`), in characters. */
 export const AGENT_OWNER_NOTE_MAX_LENGTH = 4000;
@@ -237,6 +245,14 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     form: (c) => `tasks remove ${c.specId} <task-id> --expected-revision <revision>`,
     purpose:
       'Delete a draft Task this step drafted (in any attempt). An approved or started Task stays: propose cancelling it with --task-decisions-file in your finish instead.',
+  },
+  'tasks propose-change': {
+    placement: 'brokered',
+    operation: 'tasks.propose-change',
+    form: (c) =>
+      `tasks propose-change ${c.specId} ${c.taskId ?? '<task-id>'} --expected-revision <revision> (--content-file <file> | --stdin) (--reason <text> | --reason-file <file>)`,
+    purpose:
+      'Ask the owner to change task.md of your own Task when its text is wrong or incomplete and you know the right text: give the whole new text (the revision comes from "specs documents read") and why. It writes nothing. The owner allows or denies it; end your Turn without a finish and you are continued with the answer.',
   },
   'notes add': {
     placement: 'brokered',

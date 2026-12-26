@@ -139,7 +139,8 @@ export function decisionEvents(entry: AgentNoteEntry): ReadonlyMap<string, Decid
 /**
  * What holds the Specification's checkout now, from its projection: the agent attempt of its active
  * step while its Turn runs (or may run), or an agent of another of its subjects (`checkoutHold`).
- * Every owner write of a note is refused meanwhile (`WORKFLOW_SPECIFICATION_BUSY`).
+ * Every owner write of a note is refused meanwhile (`WORKFLOW_SPECIFICATION_BUSY`), except a decision
+ * in place the Runtime allows (`whileAgentWorks`).
  */
 export interface CheckoutBusy {
   readonly sessionId?: string;
@@ -176,11 +177,13 @@ export function checkoutBusyOf(
 
 /**
  * Why a return cannot be decided now, said where the returns are offered: an agent's result waits
- * for the owner's confirmation, or the active step's attempt is an agent's (take it over first).
+ * for the owner's confirmation, the active step's attempt is an agent's (take it over first), or an
+ * agent works on something else in the checkout.
  */
 export type ReturnBlock =
   | { readonly kind: 'confirmation'; readonly step: string }
-  | { readonly kind: 'agent-attempt'; readonly step: string };
+  | { readonly kind: 'agent-attempt'; readonly step: string }
+  | { readonly kind: 'agent-working' };
 
 export function returnBlockOf(
   projection: WorkflowActionProjection | undefined,
@@ -192,5 +195,7 @@ export function returnBlockOf(
 
   return position?.kind === 'active' && projection?.agentAttempt
     ? { kind: 'agent-attempt', step: position.step.title }
-    : undefined;
+    : checkoutBusyOf(projection)
+      ? { kind: 'agent-working' }
+      : undefined;
 }

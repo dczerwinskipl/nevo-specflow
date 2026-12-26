@@ -19,6 +19,7 @@ import {
 } from '../journal/model';
 import { assertNotInterrupted } from '../interruption/lock-out';
 import { withHeldSuspensionTakenOver } from '../suspension/held';
+import { leaveTaskChangeAsNote } from '../task-change/leave-note';
 import { currentTurnClaim, isUnsettled } from './claim';
 
 type OnReturned = (request: ReturnToStepInput, operationIds: readonly string[]) => void;
@@ -97,6 +98,7 @@ export async function settleOwnerOutcome(
   }
 
   // The claim settled, and no finalize applied the request (it was abandoned before dispatch).
+  let ending = journal;
   try {
     const returning = {
       subject: journal.subject,
@@ -110,11 +112,12 @@ export async function settleOwnerOutcome(
       returning,
       await readReturnNotes(workflow, snapshot, returning),
     );
+    ending = await leaveTaskChangeAsNote(dependencies, workflow.store, journal);
     const change = await workflow.store.apply(journal.subject.specId, plan.change);
     onReturned(returning, ownOperationIds(change));
 
     return await publish(dependencies, {
-      ...journal,
+      ...ending,
       returnRequest: { ...request, state: 'applied' },
     });
   } catch (error) {
@@ -124,7 +127,7 @@ export async function settleOwnerOutcome(
     }
 
     return publish(dependencies, {
-      ...journal,
+      ...ending,
       returnRequest: { ...request, state: 'refused', refusal },
     });
   }

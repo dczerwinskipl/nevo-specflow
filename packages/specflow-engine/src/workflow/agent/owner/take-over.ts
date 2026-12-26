@@ -11,6 +11,7 @@ import { agentAttemptBindingOf, type OwnerActor, type WorkflowSubject } from '..
 import type { AgentAttemptDependencies } from '../dependencies';
 import { isAttemptJournalSettled, type AgentAttemptJournal } from '../journal/model';
 import { withHeldSuspensionTakenOver } from '../suspension/held';
+import { leaveTaskChangeAsNote } from '../task-change/leave-note';
 import { currentTurnClaim, isUnsettled } from './claim';
 import { serializeSettling, settleOwnerOutcome } from './settle';
 import { assertNotInterrupted } from '../interruption/lock-out';
@@ -118,14 +119,16 @@ export function takeOverAgentAttempt(
         throw new WorkflowError('WORKFLOW_STATE_CORRUPT', 'A take-over activated no work step.');
       }
 
+      const ending =
+        journal && (await leaveTaskChangeAsNote(dependencies, workflow.store, journal));
       await workflow.store.apply(subject.specId, {
         ...set.change(),
         summary: `take over step ${input.step}${ofSubject(subject)} (attempt ${String(input.attempt)} → ${String(intent.attempt)})`,
       });
-      if (journal) {
+      if (ending) {
         // A suspension held for the owner ends refused: taking over is no disposition of its work.
         const ended: AgentAttemptJournal = {
-          ...withHeldSuspensionTakenOver(journal),
+          ...withHeldSuspensionTakenOver(ending),
           takeOver: { actor: input.actor, at, attempt: intent.attempt },
         };
         await dependencies.journal.publish(ended);

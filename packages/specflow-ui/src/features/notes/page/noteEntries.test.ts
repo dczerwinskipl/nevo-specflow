@@ -134,6 +134,18 @@ describe('note entries', () => {
     expect(all(notes)).toEqual(new Set([openNote.note.id]));
   });
 
+  it('keeps with the owner a decision they can change while an agent works', () => {
+    const left = withAttention(
+      carriedBy(decidedDecisionNote, { kind: 'owner', reason: 'no-step' }),
+    );
+    const changeable: AgentNoteEntry = {
+      ...left,
+      state: { ...left.state, decision: { ...left.state.decision, whileAgentWorks: true } },
+    };
+
+    expect([viewOf(left, HELD), viewOf(changeable, HELD)]).toEqual(['planned', 'attention']);
+  });
+
   it('keeps what still waits for the decision or an answer with the owner while an agent works', () => {
     const request = withAttention(
       carriedBy(ownerDecisionNote, { kind: 'owner', reason: 'automation-off' }),

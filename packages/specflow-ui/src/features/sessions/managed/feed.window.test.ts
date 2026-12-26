@@ -29,7 +29,7 @@ const conversation = (eventSeq: number, ...entries: ConversationEntry[]): Sessio
 });
 const live = (entries: ConversationEntry[], eventSeq = 0, hasOlder = false): SessionSnapshot =>
   ({
-    session: { sessionId: 'session' },
+    session: { sessionId: 'session', capabilities: {} },
     eventSeq,
     revision: eventSeq,
     entries,
@@ -276,7 +276,7 @@ describe('the Session’s step attempts', () => {
     feed.setDraft('Half a thought');
     feed.setAway(true);
     const before = feed.getSnapshot();
-    feed.refreshAttempts();
+    void feed.refreshAttempts();
     await vi.waitFor(() => expect(attemptIds(feed)).toEqual(['a1', 'a2']));
     const after = feed.getSnapshot();
     expect(snapshotRead).toHaveBeenCalledTimes(2);
@@ -306,10 +306,10 @@ describe('reading the Session’s step attempts again', () => {
     const read = (stepAttempts: unknown[]) =>
       ({
         ...live(range(1, 3)),
-        session: { sessionId: 'session', stepAttempts },
+        session: { sessionId: 'session', capabilities: {}, stepAttempts },
       }) as SessionSnapshot;
-    feed.refreshAttempts();
-    feed.refreshAttempts();
+    void feed.refreshAttempts();
+    void feed.refreshAttempts();
     newer.resolve(read([{ ...attempt, finishedTurnId: 't3' }]));
     await vi.waitFor(() =>
       expect(feed.getSnapshot().snapshot?.session.stepAttempts?.[0]?.finishedTurnId).toBe('t3'),
@@ -332,6 +332,7 @@ describe('reading the Session’s step attempts again', () => {
       ...live(range(1, 3), eventSeq),
       session: {
         sessionId: 'session',
+        capabilities: {},
         stepAttempts: [{ ...stepAttempt, ...(finishedTurnId ? { finishedTurnId } : {}) }],
       },
     }) as SessionSnapshot;
@@ -346,7 +347,7 @@ describe('reading the Session’s step attempts again', () => {
     snapshotRead
       .mockReturnValueOnce(older.promise)
       .mockReturnValueOnce(Promise.resolve(withRead(5, 't3')));
-    feed.refreshAttempts();
+    void feed.refreshAttempts();
     push(undefined);
     await vi.waitFor(() => expect(seq(feed)).toBe(5));
     expect(finishedTurn(feed)).toBe('t3');
@@ -356,6 +357,56 @@ describe('reading the Session’s step attempts again', () => {
     await Promise.resolve();
 
     expect(finishedTurn(feed)).toBe('t3');
+    feed.disconnect();
+  });
+
+  it('takes only the step attempts and waiting messages of a read older than a live change', async () => {
+    const waiting = { messageId: 'm1', text: 'Note', sentAt: 'now', state: 'queued' };
+    const asking = (eventSeq: number, state: string, messages: unknown[] = []) => ({
+      ...withRead(eventSeq, eventSeq === 0 ? undefined : 't3'),
+      session: {
+        ...withRead(eventSeq).session,
+        agentAttempt: {
+          attemptId: 'a2',
+          open: true,
+          input: 'live',
+          messages,
+          taskChanges: [{ proposalId: 'p1', state }],
+        },
+      },
+    });
+    const { feed, push, snapshotRead } = scripted(asking(0, 'open') as unknown as SessionSnapshot);
+    feed.connect();
+    await vi.waitFor(() => expect(feed.getSnapshot().connection).toBe('connected'));
+    const older = Promise.withResolvers<SessionSnapshot>();
+    snapshotRead.mockReturnValueOnce(older.promise);
+    void feed.refreshAttempts();
+    push({
+      sessionId: 'session',
+      eventSeq: 1,
+      kind: 'session',
+      changes: {
+        projection: {
+          session: asking(1, 'allowed').session,
+          activeTurn: null,
+          currentActivity: null,
+          interaction: null,
+        },
+      },
+    } as unknown as SessionChange);
+    await vi.waitFor(() => expect(seq(feed)).toBe(1));
+
+    const read = asking(0, 'open', [waiting]);
+    older.resolve({
+      ...read,
+      session: { ...read.session, stepAttempts: [{ ...stepAttempt, finishedTurnId: 't3' }] },
+    } as unknown as SessionSnapshot);
+    await vi.waitFor(() => expect(finishedTurn(feed)).toBe('t3'));
+
+    expect(feed.getSnapshot().snapshot?.session.agentAttempt).toMatchObject({
+      taskChanges: [{ proposalId: 'p1', state: 'allowed' }],
+      messages: [waiting],
+    });
     feed.disconnect();
   });
 
@@ -369,7 +420,7 @@ describe('reading the Session’s step attempts again', () => {
       .mockReturnValueOnce(Promise.resolve(withRead(6, 't3')));
     push(undefined);
     await vi.waitFor(() => expect(snapshotRead).toHaveBeenCalledTimes(2));
-    feed.refreshAttempts();
+    void feed.refreshAttempts();
     await vi.waitFor(() => expect(finishedTurn(feed)).toBe('t3'));
 
     resync.resolve(withRead(5));

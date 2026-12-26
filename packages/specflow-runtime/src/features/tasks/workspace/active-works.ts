@@ -56,6 +56,8 @@ export interface AgentTurnActivity {
   readonly endedAt?: string;
   /** Why the ended Turn ended, from its Session's record (`AgentAttemptView.turn.end`). */
   readonly end?: AgentTurnEnd;
+  /** When the agent asked for a change of its Task the owner has not answered (ADR 0026 D24). */
+  readonly taskChangeAt?: string;
 }
 
 /**
@@ -210,7 +212,8 @@ export interface SpecificationAttempt {
 }
 
 /**
- * Where an active agent attempt stands, from its Turn: `working` while the Turn runs or its
+ * Where an active agent attempt stands, from its Turn: `waiting-for-owner` while the change of its Task
+ * the agent asked for has no answer, also once its Turn ended, `working` while the Turn runs or its
  * proposed result is applied (and when the Runtime cannot read the Turn: nothing says it stopped),
  * `stopping` once the owner stopped it, `outcome-unknown` when SpecFlow cannot tell whether its
  * process still runs, or has no record of the attempt (the owner checks the outcome; it is never
@@ -228,11 +231,23 @@ export function activeStateOf(
   readonly stop?: AgentTurnEnd;
   /** `outcome-unknown` without a record of the attempt: there is no Turn to check. */
   readonly unrecorded?: true;
+  /** `waiting-for-owner` once no Turn of it runs: there is nothing to stop. */
+  readonly turnEnded?: true;
 } {
   const current =
     turn?.step === attempt.step.id && turn.attempt === attempt.attempt ? turn : undefined;
   if (!current) {
     return { state: 'working', at: attempt.startedAt };
+  }
+
+  if (current.taskChangeAt !== undefined && !current.applying) {
+    return {
+      state: 'waiting-for-owner',
+      at: current.taskChangeAt,
+      ...(current.turn === 'ended' || current.turn === 'session-missing'
+        ? { turnEnded: true }
+        : {}),
+    };
   }
 
   switch (current.turn) {
@@ -342,7 +357,8 @@ export function specificationAttemptAttentionOf(input: {
  * - an attempt a person works on themself is `owner-working` since it started: active work that
  *   needs no one and adds no item.
  *
- * `waiting-for-owner` is the Sessions' fact, applied where the workspace composes both. Pure.
+ * `waiting-for-owner` for a change of its Task the agent asked for is known here; for a question or a
+ * permission it is the Sessions' fact, applied where the workspace composes both. Pure.
  */
 export function activeWorksOf(input: {
   readonly attempts: readonly OpenAgentAttempt[];
@@ -369,6 +385,7 @@ export function activeWorksOf(input: {
     let at: string;
     let stop: AgentTurnEnd | undefined;
     let unrecorded: true | undefined;
+    let turnEnded: true | undefined;
     if (attempt.position === 'awaiting-confirmation') {
       if (!confirming.has(attempt.taskId)) {
         continue;
@@ -382,7 +399,10 @@ export function activeWorksOf(input: {
       state = 'awaiting-confirmation';
       at = turn?.endedAt ?? turn?.startedAt ?? attempt.startedAt;
     } else {
-      ({ state, at, stop, unrecorded } = activeStateOf(attempt, input.turns.get(attempt.taskId)));
+      ({ state, at, stop, unrecorded, turnEnded } = activeStateOf(
+        attempt,
+        input.turns.get(attempt.taskId),
+      ));
       // At most one item per Task: one the Engine already has (a hold) stands for it.
       if ((state === 'stopped' || state === 'outcome-unknown') && !named.has(attempt.taskId)) {
         attention.push(
@@ -402,12 +422,16 @@ export function activeWorksOf(input: {
       attempt: attempt.attempt,
       state,
       needsOwner:
-        state === 'awaiting-confirmation' || state === 'stopped' || state === 'outcome-unknown',
+        state === 'awaiting-confirmation' ||
+        state === 'waiting-for-owner' ||
+        state === 'stopped' ||
+        state === 'outcome-unknown',
       actor: { ...attempt.actor },
       activityAt: at,
       ...(attempt.sessionId ? { sessionId: attempt.sessionId } : {}),
       ...(stop ? { stop } : {}),
       ...(unrecorded ? { unrecorded } : {}),
+      ...(turnEnded ? { turnEnded } : {}),
     });
   }
 

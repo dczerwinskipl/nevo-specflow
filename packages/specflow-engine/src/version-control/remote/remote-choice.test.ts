@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { chooseRemote, hostOfRemoteUrl, pushesElsewhere, remoteUrlsOf } from './remote-choice';
+import {
+  chooseRemote,
+  hostOfRemoteUrl,
+  remoteRepositoryOf,
+  pushesElsewhere,
+  remoteUrlsOf,
+} from './remote-choice';
 
 describe('chooseRemote', () => {
   it.each([
@@ -66,5 +72,21 @@ describe('hostOfRemoteUrl', () => {
     ['ext::sh -c x', undefined],
   ])('reads %s as %s', (url, host) => {
     expect(hostOfRemoteUrl(url)).toBe(host);
+  });
+});
+
+describe('remoteRepositoryOf', () => {
+  it.each([
+    ['https://user:secret@GitHub.com/org/repo.git', 'github.com', 'org/repo'],
+    ['git@github.com:org/repo.git', 'github.com', 'org/repo'],
+    ['ssh://git@ssh.github.com:443/org/repo.git', 'ssh.github.com', 'org/repo'],
+    ['git@gitlab.com:group/sub/project.git', 'gitlab.com', 'group/sub/project'],
+    ['github-work:org/repo', 'github-work', 'org/repo'],
+  ])('reads %s', (url, host, path) => {
+    expect(remoteRepositoryOf(url)).toEqual({ host, path });
+  });
+
+  it('has none for a local path', () => {
+    expect(remoteRepositoryOf('C:/repos/origin.git')).toBeUndefined();
   });
 });

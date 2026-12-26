@@ -41,16 +41,34 @@ export function pushesElsewhere(listed: string, remote: string): boolean {
   );
 }
 
-/** Host and path: the same repository over HTTPS and SSH. A local path stands for itself. */
+/** The same repository over HTTPS and SSH. A local path stands for itself. */
 function repositoryOf(url: string): string {
+  const repository = remoteRepositoryOf(url);
+
+  return repository === undefined ? url : `${repository.host}/${repository.path}`;
+}
+
+/** Where a remote URL points, without its user, password and port. */
+export interface RemoteRepository {
+  /** In lower case; an SSH alias of the user's own configuration stays an alias. */
+  readonly host: string;
+  /** `owner/name`, or with any number of groups `group/sub/name`; without `.git`. */
+  readonly path: string;
+}
+
+/** The repository of a remote URL; `undefined` for a local path. */
+export function remoteRepositoryOf(url: string): RemoteRepository | undefined {
   const host = hostOfRemoteUrl(url);
   if (host === undefined) {
-    return url;
+    return undefined;
   }
 
   const path = url.includes('://') ? new URL(url).pathname : url.slice(url.indexOf(':') + 1);
 
-  return `${host.toLowerCase()}/${path.replace(/^\/+|\/+$/gu, '').replace(/\.git$/u, '')}`;
+  return {
+    host: host.toLowerCase(),
+    path: path.replace(/^\/+|\/+$/gu, '').replace(/\.git$/u, ''),
+  };
 }
 
 /** The host of a remote URL (`https://host/…`, `ssh://git@host/…`, `git@host:path`). */

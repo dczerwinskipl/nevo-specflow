@@ -30,6 +30,7 @@ import {
   assertVersionedArchiveSource,
   inspectArchiveSource,
 } from './admission/archive-source';
+import { codeOf, isInUse } from './cleanup/files';
 import { disabledIntegrationHooksDirectory } from './git/scratch-directories';
 import { readCloseJournal } from './journal/store';
 import {
@@ -274,7 +275,9 @@ export async function moveReservedToArchive(
 
     throw explainedRefusal(
       'CLOSE_PREFLIGHT',
-      'Another program is using the Specification folder. Close it and try again.',
+      isInUse(error)
+        ? 'Another program is using the Specification folder. Close it and try again.'
+        : `The Specification folder cannot be moved to the archive (${codeOf(error) ?? 'unknown error'}).`,
     );
   }
 }

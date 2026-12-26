@@ -323,7 +323,7 @@ describe('E2.T15 Specification Close (real Git filesystem)', () => {
     expect(blocked).toMatchObject({ code: 'CLOSE_SHARED_WORKTREE' });
     expect(blocked).toBeInstanceOf(Error);
     if (blocked instanceof Error) {
-      expect(blocked.message).toContain('workspace-scoped Close');
+      expect(blocked.message).toContain('close the whole worktree');
     }
 
     expect(await inspectCloseOperation(engine, refusedOp)).toBeUndefined();

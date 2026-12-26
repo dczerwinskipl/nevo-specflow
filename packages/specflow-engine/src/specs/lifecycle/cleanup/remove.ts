@@ -1,5 +1,5 @@
 import { isDecided, type WorktreeContents } from './classify';
-import { codeOf } from './files';
+import { isInUse } from './files';
 import type { CloseCleanupReason, CloseFilesChoice } from './model';
 
 /** The steps of a removal that touch the disk, Git and the journal. */
@@ -159,21 +159,13 @@ function undecided(
   return isDecided(contents, files) ? undefined : { reason: 'files-need-decision', contents };
 }
 
-const IN_USE: ReadonlySet<string | undefined> = new Set([
-  'EPERM',
-  'EBUSY',
-  'EACCES',
-  'ENOTEMPTY',
-  'EEXIST',
-]);
-
 async function inUse(action: () => Promise<void>): Promise<RemovalStop | undefined> {
   try {
     await action();
 
     return undefined;
   } catch (error) {
-    if (IN_USE.has(codeOf(error))) {
+    if (isInUse(error)) {
       return { reason: 'files-in-use' };
     }
 

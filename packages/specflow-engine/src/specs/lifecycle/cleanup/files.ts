@@ -20,6 +20,19 @@ export function isMissing(error: unknown): boolean {
   return codeOf(error) === 'ENOENT';
 }
 
+const IN_USE: ReadonlySet<string | undefined> = new Set([
+  'EPERM',
+  'EBUSY',
+  'EACCES',
+  'ENOTEMPTY',
+  'EEXIST',
+]);
+
+/** Whether a rename or a deletion failed because a program holds or changes the folder. */
+export function isInUse(error: unknown): boolean {
+  return IN_USE.has(codeOf(error));
+}
+
 export function codeOf(error: unknown): string | undefined {
   return typeof error === 'object' &&
     error !== null &&

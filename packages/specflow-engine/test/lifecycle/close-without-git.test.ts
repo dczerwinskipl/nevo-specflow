@@ -130,7 +130,7 @@ describe('Specification Close with Git off', () => {
     held.archive = true;
     await expect(closeSpecification(engine, request)).rejects.toMatchObject({
       code: 'CLOSE_PREFLIGHT',
-      message: expect.stringContaining('EPERM') as string,
+      message: 'Another program is using the Specification folder. Close it and try again.',
     });
     held.archive = false;
     expect(await inspectCloseOperation(engine, request.operationId)).toBeUndefined();
@@ -162,7 +162,7 @@ describe('Specification Close with Git off', () => {
       previewCloseOperation(blocked, { kind: 'worktree-close', specId: spec.specId }),
     ).rejects.toMatchObject({
       code: 'CLOSE_INVALID',
-      message: expect.stringContaining('archive the Specification instead') as unknown,
+      message: expect.stringContaining('Archive the Specification instead') as unknown,
     });
 
     // An unreadable policy never defaults to Git: the gate first (D07), then the policy error.

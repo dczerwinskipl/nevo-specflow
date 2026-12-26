@@ -313,7 +313,7 @@ describe('E2.T11 actual OS-process SIGKILL and physical reconciliation', () => {
         operationId: randomUUID(),
         specId: spec.specId,
       }),
-    ).rejects.toMatchObject({ code: 'CLOSE_CONFLICT' });
+    ).rejects.toMatchObject({ code: 'CLOSE_OPERATION_PENDING', heldBy: { operationId } });
   }, 150000);
 
   it('kills publisher after durable intent, reconciles exact Git result without repeat', async () => {
@@ -776,9 +776,7 @@ describe('E2.T11 actual OS-process SIGKILL and physical reconciliation', () => {
         admissionFailure = error;
       }
 
-      expect(admissionFailure).toBeDefined();
-      const admissionCode: unknown = (admissionFailure as { code?: unknown }).code;
-      expect(['CLOSE_PREFLIGHT', 'CLOSE_CONFLICT']).toContain(admissionCode);
+      expect(admissionFailure).toMatchObject({ code: 'CLOSE_OPERATION_PENDING' });
       const retained = await inspectCloseOperation(reopened, operationId);
       expect(retained?.stage).toBe(
         fullyPublished ? 'integration-verified' : 'integration-publish-initiated',

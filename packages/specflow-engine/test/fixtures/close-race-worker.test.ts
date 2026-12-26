@@ -113,7 +113,7 @@ it.skipIf(!enabled)(
         typeof error === 'object' &&
         error !== null &&
         'code' in error &&
-        error.code === 'CLOSE_CONFLICT'
+        (error.code === 'CLOSE_CONFLICT' || error.code === 'CLOSE_OPERATION_PENDING')
       ) {
         await writeProcessMarker(result, JSON.stringify({ result: 'conflict' }));
 

@@ -1,4 +1,4 @@
-import type { Frame, Locator } from 'playwright-core';
+import type { ElementHandle, Frame, Locator } from 'playwright-core';
 
 import type { PageStep } from '../port';
 import type { Content } from './page';
@@ -64,6 +64,13 @@ const said = (frame: Frame, name: string, exact: boolean) =>
     .getByText(name, { exact })
     .or(frame.getByLabel(name, { exact }).and(frame.locator(CLICKABLE_ELEMENTS)));
 
+interface Box {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 /** What the scripts below use of an element. */
 interface PageElement {
   readonly type?: string;
@@ -73,6 +80,9 @@ interface PageElement {
   readonly ownerDocument: {
     readonly defaultView: { getComputedStyle(element: PageElement): { cursor: string } };
   };
+  getBoundingClientRect(): Box;
+  getClientRects(): ArrayLike<Box>;
+  querySelector(selector: string): PageElement | null;
   contains(other: PageElement): boolean;
   closest(selector: string): PageElement | null;
   getAttribute(name: string): string | null;
@@ -189,17 +199,27 @@ async function press(target: Locator): Promise<void> {
 
       return (type === 'checkbox' || type === 'radio' ? labels?.[0] : undefined) ?? null;
     })
-  ).asElement();
+  ).asElement() as ElementHandle | null;
   if (label) {
     try {
       await target.click({ trial: true, timeout: 300 });
     } catch {
-      // Near its start, where the look of the box is: a link may be in the middle of the text.
-      const box = await label.boundingBox();
-      await label.click({
-        ...limit,
-        ...(box ? { position: { x: Math.min(8, box.width / 2), y: box.height / 2 } } : {}),
+      // At its start, where the look of the box is, when a link in its text could take the click.
+      const position = await label.evaluate((element) => {
+        const target = element as unknown as PageElement;
+        const line = target.querySelector('a,button')
+          ? Array.from(target.getClientRects()).find((rect) => rect.width > 0)
+          : undefined;
+        const box = target.getBoundingClientRect();
+
+        return (
+          line && {
+            x: line.left - box.left + Math.min(8, line.width / 2),
+            y: line.top - box.top + line.height / 2,
+          }
+        );
       });
+      await label.click({ ...limit, ...(position ? { position } : {}) });
 
       return;
     }

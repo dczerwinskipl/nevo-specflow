@@ -336,15 +336,16 @@ describe.skipIf(!installed && !process.env.CI)(
 
     it('refuses a page that sends far too much, by its console or as an answer', async () => {
       const small = service({ memory: 200 });
+      // Not more: with its copies the browser itself would come near its own limit.
       const scripts = [
-        `console.log('x'.repeat(12e7))`,
-        `Array.prototype.map = () => ['x'.repeat(12e7)]`,
+        `console.log('x'.repeat(6e7))`,
+        `Array.prototype.map = () => ['x'.repeat(6e7)]`,
       ];
       await Promise.all(
         scripts.map((script) =>
           expect(
             small.take(request(html(`<h1>Text</h1><script>${script}</script>`)), running),
-          ).rejects.toThrow('far too much at once'),
+          ).rejects.toThrow('far too much'),
         ),
       );
       await small.close();
@@ -373,7 +374,7 @@ describe.skipIf(!installed && !process.env.CI)(
       if (typeof outcome === 'number') {
         expect(outcome).toBeLessThan(most);
       } else {
-        // On Windows a browser without memory may also just stop to answer.
+        // On Windows a browser without memory may also just stop to answer, or the program ends with it.
         expect(outcome).toMatch(/too much memory|too heavy to draw/u);
       }
     });

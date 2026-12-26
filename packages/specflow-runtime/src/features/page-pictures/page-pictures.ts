@@ -89,7 +89,7 @@ export function createPagePictures(options: {
 
         if (!limit.aborted) {
           return new PictureRefusal(
-            'The program that draws this page ended before there was a picture. The page may write or return far too much at once. Correct it, or go on without a picture and say in your answer that you have not seen how it looks.',
+            'The program that draws this page ended before there was a picture. The page may take too much memory, or write or return far too much at once. Correct it, or go on without a picture and say in your answer that you have not seen how it looks.',
             { cause: error },
           );
         }

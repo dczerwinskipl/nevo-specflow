@@ -65,7 +65,7 @@ agents run: in a job object on Windows, in a process group elsewhere.
   much, and the refusal says so.
 - The browser with all its processes may take 2 GiB, twice what the highest page takes at the greatest
   width. On Windows this is the limit of the job object, so the system refuses more, and the program counts
-  too. Elsewhere the program adds up the resident memory of the browser's process group with `ps` every
+  too. A browser that is refused memory may fail at once or only stop to answer; the time limit ends it then. Elsewhere the program adds up the resident memory of the browser's process group with `ps` every
   0.25 s, so a page can pass the limit for that long, and pages of memory that processes share count in
   each. Without `ps` there is no picture. The processor is limited only by the time of a call.
 - A program that dies, answers something else or takes too long is a refusal. The Runtime and the Turn go on.

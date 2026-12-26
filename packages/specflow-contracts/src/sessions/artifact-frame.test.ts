@@ -22,7 +22,8 @@ it('takes only the known messages of a frame, within the limits', () => {
     null,
     'size',
     [],
-    { type: 'answer', text: 'Yes' },
+    { type: 'answer' },
+    { type: 'answer', text: 5 },
     { type: 'size', height: 0, width: 10 },
     { type: 'size', height: NaN, width: 10 },
     { type: 'size', height: 10, width: Infinity },
@@ -33,4 +34,26 @@ it('takes only the known messages of a frame, within the limits', () => {
   ]) {
     expect(parseArtifactFrameMessage(other)).toBeUndefined();
   }
+});
+
+it.each([
+  ['the text itself', 'Do 24 godzin,\n\tnajwyżej 2 razy.', 'Do 24 godzin,\n\tnajwyżej 2 razy.'],
+  [
+    'one kind of line break, one empty line',
+    ' a\r\nb\rc\u2028d\n \u00a0\n\n\n  e \n',
+    'a\nb\nc\nd\n\n  e',
+  ],
+  [
+    'nothing that is not seen',
+    'a\u0000\u001b\u200b\u202eb\u2066\ufeff\u00ad\u3164c\u{e0041}',
+    'abc',
+  ],
+  ['nothing for only such characters', ' \u200b\n', ''],
+  ['the longest', 'a'.repeat(ArtifactFrameLimits.answer), 'a'.repeat(ArtifactFrameLimits.answer)],
+  ['nothing for a longer one', 'a'.repeat(ArtifactFrameLimits.answer + 1), ''],
+])('gives an answer as the person sees it: %s', (_what, text, seen) => {
+  expect(parseArtifactFrameMessage({ type: 'answer', text })).toEqual({
+    type: 'answer',
+    text: seen,
+  });
 });

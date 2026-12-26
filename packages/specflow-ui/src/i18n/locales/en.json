@@ -2148,6 +2148,7 @@
       "question": "Asked you a question",
       "readArtifact": "Read artifact",
       "listArtifacts": "Listed artifacts",
+      "viewArtifact": "Looked at artifact",
       "andMore": "{{label}} and {{count}} more"
     },
     "failureReason": {
@@ -2325,7 +2326,8 @@
           "publish": "Publishing an artifact",
           "question": "Asking you a question",
           "readArtifact": "Reading an artifact",
-          "listArtifacts": "Listing artifacts"
+          "listArtifacts": "Listing artifacts",
+          "viewArtifact": "Looking at an artifact"
         },
         "reasoning": "Thinking…",
         "responding": "Writing the answer",

@@ -2148,6 +2148,7 @@
       "question": "Zadano Ci pytanie",
       "readArtifact": "Odczytano artefakt",
       "listArtifacts": "Wylistowano artefakty",
+      "viewArtifact": "Obejrzano artefakt",
       "andMore": "{{label}} i {{count}} więcej"
     },
     "failureReason": {
@@ -2329,7 +2330,8 @@
           "publish": "Publikuje artefakt",
           "question": "Zadaje Ci pytanie",
           "readArtifact": "Czyta artefakt",
-          "listArtifacts": "Listuje artefakty"
+          "listArtifacts": "Listuje artefakty",
+          "viewArtifact": "Ogląda artefakt"
         },
         "reasoning": "Myśli…",
         "responding": "Pisze odpowiedź",

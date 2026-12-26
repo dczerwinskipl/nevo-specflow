@@ -40,6 +40,7 @@ export { agentRefusalOf } from './refusal';
 import { runAgentPostActions } from './post-actions';
 import { recordReportedModel } from './reported-model';
 import { delegatedWorkOf } from '../../definitions/delegated-work';
+import { leaveTaskChangeAsNote } from '../task-change/leave-note';
 import { assertWorkSecurable, securePostActions } from '../work-snapshot/decide';
 
 export interface FinalizeAgentAttemptInput {
@@ -463,6 +464,10 @@ async function publishStep(
         'WORKFLOW_STATE_CORRUPT',
         `The finish of ${journal.step}#${String(journal.attempt)} was published although its suspension waits for the owner.`,
       );
+    }
+
+    if (plan.kind !== 'replayed') {
+      judged = await leaveTaskChangeAsNote(dependencies, store, judged);
     }
 
     if (suspension?.kind === 'held') {

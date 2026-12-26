@@ -114,7 +114,18 @@ describe('workspace Session section policy', () => {
       projectId: 'project',
       coordinator: { store: { call }, provider: () => undefined, usable: () => true },
     } as unknown as SessionsRuntime;
-    const read = createWorkspaceSessionContribution({ sessions, projectId: () => 'project' });
+    const read = createWorkspaceSessionContribution({
+      sessions,
+      projectId: () => 'project',
+      // Two agents that ended their Turn for the answer to a change of their Task.
+      taskChangeWaits: () =>
+        Promise.resolve(
+          new Map([
+            ['s-50', 'x'],
+            ['s-1', 'x'],
+          ]),
+        ),
+    });
 
     const result = await read('spec', { authz: { can: () => true } as never });
 
@@ -122,7 +133,13 @@ describe('workspace Session section policy', () => {
     const data = result.section.state === 'available' ? result.section.data : undefined;
     expect(data?.items).toHaveLength(WORKSPACE_SESSION_LIMIT);
     expect(data?.items[0]).toMatchObject({ id: `s-${String(total)}`, status: 'attention' });
-    expect(data?.attention.map((item) => item.targetId)).toEqual([`s-${String(total)}`, 's-2']);
+    expect(data?.items.find((item) => item.id === 's-50')?.status).toBe('attention');
+    expect(data?.attention.map((item) => item.targetId)).toEqual([
+      `s-${String(total)}`,
+      's-50',
+      's-2',
+      's-1',
+    ]);
     expect(result.sessionIdentities?.map((identity) => identity.sessionId)).toContain('s-2');
   });
 
@@ -257,6 +274,11 @@ describe('workspace Session section policy', () => {
       (await createSpecificationSessionInput({ sessions, agentSteps })('spec'))?.attention,
     ).toEqual([]);
     expect(origins).toHaveBeenCalledTimes(1);
+    // Its agent asks for a change of its Task: the Session waits, whatever its Turn does.
+    const taskChangeWaits = () => Promise.resolve(new Map([['working', 'x']]));
+    expect(
+      (await createSpecificationSessionInput({ sessions, taskChangeWaits })('spec'))?.attention,
+    ).toMatchObject([{ targetId: 'working', code: 'session-input' }]);
     // Sessions turned off: no reading, not an empty one.
     expect(
       await createSpecificationSessionInput({ sessions: {} as SessionsRuntime })('spec'),

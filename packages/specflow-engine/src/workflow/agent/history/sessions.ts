@@ -9,7 +9,7 @@ import {
   type WorkflowRun,
   type WorkflowSubject,
 } from '../../state/model';
-import type { AgentAttemptJournal } from '../journal/model';
+import { openTaskChangeOf, type AgentAttemptJournal } from '../journal/model';
 
 /**
  * The agent attempt a Session was made for: the first attempt of the Specification's runs whose
@@ -127,6 +127,36 @@ export function readAgentSessionOrigins(
         return [sessionId, attemptId ? { ...origin, latestAttemptId: attemptId } : origin];
       }),
     );
+  });
+}
+
+/**
+ * The Sessions of a Specification whose agent waits for the owner's answer to the change of its Task
+ * (ADR 0026 D24), each with when it asked. Reads the journals of the open attempts alone.
+ */
+export function readAgentTaskChangeWaits(
+  workflow: Pick<WorkflowDependencies, 'catalogue' | 'store'>,
+  journals: { read(attemptId: string): Promise<AgentAttemptJournal | undefined> },
+  specId: string,
+): Promise<ReadonlyMap<string, string>> {
+  return runReadRequest(async () => {
+    const waits = new Map<string, string>();
+    for (const { binding, subject, sessionId, ended } of await sessionAttemptRecords(
+      workflow,
+      specId,
+    )) {
+      if (ended || !binding || subject.kind !== 'task') {
+        continue;
+      }
+
+      const journal = await journals.read(binding.attemptId).catch(() => undefined);
+      const open = journal && openTaskChangeOf(journal);
+      if (open) {
+        waits.set(sessionId, open.proposedAt);
+      }
+    }
+
+    return waits;
   });
 }
 

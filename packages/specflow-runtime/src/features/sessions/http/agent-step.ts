@@ -2,6 +2,7 @@ import type { FastifyRequest } from 'fastify';
 import {
   SessionLimits,
   type AgentStepOrigin,
+  type SessionInfo,
   type SessionStepAttempt,
 } from '@nevo/specflow-contracts/sessions';
 import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
@@ -51,6 +52,38 @@ function viewableSpecification(
     })
     ? specId
     : undefined;
+}
+
+/**
+ * Puts the Session's agent attempt on its read. One that waits for the owner's answer to the change of its
+ * Task (ADR 0026 D24) makes the Session require attention, as a question of its Turn does. Whether this caller answers the change of its Task the
+ * agent asks for (`capabilities.taskChange`) is a right on the Specification, never on the Session.
+ */
+export function withAgentAttempt(
+  session: SessionInfo,
+  attempt: SessionInfo['agentAttempt'],
+  request: FastifyRequest,
+  { projectId, specId }: SessionScopeIdentity,
+): void {
+  if (!attempt) {
+    return;
+  }
+
+  session.agentAttempt = attempt;
+  if (
+    attempt.taskChanges?.some((change) => change.state === 'open') &&
+    (session.readiness === 'ready' || session.readiness === 'busy')
+  ) {
+    session.readiness = 'requiresAttention';
+  }
+
+  if (attempt.taskChanges && specId !== undefined) {
+    session.capabilities.taskChange = request.authz.can({
+      resource: SpecCapabilities,
+      capability: SpecCapabilities.capabilities.Manage,
+      scope: specScope(projectId, specId),
+    });
+  }
 }
 
 /**

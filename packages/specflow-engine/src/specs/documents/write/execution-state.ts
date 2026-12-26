@@ -122,6 +122,12 @@ export interface ExecutionStateCommitOptions {
    * entries (`executions`); it admits nothing. An owned execution attributes its own changes.
    */
   readonly attributedExecution?: string;
+  /**
+   * The owner's change made beside `ownedExecution`'s running Turn (a decision, ADR 0034): that claim
+   * admits it, and nothing else of the Turn applies. It is not the agent's work (no `executions`), and
+   * it is left uncommitted whatever the policy: `commitLeftDecisions` commits it after the Turn.
+   */
+  readonly besideExecution?: true;
   readonly commits?: CommitPort;
   readonly git?: GitPreflightOptions;
   readonly now?: () => Date;
@@ -172,7 +178,9 @@ export async function admitExecutionStateCommit(
     options.attributedExecution !== undefined ||
     (await isAgentAttemptExecution(context, options.ownedExecution?.operationId));
   // A Session's ad-hoc note (a Turn's change of agent notes only, no attempt): see the module.
+  const beside = options.besideExecution === true;
   const adHocNote =
+    !beside &&
     !attemptWrite &&
     options.ownedExecution !== undefined &&
     checkoutPaths.every((path) => isAgentNotePathOf(directory, path));
@@ -185,7 +193,7 @@ export async function admitExecutionStateCommit(
       workspaceRoot,
       checkoutPaths,
       options.git,
-      attemptWrite,
+      attemptWrite || beside,
     );
   } catch (error) {
     if (!adHocNote || !(error instanceof DocumentError)) {
@@ -257,7 +265,9 @@ export async function admitExecutionStateCommit(
   );
   await assertWithinBounds(engine, git, { workspaceId, specId }, checkoutPaths);
 
-  const executionId = options.ownedExecution?.operationId ?? options.attributedExecution;
+  const executionId = beside
+    ? undefined
+    : (options.ownedExecution?.operationId ?? options.attributedExecution);
   const target: RecordTarget = {
     engine,
     git,

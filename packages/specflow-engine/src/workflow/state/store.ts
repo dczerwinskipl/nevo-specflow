@@ -49,15 +49,18 @@ export interface RecordWrite<T> {
 
 /**
  * A file of a Task folder other than its manifest: created (`text`; it must not exist yet, else the
- * change is refused with `WORKFLOW_STATE_CORRUPT`, since the snapshot does not show the file) or
+ * change is refused with `WORKFLOW_STATE_CORRUPT`, since the snapshot does not show the file),
+ * replaced (`expected` names the revision it replaces, else `WORKFLOW_STATE_CONFLICT`) or
  * removed (`null`; the store records the revision it removes). Only the initial `task.md` is created
- * here; later edits of Task documents belong to the Task's documents.
+ * here, and only a change of it the owner allowed an agent replaces one (ADR 0026 D24); every other
+ * edit of Task documents belongs to the Task's documents.
  */
 export interface TaskDocumentWrite {
   readonly taskId: string;
   /** A registered document path of the Task, relative to its folder. */
   readonly path: string;
   readonly text: string | null;
+  readonly expected?: string;
 }
 
 export interface ExecutionChange {

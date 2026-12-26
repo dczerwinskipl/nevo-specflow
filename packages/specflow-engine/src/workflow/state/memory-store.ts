@@ -215,7 +215,14 @@ export function createMemoryWorkflowStore(): WorkflowStore & {
 
         for (const write of change.documents ?? []) {
           const existing = state.documents.get(write.taskId)?.get(foldPathKey(write.path));
-          if (write.text !== null && existing !== undefined) {
+          if (write.expected !== undefined) {
+            if (existing === undefined || sha256Hex(existing) !== write.expected) {
+              throw new WorkflowError(
+                'WORKFLOW_STATE_CONFLICT',
+                'The execution state changed meanwhile.',
+              );
+            }
+          } else if (write.text !== null && existing !== undefined) {
             throw new WorkflowError(
               'WORKFLOW_STATE_CORRUPT',
               `The Task folder holds "tasks/${write.taskId}/${write.path}" already.`,

@@ -239,12 +239,22 @@ describe('Session coordinator', () => {
       message: 'Start',
     });
     await waitFor(() => expect(seen).toContain('asks'));
+    // The change of its Task the agent asks for: open pages read the Session again, and it asks.
+    const { eventSeq } = await runtime!.snapshot(sessionId, 'actor');
+    await runtime!.attemptChanged(sessionId, { sessionId, turnId });
+    const { events } = await runtime!.store.call<{ events: { kind: string }[] }>({
+      op: 'events',
+      sessionId,
+      after: eventSeq,
+    });
+    expect(events.map((event) => event.kind)).toContain('session');
     await runtime!.cancel('actor', sessionId, turnId, randomUUID());
     await waitFor(() => expect(seen).toContain('free'));
     await Promise.all(reads);
     const turn = { sessionId, turnId };
     expect(said).toEqual([
       ['session.turn-started', turn],
+      ['session.turn-asks', turn],
       ['session.turn-asks', turn],
       ['session.turn-ended', { ...turn, outcome: 'cancelled' }],
     ]);

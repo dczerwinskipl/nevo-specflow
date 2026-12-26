@@ -197,6 +197,7 @@ export {
   type RecoverMode,
 } from './specs/documents/queue';
 export type { QueueRunResult } from './specs/documents/queue';
+export { commitLeftDecisions } from './specs/documents/execution-state-commit';
 export {
   manualCommit,
   readUncommittedScope,

@@ -83,7 +83,7 @@ export function sessionAttentionOf(
 /**
  * Every non-archived Session of the Specification that waits for the person's input, also those
  * beyond the section's rows: the index is scanned page by page, pre-filtered by its stored
- * readiness (an effective `requiresAttention` is always the stored one), then each candidate's
+ * readiness (an effective `requiresAttention` is always the stored one) or `asking`, then each
  * effective readiness is read from its summary, like a row's. In the section's order (most recent
  * activity first).
  */
@@ -91,6 +91,7 @@ async function waitingSessions(
   coordinator: SessionCoordinator,
   specId: string,
   titleOf: SessionTitleOf,
+  asking: ReadonlyMap<string, string>,
 ): Promise<{ readonly row: SessionListRow; readonly title?: string }[]> {
   const candidates: SessionListRow[] = [];
   let after: SessionListPosition | undefined;
@@ -102,7 +103,11 @@ async function waitingSessions(
       ...(after !== undefined ? { after } : {}),
       scanBudget: SessionListLimits.scanBudget,
     });
-    candidates.push(...page.rows.filter((row) => row.readiness === 'requiresAttention'));
+    candidates.push(
+      ...page.rows.filter(
+        (row) => row.readiness === 'requiresAttention' || asking.has(row.sessionId),
+      ),
+    );
     const last = page.rows.at(-1);
     if (!page.hasMore || !last) {
       break;
@@ -119,7 +124,10 @@ async function waitingSessions(
       sessionIds: batch.map((row) => row.sessionId),
     })) {
       const listed = listedSession(summary, coordinator.provider);
-      if (workspaceSessionStatus(listed.readiness) === 'attention') {
+      if (
+        workspaceSessionStatus(listed.readiness) === 'attention' ||
+        asking.has(summary.sessionId)
+      ) {
         waiting.set(summary.sessionId, titleOf(summary.sessionId, listed.title));
       }
     }
@@ -193,6 +201,15 @@ async function sessionStartsOf(
   });
 }
 
+/** The Sessions waiting for the answer to a Task change; none when that cannot be read. */
+const taskChangeWaitsOf = async (
+  {
+    taskChangeWaits,
+  }: { readonly taskChangeWaits?: (specId: string) => Promise<ReadonlyMap<string, string>> },
+  specId: string,
+): Promise<ReadonlyMap<string, string>> =>
+  (await taskChangeWaits?.(specId).catch(() => undefined)) ?? new Map<string, string>();
+
 /** The Sessions of a Specification that wait for the owner's input, as Requires attention lists them. */
 export interface SpecificationSessionInput {
   /** The `session-input` items, most recent activity first, as the workspace section has them. */
@@ -213,6 +230,8 @@ export function createSpecificationSessionInput(options: {
     readonly origins: (specId: string) => Promise<ReadonlyMap<string, AgentStepOrigin>>;
     readonly title: (stored: string | undefined, origin: AgentStepOrigin) => string | undefined;
   };
+  /** The Sessions whose agent waits for the owner's answer to the change of its Task (ADR 0026 D24). */
+  taskChangeWaits?: (specId: string) => Promise<ReadonlyMap<string, string>>;
 }) {
   return async (specId: string): Promise<SpecificationSessionInput | undefined> => {
     const coordinator = options.sessions.coordinator;
@@ -223,7 +242,12 @@ export function createSpecificationSessionInput(options: {
     let waiting: Awaited<ReturnType<typeof waitingSessions>>;
     try {
       // The scan first, with the stored titles: most Specifications have no Session waiting.
-      waiting = await waitingSessions(coordinator, specId, (_sessionId, stored) => stored);
+      waiting = await waitingSessions(
+        coordinator,
+        specId,
+        (_sessionId, stored) => stored,
+        await taskChangeWaitsOf(options, specId),
+      );
     } catch (error) {
       if (!(error instanceof SessionError)) {
         throw error;
@@ -295,6 +319,8 @@ export function createWorkspaceSessionContribution(options: {
     readonly origins: (specId: string) => Promise<ReadonlyMap<string, AgentStepOrigin>>;
     readonly title: (stored: string | undefined, origin: AgentStepOrigin) => string | undefined;
   };
+  /** The Sessions whose agent waits for the owner's answer to the change of its Task (ADR 0026 D24). */
+  taskChangeWaits?: (specId: string) => Promise<ReadonlyMap<string, string>>;
 }) {
   function startSession(
     specId: string,
@@ -333,6 +359,7 @@ export function createWorkspaceSessionContribution(options: {
       return origin && options.agentSteps ? options.agentSteps.title(stored, origin) : stored;
     };
 
+    const asking = await taskChangeWaitsOf(options, specId);
     try {
       const scan = await coordinator.store.call<SessionListScan>({
         op: 'list',
@@ -365,7 +392,9 @@ export function createWorkspaceSessionContribution(options: {
           id: row.sessionId,
           ...(title ? { title } : {}),
           taskIds: row.taskIds ?? [],
-          status: workspaceSessionStatus(summary.readiness),
+          status: asking.has(row.sessionId)
+            ? 'attention'
+            : workspaceSessionStatus(summary.readiness),
           providerId: summary.providerId,
           ...(summary.providerTitle ? { providerTitle: summary.providerTitle } : {}),
           ...(summary.modelId ? { modelId: summary.modelId } : {}),
@@ -380,7 +409,7 @@ export function createWorkspaceSessionContribution(options: {
       });
       // Every Session that waits for input, also one beyond the rows (only scanned when more exist).
       const waiting = more
-        ? await waitingSessions(coordinator, specId, titleOf)
+        ? await waitingSessions(coordinator, specId, titleOf, asking)
         : rows.flatMap((row, index) =>
             items[index]!.status === 'attention'
               ? [{ row, ...(items[index]!.title ? { title: items[index]!.title } : {}) }]

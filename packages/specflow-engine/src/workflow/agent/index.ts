@@ -105,6 +105,19 @@ export {
 } from './finalize/post-actions';
 export { filesystemAgentAttemptJournal, type AgentAttemptJournalStore } from './journal/store';
 export {
+  proposeTaskChange,
+  type ProposeTaskChangeInput,
+  type ProposeTaskChangeResult,
+} from './task-change/propose';
+export {
+  answerTaskChange,
+  type AnswerTaskChangeInput,
+  type AnswerTaskChangeResult,
+} from './task-change/answer';
+export { taskChangeOf, taskChangesOf } from './task-change/model';
+export type { AgentTaskChange } from '../operations/actions';
+export { openTaskChangeOf } from './journal/model';
+export {
   proposeAgentFinish,
   readAgentAttempt,
   type AgentTurnIdentity,
@@ -154,6 +167,7 @@ export {
 export {
   readAgentSessionAttempts,
   readAgentSessionOrigins,
+  readAgentTaskChangeWaits,
   type AgentSessionAttempt,
   type AgentSessionOrigin,
 } from './history/sessions';

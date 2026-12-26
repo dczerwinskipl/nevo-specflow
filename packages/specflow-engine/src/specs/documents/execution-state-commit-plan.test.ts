@@ -432,7 +432,7 @@ describe("the owner's decision about a finding (ADR 0040)", () => {
 
     expect(entries.map(({ path }) => path)).toEqual([runOf('a')]);
     expect(expand([runOf('a')])).toEqual([decisionOf('a'), history, runOf('a')].sort());
-    expect(leftDecisionOperationsOf(entries)).toEqual([]);
+    expect(leftDecisionOperationsOf(entries, DIR)).toEqual([]);
   });
 
   it("left uncommitted goes with the start of another Task's attempt, never one an agent wrote", () => {
@@ -444,7 +444,7 @@ describe("the owner's decision about a finding (ADR 0040)", () => {
     const written = entry(decisionOf('a'), ['op'], {
       executions: [{ operationId: 'op', executionId: 'ended-turn' }],
     });
-    expect(leftDecisionOperationsOf([written])).toEqual([]);
+    expect(leftDecisionOperationsOf([written], DIR)).toEqual([]);
   });
 });
 

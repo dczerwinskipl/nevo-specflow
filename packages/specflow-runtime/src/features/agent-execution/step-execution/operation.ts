@@ -1,8 +1,11 @@
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 
 import type {
   AgentStepExecutionCheck,
   AgentStepExecutionResult,
+  AgentTaskChangeDetails,
+  AnswerAgentTaskChangeResult,
   AgentTurnEnd,
   StopAgentStepExecutionResult,
 } from '@nevo/specflow-contracts/workflow';
@@ -32,7 +35,11 @@ import {
   type AppliedTurnSettings,
   type AgentAttemptJournal,
   type AgentOwnerMessage,
+  type OwnerActor,
+  openTaskChangeOf,
   pendingAgentOwnerMessages,
+  taskChangeOf,
+  taskChangesOf,
 } from '@nevo/specflow-engine';
 
 import type { AgentStepExecutionStep } from '@nevo/specflow-contracts/operations';
@@ -115,6 +122,7 @@ export type AgentStepSessions = Pick<
   | 'turnAdmitted'
   | 'turnEnding'
   | 'hasEntry'
+  | 'attemptChanged'
   | 'homeSpecOf'
   | 'runsInvocation'
   | 'limitStops'
@@ -279,6 +287,18 @@ function inMode(
     ...(effective !== undefined ? { providerModeId: effective } : {}),
   };
 }
+
+/**
+ * Whether the agent ended its Turn itself, as one that waits for an answer to its proposed Task change
+ * does (ADR 0026 D24): the answer continues it. After a stop or an interruption only Continue does.
+ */
+const endedForAnswer = ({
+  state,
+  end,
+}: {
+  readonly state: AgentAttemptView['turn']['state'];
+  readonly end?: AgentTurnEnd;
+}): boolean => state === 'ended' && end?.cause === 'no-result';
 
 /** Why a continuation with queued messages was refused, as the Composer says it. */
 function continueRefusalOf(error: unknown): { reason: string; message: string } {
@@ -485,6 +505,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   const { engine } = dependencies;
   /** One owner message or continuation of a Session at a time, in the order asked. */
   const chains = new Map<string, Promise<unknown>>();
+  /** Attempts whose Task change is answered now: they wait for nobody else until they went on. */
+  const answering = new Set<string>();
   /** Turns whose end this process waits for to continue with the messages they did not take. */
   const watched = new Set<string>();
 
@@ -1151,6 +1173,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         : recorded;
     const waitingForOwner = await ownerWait(active, state);
     const proposal = journal.proposal;
+    const taskChange = openTaskChangeOf(journal);
 
     return {
       attemptId: active.attemptId,
@@ -1168,6 +1191,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         ...(waitingForOwner ? { waitingForOwner } : {}),
       },
       turns: journal.turns.length,
+      ...(taskChange ? { taskChange: taskChangeOf(journal, taskChange) } : {}),
       ...(proposal
         ? {
             proposal: {
@@ -1338,7 +1362,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
    * Where the subject's open agent attempt's current Turn is (the Specification Now's active works):
    * its state as the attempt view reads it (`turnState`), whether its proposed result is being
    * applied, and when the Turn started and ended. `waiting` also asks its Session whether a working
-   * agent waits for an answer of the owner. `starting`: the Turn is `working` only because its start
+   * agent waits for an answer of the owner. `taskChangeAt`: when the agent asked for a change of its
+   * Task that the owner has not answered; it waits for that whether its Turn runs or ended. `starting`: the Turn is `working` only because its start
    * runs in this process now; it was not sent yet. `unrecorded`: this Project has no record of the
    * attempt, and no claim shows its agent here. Git-free; `undefined` when no agent attempt is open.
    */
@@ -1353,6 +1378,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         readonly starting?: true;
         readonly applying?: boolean;
         readonly waitingForOwner?: true;
+        readonly taskChangeAt?: string;
         readonly startedAt: string;
         readonly endedAt?: string;
         readonly end?: AgentTurnEnd;
@@ -1379,7 +1405,13 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
 
     const turn = active.journal.turns.at(-1)!;
     const { state, shown, inFlight, end } = await shownReading(active);
-    const waits = options.waiting === true && (await ownerWait(active, state)) !== undefined;
+    const asks =
+      state === 'working' || state === 'ended' ? openTaskChangeOf(active.journal) : undefined;
+    const waits =
+      options.waiting === true &&
+      (asks !== undefined ||
+        (state === 'ended' && answering.has(active.attemptId)) ||
+        (await ownerWait(active, state)) !== undefined);
 
     return {
       step: active.step,
@@ -1388,6 +1420,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       ...(inFlight ? { starting: true as const } : {}),
       ...(active.journal.proposal?.state === 'pending' ? { applying: true } : {}),
       ...(waits ? { waitingForOwner: true as const } : {}),
+      ...(asks ? { taskChangeAt: asks.proposedAt } : {}),
       startedAt: turn.boundAt,
       ...(turn.finalizedAt !== undefined ? { endedAt: turn.finalizedAt } : {}),
       ...(end ? { end } : {}),
@@ -1750,10 +1783,13 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     const inputOf = (provider: string) =>
       sessions?.acceptsTurnInput(provider) ? ('live' as const) : ('after-step' as const);
     const active = await attemptOf(subject, sessionId);
+    const changesOf = (journal: AgentAttemptJournal) =>
+      journal.taskChanges?.length ? { taskChanges: taskChangesOf(journal) } : {};
     if (active) {
       const { journal } = active;
 
       return {
+        ...changesOf(journal),
         attemptId: active.attemptId,
         open: true,
         input: inputOf(journal.actor.details.provider),
@@ -1787,9 +1823,10 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       }
     }
 
-    return undelivered.length === 0
+    return undelivered.length === 0 && !ended.taskChanges?.length
       ? undefined
       : {
+          ...changesOf(ended),
           attemptId: ended.operationId,
           open: false,
           input: inputOf(ended.actor.details.provider),
@@ -1995,39 +2032,170 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         return { delivery: recorded.message.state === 'queued' ? 'queued' : 'delivered', turnId };
       }
 
-      if (recorded.message.state === 'sent') {
-        try {
-          await sessions.deliver(
-            sessionId,
-            current.turnId,
-            { messageId, text: request.message },
-            () =>
-              engine.markOwnerMessage({
-                attemptId: active.attemptId,
-                messageId,
-                state: 'delivered',
-              }),
-          );
-
-          return { delivery: 'delivered', turnId: current.turnId };
-        } catch (error) {
-          if (!(error instanceof SessionError)) {
-            throw error;
-          }
-
-          // The Turn is ending: the message waits for the step's end.
-          await engine.markOwnerMessage({
-            attemptId: active.attemptId,
-            messageId,
-            state: 'queued',
-          });
-        }
+      if (
+        recorded.message.state === 'sent' &&
+        (await delivered(sessions, active.attemptId, sessionId, current.turnId, {
+          messageId,
+          text: request.message,
+        }))
+      ) {
+        return { delivery: 'delivered', turnId: current.turnId };
       }
 
       continueAfter(subject, principal, sessionId, current.turnId);
 
       return { delivery: 'queued', turnId: current.turnId };
     });
+  }
+
+  /** One change the agent of the subject proposed of its Task, with its texts (ADR 0026 D24). */
+  async function taskChange(
+    subject: WorkflowSubject,
+    { attemptId, proposalId }: { readonly attemptId: string; readonly proposalId: string },
+  ): Promise<AgentTaskChangeDetails> {
+    const { journal, record } = await proposedChange(subject, attemptId, proposalId);
+
+    return { change: taskChangeOf(journal, record), before: record.before, after: record.after };
+  }
+
+  async function proposedChange(subject: WorkflowSubject, attemptId: string, proposalId: string) {
+    const journal = await engine.journalOf(attemptId);
+    const record = journal?.taskChanges?.find((change) => change.proposalId === proposalId);
+    if (!journal || !record || !isDeepStrictEqual(journal.subject, subject)) {
+      throw new WorkflowError(
+        'WORKFLOW_SUBJECT_NOT_FOUND',
+        'The agent of this Task proposed no such change.',
+      );
+    }
+
+    return { journal, record };
+  }
+
+  /**
+   * The owner's answer to a proposed Task change (ADR 0026 D24). The Engine records it, and writes the
+   * text when it is allowed; then the agent is told as with a message of the owner: in its running
+   * Turn, or once that ended. A Turn that ended for the answer continues by itself in the same
+   * Session. One that was stopped or interrupted, or cannot continue now, waits for Continue, which
+   * carries the answer.
+   */
+  async function answerTaskChange(request: {
+    readonly subject: WorkflowSubject;
+    readonly principal: string;
+    readonly actor: OwnerActor;
+    readonly attemptId: string;
+    readonly proposalId: string;
+    readonly answer: 'allow' | 'deny';
+  }): Promise<AnswerAgentTaskChangeResult> {
+    const { subject, principal, attemptId, proposalId, answer, actor } = request;
+    const { journal } = await proposedChange(subject, attemptId, proposalId);
+    const sessionId = journal.actor.details.sessionId ?? '';
+
+    return serialized(sessionId, async () => {
+      answering.add(attemptId);
+      try {
+        const sessions = dependencies.sessions();
+        const before = await engine.activeAttempt(subject);
+        const turn = before?.attemptId === attemptId ? before.journal.turns.at(-1) : undefined;
+        const live =
+          before !== undefined &&
+          turn !== undefined &&
+          sessions?.acceptsTurnInput(journal.actor.details.provider) === true &&
+          (await turnState(before)) === 'working';
+        const { change, message, created } = await engine.answerTaskChange({
+          subject,
+          attemptId,
+          proposalId,
+          answer,
+          actor,
+          ...(live ? { live: { invocationId: turn.invocationId } } : {}),
+        });
+        await sessions?.attemptChanged(sessionId);
+        const { messageId, text } = message;
+        if (message.state === 'delivered' || (message.state === 'sent' && !created)) {
+          return { change, delivery: 'delivered' };
+        }
+
+        if (message.state === 'sent' && sessions && turn) {
+          if (await delivered(sessions, attemptId, sessionId, turn.turnId, { messageId, text })) {
+            return { change, delivery: 'delivered' };
+          }
+        }
+
+        return { change, delivery: await toldLater(subject, principal, sessionId, messageId) };
+      } finally {
+        answering.delete(attemptId);
+      }
+    });
+  }
+
+  /** The agent goes on with the answer `messageId` its running Turn did not take (`answerTaskChange`). */
+  async function toldLater(
+    subject: WorkflowSubject,
+    principal: string,
+    sessionId: string,
+    messageId: string,
+  ): Promise<'queued' | 'continued' | 'on-continue'> {
+    const active = await attemptOf(subject, sessionId);
+    if (!active) {
+      return 'on-continue';
+    }
+
+    const reading = await turnReading(active);
+    if (reading.state === 'working' || reading.state === 'stopping') {
+      continueAfter(subject, principal, sessionId, active.journal.turns.at(-1)!.turnId);
+
+      return 'queued';
+    }
+
+    if (!endedForAnswer(reading)) {
+      return 'on-continue';
+    }
+
+    try {
+      await startAgentStepExecution({
+        subject,
+        principal,
+        requestId: derivedId(messageId, 'continue'),
+        expected: { step: active.step, attempt: active.attempt },
+      });
+
+      return 'continued';
+    } catch (error) {
+      await engine
+        .recordContinueRefusal({ attemptId: active.attemptId, ...continueRefusalOf(error) })
+        .catch(() => undefined);
+
+      return 'on-continue';
+    }
+  }
+
+  /**
+   * Writes a recorded message into the running Turn `turnId`; `false`, with the message queued again,
+   * when that Turn is ending.
+   */
+  async function delivered(
+    sessions: AgentStepSessions,
+    attemptId: string,
+    sessionId: string,
+    turnId: string,
+    message: { readonly messageId: string; readonly text: string },
+  ): Promise<boolean> {
+    const { messageId } = message;
+    try {
+      await sessions.deliver(sessionId, turnId, message, () =>
+        engine.markOwnerMessage({ attemptId, messageId, state: 'delivered' }),
+      );
+
+      return true;
+    } catch (error) {
+      if (!(error instanceof SessionError)) {
+        throw error;
+      }
+
+      await engine.markOwnerMessage({ attemptId, messageId, state: 'queued' });
+
+      return false;
+    }
   }
 
   /**
@@ -2890,6 +3058,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       engine.dropSecuredWork(input),
     attemptMessaging,
     ownerMessage,
+    taskChange,
+    answerTaskChange,
   };
 }
 

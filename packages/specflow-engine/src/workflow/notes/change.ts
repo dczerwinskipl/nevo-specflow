@@ -18,14 +18,20 @@ import {
 import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 import { Value } from 'typebox/value';
 
-import { WorkflowError } from '../errors';
+import { SpecificationBusyError, WorkflowError } from '../errors';
 import { isoNow, type WorkflowDependencies } from '../operations/loaded-execution';
 import type { PostActionResult } from '../operations/post-actions';
 import { openNotesHoldCompletionOf } from '../operations/completion-point';
-import { assertDecisionReturn } from '../operations/decision-facts';
+import { decidableWhileAgentWorks } from '../operations/decision-carrier';
+import { assertDecisionReturn, carrierContextOf } from '../operations/decision-facts';
 import { planReturn, readReturnNotes } from '../operations/return';
 import { agentAttemptBindingOf, type OwnerActor } from '../state/model';
-import { ownOperationIds, type ExecutionChange, type ExecutionSnapshot } from '../state/store';
+import {
+  ownOperationIds,
+  type AppliedExecutionChange,
+  type ExecutionChange,
+  type ExecutionSnapshot,
+} from '../state/store';
 import { agentNoteEventSchemaVersion } from '../state/note-codec';
 import { attemptSource, type AgentNoteOwner, type AgentNoteTurn } from './add';
 import { attentionContextOf, withAttention } from './attention';
@@ -343,6 +349,7 @@ export function changeAgentNote(
         subject: { kind: 'specification', specId: request.by.specId },
         operationIds: result.operationIds,
         phrase: ownerPhrase(result.event.change),
+        ...(result.agentWorking ? { agentWorking: true as const } : {}),
       });
 
       return {
@@ -365,6 +372,7 @@ async function recordChange(
   event: AgentNoteEvent;
   entry: AgentNoteEntry;
   operationIds: readonly string[];
+  agentWorking?: true;
 }> {
   const { by, noteId, eventId } = request;
   const specId = specIdOf(by);
@@ -438,11 +446,18 @@ async function recordChange(
           actor: by.actor,
         })
       : { noteEvents: [event] };
-  const applied = await dependencies.store.apply(specId, {
-    ...storeChange,
-    summary,
-    operationId: eventId,
-  });
+  const { applied, agentWorking } = await applyOwnersFirst(
+    dependencies,
+    specId,
+    { ...storeChange, summary, operationId: eventId },
+    async () =>
+      by.kind === 'owner' &&
+      decided?.route.kind === 'in-place' &&
+      decidableWhileAgentWorks(
+        foldAgentNote(note, own, tasks).state,
+        await carrierContextOf(dependencies, snapshot),
+      ),
+  );
 
   return {
     kind: 'recorded',
@@ -452,7 +467,40 @@ async function recordChange(
       await attentionContextOf(dependencies, snapshot),
     ),
     operationIds: ownOperationIds(applied),
+    ...(agentWorking ? { agentWorking } : {}),
   };
+}
+
+/**
+ * Applies the change as any other. Where only a running agent Turn refuses it and `mayPass`, it is
+ * written beside that Turn: the one change a working agent does not hold up (ADR 0034), in the same
+ * section, so no agent starts on the decision meanwhile. Never over an unfinished change, which may be
+ * that agent's.
+ */
+async function applyOwnersFirst(
+  { store, storeBesideAgent, holds }: WorkflowDependencies,
+  specId: string,
+  change: ExecutionChange,
+  mayPass: () => Promise<boolean>,
+): Promise<{ readonly applied: AppliedExecutionChange; readonly agentWorking?: true }> {
+  try {
+    return { applied: await store.apply(specId, change) };
+  } catch (error) {
+    if (
+      !(error instanceof SpecificationBusyError) ||
+      error.busy.cause !== 'agent-turn' ||
+      error.claim === undefined ||
+      storeBesideAgent === undefined ||
+      (await holds.pendingExecutionChange(specId)) ||
+      !(await mayPass())
+    ) {
+      throw error;
+    }
+
+    const applied = await storeBesideAgent(error.claim.operationId).apply(specId, change);
+
+    return { applied, agentWorking: true };
+  }
 }
 
 /**

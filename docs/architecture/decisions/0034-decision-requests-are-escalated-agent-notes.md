@@ -32,7 +32,8 @@ Current. Owner decisions of issue 328 (S2), rounds 2 and 3, 2026-12-14. It amend
 [ADR 0032](0032-agent-note-lifecycle.md) (two event kinds, their permissions and fold) and the
 scope of [ADR 0026](0026-agent-step-execution.md#scope-of-an-attempt) (`notes.escalate`). The amendment
 of 2026-12-23 (requests and Tasks) is recorded under "Amendment: decision requests and Tasks" below, the
-one of 2026-12-25 under "Amendment: decisions carried out without another click".
+one of 2026-12-25 under "Amendment: decisions carried out without another click", and the one of 2026-12-26
+under "Amendment: a decision while an agent works".
 
 ## Context
 
@@ -194,6 +195,21 @@ Owner decision of 2026-12-25. Where it differs from the text above, this holds.
 - **It may create draft Tasks** ([ADR 0026](0026-agent-step-execution.md), D11b). It changes no existing Task
   and has no other right a decision could give it.
 
+## Amendment: a decision while an agent works (2026-12-26)
+
+Owner decision of 2026-12-26. Before, every change waited until no agent held the checkout, so the owner could
+not answer a question while an agent worked on something else.
+
+- **What is allowed.** The owner may decide a request in place, or change that decision, while an agent's Turn
+  holds the checkout, until an agent started on that decision. `state.decision.whileAgentWorks` says so.
+- **What still waits** (`WORKFLOW_SPECIFICATION_BUSY`): a return, every other change of a note, a decision
+  that the step of the working agent carries out, one handed to a Task, and a change of a decision for which
+  automation or the owner already started a Session.
+- **It is recorded at once,** under the lock every change takes, so no agent can start on the old decision
+  meanwhile. There is no queue.
+- **Its commit waits for the end of the Turn** and is a commit of its own. The attempt commit never takes it. When
+  that commit cannot be made, the decision goes with the owner's next commit and holds nobody up.
+
 ## Consequences
 
 - Questions only the owner can answer are visible (Notes, Needs you, the blocked completion) and
@@ -216,7 +232,8 @@ Owner decision of 2026-12-25. Where it differs from the text above, this holds.
 - **A separate decision record or a `decision: required` field on the note.** Rejected: a second
   lifecycle beside the note's, and a field that a fork could set two ways. One event kind in the
   note's own history keeps the fold, the history and the commits as they are.
-- **Deciding while an agent works, applied later.** Rejected: a hidden queue the owner cannot see;
+- **Deciding while an agent works, applied later.** Rejected: a hidden queue the owner cannot see (the
+  amendment of 2026-12-26 records such a decision at once instead);
   BUSY with a link to the Session says what holds the checkout.
 - **A `workflow return --note` alias.** Rejected: one operation (`notes decide --return`) keeps the
   return and the decision in one change.

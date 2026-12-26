@@ -1022,6 +1022,66 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
       }
     ]
   },
+  "tasks propose-change": {
+    "arguments": [
+      {
+        "name": "spec-id",
+        "required": true,
+        "variadic": false,
+        "description": "Specification UUID"
+      },
+      {
+        "name": "task-id",
+        "required": true,
+        "variadic": false,
+        "description": "The Task your step works on"
+      }
+    ],
+    "options": [
+      {
+        "flags": "--expected-revision <revision>",
+        "long": "--expected-revision",
+        "required": true,
+        "description": "The revision of task.md \"specs documents read\" showed"
+      },
+      {
+        "flags": "--content-file <path>",
+        "long": "--content-file",
+        "required": false,
+        "description": "The whole new text of task.md, read from this file"
+      },
+      {
+        "flags": "--stdin",
+        "long": "--stdin",
+        "required": false,
+        "description": "The whole new text of task.md, read from standard input"
+      },
+      {
+        "flags": "--reason <text>",
+        "long": "--reason",
+        "required": false,
+        "description": "Why the text has to change, for the owner"
+      },
+      {
+        "flags": "--reason-file <path>",
+        "long": "--reason-file",
+        "required": false,
+        "description": "The reason, read from this file"
+      },
+      {
+        "flags": "--project-root <path>",
+        "long": "--project-root",
+        "required": false,
+        "description": "Require this verified Project Home root"
+      },
+      {
+        "flags": "--json",
+        "long": "--json",
+        "required": false,
+        "description": "Print the result as JSON"
+      }
+    ]
+  },
   "notes add": {
     "arguments": [
       {

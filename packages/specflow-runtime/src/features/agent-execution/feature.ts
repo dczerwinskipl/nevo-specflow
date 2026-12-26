@@ -10,6 +10,7 @@ import {
   openAgentAttempts,
   openWorkflow,
   readAgentSessionOrigins,
+  readAgentTaskChangeWaits,
   readDocumentOperationStatus,
   DocumentError,
   recoverAgentAttempts,
@@ -104,6 +105,8 @@ export function createAgentExecutionFeature(
   readonly agentTurns: AgentTurnAdmission;
   /** The agent step attempts of a Session with their finishing Turns (`stepAttempts`). */
   readonly stepAttempts: SessionStepAttempts;
+  /** The Sessions whose agent waits for the answer to a change of its Task, with when it asked. */
+  readonly taskChangeWaits: (specId: string) => Promise<ReadonlyMap<string, string>>;
   readonly agentAvailability: ReturnType<typeof createAgentStepExecution>['decorate'];
   /** Agent step execution, Continue and Stop (the owner routes call it). */
   readonly agentStepExecution: ReturnType<typeof createAgentStepExecution>;
@@ -132,6 +135,14 @@ export function createAgentExecutionFeature(
       createEngineBrokerWorkflow({
         workflow: (owned) => openWorkflow(engine, { ...workflowOptions(), ownedExecution: owned }),
         attempts: openAttempts,
+        taskChangeProposed: ({ sessionId, turnId, specId, scope }) =>
+          options.coordinator?.()?.attemptChanged(sessionId, {
+            sessionId,
+            turnId,
+            specId,
+            ...(scope.taskId !== undefined ? { taskId: scope.taskId } : {}),
+            ...(scope.attempt ? { attemptId: scope.attempt.attemptId } : {}),
+          }),
         // An ad-hoc note's commit is its document operation's. None recorded (Git off, or the
         // record expired) reports none; a corrupt record surfaces as the refusal it is.
         noteCommit: async (specId, noteId) => {
@@ -397,6 +408,11 @@ export function createAgentExecutionFeature(
       const attempts = await openAttempts();
 
       return sessionStepAttempts(attempts.workflow, attempts.journal, specId, sessionId);
+    },
+    taskChangeWaits: async (specId) => {
+      const attempts = await openAttempts();
+
+      return readAgentTaskChangeWaits(attempts.workflow, attempts.journal, specId);
     },
     agentAvailability: (subject, projection, authz) =>
       agentStepExecution.decorate(subject, projection, authz),

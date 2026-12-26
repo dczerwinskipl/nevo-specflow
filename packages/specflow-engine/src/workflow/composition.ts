@@ -287,11 +287,13 @@ function engineHolds(engine: SpecFlowEngine): ExecutionHolds {
  * the `finalize` form, inside that section only (`workflow/agent`). `attributedExecution` names the
  * agent Turn a change without its own claim is made for (the start of an agent attempt): its ledger
  * entries name that Turn, so the attempt commit can take them (D15); it admits nothing.
+ * `besideExecution`: the owner's own change beside the running Turn `owned` (`storeBesideAgent`).
  */
 export function engineExecutionStore(
   engine: SpecFlowEngine,
   owned: OwnedExecutionClaim | undefined,
   attributedExecution?: string,
+  besideExecution?: true,
 ): WorkflowStore {
   // The claim admission first: an agent Turn's claim is the holder a refusal names. Then, for every
   // write not made under an agent Turn's own claim, none while an agent attempt of the Specification
@@ -307,6 +309,7 @@ export function engineExecutionStore(
             admitExecutionStateChange(engine, specId, paths, operationId, {
               ...(owned !== undefined ? { ownedExecution: owned } : {}),
               ...(attributedExecution !== undefined ? { attributedExecution } : {}),
+              ...(besideExecution ? { besideExecution } : {}),
             }),
         },
       }),
@@ -325,7 +328,7 @@ export function engineExecutionStore(
         };
 
   return guardExecutionClaims(
-    owned === undefined ? guardAttemptCommits(store, holds) : store,
+    owned === undefined || besideExecution ? guardAttemptCommits(store, holds) : store,
     executionClaimAdmission(engine, owned),
   );
 }
@@ -355,6 +358,8 @@ export async function openWorkflow(
     catalogue: await reloadCatalogue(),
     reloadCatalogue,
     store: engineExecutionStore(engine, owned),
+    storeBesideAgent: (operationId) =>
+      engineExecutionStore(engine, { operationId, form: 'turn' }, undefined, true),
     references: engineReferences(engine, options),
     holds: engineHolds(engine),
     now: () => new Date(),
@@ -432,6 +437,7 @@ function enginePostActions(engine: SpecFlowEngine): WorkflowPostActions {
     afterOwnerChange: (event) =>
       commitOwnerState(engine, event.subject.specId, {
         phrase: event.phrase,
+        ...(event.agentWorking ? { agentWorking: true as const } : {}),
         ...(event.details !== undefined ? { details: event.details } : {}),
         operationIds: event.operationIds,
         subject: commitSubjectOf(event.subject),

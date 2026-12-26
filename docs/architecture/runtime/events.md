@@ -48,7 +48,7 @@ its Specification. No event has a text of the conversation.
 | Event                  | When                                                                                                                                                                                                          |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `session.turn-started` | The Turn was admitted and runs                                                                                                                                                                                |
-| `session.turn-asks`    | Its agent asks a question or for a permission; once per question                                                                                                                                              |
+| `session.turn-asks`    | Its agent asks a question, for a permission or for a change of its Task; once per question                                                                                                                    |
 | `session.turn-ended`   | Its claim is settled and its Session takes the next Turn, or its `outcome` is `unknown`: not proven yet, or not readable just then. A second one follows only when an unproven outcome is settled, by anybody |
 
 [Automation](automation.md#a-look) handles all three.

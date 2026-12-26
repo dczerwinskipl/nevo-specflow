@@ -451,6 +451,21 @@ export interface AgentAttemptChanges {
   readonly truncated?: true;
 }
 
+/** A change of its own Task an agent asked the owner for (ADR 0026 D24), without its texts. */
+export interface AgentTaskChange {
+  readonly proposalId: string;
+  readonly taskId: string;
+  readonly reason: string;
+  readonly proposedAt: string;
+  readonly turnId?: string;
+  /** `closed`: the attempt ended without an answer; `noteId` names the note that keeps the change. */
+  readonly state: 'open' | 'allowed' | 'denied' | 'outdated' | 'replaced' | 'closed';
+  readonly closedAt?: string;
+  /** The owner message that told the agent the answer. */
+  readonly messageId?: string;
+  readonly noteId?: string;
+}
+
 /**
  * The agent attempt of the active step (agent step execution), as the Runtime serves it: the Engine journal of
  * the attempt and the state of its current Turn's claim. Only the Runtime adds it.
@@ -509,6 +524,8 @@ export interface AgentAttemptView {
       readonly paths?: readonly string[];
     };
   };
+  /** The change of its Task the agent waits for the owner to allow or deny (ADR 0026 D24). */
+  readonly taskChange?: AgentTaskChange;
   /** Whether Continue can start now. */
   readonly continue: AgentOption;
   /**

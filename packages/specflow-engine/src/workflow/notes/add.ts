@@ -268,7 +268,8 @@ export function addAgentNote(
   });
 }
 
-async function recordNote(
+/** {@link addAgentNote} inside a `serialize` section the caller holds. */
+export async function recordNote(
   dependencies: WorkflowDependencies,
   request: AddAgentNoteRequest,
 ): Promise<AddAgentNoteResult & { readonly operationIds: readonly string[] }> {

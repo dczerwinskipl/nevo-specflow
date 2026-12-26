@@ -54,7 +54,8 @@ export interface AgentAttemptDependencies {
   /**
    * The execution store whose changes are attributed to the agent Turn `executionId` in the ledger
    * (`executions`) and admitted like any change without an own claim: the start of an attempt,
-   * made for its first Turn before that Turn's claim exists.
+   * made for its first Turn before that Turn's claim exists, and a Task change the owner allowed
+   * after the Turn ended.
    */
   attributedStore(executionId: string): WorkflowStore;
   /**
@@ -139,8 +140,9 @@ export interface AgentBoundaryDependencies {
 /** The lock-held forms the finalize section calls, and what runs after it. */
 export interface AgentFinalizeDependencies {
   /**
-   * The execution store whose changes are admitted with `owned` (the `finalize` form of the ended
-   * Turn's claim) as the caller's own claim; used only inside the finalize section.
+   * The execution store whose changes are admitted with `owned` as the caller's own claim: the
+   * `finalize` form of the ended Turn's claim, only inside the finalize section, or the `turn` form
+   * of the running Turn whose Task change the owner allowed.
    */
   store(owned: OwnedExecutionClaim): WorkflowStore;
   /** The claim settlement with the native-result receipt, inside the section (never locks). */

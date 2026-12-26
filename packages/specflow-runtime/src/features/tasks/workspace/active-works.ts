@@ -56,6 +56,8 @@ export interface AgentTurnActivity {
   readonly endedAt?: string;
   /** Why the ended Turn ended, from its Session's record (`AgentAttemptView.turn.end`). */
   readonly end?: AgentTurnEnd;
+  /** When the agent asked for a change of its Task the owner has not answered (ADR 0026 D24). */
+  readonly taskChangeAt?: string;
 }
 
 /**
@@ -210,7 +212,8 @@ export interface SpecificationAttempt {
 }
 
 /**
- * Where an active agent attempt stands, from its Turn: `working` while the Turn runs or its
+ * Where an active agent attempt stands, from its Turn: `waiting-for-owner` while the change of its Task
+ * the agent asked for has no answer, also once its Turn ended, `working` while the Turn runs or its
  * proposed result is applied (and when the Runtime cannot read the Turn: nothing says it stopped),
  * `stopping` once the owner stopped it, `outcome-unknown` when SpecFlow cannot tell whether its
  * process still runs, or has no record of the attempt (the owner checks the outcome; it is never
@@ -233,6 +236,10 @@ export function activeStateOf(
     turn?.step === attempt.step.id && turn.attempt === attempt.attempt ? turn : undefined;
   if (!current) {
     return { state: 'working', at: attempt.startedAt };
+  }
+
+  if (current.taskChangeAt !== undefined && !current.applying) {
+    return { state: 'waiting-for-owner', at: current.taskChangeAt };
   }
 
   switch (current.turn) {
@@ -342,7 +349,8 @@ export function specificationAttemptAttentionOf(input: {
  * - an attempt a person works on themself is `owner-working` since it started: active work that
  *   needs no one and adds no item.
  *
- * `waiting-for-owner` is the Sessions' fact, applied where the workspace composes both. Pure.
+ * `waiting-for-owner` for a change of its Task the agent asked for is known here; for a question or a
+ * permission it is the Sessions' fact, applied where the workspace composes both. Pure.
  */
 export function activeWorksOf(input: {
   readonly attempts: readonly OpenAgentAttempt[];
@@ -402,7 +410,10 @@ export function activeWorksOf(input: {
       attempt: attempt.attempt,
       state,
       needsOwner:
-        state === 'awaiting-confirmation' || state === 'stopped' || state === 'outcome-unknown',
+        state === 'awaiting-confirmation' ||
+        state === 'waiting-for-owner' ||
+        state === 'stopped' ||
+        state === 'outcome-unknown',
       actor: { ...attempt.actor },
       activityAt: at,
       ...(attempt.sessionId ? { sessionId: attempt.sessionId } : {}),

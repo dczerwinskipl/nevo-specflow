@@ -41,6 +41,9 @@ export async function turnsOf(
       if (turn.starting) {
         starting = attemptId;
       }
+    } else if (turn.waitingForOwner && turn.turn === 'ended') {
+      // The owner has not answered the change of its Task it asked for (ADR 0026 D24).
+      states.set(attemptId, 'asks');
     } else if (turn.turn !== 'unknown' && turn.turn !== 'unrecorded') {
       states.set(attemptId, 'ended');
       ends.set(attemptId, endCause(turn));

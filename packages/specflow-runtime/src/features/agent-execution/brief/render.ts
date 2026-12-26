@@ -440,6 +440,15 @@ function renderRouting(context: StepContext, scope: AgentWriteScope): string[] {
               ? 'Continue without asking the owner; the note rule of your finish counts such a note too'
               : 'Continue without asking the owner',
           ] as const,
+          ...(scope.operations.includes('tasks.propose-change')
+            ? [
+                [
+                  `The text of your own Task (\`${TASK_MAIN_DOCUMENT.path}\`) is wrong or incomplete, you know what it must say, and it is more than a small mistake you may settle`,
+                  '`tasks propose-change` with the whole new text and why: the owner allows or denies it, and SpecFlow writes it. No note and no decision request for the same change',
+                  'End your Turn without a finish; you are continued with the answer',
+                ] as const,
+              ]
+            : []),
           [
             'A change of the approved scope, requirements, design or public API, or another choice only the owner makes, and your result does not depend on the answer',
             `A decision request: \`notes add --decision\`, or \`notes escalate\` for an open note, with what you would decide and why (\`--recommend\`, \`--because\`)${

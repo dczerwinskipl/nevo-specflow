@@ -502,6 +502,13 @@ describe('agent brief', () => {
       `);
     });
 
+    it("names the owner's permission as the way to a change of the agent's own Task", () => {
+      const row = '`tasks propose-change` with the whole new text';
+      const { routing } = step(undefined, { transitions: [go, back] });
+      expect(routing).not.toContain(row);
+      expect(step('T1', { transitions: [go, back] }).routing).toContain(row);
+    });
+
     it('sends an approval the owner gives with the result to the feedback, not to a decision request', () => {
       const { routing, brief } = step(undefined, {
         transitions: [{ ...go, ownerConfirms: true }, back],
@@ -1145,7 +1152,7 @@ describe('agent brief: sections that apply to the Turn', () => {
     );
     expect(text('operations-allowed')).toMatchInlineSnapshot(`
       "## Operations you may call in this Turn
-      Writes (Task txn-spi of Specification spec-1): \`specs documents add\`, \`specs documents save\`, \`specs documents classify\`, \`specs documents accept-initial\`, \`workflow finish\`, \`notes add\`, \`notes resolve\`, \`notes reject\`, \`notes reopen\`, \`notes edit\`, \`notes escalate\`.
+      Writes (Task txn-spi of Specification spec-1): \`specs documents add\`, \`specs documents save\`, \`specs documents classify\`, \`specs documents accept-initial\`, \`tasks propose-change\`, \`workflow finish\`, \`notes add\`, \`notes resolve\`, \`notes reject\`, \`notes reopen\`, \`notes edit\`, \`notes escalate\`.
       Reads: \`specs list\`, \`specs documents list\`, \`specs documents read\`, \`specs documents validate\`, \`tasks list\`, \`tasks inspect\`, \`workflow actions\`, \`workflow context\`, \`workflow findings list\`, \`workflow brief\`, \`notes list\`, \`notes read\`, \`docs get\`, \`docs find\`, \`docs search\`.
       Other product CLI commands are refused. Each form follows under "Operation syntax"."
     `);

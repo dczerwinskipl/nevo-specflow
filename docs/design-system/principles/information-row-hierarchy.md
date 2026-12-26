@@ -93,15 +93,25 @@ row does not justify invalid nested links/buttons.
 One grammar for everything clickable, so the same shape always means the same thing. Do not add an
 interactive element where plain presentation of information is enough.
 
-1. **A clickable row or card is clickable as a whole and carries no trailing arrow.** The title is
-   the primary link, stretched over the row (or the whole row is the link); hover and focus-visible
-   tint the whole row. A chevron, arrow or "open" icon is never added "to indicate navigation": the
-   hover state, the pointer and the link text already say it.
-2. **A chevron means a real disclosure only**: expanding or collapsing hidden content (Technical
-   details, a group of rows, a tree node, "Show all"). It sits at the **leading edge** of the
-   control and turns (right when closed, down when open): `Collapsible`, the group headers and the
-   documents tree all follow this. A disclosure chevron is never on the right of a header, and a
-   menu or select keeps its own trailing caret.
+1. **A clickable row or card is clickable as a whole.** The title is the primary link, stretched
+   over the row (or the whole row is the link); hover and focus-visible tint the whole row.
+   - **With a mouse, outside the phone layout, it carries no trailing arrow**: the hover state, the
+     pointer and the link text already say that it opens.
+   - **In the stacked (phone) layout, and on touch devices of any width (`hover: none`), tablets
+     included, a row that opens another page ends with a chevron**, because touch has no hover and
+     no pointer to say so. A narrow desktop window has the phone layout, so it shows the chevron
+     too; a narrow pane beside another one is not the phone layout.
+   - The chevron is small, points right, uses `content-muted` and is hidden from assistive
+     technology. It is part of the row's link, not a control of its own. Every row of the list that
+     opens another page has it, and no other row does: not a row that opens nothing, one that only
+     contains a link, or one that unfolds in place.
+   - In a row that also has an actions menu ("...") both stay. The chevron ends the link, and the
+     menu keeps its own button after it, at the edge of the row.
+2. **A chevron at the leading edge means a disclosure**: expanding or collapsing hidden content
+   (Technical details, a group of rows, a tree node, "Show all"). It turns, right when closed and
+   down when open: `Collapsible`, the group headers and the documents tree all follow this. A
+   disclosure chevron is never on the right of a header, and a menu or select keeps its own
+   trailing caret.
 3. **Information that is not a control is not collapsible.** A panel that only reports state
    (for example Background operations) is always open when it has something to show; do not add a
    collapse control to it.
@@ -179,7 +189,8 @@ Before accepting a repeated item treatment, verify:
 3. Are utility/trailing affordances semantically consistent with sibling collections?
 4. Does state change meaning without inventing a new row hierarchy?
 5. If the row grammar differs materially, is the user-facing reason documented?
-   Does every clickable row follow the interaction grammar (whole-row target, no trailing arrow,
-   chevron only for a real leading disclosure, no empty actions menu)?
+   Does every clickable row follow the interaction grammar (whole-row target; in the phone
+   layout and on touch devices a trailing chevron on every row that opens another page and on no
+   other row, elsewhere none; a leading chevron only for a real disclosure; no empty actions menu)?
 6. Are geometry, tracks, spacing, containment, separators, and responsive behavior delegated to
    `design-system.principles.layout-and-containment`?

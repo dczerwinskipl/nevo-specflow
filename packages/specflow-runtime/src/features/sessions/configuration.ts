@@ -74,8 +74,9 @@ export interface SessionsFeatureConfig {
    */
   browserExecutable?: string;
   /**
-   * Whether agents may search the web and read public pages (`sessions.web.enabled`, project
-   * policy, on by default). A role may switch it off for itself, never on again. Always set by the
+   * Whether agents may search the web and read public pages (`sessions.web.enabled`, on by default):
+   * off when the project or this workstation switched it off. A role may switch it off for itself,
+   * never on again. Always set by the
    * parser; a configuration built in code without it has the web on.
    */
   webEnabled?: boolean;
@@ -97,8 +98,8 @@ const LOCAL_FILE = '.nevo/local/config.yaml';
 
 /**
  * Product defaults -> Project config (`.nevo/config.yaml`) -> Local config (`.nevo/local/config.yaml`).
- * Local overrides project for `enabled`, `maxConcurrentAgents`, `agentInstructions`, `web`, and
- * per-provider `enabled` / `defaultModeId`. `browser`, `executable` and `logErrorOutput` are workstation-local only. Legacy project
+ * Local overrides project for `enabled`, `maxConcurrentAgents`, `agentInstructions`, and per-provider
+ * `enabled` / `defaultModeId`; `web` may be switched off in either. `browser`, `executable` and `logErrorOutput` are workstation-local only. Legacy project
  * `providers.<id>.allowed` is
  * accepted as an alias for `enabled` during migration.
  */
@@ -194,7 +195,8 @@ export function resolveSessionsConfiguration(
     ...(local.browserExecutable === undefined
       ? {}
       : { browserExecutable: local.browserExecutable }),
-    webEnabled: local.webEnabled ?? project.webEnabled ?? true,
+    // Off in either place is off: a workstation never switches on what the project switched off.
+    webEnabled: project.webEnabled !== false && local.webEnabled !== false,
   };
 }
 

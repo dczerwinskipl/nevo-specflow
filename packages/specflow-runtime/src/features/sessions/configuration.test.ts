@@ -247,7 +247,7 @@ describe('Session configuration: product defaults, project config, and local ove
     ).toThrow('sessions.providers.codex.defaultModeId must name a supported mode');
   });
 
-  it('has the web on by default, switched by the project and then by the workstation', () => {
+  it('has the web on by default, and off when the project or the workstation switched it off', () => {
     const web = (project?: unknown, local?: unknown) =>
       parseSessionsFeatureConfig({
         project: project === undefined ? enableAll : { ...enableAll, web: project },
@@ -256,7 +256,8 @@ describe('Session configuration: product defaults, project config, and local ove
     expect(web()).toBe(true);
     expect(web({})).toBe(true);
     expect(web({ enabled: false })).toBe(false);
-    expect(web({ enabled: false }, { enabled: true })).toBe(true);
+    expect(web({ enabled: false }, { enabled: true })).toBe(false);
+    expect(web(undefined, { enabled: false })).toBe(false);
     expect(web({ enabled: true }, { enabled: false })).toBe(false);
     for (const invalid of ['off', { enabled: 'no' }, { on: true }]) {
       expect(() => web(invalid)).toThrow('sessions.web');

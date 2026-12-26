@@ -56,6 +56,8 @@ interface FrameProps {
   onAnswer?: ((text: string | undefined) => void) | undefined;
   /** Escape the content did not use, pressed while it had the focus. */
   onEscape?: (() => void) | undefined;
+  /** The sides of the line in place of the content, where the frame has a whole place to fill. */
+  gutterClassName?: string | undefined;
   /** The box that holds the frame, and may show only a part of it. */
   boxClassName?: string | undefined;
   boxStyle?: CSSProperties | undefined;
@@ -283,7 +285,13 @@ export function AgentHtmlFrame({
     <>
       {line && (
         // In place of the content: a line of the answer, or at the top of the free space.
-        <div className={view === 'inline' ? 'px-1' : 'absolute inset-x-0 top-0 z-10 px-5 py-4'}>
+        <div
+          className={
+            view === 'inline'
+              ? 'px-1'
+              : cn('absolute inset-x-0 top-0 z-10 py-4', props.gutterClassName ?? 'px-5')
+          }
+        >
           {line}
         </div>
       )}

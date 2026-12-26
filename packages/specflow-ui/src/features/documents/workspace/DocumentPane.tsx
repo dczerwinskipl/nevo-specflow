@@ -9,6 +9,7 @@ import {
   AppContent,
   Button,
   IconButton,
+  cn,
   defineSecondaryStack,
   useWorkspaceCapabilities,
   type SecondaryData,
@@ -31,6 +32,7 @@ import { assignTypeFor, useDocumentsTreeActions } from './DocumentsTreeActions';
 import { SessionRecoveryNotice, useSessionReturn } from '../../sessions';
 import { DocumentEditor } from '../editor/DocumentEditor';
 import { useDocumentEditor } from '../editor/DocumentEditorProvider';
+import { useDocumentPaneHeight } from '../editor/useDocumentPaneHeight';
 import { documentHeaderModel } from '../editor/documentHeaderModel';
 import { DocumentTabStrip } from '../tabs/DocumentTabStrip';
 import { useDocumentRecord, useDocumentTabs } from '../tabs/DocumentTabsProvider';
@@ -134,6 +136,7 @@ export function DocumentPane({ data }: { data: DocumentParams }) {
   const { t } = useTranslation();
   // The workspace loads the document on screen once; the pane only reports its state.
   const record = useDocumentRecord();
+  const height = useDocumentPaneHeight();
   const tabs = useDocumentTabs();
   const closeFailed = (tabs.closeFailed || tabs.closeBusy) && (
     <Alert
@@ -218,7 +221,7 @@ export function DocumentPane({ data }: { data: DocumentParams }) {
 
   return (
     <AppContent className="h-full w-full">
-      <div className="flex h-full min-h-0 min-w-0 flex-col">
+      <div className={cn('flex min-h-0 min-w-0 flex-col', height)}>
         {session && (
           <div className={`shrink-0 py-3 ${documentGutterClassName}`}>
             <ApplicationSessionBack

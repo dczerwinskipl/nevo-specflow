@@ -1190,10 +1190,15 @@
       "showPath": "Show path",
       "edit": "Edit document",
       "preview": "Show preview",
+      "showSource": "Show source",
       "save": "Save",
       "discard": "Discard changes",
       "closeTab": "Close tab",
       "download": "Download"
+    },
+    "origin": {
+      "artifact": "From an artifact, version {{version}}.",
+      "showInSession": "Show in the Session"
     },
     "dialogs": {
       "path": {

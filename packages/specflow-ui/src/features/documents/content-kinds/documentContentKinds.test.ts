@@ -3,18 +3,22 @@ import { documentKindOf, documentViewOf } from './documentContentKinds';
 
 const text = { kind: 'text' as const, content: '# Title' };
 
+const preview = { draft: { editing: false }, sourceShown: false };
+
 describe('document content kinds', () => {
   it('opens markdown of an archived specification (not editable) as a preview, never as raw source', () => {
     // The archived-shell seed: overview.md is text the Runtime reports as not editable.
     const kind = documentKindOf({ path: 'overview.md', ...text, editable: false });
     expect(kind.id).toBe('markdown');
-    expect(documentViewOf(kind, { editing: true }, true)).toBe('preview');
+    expect(documentViewOf(kind, { draft: { editing: true }, sourceShown: false }, true)).toBe(
+      'preview',
+    );
   });
 
   it('opens non-markdown text that cannot be edited as read-only source (whitespace kept)', () => {
     const kind = documentKindOf({ path: 'traces/replay.json', ...text, editable: false });
     expect(kind.id).toBe('text');
-    expect(documentViewOf(kind, { editing: false }, true)).toBe('source');
+    expect(documentViewOf(kind, preview, true)).toBe('source');
   });
 
   it('keeps editable markdown with Preview and Edit, and plain text with its editor', () => {
@@ -23,6 +27,15 @@ describe('document content kinds', () => {
       'edit',
     ]);
     expect(documentKindOf({ path: 'notes.txt', ...text, editable: true }).id).toBe('text');
+  });
+
+  it('opens HTML as a page, with its source as the other view', () => {
+    const kind = documentKindOf({ path: 'mocks/visit.HTML', ...text, editable: false });
+    expect(kind.id).toBe('html');
+    expect(documentViewOf(kind, preview, true)).toBe('page');
+    expect(documentViewOf(kind, { ...preview, sourceShown: true }, true)).toBe('source');
+    // Too large to be read here, so too large for a frame.
+    expect(documentKindOf({ path: 'visit.html', kind: 'text' }).id).toBe('file');
   });
 
   it('opens images, binary files and text above the read limit with their own views', () => {

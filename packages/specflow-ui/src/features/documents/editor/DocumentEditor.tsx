@@ -2,13 +2,14 @@ import { DocumentAuthoringControl } from '../authoring/DocumentAuthoringControl'
 import { DocumentTypeControl } from '../type/DocumentTypeControl';
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Button, InlineNote, MarkdownDocument, ScrollArea } from '@nevo/ui';
+import { Alert, Button, InlineNote, MarkdownDocument, ScrollArea, cn } from '@nevo/ui';
 import { useMessage } from '../../../i18n/message';
 import type { DocumentStateLabel } from '../workflow/documentState';
 import { apiErrorCode } from '../../../shared/http/apiErrorCode';
 import { readOnlyLine, reasonFragment, reasonRemedy } from '../catalogue/documentTypePolicy';
 import { documentKindOf, documentViewOf } from '../content-kinds/documentContentKinds';
-import { DocumentFileView, DocumentImageView } from '../content/DocumentFileViews';
+import { DocumentFileView, DocumentImageView, documentHtml } from '../content/DocumentFileViews';
+import { DocumentOrigin } from '../content/DocumentOrigin';
 import { refusalReason } from '../mutationErrors';
 import { AttemptCommitDocumentNote } from './AttemptCommitDocumentNote';
 import { MarkdownSourceEditor } from './MarkdownSourceEditor';
@@ -25,6 +26,7 @@ import {
   trackUserScroll,
   type ScrollAnchor,
 } from './documentScrollAnchor';
+import { AgentHtmlStage } from '../../../shared/agent-html/AgentHtmlStage';
 import { DocumentOutline } from '../../../shared/document-reading/DocumentOutline';
 import type {
   DocumentOutlineData,
@@ -195,9 +197,10 @@ function DocumentContentView({
   const text = useMessage();
   const { document, draft, editorRoot, save, setDraft, reportGuidanceRoom } = session;
   const kind = documentKindOf(document);
-  const plainText = kind.id === 'text';
-  const view = documentViewOf(kind, draft, session.readOnlyReason !== undefined);
-  const readOnlyLine = kind.text ? <ReadOnlyLine session={session} /> : null;
+  const plainText = kind.id !== 'markdown';
+  const html = documentHtml(session.specId, document);
+  const view = documentViewOf(kind, session, session.readOnlyReason !== undefined);
+  const readOnlyLine = kind.text || view === 'source' ? <ReadOnlyLine session={session} /> : null;
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const rootRef = useCallback(
     (node: HTMLDivElement | null) => {
@@ -238,8 +241,8 @@ function DocumentContentView({
       <DocumentTypeControl session={session} />
     ) : undefined;
   // The preview carries the type line in its reading column, on the document's one text edge; the
-  // other views (source, image, file) show it above them on the same gutter.
-  const preview = !(view === 'image' || view === 'file' || view === 'edit' || view === 'source');
+  // other views (source, page, image, file) show it above them on the same gutter.
+  const preview = view === 'preview';
   const contentFact = contentLabel ? (
     <div
       className="grid gap-1 text-body-sm text-content-secondary"
@@ -254,9 +257,12 @@ function DocumentContentView({
   const documentLead =
     typeLine || contentFact ? (
       <div className="grid gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          {typeLine}
-          <DocumentAuthoringControl session={session} />
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+          <div className="flex min-w-0 items-center gap-2">
+            {typeLine}
+            <DocumentAuthoringControl session={session} />
+          </div>
+          {document.origin && <DocumentOrigin origin={document.origin} />}
         </div>
         {contentFact}
       </div>
@@ -272,10 +278,20 @@ function DocumentContentView({
   return (
     <div ref={rootRef} className="flex h-full min-h-0 w-full flex-col">
       {documentLead && !preview && (
-        <div className={`shrink-0 pt-2 ${documentGutterClassName}`}>{documentLead}</div>
+        <div className={cn('shrink-0 pt-2', view === 'page' && 'pb-2', documentGutterClassName)}>
+          {documentLead}
+        </div>
       )}
       <SaveRefusal session={session} />
-      {view === 'image' ? (
+      {view === 'page' ? (
+        <div className="flex min-h-0 flex-1 flex-col border-t border-divider">
+          <AgentHtmlStage
+            key={html.address}
+            shown={html}
+            gutterClassName={documentGutterClassName}
+          />
+        </div>
+      ) : view === 'image' ? (
         <DocumentImageView
           specId={session.specId}
           document={document}

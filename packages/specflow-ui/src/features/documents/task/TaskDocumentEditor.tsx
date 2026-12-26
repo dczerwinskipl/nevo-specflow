@@ -16,6 +16,7 @@ import {
   Alert,
   AppContent,
   Button,
+  cn,
   defineSecondaryStack,
   useSecondaryLeaveGuard,
   useSecondaryNavigation,
@@ -28,6 +29,8 @@ import { translateNow } from '../../../i18n/message';
 import { taskDocumentScope } from '../api';
 import { DocumentEditor } from '../editor/DocumentEditor';
 import { DocumentEditorProvider, useDocumentEditor } from '../editor/DocumentEditorProvider';
+import { documentReadOnlyReason } from '../catalogue/documentTypePolicy';
+import { useDocumentPaneHeight } from '../editor/useDocumentPaneHeight';
 import { documentHeaderModel } from '../editor/documentHeaderModel';
 import { useDocumentDraftStore } from '../editor/DocumentDraftProvider';
 import { UnsavedChangesDialog } from '../editor/UnsavedChangesDialog';
@@ -144,7 +147,9 @@ export function TaskDocumentEditorHost({
         <DocumentEditorProvider
           specId={scope}
           document={document}
-          readOnlyReason={writable ? undefined : 'archived'}
+          readOnlyReason={
+            writable ? document && documentReadOnlyReason(undefined, document) : 'archived'
+          }
           onSaved={onSaved}
         >
           {children}
@@ -283,6 +288,7 @@ function TaskDocumentScreen({ data }: { data: ScreenData }) {
   const { t } = useTranslation();
   const record = useContext(RecordContext);
   const unsaved = useUnsavedGuard(data.name);
+  const height = useDocumentPaneHeight();
   if (record?.query.isError) {
     return (
       <div className="p-4">
@@ -302,7 +308,7 @@ function TaskDocumentScreen({ data }: { data: ScreenData }) {
 
   return (
     <AppContent className="h-full w-full">
-      <div className="flex h-full min-h-0 flex-col">
+      <div className={cn('flex min-h-0 flex-col', height)}>
         <DocumentTypeRecovery />
         <DocumentEditor />
       </div>

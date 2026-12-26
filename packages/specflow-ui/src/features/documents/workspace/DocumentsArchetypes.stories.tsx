@@ -5,6 +5,7 @@ import type {
   DocumentOperationStatus,
   DocumentTree,
 } from '@nevo/specflow-contracts/documents';
+import { ARTIFACT_FRAME_SANDBOX } from '@nevo/specflow-contracts/sessions';
 import { HttpClientError } from '@nevo/http-client';
 import { useMemo } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -113,6 +114,7 @@ type Scenario =
   | 'long-document'
   | 'initial-content'
   | 'authoring-recovery'
+  | 'html'
   | CommitScenario;
 
 /**
@@ -121,6 +123,12 @@ type Scenario =
  * may not manage the Specification (`commit-viewer`).
  */
 type CommitScenario = 'commit-failed' | 'commit-recovery' | 'commit-viewer';
+/** Where the HTML document of the `html` scenario came from. */
+const ARTIFACT = {
+  ref: 'artifact:7d1f0f3a-5f0e-4b1c-9c55-0a6f3f1f2b10@2',
+  sessionId: '3c9f6a52-8d1b-4f7e-a6a4-5b2f9d0c7e81',
+};
+const htmlSource = '<main data-page>\n  <h1>Reschedule a visit</h1>\n</main>\n';
 const COMMIT_OPERATION = '5f0c7a8e-3b2d-4c1e-9a6f-2d8b7e4c1a90';
 /** The other operation of the commit batch: it covers the same documents, the tree marks the first. */
 const COMMIT_MEMBER = '0b8c2d4e-6f1a-4b3c-8d5e-7f9a1b2c3d4e';
@@ -210,6 +218,29 @@ function treeFor(scenario: Scenario): DocumentTree {
             }
           : doc,
       ),
+    };
+  }
+
+  if (scenario === 'html') {
+    const tree = treeFor('plain');
+
+    return {
+      ...tree,
+      documents: [
+        ...tree.documents,
+        ...documentTreeFixture({
+          documents: [
+            {
+              id: 'visits',
+              path: 'screens/reschedule-a-visit.html',
+              type: 'ux',
+              mediaType: 'text/html; charset=utf-8',
+              editable: false,
+              origin: ARTIFACT,
+            },
+          ],
+        }).documents,
+      ],
     };
   }
 
@@ -392,16 +423,19 @@ function record(tree: DocumentTree, id: string, scenario: Scenario): DocumentCon
     ...(document.authoring ? { authoring: document.authoring } : {}),
     size: document.size,
     editable: document.editable,
+    ...(document.origin ? { origin: document.origin } : {}),
     ...(document.kind === 'text' && id !== 'huge'
       ? {
           content:
-            // ux.md has sections, so its preview has a contents column beside the text.
-            id === 'ux'
-              ? `# ${document.path}\n\nText of ${document.path}.\n\n## Goal\n\nWhat the screen is for.\n\n## Flow\n\nThe steps.\n${scenario === 'long-document' ? '\nMore detail.\n'.repeat(100) : ''}`
-              : // overview.md draws a diagram, as the documentation reader does (`Diagram` story).
-                id === 'overview'
-                ? `# ${document.path}\n\nText of ${document.path}.\n\n${diagramFixture}\n`
-                : `# ${document.path}\n\nText of ${document.path}.\n`,
+            id === 'visits'
+              ? htmlSource
+              : // ux.md has sections, so its preview has a contents column beside the text.
+                id === 'ux'
+                ? `# ${document.path}\n\nText of ${document.path}.\n\n## Goal\n\nWhat the screen is for.\n\n## Flow\n\nThe steps.\n${scenario === 'long-document' ? '\nMore detail.\n'.repeat(100) : ''}`
+                : // overview.md draws a diagram, as the documentation reader does (`Diagram` story).
+                  id === 'overview'
+                  ? `# ${document.path}\n\nText of ${document.path}.\n\n${diagramFixture}\n`
+                  : `# ${document.path}\n\nText of ${document.path}.\n`,
         }
       : { content: undefined }),
   });
@@ -1218,6 +1252,30 @@ export const ReadOnlyTab: Story = {
       'Read-only: this branch is protected from SpecFlow commits. To edit, open the specification in a workspace on an allowed branch.',
     );
     await expect(screen.queryByRole('button', { name: 'Edit document' })).toBeNull();
+  },
+};
+
+/** An HTML document: a page in an isolated frame, its source on request, and the artifact it is from. */
+export const HtmlDocument: Story = {
+  args: { scenario: 'html', path: `/specs/${SPEC}/documents/visits` },
+  play: async ({ canvasElement, userEvent }) => {
+    await wide();
+    const screen = body();
+    // No Runtime answers a story, so what the frame loads is not a part of this one.
+    const frame = await screen.findByTitle('reschedule-a-visit.html');
+    await expect(frame).toHaveAttribute('src', `/api/specs/${SPEC}/documents/visits/framed`);
+    await expect(frame).toHaveAttribute('sandbox', ARTIFACT_FRAME_SANDBOX);
+    await expect(screen.getByRole('link', { name: 'Show in the Session' })).toHaveAttribute(
+      'href',
+      `/sessions/${ARTIFACT.sessionId}/artifacts/7d1f0f3a-5f0e-4b1c-9c55-0a6f3f1f2b10/2`,
+    );
+    await expect(screen.queryByRole('button', { name: 'Edit document' })).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show source' }));
+    await screen.findByText(/<h1>Reschedule a visit<\/h1>/);
+    await expect(canvasElement.querySelector('iframe')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Show preview' }));
+    await waitFor(() => expect(canvasElement.querySelector('iframe')).not.toBeNull());
   },
 };
 

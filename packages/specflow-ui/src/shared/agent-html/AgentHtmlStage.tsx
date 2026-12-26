@@ -11,6 +11,12 @@ import {
 /** The window the content is shown in: all of the free space, a phone in it, or a computer's. */
 export type StageWidth = 'free' | 'phone' | 'desktop';
 
+/**
+ * A stacked screen scrolls as a page. One that ends with a stage is exactly the window under its
+ * header instead, so only the content scrolls.
+ */
+export const stackedStageScreenClassName = 'h-[calc(100dvh-3.5rem-1px)]';
+
 const PHONE_WIDTH = 390;
 const DESKTOP_WIDTH = 1280;
 /** As the full screen of a diagram: 14 px text opens no smaller than 10 px. */
@@ -27,6 +33,7 @@ export function AgentHtmlStage({
   theme,
   onEscape,
   onAnswer,
+  gutterClassName = 'px-5',
 }: {
   shown: AgentHtml;
   width?: StageWidth;
@@ -35,6 +42,8 @@ export function AgentHtmlStage({
   onEscape?: () => void;
   /** As the frame's. */
   onAnswer?: ((text: string | undefined) => void) | undefined;
+  /** The sides of the lines about the content, as those of the text around the stage. */
+  gutterClassName?: string;
 }) {
   const { resolvedTheme } = useTheme();
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
@@ -79,6 +88,7 @@ export function AgentHtmlStage({
           onStopped={() => setProblem(undefined)}
           onAnswer={onAnswer}
           onEscape={onEscape}
+          gutterClassName={gutterClassName}
           boxClassName={cn(
             !desktop && 'h-full',
             !desktop && !phone && 'w-full',
@@ -107,7 +117,7 @@ export function AgentHtmlStage({
       {problem && (
         <FrameProblemNote
           problem={problem}
-          className="shrink-0 border-t border-divider px-5 py-3"
+          className={cn('shrink-0 border-t border-divider py-3', gutterClassName)}
         />
       )}
     </>

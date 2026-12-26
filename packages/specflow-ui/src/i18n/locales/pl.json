@@ -1190,10 +1190,15 @@
       "showPath": "Pokaż ścieżkę",
       "edit": "Edytuj dokument",
       "preview": "Pokaż podgląd",
+      "showSource": "Pokaż źródło",
       "save": "Zapisz",
       "discard": "Cofnij zmiany",
       "closeTab": "Zamknij kartę",
       "download": "Pobierz"
+    },
+    "origin": {
+      "artifact": "Z artefaktu, wersja {{version}}.",
+      "showInSession": "Pokaż w sesji"
     },
     "dialogs": {
       "path": {

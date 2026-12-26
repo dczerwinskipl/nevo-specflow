@@ -820,6 +820,28 @@ a menu: open in a new window, copy link, download.
   navigation or closing the page while a preview loads does not count. Previews that started together are
   all held, because the page cannot know which one it was.
 
+**Answering in a proposal.** When a proposal reports a choice, "Your answer" with the whole text and
+**Send answer** stand under it, before its row, without a frame of their own. They belong to the
+application, so nothing in the frame can send, and a press sends exactly the text on screen. A press within
+600 ms after the text or the height of the proposal changed does nothing. The answer is an ordinary message
+of the person: its first line links to the version answered and the rest is the text. The draft in the
+Composer stays, and the conversation goes to its end. In the message the text comes first, then the link
+"Answer to: Title", which leads to that version. Sending follows the Composer:
+
+| State                                                  | In place of the button                                               |
+| ------------------------------------------------------ | -------------------------------------------------------------------- |
+| Sent, and nothing chosen since                         | "Sent at 14:44. Change your choice to send again.", without the text |
+| A Turn runs                                            | "Claude is working. You can send when it finishes."                  |
+| An open agent attempt, also while its agent works      | The button; the message shows Queued or Delivered                    |
+| The attempt is blocked, or a Send or Turn is uncertain | The button, inactive; the notice above the Composer says why         |
+| Archived, or no permission to write                    | No answer at all                                                     |
+
+A refused answer is not marked as sent, and the notice above the Composer says why. A lost one is checked
+there with **Check the Session**; if it did not arrive, it waits under the proposal. The choice and "Sent"
+last as long as the content in the frame: after a reload the proposal starts anew. The full preview over the
+Session has its own choice, with the answer at its lower edge, where a long text scrolls and the first press
+goes to its end. After sending, it closes. The panel and the preview in its own window take no answers.
+
 **Full preview.** A panel over the application, and the whole screen of a phone: the name, the versions,
 phone or desktop width, light or dark for the content alone, and the menu of the row with **Show in the
 conversation**. Under 1100 px width and theme are in that menu. Escape closes it, also when the focus is

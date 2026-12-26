@@ -39,10 +39,12 @@ import { useNoteAdd, type NoteAddInput } from '../actions/useNoteAdd';
 import { useNoteChange, type NoteChangeInput } from '../actions/useNoteChange';
 import { DecideDialog, EscalateDialog } from '../decisions/DecisionDialogs';
 import type { CheckoutBusy, ReturnBlock } from '../decisions/decisionRequests';
+import { CreateTasksDialog } from '../batch/CreateTasksDialog';
 import { NotesDialog } from '../batch/NotesDialog';
 import { SelectionPanel } from '../batch/SelectionPanel';
 import { useNoteSelection } from '../batch/useNoteSelection';
 import type { NotesBatchChange } from '../batch/useNotesBatch';
+import type { TasksStep } from '../../tasks/execution/decisions/useCreateTasks';
 import type { DecisionActionKind, NoteActionKind } from './noteActionKinds';
 import { NoteDetails } from './NoteDetails';
 import { NotesFilter } from './NotesFilter';
@@ -95,6 +97,8 @@ export interface NotesPageProps {
   readonly busy?: CheckoutBusy;
   /** Why a decision cannot return now (a result waits for confirmation, an agent's attempt is open). */
   readonly returnBlock?: ReturnBlock;
+  /** The step new Tasks are drafted in, when the run may go back to it now. */
+  readonly tasksStep?: TasksStep;
   /** The dialog the page opens with, on the note in the address (a decision's action in Now). */
   readonly opening?: NoteAction;
 }
@@ -134,6 +138,7 @@ function NotesWorkspace({
   decisions,
   busy,
   returnBlock,
+  tasksStep,
   opening,
 }: NotesPageProps) {
   const { t } = useTranslation();
@@ -169,6 +174,16 @@ function NotesWorkspace({
   }>();
   // Several listed notes ticked and changed at once.
   const several = useNoteSelection(specId, listed);
+  // Create Tasks: the notes and the step as they were when the owner opened it.
+  const [creating, setCreating] = useState<{
+    notes: readonly AgentNoteEntry[];
+    leftOut: number;
+    step: TasksStep;
+  }>();
+  const createTasks = tasksStep
+    ? (notes: readonly AgentNoteEntry[], leftOut = 0) =>
+        setCreating({ notes, leftOut, step: tasksStep })
+    : undefined;
   const [adding, setAdding] = useState(false);
   // Stacked: the list's scroll while a note is open over it, so Back returns to where it was
   // (with the same view). Kept by this page for its lifetime; not UI state.
@@ -309,7 +324,7 @@ function NotesWorkspace({
 
   const changeView = (next: NotesView) => {
     if (next !== view) {
-      several.end();
+      several.clear();
     }
 
     onViewChange(next);
@@ -353,8 +368,23 @@ function NotesWorkspace({
         holdsCompletion={holdsCompletion}
         pending={change.isPending}
         error={change.error}
+        {...(createTasks && planning
+          ? {
+              onCreateTasks: () => {
+                createTasks([planning.entry]);
+                closeRequest(false);
+              },
+            }
+          : {})}
         onSubmit={submitPlan}
         onOpenChange={closeRequest}
+      />
+      <CreateTasksDialog
+        specId={specId}
+        notes={creating?.notes ?? []}
+        leftOut={creating?.leftOut ?? 0}
+        step={creating?.step}
+        onClose={() => setCreating(undefined)}
       />
       <DecideDialog
         entry={request?.kind === 'decide' ? requested : undefined}
@@ -397,6 +427,7 @@ function NotesWorkspace({
             specEnded={specEnded}
             interrupted={shown ? interrupted.get(shown.note.id) : undefined}
             onAction={openAction}
+            {...(createTasks ? { onCreateTasks: () => createTasks([shown]) } : {})}
             {...(busy ? { busy } : {})}
             starting={carryOut.startingNoteId === shown.note.id}
             onDecisionAction={openDecisionAction}
@@ -472,19 +503,6 @@ function NotesWorkspace({
               ? {}
               : {
                   actions: [
-                    ...(several.total > 0 || several.active
-                      ? [
-                          {
-                            id: 'select-notes',
-                            label: t('agentNotes.batch.select'),
-                            icon: productIcons.selectSeveral,
-                            presentation: 'icon' as const,
-                            direct: 'always' as const,
-                            pressed: several.active,
-                            onPress: several.active ? several.end : several.start,
-                          },
-                        ]
-                      : []),
                     {
                       id: 'new-note',
                       label: t('agentNotes.decision.newNote.action'),
@@ -561,7 +579,7 @@ function NotesWorkspace({
                   held={situation.held}
                   {...(supportsSplit && shown ? { shownId: shown.note.id } : {})}
                   interrupted={interrupted}
-                  {...(several.active ? { selection: several } : {})}
+                  {...(specEnded ? {} : { selection: several })}
                   refusals={several.refusals}
                   onOpen={openNote}
                 />
@@ -572,6 +590,7 @@ function NotesWorkspace({
                 state={several}
                 tasks={tasks}
                 holdsCompletion={holdsCompletion}
+                {...(createTasks ? { onCreateTasks: createTasks } : {})}
                 {...(busy ? { busy } : {})}
               />
             )}

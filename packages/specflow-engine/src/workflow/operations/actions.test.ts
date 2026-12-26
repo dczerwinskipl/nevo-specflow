@@ -481,6 +481,12 @@ describe('Specification positions', () => {
     expect(projection.actions).not.toHaveProperty('finish');
     expect(projection.actions).not.toHaveProperty('start');
     expect(projection.actions.return?.targets.map((target) => target.step)).toContain('breakdown');
+    // The step that drafts Tasks says so, whatever its name; no other one does.
+    expect(
+      projection.actions.return?.targets.flatMap((target) =>
+        target.producesTasks ? [target.step] : [],
+      ),
+    ).toEqual(['breakdown']);
   });
 
   it('passes the snapshot to the Close/Abandon port (T6) and reports its answer', async () => {

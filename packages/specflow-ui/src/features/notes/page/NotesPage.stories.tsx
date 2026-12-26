@@ -284,7 +284,7 @@ export const NeedsAttention: Story = {
     await pageReady(canvasElement, openNote.note.title);
     const canvas = within(canvasElement);
     await expect(groupLabels(canvasElement)).toEqual(['decide', 'came-back', 'new']);
-    await expect(canvas.getByRole('button', { name: 'Give to Task' })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Create Task' })).toBeVisible();
     const cameBack = canvasElement.querySelector<HTMLElement>(
       `[data-agent-note="${reopenedNote.note.id}"]`,
     )!;
@@ -369,23 +369,56 @@ export const NothingNeeded: Story = {
   },
 };
 
-/** Select: every note of the list is ticked at once, and what can be done is under the list. */
+/** Ticks every note of the list, group by group. */
+const tickAll = async (canvasElement: HTMLElement) => {
+  for (const box of within(canvasElement).getAllByRole('checkbox', { name: /^Select the group/ })) {
+    await userEvent.click(box);
+  }
+};
+
+/** One note ticked at once: its group is partly ticked, and what can be done is under the list. */
 export const Selecting: Story = {
   tags: ['contract'],
   args: { notes: 'everyGroup' },
   play: async ({ canvasElement }) => {
     await pageReady(canvasElement, openNote.note.title);
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole('button', { name: 'Select notes' }));
+    await userEvent.click(canvas.getByRole('checkbox', { name: `Select: ${openNote.note.title}` }));
     const bar = await canvas.findByRole('group', { name: 'Selected notes' }, wait);
-    await expect(within(bar).getByText('7 of 7 selected')).toBeVisible();
-    await expect(within(bar).queryByRole('button', { name: /Analyze/ })).toBeNull();
+    await expect(within(bar).getByText('1 of 7 selected')).toBeVisible();
+    await expect(within(bar).getByRole('button', { name: 'Create Task' })).toBeVisible();
+    await userEvent.click(within(bar).getByRole('button', { name: 'Clear all' }));
+    await expect(canvas.queryByRole('group', { name: 'Selected notes' })).toBeNull();
+  },
+};
+
+/** Every note ticked by the groups' checkboxes. */
+export const SelectingGroups: Story = {
+  tags: ['contract'],
+  args: { notes: 'everyGroup' },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, openNote.note.title);
+    await tickAll(canvasElement);
+    await within(canvasElement).findByText('7 of 7 selected', {}, wait);
+  },
+};
+
+/** Create Tasks: says where the Specification goes, and that an agent works there. */
+export const CreateTasks: Story = {
+  tags: ['contract'],
+  args: { notes: 'everyGroup' },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, openNote.note.title);
+    await tickAll(canvasElement);
+    const dialog = await openDialog(canvasElement, 'Create Tasks');
+    await within(dialog).findByRole('heading', { name: 'Create Tasks from 6 notes' });
+    await expect(within(dialog).getByText(/goes back to “Break the solution down”/)).toBeVisible();
   },
 };
 
 const postponeSelected = async (canvasElement: HTMLElement) => {
   const canvas = within(canvasElement);
-  await userEvent.click(canvas.getByRole('button', { name: 'Select notes' }));
+  await tickAll(canvasElement);
   const bar = await canvas.findByRole('group', { name: 'Selected notes' }, wait);
   await userEvent.click(within(bar).getByRole('button', { name: 'More' }));
   await userEvent.click(
@@ -434,7 +467,7 @@ export const GiveToTask: Story = {
   tags: ['contract'],
   play: async ({ canvasElement }) => {
     await pageReady(canvasElement, openNote.note.title);
-    const dialog = await openDialog(canvasElement, 'Give to Task');
+    const dialog = await openOverflowDialog(canvasElement, 'Give to Task');
     await userEvent.click(within(dialog).getByRole('combobox'));
     const options = await within(document.body).findAllByRole('option', {}, wait);
     await expect(options.map((option) => option.textContent)).not.toContain(
@@ -454,7 +487,7 @@ export const BringBack: Story = {
     await pageReady(canvasElement, postponedNote.note.title);
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole('button', { name: 'Bring back' }));
-    await canvas.findByRole('button', { name: 'Give to Task' }, wait);
+    await canvas.findByRole('button', { name: 'Create Task' }, wait);
   },
 };
 
@@ -833,7 +866,7 @@ export const EndedSpecification: Story = {
     const canvas = within(canvasElement);
     await canvas.findByText(ended, {}, wait);
     await expect(canvas.queryByRole('group', { name: 'Note actions' })).toBeNull();
-    await expect(canvas.queryByRole('button', { name: 'Select notes' })).toBeNull();
+    await expect(canvas.queryByRole('checkbox')).toBeNull();
   },
 };
 

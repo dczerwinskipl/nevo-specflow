@@ -5989,13 +5989,11 @@
       "leavesOpen_other": "{{count}} open notes stay open"
     },
     "batch": {
-      "select": "Select notes",
       "selected": "Selected notes",
       "selectNote": "Select: {{title}}",
+      "selectGroup": "Select the group: {{group}}",
       "count": "{{ticked}} of {{total}} selected",
-      "selectAll": "Select all",
       "clearAll": "Clear all",
-      "end": "End selection",
       "more": "More",
       "limit": "One change takes at most {{max}} notes.",
       "planned_one": "One of these notes is planned already. A new outcome replaces its plan.",
@@ -6010,6 +6008,18 @@
       "leftOut_few": "{{count}} selected notes wait for your decision and are left out.",
       "leftOut_many": "{{count}} selected notes wait for your decision and are left out.",
       "leftOut_other": "{{count}} selected notes wait for your decision and are left out.",
+      "createTasks": {
+        "title_one": "Create a Task from the note",
+        "title_few": "Create Tasks from {{count}} notes",
+        "title_many": "Create Tasks from {{count}} notes",
+        "title_other": "Create Tasks from {{count}} notes",
+        "description": "The Specification goes back to “{{step}}”, where an agent drafts the Tasks.",
+        "guidance": "For the agent (optional)",
+        "submit_one": "Create Task",
+        "submit_few": "Create Tasks",
+        "submit_many": "Create Tasks",
+        "submit_other": "Create Tasks"
+      },
       "plan": {
         "title_one": "Give note to a Task",
         "title_few": "Give {{count}} notes to a Task",
@@ -6024,7 +6034,7 @@
         "submit_many": "Give to Task",
         "submit_other": "Give to Task",
         "taskHint": "Cancelled and finished Tasks cannot be chosen.",
-        "noTasks": "This Specification has no Task that can still handle a note. Create a Task first."
+        "noTasks": "No Task can take notes now."
       },
       "postpone": {
         "title_one": "Postpone note",

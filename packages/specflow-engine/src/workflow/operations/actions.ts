@@ -881,6 +881,8 @@ export interface WorkflowActions {
       readonly label?: string;
       /** Whether the return needs a reason (its feedback). */
       readonly feedback: 'required' | 'optional';
+      /** The step drafts Tasks (`produces: tasks`). */
+      readonly producesTasks?: true;
     }[];
     /** As `start.unavailable`. */
     readonly unavailable?: AttemptCommitWait;
@@ -2250,7 +2252,14 @@ function returnTargets(definition: WorkflowDefinition, run: WorkflowRun) {
       title: stepOf(definition, entry.step).title,
       ...(entry.label !== undefined ? { label: entry.label } : {}),
       feedback: entry.feedback,
+      ...(producesTasks(definition, entry.step) ? { producesTasks: true as const } : {}),
     }));
+}
+
+function producesTasks(definition: WorkflowDefinition, stepId: string): boolean {
+  const step = stepOf(definition, stepId);
+
+  return step.kind === 'work' && step.annotations.produces === 'tasks';
 }
 
 /** The task types the policy allows whose workflow is a defined Task workflow. */

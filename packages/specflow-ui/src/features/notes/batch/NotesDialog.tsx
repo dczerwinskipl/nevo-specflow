@@ -46,6 +46,8 @@ export interface NotesDialogProps {
   readonly holdsCompletion?: boolean;
   readonly pending: boolean;
   readonly error: Error | null;
+  /** The way on when no Task can take the notes: new Tasks for them. */
+  readonly onCreateTasks?: () => void;
   readonly onSubmit: (change: NotesBatchChange) => void;
   readonly onOpenChange: (open: boolean) => void;
 }
@@ -102,6 +104,7 @@ function NotesForm({
   holdsCompletion = false,
   pending,
   error,
+  onCreateTasks,
   onSubmit,
   onCancel,
 }: Omit<NotesDialogProps, 'kind' | 'onOpenChange'> & {
@@ -122,7 +125,11 @@ function NotesForm({
   const about = count === 1 ? t('agentNotes.dialog.note', { title: notes[0]!.note.title }) : null;
   // The choices of Postpone explain it, so its dialog is described by the note it is about.
   const description = [
-    kind === 'postpone' ? about : t(`agentNotes.batch.${kind}.description`, { count }),
+    kind === 'postpone'
+      ? about
+      : noTask
+        ? null
+        : t(`agentNotes.batch.${kind}.description`, { count }),
     leftOut > 0 ? t('agentNotes.batch.leftOut', { count: leftOut }) : null,
   ]
     .filter(Boolean)
@@ -205,7 +212,7 @@ function NotesForm({
 
           {noTask ? (
             <Typography as="p" variant="body-sm">
-              {t('agentNotes.batch.plan.noTasks')}
+              {t('agentNotes.batch.plan.noTasks', { count })}
             </Typography>
           ) : kind === 'plan' ? (
             <Field invalid={Boolean(shown(errors.task))}>
@@ -311,7 +318,13 @@ function NotesForm({
         <Button variant="secondary" disabled={pending} onClick={onCancel}>
           {t(noTask ? 'common.close' : 'common.cancel')}
         </Button>
-        {noTask ? null : (
+        {noTask ? (
+          onCreateTasks ? (
+            <Button onClick={onCreateTasks}>
+              {t('agentNotes.batch.createTasks.submit', { count })}
+            </Button>
+          ) : null
+        ) : (
           <Button type="submit" form={formId} disabled={pending}>
             {t(`agentNotes.batch.${kind}.submit`, { count })}
           </Button>

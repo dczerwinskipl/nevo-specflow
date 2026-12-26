@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { InlineNote } from '@nevo/ui';
+import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 import { CommitResultNote } from '../../tasks/execution/CommitResultNote';
 import type { NoteDialogTask } from '../actions/NoteActionDialog';
 import type { CheckoutBusy } from '../decisions/decisionRequests';
@@ -16,11 +17,13 @@ export function SelectionPanel({
   tasks,
   holdsCompletion = false,
   busy,
+  onCreateTasks,
 }: {
   readonly state: NoteSelectionState;
   readonly tasks: readonly NoteDialogTask[];
   readonly holdsCompletion?: boolean;
   readonly busy?: CheckoutBusy;
+  readonly onCreateTasks?: (notes: readonly AgentNoteEntry[], leftOut: number) => void;
 }) {
   const { t } = useTranslation();
   const { outcome, selection, dialog } = state;
@@ -49,10 +52,11 @@ export function SelectionPanel({
           selection={selection}
           total={state.total}
           {...(busy ? { busy } : {})}
-          onSelectAll={state.selectAll}
           onClear={state.clear}
-          onEnd={state.end}
           onAction={state.openDialog}
+          {...(onCreateTasks
+            ? { onCreateTasks: () => onCreateTasks(selection.notes, selection.leftOut) }
+            : {})}
         />
       ) : null}
       <NotesDialog
@@ -60,6 +64,14 @@ export function SelectionPanel({
         notes={dialog?.notes ?? []}
         leftOut={dialog?.leftOut ?? 0}
         tasks={tasks}
+        {...(onCreateTasks && dialog
+          ? {
+              onCreateTasks: () => {
+                state.closeDialog();
+                onCreateTasks(dialog.notes, dialog.leftOut);
+              },
+            }
+          : {})}
         holdsCompletion={holdsCompletion}
         pending={state.pending}
         error={state.error}

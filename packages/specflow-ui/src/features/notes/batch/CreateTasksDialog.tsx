@@ -1,0 +1,140 @@
+import { useId, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  Button,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  TextArea,
+} from '@nevo/ui';
+import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
+import { anotherAgentHelps, StartFailure } from '../../tasks/execution/decisions/StartFailure';
+import { RunDecisionDialog } from '../../tasks/execution/decisions/RunDecisionDialog';
+import { useCreateTasks, type TasksStep } from '../../tasks/execution/decisions/useCreateTasks';
+import { WorkflowRefusalAlert } from '../../tasks/execution/WorkflowRefusalAlert';
+import { focusInitial } from '../../tasks/execution/focusInitial';
+import { tasksRequest } from './tasksRequest';
+
+const GUIDANCE_MAX_LENGTH = 4_000;
+
+/**
+ * Create Tasks from notes: the Specification goes back to the step that drafts Tasks and its agent
+ * starts with these notes. Said before it happens; the owner may add what the agent should know.
+ * When only another agent can start, the choice of one follows, and the return is not repeated.
+ */
+export function CreateTasksDialog({
+  specId,
+  notes,
+  leftOut = 0,
+  step,
+  onClose,
+}: {
+  readonly specId: string;
+  /** The notes the Tasks are for; none: closed. */
+  readonly notes: readonly AgentNoteEntry[];
+  /** Ticked notes that wait for the owner's decision: no Task is asked for them here. */
+  readonly leftOut?: number;
+  /** As it was when the dialog opened: once the run is back there it is no longer a return. */
+  readonly step: TasksStep | undefined;
+  readonly onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const formId = useId();
+  const [guidance, setGuidance] = useState('');
+  const { create, returned, reset } = useCreateTasks(specId);
+  const open = notes.length > 0 && step !== undefined;
+  const count = notes.length;
+  const title = t('agentNotes.batch.createTasks.title', { count });
+  const choosing = open && create.isError && anotherAgentHelps(create.error);
+  const close = () => {
+    if (!create.isPending) {
+      setGuidance('');
+      reset();
+      onClose();
+    }
+  };
+
+  const send = (agent?: { provider: string; model?: string; effort?: string }) => {
+    if (step && !create.isPending) {
+      create.mutate(
+        { step: step.step, reason: tasksRequest(notes, guidance), ...(agent ? { agent } : {}) },
+        { onSuccess: close },
+      );
+    }
+  };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    send();
+  };
+
+  return (
+    <>
+      <Dialog open={open && !choosing} onOpenChange={(next) => (next ? undefined : close())}>
+        <DialogContent closeLabel={t('common.close')} onOpenAutoFocus={focusInitial}>
+          <DialogHeader>
+            <DialogTitle data-initial-focus="" tabIndex={-1} className="outline-none">
+              {title}
+            </DialogTitle>
+            <DialogDescription>
+              {[
+                t('agentNotes.batch.createTasks.description', { step: step?.title ?? '' }),
+                leftOut > 0 ? t('agentNotes.batch.leftOut', { count: leftOut }) : null,
+              ]
+                .filter(Boolean)
+                .join(' ')}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            <form id={formId} noValidate onSubmit={submit} className="grid gap-5">
+              {create.error ? (
+                returned ? (
+                  <StartFailure error={create.error} />
+                ) : (
+                  <WorkflowRefusalAlert error={create.error} />
+                )
+              ) : null}
+              <Field>
+                <Field.Label>{t('agentNotes.batch.createTasks.guidance')}</Field.Label>
+                <TextArea
+                  rows={3}
+                  value={guidance}
+                  maxLength={GUIDANCE_MAX_LENGTH}
+                  // Sent with the return already: changing it now would reach nobody.
+                  readOnly={returned}
+                  onChange={(event) => setGuidance(event.target.value)}
+                />
+              </Field>
+            </form>
+          </DialogBody>
+          <DialogFooter>
+            <Button variant="secondary" disabled={create.isPending} onClick={close}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              type="submit"
+              form={formId}
+              disabled={create.isPending}
+              aria-busy={create.isPending}
+            >
+              {t('agentNotes.batch.createTasks.submit', { count })}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <RunDecisionDialog
+        specId={specId}
+        title={choosing ? title : undefined}
+        pending={create.isPending}
+        error={create.error}
+        onStart={send}
+        onClose={close}
+      />
+    </>
+  );
+}

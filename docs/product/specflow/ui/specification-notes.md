@@ -171,13 +171,13 @@ told only in the banner and the row, never as a dated history entry. No commit i
 
 Every action needs `spec.manage`. One main action, the rest in the menu beside it:
 
-| Note                       | Main action      | In the menu                                                        |
-| -------------------------- | ---------------- | ------------------------------------------------------------------ |
-| New or came back           | **Give to Task** | Postpone, Requires decision, Decide, Resolve, Reject               |
-| Planned in Tasks           | **Change plan**  | Bring back, Postpone, Requires decision, Decide, Resolve, Reject   |
-| Postponed                  | **Bring back**   | Give to Task, Postpone, Requires decision, Decide, Resolve, Reject |
-| Outside this Specification | **Bring back**   |                                                                    |
-| Done or rejected           | **Reopen**       | Change target, as a second button                                  |
+| Note                       | Main action     | In the menu                                                                     |
+| -------------------------- | --------------- | ------------------------------------------------------------------------------- |
+| New or came back           | **Create Task** | Give to Task, Postpone, Requires decision, Decide, Resolve, Reject              |
+| Planned in Tasks           | **Change plan** | Bring back, Postpone, Requires decision, Decide, Resolve, Reject                |
+| Postponed                  | **Bring back**  | Create Task, Give to Task, Postpone, Requires decision, Decide, Resolve, Reject |
+| Outside this Specification | **Bring back**  |                                                                                 |
+| Done or rejected           | **Reopen**      | Change target, as a second button                                               |
 
 - **Give to Task** plans the note in one Task that can still handle it; cancelled and finished Tasks
   are not offered.
@@ -226,12 +226,19 @@ a Task leaves Needs attention but not the details.
 
 ## Changing several notes
 
-**Select notes** in the list's header puts a checkbox on every open note, except a decision an
-agent will carry out, and a bar
-under the list with the number selected, **Select all**, **Give to Task** and **More** (Postpone,
-Resolve, Reject). While notes can be selected, **New note** is in the header's menu. Selecting is
-not offered on an ended Specification.
+Every open note has a checkbox, except a decision an agent will carry out, and each group's header has
+one for the whole group. Ticking a note opens nothing; clicking its title does. While any note is
+ticked, a bar under the list shows how many, **Create Tasks**, and **More** (Give to Task, Postpone,
+Resolve, Reject). An ended Specification has no checkboxes.
 
+- **Create Tasks** returns the Specification to the step its workflow declares with `produces: tasks`,
+  with the notes and what the owner adds as the feedback, and starts that step's agent; its Session
+  opens. The dialog names the step first. It is offered when that return is possible now
+  (`actions.return.targets[].producesTasks`) and no agent's attempt or result would be cut off by it;
+  otherwise the bar's button is **Give to Task**. When the return was made and the agent could not
+  start, a repeat starts only the agent. A single note's details offer the same as their main action,
+  with Give to Task in the menu. Where Give to Task finds no Task that can take the notes, its
+  dialog offers Create Tasks instead.
 - One request changes all selected notes with one outcome (`POST /api/specs/:specId/notes/changes`).
 - Decision requests can be ticked but are left out of every change, and the dialog says how many: only
   the owner decides them, one at a time.

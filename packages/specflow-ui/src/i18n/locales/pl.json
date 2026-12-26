@@ -5989,13 +5989,11 @@
       "leavesOpen_other": "{{count}} notatki pozostanie otwarte"
     },
     "batch": {
-      "select": "Zaznacz notatki",
       "selected": "Zaznaczone notatki",
       "selectNote": "Zaznacz: {{title}}",
+      "selectGroup": "Zaznacz grupę: {{group}}",
       "count": "Zaznaczono {{ticked}} z {{total}}",
-      "selectAll": "Zaznacz wszystkie",
       "clearAll": "Odznacz wszystkie",
-      "end": "Zakończ zaznaczanie",
       "more": "Więcej",
       "limit": "Jedna zmiana obejmuje najwyżej {{max}} notatek.",
       "planned_one": "Jedna z tych notatek jest już zaplanowana. Nowy wynik zastąpi jej plan.",
@@ -6010,6 +6008,18 @@
       "leftOut_few": "{{count}} zaznaczone notatki czekają na Twoją decyzję i zostaną pominięte.",
       "leftOut_many": "{{count}} zaznaczonych notatek czeka na Twoją decyzję i zostanie pominiętych.",
       "leftOut_other": "{{count}} zaznaczone notatki czekają na Twoją decyzję i zostaną pominięte.",
+      "createTasks": {
+        "title_one": "Utwórz zadanie z notatki",
+        "title_few": "Utwórz zadania z {{count}} notatek",
+        "title_many": "Utwórz zadania z {{count}} notatek",
+        "title_other": "Utwórz zadania z {{count}} notatki",
+        "description": "Specyfikacja wróci do kroku „{{step}}”, a agent przygotuje w nim zadania.",
+        "guidance": "Wskazówki dla agenta (opcjonalnie)",
+        "submit_one": "Utwórz zadanie",
+        "submit_few": "Utwórz zadania",
+        "submit_many": "Utwórz zadania",
+        "submit_other": "Utwórz zadania"
+      },
       "plan": {
         "title_one": "Przekaż notatkę do zadania",
         "title_few": "Przekaż {{count}} notatki do zadania",
@@ -6024,7 +6034,7 @@
         "submit_many": "Przekaż do zadania",
         "submit_other": "Przekaż do zadania",
         "taskHint": "Nie można wybrać anulowanych i zakończonych zadań.",
-        "noTasks": "Ta specyfikacja nie ma zadania, które może jeszcze zająć się notatką. Najpierw utwórz zadanie."
+        "noTasks": "Żadne zadanie nie może teraz przejąć notatek."
       },
       "postpone": {
         "title_one": "Odłóż notatkę",

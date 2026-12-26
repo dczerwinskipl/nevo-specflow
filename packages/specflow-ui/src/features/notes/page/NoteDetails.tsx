@@ -146,6 +146,7 @@ export function NoteDetails({
   titleAs = 'h3',
   specEnded = false,
   onAction,
+  onCreateTasks,
   busy,
   starting = false,
   onDecisionAction,
@@ -160,6 +161,8 @@ export function NoteDetails({
   /** The Specification has ended: no actions, one line saying why. */
   readonly specEnded?: boolean;
   readonly onAction: (kind: NoteActionKind) => void;
+  /** New Tasks for this note, when the workflow can go to the step that drafts them. */
+  readonly onCreateTasks?: () => void;
   /** An agent Turn holds the Specification's checkout: every owner write of a note is refused. */
   readonly busy?: CheckoutBusy;
   /** The agent that carries out its decision is being started. */
@@ -560,6 +563,7 @@ export function NoteDetails({
             entry={entry}
             disabled={writesHeld}
             onAction={onAction}
+            {...(onCreateTasks ? { onCreateTasks } : {})}
             {...(onDecisionAction ? { onDecisionAction } : {})}
           />
         )}

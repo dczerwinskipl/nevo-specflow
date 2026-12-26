@@ -880,7 +880,12 @@ function controlCenterFixture(scenario: ControlCenterScenario): FixtureProjectio
         actions: {
           return: {
             targets: [
-              { step: 'breakdown', title: 'Break the solution down', feedback: 'optional' },
+              {
+                step: 'breakdown',
+                title: 'Break the solution down',
+                feedback: 'optional',
+                producesTasks: true,
+              },
             ],
           },
         },

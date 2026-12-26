@@ -9,6 +9,7 @@ import {
 import { parseSpecificationCollection } from '../../app/router/search';
 import { useSpecificationWorkspace } from '../specs/read-model/useSpecificationWorkspace';
 import { specificationRoute } from '../specs/routes';
+import { tasksStepOf } from '../tasks/execution/decisions/useCreateTasks';
 import { useSpecificationActions } from '../tasks/read-model';
 import type { NoteDialogTask } from './actions/NoteActionDialog';
 import { NotesPage } from './page/NotesPage';
@@ -84,6 +85,7 @@ function NotesLayout() {
   const decisions = workflow.data?.decisions;
   const busy = checkoutBusyOf(workflow.data);
   const returnBlock = returnBlockOf(workflow.data);
+  const tasksStep = tasksStepOf(workflow.data);
   const defaultView: NotesView = specEnded ? 'all' : 'attention';
   const view = search.show ?? defaultView;
   const collection: 'archive' | 'current' = search.collection === 'archive' ? 'archive' : 'current';
@@ -147,6 +149,7 @@ function NotesLayout() {
       {...(decisions ? { decisions } : {})}
       {...(busy ? { busy } : {})}
       {...(returnBlock ? { returnBlock } : {})}
+      {...(tasksStep ? { tasksStep } : {})}
       {...(opening ? { opening } : {})}
       onViewChange={(next) =>
         void navigate({

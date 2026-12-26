@@ -79,6 +79,9 @@ With `tokenEnv` for a host, SpecFlow uses this variable for exactly this host an
 GitHub CLI. A variable that is not set is a missing sign-in: SpecFlow does not use the login of the CLI
 in its place. `GH_TOKEN` and `GITHUB_TOKEN` are not used unless `tokenEnv` names them.
 
+SpecFlow withholds a variable named here from the Git commands it runs, so that no hook of the repository
+gets it. If a credential helper of Git reads the same variable for fetch and push, give SpecFlow another one.
+
 The token needs read access to the repository: pull requests, checks, commit statuses and contents.
 When it may read pull requests and not checks, SpecFlow shows them without a result of CI.
 

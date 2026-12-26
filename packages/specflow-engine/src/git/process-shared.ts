@@ -64,7 +64,20 @@ export interface GitProcessInput {
   readonly stdin?: string | Uint8Array;
 }
 
-/** Sanitizes Git discovery/config overrides for every Engine process. */
+const withheld = new Set<string>();
+
+/**
+ * Environment variables no Git process gets from now on: Git starts hooks and helpers of the
+ * repository, which have no use for a token meant for something else. A name stays withheld until
+ * this process ends, also when the configuration no longer has it.
+ */
+export function withholdFromGit(names: Iterable<string>): void {
+  for (const name of names) {
+    withheld.add(name.toUpperCase());
+  }
+}
+
+/** Sanitizes Git discovery/config overrides for every Engine process, and keeps back secrets. */
 export function spawnLocalGit(
   cwd: string,
   args: readonly string[],
@@ -72,7 +85,7 @@ export function spawnLocalGit(
 ): ChildProcessByStdio<Writable | null, Readable, Readable> {
   const env = { ...process.env };
   for (const name of Object.keys(env)) {
-    if (name.toUpperCase().startsWith('GIT_')) {
+    if (name.toUpperCase().startsWith('GIT_') || withheld.has(name.toUpperCase())) {
       delete env[name];
     }
   }

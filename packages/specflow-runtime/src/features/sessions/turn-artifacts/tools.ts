@@ -1,4 +1,5 @@
 import { ArtifactLimits, type ToolOperation } from '@nevo/specflow-contracts/sessions';
+import { webContentRule } from '../web-access/rule';
 
 /**
  * The artifact tools as an agent sees them, and what a transcript keeps of their calls. Without the
@@ -32,10 +33,11 @@ export function artifactTool(server: unknown, tool: unknown): ArtifactToolName |
 
 /**
  * What the agent reads about the server as a whole. An agent that loads tools only when it wants
- * one sees nothing else at first.
+ * one sees nothing else at first. It is also the one text of SpecFlow that an agent reads in a plain
+ * conversation with any provider, so the rule about the web stands here.
  */
-export const artifactServerInstructions =
-  'Show the user a working HTML page, a diagram, an image or a document inside your answer, when seeing beats reading, and look at it yourself with view_artifact before the user does. It changes no project file and is allowed in every mode, Plan and read-only included.';
+export const artifactServerInstructions = `Show the user a working HTML page, a diagram, an image or a document inside your answer, when seeing beats reading, and look at it yourself with view_artifact before the user does. It changes no project file and is allowed in every mode, Plan and read-only included.
+${webContentRule}`;
 
 /** What the agent reads about each tool: the one place with the technical instructions. */
 export const artifactTools = [

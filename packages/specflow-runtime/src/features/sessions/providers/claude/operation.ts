@@ -32,6 +32,7 @@ import { prepareClaudeRequest } from './permissions';
 import { artifactServerName } from '../../turn-artifacts/tools';
 import { claudeArtifactMessage, createClaudeArtifactChannel } from './artifact-channel';
 import { claudeArtifactTools, claudeMode, toolsForClaudeMode } from './modes';
+import { answerClaudeWebFetch, claudeWebHooks, claudeWebTools } from './web';
 import { claudeToolSubject } from './subjects';
 import { nativeToolOperation } from '../tool-operations';
 
@@ -152,6 +153,8 @@ export function createClaudeOperation(
     throw new SessionError('SESSION_RECOVERY_REQUIRED', 'Durable native context is required.');
   }
 
+  const mode = claudeMode(invocation.selection);
+  const web = invocation.webAllowed !== false;
   const pending = new Map<string, { group: Questions; index: number; live: boolean }>();
   const groups = new Map<string, Questions>();
   const seen = new Map<string, string>();
@@ -258,12 +261,12 @@ export function createClaudeOperation(
     }
   }
 
-  let artifactAnswers = Promise.resolve();
+  let answers = Promise.resolve();
   /** The first answer that failed while the Turn ran, and the frame it was for. */
   let unanswered: { readonly error: unknown; readonly frame: string | undefined } | undefined;
   /** One after another: two answers with pictures at once would exceed the budget of `send`. */
-  function sendArtifactAnswer(frame: Record<string, unknown>, response: unknown): Promise<void> {
-    const sent = artifactAnswers.then(async () => {
+  function sendAnswer(frame: Record<string, unknown>, response: unknown): Promise<void> {
+    const sent = answers.then(async () => {
       // Nobody waits for the answer of a call that outlived its Turn.
       if (!closed) {
         await send({
@@ -272,9 +275,22 @@ export function createClaudeOperation(
         });
       }
     });
-    artifactAnswers = sent.catch(() => undefined);
+    answers = sent.catch(() => undefined);
 
     return sent;
+  }
+
+  /** For an answer that takes a while: meanwhile Claude goes on, and a Stop is read. */
+  function answerLater(frame: Record<string, unknown>, answer: Promise<unknown>): void {
+    const asked = reading;
+    void answer
+      .then((response) => sendAnswer(frame, response))
+      .catch((error: unknown) => {
+        if (!closed && !operationSignal.aborted) {
+          unanswered = { error, frame: asked };
+          internal.abort('answer-failed');
+        }
+      });
   }
 
   const publish: EmitFact = async (fact) => {
@@ -292,7 +308,8 @@ export function createClaudeOperation(
     publish,
     context.nativeSessionId,
     [
-      ...toolsForClaudeMode(claudeMode(invocation.selection)),
+      ...toolsForClaudeMode(mode),
+      ...(web ? claudeWebTools : []),
       ...(invocation.artifacts ? claudeArtifactTools : []),
     ],
     !context.resume,
@@ -379,6 +396,7 @@ export function createClaudeOperation(
         request: {
           subtype: 'initialize',
           ...(artifacts ? { sdkMcpServers: [artifactServerName] } : {}),
+          ...(web ? claudeWebHooks(mode) : {}),
         },
       });
       for await (const line of owner.lines()) {
@@ -463,7 +481,7 @@ export function createClaudeOperation(
         const artifactMessage = artifacts && claudeArtifactMessage(frame);
         if (artifactMessage && artifactMessage.method !== 'tools/call') {
           if (!repeated(frame, line)) {
-            await sendArtifactAnswer(frame, await artifacts!.answer(artifactMessage));
+            await sendAnswer(frame, await artifacts!.answer(artifactMessage));
           }
 
           continue;
@@ -478,17 +496,7 @@ export function createClaudeOperation(
         options.verifyFrame?.(frame);
         if (artifactMessage) {
           if (!repeated(frame, line)) {
-            // A look at a page takes seconds: meanwhile Claude goes on, and a Stop is read.
-            const asked = reading;
-            void artifacts!
-              .answer(artifactMessage)
-              .then((answer) => sendArtifactAnswer(frame, answer))
-              .catch((error: unknown) => {
-                if (!closed && !operationSignal.aborted) {
-                  unanswered = { error, frame: asked };
-                  internal.abort('artifact-answer-failed');
-                }
-              });
+            answerLater(frame, artifacts!.answer(artifactMessage));
           }
 
           continue;
@@ -505,6 +513,12 @@ export function createClaudeOperation(
 
         if (frame.type === 'control_request') {
           if (repeated(frame, line)) {
+            continue;
+          }
+
+          const webAnswer = web ? answerClaudeWebFetch(frame) : undefined;
+          if (webAnswer) {
+            answerLater(frame, webAnswer);
             continue;
           }
 

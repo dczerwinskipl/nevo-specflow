@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { DriverFact } from '../../persistence/protocol';
+import { firstLine } from '../claude/subjects';
 import type { EmitFact } from '../driver';
 import { nativeToolOperation, type NativeToolOperations } from '../tool-operations';
 import {
@@ -26,7 +27,18 @@ export const antigravityToolOperations: NativeToolOperations = {
   multi_replace_file_content: 'edit',
   edit_file: 'edit',
   run_command: 'command',
+  search_web: 'web',
 };
+
+/** What a web search looked for. */
+function searchSubject(parameters: unknown): string | undefined {
+  const query =
+    parameters && typeof parameters === 'object' && 'query' in parameters
+      ? parameters.query
+      : undefined;
+
+  return typeof query === 'string' ? firstLine(query) : undefined;
+}
 
 const frameBytes = 1024 * 1024;
 const chunkBytes = 16384;
@@ -435,7 +447,11 @@ export function createAntigravityProtocol(
 
         if (!tracked.opened) {
           const title = artifact?.tool ?? name;
-          const subject = artifact && artifactToolSubject(artifact.input);
+          const subject = artifact
+            ? artifactToolSubject(artifact.input)
+            : name === 'search_web'
+              ? searchSubject(info.parameters)
+              : undefined;
           await emit({ kind: 'work-open', key: 'step:' + index, workKind: 'tool', title });
           tracked.opened = true;
           await emit({

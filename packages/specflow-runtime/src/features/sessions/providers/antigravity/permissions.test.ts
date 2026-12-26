@@ -82,6 +82,47 @@ describe('native Antigravity hook policy', () => {
     ).rejects.toThrow();
   });
 
+  it.each([{ writable: true }, { writable: false }, { writable: true, unrestricted: true }])(
+    'allows the search of Google, opens no page from this computer, and says why ($writable, $unrestricted)',
+    async (mode) => {
+      const f = await fixture();
+      const context = {
+        ...f.context,
+        ...mode,
+        nativeTools: [...f.context.nativeTools, 'search_web', 'read_url_content'],
+      };
+      const search = f.hook('search_web', { query: 'Node.js LTS', toolSummary: 'Search' });
+      const page = f.hook('read_url_content', { Url: 'https://example.com/' });
+      const decided = async (request: object, webAllowed?: boolean) => {
+        const { decision, interaction } = await prepareAntigravityPermission(request, {
+          ...context,
+          ...(webAllowed === undefined ? {} : { webAllowed }),
+        });
+        expect(interaction).toBeUndefined();
+
+        return decision;
+      };
+
+      expect(await decided(search, true)).toEqual({ decision: 'allow' });
+      expect(await decided(page, true)).toEqual({
+        decision: 'deny',
+        reason: expect.stringContaining('Use search_web') as string,
+      });
+      for (const off of [false, undefined]) {
+        for (const request of [search, page]) {
+          expect(await decided(request, off)).toEqual({
+            decision: 'deny',
+            reason: expect.stringContaining('switched off') as string,
+          });
+        }
+      }
+
+      for (const args of [{}, { query: 1 }, { query: 'a', url: 'http://127.0.0.1/' }]) {
+        await expect(decided(f.hook('search_web', args), true)).rejects.toThrow();
+      }
+    },
+  );
+
   it('allows exactly the artifact tools, and reading their descriptions, only when offered', async () => {
     const f = await fixture();
     const toolDescriptions = join(f.outside, 'mcp');

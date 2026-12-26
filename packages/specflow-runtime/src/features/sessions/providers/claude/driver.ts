@@ -962,6 +962,7 @@ export function createClaudeDriver(
                 invocation.providerContext,
                 invocation.permissions,
                 invocation.artifacts !== undefined,
+                invocation.webAllowed !== false,
               ),
               environment: withRuntimeEntries(environment, invocation.runtimeEnvironment?.values),
               signal: operationSignal,
@@ -1033,6 +1034,7 @@ export function createClaudeDriver(
                   expectedVersion,
                   invocation.selection,
                   invocation.artifacts !== undefined,
+                  invocation.webAllowed !== false,
                 );
                 if (plugins.length > 0) {
                   options.logBuiltinPlugins?.(plugins, claudeVersion(frame));
@@ -1060,6 +1062,7 @@ export function createClaudeDriver(
                 expectedVersion,
                 invocation.selection,
                 invocation.artifacts !== undefined,
+                invocation.webAllowed !== false,
               );
             }
           },

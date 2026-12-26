@@ -1,5 +1,6 @@
+import { readdir } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { join } from 'node:path';
 
 import { SpecIdSchema } from '@nevo/specflow-contracts/documents';
 import { Type, type Static } from 'typebox';
@@ -16,6 +17,8 @@ const DecisionStartSchema = Type.Object(
     noteId: text(),
     sessionId: text(),
     turnId: text(),
+    /** The execution of its Turn: the author of what the agent writes through SpecFlow. */
+    invocationId: text(),
     provider: text(),
     startedBy: Type.Union([Type.Literal('automation'), Type.Literal('owner')]),
     startedAt: text(),
@@ -44,6 +47,11 @@ const STARTS_MAX = 100;
 
 export interface DecisionStartStore {
   read(specId: string): Promise<readonly DecisionStart[]>;
+  /** The start whose Turn this is, in any Specification. */
+  find(turn: {
+    readonly sessionId: string;
+    readonly invocationId: string;
+  }): Promise<{ readonly specId: string; readonly start: DecisionStart } | undefined>;
   /** One change at a time per Specification; what it throws leaves the record as it is. */
   update(
     specId: string,
@@ -78,6 +86,26 @@ export function createDecisionStartStore(directory: () => string): DecisionStart
 
   return {
     read,
+    async find({ sessionId, invocationId }) {
+      const files = await readdir(directory()).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') {
+          return [];
+        }
+
+        throw error;
+      });
+      for (const file of files.filter((name) => name.endsWith('.json'))) {
+        const specId = basename(file, '.json');
+        const start = (await read(specId)).find(
+          (entry) => entry.sessionId === sessionId && entry.invocationId === invocationId,
+        );
+        if (start) {
+          return { specId, start };
+        }
+      }
+
+      return undefined;
+    },
     update(specId, change) {
       const run = (writes.get(specId) ?? Promise.resolve()).then(async () => {
         const before = await read(specId);

@@ -169,7 +169,7 @@ it('goes on with the finalize of an attempt whose claim is settled, and answers 
       sessionId: identity.sessionId,
       attemptId: intent.attempt.attemptId,
     }),
-    'The finalize of a settled agent attempt could not be run again.',
+    'What follows the settlement of an agent Turn could not be run again.',
   );
 
   // A rejection without a value is a failure like any other.
@@ -180,7 +180,30 @@ it('goes on with the finalize of an attempt whose claim is settled, and answers 
     expect.objectContaining({
       err: expect.objectContaining({ code: 'SESSION_RECOVERY_REQUIRED' }) as unknown,
     }),
-    'The finalize of a settled agent attempt could not be run again.',
+    'What follows the settlement of an agent Turn could not be run again.',
+  );
+});
+
+it('finishes a settled Turn without an attempt again at its recovery', async () => {
+  const engine = engineIn(join(tmpdir(), 'checkout'));
+  const identity = { ...identityIn(engine), nativeDispatched: true };
+  const { invocationId, sessionId, binding } = identity;
+  const receipt = { invocationId, process: 'stopped', outcome: 'completed' } as const;
+  inspect.mockResolvedValue({
+    phase: 'settled',
+    intent: { operationId: invocationId, ownerId: sessionId, binding },
+    workspace: engine.workspace,
+    settlement: { kind: 'native-result', receipt },
+  } as unknown as Awaited<ReturnType<typeof inspectWorkspaceExecution>>);
+  const turnSettled = vi.fn(() => Promise.resolve());
+  const effects = createEngineSessionEffects(engine, { turnSettled });
+
+  await expect(effects.reconcile(identity)).resolves.toMatchObject(receipt);
+  expect(turnSettled).toHaveBeenCalledExactlyOnceWith({ sessionId, invocationId });
+
+  turnSettled.mockRejectedValueOnce(busy());
+  expect(isProjectBusy(await effects.reconcile(identity).catch((error: unknown) => error))).toBe(
+    true,
   );
 });
 

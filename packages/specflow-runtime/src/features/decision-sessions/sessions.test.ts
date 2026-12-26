@@ -394,6 +394,7 @@ const entry = {
   noteId: 'note-1',
   sessionId: 's',
   turnId: 't',
+  invocationId: 'i',
   provider: 'claude',
   startedBy: 'automation' as const,
   startedAt: '2026-12-25T11:00:00.000Z',

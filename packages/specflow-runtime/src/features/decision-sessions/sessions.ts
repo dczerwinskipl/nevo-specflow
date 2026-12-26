@@ -259,6 +259,7 @@ export function createDecisionSessions({
     const requestId = before > 0 ? `${request.requestId}:${String(before)}` : request.requestId;
     const sessionId = derivedId(request.requestId, 'session');
     const turnId = derivedId(requestId, 'turn');
+    const invocationId = derivedId(requestId, 'invocation');
     if (startedBy === 'owner' && (await coordinator()?.hasTurn(sessionId, turnId))) {
       return { sessionId, turnId };
     }
@@ -272,6 +273,7 @@ export function createDecisionSessions({
       noteId,
       sessionId,
       turnId,
+      invocationId,
       provider: selection.providerId,
       startedBy,
       startedAt: now().toISOString(),
@@ -321,7 +323,7 @@ export function createDecisionSessions({
           mode: selection.mode,
         },
         {
-          ids: { turnId, invocationId: derivedId(requestId, 'invocation') },
+          ids: { turnId, invocationId },
           mustWrite: true,
           admissible,
           agentPermissions: { allow },
@@ -365,6 +367,7 @@ export function createDecisionSessions({
               noteId,
               sessionId: derivedId(decisionId, 'session'),
               turnId: derivedId(decisionId, 'turn'),
+              invocationId: derivedId(decisionId, 'invocation'),
               provider: 'none',
               startedBy: 'automation',
               startedAt: now().toISOString(),

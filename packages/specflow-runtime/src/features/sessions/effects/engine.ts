@@ -64,6 +64,15 @@ export type AgentAttemptSettlement = (
 ) => Promise<void>;
 
 /**
+ * Finishes a Turn without an agent attempt whose claim settled, before the Turn ends for everybody else.
+ * It throws only while the project is busy: the settlement is then made again.
+ */
+export type SettledTurn = (turn: {
+  readonly sessionId: string;
+  readonly invocationId: string;
+}) => Promise<void>;
+
+/**
  * The agent-execution feature's judgement of an agent attempt Turn's claim (D19): `admissible`
  * prepares (outside the lock) the check that runs inside the claim admission's control-lock section
  * and refuses a Turn whose attempt the owner took over or returned after it was bound (the check
@@ -150,6 +159,8 @@ export function createEngineSessionEffects(
   options: {
     readonly settleAgentAttempt?: AgentAttemptSettlement;
     readonly agentTurns?: AgentTurnAdmission;
+    /** What follows the settled claim of a Turn without an attempt; called again at its recovery. */
+    readonly turnSettled?: SettledTurn;
     /** The project's limit of agents writing at once (`sessions.maxConcurrentAgents`). */
     readonly maxConcurrentAgents?: number;
     readonly log?: SessionLog;
@@ -206,7 +217,11 @@ export function createEngineSessionEffects(
     }
 
     await settleWorkspaceExecution(engine, request, receipt, target);
+    await afterSettled(request);
   }
+
+  const afterSettled = async ({ ownerId, operationId }: WorkspaceExecutionIntent) =>
+    options.turnSettled?.({ sessionId: ownerId, invocationId: operationId });
 
   /**
    * The registered workspace an execution runs in, by its root, when its recorded identity is the
@@ -452,26 +467,29 @@ export function createEngineSessionEffects(
 
       const { receipt } = record.settlement;
       const recorded = record.intent;
-      if (recorded.attempt !== undefined && target) {
-        // The finalize again: a replay, which goes on with the post actions a busy project refused.
-        await patiently(closing, () => settleWith(recorded, receipt, target)).catch(
-          (error: unknown) => {
-            // The settlement stands whatever else the replay found; the attempt itself shows it.
-            if (isProjectBusy(error)) {
-              throw error;
-            }
+      if (target) {
+        // What follows the settlement again: it may have been cut short, or refused by a busy project.
+        // For an attempt that is its finalize, a replay.
+        await patiently(closing, () =>
+          recorded.attempt !== undefined
+            ? settleWith(recorded, receipt, target)
+            : afterSettled(recorded),
+        ).catch((error: unknown) => {
+          // The settlement stands whatever else the replay found; the attempt itself shows it.
+          if (isProjectBusy(error)) {
+            throw error;
+          }
 
-            options.log?.warn(
-              {
-                ...failureDetails(error),
-                code: engineCode(error) ?? codeOf(error),
-                sessionId: identity.sessionId,
-                attemptId: recorded.attempt?.attemptId,
-              },
-              'The finalize of a settled agent attempt could not be run again.',
-            );
-          },
-        );
+          options.log?.warn(
+            {
+              ...failureDetails(error),
+              code: engineCode(error) ?? codeOf(error),
+              sessionId: identity.sessionId,
+              attemptId: recorded.attempt?.attemptId,
+            },
+            'What follows the settlement of an agent Turn could not be run again.',
+          );
+        });
       }
 
       return { ...receipt, source: 'native-result' };

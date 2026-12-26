@@ -226,6 +226,8 @@ async function project() {
       },
     },
   });
+  git(checkout, 'add', '-A');
+  git(checkout, 'commit', '-qm', 'question');
 
   const decide = async () => {
     const decisionId = randomUUID();
@@ -290,6 +292,7 @@ async function runtime(
     },
     createEngineSessionEffects(engine, {
       settleAgentAttempt: agentExecution.settleAgentAttempt,
+      turnSettled: decisionSessions.turnSettled,
     }),
     createSpecificationWorkspaceResolver(engine),
     undefined,
@@ -328,6 +331,25 @@ it('is given back by the agent the owner starts, then carried out by the one aut
   const f = await runtime(p, (invocation, send) => act(invocation, send));
   const note = async () => (await readAgentNoteForRead(await f.open(), specId, noteId)).state;
   const seen: Record<string, AgentBrokerResponse> = {};
+  /** The decision each commit of an agent's work names, with its files; notes as their folder. */
+  const decisionCommits = () =>
+    git(checkout, 'log', '--reverse', '--format=%H %(trailers:key=Nevo-Decision,valueonly)')
+      .split('\n')
+      .map((line) => line.split(' '))
+      .filter(([, decision]) => decision)
+      .map(([sha, decision]) => [
+        decision,
+        [
+          ...new Set(
+            git(checkout, 'show', '--format=', '--name-only', sha!)
+              .split('\n')
+              .filter(Boolean)
+              .map((path) =>
+                path.replace('specs/active/hand/', '').replace(/^(\.execution\/notes)\/.*$/u, '$1'),
+              ),
+          ),
+        ].sort(),
+      ]);
 
   const first = await p.decide();
   expect((await note()).decision?.carrier).toEqual({ kind: 'owner', reason: 'automation-off' });
@@ -366,8 +388,12 @@ it('is given back by the agent the owner starts, then carried out by the one aut
     },
   });
 
-  // Without automatic commits: SpecFlow's own files do not stand in the way, the code does.
-  expect(dirty(checkout).length).toBeGreaterThan(1);
+  // Without automatic commits: what the agent saved through SpecFlow is committed, its code is not and
+  // stands in the way.
+  expect(dirty(checkout)).toEqual(['export.ts']);
+  expect(decisionCommits()).toEqual([
+    [first, ['.execution/notes', 'export.md', 'specification.yaml']],
+  ]);
   const next = async () => (await f.execution.check({ kind: 'task', specId, taskId: 'api' })).agent;
   expect(await next()).toMatchObject({
     kind: 'unavailable',
@@ -376,13 +402,11 @@ it('is given back by the agent the owner starts, then carried out by the one aut
   });
   await rm(join(checkout, 'export.ts'));
 
-  git(checkout, 'add', '-A');
-  git(checkout, 'commit', '-qm', 'by hand');
-
-  // Now automation, with automatic commits: the decision and then the draft wait in the queue, which no
-  // scheduler runs here, when the next agent is to start.
+  // Now automation. The decision waits in the queue, which no scheduler runs here; the draft is made
+  // without automatic commits.
   await autoCommit(checkout, true);
   const second = await p.decide();
+  await autoCommit(checkout, false);
   const invocations: Invocation[] = [];
   const carriers: unknown[] = [];
   act = async (invocation, send) => {
@@ -454,6 +478,13 @@ it('is given back by the agent the owner starts, then carried out by the one aut
     SCOPE,
   );
   expect(await store.read(specId)).toMatchObject({ decisionStarts: 1 });
+  expect(decisionCommits()).toEqual([
+    expect.anything(),
+    [
+      second,
+      ['.execution/notes', 'tasks/export/task.md', 'tasks/export/task.yaml', 'tasks/index.yaml'],
+    ],
+  ]);
   // Only the step that works now has something to commit.
   expect(dirty(checkout).filter((path) => !path.includes('/api'))).toEqual([]);
 }, 600_000);

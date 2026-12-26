@@ -25,6 +25,7 @@ import {
   workspaceExecutionIdentity,
   type AgentAttemptSettlement,
   type AgentTurnAdmission,
+  type SettledTurn,
 } from './effects/engine';
 import type { SessionCoordinator } from './lifecycle/coordinator';
 import { createSpecificationWorkspaceResolver } from './workspace/specification-workspace';
@@ -64,6 +65,8 @@ export function createSessionsFeature(
     settleAgentAttempt?: AgentAttemptSettlement;
     /** The admission and abandon judgement of agent attempt Turns (the agent-execution feature). */
     agentTurns?: AgentTurnAdmission;
+    /** What follows the end of a Turn without an attempt (the decision Sessions feature). */
+    turnSettled?: SettledTurn;
     /** The step and attempt of agent step execution Sessions (the agent-execution feature). */
     agentStepOrigins?: AgentStepOrigins;
     /** The agent step attempts of a Session with their finishing Turns (agent-execution). */
@@ -117,6 +120,7 @@ export function createSessionsFeature(
                 ? { settleAgentAttempt: options.settleAgentAttempt }
                 : {}),
               ...(options.agentTurns ? { agentTurns: options.agentTurns } : {}),
+              ...(options.turnSettled ? { turnSettled: options.turnSettled } : {}),
               maxConcurrentAgents:
                 options.config?.maxConcurrentAgents ?? DEFAULT_MAX_CONCURRENT_AGENTS,
               log: app.log,

@@ -378,6 +378,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
           stepAttempts: agentExecution.stepAttempts,
         }
       : {}),
+    ...(decisionSessions ? { turnSettled: decisionSessions.turnSettled } : {}),
     ...(dependencies.sessions?.stepAttempts
       ? { stepAttempts: dependencies.sessions.stepAttempts }
       : {}),

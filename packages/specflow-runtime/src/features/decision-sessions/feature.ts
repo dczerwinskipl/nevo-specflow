@@ -3,8 +3,10 @@ import { join } from 'node:path';
 import type { AutomationState } from '@nevo/specflow-contracts/automation';
 import {
   assertDecisionInForce,
+  commitDecisionTurn,
   readAgentNoteForRead,
   type DecisionAutomation,
+  ProjectControlLockError,
   type SpecFlowEngine,
   type WorkflowDependencies,
 } from '@nevo/specflow-engine';
@@ -20,6 +22,7 @@ import {
   type DecisionSessionsDependencies,
 } from './sessions';
 import { DECISION_SESSIONS_RELATIVE_DIR, createDecisionStartStore } from './store';
+import { createDecisionTurnCommit } from './turn-commit';
 
 export interface DecisionSessionsFeatureOptions extends Omit<
   DecisionSessionsDependencies,
@@ -52,24 +55,39 @@ export function createDecisionSessionsFeature(
 ): RuntimeFeature & {
   readonly decisions: DecisionSessions;
   readonly decisionAutomation: (specId: string) => Promise<DecisionAutomation>;
+  /** For Sessions, when the claim of a Turn without an attempt settled. */
+  readonly turnSettled: ReturnType<typeof createDecisionTurnCommit>;
 } {
   const { engine, openWorkflow, automationState, projectId, log, ...dependencies } = options;
+  const store = createDecisionStartStore(() =>
+    join(engine.context.project.stateRoot, DECISION_SESSIONS_RELATIVE_DIR),
+  );
+  const readNote = async (specId: string, noteId: string) =>
+    readAgentNoteForRead(await openWorkflow(), specId, noteId);
   const decisions = createDecisionSessions({
     ...dependencies,
-    readNote: async (specId, noteId) => readAgentNoteForRead(await openWorkflow(), specId, noteId),
+    readNote,
     inForce: async (decision) => {
       const workflow = await openWorkflow();
 
       return () => assertDecisionInForce(workflow, decision);
     },
     commitsMade: (specId) => commitsMade(engine, specId),
-    store: createDecisionStartStore(() =>
-      join(engine.context.project.stateRoot, DECISION_SESSIONS_RELATIVE_DIR),
-    ),
+    store,
   });
 
   return {
     decisions,
+    turnSettled: createDecisionTurnCommit({
+      store,
+      readNote,
+      commit: (turn) => commitDecisionTurn(engine, turn),
+      isBusy: (error) =>
+        error instanceof ProjectControlLockError &&
+        (error.code === 'CONTROL_LOCK_BUSY' || error.code === 'CONTROL_LOCK_RECOVERY_REQUIRED'),
+      onFailure: (error, turn) =>
+        log.warn({ err: error, ...turn }, 'The work of a decision could not be committed'),
+    }),
     async decisionAutomation(specId) {
       try {
         const [state, tries] = await Promise.all([

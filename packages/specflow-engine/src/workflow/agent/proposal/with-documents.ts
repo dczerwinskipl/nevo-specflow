@@ -21,7 +21,6 @@ export interface FinishDocument extends PutEntry {
 /** One change of the documents of the finish's subject: every handed over document together. */
 export interface FinishDocumentsChange {
   readonly scope: GateScopeRef;
-  readonly operationId: string;
   readonly documents: readonly PutEntry[];
   readonly ownedExecution: OwnedExecution;
 }
@@ -37,21 +36,24 @@ export interface PlannedFinishDocuments {
 export interface WrittenFinishDocument {
   readonly path: string;
   readonly type: string;
-  /** The document existed and got new content. */
-  readonly replaced: boolean;
+  /** `unchanged`: the document had this content already, as after a finish whose answer was lost. */
+  readonly outcome: 'created' | 'replaced' | 'unchanged';
 }
 
 /** The document writer as a finish uses it. */
 export interface FinishDocumentsPort {
+  /** Completes the document writes this Turn began and that stopped half way; usually there are none. */
+  completeOpen(owned: OwnedExecution): Promise<void>;
   /** Refuses what the writer would refuse; writes nothing. */
   plan(change: FinishDocumentsChange): Promise<PlannedFinishDocuments>;
-  /** Writes them as one operation; the same operation id again answers what it wrote. */
+  /**
+   * Writes them as one new operation, whatever their paths hold now; content that is there already
+   * is not written again. A refusal says when it is certain that nothing was written.
+   */
   write(change: FinishDocumentsChange): Promise<readonly WrittenFinishDocument[]>;
 }
 
 export interface ProposeAgentFinishWithDocumentsInput extends ProposeAgentFinishInput {
-  /** The id of the one document operation that writes `documents`. */
-  readonly operationId: string;
   readonly documents: readonly FinishDocument[];
 }
 
@@ -67,7 +69,12 @@ export interface ProposeAgentFinishWithDocumentsResult extends ProposeAgentFinis
  * 1. the documents are planned (their paths, types and the uncommitted work they would touch);
  * 2. the finish is judged with them in place, so a gate may be met by a document handed over;
  * 3. they are written, as one document change of the Turn;
- * 4. the proposal is recorded, judged again on what is on disk.
+ * 4. the proposal is recorded, judged again on what is on disk; the one already recorded stays when
+ *    it is the same (the result names paths, not what is in them).
+ *
+ * Every finish compares its documents with what is on disk now and writes the difference. A repeat
+ * after a lost answer therefore changes nothing, and an earlier version handed over again comes back.
+ * No finish is recognised by an id: the same request may have to write again, as after v1, v2, v1.
  *
  * The documents are uncommitted work of the attempt from step 3 on, as every document an agent
  * writes: they stay when the proposal is refused later or the owner sends the step back.
@@ -76,7 +83,7 @@ export async function proposeAgentFinishWithDocuments(
   dependencies: AgentAttemptDependencies,
   request: ProposeAgentFinishWithDocumentsInput,
 ): Promise<ProposeAgentFinishWithDocumentsResult> {
-  const { operationId, documents, ...finish } = request;
+  const { documents, ...finish } = request;
   if (documents.length === 0) {
     return { ...(await proposeAgentFinish(dependencies, finish)), documents: [] };
   }
@@ -85,10 +92,10 @@ export async function proposeAgentFinishWithDocuments(
   const { turn, input } = finish;
   const change: FinishDocumentsChange = {
     scope: turn.subject,
-    operationId,
     documents: documents.map(({ reference: _reference, ...entry }) => entry),
     ownedExecution: { operationId: turn.invocationId, actor: turn.actor },
   };
+  await port.completeOpen(change.ownedExecution);
   const judged = await nothingWritten(async () => {
     const planned = await port.plan(change);
     const paths = new Map(
@@ -162,10 +169,15 @@ async function nothingWritten<T>(judge: () => Promise<T>): Promise<T> {
   try {
     return await judge();
   } catch (error) {
-    if (error instanceof DocumentError || error instanceof WorkflowError) {
-      error.message = `${error.message} Nothing was written.`;
-    }
-
-    throw error;
+    throw withNothingWritten(error);
   }
+}
+
+/** The same refusal, saying that nothing was written; any other error is returned as it is. */
+export function withNothingWritten(error: unknown): unknown {
+  if (error instanceof DocumentError || error instanceof WorkflowError) {
+    error.message = `${error.message} Nothing was written.`;
+  }
+
+  return error;
 }

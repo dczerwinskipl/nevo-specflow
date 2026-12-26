@@ -591,8 +591,15 @@ export const AgentBrokerResultSchema = Type.Union([
                   /** Relative to the folder of the step's subject (Specification or Task). */
                   path: Type.String({ minLength: 1 }),
                   type: Type.String({ minLength: 1 }),
-                  /** The document existed and has the new content; else it was created. */
-                  replaced: Type.Boolean(),
+                  /**
+                   * What this finish did: `unchanged` when the document had the content already, as
+                   * after a finish whose answer was lost.
+                   */
+                  outcome: Type.Union([
+                    Type.Literal('created'),
+                    Type.Literal('replaced'),
+                    Type.Literal('unchanged'),
+                  ]),
                   artifact: Type.Object(
                     { title: ArtifactTitleSchema, version: ArtifactVersionNumberSchema },
                     { additionalProperties: false },

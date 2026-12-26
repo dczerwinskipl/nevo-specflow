@@ -5,7 +5,14 @@ import { loadDefinitions } from '../../../specs/definitions/loader';
 import { MemoryDefinitionSource } from '../../../specs/definitions/test-support';
 import { DocumentError } from '../../../specs/document-rules/errors';
 import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../../definitions/catalogue';
-import { seedDefinitionFiles, specification } from '../../operations/operations.test-support';
+import {
+  SPEC,
+  seedDefinitionFiles,
+  seedExecutionCatalogue,
+  specification,
+  work,
+} from '../../operations/operations.test-support';
+import { createTask } from '../../operations/task-resource';
 import type { AgentActor } from '../../state/model';
 import type { AgentAttemptDependencies } from '../dependencies';
 import { memoryAgentDependencies } from '../memory.test-support';
@@ -40,7 +47,6 @@ beforeAll(async () => {
 
 const ATTEMPT_ID = '2a1d7b63-7b54-4d66-8e4f-2c8b6e3a9d02';
 const INVOCATION = '3b2e8c74-8c65-4e77-9f5a-3d9c7f4bae03';
-const OPERATION = '4c3f9d85-9d76-4f88-8a6b-4eadb05cbf04';
 const DIRECTORY = 'specs/active/a';
 const writer: AgentActor = {
   class: 'agent',
@@ -76,6 +82,7 @@ async function started() {
       text: Buffer.from(content).toString('utf8'),
     }));
   const port: FinishDocumentsPort = {
+    completeOpen: () => Promise.resolve(),
     plan(change) {
       memory.events.push('plan');
 
@@ -88,7 +95,11 @@ async function started() {
         const at = registry.findIndex((candidate) => candidate.id === document.id);
         registry.splice(at === -1 ? registry.length : at, 1, document);
 
-        return { path: document.id, type: document.type, replaced: at !== -1 };
+        return {
+          path: document.id,
+          type: document.type,
+          outcome: at === -1 ? ('created' as const) : ('replaced' as const),
+        };
       });
 
       return Promise.resolve(written);
@@ -108,7 +119,6 @@ async function started() {
     proposeAgentFinishWithDocuments(dependencies, {
       turn,
       input: { artifacts: [...(artifacts ?? documents.map((entry) => entry.reference))] },
-      operationId: OPERATION,
       documents,
     });
 
@@ -126,14 +136,13 @@ describe('an agent finish that hands documents over', () => {
     expect(events).toEqual(['plan', 'lock', 'unlock', 'write', 'lock', 'journal', 'unlock']);
     expect(result).toMatchObject({
       kind: 'recorded',
-      documents: [{ path: 'note.md', type: 'note', replaced: false }],
+      documents: [{ path: 'note.md', type: 'note', outcome: 'created' }],
       proposal: { input: { artifacts: ['https://example.test/1', `${DIRECTORY}/note.md`] } },
     });
     const { reference: _reference, ...entry } = document;
     expect(changes).toEqual([
       {
         scope: specification,
-        operationId: OPERATION,
         documents: [entry],
         ownedExecution: { operationId: INVOCATION, actor: writer },
       },
@@ -175,6 +184,55 @@ describe('an agent finish that hands documents over', () => {
       code: 'WORKFLOW_GATE_UNSATISFIED',
     });
     expect(events).not.toContain('write');
+  });
+
+  it('hands over the document a Task drafted before the finish awaits', async () => {
+    const memory = memoryAgentDependencies(await seedExecutionCatalogue(), ATTEMPT_ID);
+    for (let step = 0; step < 3; step += 1) {
+      await work(memory.workflow, specification);
+    }
+
+    const planner: AgentActor = {
+      class: 'agent',
+      details: { archetype: 'task-planner', provider: 'claude', sessionId: 'session-p' },
+    };
+    const dependencies: AgentAttemptDependencies = {
+      ...memory.dependencies,
+      finishDocuments: {
+        completeOpen: () => Promise.resolve(),
+        plan: () => Promise.resolve({ directory: DIRECTORY, documents: [] }),
+        write: () => Promise.resolve([{ path: 'note.md', type: 'note', outcome: 'created' }]),
+      },
+    };
+    await startAgentAttempt(dependencies, {
+      subject: specification,
+      archetype: 'feature',
+      actor: planner,
+      expected: { step: 'breakdown' },
+      workspaceId: '1f0c6a52-6a43-4c55-9d3e-1b7a5d2f8c01',
+      turn: { invocationId: INVOCATION, turnId: 'turn-1' },
+    });
+    // The CLI's `--context artifact:path:…`: the file does not exist before the finish.
+    await createTask(memory.workflow, {
+      specId: SPEC,
+      taskId: 'screen',
+      title: 'Screen',
+      type: 'ui-implementation',
+      context: [{ kind: 'path', path: `${DIRECTORY}/note.md`, required: true, artifact: true }],
+      actor: planner,
+      agentAttempt: { attemptId: ATTEMPT_ID },
+    });
+
+    expect(
+      await proposeAgentFinishWithDocuments(dependencies, {
+        turn: { ...turn, actor: planner, step: 'breakdown' },
+        input: {
+          artifacts: ['thing@1=note.md:note'],
+          tasks: [{ id: 'screen', title: 'Screen', type: 'ui-implementation' }],
+        },
+        documents: [handedOver('# Mock\n')],
+      }),
+    ).toMatchObject({ kind: 'recorded' });
   });
 
   it('tells the agent that its finish may bring the missing document along', async () => {

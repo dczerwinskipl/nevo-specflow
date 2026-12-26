@@ -249,6 +249,7 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
         Promise.resolve(paths.filter((path) => state.whitespaceOnly.includes(path))),
     },
     finishDocuments: {
+      completeOpen: () => Promise.reject(new Error('This test hands no document over.')),
       plan: () => Promise.reject(new Error('This test hands no document over.')),
       write: () => Promise.reject(new Error('This test hands no document over.')),
     },

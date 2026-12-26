@@ -97,12 +97,11 @@ export interface BrokerWorkflow {
   /** Refuses (throws the Engine's refusal) unless `taskId` is a draft Task the bound step owns. */
   assertDraftTask(binding: CapabilityBinding, specId: string, taskId: string): Promise<void>;
   /**
-   * The finish proposal, with the artifacts it hands over written as documents: `operationId` is the
-   * request's derived operation id, so the same request again replays the same documents.
+   * The finish proposal, with the artifacts it hands over written as documents. It takes no operation
+   * id: the same request again compares its documents with what is on disk then.
    */
   propose(
     binding: CapabilityBinding,
-    operationId: string,
     input: AgentFinishProposalRequest,
   ): Promise<AgentFinishProposalResult>;
   /**
@@ -553,7 +552,7 @@ export function createBrokerDispatcher(options: {
         const { name: _name, specId: _spec, taskId: _task, stepAttempt, ...input } = operation;
         value = {
           operation: operation.name,
-          result: await (options.workflow ?? unavailable()).propose(binding, operationId, {
+          result: await (options.workflow ?? unavailable()).propose(binding, {
             ...input,
             attempt: stepAttempt,
           }),

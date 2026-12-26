@@ -147,7 +147,7 @@ export function createEngineBrokerWorkflow(open: {
         ...(commit ? { commit } : {}),
       };
     },
-    async propose(binding, operationId, request) {
+    async propose(binding, request) {
       const attempt = attemptOf(binding);
       const { step: _step, attempt: _attempt, changes, work, ...input } = request;
       const subject =
@@ -172,7 +172,6 @@ export function createEngineBrokerWorkflow(open: {
         input,
         ...(changes !== undefined ? { changes } : {}),
         ...(work !== undefined ? { work } : {}),
-        operationId,
         documents: handedOver.map(({ document }) => document),
       });
 

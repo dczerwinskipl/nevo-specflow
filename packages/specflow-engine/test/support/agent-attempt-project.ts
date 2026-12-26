@@ -212,7 +212,6 @@ export async function agentAttempt(spec: Spec, options: AgentTurnOptions) {
         attempt: options.attempt ?? 1,
       },
       input: options.input ?? {},
-      operationId: randomUUID(),
       documents: options.handsOver ?? [],
       ...(options.declared ? { changes: { paths: [...options.declared] } } : {}),
       ...(options.disposition ? { work: options.disposition } : {}),

@@ -60,7 +60,6 @@ function broker() {
   return { workflow, noteCommit, version };
 }
 
-const OPERATION_ID = '2d1c0e9f-8a7b-4c6d-9e4f-3a2b1c0d9e8f';
 const EVENT_ID = '1c0b9d8e-7f6a-4b5c-8d3e-2f1a0b9c8d7e';
 const state = {
   status: 'done' as const,
@@ -233,7 +232,7 @@ describe('the broker’s finish proposal (#328)', () => {
       taskScopeEditable: false,
     });
 
-    const result = await workflow.propose(binding(scope), OPERATION_ID, {
+    const result = await workflow.propose(binding(scope), {
       step: 'implement',
       attempt: 1,
       result: 'needs-spec-change',
@@ -251,7 +250,6 @@ describe('the broker’s finish proposal (#328)', () => {
       },
       input: { result: 'needs-spec-change', feedback: 'The contract is undecided.' },
       work: 'set-aside',
-      operationId: OPERATION_ID,
       documents: [],
     });
     expect(result).not.toHaveProperty('documents');
@@ -268,7 +266,7 @@ describe('the broker’s finish proposal (#328)', () => {
       proposal: { transition: 'done' } as never,
       changes: { source: 'detected', paths: [], gitEnabled: true },
       notices: [],
-      documents: [{ path: 'rules.md', type: 'note', replaced: false }],
+      documents: [{ path: 'rules.md', type: 'note', outcome: 'created' }],
     });
     const { workflow, version } = broker();
     const scope = deriveAgentScope({
@@ -282,7 +280,7 @@ describe('the broker’s finish proposal (#328)', () => {
     });
     const reference = `${NOTE_ID}@1=rules.md:note`;
 
-    const result = await workflow.propose(binding(scope), OPERATION_ID, {
+    const result = await workflow.propose(binding(scope), {
       step: 'rules',
       attempt: 1,
       artifacts: [reference],
@@ -290,14 +288,13 @@ describe('the broker’s finish proposal (#328)', () => {
     expect(version).toHaveBeenCalledWith('session-1', NOTE_ID, 1);
     expect(vi.mocked(proposeAgentFinishWithDocuments).mock.calls[0]![1]).toMatchObject({
       input: { artifacts: [reference] },
-      operationId: OPERATION_ID,
       documents: [{ reference, origin: { ref: `artifact:${NOTE_ID}@1`, sessionId: 'session-0' } }],
     });
     expect(result.documents).toEqual([
       {
         path: 'rules.md',
         type: 'note',
-        replaced: false,
+        outcome: 'created',
         artifact: { title: 'Rules', version: 1 },
       },
     ]);

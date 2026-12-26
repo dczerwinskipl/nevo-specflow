@@ -27,6 +27,7 @@ function resultOf(
     slug: 'hand',
     action: 'create',
     documents: [{ id: 'notes', path: 'notes.md', type: 'notes', sha256: 'abc', bytes: 3 }],
+    changedPaths: ['specs/active/hand/notes.md'],
     removedDocumentIds: [],
     folders: [],
     allocatedIds: ['notes'],

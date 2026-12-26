@@ -906,7 +906,8 @@ export type FinishProposalResult = Extract<
 const PROPOSAL_PATHS_SHOWN = 100;
 
 /**
- * `workflow finish` inside an agent Turn: the recorded proposal, the changed files it carries (what
+ * `workflow finish` inside an agent Turn: the recorded proposal, the documents written from the
+ * artifacts it handed over, the changed files it carries (what
  * the attempt commit takes besides SpecFlow's own files), its informational notices, and that
  * another finish of the Turn replaces it until the Turn ends.
  */
@@ -930,6 +931,10 @@ export function proposalLines(result: FinishProposalResult): string[] {
 
   return [
     `Proposal ${result.kind}: ${result.transition}.`,
+    ...(result.documents ?? []).map(
+      ({ path, type, replaced, artifact }) =>
+        `${replaced ? 'Replaced' : 'Wrote'} ${path} (${type}) from ${artifact.title}, version ${String(artifact.version)}.`,
+    ),
     ...files,
     ...result.notices.map((notice) => `Note: ${notice.message}`),
     ...(result.escalates

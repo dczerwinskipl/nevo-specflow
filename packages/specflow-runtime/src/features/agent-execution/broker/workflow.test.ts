@@ -4,19 +4,20 @@ import {
   addAgentNote,
   changeAgentNote,
   deriveAgentScope,
-  proposeAgentFinish,
+  proposeAgentFinishWithDocuments,
   type AgentAttemptDependencies,
   type WorkflowDependencies,
 } from '@nevo/specflow-engine';
 
 import type { CapabilityBinding } from '../capability/registry';
+import type { HandedOverArtifacts } from './handed-over';
 import { createEngineBrokerWorkflow } from './workflow';
 
 vi.mock('@nevo/specflow-engine', async (original) => ({
   ...(await original<typeof import('@nevo/specflow-engine')>()),
   addAgentNote: vi.fn(),
   changeAgentNote: vi.fn(),
-  proposeAgentFinish: vi.fn(),
+  proposeAgentFinishWithDocuments: vi.fn(),
 }));
 
 const NOTE_ID = '0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d';
@@ -40,15 +41,26 @@ function broker() {
   const noteCommit = vi.fn(() =>
     Promise.resolve({ state: 'pending' as const, reason: 'settling' }),
   );
+  const version = vi.fn<HandedOverArtifacts['version']>(() =>
+    Promise.resolve({
+      type: 'markdown',
+      title: 'Rules',
+      mediaType: 'text/markdown',
+      sourceSessionId: 'session-0',
+      content: Buffer.from('# Rules'),
+    }),
+  );
   const workflow = createEngineBrokerWorkflow({
     workflow: () => Promise.resolve({} as WorkflowDependencies),
     attempts: () => Promise.resolve({} as AgentAttemptDependencies),
+    artifacts: () => ({ version }),
     noteCommit,
   });
 
-  return { workflow, noteCommit };
+  return { workflow, noteCommit, version };
 }
 
+const OPERATION_ID = '2d1c0e9f-8a7b-4c6d-9e4f-3a2b1c0d9e8f';
 const EVENT_ID = '1c0b9d8e-7f6a-4b5c-8d3e-2f1a0b9c8d7e';
 const state = {
   status: 'done' as const,
@@ -200,13 +212,14 @@ describe('the broker’s note changes (ADR 0032)', () => {
 
 describe('the broker’s finish proposal (#328)', () => {
   it("routes the agent's proposed work as its own, never as finish input", async () => {
-    vi.mocked(proposeAgentFinish).mockResolvedValue({
+    vi.mocked(proposeAgentFinishWithDocuments).mockResolvedValue({
       kind: 'recorded',
       proposal: { transition: 'blocked-by-specification' } as never,
       changes: { source: 'detected', paths: ['src/a.ts'], gitEnabled: true },
       notices: [],
       escalates: true,
       work: { proposed: 'set-aside', applies: 'set-aside' },
+      documents: [],
     });
     const { workflow } = broker();
     const scope = deriveAgentScope({
@@ -220,14 +233,14 @@ describe('the broker’s finish proposal (#328)', () => {
       taskScopeEditable: false,
     });
 
-    const result = await workflow.propose(binding(scope), {
+    const result = await workflow.propose(binding(scope), OPERATION_ID, {
       step: 'implement',
       attempt: 1,
       result: 'needs-spec-change',
       feedback: 'The contract is undecided.',
       work: 'set-aside',
     });
-    expect(vi.mocked(proposeAgentFinish).mock.calls[0]![1]).toEqual({
+    expect(vi.mocked(proposeAgentFinishWithDocuments).mock.calls[0]![1]).toEqual({
       turn: {
         attemptId: 'attempt-1',
         invocationId: 'inv-1',
@@ -238,10 +251,55 @@ describe('the broker’s finish proposal (#328)', () => {
       },
       input: { result: 'needs-spec-change', feedback: 'The contract is undecided.' },
       work: 'set-aside',
+      operationId: OPERATION_ID,
+      documents: [],
     });
+    expect(result).not.toHaveProperty('documents');
     expect(result).toMatchObject({
       escalates: true,
       work: { proposed: 'set-aside', applies: 'set-aside' },
     });
+  });
+
+  it('hands an artifact over as a document, read for the Session of the capability', async () => {
+    vi.mocked(proposeAgentFinishWithDocuments).mockClear();
+    vi.mocked(proposeAgentFinishWithDocuments).mockResolvedValue({
+      kind: 'recorded',
+      proposal: { transition: 'done' } as never,
+      changes: { source: 'detected', paths: [], gitEnabled: true },
+      notices: [],
+      documents: [{ path: 'rules.md', type: 'note', replaced: false }],
+    });
+    const { workflow, version } = broker();
+    const scope = deriveAgentScope({
+      kind: 'attempt',
+      specId: 'S1',
+      attemptId: 'attempt-1',
+      step: 'rules',
+      attempt: 1,
+      producesTasks: false,
+      taskScopeEditable: false,
+    });
+    const reference = `${NOTE_ID}@1=rules.md:note`;
+
+    const result = await workflow.propose(binding(scope), OPERATION_ID, {
+      step: 'rules',
+      attempt: 1,
+      artifacts: [reference],
+    });
+    expect(version).toHaveBeenCalledWith('session-1', NOTE_ID, 1);
+    expect(vi.mocked(proposeAgentFinishWithDocuments).mock.calls[0]![1]).toMatchObject({
+      input: { artifacts: [reference] },
+      operationId: OPERATION_ID,
+      documents: [{ reference, origin: { ref: `artifact:${NOTE_ID}@1`, sessionId: 'session-0' } }],
+    });
+    expect(result.documents).toEqual([
+      {
+        path: 'rules.md',
+        type: 'note',
+        replaced: false,
+        artifact: { title: 'Rules', version: 1 },
+      },
+    ]);
   });
 });

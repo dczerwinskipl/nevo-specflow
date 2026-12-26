@@ -42,7 +42,8 @@ HTML is one self-contained file that runs in a sandboxed frame. Scripts work; th
 When the page lets the user choose, call window.artifact?.answer(text) on every change, with the whole choice as a full sentence in the user's words, and '' when nothing is chosen. The application shows that text with a send button under the page, so draw none.
 The result is a reference. The user sees the artifact only where you put that reference: copy it unchanged into your final answer, on a line of its own, next to the sentence about it.
 To correct an artifact, publish it again with its artifactId: that makes its next version, and the earlier one stays.
-To show an artifact that exists, also one of an earlier conversation, never publish it again: copy its reference from list_artifacts or read_artifact into your final answer. Publish again only what changes.`,
+To show an artifact that exists, also one of an earlier conversation, never publish it again: copy its reference from list_artifacts or read_artifact into your final answer. Publish again only what changes.
+A version becomes a file of the project only as an output of a workflow step: \`workflow finish --artifact <artifact-id>@<version>=<path>[:<type>]\`.`,
     inputSchema: {
       type: 'object',
       additionalProperties: false,

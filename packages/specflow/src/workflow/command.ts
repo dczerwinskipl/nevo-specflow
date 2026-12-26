@@ -28,6 +28,7 @@ import {
 } from '@nevo/specflow-engine';
 import { readCurrentAgentBrief } from '@nevo/specflow-runtime';
 import type { FindingEntry } from '@nevo/specflow-contracts/documents';
+import { parseArtifactHandOver } from '@nevo/specflow-contracts/sessions';
 import { Command, Option } from 'commander';
 
 import type { AgentBrokerTransport, BrokerOperation } from '../agent-broker/client';
@@ -35,7 +36,12 @@ import { runBrokeredWrite } from '../agent-broker/routing';
 import { readContentInput } from '../documents/content-input';
 import { turnScope } from '../agent-broker/turn-scope';
 import { ReportedFailure } from '../exit-code';
-import { runExecution, type ExecutionOutput, type ExecutionSession } from '../execution-session';
+import {
+  reportingWorkflowRefusals,
+  runExecution,
+  type ExecutionOutput,
+  type ExecutionSession,
+} from '../execution-session';
 import { localOwner } from '../local-actor';
 import { projectDocumentLookup } from '../project-document-lookup';
 import { parsePositiveInt, readStructuredFile } from '../structured-input';
@@ -156,6 +162,21 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
         }
       : {}),
   });
+
+  /** An artifact belongs to a Session, so only the agent of one hands it over; here it would stay text. */
+  const assertHandsNothingOver = (
+    options: CommonOptions & { readonly artifact: readonly string[] },
+  ): Promise<void> =>
+    reportingWorkflowRefusals(context, options.json, () =>
+      options.artifact.some((reference) => parseArtifactHandOver(reference) !== undefined)
+        ? Promise.reject(
+            new WorkflowError(
+              'WORKFLOW_INPUT_INVALID',
+              'Only an agent hands an artifact over, in its Turn. Add the file with `specs documents add` and name its path here. Nothing was written.',
+            ),
+          )
+        : Promise.resolve(),
+    );
 
   const run = (
     options: CommonOptions,
@@ -347,7 +368,12 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
         '--findings-file <path>',
         'Findings of this finish: a YAML/JSON list. A new finding has place (one line), severity (blocking or minor) and text. A change names the id of a finding and exactly one of verified, rejected, still-open (the step that raised it), addressed, disputed (any other step) or risk-accepted (the owner only) with its reason, for example [{"id": "F2", "addressed": "The guard covers it now."}]. One bad entry refuses the finish',
       )
-      .option('--artifact <ref>', 'An artifact to hand over (repeatable)', collect, [] as string[])
+      .option(
+        '--artifact <ref>',
+        'What the step hands over (repeatable): a reference kept in its result as you write it; or, inside an agent Turn, an artifact that becomes a document: <artifact-id>@<version>=<path>[:<type>]. The path is relative to the folder of the Specification or Task. A new document needs the type; leave it out to replace a registered one',
+        collect,
+        [] as string[],
+      )
       .option(
         '--tasks-file <path>',
         'A step that produces Tasks: YAML/JSON list of the complete draft Tasks. A Task only this list creates gets just its generated task.md, which a step requiring written or accepted task.md (see "workflow start") refuses: an agent planner creates the draft first (tasks create --content-file) and lists it; an owner adds Tasks by hand (tasks create) and leaves them out of this list',
@@ -441,6 +467,7 @@ carried out (for example a file Git cannot secure exactly) waits for the owner i
         return;
       }
 
+      await assertHandsNothingOver(options);
       const input = await finishInputOf(options);
       await run(options, 'change', async ({ workflow: dependencies }) => {
         if (options.changed.length > 0 || !options.changes || options.work !== undefined) {

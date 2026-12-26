@@ -93,6 +93,7 @@ describe('artifacts', () => {
     await rm(path);
     expect((await turn().read({ id: artifactId })).data).toEqual(PNG);
     expect(await (await artifacts.read('session', artifactId)).content()).toEqual(PNG);
+    expect((await artifacts.version('session', artifactId, 1)).content).toEqual(PNG);
 
     await writeFile(join(workspace, 'notes.md'), '# Notes');
     for (const [input, mediaType] of [

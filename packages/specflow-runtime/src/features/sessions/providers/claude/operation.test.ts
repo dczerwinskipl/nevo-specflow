@@ -367,6 +367,26 @@ describe('artifacts of a Claude Turn', () => {
     expect(answers(f)).toHaveLength(5);
   });
 
+  it('says why it ended a Turn whose artifact call it could not answer', async () => {
+    const f = fixture('stopped', { invocation: { artifacts: port() } });
+    await f.ready();
+    const call = publication();
+    f.push({
+      ...call,
+      request: { ...call.request, message: { method: 'tools/call', id: 'no version' } },
+    });
+    // What comes after it is not the reason.
+    f.push({ type: 'system', subtype: 'status' });
+    await f.operation.done;
+    expect(f.facts.at(-1)).toMatchObject({
+      kind: 'outcome',
+      outcome: 'interrupted',
+      error: {
+        message: expect.stringContaining('an artifact message that is not a request') as string,
+      },
+    });
+  });
+
   it.each([
     ['another server', () => message('tools/list', undefined, 'other'), true],
     ['a Turn without artifacts', () => message('tools/list'), false],

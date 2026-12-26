@@ -259,6 +259,8 @@ export function createClaudeOperation(
   }
 
   let artifactAnswers = Promise.resolve();
+  /** The first answer that failed while the Turn ran, and the frame it was for. */
+  let unanswered: { readonly error: unknown; readonly frame: string | undefined } | undefined;
   /** One after another: two answers with pictures at once would exceed the budget of `send`. */
   function sendArtifactAnswer(frame: Record<string, unknown>, response: unknown): Promise<void> {
     const sent = artifactAnswers.then(async () => {
@@ -477,11 +479,15 @@ export function createClaudeOperation(
         if (artifactMessage) {
           if (!repeated(frame, line)) {
             // A look at a page takes seconds: meanwhile Claude goes on, and a Stop is read.
+            const asked = reading;
             void artifacts!
               .answer(artifactMessage)
               .then((answer) => sendArtifactAnswer(frame, answer))
-              .catch(() => {
-                internal.abort('artifact-answer-failed');
+              .catch((error: unknown) => {
+                if (!closed && !operationSignal.aborted) {
+                  unanswered = { error, frame: asked };
+                  internal.abort('artifact-answer-failed');
+                }
               });
           }
 
@@ -672,6 +678,12 @@ export function createClaudeOperation(
     } catch (error) {
       failure = error;
     } finally {
+      if (unanswered) {
+        // Stopping for it ended the output, which is no reason of its own.
+        failure = unanswered.error;
+        reading = unanswered.frame;
+      }
+
       closed = true;
       accepting = false;
       clearTimeout(deadline);

@@ -28,8 +28,8 @@ related:
 # Session artifacts
 
 > **Status: direction, the mock of the whole experience, the [contract of PR 2](#contract-of-pr-2) and
-> the [contract of PR 3](#contract-of-pr-3) accepted by the owner on 2026-12-25. PR 1 and PR 2 are
-> merged.** Owner decisions are marked **[owner]**, the rest is a recommendation.
+> the [contract of PR 3](#contract-of-pr-3) accepted by the owner on 2026-12-25. PR 1 to PR 3
+> are merged; PR 4 is built.** Owner decisions are marked **[owner]**, the rest is a recommendation.
 
 The four conditions of the architecture [owner]: publishing also in Plan; a model independent of
 format and provider; artifacts that can be kept independently of the Session; isolation of untrusted
@@ -567,5 +567,8 @@ written with PR 2 and extended in PR 3.
 | Codex in Plan               | Transport only. A Turn with the model is needed before its transport is accepted |
 | Isolation in Chromium, Edge | Confirmed in a trial, WebRTC and host names included                             |
 | Isolation in Firefox        | Confirmed in a trial, except WebRTC, which counts as open (#524)                 |
-| Isolation in Safari         | To check. The iPhone is a condition of accepting PR 3                            |
+| Isolation in Safari         | To check                                                                         |
+| Answers                     | Confirmed with Claude in a trial, inline on a phone and from the full preview    |
+| Hand-over of a version      | Confirmed with Claude in a trial, a second time after a return too               |
+| Hand-over by Codex          | To check; Antigravity too                                                        |
 | Export of HTML              | Works in Chromium and Firefox; lets WebRTC and host names out (accepted)         |

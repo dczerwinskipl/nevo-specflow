@@ -250,7 +250,8 @@ describe('an agent working on a step', () => {
     } as WorkflowActionProjection;
     const { container } = renderNow('working', {}, { projection });
 
-    expect(screen.getByText(/The agent is waiting for you: it asks for permission/)).toBeTruthy();
+    expect(screen.getAllByText(/waiting for you/i)).toHaveLength(1);
+    expect(screen.getByText('asks for permission')).toBeTruthy();
     expect(screen.queryByText(/You don't need to do anything/)).toBeNull();
     expect(rowState(container)).toBe('waiting-for-owner');
     expect(actions(container)).toEqual(['Answer the permission request']);
@@ -263,7 +264,8 @@ describe('an agent working on a step', () => {
     const { container } = renderNow('task-change');
 
     expect(rowState(container)).toBe('waiting-for-owner');
-    expect(screen.getByText(/it asks to change its Task/)).toBeTruthy();
+    expect(screen.getAllByText(/waiting for you/i)).toHaveLength(1);
+    expect(screen.getByText('asks to change its Task')).toBeTruthy();
     expect(actions(container)).toEqual(['Open session']);
     expect(rowMenu(container)).toEqual([]);
     expect(screen.queryByText(/stopped/i)).toBeNull();

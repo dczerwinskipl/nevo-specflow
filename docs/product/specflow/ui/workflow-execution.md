@@ -912,7 +912,8 @@ of the provider after a restart.
   While the agent waits for you (a question or a permission), the row reads "Waiting for your
   answer" (yellow, "asked … ago") with the way to answer in the Session as its primary and Stop
   agent in its ⋯.
-- **Asks to change its Task**: the same row, with a note that says so and **Open session**, also once
+- **Asks to change its Task**: the same row, its line says so ("Claude Code · asks to change its Task ·
+  2 min ago"; a permission reads "asks for permission"), with **Open session**, also once
   the agent's Turn ended: then nothing says that it stopped, there is no Resume agent, and no Stop
   agent. The answer continues it.
 - **Stopping**: the row reads "Stopping the agent" (neutral, the spinner) with Open session, and an
@@ -1062,7 +1063,7 @@ is a sentence when it names a stop cause, so it wraps rather than being cut.
 **The agent asks to change its Task.** The card of a pending permission ("Response required") stands
 in the place of this notice, in every work mode, whether or not a Turn runs: the agent's reason, the
 difference of the Task's text, **Allow** and **Deny**. The difference scrolls; the buttons stay in
-view. Allow waits until the difference is read; when it cannot be read, **Retry** is beside the reason
+view. Allow appears once the difference is read; when it cannot be read, **Retry** is under the reason
 and Deny still works. Without the right to answer the card says which permission that needs. A refused
 or lost answer is one sentence above the buttons, and the Session is read again. The header says
 "Response required". When the agent stopped before it heard the answer, the notice is back with

@@ -94,6 +94,7 @@ type Locale = keyof typeof TEXT;
 
 export const taskChangeStates = [
   'open',
+  'loading',
   'working',
   'viewer',
   'unread',
@@ -212,6 +213,8 @@ function snapshotOf(state: TaskChangeState, locale: Locale): SessionSnapshot {
     session: {
       ...served.session,
       title: TEXT[locale].title,
+      // As the Runtime stores it while a Turn runs.
+      readiness: runs ? 'busy' : 'ready',
       capabilities: {
         ...served.session.capabilities,
         manage: state !== 'viewer',
@@ -261,7 +264,7 @@ function runtimeOf(state: TaskChangeState, locale: Locale) {
     const running =
       now === 'working' || now === 'allowed' || now === 'denied' || now === 'outdated';
     const at = agentAttemptProjection(running ? 'working' : 'stopped');
-    const open = now === 'open' || now === 'working' || now === 'viewer';
+    const open = now === 'open' || now === 'working' || now === 'viewer' || now === 'loading';
 
     return {
       ...at,
@@ -308,16 +311,18 @@ function runtimeOf(state: TaskChangeState, locale: Locale) {
           ],
         }),
       taskChange: () =>
-        state === 'unread'
-          ? Promise.reject(
-              new ApiError({
-                kind: 'unavailable',
-                operation: 'workflow.taskChange',
-                outcome: 'not-applied',
-                retryable: true,
-              }),
-            )
-          : Promise.resolve({ change: changeOf('open', locale), before, after }),
+        state === 'loading'
+          ? new Promise(() => undefined)
+          : state === 'unread'
+            ? Promise.reject(
+                new ApiError({
+                  kind: 'unavailable',
+                  operation: 'workflow.taskChange',
+                  outcome: 'not-applied',
+                  retryable: true,
+                }),
+              )
+            : Promise.resolve({ change: changeOf('open', locale), before, after }),
       answerTaskChange: (_subject, { answer }) => {
         if (state === 'failed') {
           return Promise.reject(

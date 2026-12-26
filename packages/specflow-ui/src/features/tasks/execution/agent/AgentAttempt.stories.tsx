@@ -135,16 +135,14 @@ export const ConfirmationFeedback: Story = {
 
 /** Stopping: the step stays locked until the process is proven ended; nothing says "stopped" yet. */
 /**
- * The agent's Turn waits for the owner's answer to a question in its Session: the note says so and
+ * The agent's Turn waits for the owner's answer to a question in its Session: the row says so and
  * the main action opens the Session, never "nothing to do" (dogfood #189).
  */
 export const WaitingForOwner: Story = {
   args: { scenario: 'attempt-waiting-for-owner' },
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
-    await expect(
-      await within(now).findByText(/The agent is waiting for you: it asked a question/),
-    ).toBeVisible();
+    await expect(await within(now).findByText(/Waiting for your answer/)).toBeVisible();
     await expect(within(now).queryByText(/You don't need to do anything/)).toBeNull();
     await expect(actionsOf(now)).toEqual(['Answer the question']);
     await expect(await rowMenuOf(now)).toEqual(['Stop agent']);
@@ -162,7 +160,8 @@ export const TaskChange: Story = {
     }
 
     const now = await findNow(canvasElement);
-    await expect(await within(now).findByText(/asks to change its task/i, {}, wait)).toBeVisible();
+    await expect(await within(now).findByText('asks to change its Task', {}, wait)).toBeVisible();
+    await expect(within(now).getAllByText(/waiting for/i)).toHaveLength(1);
     await expect(actionsOf(now)).toEqual(['Open session']);
     await expect(within(now).queryByText(/stopped/i)).toBeNull();
     await expect(within(now).queryByRole('button', { name: 'Resume agent' })).toBeNull();

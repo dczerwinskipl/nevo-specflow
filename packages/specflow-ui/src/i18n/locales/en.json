@@ -3796,13 +3796,10 @@
       },
       "earlierStep": "an earlier step",
       "waiting": {
-        "title": {
-          "question": "The agent is waiting for you: it asked a question.",
-          "permission": "The agent is waiting for you: it asks for permission to go on.",
-          "input": "The agent is waiting for you in its session.",
-          "taskChange": "The agent is waiting for you: it asks to change its Task."
+        "asks": {
+          "permission": "asks for permission",
+          "taskChange": "asks to change its Task"
         },
-        "body": "It does nothing more until you answer it there.",
         "open": {
           "question": "Answer the question",
           "permission": "Answer the permission request",

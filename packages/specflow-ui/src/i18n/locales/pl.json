@@ -3796,13 +3796,10 @@
       },
       "earlierStep": "wcześniejszy krok",
       "waiting": {
-        "title": {
-          "question": "Agent czeka na Ciebie: zadał pytanie.",
-          "permission": "Agent czeka na Ciebie: prosi o zgodę, żeby pracować dalej.",
-          "input": "Agent czeka na Ciebie w swojej sesji.",
-          "taskChange": "Agent czeka na Ciebie: prosi o zgodę na zmianę zadania."
+        "asks": {
+          "permission": "prosi o zgodę",
+          "taskChange": "prosi o zgodę na zmianę zadania"
         },
-        "body": "Nic więcej nie zrobi, dopóki tam nie odpowiesz.",
         "open": {
           "question": "Odpowiedz na pytanie",
           "permission": "Odpowiedz na prośbę o zgodę",

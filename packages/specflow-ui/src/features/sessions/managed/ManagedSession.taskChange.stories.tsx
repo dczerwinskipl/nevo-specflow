@@ -86,6 +86,8 @@ export const Viewer: Story = {
     await expect(card.queryByRole('button', { name: 'Allow' })).toBeNull();
   },
 };
+/** The difference is being read. */
+export const Loading: Story = { args: { state: 'loading' } };
 /** The difference could not be read: it can still be denied. */
 export const Unread: Story = { args: { state: 'unread' } };
 /** The answer was not saved. */

@@ -61,7 +61,8 @@ it('shows the reason and the difference, and sends one answer', async () => {
 
   expect(screen.getByText('The design says 410.')).toBeTruthy();
   // The difference first: nobody allows what they have not seen.
-  expect(button('Allow').disabled).toBe(true);
+  expect(screen.getByText('Allow').closest('button')!.className).toContain('invisible');
+  expect(button('Deny').disabled).toBe(false);
   expect((await screen.findByTestId('diff')).textContent).toContain('+Return 410.');
 
   fireEvent.click(button('Allow'));
@@ -97,7 +98,7 @@ it('reads the difference again, and can be denied without it', async () => {
   show();
 
   expect((await screen.findByRole('alert')).textContent).toBe('The change could not be loaded.');
-  expect(button('Allow').disabled).toBe(true);
+  expect(screen.queryByText('Allow')).toBeNull();
   expect(button('Deny').disabled).toBe(false);
 
   fireEvent.click(button('Retry'));

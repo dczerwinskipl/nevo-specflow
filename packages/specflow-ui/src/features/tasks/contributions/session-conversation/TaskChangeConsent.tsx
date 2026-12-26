@@ -61,6 +61,9 @@ export function TaskChangeConsent({
   });
   const { data } = texts;
   const patch = useMemo(() => data && taskChangePatch(data.before, data.after), [data]);
+  // Nobody allows what they have not seen. While it loads, the button's place is kept, so nothing
+  // moves under the pointer.
+  const loading = patch === undefined && !texts.isError;
   // Answered: nothing to press, also while the Session still shows the change as open.
   const answered = answer.isPending || answer.isSuccess;
 
@@ -75,13 +78,16 @@ export function TaskChangeConsent({
           ) : null}
           {canAnswer ? (
             <div className="flex gap-2">
-              <Button
-                disabled={answered || patch === undefined}
-                aria-busy={answer.isPending && answer.variables === 'allow'}
-                onClick={() => answer.mutate('allow')}
-              >
-                {t('managedSession.allow')}
-              </Button>
+              {patch !== undefined || loading ? (
+                <Button
+                  className={loading ? 'invisible' : undefined}
+                  disabled={answered || loading}
+                  aria-busy={answer.isPending && answer.variables === 'allow'}
+                  onClick={() => answer.mutate('allow')}
+                >
+                  {t('managedSession.allow')}
+                </Button>
+              ) : null}
               <Button
                 variant="secondary"
                 disabled={answered}

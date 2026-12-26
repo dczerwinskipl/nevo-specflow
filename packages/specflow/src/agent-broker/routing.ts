@@ -70,7 +70,6 @@ export const REFUSED: ReadonlySet<string> = new Set([
   'specs branch update',
   'specs close',
   'specs close-inspect',
-  'specs close-reconcile-scratch',
   'specs close-recover',
   'specs create',
   'specs documents abandon',

@@ -13,7 +13,6 @@ import {
   previewPublicWorkspaceCloseOperation,
   type PendingCleanup,
   inspectPublicWorkspaceCloseOperation,
-  reconcileArchivedConflictScratchOperation,
   inspectCloseWithoutGitOperation,
   resumeCloseWithoutGitOperation,
   discoverSpecifications,
@@ -536,36 +535,6 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
               context.stdout(line);
             }
           }
-        });
-      },
-    );
-
-  specs
-    .command('close-reconcile-scratch')
-    .description('Reconcile a manually removed archived conflict scratch before new Worktree Close')
-    .argument('<operation-id>', 'Stable Close operation UUID')
-    .requiredOption(
-      '--confirmed-git-stopped',
-      'Confirm all processes using the scratch have stopped',
-    )
-    .requiredOption('--yes', 'Acknowledge operator-owned scratch cleanup')
-    .option('--project-root <path>', 'Require this verified Project Home root')
-    .action(
-      async (
-        operationId: string,
-        options: { projectRoot?: string; confirmedGitStopped: boolean },
-      ) => {
-        const engine = await engineForClose(context.cwd, options.projectRoot);
-        const result = await reconcileArchivedConflictScratchOperation(
-          engine,
-          operationId,
-          options.confirmedGitStopped,
-        );
-        output(context, {
-          operationId,
-          status: result.status,
-          scratchRetired: result.scratchRetired === true,
-          next: 'Start a NEW worktree-close for the still-archived linked Specification',
         });
       },
     );

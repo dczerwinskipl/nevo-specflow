@@ -5,6 +5,7 @@ import { AppShell, AppWorkspaceProvider } from '@nevo/ui';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionSnapshot } from '@nevo/specflow-contracts/sessions';
 import type { ManagedSessionsApi } from './api';
+import { HttpClientError } from '@nevo/http-client';
 import { ApiError } from '../../../api';
 import { contributeTo } from '../../../app/ui-modules/contracts';
 import { createUiRegistry } from '../../../app/ui-modules/registry';
@@ -49,6 +50,7 @@ afterEach(() => {
 
 let release: (() => void) | undefined;
 let unblock: (() => void) | undefined;
+let answered: (() => void) | undefined;
 
 /** A contributed notice that shows what the Session screen gave it, and can hold its Composer. */
 function ProbeNotice(context: SessionWorkflowNoticeContext) {
@@ -63,6 +65,12 @@ function ProbeNotice(context: SessionWorkflowNoticeContext) {
         onClick={() => (unblock = context.blockComposer('Resume is blocked — see above.'))}
       >
         Block
+      </button>
+      <button type="button" onClick={() => (answered = context.expectAnswer())}>
+        Expect
+      </button>
+      <button type="button" onClick={context.dismissMessageRefusal}>
+        Dismiss
       </button>
     </>
   );
@@ -223,6 +231,31 @@ describe('notices about the workflow step a Session was made for', () => {
     expect(send().disabled).toBe(false);
   });
 
+  it('asks for the answer with the ordinary Send while the notice waits for one', async () => {
+    const start = vi.fn<ManagedSessionsApi['start']>(() => new Promise(() => undefined));
+    renderSession(stopped(), specification, start);
+    const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expect' }));
+    expect(editor.placeholder).toBe('Reply to the agent…');
+    fireEvent.change(editor, { target: { value: 'Eight hours.' } });
+    expect(screen.queryByRole('button', { name: 'Resume with a message' })).toBeNull();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Send' }).disabled).toBe(false);
+
+    // Any other stop keeps its own label.
+    act(() => answered?.());
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Expect' }));
+
+    // The answer is a message to the same attempt.
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() =>
+      expect(start.mock.calls[0]?.[1]).toMatchObject({
+        agentAttempt: { attemptId: stopped().session.agentAttempt!.attemptId },
+      }),
+    );
+  });
+
   it('tells the notice the Composer is busy while its message to the attempt is unanswered', async () => {
     const start = vi.fn<ManagedSessionsApi['start']>(() => new Promise(() => undefined));
     renderSession(stopped(), specification, start);
@@ -283,6 +316,55 @@ describe('notices about the workflow step a Session was made for', () => {
     expect(send().disabled).toBe(false);
     fireEvent.click(send());
     await waitFor(() => expect(start).toHaveBeenCalledOnce());
+  });
+
+  it('gives the notice why the agent could not continue with the answer, and sends it again after', async () => {
+    const agent = {
+      kind: 'unavailable',
+      reason: 'baseline-changed',
+      paths: ['docs/notes.md'],
+      count: 1,
+    };
+    const start = vi
+      .fn<ManagedSessionsApi['start']>()
+      .mockRejectedValueOnce(
+        new ApiError({
+          kind: 'conflict',
+          operation: 'sessions.start',
+          outcome: 'not-applied',
+          retryable: false,
+          status: 409,
+          code: 'TURN_CONFLICT',
+          cause: new HttpClientError('409', {
+            kind: 'http',
+            status: 409,
+            data: { code: 'TURN_CONFLICT', details: { reason: 'agent-attempt-refused', agent } },
+          }),
+        }),
+      )
+      .mockReturnValue(new Promise(() => undefined));
+    renderSession(stopped(), specification, start);
+    const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
+    const probe = () => JSON.parse(screen.getByTestId('probe').textContent ?? '') as object;
+    const send = () =>
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Resume with a message' });
+    fireEvent.change(editor, { target: { value: 'Eight hours.' } });
+    fireEvent.click(send());
+
+    await waitFor(() => expect(probe()).toMatchObject({ messageRefusal: agent }));
+    expect(editor.value).toBe('Eight hours.');
+    // Once the notice shows the reason, no second text points to it elsewhere.
+    fireEvent.click(screen.getByRole('button', { name: 'Block' }));
+    expect(screen.queryByText(/cannot continue this attempt now/)).toBeNull();
+
+    // Checked again: the same answer goes out.
+    act(() => unblock?.());
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(probe()).not.toHaveProperty('messageRefusal');
+    expect(screen.queryByText(/cannot continue this attempt now/)).toBeNull();
+    fireEvent.click(send());
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+    expect(start.mock.calls[1]?.[1]).toMatchObject({ message: 'Eight hours.' });
   });
 
   it('still retries a kept request while the agent cannot resume: it was sent before', async () => {
@@ -351,7 +433,6 @@ describe('a change of its Task the agent asks for', () => {
     expect((await given()).taskChanges).toMatchObject({
       changes: [{ proposalId: 'p-1' }],
       canAnswer: true,
-      answerWaits: false,
     });
     expect(screen.getByText('Response required')).toBeTruthy();
   });
@@ -359,7 +440,7 @@ describe('a change of its Task the agent asks for', () => {
   it('shows the answer in place of the message that waits for the agent', async () => {
     renderSession(asking('allowed'), specification);
 
-    expect((await given()).taskChanges).toMatchObject({ answerWaits: true });
+    await given();
     expect(document.querySelector('[data-task-change-answer="allowed"]')?.textContent).toBe(
       'Allowed',
     );

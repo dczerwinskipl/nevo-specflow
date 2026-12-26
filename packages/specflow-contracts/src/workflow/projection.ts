@@ -527,6 +527,8 @@ export const AgentUnavailableOptionSchema = Type.Object({
   modelRequired: Type.Optional(Type.Literal(true)),
 });
 
+export type AgentUnavailableOption = Static<typeof AgentUnavailableOptionSchema>;
+
 export const AgentOptionSchema = Type.Union([
   Type.Object({
     kind: Type.Literal('available'),
@@ -797,6 +799,11 @@ export const AgentAttemptViewSchema = Type.Object({
    * open. The attempt waits for the owner then, also once its Turn ended: the answer continues it.
    */
   taskChange: Type.Optional(AgentTaskChangeSchema),
+  /**
+   * The Turn ended and a message of the owner (or the answer to a change of its Task) has not
+   * reached the agent: Continue passes it on, so the attempt does not wait for an answer.
+   */
+  ownerMessageWaits: Type.Optional(Type.Literal(true)),
   proposal: Type.Optional(
     Type.Object({
       transition: Type.String(),

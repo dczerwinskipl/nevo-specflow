@@ -102,6 +102,10 @@ and contribute through narrow ports. Project mode never falls back to demo fixtu
   interrupted; an interrupted one whose Turn ended carries `stop`, why it ended, as the attempt
   view's `turn.end` says it), and each interrupted or unknown one adds its Task's `attempt-interrupted` or
   `attempt-outcome-unknown` attention item unless the Engine already has an item on that Task.
+  `stop.cause` `no-result` means that the agent ended its Turn itself: the UI shows it as waiting for
+  the owner's answer, and its item has the action `answer-session`. `stop` is left out when a refused
+  result of an earlier Turn, a return, or a message of the owner the agent has not got is what the
+  owner has to know instead.
   An active attempt a person works on themself (started in person, or taken over from the agent)
   is `owner-working` since the attempt started, with the person's actor id instead of an agent and
   no Session: active work that needs no one (`needsOwner` false) and adds no attention item.

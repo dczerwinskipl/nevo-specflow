@@ -38,7 +38,7 @@ import type { FirstStepStarter, ProjectIdSource } from '../specs';
 import { workflowFailure } from '../workflow';
 import { agentStepExecutionEndpoint } from './step-execution/endpoint';
 import { createAgentStepExecution, derivedId } from './step-execution/operation';
-import { firstStepRefusal } from './step-execution/refusal';
+import { attemptMessageRefusal, firstStepRefusal } from './step-execution/refusal';
 import {
   createBrokerDispatcher,
   type BrokerDocuments,
@@ -403,20 +403,7 @@ export function createAgentExecutionFeature(
 
         return result && { turnId: result.turnId, delivery: result.delivery };
       } catch (error) {
-        // The attempt cannot take it now (its Continue refused: a changed baseline, a provider
-        // that is not ready, a busy project): a definite refusal of the Session's own shape,
-        // with the workflow's reason, so the owner keeps the draft. Nothing was sent.
-        const refusal = error instanceof SessionError ? undefined : workflowFailure(error);
-        if (refusal && refusal.status < 500) {
-          throw new SessionError('TURN_CONFLICT', refusal.body.message, {
-            reason:
-              refusal.body.code === 'WORKFLOW_ATTEMPT_MISMATCH'
-                ? 'agent-attempt-closed'
-                : 'agent-attempt-refused',
-          });
-        }
-
-        throw error;
+        throw attemptMessageRefusal(error) ?? error;
       }
     },
   };

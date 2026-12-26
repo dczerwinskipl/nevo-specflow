@@ -37,7 +37,7 @@ import {
   type NextWork,
   type PrimaryCandidate,
 } from './nowModel';
-import { changesRequestedMark, readyToContinueMark } from '../../read-model';
+import { changesRequestedMark, readyToContinueMark, shownWorkState } from '../../read-model';
 import { DecisionRow, type DecisionInNow } from './DecisionRow';
 import { NowFacts, NowGroup, NowRow, runningMark } from './NowRows';
 import { useNowStale } from './nowStale';
@@ -165,6 +165,11 @@ export function SpecificationWorkGroups({
   const attentionRows = needsYouAttention(attention, activeWorks);
   const nextRows = next === 'failed' || next === undefined ? [] : next.rows;
 
+  // An agent that ended its Turn without a result waits for the owner's answer, unless nothing of its
+  // provider can start now.
+  const shownStateOf = (work: ActiveWork) =>
+    openSession && !rows.resumeBlockedOf(work)?.held ? shownWorkState(work) : work.state;
+
   const workCommands = (work: ActiveWork) => {
     // The provider refused to resume its conversation (ADR 0036), or its limit reads 100%: Switch
     // agent… leads. The row cannot know whether the interrupt can run; when it cannot, Switch
@@ -194,6 +199,7 @@ export function SpecificationWorkGroups({
             : {}),
         }),
       switching: rows.openSwitch.isPending && rows.openSwitch.variables?.taskId === work.taskId,
+      answerInSession: work.state === 'stopped' && shownStateOf(work) === 'waiting-for-owner',
       ...(limit?.held ? { resumeBlocked: limit.hint } : { resumeBehind: behind }),
     });
   };
@@ -399,16 +405,20 @@ export function SpecificationWorkGroups({
     };
   };
 
-  const workRow = ({ key, work, commands }: (typeof inProgress)[number]) => (
-    <TaskWorkRow
-      key={key}
-      work={work}
-      href={fullTaskHref(work.taskId)}
-      onOpenTask={() => onOpenTask(work.taskId)}
-      commands={commandsOf(key, commands, work.taskTitle, work.state === 'stopped')}
-      {...unknownStatusOf(work)}
-    />
-  );
+  const workRow = ({ key, work, commands }: (typeof inProgress)[number]) => {
+    const state = shownStateOf(work);
+
+    return (
+      <TaskWorkRow
+        key={key}
+        work={{ ...work, state }}
+        href={fullTaskHref(work.taskId)}
+        onOpenTask={() => onOpenTask(work.taskId)}
+        commands={commandsOf(key, commands, work.taskTitle, state === 'stopped')}
+        {...unknownStatusOf(work)}
+      />
+    );
+  };
 
   const decisionRow = (decision: DecisionInNow) => (
     <DecisionRow

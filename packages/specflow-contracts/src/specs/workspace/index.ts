@@ -122,7 +122,8 @@ export const WorkspaceSessionSchema = Type.Object(
 );
 /**
  * The actions of workspace attention items: the workflow's, and `answer-session` for a Session that
- * waits for the person's input (the Session owner's item).
+ * waits for the person's input: the Session owner's item, and the item of an agent attempt whose
+ * agent ended its Turn without a result (`attempt-interrupted`).
  */
 export const WORKSPACE_ATTENTION_ACTIONS = [...ATTENTION_ACTIONS, 'answer-session'] as const;
 export const WorkspaceAttentionSchema = Type.Object({

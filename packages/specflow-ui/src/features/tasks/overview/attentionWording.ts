@@ -92,9 +92,14 @@ export function attentionReason(
         : undefined;
     case 'task-broken':
       return message('taskOverview.attention.reason.broken');
-    // The Runtime's item for an agent attempt that stopped without a result (on its Task).
+    // The Runtime's item for an agent attempt that stopped without a result (on its Task), or waits
+    // for the owner's answer in its Session.
     case 'attempt-interrupted':
-      return message('taskOverview.attention.reason.interrupted');
+      return message(
+        item.action === 'answer-session'
+          ? 'taskOverview.attention.reason.awaitsAnswer'
+          : 'taskOverview.attention.reason.interrupted',
+      );
     // The agent's process may still run: the owner checks its outcome on the Task, or, for the
     // Specification's own attempt (no Task), in its Session.
     case 'attempt-outcome-unknown':

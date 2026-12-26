@@ -2414,6 +2414,7 @@
     },
     "composerPlaceholder": "Napisz do {{agent}}…",
     "composerPlaceholderWorking": "Dodaj instrukcję dla {{agent}}…",
+    "composerPlaceholderAnswer": "Odpowiedz agentowi…",
     "continueAttempt": "Wznów z wiadomością",
     "attemptMessage": {
       "state": {
@@ -2428,7 +2429,7 @@
         "delivered": "Przekazana agentowi w tej próbie. Nie pokazuje, czy ją uwzględnił.",
         "notDelivered": "Próba zakończyła się, zanim tę wiadomość udało się dostarczyć."
       },
-      "continueRefused": "{{agent}} nie kontynuuje: {{reason}} Gdy to rozwiążesz, wyślij wiadomość albo naciśnij Kontynuuj.",
+      "continueRefused": "{{agent}} nie kontynuuje: {{reason}} Gdy to rozwiążesz, wyślij wiadomość albo wznów agenta.",
       "continueResumeRefused": "{{agent}} nie kontynuuje: dostawca odmówił wznowienia rozmowy. Zmień agenta, wznów agenta ponownie albo przejmij krok."
     },
     "limitStop": {
@@ -3724,6 +3725,8 @@
       "sessionFallback": "sesja agenta",
       "checkOutcome": "Sprawdź wynik",
       "continue": "Wznów agenta",
+      "continueWithoutAnswer": "Wznów bez odpowiedzi",
+      "messageWaits": "Wznów agenta, aby przekazać mu Twoją wiadomość.",
       "retryStart": "Spróbuj uruchomić ponownie",
       "line": {
         "working": "Agent pracuje od {{since}}"
@@ -3817,8 +3820,10 @@
         "open": {
           "question": "Odpowiedz na pytanie",
           "permission": "Odpowiedz na prośbę o zgodę",
-          "input": "Otwórz sesję"
-        }
+          "input": "Otwórz sesję",
+          "answer": "Odpowiedz w sesji"
+        },
+        "answer": "Krok jeszcze trwa. Przeczytaj ostatnią wiadomość agenta i odpisz."
       }
     },
     "stopCause": {
@@ -3845,6 +3850,10 @@
         "cause": "{{cause}}"
       },
       "withMessage": "Możesz też wznowić wiadomością.",
+      "answer": {
+        "waiting": "Krok jeszcze trwa. Agent czeka na Twoją odpowiedź.",
+        "waitingForOthers": "Krok jeszcze trwa. Agent czeka na odpowiedź."
+      },
       "blocked": {
         "title": "Nie można wznowić agenta",
         "changed_one": "Od zatrzymania zmienił się {{count}} plik.",
@@ -3852,6 +3861,7 @@
         "changed_many": "Od zatrzymania zmieniło się {{count}} plików.",
         "changed_other": "Od zatrzymania zmieniło się {{count}} pliku.",
         "gone": "Jego sesja już nie istnieje.",
+        "messageKept": "Nie wysłano Twojej wiadomości.",
         "details": "Szczegóły blokady"
       },
       "composerBlocked": "Wznowienie zablokowane — powód wyżej.",
@@ -4443,7 +4453,6 @@
       "loading": "Wczytywanie zmiany…",
       "unread": "Nie udało się wczytać zmiany.",
       "whoAnswers": "Odpowiedź wymaga uprawnienia do zarządzania tą specyfikacją.",
-      "onContinue": "Wznów agenta, aby przekazać mu odpowiedź.",
       "closed": "Agent zakończył pracę przed odpowiedzią na prośbę o zmianę zadania.",
       "openNote": "Otwórz notatkę",
       "failed": {
@@ -4781,6 +4790,7 @@
         "escalated": "Przekazane do specyfikacji: {{tasks}}. Zdecyduj o każdym zadaniu albo cofnij specyfikację do wcześniejszego kroku.",
         "broken": "Pliki zadania są niespójne: przywróć je z Gita.",
         "interrupted": "Agent zatrzymał się bez wyniku: kontynuuj go, przejmij pracę albo cofnij krok.",
+        "awaitsAnswer": "Agent czeka na Twoją odpowiedź.",
         "outcomeUnknown": "Sprawdź w zadaniu, czy agent skończył.",
         "outcomeUnknownSpecification": "Sprawdź w sesji agenta, czy skończył.",
         "sessionInput": "{{session}} czeka na Twoją odpowiedź"

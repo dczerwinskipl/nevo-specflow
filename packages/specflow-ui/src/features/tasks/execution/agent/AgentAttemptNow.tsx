@@ -30,6 +30,7 @@ import {
   ownRefusal,
   providerChecking,
   shownContinueRefusal,
+  waitsForAnswer,
 } from './agentAttempt';
 import { usePolling } from './usePolling';
 import { useSessionFacts } from './useSessionFacts';
@@ -994,6 +995,10 @@ function useAgentAttemptNowParts({
   const continuable = continuableAttemptOf(projection);
   if (continuable) {
     const missing = continuable.stage.stage === 'session-missing';
+    // The agent ended its Turn without a result: the owner answers in its Session.
+    const waits =
+      openSession !== undefined &&
+      waitsForAnswer(continuable, shownContinueRefusal(view, commands.continueAttempt.error).shown);
     const proposal = continuable.stage.stage === 'stopped' ? continuable.stage.proposal : undefined;
     const exit = position.exits.find((candidate) => candidate.id === proposal?.transition);
     const result = exit ? transitionLabel(exit) : proposal ? humanizeId(proposal.transition) : '';
@@ -1028,13 +1033,17 @@ function useAgentAttemptNowParts({
       <InlineNote tone="info" icon="loader">
         {t('workflowExecution.agentAttempt.applying', { result })}
       </InlineNote>
-    ) : refusal ? null : (
+    ) : refusal || waits ? null : view.ownerMessageWaits && view.turn.end?.cause === 'no-result' ? (
+      // The agent ended its Turn itself before it got what the owner wrote or answered.
+      <InlineNote tone="info">{t('workflowExecution.agentAttempt.messageWaits')}</InlineNote>
+    ) : (
       <InlineNote tone="attention">
         {/* Why it stopped, from the Session's record of its Turn; the generic line without one. */}
         <span className={STRONG}>
           {stopped ? stopped.text : t('workflowExecution.agentAttempt.noResult.title')}
         </span>
         {stopped?.reset ? ` ${stopped.reset}` : null}
+        {view.ownerMessageWaits ? ` ${t('workflowExecution.agentAttempt.messageWaits')}` : null}
       </InlineNote>
     );
     const continuing = commands.continueAttempt.isPending;
@@ -1096,15 +1105,17 @@ function useAgentAttemptNowParts({
       : nativeRefusal
         ? t('switchAgent.resumeRefusedHint')
         : undefined;
-    const lead = applying
-      ? undefined
-      : missing
-        ? 'resume'
-        : stoppedLead({
-            resumeBlocked: resumeRefused || limitBlocks,
-            preferSwitch: behindHint !== undefined,
-            interrupt: view.interrupt,
-          });
+    // Waiting for an answer, the Session leads and every other command is in the ⋯.
+    const lead =
+      applying || waits
+        ? undefined
+        : missing
+          ? 'resume'
+          : stoppedLead({
+              resumeBlocked: resumeRefused || limitBlocks,
+              preferSwitch: behindHint !== undefined,
+              interrupt: view.interrupt,
+            });
     const agentName = agentNameParts(agentOf(view.provider, view.sessionId, view.model));
     const switchRequest: SwitchRequest = {
       step: view.step,
@@ -1125,12 +1136,15 @@ function useAgentAttemptNowParts({
               ? t('workflowExecution.agent.submitting')
               : missing
                 ? t('workflowExecution.agentAttempt.retryStart')
-                : t('workflowExecution.agentAttempt.continue'),
+                : waits
+                  ? t('workflowExecution.agentAttempt.continueWithoutAnswer')
+                  : t('workflowExecution.agentAttempt.continue'),
             // Play: the agent resumes (as every agent start and resume).
             icon: 'circle-play',
             onPress: () => {
-              // A missing Turn is retried as it was; a Continue asks for an optional note first.
-              if (missing) {
+              // A missing Turn is retried as it was; a Continue asks for an optional note first, which
+              // would be the answer this one goes without.
+              if (missing || waits) {
                 commands.continueAttempt.mutate(sent);
               } else {
                 commands.continueAttempt.reset();
@@ -1220,14 +1234,22 @@ function useAgentAttemptNowParts({
     ].filter((command): command is RowCommand => command !== undefined);
 
     return {
-      // One button: Resume agent, or Switch agent… while resuming is blocked; the other legal
-      // decisions and the Session in the row's `⋯`. While the result is applied, the row is the
-      // working agent's: Open session.
-      executor: row(rowState, rowAt, view, {
-        commands: rowCommands,
-        sessionInMenu: !applying,
-        primary: applying || leading !== undefined,
-      }),
+      // One button: Answer in the session while it waits for that; else Resume agent, or Switch
+      // agent… while resuming is blocked; the other legal decisions and the Session in the row's
+      // `⋯`. While the result is applied, the row is the working agent's: Open session.
+      executor: waits
+        ? row('waiting-for-owner', rowAt, view, {
+            commands: rowCommands,
+            sessionLabel: t('workflowExecution.agentAttempt.waiting.open.answer'),
+            turnEnd: view.turn.end,
+            detail: t('workflowExecution.agentAttempt.waiting.answer'),
+            primary: !stale,
+          })
+        : row(rowState, rowAt, view, {
+            commands: rowCommands,
+            sessionInMenu: !applying,
+            primary: applying || leading !== undefined,
+          }),
       note: (
         <div className="grid gap-2">
           {explanation}

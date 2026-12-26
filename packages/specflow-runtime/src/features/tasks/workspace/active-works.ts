@@ -54,7 +54,11 @@ export interface AgentTurnActivity {
   readonly startedAt: string;
   /** When the current Turn ended, once it has. */
   readonly endedAt?: string;
-  /** Why the ended Turn ended, from its Session's record (`AgentAttemptView.turn.end`). */
+  /**
+   * Why the ended Turn ended, from its Session's record (`AgentAttemptView.turn.end`). `no-result`:
+   * the agent ended its Turn itself and waits for the owner's answer. Absent when a refused result, a
+   * return of the attempt or a message the agent has not got is what the owner has to know instead.
+   */
   readonly end?: AgentTurnEnd;
   /** When the agent asked for a change of its Task the owner has not answered (ADR 0026 D24). */
   readonly taskChangeAt?: string;
@@ -275,7 +279,8 @@ export function activeStateOf(
 
 /**
  * The Requires attention item of a stopped attempt, or one whose outcome is unknown, on what it
- * works on: its Task, or the Specification itself (the Overview and the list row say the same).
+ * works on: its Task, or the Specification itself (the Overview and the list row say the same). An
+ * agent that ended its Turn without a result waits for the owner's answer (`answer-session`).
  */
 export function attemptItem(
   target:
@@ -283,6 +288,7 @@ export function attemptItem(
     | { readonly kind: 'specification'; readonly specId: string; readonly title: string },
   stepTitle: string,
   state: 'stopped' | 'outcome-unknown',
+  stop?: AgentTurnEnd,
 ): WorkspaceAttention {
   const where = target.kind === 'task' ? ' on the Task' : '';
 
@@ -297,8 +303,12 @@ export function attemptItem(
     priority: 'normal',
     ...(state === 'stopped'
       ? {
-          reason: `The agent stopped without a result: continue it, take it over or return the step${where}.`,
+          reason:
+            stop?.cause === 'no-result'
+              ? 'The agent is waiting for your answer: reply in its session.'
+              : `The agent stopped without a result: continue it, take it over or return the step${where}.`,
           code: ATTEMPT_INTERRUPTED,
+          ...(stop?.cause === 'no-result' ? { action: 'answer-session' as const } : {}),
         }
       : {
           reason: `SpecFlow cannot tell whether the agent is still working: check its outcome${where}.`,
@@ -326,7 +336,7 @@ export function specificationAttemptAttentionOf(input: {
     return undefined;
   }
 
-  const { state } = activeStateOf(attempt, input.turn);
+  const { state, stop } = activeStateOf(attempt, input.turn);
   const named = input.attention.some(
     (item) => item.subject.kind === 'specification' && item.step === attempt.step.id,
   );
@@ -338,6 +348,7 @@ export function specificationAttemptAttentionOf(input: {
     { kind: 'specification', specId: input.specId, title: input.specificationTitle },
     attempt.step.title,
     state,
+    stop,
   );
 }
 
@@ -410,6 +421,7 @@ export function activeWorksOf(input: {
             { kind: 'task', taskId: attempt.taskId, title: attempt.taskTitle },
             attempt.step.title,
             state,
+            stop,
           ),
         );
       }

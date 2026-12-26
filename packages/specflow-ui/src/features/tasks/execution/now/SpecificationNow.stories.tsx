@@ -95,6 +95,14 @@ export const StopCauses: Story = {
   },
 };
 /**
+ * An agent that ended its answer without finishing the step waits for the owner's reply, given in
+ * its Session; one the owner stopped still offers Resume agent.
+ */
+export const WaitsForAnswer: Story = {
+  tags: ['capture'],
+  args: { scenario: 'waitsForAnswer' },
+};
+/**
  * Switch agent… on the Specification NOW (owner round 4): the two rows Claude's usage limit stopped
  * lead with Switch agent…, and so does Claude's row the owner stopped, as the Runtime refuses every
  * start of Claude until the reset; Codex's row leads with Resume agent.

@@ -745,7 +745,8 @@ rules below and named the states.
 - **Agent stopped or waiting (no Turn runs): the continuation.** The message is Continue's note,
   through the Continue-with-note path with the same request, journal and baseline rules; the
   explicit Continue in Now is unchanged. A Continue the attempt refuses refuses the message
-  (`TURN_CONFLICT`, reason `agent-attempt-refused`, the workflow's sentence as its message). A
+  (`TURN_CONFLICT`, reason `agent-attempt-refused`, the workflow's sentence as its message, and `details.agent`, why the
+  agent cannot continue, when the refusal says it). A
   Continue carries queued messages (and sent ones the ended Turn did not deliver) in order, after
   the brief, each recorded as the owner's own delivered entry. A queued message records the Session
   work mode selected when it was sent. One continuation carries the oldest pending group that shares

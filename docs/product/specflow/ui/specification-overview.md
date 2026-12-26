@@ -167,7 +167,12 @@ dashboard configuration). The Overview renders what the reads deliver.
   whether the provider is available now: the row's one button does (Resume agent, or Switch agent…
   while the Runtime starts no agent of that provider or that limit still reads 100% in the agent
   picker's limits reading; Resume agent then waits in the ⋯ with "Usage limit · 14:20", disabled only
-  in the first case). A person's own attempt (started in person or taken over, issue
+  in the first case). An agent that ended its Turn without a result (`stop.cause` `no-result`) did not
+  fail: its row, here, on the Tasks page and in the Tasks summary, reads "Waiting for your answer"
+  with only when the Turn ended and no reason line. While the Runtime starts no agent of its
+  provider, the Now row alone reads "Agent stopped", with Switch agent…: the Task lists do not read
+  the providers. When the agent has not got a message of the owner, every row reads "Agent stopped".
+  A person's own attempt (started in person or taken over, issue
   #252) is In progress, the person mark in the active tone without motion, "You're working on it"
   ("Ann is working on it" for someone else), never counted as needing you.
 
@@ -183,7 +188,8 @@ dashboard configuration). The Overview renders what the reads deliver.
   **Row commands** are the existing operations, by the attempt's state: working — Open session, Stop
   agent (in the row's ⋯ menu); stopping — Open session; waiting for your answer — Open session
   (the question, permission or change of the Task is there), Stop agent (⋯) while a Turn runs; ready for your confirmation — Review result (the Task, where Confirm and
-  Reject are); stopped — Resume agent (continues the current attempt and opens its Session), or
+  Reject are); waiting after the Turn ended without a result — **Answer in the session**, with Resume
+  without an answer, Switch agent… and Take over… in the ⋯; stopped — Resume agent (continues the current attempt and opens its Session), or
   Switch agent… while its provider is held or the limit
   that stopped it still reads 100%, which opens the Switch agent dialog here; Switch agent… or
   Resume agent, Take over… (the Task opened at its Now) and Open session in the row's ⋯; unknown outcome — Check outcome (asks the agent's Session again; "Checking…" until it answered),

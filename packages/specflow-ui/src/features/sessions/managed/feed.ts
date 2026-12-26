@@ -11,7 +11,8 @@ import { isApiError, type ApiErrorKind } from '../../../api';
 import { writeOutcomeUnknown } from '../../../shared/http/apiErrorCode';
 import { sendRetained, type RequestAttempt } from '../../../shared/operations/retainedRequest';
 import { parseAnswerMessage } from './artifacts/answer/answerMessage';
-import { refusalReason, sessionErrorCode, type ManagedSessionsApi } from './api';
+import type { AgentUnavailableOption } from '@nevo/specflow-contracts/workflow';
+import { refusalReason, refusedAgent, sessionErrorCode, type ManagedSessionsApi } from './api';
 import {
   applySessionEvent,
   conversationWindow,
@@ -54,6 +55,11 @@ export interface FeedState {
    * not sent meanwhile; typing stays possible, and so does the retry of a kept request.
    */
   attemptBlocked?: string;
+  /**
+   * Another view says the stopped agent attempt waits for the owner's answer (the workflow step
+   * notice, `expectAnswer`): the Composer asks for it and names its button Send.
+   */
+  answerExpected: boolean;
   commandError: boolean;
   /**
    * Why the last Send was not delivered, said in the Composer: `unconfirmed` while the exact
@@ -62,6 +68,8 @@ export interface FeedState {
    * the Runtime's refusal code (a definite refusal: the request is released, the draft kept).
    */
   sendFailure?: string;
+  /** Why the agent could not continue its attempt with that Send, when the refusal says it. */
+  sendRefusal?: AgentUnavailableOption;
   /** The last answer the Runtime took for each artifact version, by its address, in this view. */
   answers: Readonly<Record<string, SentAnswer>>;
   /** The reader has scrolled away from the bottom (drives the "Jump to latest" pill). */
@@ -264,6 +272,8 @@ export function createSessionFeed(
   let holds = 0;
   // Reasons other views gave for blocking a new message to the attempt (`blockAttempt`).
   const blocks = new Map<symbol, string>();
+  // Views that say the attempt waits for the owner's answer (`expectAnswer`).
+  const answersExpected = new Set<symbol>();
 
   let state: FeedState = {
     connection: 'loading',
@@ -271,6 +281,7 @@ export function createSessionFeed(
     historyError: false,
     commandBusy: false,
     attemptHeld: false,
+    answerExpected: false,
     commandError: false,
     answers: {},
     away: false,
@@ -316,6 +327,7 @@ export function createSessionFeed(
     if (!next.commandError && next.sendFailure !== undefined) {
       next = { ...next };
       delete next.sendFailure;
+      delete next.sendRefusal;
     }
 
     state = withArrived(next);
@@ -831,6 +843,10 @@ export function createSessionFeed(
             ? reason
             : (code ?? 'refused')
           : 'unconfirmed';
+        const refusal = released ? refusedAgent(error) : undefined;
+        if (refusal) {
+          next.sendRefusal = refusal;
+        }
       }
 
       notify(next);
@@ -1086,6 +1102,27 @@ export function createSessionFeed(
 
         notify(next);
       };
+    },
+    /**
+     * Another view says the stopped agent attempt waits for the owner's answer: until every such
+     * view releases it (each release acts once), the Composer asks for the answer.
+     */
+    expectAnswer: () => {
+      const token = Symbol('answer');
+      answersExpected.add(token);
+      notify({ ...state, answerExpected: true });
+
+      return () => {
+        if (answersExpected.delete(token)) {
+          notify({ ...state, answerExpected: answersExpected.size > 0 });
+        }
+      };
+    },
+    /** Another view had the refusal of the last Send checked again, or the agent went on. */
+    dismissSendRefusal: () => {
+      if (state.sendRefusal) {
+        notify({ ...state, commandError: false });
+      }
     },
     disconnect() {
       generation++;

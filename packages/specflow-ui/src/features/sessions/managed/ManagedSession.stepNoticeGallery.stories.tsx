@@ -503,6 +503,8 @@ function VariantFrame({ variant }: { readonly variant: Variant }) {
     canManage: variant.canManage ?? true,
     holdComposer: () => () => undefined,
     blockComposer: () => () => undefined,
+    expectAnswer: () => () => undefined,
+    dismissMessageRefusal: () => undefined,
   };
 
   return (

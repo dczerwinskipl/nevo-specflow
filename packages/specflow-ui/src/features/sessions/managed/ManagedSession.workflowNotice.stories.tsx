@@ -9,6 +9,8 @@ import type {
   SessionReuseOption,
   WorkflowActionProjection,
 } from '@nevo/specflow-contracts/workflow';
+import { HttpClientError } from '@nevo/http-client';
+import { ApiError } from '../../../api';
 import { createSpecFlowRouter } from '../../../app/router';
 import { settleViewport } from '../../../test-support/viewportSettle.stories-support';
 import {
@@ -69,7 +71,15 @@ import {
  * new Session only, or with this Session or an earlier one, and three choices (two in the notice,
  * all three in the dialog).
  */
-type Notice = 'stopped' | 'limit' | 'refused' | 'resume-refused' | 'long' | 'elsewhere';
+type Notice =
+  | 'stopped'
+  | 'answer'
+  | 'message-waits'
+  | 'limit'
+  | 'refused'
+  | 'resume-refused'
+  | 'long'
+  | 'elsewhere';
 
 const TASK_TITLE = 'Token exchange endpoint and session cookie';
 
@@ -89,7 +99,11 @@ function projectionOf(notice: Notice): WorkflowActionProjection {
         ? 'stopped-limit'
         : notice === 'resume-refused'
           ? 'resume-refused'
-          : 'stopped') satisfies AttemptCase,
+          : notice === 'answer'
+            ? 'no-result'
+            : notice === 'message-waits'
+              ? 'message-waits'
+              : 'stopped') satisfies AttemptCase,
   );
   const view = projection.agentAttempt!;
 
@@ -658,6 +672,89 @@ function stoppedSession(manage = true): SessionSnapshot {
   return stepSession(attemptStoppedSnapshot(), manage);
 }
 
+/** The agent ended its Turn with its questions last in its message: its attempt stays open. */
+function askingSession(): SessionSnapshot {
+  const served = finishedSession();
+  const answer =
+    '**Dwa warianty ekranu logowania są gotowe.** Proponuję krótszą sesję, bo z aplikacji ' +
+    'korzysta się też na wspólnych komputerach.\n\n' +
+    'Krok nie jest jeszcze skończony. Zanim go dokończę, potrzebuję dwóch decyzji:\n\n' +
+    '1. Czy sesja ma wygasać po 8, czy po 24 godzinach?\n' +
+    '2. Czy po wylogowaniu wracamy na stronę startową, czy na ekran logowania?';
+
+  return {
+    ...served,
+    entries: served.entries.map((entry) =>
+      entry.kind === 'answer' ? { ...entry, text: { text: answer, complete: true } } : entry,
+    ),
+    session: {
+      ...served.session,
+      agentAttempt: { attemptId: openAttemptId, open: true, input: 'live', messages: [] },
+    },
+  };
+}
+
+/** The same, after a message the owner wrote while it worked, which could not continue the attempt. */
+function messageWaitsSession(): SessionSnapshot {
+  const served = askingSession();
+
+  return {
+    ...served,
+    session: {
+      ...served.session,
+      agentAttempt: {
+        ...served.session.agentAttempt!,
+        messages: [
+          {
+            messageId: '3f0c8a52-7d1e-4b6a-9c2f-8e5d4a3b2c1d',
+            text: 'Sesja ma wygasać po 8 godzinach.',
+            sentAt: served.entries.at(-1)!.createdAt,
+            state: 'queued',
+          },
+        ],
+        continueRefusal: {
+          reason: 'agent-limit',
+          message: '3 agents are already working in this project.',
+        },
+      },
+    },
+  };
+}
+
+/** The asking Session whose answer is refused: files changed since the agent stopped. */
+function answerRefusedApi() {
+  return {
+    ...transcriptApi(askingSession()),
+    start: () =>
+      Promise.reject(
+        new ApiError({
+          kind: 'conflict',
+          operation: 'sessions.start',
+          outcome: 'not-applied',
+          retryable: false,
+          status: 409,
+          code: 'TURN_CONFLICT',
+          cause: new HttpClientError('409', {
+            kind: 'http',
+            status: 409,
+            data: {
+              code: 'TURN_CONFLICT',
+              details: {
+                reason: 'agent-attempt-refused',
+                agent: {
+                  kind: 'unavailable',
+                  reason: 'baseline-changed',
+                  paths: ['docs/notes.md', 'src/session.ts'],
+                  count: 2,
+                },
+              },
+            },
+          }),
+        }),
+      ),
+  };
+}
+
 /**
  * A Codex Session whose provider refused to resume its conversation (ADR 0036): the transcript ends
  * in that failed outcome, as the attempt's `turn.end` says. Claude never reports it.
@@ -1163,7 +1260,16 @@ const meta = {
   argTypes: {
     notice: {
       control: 'inline-radio',
-      options: ['stopped', 'limit', 'refused', 'resume-refused', 'long', 'elsewhere'],
+      options: [
+        'stopped',
+        'answer',
+        'message-waits',
+        'limit',
+        'refused',
+        'resume-refused',
+        'long',
+        'elsewhere',
+      ],
     },
   },
   decorators: [
@@ -1207,6 +1313,67 @@ export const Default: Story = {
     // The ways to the subject are in the summary row's ⋯.
     await expect(await recordMenu(notice)).toEqual(['Otwórz specyfikację', 'Otwórz zadanie']);
   },
+};
+
+/**
+ * The agent ended its Turn with questions: it waits for the owner's answer, written in the Composer
+ * and sent with the ordinary Send. Resuming without one is in the ⋯.
+ */
+export const WaitsForAnswer: Story = {
+  args: {
+    notice: 'answer',
+    owner: 'workflow-step-story-answer',
+    api: transcriptApi(askingSession()),
+  },
+  globals: WIDE_VIEWPORT,
+};
+
+/** The same at 375 px. */
+export const WaitsForAnswerMobile: Story = {
+  args: { ...WaitsForAnswer.args, owner: 'workflow-step-story-answer-mobile' },
+  globals: NARROW_VIEWPORT,
+};
+
+/** The owner wrote before the agent's Turn ended, and it has not got that: Resume agent passes it on. */
+export const MessageWaits: Story = {
+  args: {
+    notice: 'message-waits',
+    owner: 'workflow-step-story-message-waits',
+    api: transcriptApi(messageWaitsSession()),
+  },
+  globals: WIDE_VIEWPORT,
+};
+
+/** The same at 375 px. */
+export const MessageWaitsMobile: Story = {
+  args: { ...MessageWaits.args, owner: 'workflow-step-story-message-waits-mobile' },
+  globals: NARROW_VIEWPORT,
+};
+
+/** The answer was refused, files changed meanwhile: the notice says why at once, the draft is kept. */
+export const AnswerRefused: Story = {
+  args: {
+    notice: 'answer',
+    owner: 'workflow-step-story-answer-refused',
+    api: answerRefusedApi(),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const editor = await canvas.findByPlaceholderText('Odpowiedz agentowi…');
+    await userEvent.type(editor, '1. Po 8 godzinach. 2. Na ekran logowania.');
+    await userEvent.click(canvas.getByRole('button', { name: 'Wyślij' }));
+    await expect(await canvas.findByText('Od zatrzymania zmieniły się 2 pliki.')).toBeVisible();
+    await expect(canvas.queryByText(/w sekcji Teraz/)).toBeNull();
+    await expect(editor).toHaveValue('1. Po 8 godzinach. 2. Na ekran logowania.');
+  },
+};
+
+/** The same at 375 px. */
+export const AnswerRefusedMobile: Story = {
+  ...AnswerRefused,
+  args: { ...AnswerRefused.args, owner: 'workflow-step-story-answer-refused-mobile' },
+  globals: NARROW_VIEWPORT,
 };
 
 /**

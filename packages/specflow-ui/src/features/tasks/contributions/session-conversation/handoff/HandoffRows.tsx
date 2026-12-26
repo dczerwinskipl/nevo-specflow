@@ -69,9 +69,54 @@ export function HandoffSkeleton({ label }: { readonly label: string }) {
 export type HandoffMenuRoute = HandoffModel['menu'][number];
 
 /**
+ * The ⋯ of a step notice: its less important commands, then, after a separator, the subject's
+ * routes. The commands keep the Now row's ⋯ conventions: their icon, and why one waits.
+ */
+export function HandoffMenu({
+  label,
+  commands = [],
+  menu,
+  taskId,
+  onOpenSpecification,
+  onOpenTask,
+}: {
+  readonly label: string;
+  readonly commands?: readonly RowCommand[];
+  readonly menu: readonly HandoffMenuRoute[];
+  readonly taskId: string | undefined;
+  readonly onOpenSpecification: () => void;
+  readonly onOpenTask: () => void;
+}) {
+  const { t } = useTranslation();
+  const moreActions = t('common.moreActions');
+
+  return (
+    <OverflowMenu size="sm" label={label} triggerLabel={moreActions} title={moreActions}>
+      {commands.map((command) => (
+        <MenuItem
+          key={command.id}
+          {...(command.icon ? { leadingIcon: command.icon } : {})}
+          {...(command.hint ? { description: command.hint } : {})}
+          disabled={command.disabled === true || command.busy === true}
+          onSelect={command.onPress}
+        >
+          {command.label}
+        </MenuItem>
+      ))}
+      {commands.length > 0 && menu.length > 0 ? <MenuSeparator /> : null}
+      {menu.map((route) => (
+        <MenuItem key={route} onSelect={route === 'task' ? onOpenTask : onOpenSpecification}>
+          {openSubjectLabel(t, route === 'task' ? taskId : undefined)}
+        </MenuItem>
+      ))}
+    </OverflowMenu>
+  );
+}
+
+/**
  * Row 1, what happened: its mark, "<step> · <result>", an optional secondary line and ⋯ with the
  * notice's less important commands, then, after a separator, the subject's routes (none of
- * either: no ⋯). The commands keep the Now row's ⋯ conventions: their icon, and why one waits.
+ * either: no ⋯).
  */
 export function HandoffSummaryRow({
   mark,
@@ -102,10 +147,8 @@ export function HandoffSummaryRow({
   readonly onOpenSpecification: () => void;
   readonly onOpenTask: () => void;
 }) {
-  const { t } = useTranslation();
   const icon = HANDOFF_MARKS[mark];
   const title = `${step} · ${result}`;
-  const moreActions = t('common.moreActions');
 
   return (
     <NavigationRow
@@ -116,28 +159,14 @@ export function HandoffSummaryRow({
         menu.length > 0 || commands.length > 0 ? (
           // The ⋯ sits on the trailing track, centred on it like the chevrons below.
           <span className="relative -mx-2 flex justify-center self-start">
-            <OverflowMenu size="sm" label={title} triggerLabel={moreActions} title={moreActions}>
-              {commands.map((command) => (
-                <MenuItem
-                  key={command.id}
-                  {...(command.icon ? { leadingIcon: command.icon } : {})}
-                  {...(command.hint ? { description: command.hint } : {})}
-                  disabled={command.disabled === true || command.busy === true}
-                  onSelect={command.onPress}
-                >
-                  {command.label}
-                </MenuItem>
-              ))}
-              {commands.length > 0 && menu.length > 0 ? <MenuSeparator /> : null}
-              {menu.map((route) => (
-                <MenuItem
-                  key={route}
-                  onSelect={route === 'task' ? onOpenTask : onOpenSpecification}
-                >
-                  {openSubjectLabel(t, route === 'task' ? taskId : undefined)}
-                </MenuItem>
-              ))}
-            </OverflowMenu>
+            <HandoffMenu
+              label={title}
+              commands={commands}
+              menu={menu}
+              taskId={taskId}
+              onOpenSpecification={onOpenSpecification}
+              onOpenTask={onOpenTask}
+            />
           </span>
         ) : undefined
       }

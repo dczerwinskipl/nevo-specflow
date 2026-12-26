@@ -8,7 +8,12 @@ import type {
   WorkflowActionProjection,
   WorkflowHistory,
 } from '@nevo/specflow-contracts/workflow';
-import { openTaskChangeOf } from '../agent/agentAttempt';
+import {
+  agentStageOf,
+  continueRefusal,
+  openTaskChangeOf,
+  waitsForAnswer,
+} from '../agent/agentAttempt';
 
 /** Where an open finding stands: who said something about it last. */
 export type FindingStanding =
@@ -461,7 +466,15 @@ function agentTurnOf(
     case 'working':
       return named(agentAttempt.turn.waitingForOwner ? 'agentWaiting' : 'agentWorking', step);
     case 'ended':
-      return named('agentStopped', step);
+      return named(
+        waitsForAnswer(
+          { view: agentAttempt, stage: agentStageOf(agentAttempt) },
+          continueRefusal(agentAttempt),
+        )
+          ? 'agentWaiting'
+          : 'agentStopped',
+        step,
+      );
     default:
       return undefined;
   }

@@ -5,7 +5,7 @@ import { useAppServices } from '../../../../app/useAppServices';
 import { taskRowViewOf } from '../../list/taskListModel';
 import { taskRowLines } from '../../list/taskRowLine';
 import { taskKeys } from '../../queries';
-import { resolveInProgressWorkState, useTaskStepTitles } from '../../read-model';
+import { resolveInProgressWorkState, shownWorkState, useTaskStepTitles } from '../../read-model';
 import { agentWorksOn } from './automationModel';
 
 /** Where a Task stands, in the words of its row on the Tasks page. */
@@ -51,7 +51,7 @@ export function useAutomationTaskFacts(
         statusId: row.statusId,
         ...(row.runState !== undefined ? { runState: row.runState } : {}),
         ...(row.changesRequested ? { changesRequested: true } : {}),
-        ...(work ? { workState: work.state } : {}),
+        ...(work ? { workState: shownWorkState(work) } : {}),
       },
       t,
     );

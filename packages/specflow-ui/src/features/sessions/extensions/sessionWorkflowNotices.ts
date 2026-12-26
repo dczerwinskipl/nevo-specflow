@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 import type { SecondaryStackDefinition } from '@nevo/ui';
 import type { AgentTaskChange, SessionStepAttempt } from '@nevo/specflow-contracts/sessions';
+import type { AgentUnavailableOption } from '@nevo/specflow-contracts/workflow';
 import { defineUiExtensionPoint, type UiContribution } from '../../../app/ui-modules/contracts';
 
 /** Why the Composer currently holds another attempt command (`composerBusy`). */
@@ -45,8 +46,6 @@ export interface SessionWorkflowNoticeContext {
     readonly changes: readonly AgentTaskChange[];
     /** The caller may allow or deny the open one: a right of the Specification, not of the Session. */
     readonly canAnswer: boolean;
-    /** The owner answered and the agent stopped before it got the answer. */
-    readonly answerWaits: boolean;
   };
   /** The Turn running in the Session now: the Session itself shows that work. */
   readonly runningTurnId?: string;
@@ -72,6 +71,18 @@ export interface SessionWorkflowNoticeContext {
    * is called. Typing stays possible, and a kept request is still retried. Stable across renders.
    */
   readonly blockComposer: (reason: string) => () => void;
+  /**
+   * The stopped attempt waits for the owner's answer: the Composer asks for it in its empty field and
+   * its button is the ordinary Send, until the returned release is called. Stable across renders.
+   */
+  readonly expectAnswer: () => () => void;
+  /**
+   * Why the agent could not continue with the last message the Composer sent: nothing was sent, and
+   * the draft is kept. The notice shows it as it shows a refused Continue.
+   */
+  readonly messageRefusal?: AgentUnavailableOption;
+  /** Forgets `messageRefusal`: it was checked again, or the agent went on. Stable across renders. */
+  readonly dismissMessageRefusal: () => void;
   /**
    * Opens a file of the Session's workspace (its current version) in the Session's file viewer:
    * a tab beside the conversation, a pushed screen without a split. Absent: no such viewer here.

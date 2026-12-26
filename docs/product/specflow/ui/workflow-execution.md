@@ -105,7 +105,9 @@ In reading order:
    (the primary), **Stop agent** in the row's ⋯ ("More for ‹task›"); waiting — **Answer the
    question** (the Session), Stop agent (⋯); stopping — Open session; unknown — **Check outcome**,
    Open session; ready for your confirmation — **Confirm**, **Reject**, the Session in the ⋯;
-   stopped (without a result, a refused result, a Session never started) — one button:
+   the agent ended its Turn without a result — **Answer in the session**, the other commands in the
+   ⋯ (see [After the agent stops](#after-the-agent-stops));
+   stopped (any other end, a refused result, a Session never started) — one button:
    **Resume agent** (or **Retry start**), or **Switch agent…** while resuming is blocked now (see
    [Switch agent…](#switch-agent)); the other legal decisions (Switch agent… or Resume agent,
    Check again, **Take over…**) and the Session in the ⋯; a return that
@@ -972,15 +974,28 @@ Every other subject in the same checkout shows one note above its own content in
 
 ### After the agent stops
 
-- **Stopped without a result**: the row reads "Stopped, needs your decision" (yellow,
+- **The agent ended its Turn without a result** (`turn.end` is `no-result`, no proposal and no
+  return, and Continue is not refused): nothing went wrong, the step goes on. It is the row of an
+  agent that waits: "Waiting for your answer", `tool · time` with only when the Turn ended (the
+  agent may not have asked), and one line, "The step is not finished yet. Read the agent's last
+  message and reply." ("Czeka na Twoją odpowiedź", "Krok jeszcze trwa. Przeczytaj ostatnią wiadomość
+  agenta i odpisz."). SpecFlow never reads the message to guess whether it holds a question: every
+  such end is treated alike, in every step. The button is **Answer in the session**; the ⋯ holds
+  **Resume without an answer** (at once, without the note dialog: a note would be the answer),
+  **Switch agent…** and **Take over…**. The kept-work line below stays. Without a way to open the
+  Session, or while resuming is refused, the block reads as for any other stop. When the agent has not
+  got what the owner already wrote or answered (`ownerMessageWaits`), nobody waits for an answer: the
+  row reads "Agent stopped", **Resume agent** leads, and the note says only "Resume the agent to pass on
+  your message."
+- **Stopped for another reason, without a proposal**: the row reads "Stopped, needs your decision" (yellow,
   "stopped … ago"); an attention note that leads with why the agent stopped, from the attempt's
   `turn.end` (the Session's structured record of the Turn, never its error text), in one short
   sentence that names the attempt's provider when it is known: "Stopped by you.", "Claude reached
   its usage limit." ("Codex reached its rate limit.", "… its spending limit.", "… a limit."; without
   a known provider "Usage limit reached."), "Claude required signing in again.", "Codex reported
   an error.", "Stopped when SpecFlow shut down.", "The agent's process stopped unexpectedly.",
-  "Interrupted." (an interruption SpecFlow cannot attribute), "The turn failed.", or "Finished
-  without a result." (Polish: "Zatrzymano na Twoje żądanie.", "Osiągnięto limit użycia Claude.",
+  "Interrupted." (an interruption SpecFlow cannot attribute), or "The turn failed."
+  (Polish: "Zatrzymano na Twoje żądanie.", "Osiągnięto limit użycia Claude.",
   "Osiągnięto limit częstotliwości żądań Codex.", "Przerwano."); with no cause recorded, "The
   agent stopped without proposing a result." After a limit, "Limit resets at 2:20 PM." ("…
   tomorrow at 10:00 AM.", "… on Wednesday at 10:00 AM."; "Limit odnowi się o 14:20.", "… jutro o
@@ -1069,11 +1084,26 @@ view. Allow appears once the difference is read; when it cannot be read, **Retry
 and Deny still works. Without the right to answer the card says which permission that needs. A refused
 or lost answer is one sentence above the buttons, and the Session is read again. The header says
 "Response required". When the agent stopped before it heard the answer, the notice is back with
-"Resume the agent to pass on your answer." When the step ended before an answer, the attempt's record
+"Resume the agent to pass on your message." When the step ended before an answer, the attempt's record
 says so and links the note left in its place. A change replaced by a newer one is not shown.
 
+- **The agent waits for an answer** (it ended its Turn without a result, as in
+  [After the agent stops](#after-the-agent-stops)): not the card but a light note on the same
+  surface, the one that says another agent works in the checkout (`InlineNote`, info): "The step is
+  not finished yet. The agent is waiting for your answer." ("Krok jeszcze trwa. Agent czeka na Twoją
+  odpowiedź."; without `manage`, "… waiting for an answer."). It has no button: the answer in the
+  Composer is the action. The Composer's empty field reads "Reply to the agent…" and its button is
+  the ordinary **Send**; the message continues the same attempt. The note's ⋯ holds **Resume without
+  an answer**, **Switch agent…** and the routes. While the answer is sent or a command runs, a second
+  line says so and Resume without an answer waits. When the agent has not got a message of the owner
+  or the answer to a change of its Task (`ownerMessageWaits`), the card below stays, since **Resume
+  agent** passes it on.
+- **The answer is refused** (files changed since the agent stopped, or another reason the agent cannot
+  continue): the notice becomes the card of a refused Resume, with the same reason, details, Check
+  again and Switch agent…, and the line "Your message was not sent." The Composer keeps the text and
+  shows no alert of its own. After **Check again** the same answer can be sent.
 - **The agent can be resumed** (the projection's active attempt works in this Session, no Turn runs
-  in it): "Implementation · Attempt 2 · Interrupted" (or "· Result not accepted", or "· Did not
+  in it, any other end): "Implementation · Attempt 2 · Interrupted" (or "· Result not accepted", or "· Did not
   start"), where the attempt's `turn.end` names why it stopped in a few words instead of
   "Interrupted" ("Attempt 2 · Claude reached its usage limit.", "· Stopped by you.", "· Codex
   reported an error."), followed by "Limit resets at <time>." while a reported reset is
@@ -1670,7 +1700,9 @@ it. It is one dialog, opened in place from the Task's Now row, a stopped row on 
 Specification's NOW and the Session's workflow notice (no navigation through the Task).
 
 - **Which button leads** (owner, 2026-12-15 round 4): exactly one per stopped attempt, following
-  what can run now, never only why it stopped. Resume agent leads; **Switch agent…** leads while
+  what can run now, never only why it stopped. The one exception is an agent that ended its Turn without
+  a result and can be resumed: the answer leads there ([After the agent stops](#after-the-agent-stops)).
+  Otherwise Resume agent leads; **Switch agent…** leads while
   resuming is blocked: the Runtime starts no agent of the attempt's provider because the
   provider stopped a Turn on its limit (ADR 0030 decision 9), whatever stopped this attempt, or
   Continue was refused for another reason. Only the Runtime's answer disables Resume agent; the

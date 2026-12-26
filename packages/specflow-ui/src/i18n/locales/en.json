@@ -2414,6 +2414,7 @@
     },
     "composerPlaceholder": "Message {{agent}}…",
     "composerPlaceholderWorking": "Add an instruction for {{agent}}…",
+    "composerPlaceholderAnswer": "Reply to the agent…",
     "continueAttempt": "Resume with a message",
     "attemptMessage": {
       "state": {
@@ -2428,7 +2429,7 @@
         "delivered": "Given to the agent in this attempt. This does not show whether it acted on it.",
         "notDelivered": "The attempt ended before this message could be delivered."
       },
-      "continueRefused": "{{agent}} did not continue: {{reason}} When that is resolved, send a message or press Continue.",
+      "continueRefused": "{{agent}} did not continue: {{reason}} When that is resolved, send a message or resume the agent.",
       "continueResumeRefused": "{{agent}} did not continue: the provider refused to resume its conversation. Switch agent, resume the agent again or take over the step."
     },
     "limitStop": {
@@ -3724,6 +3725,8 @@
       "sessionFallback": "the agent’s session",
       "checkOutcome": "Check outcome",
       "continue": "Resume agent",
+      "continueWithoutAnswer": "Resume without an answer",
+      "messageWaits": "Resume the agent to pass on your message.",
       "retryStart": "Retry start",
       "line": {
         "working": "Agent working since {{since}}"
@@ -3817,8 +3820,10 @@
         "open": {
           "question": "Answer the question",
           "permission": "Answer the permission request",
-          "input": "Open the session"
-        }
+          "input": "Open the session",
+          "answer": "Answer in the session"
+        },
+        "answer": "The step is not finished yet. Read the agent’s last message and reply."
       }
     },
     "stopCause": {
@@ -3845,6 +3850,10 @@
         "cause": "{{cause}}"
       },
       "withMessage": "You can also resume with a message.",
+      "answer": {
+        "waiting": "The step is not finished yet. The agent is waiting for your answer.",
+        "waitingForOthers": "The step is not finished yet. The agent is waiting for an answer."
+      },
       "blocked": {
         "title": "The agent cannot resume",
         "changed_one": "{{count}} file changed since it stopped.",
@@ -3852,6 +3861,7 @@
         "changed_many": "{{count}} files changed since it stopped.",
         "changed_other": "{{count}} files changed since it stopped.",
         "gone": "Its session no longer exists.",
+        "messageKept": "Your message was not sent.",
         "details": "Blocker details"
       },
       "composerBlocked": "Resume is blocked — see above.",
@@ -4443,7 +4453,6 @@
       "loading": "Loading the change…",
       "unread": "The change could not be loaded.",
       "whoAnswers": "Answering needs permission to manage this specification.",
-      "onContinue": "Resume the agent to pass on your answer.",
       "closed": "The agent ended its work before you answered the request to change the Task.",
       "openNote": "Open note",
       "failed": {
@@ -4781,6 +4790,7 @@
         "escalated": "Escalated to the specification: {{tasks}}. Decide each task, or return the specification to an earlier step.",
         "broken": "The files of the task are inconsistent: restore them from Git.",
         "interrupted": "The agent stopped without a result: continue it, take it over or return the step.",
+        "awaitsAnswer": "The agent is waiting for your answer.",
         "outcomeUnknown": "Check on the task whether the agent has finished.",
         "outcomeUnknownSpecification": "Check in its session whether the agent has finished.",
         "sessionInput": "{{session}} waits for your input"

@@ -36,6 +36,10 @@ export type AttemptCase =
   /** This Project has no record of the attempt. */
   | 'unrecorded'
   | 'stopped'
+  /** Its agent ended its answer without finishing the step: it goes on with the owner's reply. */
+  | 'no-result'
+  /** The same, before it got what the owner wrote to it: Resume agent passes that on. */
+  | 'message-waits'
   | 'stopped-limit'
   | 'refused'
   | 'continue-refused'
@@ -185,9 +189,11 @@ function view(c: Exclude<AttemptCase, 'confirmation'>): AgentAttemptView {
                   ? { turnId: '', state: 'unrecorded' as const }
                   : c === 'stopped-limit'
                     ? { ...ended, end: limitStop() }
-                    : c === 'resume-refused' || c === 'resume-refused-no-switch'
-                      ? { ...ended, end: resumeRefusedStop() }
-                      : ended),
+                    : c === 'no-result' || c === 'message-waits'
+                      ? { ...ended, end: { cause: 'no-result' as const } }
+                      : c === 'resume-refused' || c === 'resume-refused-no-switch'
+                        ? { ...ended, end: resumeRefusedStop() }
+                        : ended),
   };
 
   return {
@@ -201,6 +207,7 @@ function view(c: Exclude<AttemptCase, 'confirmation'>): AgentAttemptView {
       : { provider: 'claude', model: 'sonnet' }),
     turn,
     turns: 1,
+    ...(c === 'message-waits' ? { ownerMessageWaits: true as const } : {}),
     ...(c === 'task-change'
       ? {
           taskChange: {

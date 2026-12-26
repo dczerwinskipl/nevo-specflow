@@ -104,7 +104,7 @@ import { transcriptItems, withAttemptEnds } from './conversation/transcriptItems
 import { TurnOutcomeEvent } from './conversation/TurnOutcomeEvent';
 import { AgentIdentity } from './conversation/AgentIdentity';
 import { ComposerNotice } from './conversation/ComposerNotice';
-import { TaskChangeAnswer, taskChangeAnswers } from './conversation/TaskChangeAnswer';
+import { TaskChangeAnswer } from './conversation/TaskChangeAnswer';
 import {
   SessionWorkflowHistoryEntries,
   SessionWorkflowNotices,
@@ -627,11 +627,12 @@ function ManagedSessionConversation({
     snapshot?.session.providerTitle ?? provider?.title ?? snapshot?.session.providerId ?? '';
   const agentWorking = !!agentAttempt && !!snapshot?.activeTurn;
   const taskChanges = snapshot?.session.agentAttempt?.taskChanges;
-  const answers = taskChangeAnswers(taskChanges);
   // The workflow step notice says the stopped attempt cannot be resumed now: no new message
   // continues it (typing stays possible; a kept request is still retried).
   const attemptBlocked =
     !!agentAttempt && !snapshot?.activeTurn && !state.pending ? state.attemptBlocked : undefined;
+  // The workflow step notice says the attempt waits for the owner's answer: an ordinary message.
+  const answerExpected = !!agentAttempt && !snapshot?.activeTurn && state.answerExpected;
   const free =
     !state.commandBusy &&
     // The workflow step notice's Resume agent is being sent: the Composer waits for it.
@@ -715,12 +716,6 @@ function ManagedSessionConversation({
                   attemptId: snapshot.session.agentAttempt.attemptId,
                   changes: taskChanges,
                   canAnswer: !!snapshot.session.capabilities.taskChange,
-                  answerWaits:
-                    !!agentAttempt &&
-                    !snapshot.activeTurn &&
-                    agentAttempt.messages.some(
-                      (message) => message.state === 'queued' && answers.has(message.messageId),
-                    ),
                 },
               }
             : {}),
@@ -735,6 +730,9 @@ function ManagedSessionConversation({
           canManage: snapshot.session.capabilities.manage,
           holdComposer: () => feed.holdAttempt(),
           blockComposer: feed.blockAttempt,
+          expectAnswer: feed.expectAnswer,
+          ...(state.sendRefusal ? { messageRefusal: state.sendRefusal } : {}),
+          dismissMessageRefusal: feed.dismissSendRefusal,
           openWorkspaceFile: (path: string) => openWorkspaceFile({ path }),
         }
       : undefined;
@@ -773,12 +771,12 @@ function ManagedSessionConversation({
   const sentToSession = state.outgoing.filter((message) => !sentWaiting.includes(message));
   const isEmpty = !snapshot?.entries.length && !state.outgoing.length;
   // The same action in every state; only what it does is named: with the attempt's agent stopped,
-  // a message continues the attempt.
+  // a message continues the attempt. An agent that waits for an answer just gets a message.
   const sendActionLabelKey = canCancel
     ? 'managedSession.cancel'
     : state.pending
       ? 'managedSession.retrySend'
-      : agentAttempt && !snapshot?.activeTurn
+      : agentAttempt && !snapshot?.activeTurn && !answerExpected
         ? 'managedSession.continueAttempt'
         : 'managedSession.send';
   const handleComposerSubmit = () => {
@@ -1261,8 +1259,10 @@ function ManagedSessionConversation({
                       </ComposerNotice>
                     ) : (
                       state.commandError &&
-                      // The unknown outcome alert above already says it (its single owner).
-                      !(unknownTurn && state.sendFailure === 'agent-outcome-unknown') && (
+                      // The unknown outcome alert above already says it (its single owner), and so
+                      // does the step notice that says why the agent cannot continue.
+                      !(unknownTurn && state.sendFailure === 'agent-outcome-unknown') &&
+                      !(state.sendRefusal && attemptBlocked !== undefined) && (
                         <ComposerNotice>
                           {state.sendFailure === 'unconfirmed' && state.pending ? (
                             // Outcome unknown: Retry (the Send button) confirms the same request; the
@@ -1454,7 +1454,9 @@ function ManagedSessionConversation({
                                 t(
                                   agentWorking && !unknownTurn
                                     ? 'managedSession.composerPlaceholderWorking'
-                                    : 'managedSession.composerPlaceholder',
+                                    : answerExpected
+                                      ? 'managedSession.composerPlaceholderAnswer'
+                                      : 'managedSession.composerPlaceholder',
                                   { agent: agentName },
                                 )
                               }

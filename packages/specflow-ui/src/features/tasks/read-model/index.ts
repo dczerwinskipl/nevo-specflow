@@ -21,6 +21,7 @@ export {
 export {
   TASK_STATUS_IDS,
   activeWorkLook,
+  shownWorkState,
   changesRequestedMark,
   getTaskStatePresentation,
   readyToContinueMark,

@@ -2149,6 +2149,7 @@
       "readArtifact": "Read artifact",
       "listArtifacts": "Listed artifacts",
       "viewArtifact": "Looked at artifact",
+      "fetchImage": "Fetched photos",
       "andMore": "{{label}} and {{count}} more"
     },
     "failureReason": {
@@ -2327,7 +2328,8 @@
           "question": "Asking you a question",
           "readArtifact": "Reading an artifact",
           "listArtifacts": "Listing artifacts",
-          "viewArtifact": "Looking at an artifact"
+          "viewArtifact": "Looking at an artifact",
+          "fetchImage": "Fetching photos"
         },
         "reasoning": "Thinking…",
         "responding": "Writing the answer",

@@ -2149,6 +2149,7 @@
       "readArtifact": "Odczytano artefakt",
       "listArtifacts": "Wylistowano artefakty",
       "viewArtifact": "Obejrzano artefakt",
+      "fetchImage": "Pobrano zdjęcia",
       "andMore": "{{label}} i {{count}} więcej"
     },
     "failureReason": {
@@ -2331,7 +2332,8 @@
           "question": "Zadaje Ci pytanie",
           "readArtifact": "Czyta artefakt",
           "listArtifacts": "Listuje artefakty",
-          "viewArtifact": "Ogląda artefakt"
+          "viewArtifact": "Ogląda artefakt",
+          "fetchImage": "Pobiera zdjęcia"
         },
         "reasoning": "Myśli…",
         "responding": "Pisze odpowiedź",

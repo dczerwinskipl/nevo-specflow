@@ -43,7 +43,7 @@ describe('Work history labels', () => {
   });
 
   it('says an artifact was read, listed or looked at, not a file', () => {
-    const tool = (text: string, operation: 'read' | 'list'): WorkSummary => ({
+    const tool = (text: string, operation: 'read' | 'list' | 'web'): WorkSummary => ({
       ...base,
       title: { text, complete: true },
       operation,
@@ -52,6 +52,7 @@ describe('Work history labels', () => {
     expect(workItemTitle(t, tool('read_artifact', 'read'))).toBe('Read artifact');
     expect(workItemTitle(t, tool('list_artifacts', 'list'))).toBe('Listed artifacts');
     expect(workItemTitle(t, tool('view_artifact', 'read'))).toBe('Looked at artifact');
+    expect(workItemTitle(t, tool('fetch_image', 'web'))).toBe('Fetched photos');
     expect(workItemTitle(t, tool('Read', 'read'))).toBe('Read file');
   });
 

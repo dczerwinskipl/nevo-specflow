@@ -29,6 +29,7 @@ import {
   branchUpdateError,
   resourcesForBranchUpdate,
   type BranchUpdateBase,
+  type BranchUpdateFrom,
   type BranchUpdateJournal,
   type BranchUpdatePlan,
 } from './model';
@@ -43,6 +44,8 @@ export interface BranchUpdateRequest {
   readonly specId: string;
   /** UUID chosen by the caller: the same id replays the same operation. */
   readonly operationId: string;
+  /** Absent: the integration branch. */
+  readonly from?: BranchUpdateFrom;
   readonly base: BranchUpdateBase;
   /** The `fingerprint` of the preview the owner saw. */
   readonly previewFingerprint: string;
@@ -60,8 +63,8 @@ export type BranchUpdateResult =
   | { readonly kind: 'operation'; readonly operation: BranchUpdateOperationView };
 
 /**
- * Updates the branch of `specId`'s checkout from its integration branch: rechecks the preview the
- * owner saw, reserves the journal, merges, and commits a clean merge in the same request. A merge
+ * Updates the branch of `specId`'s checkout from its integration branch, or from its own counterpart
+ * on the remote (`from: 'upstream'`, ADR 0044): rechecks the preview the owner saw, reserves the journal, merges, and commits a clean merge in the same request. A merge
  * with conflicts stops in `conflicts` and waits for the owner (Continue or Abort).
  */
 export async function updateBranch(
@@ -70,9 +73,15 @@ export async function updateBranch(
   hooks: BranchUpdateHooks = {},
   options: BranchUpdateReadOptions = {},
 ): Promise<BranchUpdateResult> {
+  const from = request.from ?? 'integration';
   const replay = await findBranchUpdateJournal(engine.context, request.operationId);
   if (replay !== undefined) {
-    if (replay.plan.specId !== request.specId || replay.plan.base !== request.base) {
+    const { specId, base, integration } = replay.plan;
+    if (
+      specId !== request.specId ||
+      base !== request.base ||
+      (integration.source === 'upstream') !== (from === 'upstream')
+    ) {
       throw branchUpdateError(
         'BRANCH_UPDATE_INVALID',
         'This operationId belongs to another branch update.',
@@ -89,7 +98,7 @@ export async function updateBranch(
   const target = (await backfillCreatedFor(engine, resolved.workspace))
     ? await resolveBranchUpdateTarget(engine, request.specId)
     : resolved;
-  const seen = await previewForTarget(engine, target);
+  const seen = await previewForTarget(engine, target, from);
   assertUpdatable(seen);
   if (seen.relation?.upToDate === true) {
     return { kind: 'up-to-date' };
@@ -99,7 +108,7 @@ export async function updateBranch(
     throw staleRefusal(seen);
   }
 
-  const preview = await afterDocumentCommits(engine, target, seen, options);
+  const preview = await afterDocumentCommits(engine, target, from, seen, options);
   if (preview.relation?.upToDate === true) {
     return { kind: 'up-to-date' };
   }
@@ -234,6 +243,7 @@ const staleRefusal = (preview: BranchUpdatePreview) =>
 async function afterDocumentCommits(
   engine: SpecFlowEngine,
   target: BranchUpdateTarget,
+  from: BranchUpdateFrom,
   seen: BranchUpdatePreview,
   options: BranchUpdateReadOptions,
 ): Promise<BranchUpdatePreview> {
@@ -248,7 +258,7 @@ async function afterDocumentCommits(
     workspaceId: target.workspace.workspaceId,
     root: target.root,
   });
-  const after = await previewForTarget(engine, target);
+  const after = await previewForTarget(engine, target, from);
   assertUpdatable(after);
   if (
     after.integration?.commit !== seen.integration?.commit ||

@@ -219,6 +219,7 @@ export {
   type ManualCommitRecoverMode,
   type ManualCommitScope,
 } from './specs/manual-commit';
+export { integrationName } from './specs/integration-branch';
 export {
   BranchUpdateError,
   abortBranchUpdate,
@@ -247,6 +248,7 @@ export {
   type BranchUpdateBlocker,
   type BranchUpdateConsequence,
   type BranchUpdateErrorCode,
+  type BranchUpdateFrom,
   type BranchUpdateOperationView,
   type BranchUpdatePreview,
   type BranchUpdateReadOptions,

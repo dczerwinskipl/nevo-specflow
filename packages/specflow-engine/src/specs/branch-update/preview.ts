@@ -41,13 +41,9 @@ import {
   resolveCommit,
   statusEntries,
 } from './git';
-import {
-  integrationName,
-  integrationTip,
-  resolveIntegrationBranch,
-  type ResolvedIntegrationBranch,
-} from '../integration-branch';
-import { resourcesForBranchUpdate, type IntegrationSource } from './model';
+import { integrationName, integrationTip, resolveIntegrationBranch } from '../integration-branch';
+import { findRemoteBranch } from '../../version-control/remote/branches';
+import { resourcesForBranchUpdate, type BranchUpdateFrom, type IntegrationSource } from './model';
 import { createdForOf } from './created-for';
 import { decideStartPoint, type StartPointVerdict } from './start-point';
 import { resolveBranchUpdateTarget, type BranchUpdateTarget } from './target';
@@ -58,6 +54,7 @@ export const BRANCH_UPDATE_PATHS_NAMED = 200;
 export type BranchUpdateBlockerKind =
   | 'integration-target-missing'
   | 'integration-branch-not-found'
+  | 'not-on-remote'
   | 'on-integration-branch'
   | 'branch-detached'
   | 'git-operation-in-progress'
@@ -79,7 +76,7 @@ export interface BranchUpdateBlocker {
   readonly remedy: string;
   /** `integration-target-missing`, `uncommitted-changes`: Close's blocker with its details. */
   readonly repository?: CloseRepositoryBlocker;
-  /** `integration-branch-not-found`, `on-integration-branch`, `branch-protected`. */
+  /** `integration-branch-not-found`, `not-on-remote`, `on-integration-branch`, `branch-protected`. */
   readonly branch?: string;
   /** `agent-turn`, `operation-in-progress`: what holds the checkout. */
   readonly holder?: ClaimHolder;
@@ -202,6 +199,16 @@ export type BranchUpdateStartPoint =
       readonly consequences: readonly BranchUpdateConsequence[];
     };
 
+/** The branch an update merges. */
+interface MergedBranch {
+  readonly branch: string;
+  readonly source: IntegrationSource;
+  /** The remote the tip was read from; absent: the local branch. */
+  readonly remote?: string;
+  /** Absent when neither the remote nor this repository has the branch. */
+  readonly commit?: string;
+}
+
 /** What the status read knows of the branch and its integration branch. */
 export interface BranchUpdatePreview {
   readonly specId: string;
@@ -209,14 +216,8 @@ export interface BranchUpdatePreview {
   readonly checkout: 'primary' | 'linked';
   readonly branch?: string;
   readonly head?: string;
-  readonly integration?: {
-    readonly branch: string;
-    readonly source: IntegrationSource;
-    /** The remote the tip was read from; absent: the local branch. */
-    readonly remote?: string;
-    /** Absent when neither the remote nor this repository has the branch. */
-    readonly commit?: string;
-  };
+  /** What the update merges: the integration branch, or the remote's counterpart (`upstream`). */
+  readonly integration?: MergedBranch;
   readonly relation?: {
     readonly ahead: number;
     readonly behind: number;
@@ -543,7 +544,7 @@ async function startPointOf(
   target: BranchUpdateTarget,
   branch: string | undefined,
   head: string,
-  integration: ResolvedIntegrationBranch & { readonly commit: string },
+  integration: MergedBranch & { readonly commit: string },
   mergeBaseOfHead: string | undefined,
 ): Promise<BranchUpdateStartPoint> {
   const { root } = target;
@@ -615,6 +616,92 @@ async function startPointOf(
   };
 }
 
+/** The integration branch an update merges, and what is wrong with it. */
+async function integrationSource(
+  target: BranchUpdateTarget,
+  branch: string | undefined,
+): Promise<{ readonly integration?: MergedBranch; readonly blockers: BranchUpdateBlocker[] }> {
+  if ('missing' in target.integration) {
+    return {
+      blockers: [
+        blocker(
+          'integration-target-missing',
+          'No integration branch is set for this Specification.',
+          'SpecFlow never assumes one: the branch to update from must be configured.',
+          'Set git.integrationTargetBranch in the project configuration (the candidates are listed).',
+          { repository: target.integration.missing },
+        ),
+      ],
+    };
+  }
+
+  const integration = await resolveIntegrationBranch(
+    target.root,
+    target.integration,
+    target.policy,
+  );
+  const blockers: BranchUpdateBlocker[] = [];
+  if (integration.commit === undefined) {
+    blockers.push(
+      blocker(
+        'integration-branch-not-found',
+        `There is no branch ${integration.branch}.`,
+        'Neither the remote, as of the last fetch, nor this repository has it.',
+        `Fetch, or create ${integration.branch} locally, then update.`,
+        { branch: integration.branch },
+      ),
+    );
+  }
+
+  if (branch === integration.branch) {
+    blockers.push(
+      blocker(
+        'on-integration-branch',
+        `This Specification is on ${branch} itself.`,
+        'An update merges the integration branch into another branch.',
+        'To bring in what the remote has, pull it: "nevo-specflow specs branch pull --integration".',
+        { branch },
+      ),
+    );
+  }
+
+  return { integration, blockers };
+}
+
+/** The branch of the same name on the remote as of the last fetch (ADR 0044). */
+async function upstreamSource(
+  target: BranchUpdateTarget,
+  branch: string | undefined,
+): Promise<{ readonly integration?: MergedBranch; readonly blockers: BranchUpdateBlocker[] }> {
+  if (branch === undefined) {
+    // The checkout's own blocker says it.
+    return { blockers: [] };
+  }
+
+  const published = await findRemoteBranch(
+    target.root,
+    branch,
+    target.policy.integrationTargetBranch,
+  );
+  if (published === undefined) {
+    return {
+      blockers: [
+        blocker(
+          'not-on-remote',
+          `${branch} is not on the remote.`,
+          'There is nothing to merge.',
+          'Push the branch first, or fetch if someone else pushed it.',
+          { branch },
+        ),
+      ],
+    };
+  }
+
+  const { remote, commit } = published;
+
+  return { integration: { branch, source: 'upstream', remote, commit }, blockers: [] };
+}
+
 /**
  * The preview of an update of `specId`'s branch, read for the target. No lock, no write (the claim
  * check only lists journals).
@@ -622,6 +709,7 @@ async function startPointOf(
 export async function previewForTarget(
   engine: SpecFlowEngine,
   target: BranchUpdateTarget,
+  from: BranchUpdateFrom,
 ): Promise<BranchUpdatePreview> {
   const { root } = target;
   const blockers: BranchUpdateBlocker[] = [];
@@ -660,43 +748,11 @@ export async function previewForTarget(
     );
   }
 
-  let integration: BranchUpdatePreview['integration'];
-  if ('missing' in target.integration) {
-    blockers.push(
-      blocker(
-        'integration-target-missing',
-        'No integration branch is set for this Specification.',
-        'SpecFlow never assumes one: the branch to update from must be configured.',
-        'Set git.integrationTargetBranch in the project configuration (the candidates are listed).',
-        { repository: target.integration.missing },
-      ),
-    );
-  } else {
-    integration = await resolveIntegrationBranch(root, target.integration, target.policy);
-    if (integration.commit === undefined) {
-      blockers.push(
-        blocker(
-          'integration-branch-not-found',
-          `There is no branch ${target.integration.branch}.`,
-          'Neither the remote, as of the last fetch, nor this repository has it.',
-          `Fetch, or create ${target.integration.branch} locally, then update.`,
-          { branch: target.integration.branch },
-        ),
-      );
-    }
-
-    if (branch !== undefined && branch === target.integration.branch) {
-      blockers.push(
-        blocker(
-          'on-integration-branch',
-          `This Specification is on ${branch} itself.`,
-          'An update merges the integration branch into another branch.',
-          'To bring in what the remote has, pull it: "nevo-specflow specs branch pull --integration".',
-          { branch },
-        ),
-      );
-    }
-  }
+  const { integration, blockers: sourceBlockers } =
+    from === 'upstream'
+      ? await upstreamSource(target, branch)
+      : await integrationSource(target, branch);
+  blockers.push(...sourceBlockers);
 
   if (branch !== undefined) {
     const refusal = engineCommitRefusal(target.policy.commits, branch);
@@ -755,21 +811,25 @@ export async function previewForTarget(
             'spec-records-changed',
             `${integrationName(integration)} changed this checkout's own Specification records.`,
             'SpecFlow does not merge its own execution state and documents from another branch.',
-            'Undo those changes on the integration branch, or merge with Git yourself.',
+            from === 'upstream'
+              ? 'Merge with Git yourself.'
+              : 'Undo those changes on the integration branch, or merge with Git yourself.',
             { paths: named(records) },
           ),
         );
       }
 
       consequences = await consequencesOf(engine, target, incoming);
-      startPoint = await startPointOf(
-        engine,
-        target,
-        branch,
-        head,
-        { ...integration, commit },
-        base,
-      );
+      if (from === 'integration') {
+        startPoint = await startPointOf(
+          engine,
+          target,
+          branch,
+          head,
+          { ...integration, commit },
+          base,
+        );
+      }
     }
   }
 
@@ -890,6 +950,7 @@ async function uncommittedOutside(
 export async function previewBranchUpdate(
   engine: SpecFlowEngine,
   specId: string,
+  from: BranchUpdateFrom = 'integration',
 ): Promise<BranchUpdatePreview> {
-  return previewForTarget(engine, await resolveBranchUpdateTarget(engine, specId));
+  return previewForTarget(engine, await resolveBranchUpdateTarget(engine, specId), from);
 }

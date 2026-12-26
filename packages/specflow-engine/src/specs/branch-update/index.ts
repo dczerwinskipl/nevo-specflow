@@ -36,6 +36,7 @@ export {
   resourcesForBranchUpdate,
   type BranchUpdateBase,
   type BranchUpdateErrorCode,
+  type BranchUpdateFrom,
   type BranchUpdateJournal,
   type BranchUpdateOutcome,
   type BranchUpdatePlan,

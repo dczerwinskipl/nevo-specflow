@@ -440,6 +440,16 @@ describe('journal transitions', () => {
     expect(branchUpdateMessage({ ...fromRemote, conflicts: 0, included: 0 }).subject).toBe(
       'spec(update): merge origin/main into spec/a',
     );
+    expect(() =>
+      parseBranchUpdateJournal(
+        PROJECT,
+        {
+          ...conflicts,
+          plan: { ...plan, integration: { ...plan.integration, source: 'upstream' } },
+        },
+        ID,
+      ),
+    ).toThrow(expect.objectContaining({ code: 'BRANCH_UPDATE_JOURNAL_CORRUPT' }));
   });
 
   it('refuses an illegal move and an incoherent record', () => {

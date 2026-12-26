@@ -78,7 +78,7 @@ export function integrationTip(
   );
 }
 
-/** How an integration branch is named to people: `origin/main`, or `main` for the local one. */
+/** How a merged branch is named to people: `origin/main`, or `main` for a local one. */
 export const integrationName = (integration: NamedIntegrationBranch): string =>
   integration.remote !== undefined
     ? `${integration.remote}/${integration.branch}`

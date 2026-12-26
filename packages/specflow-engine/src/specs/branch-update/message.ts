@@ -103,7 +103,7 @@ export function branchUpdateMessage(input: BranchUpdateMessageInput): BranchUpda
     trailers: [
       'Nevo-Action: branch-update',
       ...plan.occupants.map((specId) => `Nevo-Spec: ${specId}`),
-      `Nevo-Integration: ${integration.branch}`,
+      `Nevo-Integration: ${integrationName(integration)}`,
       `Nevo-Integration-Commit: ${integration.commit}`,
       `Nevo-Base: ${plan.base}`,
       ...(plan.bridge !== undefined ? [`Nevo-Assumes-Integrated: ${plan.bridge.startCommit}`] : []),
@@ -153,7 +153,7 @@ export interface SpecFlowTrailers {
     readonly sessionId: string;
     readonly agents: readonly TrailerAgent[];
   }[];
-  /** `Nevo-Integration` / `Nevo-Integration-Commit` of a branch update. */
+  /** `Nevo-Integration` (`main`, `origin/main`) and `Nevo-Integration-Commit` of a branch update. */
   readonly integration?: { readonly branch: string; readonly commit?: string };
   readonly conflicts?: number;
 }

@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { supportsAttrSource } from '../../src/git/attr-source';
 import { readBranchAgainstRemote } from '../../src/specs/branch-remote/state';
@@ -16,8 +16,10 @@ import {
 } from '../../src/specs/branch-remote';
 import { REMOTE_STATE_RELATIVE_PATH } from '../../src/specs/branch-remote/store';
 import {
+  continueBranchUpdate,
   previewBranchUpdate,
   readBranchCommits,
+  readContinueReadiness,
   updateBranch,
 } from '../../src/specs/branch-update';
 import { inspectCreateOptions } from '../../src/specs/create/inspect/options';
@@ -32,10 +34,7 @@ import { createGitRemotePort } from '../../src/version-control/remote/git-adapte
 
 const port = createGitRemotePort();
 const origin = { name: 'origin' };
-let sandbox: string;
-let bare: string;
-let work: string;
-let colleague: string;
+let directory: string;
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -47,20 +46,25 @@ async function commit(root: string, path: string, content: string): Promise<void
   git(root, 'commit', '-m', `change ${path}`);
 }
 
-function configure(root: string): void {
-  git(root, 'config', 'user.name', 'Test');
-  git(root, 'config', 'user.email', 'test@example.org');
-  git(root, 'config', 'core.hooksPath', join(sandbox, 'no-hooks'));
-}
+beforeAll(async () => {
+  directory = await realpath(await mkdtemp(join(tmpdir(), 'nevo-branch-remote-')));
+});
 
-const read = () =>
-  readBranchAgainstRemote(work, 'origin', { integration: 'main', occupants: [], commits: true });
+afterAll(() => rm(directory, { recursive: true, force: true }));
 
-beforeEach(async () => {
-  sandbox = await realpath(await mkdtemp(join(tmpdir(), 'nevo-branch-remote-')));
-  bare = join(sandbox, 'origin.git');
-  work = join(sandbox, 'work');
-  colleague = join(sandbox, 'colleague');
+/** A repository with a bare remote, and a colleague's clone of it. */
+async function openRepositories() {
+  const sandbox = await mkdtemp(join(directory, 'case-'));
+  const bare = join(sandbox, 'origin.git');
+  const work = join(sandbox, 'work');
+  const colleague = join(sandbox, 'colleague');
+  const hooks = join(sandbox, 'no-hooks');
+  const configure = (root: string) => {
+    git(root, 'config', 'user.name', 'Test');
+    git(root, 'config', 'user.email', 'test@example.org');
+    git(root, 'config', 'core.hooksPath', hooks);
+  };
+
   git(sandbox, 'init', '--bare', '-b', 'main', bare);
   git(sandbox, 'init', '-b', 'main', work);
   configure(work);
@@ -69,12 +73,17 @@ beforeEach(async () => {
   git(work, 'push', 'origin', 'main');
   git(sandbox, 'clone', bare, colleague);
   configure(colleague);
-});
 
-afterEach(() => rm(sandbox, { recursive: true, force: true }));
+  return { bare, work, colleague, hooks };
+}
 
-describe('a branch against its remote', () => {
+const readerOf = (work: string) => () =>
+  readBranchAgainstRemote(work, 'origin', { integration: 'main', occupants: [], commits: true });
+
+describe.concurrent('a branch against its remote', { timeout: 120_000 }, () => {
   it('goes from unpublished to in-sync, to-push, to-pull and diverged', async () => {
+    const { work, colleague } = await openRepositories();
+    const read = readerOf(work);
     git(work, 'switch', '-c', 'feature/a');
     await commit(work, 'specs/active/a/spec.md', 'record\n');
     await commit(work, 'app.txt', 'code\n');
@@ -122,6 +131,8 @@ describe('a branch against its remote', () => {
   });
 
   it('fetches without moving a local branch or a file, whatever refspec is configured', async () => {
+    const { work, colleague } = await openRepositories();
+    const read = readerOf(work);
     git(work, 'config', 'remote.origin.fetch', '+refs/*:refs/*');
     git(work, 'config', 'branch.main.remote', 'origin');
     await commit(work, 'own.txt', 'own\n');
@@ -150,6 +161,8 @@ describe('a branch against its remote', () => {
   });
 
   it('forgets a branch deleted on the remote, and keeps the last state when it cannot fetch', async () => {
+    const { work, bare } = await openRepositories();
+    const read = readerOf(work);
     git(work, 'switch', '-c', 'feature/a');
     git(work, 'push', 'origin', 'feature/a');
     expect((await read()).branch?.state).toBe('in-sync');
@@ -167,8 +180,10 @@ describe('a branch against its remote', () => {
   });
 });
 
-/** `work` as a SpecFlow project whose main is on the remote and in the colleague's clone. */
+/** {@link openRepositories}, with `work` as a SpecFlow project whose main is on the remote and in the colleague's clone. */
 async function openProject() {
+  const repositories = await openRepositories();
+  const { work, colleague } = repositories;
   await commit(work, '.gitignore', '.nevo/local/\n');
   await commit(
     work,
@@ -186,12 +201,12 @@ async function openProject() {
       target: { kind: 'new-worktree' },
     });
 
-  return { engine, create };
+  return { ...repositories, engine, create };
 }
 
-describe('push and pull', () => {
-  it('publishes, pushes and fast-forwards a branch, and never overwrites the remote', async () => {
-    const { engine, create } = await openProject();
+describe.concurrent('push and pull', { timeout: 120_000 }, () => {
+  it('publishes, pushes, fast-forwards and merges a branch, and never overwrites the remote', async () => {
+    const { engine, create, bare, work, colleague, hooks } = await openProject();
     const { specId, workspaceRoot: root } = await create('Shared');
     const branch = git(root, 'branch', '--show-current');
     const head = () => git(root, 'rev-parse', 'HEAD');
@@ -246,13 +261,51 @@ describe('push and pull', () => {
     expect(remoteHead()).toBe(theirs);
     expect(await pull()).toMatchObject({ result: { moved: false, reason: 'own-commits' } });
 
-    git(root, 'merge', '--no-edit', `origin/${branch}`);
+    const upstream = () => previewBranchUpdate(engine, specId, 'upstream');
+    const merge = async () => {
+      const operationId = randomUUID();
+      const { fingerprint: previewFingerprint } = await upstream();
+      const request = { specId, operationId, base: 'git' as const, previewFingerprint };
+
+      return updateBranch(engine, { ...request, from: 'upstream' });
+    };
+
+    expect(await merge()).toMatchObject({
+      operation: { stage: 'completed', integration: { branch, source: 'upstream' } },
+    });
+    expect(git(root, 'rev-parse', 'HEAD^2')).toBe(theirs);
+    expect(git(root, 'log', '-1', '--format=%s')).toBe(
+      `spec(update): merge origin/${branch} into ${branch}`,
+    );
+    expect((await push()).state).toMatchObject({ branch: { state: 'in-sync' } });
+
+    await commit(colleague, 'theirs.txt', 'theirs again\n');
+    git(colleague, 'fetch', 'origin');
+    git(colleague, 'merge', '--no-edit', `origin/${branch}`);
+    git(colleague, 'push', 'origin', branch);
+    await commit(root, 'theirs.txt', 'mine\n');
+    await fetchProjectRemote(engine);
+    const stopped = await merge();
+    expect(stopped).toMatchObject({
+      operation: { stage: 'conflicts', conflicts: [{ path: 'theirs.txt' }] },
+    });
+    await writeFile(join(root, 'theirs.txt'), 'both\n');
+    const id = {
+      specId,
+      operationId: 'operation' in stopped ? stopped.operation.operationId : '',
+    };
+    const { reviewFingerprint } = await readContinueReadiness(engine, id);
+    expect(await continueBranchUpdate(engine, { ...id, reviewFingerprint })).toMatchObject({
+      stage: 'completed',
+      outcome: 'merged',
+    });
+    const published = remoteHead();
     const hook = async (path: string, text: string) => {
       await mkdir(dirname(path), { recursive: true });
       await writeFile(path, `#!/bin/sh\necho "${text}" >&2\nexit 1\n`, { mode: 0o755 });
     };
 
-    const local = join(sandbox, 'no-hooks', 'pre-push');
+    const local = join(hooks, 'pre-push');
     await hook(local, 'lint failed');
     await expect(push()).rejects.toMatchObject({
       code: 'PUSH_REFUSED',
@@ -264,11 +317,21 @@ describe('push and pull', () => {
       code: 'PUSH_REFUSED',
       details: { refusedBy: 'remote', detail: expect.stringContaining('frozen') as string },
     });
-    expect(remoteHead()).toBe(theirs);
-  }, 120_000);
+    expect(remoteHead()).toBe(published);
+
+    await rm(join(bare, 'hooks', 'pre-receive'));
+    const [slug] = await readdir(join(root, 'specs', 'active'));
+    const record = `specs/active/${slug!}/notes.md`;
+    await commit(colleague, record, 'theirs\n');
+    git(colleague, 'push', 'origin', branch);
+    await fetchProjectRemote(engine);
+    expect(await upstream()).toMatchObject({
+      blockers: [{ kind: 'spec-records-changed', paths: [record] }],
+    });
+  });
 
   it('fast-forwards the local integration branch, checked out or not', async () => {
-    const { engine } = await openProject();
+    const { engine, bare, work, colleague } = await openProject();
     const main = () => git(work, 'rev-parse', 'main');
     const publish = async (content: string) => {
       await commit(colleague, 'theirs.txt', content);
@@ -315,93 +378,97 @@ describe('push and pull', () => {
     git(bare, 'update-ref', '-d', 'refs/heads/main');
     expect(await pull()).toEqual({ moved: false, reason: 'not-on-remote' });
     expect(await inspectCreateOptions(engine)).toMatchObject({ defaultBaseRef: 'HEAD' });
-  }, 60_000);
+  });
 });
 
-describe('a project whose local main has commits of its own (#465)', () => {
-  it('creates and updates Specifications from the branch of the remote', async () => {
-    const { engine, create } = await openProject();
-    await commit(work, 'own.txt', 'own\n');
-    git(work, 'switch', '-c', 'merged-feature');
-    await commit(work, 'feature.txt', 'squash-merged before\n');
-    // Only a fetch can bring this one.
-    await commit(colleague, 'theirs.txt', 'theirs\n');
-    git(colleague, 'push', 'origin', 'main');
-    const published = git(colleague, 'rev-parse', 'HEAD');
+describe.concurrent(
+  'a project whose local main has commits of its own (#465)',
+  { timeout: 120_000 },
+  () => {
+    it('creates and updates Specifications from the branch of the remote', async () => {
+      const { engine, create, bare, work, colleague } = await openProject();
+      await commit(work, 'own.txt', 'own\n');
+      git(work, 'switch', '-c', 'merged-feature');
+      await commit(work, 'feature.txt', 'squash-merged before\n');
+      // Only a fetch can bring this one.
+      await commit(colleague, 'theirs.txt', 'theirs\n');
+      git(colleague, 'push', 'origin', 'main');
+      const published = git(colleague, 'rev-parse', 'HEAD');
 
-    const spec = await create('From origin');
-    const root = spec.workspaceRoot;
-    // The Engine's own scaffold commit is all the branch has beyond the remote's main.
-    expect(git(root, 'rev-parse', 'HEAD~1')).toBe(published);
-    const { workspaces } = await engine.readRegistry();
-    expect(workspaces.find((entry) => entry.workspaceId === spec.workspaceId)).toMatchObject({
-      startedFrom: 'main',
-    });
-    expect(await inspectCreateOptions(engine)).toMatchObject({
-      defaultBaseRef: 'refs/remotes/origin/main',
-      defaultBaseConfig: { status: 'usable' },
-    });
-    const { worktrees } = openVersionControl(engine);
-    const planned = { slug: 'planned', shortId: '12345678', key: 'nevo-9' };
-    expect(await worktrees.plan({ ...planned, baseRefOverride: 'HEAD' })).toMatchObject({
-      baseCommit: git(work, 'rev-parse', 'HEAD'),
-      startedFrom: 'merged-feature',
-    });
-    await expect(
-      worktrees.plan({ ...planned, baseRefOverride: 'refs/remotes/fork/main' }),
-    ).rejects.toMatchObject({ code: 'BASE_REF_NOT_FOUND' });
+      const spec = await create('From origin');
+      const root = spec.workspaceRoot;
+      // The Engine's own scaffold commit is all the branch has beyond the remote's main.
+      expect(git(root, 'rev-parse', 'HEAD~1')).toBe(published);
+      const { workspaces } = await engine.readRegistry();
+      expect(workspaces.find((entry) => entry.workspaceId === spec.workspaceId)).toMatchObject({
+        startedFrom: 'main',
+      });
+      expect(await inspectCreateOptions(engine)).toMatchObject({
+        defaultBaseRef: 'refs/remotes/origin/main',
+        defaultBaseConfig: { status: 'usable' },
+      });
+      const { worktrees } = openVersionControl(engine);
+      const planned = { slug: 'planned', shortId: '12345678', key: 'nevo-9' };
+      expect(await worktrees.plan({ ...planned, baseRefOverride: 'HEAD' })).toMatchObject({
+        baseCommit: git(work, 'rev-parse', 'HEAD'),
+        startedFrom: 'merged-feature',
+      });
+      await expect(
+        worktrees.plan({ ...planned, baseRefOverride: 'refs/remotes/fork/main' }),
+      ).rejects.toMatchObject({ code: 'BASE_REF_NOT_FOUND' });
 
-    await commit(colleague, 'later.txt', 'later\n');
-    git(colleague, 'push', 'origin', 'main');
-    await fetchProjectRemote(engine);
-    const tip = git(colleague, 'rev-parse', 'HEAD');
-    const preview = await previewBranchUpdate(engine, spec.specId);
-    expect(preview).toMatchObject({
-      blockers: [],
-      integration: { branch: 'main', remote: 'origin', commit: tip },
-      relation: { ahead: 1, behind: 1 },
-    });
-    expect(
-      await readBranchCommits(engine, { specId: spec.specId, range: 'incoming' }),
-    ).toMatchObject({ total: 1, integration: { remote: 'origin', commit: tip } });
-    if (await supportsAttrSource(process.cwd())) {
-      const incoming = await readRangeChanges(
-        engine,
-        spec.specId,
-        preview.relation!.mergeBase!,
-        tip,
-        () => Promise.resolve(() => false),
-        'branch',
+      await commit(colleague, 'later.txt', 'later\n');
+      git(colleague, 'push', 'origin', 'main');
+      await fetchProjectRemote(engine);
+      const tip = git(colleague, 'rev-parse', 'HEAD');
+      const preview = await previewBranchUpdate(engine, spec.specId);
+      expect(preview).toMatchObject({
+        blockers: [],
+        integration: { branch: 'main', remote: 'origin', commit: tip },
+        relation: { ahead: 1, behind: 1 },
+      });
+      expect(
+        await readBranchCommits(engine, { specId: spec.specId, range: 'incoming' }),
+      ).toMatchObject({ total: 1, integration: { remote: 'origin', commit: tip } });
+      if (await supportsAttrSource(process.cwd())) {
+        const incoming = await readRangeChanges(
+          engine,
+          spec.specId,
+          preview.relation!.mergeBase!,
+          tip,
+          () => Promise.resolve(() => false),
+          'branch',
+        );
+        expect(incoming.files.map((file) => file.path)).toEqual(['later.txt']);
+      }
+
+      expect(
+        await updateBranch(engine, {
+          specId: spec.specId,
+          operationId: randomUUID(),
+          base: 'git',
+          previewFingerprint: preview.fingerprint,
+        }),
+      ).toMatchObject({ operation: { stage: 'completed', integration: { remote: 'origin' } } });
+      expect(git(root, 'log', '-1', '--format=%s %P')).toMatch(
+        new RegExp(`^spec\\(update\\): merge origin/main into .* ${tip}$`, 'u'),
       );
-      expect(incoming.files.map((file) => file.path)).toEqual(['later.txt']);
-    }
 
-    expect(
-      await updateBranch(engine, {
-        specId: spec.specId,
-        operationId: randomUUID(),
-        base: 'git',
-        previewFingerprint: preview.fingerprint,
-      }),
-    ).toMatchObject({ operation: { stage: 'completed', integration: { remote: 'origin' } } });
-    expect(git(root, 'log', '-1', '--format=%s %P')).toMatch(
-      new RegExp(`^spec\\(update\\): merge origin/main into .* ${tip}$`, 'u'),
-    );
+      const local = await createSpecificationFromRequestForTesting(engine, {
+        title: 'From local main',
+        archetype: { id: 'minimal', version: 1 },
+        target: { kind: 'new-worktree', baseRef: 'main' },
+      });
+      expect((await previewBranchUpdate(engine, local.specId)).startPoint).toMatchObject({
+        status: 'available',
+        inLocalIntegration: true,
+      });
 
-    const local = await createSpecificationFromRequestForTesting(engine, {
-      title: 'From local main',
-      archetype: { id: 'minimal', version: 1 },
-      target: { kind: 'new-worktree', baseRef: 'main' },
+      // Offline, with no recent attempt to excuse the fetch: the last fetched state is used.
+      await rename(bare, `${bare}.gone`);
+      await rm(join(engine.context.project.stateRoot, REMOTE_STATE_RELATIVE_PATH));
+      const offline = await create('Offline');
+      expect(git(offline.workspaceRoot, 'rev-parse', 'HEAD~1')).toBe(tip);
     });
-    expect((await previewBranchUpdate(engine, local.specId)).startPoint).toMatchObject({
-      status: 'available',
-      inLocalIntegration: true,
-    });
-
-    // Offline, with no recent attempt to excuse the fetch: the last fetched state is used.
-    await rename(bare, `${bare}.gone`);
-    await rm(join(engine.context.project.stateRoot, REMOTE_STATE_RELATIVE_PATH));
-    const offline = await create('Offline');
-    expect(git(offline.workspaceRoot, 'rev-parse', 'HEAD~1')).toBe(tip);
-  }, 120_000);
-});
+  },
+);

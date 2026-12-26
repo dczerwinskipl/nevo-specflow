@@ -1,5 +1,4 @@
-import type { PageBrowser } from './browser/port';
-import { drawPictures, windowHeight } from './drawing';
+import type { PageDrawer } from './drawer/port';
 import { PictureRefusal, type PagePictures } from './port';
 
 /** Browsers at once in one Runtime. */
@@ -47,7 +46,7 @@ function createSlots(count: number) {
   };
 }
 
-/** `work`, or the reason of `signal`: a page can hang so that `work` never settles. */
+/** `work`, or the reason of `signal` at once: `work` ends only when its program is gone. */
 function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
     const stop = () => {
@@ -66,13 +65,13 @@ function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 }
 
 export function createPagePictures(options: {
-  readonly browser: PageBrowser;
+  readonly drawer: PageDrawer;
   readonly limitMs?: number;
 }): PagePictures {
-  const { browser, limitMs = CALL_LIMIT_MS } = options;
+  const { drawer, limitMs = CALL_LIMIT_MS } = options;
   const slots = createSlots(BROWSERS);
   const closing = new AbortController();
-  /** The browsers that are not closed yet, also of calls that already ended. */
+  /** The calls whose browser may still run, also when they already answered. */
   const open = new Set<Promise<void>>();
 
   return {
@@ -90,7 +89,7 @@ export function createPagePictures(options: {
 
         if (!limit.aborted) {
           return new PictureRefusal(
-            'The browser stopped while it was drawing this page. Go on without a picture, and say in your answer that you have not seen how it looks.',
+            'The program that draws this page ended before there was a picture. The page may write or return far too much at once. Correct it, or go on without a picture and say in your answer that you have not seen how it looks.',
             { cause: error },
           );
         }
@@ -104,38 +103,41 @@ export function createPagePictures(options: {
         );
       };
 
+      const gone = Promise.withResolvers<void>();
+      open.add(gone.promise);
+      const leave = () => {
+        open.delete(gone.promise);
+        gone.resolve();
+      };
+
       try {
         await slots.take(stop);
       } catch (error) {
+        leave();
+
         throw refusal(true, error);
       }
 
-      const opening = browser.open({
-        document: request.document,
-        width: request.width,
-        height: windowHeight(request.width),
-        theme: request.theme,
-      });
+      const starting = drawer.start(request, stop);
       try {
         return await unlessAborted(
-          opening.then((page) => drawPictures(page, request)),
+          starting.then(({ answer }) => answer),
           stop,
         );
       } catch (error) {
         throw refusal(false, error);
       } finally {
         // The answer does not wait for it, the next browser does.
-        const closed = opening
-          .then((page) => page.close())
+        void starting
+          .then((drawing) => drawing.end())
           .catch(() => undefined)
           .finally(() => {
-            open.delete(closed);
             slots.release();
+            leave();
           });
-        open.add(closed);
       }
     },
-    sweep: () => browser.sweep(),
+    sweep: () => drawer.sweep(),
     async close() {
       closing.abort();
       await Promise.all(open);

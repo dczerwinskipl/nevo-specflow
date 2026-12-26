@@ -1,4 +1,4 @@
-import { createInstalledBrowser } from './browser/page';
+import { createDrawerProcess } from './drawer/process';
 import { createPagePictures } from './page-pictures';
 import type { PagePictures } from './port';
 
@@ -14,4 +14,4 @@ export {
 export const createWorkstationPagePictures = (options: {
   readonly executable?: string;
   readonly owner: string;
-}): PagePictures => createPagePictures({ browser: createInstalledBrowser(options) });
+}): PagePictures => createPagePictures({ drawer: createDrawerProcess(options) });

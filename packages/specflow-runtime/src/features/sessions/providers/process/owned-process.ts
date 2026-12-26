@@ -39,7 +39,8 @@ const exitGraceMs = 500;
 
 export async function launchOwnedProcess(options: {
   invocationId: string;
-  scope: InvocationScope;
+  /** Closed when the process is gone. */
+  scope: Pick<InvocationScope, 'close'>;
   executable: string;
   args: readonly string[];
   cwd: string;

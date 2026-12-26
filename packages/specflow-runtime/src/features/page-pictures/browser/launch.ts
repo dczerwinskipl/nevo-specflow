@@ -1,23 +1,10 @@
-import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type * as Playwright from 'playwright-core';
 
 import type { ArtifactFrameTheme } from '@nevo/specflow-contracts/sessions';
 
-import { projectProviderEnvironment } from '../../sessions';
 import { PictureRefusal } from '../port';
-
-/** Loaded with the first picture: most Runtimes never take one. The product carries it as files. */
-function chromium(): Playwright.BrowserType {
-  const require = createRequire(import.meta.url);
-  const packaged = new URL('./native/playwright-core/index.js', import.meta.url);
-
-  return (
-    require(existsSync(packaged) ? fileURLToPath(packaged) : 'playwright-core') as typeof Playwright
-  ).chromium;
-}
 
 /**
  * The second wall behind the refusal of every request: a proxy that does not exist, for loopback too,
@@ -35,6 +22,8 @@ const START_LIMIT_MS = 15_000;
 
 /** Starts the browser over a pipe, never a port, with a new profile and its own sandbox on. */
 export async function launchBrowser(options: {
+  /** The file of `playwright-core` to load. */
+  readonly driver: string;
   readonly executable: string;
   readonly profile: string;
   readonly width: number;
@@ -42,21 +31,22 @@ export async function launchBrowser(options: {
   readonly theme: ArtifactFrameTheme;
   readonly extraArguments?: readonly string[];
 }): Promise<Playwright.BrowserContext> {
-  const library = chromium();
+  const { chromium } = createRequire(import.meta.url)(options.driver) as typeof Playwright;
   try {
-    return await library.launchPersistentContext(options.profile, {
+    return await chromium.launchPersistentContext(options.profile, {
       executablePath: options.executable,
       headless: true,
       // Without it the content of an agent would run with the rights of the user.
       chromiumSandbox: true,
       args: [...NO_NETWORK, ...(options.extraArguments ?? [])],
-      env: { ...projectProviderEnvironment({ host: process.env }).values },
+      // On Linux it keeps a directory of its own beside the profile, which one that is killed leaves.
+      ...(process.platform === 'linux' ? { env: { ...process.env, TMPDIR: options.profile } } : {}),
       artifactsDir: join(options.profile, 'artifacts'),
       viewport: { width: options.width, height: options.height },
       colorScheme: options.theme,
       serviceWorkers: 'block',
       acceptDownloads: false,
-      // The Runtime handles its own signals.
+      // The program ends at once at a signal, and its exit kills the browser.
       handleSIGINT: false,
       handleSIGTERM: false,
       handleSIGHUP: false,

@@ -98,6 +98,21 @@ export async function bundleProduct(input: BundleInput): Promise<BundleResult> {
     logLevel: 'silent',
   });
 
+  // The process that draws a page for an agent, so that no page can end the Runtime.
+  await build({
+    absWorkingDir: cwd,
+    entryPoints: [
+      fileURLToPath(new URL('../../specflow-runtime/src/page-drawer.ts', import.meta.url)),
+    ],
+    outfile: join(dirname(outfile), 'page-drawer.js'),
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: 'node24',
+    packages: 'bundle',
+    logLevel: 'silent',
+  });
+
   copyProductUiAssets(
     input.uiSourceDir ?? resolve(cwd, '..', 'specflow-ui', 'dist'),
     dirname(outfile),

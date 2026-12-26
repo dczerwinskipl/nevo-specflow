@@ -6,8 +6,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { findBrowser, usualBrowsers } from './browser/find';
 import { reportOf } from './browser/page-scripts';
 import type { BrowserPage, PictureFormat } from './browser/port';
+import type { Drawing } from './drawer/port';
+import { drawPictures } from './drawing';
 import { createPagePictures } from './page-pictures';
-import type { PageReport, PictureRequest } from './port';
+import type { PagePicturesTaken, PageReport, PictureRequest } from './port';
 
 const KIB = 1024;
 const report = (height: number): PageReport => ({
@@ -47,7 +49,6 @@ function fakePage(
 
       return Promise.resolve(Buffer.alloc(bytes(format, strip.top)));
     }),
-    close: vi.fn(() => Promise.resolve()),
   } satisfies BrowserPage;
 
   return { page, strips, window: () => window };
@@ -62,18 +63,10 @@ const request = (changes: Partial<PictureRequest> = {}): PictureRequest => ({
   part: 1,
   ...changes,
 });
-const service = (page: BrowserPage, limitMs?: number) =>
-  createPagePictures({
-    browser: { open: () => Promise.resolve(page), sweep: () => Promise.resolve() },
-    ...(limitMs === undefined ? {} : { limitMs }),
-  });
-const running = new AbortController().signal;
-const never = () => new Promise<never>(() => undefined);
-
 describe('pictures of a page', () => {
   it('cuts a page into even parts, three in one answer', async () => {
     const { page, strips } = fakePage(7000);
-    const first = await service(page).take(request(), running);
+    const first = await drawPictures(page, request());
     expect(first.parts).toBe(5);
     expect(strips).toEqual([
       { top: 0, height: 1400 },
@@ -81,35 +74,35 @@ describe('pictures of a page', () => {
       { top: 2800, height: 1400 },
     ]);
     strips.length = 0;
-    expect((await service(page).take(request({ part: 4 }), running)).pictures).toHaveLength(2);
+    expect((await drawPictures(page, request({ part: 4 }))).pictures).toHaveLength(2);
     expect(strips.at(-1)).toEqual({ top: 5600, height: 1400 });
-    await expect(service(page).take(request({ part: 6 }), running)).rejects.toThrow('only 5 parts');
+    await expect(drawPictures(page, request({ part: 6 }))).rejects.toThrow('only 5 parts');
 
     const short = fakePage(300);
-    await service(short.page).take(request(), running);
+    await drawPictures(short.page, request());
     expect(short.strips).toEqual([{ top: 0, height: 300 }]);
     expect(short.page.resize).not.toHaveBeenCalled();
     const phone = fakePage(5000);
-    await service(phone.page).take(request({ area: 'screen', width: 390 }), running);
+    await drawPictures(phone.page, request({ area: 'screen', width: 390 }));
     expect(phone.strips).toEqual([{ top: 0, height: 844 }]);
-    await expect(service(fakePage(16_001).page).take(request(), running)).rejects.toThrow('16001');
+    await expect(drawPictures(fakePage(16_001).page, request())).rejects.toThrow('16001');
   });
 
   it('scrolls a page that grows with its window, and not one with a margin over a whole screen', async () => {
     const hero = fakePage(() => hero.window() + 1500);
-    const taken = await service(hero.page).take(request(), running);
+    const taken = await drawPictures(hero.page, request());
     expect(taken).toMatchObject({ sizedByWindow: true, parts: 3, report: { height: 2400 } });
     expect(hero.strips.map(({ top }) => top)).toEqual([0, 900, 1800]);
 
     const margin = fakePage(() => margin.window() + 21);
-    const whole = await service(margin.page).take(request(), running);
+    const whole = await drawPictures(margin.page, request());
     expect(whole).toMatchObject({ sizedByWindow: false, parts: 1, report: { height: 921 } });
     expect(margin.strips).toEqual([{ top: 0, height: 921 }]);
   });
 
   it('returns the smaller format within the limits of one picture and of one answer', async () => {
     const take = async (bytes: Parameters<typeof fakePage>[1]) =>
-      (await service(fakePage(4800, bytes).page).take(request(), running)).pictures.map(
+      (await drawPictures(fakePage(4800, bytes).page, request())).pictures.map(
         ({ data, mediaType }) => [mediaType, data.length / KIB],
       );
     const png = 'image/png';
@@ -134,7 +127,7 @@ describe('pictures of a page', () => {
     page.step.mockResolvedValueOnce(undefined);
     page.step.mockResolvedValueOnce({ reason: 'Nothing says "Menu".', found: ['Book'] });
     const steps = [{ click: 'A' }, { click: 'Menu' }, { click: 'B' }];
-    const taken = await service(page).take(request({ steps }), running);
+    const taken = await drawPictures(page, request({ steps }));
     expect(taken.failedStep).toEqual({ step: 2, reason: 'Nothing says "Menu".', found: ['Book'] });
     expect(taken.pictures).toHaveLength(1);
     expect(page.step).toHaveBeenCalledTimes(2);
@@ -142,28 +135,37 @@ describe('pictures of a page', () => {
 });
 
 describe('the browsers of a Runtime', () => {
-  it('runs two at once and starts the next when one is closed', async () => {
+  const running = new AbortController().signal;
+  const never = () => new Promise<never>(() => undefined);
+  const taken: PagePicturesTaken = {
+    report: report(100),
+    sizedByWindow: false,
+    parts: 1,
+    pictures: [],
+  };
+  const service = (start: () => Promise<Drawing>, limitMs?: number) =>
+    createPagePictures({
+      drawer: { start, sweep: () => Promise.resolve() },
+      ...(limitMs === undefined ? {} : { limitMs }),
+    });
+
+  it('runs two at once and starts the next when one is gone', async () => {
     let open = 0;
     let most = 0;
-    const closes: (() => void)[] = [];
-    const pictures = createPagePictures({
-      browser: {
-        sweep: () => Promise.resolve(),
-        open: () => {
-          most = Math.max(most, ++open);
+    const ends: (() => void)[] = [];
+    const pictures = service(() => {
+      most = Math.max(most, ++open);
 
-          return Promise.resolve({
-            ...fakePage(100).page,
-            close: () =>
-              new Promise<void>((resolve) =>
-                closes.push(() => {
-                  open--;
-                  resolve();
-                }),
-              ),
-          });
-        },
-      },
+      return Promise.resolve({
+        answer: Promise.resolve(taken),
+        end: () =>
+          new Promise<void>((resolve) =>
+            ends.push(() => {
+              open--;
+              resolve();
+            }),
+          ),
+      });
     });
     const calls = [1, 2, 3].map(() => pictures.take(request(), running));
     const stopped = new AbortController();
@@ -173,39 +175,43 @@ describe('the browsers of a Runtime', () => {
     expect(open).toBe(2);
     stopped.abort();
     await expect(waiting).rejects.toThrow('stopped');
-    closes.shift()!();
+    ends.shift()!();
     await calls[2];
     expect(most).toBe(2);
     const closed = pictures.close();
-    closes.splice(0).forEach((close) => {
-      close();
+    ends.splice(0).forEach((end) => {
+      end();
     });
     await closed;
     expect(open).toBe(0);
   });
 
-  it.each([
-    ['never loads', { load: never }],
-    ['never answers', { inspect: never }],
-  ])('ends a page that %s at the limit and closes its browser', async (_name, hang) => {
-    const { page } = fakePage(100);
-    const pictures = service({ ...page, ...hang }, 50);
-    await expect(pictures.take(request(), running)).rejects.toThrow('may never end');
-    await pictures.close();
-    expect(page.close).toHaveBeenCalledOnce();
-    await expect(pictures.take(request(), running)).rejects.toThrow('stopped');
+  it('ends at the limit, and says so when only the wait took too long', async () => {
+    const end = vi.fn(never);
+    const busy = service(() => Promise.resolve({ answer: never(), end }), 100);
+    const calls = [1, 2].map(() => busy.take(request(), running));
+    const waiting = busy.take(request(), running);
+    await Promise.all([
+      ...calls.map((call) => expect(call).rejects.toThrow('may never end')),
+      expect(waiting).rejects.toThrow('Other pictures'),
+    ]);
+    expect(end).toHaveBeenCalledTimes(2);
   });
 
-  it('says so when only the wait took too long, and when the browser crashed', async () => {
-    const { page } = fakePage(100);
-    const busy = service({ ...page, load: never }, 100);
-    const calls = [1, 2].map(() => busy.take(request(), running).catch(() => undefined));
-    page.close.mockImplementation(never);
-    await expect(busy.take(request(), running)).rejects.toThrow('Other pictures');
-    await Promise.all(calls);
-
-    const crashed = service({ ...page, load: () => Promise.reject(new Error('Target crashed')) });
-    await expect(crashed.take(request(), running)).rejects.toThrow('The browser stopped');
+  it('waits at its end for a call that still runs, and takes no more', async () => {
+    const starting = Promise.withResolvers<Drawing>();
+    const pictures = service(() => starting.promise);
+    const call = pictures.take(request(), running).catch((error: Error) => error.message);
+    await Promise.resolve();
+    let closed = false;
+    const closing = pictures.close().then(() => {
+      closed = true;
+    });
+    expect(await call).toContain('stopped');
+    expect(closed).toBe(false);
+    starting.resolve({ answer: never(), end: () => Promise.resolve() });
+    await closing;
+    await expect(pictures.take(request(), running)).rejects.toThrow('stopped');
   });
 });
 

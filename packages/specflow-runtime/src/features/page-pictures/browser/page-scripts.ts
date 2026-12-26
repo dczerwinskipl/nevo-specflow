@@ -77,7 +77,7 @@ export const FIELDS = visibleTexts(
 );
 
 const LONGEST_NAME = 160;
-const oneLine = (value: unknown) =>
+export const oneLine = (value: unknown) =>
   typeof value === 'string'
     ? value
         .replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ')

@@ -1,4 +1,4 @@
-import type { BrowserContext, Frame, Locator, Page } from 'playwright-core';
+import type { BrowserContext, Frame, Locator } from 'playwright-core';
 
 import {
   ARTIFACT_FRAME_SANDBOX,
@@ -8,12 +8,12 @@ import {
 } from '@nevo/specflow-contracts/sessions';
 
 import type { HtmlAnswer } from '../../agent-html';
-import { PictureRefusal, type PageStep } from '../port';
-import { findBrowser } from './find';
+import type { DrawerOrder } from '../drawer/messages';
+import { windowHeight } from '../drawing';
+import { PictureRefusal } from '../port';
 import { launchBrowser } from './launch';
 import { CLICKABLE, FIELDS, INSPECT, SETTLED, namesOf, reportOf } from './page-scripts';
-import type { BrowserPage, PageBrowser } from './port';
-import { createBrowserProfiles } from './profiles';
+import type { BrowserPage } from './port';
 
 const HOST = 'https://view.invalid/';
 const CONTENT = `${HOST}content`;
@@ -48,15 +48,70 @@ async function answerOnly(
   });
 }
 
+/** How often a page may go somewhere else during one look into it. */
+const MOST_NAVIGATIONS = 10;
+
+/** The frame with the content, and looks into it that a navigation of the page does not end. */
+interface Content {
+  frame(): Frame;
+  /**
+   * A script can send the page somewhere else at any moment, which ends what runs in it. What is there
+   * then is what there is to see, so `look` begins again; a page that never stays is refused.
+   */
+  look<T>(look: (frame: Frame) => Promise<T>): Promise<T>;
+}
+
+function contentOf(context: BrowserContext): Content {
+  const frame = () => {
+    const [content] = context.pages()[0]!.mainFrame().childFrames();
+    if (!content) {
+      throw new PictureRefusal('The page removed itself, so there is nothing to see.');
+    }
+
+    return content;
+  };
+
+  return {
+    frame,
+    async look(look) {
+      for (let navigations = 0; navigations < MOST_NAVIGATIONS; navigations += 1) {
+        try {
+          await frame().waitForLoadState();
+
+          return await look(frame());
+        } catch (error) {
+          if (!/context|navigat|detached/iu.test((error as Error).message)) {
+            throw error;
+          }
+        }
+      }
+
+      throw new PictureRefusal(
+        'The page goes to another address, or loads itself again, over and over, so there is nothing that stays to be drawn. Remove that navigation.',
+      );
+    },
+  };
+}
+
 /** The first of `places` that shows something, waiting a little for what an earlier step opens. */
-async function visible(places: readonly Locator[]): Promise<Locator | undefined> {
+async function visible(
+  content: Content,
+  placesIn: (frame: Frame) => readonly Locator[],
+): Promise<Locator | undefined> {
   const until = performance.now() + STEP_LIMIT_MS;
   do {
-    for (const place of places) {
-      const shown = place.filter({ visible: true });
-      if ((await shown.count()) > 0) {
-        return shown.first();
+    const found = await content.look(async (frame) => {
+      for (const place of placesIn(frame)) {
+        const shown = place.filter({ visible: true });
+        if ((await shown.count()) > 0) {
+          return shown.first();
+        }
       }
+
+      return undefined;
+    });
+    if (found) {
+      return found;
     }
 
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -66,9 +121,11 @@ async function visible(places: readonly Locator[]): Promise<Locator | undefined>
 }
 
 const limit = { timeout: STEP_LIMIT_MS };
+const offered = (content: Content, script: string) =>
+  content.look(async (frame) => namesOf(await frame.evaluate(script)));
 
-async function click(frame: Frame, text: string) {
-  const target = await visible([
+async function click(content: Content, text: string) {
+  const target = await visible(content, (frame) => [
     frame.getByText(text, { exact: true }),
     frame.getByLabel(text, { exact: true }),
     // As the picture shows it, for example in capitals of the style.
@@ -76,7 +133,7 @@ async function click(frame: Frame, text: string) {
     frame.getByLabel(text),
   ]);
   if (!target) {
-    return { reason: `Nothing visible says "${text}".`, found: await offered(frame, CLICKABLE) };
+    return { reason: `Nothing visible says "${text}".`, found: await offered(content, CLICKABLE) };
   }
 
   try {
@@ -84,15 +141,15 @@ async function click(frame: Frame, text: string) {
   } catch {
     return {
       reason: `"${text}" is there, but it cannot be clicked: it is disabled, moves, or something covers it.`,
-      found: await offered(frame, CLICKABLE),
+      found: await offered(content, CLICKABLE),
     };
   }
 
   return undefined;
 }
 
-async function fill(frame: Frame, label: string, value: string) {
-  const target = await visible([
+async function fill(content: Content, label: string, value: string) {
+  const target = await visible(content, (frame) => [
     frame.getByLabel(label, { exact: true }),
     frame.getByPlaceholder(label, { exact: true }),
     frame.getByLabel(label),
@@ -101,7 +158,7 @@ async function fill(frame: Frame, label: string, value: string) {
   if (!target) {
     return {
       reason: `No visible field has the label "${label}".`,
-      found: await offered(frame, FIELDS),
+      found: await offered(content, FIELDS),
     };
   }
 
@@ -114,59 +171,42 @@ async function fill(frame: Frame, label: string, value: string) {
   } catch {
     return {
       reason: `The field "${label}" is there, but it does not take "${value.slice(0, 60)}".`,
-      found: await offered(frame, FIELDS),
+      found: await offered(content, FIELDS),
     };
   }
 
   return undefined;
 }
 
-const offered = async (frame: Frame, script: string) => namesOf(await frame.evaluate(script));
-
-function browserPage(context: BrowserContext, removeProfile: () => Promise<void>): BrowserPage {
-  const page: Page = context.pages()[0]!;
-  // The caller has the one limit, for everything together.
+function browserPage(context: BrowserContext): BrowserPage {
+  const page = context.pages()[0]!;
+  // The Runtime has the one limit, for everything together.
   context.setDefaultTimeout(0);
-  const content = (): Frame => {
-    const frame = page.mainFrame().childFrames()[0];
-    if (!frame) {
-      throw new PictureRefusal('The page removed itself, so there is nothing to see.');
-    }
-
-    return frame;
-  };
-
-  const settled = async () => {
-    try {
-      await content().evaluate(SETTLED);
-    } catch {
-      // A script sent the page somewhere else meanwhile; what is there now is what there is to see.
-      await content().waitForLoadState();
-      await content().evaluate(SETTLED);
-    }
-  };
+  const content = contentOf(context);
+  const settled = () => content.look((frame) => frame.evaluate(SETTLED));
 
   return {
     async load() {
-      await page.goto(HOST, { waitUntil: 'load' });
+      await page.goto(HOST, { waitUntil: 'commit' });
+      await page.locator('iframe').waitFor({ state: 'attached' });
       await settled();
     },
-    async step(step: PageStep) {
+    async step(step) {
       const failed =
         'click' in step
-          ? await click(content(), step.click)
-          : await fill(content(), step.fill, step.value);
+          ? await click(content, step.click)
+          : await fill(content, step.fill, step.value);
       await settled();
 
       return failed;
     },
     async inspect() {
-      const measured = reportOf(await content().evaluate(INSPECT));
+      const measured = reportOf(await content.look((frame) => frame.evaluate(INSPECT)));
       if (!measured) {
         throw new PictureRefusal('The page changed the browser functions that measure it.');
       }
 
-      const report = { ...measured, left: content().url().split('#')[0] !== CONTENT };
+      const report = { ...measured, left: content.frame().url().split('#')[0] !== CONTENT };
 
       const failure = parseArtifactFrameMessage(await page.evaluate('failures[0]'));
       if (failure?.type !== 'error') {
@@ -188,7 +228,9 @@ function browserPage(context: BrowserContext, removeProfile: () => Promise<void>
       await settled();
     },
     async scrollTo(top) {
-      await content().evaluate(`scrollTo({ top: ${String(top)}, behavior: 'instant' })`);
+      await content.look((frame) =>
+        frame.evaluate(`scrollTo({ top: ${String(top)}, behavior: 'instant' })`),
+      );
       await settled();
     },
     picture: ({ top, height }, format) =>
@@ -197,48 +239,25 @@ function browserPage(context: BrowserContext, removeProfile: () => Promise<void>
         clip: { x: 0, y: top, width: page.viewportSize()!.width, height },
         animations: 'disabled',
       }),
-    async close() {
-      await context.close().catch(() => undefined);
-      await removeProfile();
-    },
   };
 }
 
-/** Chrome, Edge or Chromium of this workstation, driven by `playwright-core`. */
-export function createInstalledBrowser(options: {
-  /** `sessions.browser.executable`; an installed browser without it. */
-  readonly executable?: string;
-  /** Tells the files of this Runtime from those of another one. */
-  readonly owner: string;
-  /** Only for a test that switches off a protection of the browser itself, to see those of SpecFlow. */
-  readonly extraArguments?: readonly string[];
-}): PageBrowser {
-  const profiles = createBrowserProfiles(options.owner);
+/** The process of the browser: the Runtime ends it when this program no longer can. */
+async function processOf(context: BrowserContext): Promise<number> {
+  const session = await context.browser()!.newBrowserCDPSession();
+  const { processInfo } = await session.send('SystemInfo.getProcessInfo');
 
-  return {
-    sweep: () => profiles.sweep(),
-    async open({ document, width, height, theme }) {
-      const executable = await findBrowser(options.executable);
-      const profile = await profiles.create();
-      let context: BrowserContext | undefined;
-      try {
-        context = await launchBrowser({
-          executable,
-          profile,
-          width,
-          height,
-          theme,
-          ...(options.extraArguments ? { extraArguments: options.extraArguments } : {}),
-        });
-        await answerOnly(context, document, theme);
+  return processInfo.find(({ type }) => type === 'browser')!.id;
+}
 
-        return browserPage(context, () => profiles.remove(profile));
-      } catch (error) {
-        await context?.close().catch(() => undefined);
-        await profiles.remove(profile);
+/** The document of the order, in a browser that only this program uses. */
+export async function openPage(
+  order: DrawerOrder,
+): Promise<{ readonly page: BrowserPage; readonly browser: number }> {
+  const { document, width, theme } = order.request;
+  const context = await launchBrowser({ ...order, width, height: windowHeight(width), theme });
+  const browser = await processOf(context);
+  await answerOnly(context, document, theme);
 
-        throw error;
-      }
-    },
-  };
+  return { page: browserPage(context), browser };
 }

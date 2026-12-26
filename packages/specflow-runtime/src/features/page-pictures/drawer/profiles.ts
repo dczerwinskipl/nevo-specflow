@@ -18,7 +18,7 @@ export function createBrowserProfiles(owner: string, parent: string = tmpdir()):
 
   // A browser that closes on Windows holds a file for a moment longer.
   const remove = (directory: string) =>
-    rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 
   return {
     create: () => mkdtemp(join(parent, prefix)),

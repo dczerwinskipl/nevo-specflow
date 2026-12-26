@@ -6,6 +6,10 @@
   "description": "Nevo SpecFlow Runtime vertical: configurable long-lived Runtime server, authentication, and authorization foundation, bundled into @nevo/specflow.",
   "license": "MIT",
   "exports": {
+    "./page-drawer": {
+      "types": "./dist/page-drawer.d.ts",
+      "default": "./dist/page-drawer.js"
+    },
     "./antigravity-hook": {
       "types": "./dist/antigravity-hook.d.ts",
       "default": "./dist/antigravity-hook.js"

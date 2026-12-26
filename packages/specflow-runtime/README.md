@@ -16,6 +16,8 @@ The package is not published independently. It is bundled into `@nevo/specflow`.
   bundles it as `dist/session-worker.js` beside the CLI.
 - `@nevo/specflow-runtime/antigravity-hook`: the hook subprocess entry of the Antigravity provider,
   bundled as `dist/antigravity-hook.js`.
+- `@nevo/specflow-runtime/page-drawer`: the program that draws one page for an agent in a process of
+  its own, bundled as `dist/page-drawer.js`.
 
 Runtime calls `@nevo/specflow-engine` for every Project Home, Specification, document and Git
 operation and for workspace execution claims; it owns no mutation logic of its own. Shared HTTP
@@ -48,6 +50,7 @@ src/
   runtime.ts
   session-worker.ts       Session store Worker entry
   antigravity-hook.ts     Antigravity hook subprocess entry
+  page-drawer.ts          Page drawing subprocess entry
 ```
 
 `features/<name>/index.ts` is the Runtime-facing feature boundary. `feature.ts` owns feature

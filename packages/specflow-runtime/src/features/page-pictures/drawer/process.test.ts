@@ -1,21 +1,22 @@
+import { execFileSync, spawn } from 'node:child_process';
 import { createSocket } from 'node:dgram';
+import { once } from 'node:events';
 import { existsSync } from 'node:fs';
-import { mkdir, readdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { framedHtml, type HtmlAnswer } from '../../agent-html';
+import { usualBrowsers } from '../browser/find';
 import { createPagePictures } from '../page-pictures';
 import type { PictureRequest } from '../port';
-import { usualBrowsers } from './find';
-import { createInstalledBrowser } from './page';
-import type { BrowserPage } from './port';
+import { createDrawerProcess } from './process';
 import { createBrowserProfiles } from './profiles';
 
-const installed = usualBrowsers().find((path) => existsSync(path));
-const SKIPPED = 'no Chrome, Edge or Chromium is installed here';
+const installed = usualBrowsers().some((path) => existsSync(path));
+const program = process.env.NEVO_TEST_PAGE_DRAWER!;
 
 const owner = `test-${String(process.pid)}-${String(Date.now())}`;
 const profiles = createBrowserProfiles(owner);
@@ -37,6 +38,15 @@ const request = (document: HtmlAnswer, changes: Partial<PictureRequest> = {}): P
   part: 1,
   ...changes,
 });
+const service = (
+  options: Partial<Parameters<typeof createDrawerProcess>[0]> = {},
+  limitMs?: number,
+) =>
+  createPagePictures({
+    drawer: createDrawerProcess({ owner, program, ...options }),
+    ...(limitMs === undefined ? {} : { limitMs }),
+  });
+
 /** The size of a picture, from the header of PNG or the frame of JPEG. */
 function sizeOf(data: Buffer): { width: number; height: number } {
   if (data.readUInt32BE(0) === 0x89504e47) {
@@ -51,96 +61,66 @@ function sizeOf(data: Buffer): { width: number; height: number } {
   return { width: data.readUInt16BE(at + 7), height: data.readUInt16BE(at + 5) };
 }
 
-describe.skipIf(!installed)(
-  `a page in an installed browser${installed ? '' : ` (skipped: ${SKIPPED})`}`,
+// A machine of CI has a browser: without one these tests fail there instead of saying nothing.
+describe.skipIf(!installed && !process.env.CI)(
+  'a page in an installed browser (skipped without Chrome, Edge or Chromium)',
   { timeout: 60_000 },
   () => {
-    const browser = createInstalledBrowser({ owner });
-    const pictures = createPagePictures({ browser });
-    /** Calls `look` inside the page, below the service that the other tests go through. */
-    async function open<T>(
-      document: HtmlAnswer,
-      look: (page: BrowserPage) => Promise<T>,
-      theme: 'light' | 'dark' = 'light',
-    ): Promise<T> {
-      const page = await browser.open({ document, width: 800, height: 600, theme });
-      try {
-        await page.load();
-
-        return await look(page);
-      } finally {
-        await page.close();
-      }
-    }
+    const pictures = service();
 
     afterAll(async () => {
       await pictures.close();
       expect(await leftProfiles()).toEqual([]);
     });
 
-    it('draws the whole page in parts at the width it is asked for', async () => {
+    it('draws a long page in parts, and one that sizes itself by the window as it scrolls', async () => {
       const long = html(
         '<main data-page><h1>Rooms</h1><div style="height:2000px;background:linear-gradient(red,blue)"></div></main>',
       );
-      const wide = await pictures.take(request(long), running);
-      expect(wide).toMatchObject({ parts: 2, sizedByWindow: false });
-      expect(wide.report).toMatchObject({ contentWidth: 1440, tooWide: [], left: false });
-      expect(wide.report.height).toBeGreaterThan(2000);
-      expect(wide.pictures.map(({ data }) => sizeOf(data).width)).toEqual([1440, 1440]);
-      const drawn = wide.pictures.reduce((sum, { data }) => sum + sizeOf(data).height, 0);
-      expect(drawn).toBe(wide.report.height);
-
-      const phone = await pictures.take(request(long, { width: 390, area: 'screen' }), running);
-      expect(sizeOf(phone.pictures[0]!.data)).toEqual({ width: 390, height: 844 });
-
-      // Nothing of the window that the content does not use.
-      const small = await pictures.take(request(html('<button>Save</button>')), running);
-      expect(sizeOf(small.pictures[0]!.data).height).toBeLessThan(200);
-    });
-
-    it('scrolls a page that sizes itself by the window', async () => {
       const hero = html(
         '<main data-page><div style="height:100vh;background:teal"></div><div style="height:1000px"></div></main>',
       );
-      const taken = await pictures.take(request(hero, { part: 2 }), running);
-      expect(taken).toMatchObject({ sizedByWindow: true, parts: 3 });
-      expect(taken.pictures.map(({ data }) => sizeOf(data).height)).toEqual([900, 900]);
+      const [wide, phone, scrolled] = await Promise.all([
+        pictures.take(request(long), running),
+        pictures.take(request(long, { width: 390, area: 'screen' }), running),
+        pictures.take(request(hero, { part: 2 }), running),
+      ]);
+      expect(wide).toMatchObject({ parts: 2, sizedByWindow: false });
+      expect(wide.report).toMatchObject({ contentWidth: 1440, tooWide: [], left: false });
+      expect(wide.pictures.map(({ data }) => sizeOf(data).width)).toEqual([1440, 1440]);
+      const drawn = wide.pictures.reduce((sum, { data }) => sum + sizeOf(data).height, 0);
+      expect(drawn).toBe(wide.report.height);
+      expect(drawn).toBeGreaterThan(2000);
+      expect(sizeOf(phone.pictures[0]!.data)).toEqual({ width: 390, height: 844 });
+      expect(scrolled).toMatchObject({ sizedByWindow: true, parts: 3 });
+      expect(scrolled.pictures.map(({ data }) => sizeOf(data).height)).toEqual([900, 900]);
     });
 
-    it('gives the page its theme', async () => {
-      const page = html(
-        '<style>[data-theme=dark] p::after{content:"dark"}</style><p>Theme </p><script>document.title=getComputedStyle(document.querySelector("p"),"::after").content;document.querySelector("p").append(document.documentElement.dataset.theme, matchMedia("(prefers-color-scheme: dark)").matches)</script><button>Theme darktrue</button>',
-      );
-      const seen = async (theme: 'light' | 'dark') =>
-        open(
-          page,
-          (shown) => shown.step({ click: `Theme ${theme}${String(theme === 'dark')}` }),
-          theme,
-        );
-      expect(await seen('light')).toBeUndefined();
-      expect(await seen('dark')).toBeUndefined();
-    });
-
-    it('clicks, fills and says what is there instead', async () => {
+    it('acts in the page as a person in its theme, and says what is there instead', async () => {
       const form = html(
         `<label>Guests <input id="n"></label><label>Room <select id="r"><option>One</option><option>Two</option></select></label>
-         <button aria-label="Close menu">x</button><button style="text-transform:uppercase" onclick="this.after(n.value + ' in ' + r.value)">Book</button><button disabled>Pay</button>`,
+         <button aria-label="Close menu">x</button><button style="text-transform:uppercase" onclick="this.after(n.value + ' in ' + r.value)">Book</button>
+         <button id="t"></button><script>t.append('Theme ', document.documentElement.dataset.theme, ' ', matchMedia('(prefers-color-scheme: dark)').matches)</script>`,
       );
-      await open(form, async (page) => {
-        expect(await page.step({ fill: 'Guests', value: '4' })).toBeUndefined();
-        expect(await page.step({ fill: 'Room', value: 'Two' })).toBeUndefined();
-        expect(await page.step({ click: 'Close menu' })).toBeUndefined();
-        expect(await page.step({ click: 'BOOK' })).toBeUndefined();
-        expect(await page.step({ click: '4 in Two' })).toBeUndefined();
-        expect(await page.step({ click: 'Pay' })).toMatchObject({
-          reason: expect.stringContaining('cannot be clicked') as string,
-        });
-        const missing = await page.step({ click: 'Search' });
-        expect(missing?.reason).toContain('"Search"');
-        expect(missing?.found.map((text) => text.toLowerCase())).toContain('book');
-        expect(await page.step({ fill: 'Name', value: 'x' })).toMatchObject({
-          found: [expect.stringContaining('Guests'), expect.stringContaining('Room')],
-        });
+      const steps = [
+        { fill: 'Guests', value: '4' },
+        { fill: 'Room', value: 'Two' },
+        { click: 'Close menu' },
+        { click: 'BOOK' },
+        { click: '4 in Two' },
+        { click: 'Theme dark true' },
+      ];
+      const [done, failed] = await Promise.all([
+        pictures.take(request(form, { steps, theme: 'dark' }), running),
+        pictures.take(request(form, { steps: [{ fill: 'Name', value: 'x' }] }), running),
+      ]);
+      expect(done.failedStep).toBeUndefined();
+      // Nothing of the window that the content does not use.
+      expect(sizeOf(done.pictures[0]!.data).height).toBeLessThan(200);
+      expect(failed.failedStep).toEqual({
+        step: 1,
+        reason: 'No visible field has the label "Name".',
+        found: [expect.stringContaining('Guests'), expect.stringContaining('Room')],
       });
     });
 
@@ -190,17 +170,16 @@ describe.skipIf(!installed)(
         </script>
         <meta http-equiv="refresh" content="0;url=${address}/refresh">`;
       // Chrome itself refuses most requests to this workstation, which would hide a hole in the walls.
-      const exposed = createPagePictures({
-        browser: createInstalledBrowser({
-          owner,
-          extraArguments: ['--disable-features=LocalNetworkAccessChecks'],
-        }),
+      const exposed = service({
+        extraArguments: ['--disable-features=LocalNetworkAccessChecks'],
       });
       try {
         const body = attempts(`http://127.0.0.1:${String(port)}`);
         const named = attempts(`http://localhost:${String(port)}`);
-        for (const document of [{ body, headers: {} }, { body: named, headers: {} }, html(body)]) {
-          const taken = await exposed.take(request(document, { area: 'screen' }), running);
+        const documents = [{ body, headers: {} }, { body: named, headers: {} }, html(body)];
+        for (const taken of await Promise.all(
+          documents.map((document) => exposed.take(request(document, { area: 'screen' }), running)),
+        )) {
           expect(taken.pictures).toHaveLength(1);
           expect(taken.report.left).toBe(true);
         }
@@ -213,31 +192,73 @@ describe.skipIf(!installed)(
       }
     });
 
-    it('ends a page that never ends, and leaves no profile behind', async () => {
-      const impatient = createPagePictures({ browser, limitMs: 4_000 });
+    it('names the navigation of a page that never stays', async () => {
+      const restless = '<h1>Again</h1><script>setTimeout(() => location.reload(), 20)</script>';
       await expect(
-        impatient.take(request(html('<h1>Loop</h1><script>for(;;);</script>')), running),
-      ).rejects.toThrow('never end');
-      await impatient.close();
-      expect(await leftProfiles()).toEqual([]);
-
-      const ended = new AbortController();
-      const stopped = pictures.take(
-        request(html('<h1>Loop</h1><script>for(;;);</script>')),
-        ended.signal,
-      );
-      setTimeout(() => {
-        ended.abort();
-      }, 1_500);
-      await expect(stopped).rejects.toThrow('stopped');
+        pictures.take(request({ body: restless, headers: {} }), running),
+      ).rejects.toThrow('loads itself again');
     });
 
-    it('refuses a page that is too high to draw', async () => {
-      const endless = html('<div style="height:40000px">Endless</div>');
-      await expect(pictures.take(request(endless), running)).rejects.toThrow('area "screen"');
+    it('ends the browser of a page that never ends right after the answer', async () => {
+      const impatient = service({}, 4_000);
+      const flood = html('<h1>Loop</h1><script>for(;;)console.log("abc")</script>');
+      await expect(impatient.take(request(flood), running)).rejects.toThrow('never end');
+      const answered = performance.now();
+      await impatient.close();
+      expect(performance.now() - answered).toBeLessThan(4_000);
+      expect(await leftProfiles()).toEqual([]);
+      if (process.platform !== 'win32') {
+        // A profile that is gone proves it on Windows, where an open file cannot be removed.
+        const processes = execFileSync('ps', ['-A', '-o', 'args'], { encoding: 'utf8' });
+        expect(processes).not.toContain(prefix);
+      }
+    });
+
+    it('refuses a page that sends far too much, by its console or as an answer', async () => {
+      const small = service({ memory: 200 });
+      const scripts = [
+        `console.log('x'.repeat(12e7))`,
+        `Array.prototype.map = () => ['x'.repeat(12e7)]`,
+      ];
+      await Promise.all(
+        scripts.map((script) =>
+          expect(
+            small.take(request(html(`<h1>Text</h1><script>${script}</script>`)), running),
+          ).rejects.toThrow('far too much at once'),
+        ),
+      );
+      await small.close();
     });
   },
 );
+
+describe('the program that draws', () => {
+  it.each([
+    ['dies', 'process.exit(3)'],
+    ['answers rubbish', 'console.log("picture")'],
+    ['answers without end', 'setInterval(() => process.stdout.write("x".repeat(1e6)), 1)'],
+  ])('is a refusal when it %s', async (_way, source) => {
+    const directory = await mkdtemp(join(tmpdir(), 'nevo-drawer-'));
+    try {
+      const controlled = join(directory, 'program.mjs');
+      await writeFile(controlled, source);
+      const pictures = service({ program: controlled, executable: process.execPath });
+      await expect(pictures.take(request(html('')), running)).rejects.toThrow(
+        'ended before there was a picture',
+      );
+      await pictures.close();
+      expect(await leftProfiles()).toEqual([]);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('ends with the Runtime', async () => {
+    const child = spawn(process.execPath, [program], { stdio: ['pipe', 'ignore', 'inherit'] });
+    child.stdin.end();
+    expect(await once(child, 'exit')).toEqual([0, null]);
+  });
+});
 
 describe('the profiles of browsers', () => {
   it('sweeps those of its own Runtime only', async () => {

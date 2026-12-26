@@ -17,7 +17,7 @@ export {
   type SessionsFeatureConfig,
 } from './configuration';
 export type { SessionDriver } from './providers/driver';
-export { projectProviderEnvironment } from './providers/process/environment';
+export { launchOwnedProcess, projectProviderEnvironment } from './providers/process';
 export { SessionError } from './errors';
 export { canViewLimits, withoutLimitCause } from './limit-privacy';
 export { SessionCapabilities } from '@nevo/specflow-contracts/sessions';

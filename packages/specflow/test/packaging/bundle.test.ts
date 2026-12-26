@@ -62,6 +62,8 @@ describe('bundleProduct', () => {
       chromium: { name(): string };
     };
     expect(driver.chromium.name()).toBe('chromium');
+    // The program that uses it starts from the output alone, and ends with its input.
+    execFileSync('node', [join(dir, 'out', 'page-drawer.js')], { input: '' });
     expect(thirdPartyPackages.map(({ name }) => name)).toContain('playwright-core');
     const stdout = execFileSync('node', [outfile], { encoding: 'utf8' });
     // version was baked in, and the sibling module was bundled (not left as an import).

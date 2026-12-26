@@ -434,6 +434,7 @@ describe('packaged @nevo/specflow — isolated tarball install', () => {
         'package/dist/bin.js',
         'package/dist/session-worker.js',
         'package/dist/antigravity-hook.js',
+        'package/dist/page-drawer.js',
         'package/dist/native/koffi/index.cjs',
         'package/dist/native/playwright-core/index.js',
         'package/dist/native/playwright-core/NOTICE',
@@ -457,6 +458,7 @@ describe('packaged @nevo/specflow — isolated tarball install', () => {
           path === 'package/dist/bin.js' ||
           path === 'package/dist/session-worker.js' ||
           path === 'package/dist/antigravity-hook.js' ||
+          path === 'package/dist/page-drawer.js' ||
           path.startsWith('package/dist/native/') ||
           path.startsWith('package/dist/ui/') ||
           path.startsWith('package/dist/definitions/'),

@@ -1,8 +1,8 @@
 import type { TFunction } from 'i18next';
 import { Trans, useTranslation } from 'react-i18next';
+import { InlineNote } from '@nevo/ui';
 import type { SecuredWorkSummary, SetAsideBlocker } from '@nevo/specflow-contracts/workflow';
 import type { BlockerTask } from '../BlockerGroups';
-import { Fact } from './Fact';
 import { MONO } from './PathList';
 import { Row, Rows } from './Row';
 
@@ -35,12 +35,13 @@ export function SetAsideBlockers({
   const { t } = useTranslation();
 
   return (
-    <div className="grid min-w-0 gap-5" data-close-set-aside-work={items.length}>
-      <Fact
+    <div className="grid min-w-0 gap-4" data-close-set-aside-work={items.length}>
+      <InlineNote
         tone="attention"
         title={t('workflowExecution.close.setAsideTitle', { count: items.length })}
-        detail={t('workflowExecution.close.setAsideDescription')}
-      />
+      >
+        {t('workflowExecution.close.setAsideDescription')}
+      </InlineNote>
       <Rows>
         {items.map((item) => {
           if (item.kind === 'unreadable') {

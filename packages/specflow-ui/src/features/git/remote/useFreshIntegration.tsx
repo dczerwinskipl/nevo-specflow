@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { PlainGitNotice } from './GitNotice';
+import { GitNotice } from './GitNotice';
 import { LastFetchedNotice } from './LastFetchedNotice';
 import { pullErrorNotice, pullNotice } from './outcomes';
 import { useFetchFromRemote, usePulls, useRemoteRead } from './queries';
@@ -94,7 +94,7 @@ export function useFreshIntegration(
         ? {
             pending: pull.isPending,
             notice: refused ? (
-              <PlainGitNotice text={refused.text} detail={refused.detail} />
+              <GitNotice plain tone="info" text={refused.text} detail={refused.detail} />
             ) : undefined,
             send: (onPulled) =>
               pull.mutate(

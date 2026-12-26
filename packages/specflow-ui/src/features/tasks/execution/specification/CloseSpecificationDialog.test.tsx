@@ -981,7 +981,7 @@ describe('CloseSpecificationDialog', () => {
     const effect = async (merge: CloseMerge) => {
       const dialog = renderDialog({ closePreview: vi.fn(() => Promise.resolve(planned(merge))) });
       await within(dialog).findByRole('button', { name: 'Close specification' });
-      const text = dialog.querySelector('[data-close-fact="circle-check"]')?.textContent;
+      const text = dialog.querySelector('[aria-live="polite"]')?.textContent;
       cleanup();
 
       return text;

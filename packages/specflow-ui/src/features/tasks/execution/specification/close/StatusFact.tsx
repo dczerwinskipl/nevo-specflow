@@ -1,9 +1,12 @@
 import { useState, type ReactNode } from 'react';
+import { InlineNote, type InlineNoteTone } from '@nevo/ui';
 import { DisclosureToggle } from '../../../../../shared/actions';
-import { Fact } from './Fact';
 import { Behind } from './Row';
 
-/** The status, with what else there is to know (files, a command) behind a disclosure at its end. */
+/**
+ * The status of the Close dialog, with what else there is to know (files, a command) behind a
+ * disclosure at its end, as at a {@link Row}.
+ */
 export function StatusFact({
   tone = 'attention',
   title,
@@ -11,7 +14,7 @@ export function StatusFact({
   show,
   children,
 }: {
-  readonly tone?: 'success' | 'attention' | 'danger' | 'info';
+  readonly tone?: InlineNoteTone;
   readonly title: ReactNode;
   readonly detail?: ReactNode;
   /** What the disclosure of `children` is called. */
@@ -19,21 +22,22 @@ export function StatusFact({
   readonly children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const discloses = Boolean(children);
 
   return (
-    <Fact
+    <InlineNote
       tone={tone}
       title={title}
-      detail={detail}
-      action={
-        children ? (
+      end={
+        discloses ? (
           <DisclosureToggle expanded={open} onClick={() => setOpen(!open)}>
             {show}
           </DisclosureToggle>
         ) : undefined
       }
+      details={discloses && open ? <Behind>{children}</Behind> : undefined}
     >
-      {children && open ? <Behind>{children}</Behind> : null}
-    </Fact>
+      {detail}
+    </InlineNote>
   );
 }

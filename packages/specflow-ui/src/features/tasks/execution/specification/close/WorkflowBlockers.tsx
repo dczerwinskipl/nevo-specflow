@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
+import { InlineNote } from '@nevo/ui';
 import type { CloseRefusalBlocker } from '@nevo/specflow-contracts/specs';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import {
@@ -9,7 +10,6 @@ import {
   type BlockerGroup,
   type BlockerTask,
 } from '../BlockerGroups';
-import { Fact } from './Fact';
 import { Row, Rows } from './Row';
 
 /** Where the Specification's workflow stands: its current step, and whether it waits for Tasks. */
@@ -127,8 +127,8 @@ export function WorkflowBlockers({
   const { t } = useTranslation();
 
   return (
-    <div className="grid min-w-0 gap-5">
-      <Fact tone="attention" title={t('workflowExecution.close.cannotClose')} />
+    <div className="grid min-w-0 gap-4">
+      <InlineNote tone="attention" title={t('workflowExecution.close.cannotClose')} />
       <Rows>
         {closeReasons(t, blockers, tasks, workflowAt).map(({ group, name, taskIds }) =>
           group === 'workflow' ? (

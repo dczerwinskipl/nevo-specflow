@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
+import { InlineNote } from '@nevo/ui';
 import type { UncommittedHoldDetails } from '@nevo/specflow-contracts/documents';
 import type { RepositoryBlocker } from '@nevo/specflow-contracts/specs';
 import type { IntegrationPull } from '../../../git';
 import { useWorkspaces } from '../../../workspaces/read-model';
 import { TextAction } from '../../../../shared/actions';
 import { AgentCommitRow } from './close/AgentCommitRow';
-import { Fact } from './close/Fact';
 import { MONO, PathList } from './close/PathList';
 import { pullAction, shownBlockers } from './close/RepositoryActions';
 import { Row, Rows } from './close/Row';
@@ -290,17 +290,17 @@ export function RepositoryBlockers({
       const none = only.candidates.length === 0 && only.otherBranches.length === 0;
 
       return (
-        <Fact
+        <InlineNote
           tone="attention"
           title={t('workflowExecution.close.repository.targetMissing.title')}
-          detail={
-            none
-              ? t('workflowExecution.close.repository.targetMissing.noBranch')
-              : t('workflowExecution.close.repository.targetMissing.line')
+          details={
+            none ? undefined : <IntegrationBranchChoice blocker={only} specTitle={specTitle} />
           }
         >
-          {none ? null : <IntegrationBranchChoice blocker={only} specTitle={specTitle} />}
-        </Fact>
+          {none
+            ? t('workflowExecution.close.repository.targetMissing.noBranch')
+            : t('workflowExecution.close.repository.targetMissing.line')}
+        </InlineNote>
       );
     }
 
@@ -322,8 +322,8 @@ export function RepositoryBlockers({
   }
 
   return (
-    <div className="grid min-w-0 gap-5">
-      <Fact
+    <div className="grid min-w-0 gap-4">
+      <InlineNote
         tone="attention"
         title={others.length === 0 ? t('workflowExecution.close.uncommitted.title') : several}
       />

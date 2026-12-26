@@ -8,9 +8,11 @@ import {
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogDismiss,
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  InlineNote,
   Spinner,
   Typography,
 } from '@nevo/ui';
@@ -50,7 +52,6 @@ import {
 } from './close/CleanupPending';
 import { AgentWorking, type SpecificationSession } from './close/AgentWorking';
 import { closeKeys, invalidateAfterClose } from './close/closeQueries';
-import { Fact } from './close/Fact';
 import { pendingStateOf } from './close/pendingState';
 import { mergesNothing, ReadyRows, ReadyStatus } from './close/ReadyFacts';
 import { RepositoryActions } from './close/RepositoryActions';
@@ -134,12 +135,6 @@ export function CloseSpecificationDialog(props: CloseSpecificationDialogProps) {
 }
 
 const NO_TASKS: ReadonlyMap<string, BlockerTask> = new Map();
-/**
- * The hit area of a control on the last line reaches below it (44 px on touch, 24 px otherwise). The
- * padding holds it, so the body does not count as cut off and draw the footer's separator; the
- * margin takes most of that space back.
- */
-const BODY = 'grid min-w-0 gap-5 -mb-1 pb-1 pointer-coarse:-mb-1.5 pointer-coarse:pb-3.5';
 const nothing = () => undefined;
 
 function OpenCloseDialog({
@@ -421,9 +416,9 @@ function OpenCloseDialog({
   const leave = () => onOpenChange(false);
   const footerOf = (action: ReactNode) => (
     <>
-      <Button data-initial-focus="" variant="secondary" onClick={dismiss}>
+      <DialogDismiss data-initial-focus="" onClick={dismiss}>
         {t('workflowExecution.exit.dismiss')}
-      </Button>
+      </DialogDismiss>
       {action}
     </>
   );
@@ -554,9 +549,9 @@ function OpenCloseDialog({
               repository.length > 0 &&
               repository.every(({ kind: of }) => of === 'already-merged') ? (
               <>
-                <Button data-initial-focus="" variant="secondary" onClick={dismiss}>
+                <DialogDismiss data-initial-focus="" onClick={dismiss}>
                   {t('workflowExecution.exit.dismiss')}
-                </Button>
+                </DialogDismiss>
                 <Button
                   onClick={() =>
                     setSubject({
@@ -593,9 +588,9 @@ function OpenCloseDialog({
             />
           ),
           footer: (
-            <Button data-initial-focus="" variant="secondary" onClick={dismiss}>
+            <DialogDismiss data-initial-focus="" onClick={dismiss}>
               {t('common.cancel')}
-            </Button>
+            </DialogDismiss>
           ),
         };
       case 'held': {
@@ -706,7 +701,7 @@ function OpenCloseDialog({
       // Only when the answer of the Close was lost: an answered one leaves the dialog.
       case 'closed':
         return {
-          status: <Fact tone="success" title={t('workflowExecution.close.closed')} />,
+          status: <InlineNote tone="success" title={t('workflowExecution.close.closed')} />,
           footer: (
             <Button data-initial-focus="" onClick={dismiss}>
               {t('workflowExecution.exit.dismiss')}
@@ -776,9 +771,9 @@ function OpenCloseDialog({
             />
           ) : (
             <>
-              <Button data-initial-focus="" variant="secondary" onClick={dismiss}>
+              <DialogDismiss data-initial-focus="" onClick={dismiss}>
                 {t('workflowExecution.exit.dismiss')}
-              </Button>
+              </DialogDismiss>
               <Button onClick={planMerge}>{title}</Button>
             </>
           ),
@@ -796,9 +791,9 @@ function OpenCloseDialog({
           status: attention(pendingStatus(t, operation, continued, refusal)),
           footer: (
             <>
-              <Button data-initial-focus="" variant="secondary" onClick={dismiss}>
+              <DialogDismiss data-initial-focus="" onClick={dismiss}>
                 {t('workflowExecution.exit.dismiss')}
-              </Button>
+              </DialogDismiss>
               <Button
                 disabled={continued.isPending}
                 aria-busy={continued.isPending || undefined}
@@ -863,14 +858,9 @@ function OpenCloseDialog({
           ),
           footer: (
             <>
-              <Button
-                data-initial-focus=""
-                variant="secondary"
-                disabled={closing}
-                onClick={dismiss}
-              >
+              <DialogDismiss data-initial-focus="" disabled={closing} onClick={dismiss}>
                 {t('common.cancel')}
-              </Button>
+              </DialogDismiss>
               <Button
                 aria-busy={closing || undefined}
                 disabled={closing || pull?.pending}
@@ -919,7 +909,7 @@ function OpenCloseDialog({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
-        <DialogBody className={BODY}>
+        <DialogBody className="grid gap-4">
           {/* Always here, so that a state that changes by itself is announced. */}
           <div aria-live="polite" className="min-w-0">
             {view.status ? (

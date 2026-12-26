@@ -553,7 +553,9 @@ only what the person needs to act.
 - **Title:** the operation as plain text, without an icon and without the Specification's name: **Close
   specification**, **Finish closing** once the Specification is archived or a Close stopped on its way,
   **Remove the worktree** when only that is left, **Keep the worktree** when it cannot be removed.
-- **Status:** first under the title, an icon, what is going on, and at most one line about it (`Fact`).
+- **Status:** first under the title, an icon, what is going on, and at most one line about it (`InlineNote`
+  with a title). Files or an instruction about it are behind a disclosure at its end, as at a row
+  (`StatusFact`).
 - **One status, one line per row:** the dialog has exactly one status icon, on the status; below it are only
   rows of one line without an icon (`Row`), and files, commands, ids, reasons and instructions are closed
   until the person opens them. The one exception is the warning that files will be deleted.
@@ -725,8 +727,8 @@ centred. On a narrow screen the action goes under the text. A person who may not
 does not see it. It is never red: a Specification whose merge succeeded does not look like a failed Close
 ([ADR 0045](../../../architecture/decisions/0045-close-ends-before-its-worktree-is-removed.md)).
 
-At 390 px the footer buttons are full width and stacked, the primary on top, and long paths and
-branch names wrap.
+At 390 px the footer buttons are full width and stacked, the primary on top and **Cancel** or
+**Dismiss** last without an outline (`DialogDismiss`), and long paths and branch names wrap.
 
 ## Abandon (close without realization)
 

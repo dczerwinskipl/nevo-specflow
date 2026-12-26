@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { InlineNote } from '@nevo/ui';
 import { TextAction } from '../../../../../shared/actions';
 import { useAppServices } from '../../../../../app/useAppServices';
 import type { SessionSummary } from '../../../../specs/read-model';
 import { useOpenSession } from '../../agent/useOpenSession';
 import { usePolling } from '../../agent/usePolling';
-import { Fact } from './Fact';
 import { Row, Rows } from './Row';
 
 /** A Session of the Specification, to name the one that works and to see it end. */
@@ -127,12 +127,10 @@ export function AgentWorking({
   });
 
   return (
-    <div className="grid min-w-0 gap-5">
-      <Fact
-        tone="attention"
-        title={t('workflowExecution.close.agent.title')}
-        detail={t('workflowExecution.close.agent.line')}
-      />
+    <div className="grid min-w-0 gap-4">
+      <InlineNote tone="attention" title={t('workflowExecution.close.agent.title')}>
+        {t('workflowExecution.close.agent.line')}
+      </InlineNote>
       {openSession && ids.length > 0 ? (
         <Rows>
           {ids.map((id) => (

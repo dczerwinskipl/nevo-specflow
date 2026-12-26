@@ -1,4 +1,4 @@
-import { InlineNote, Typography } from '@nevo/ui';
+import { InlineNote } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { useMessage, type Message } from '../../../i18n/message';
 import { formatRelativeTime, useNow } from '../../../shared/operations/panel/relativeTime';
@@ -27,13 +27,7 @@ export function LastFetchedNotice({
 
   return (
     <div role="status" data-fetch-notice="">
-      {plain ? (
-        <Typography as="p" variant="body-sm" className="text-content-secondary">
-          {line}
-        </Typography>
-      ) : (
-        <InlineNote tone="info">{line}</InlineNote>
-      )}
+      <InlineNote {...(plain ? { icon: null } : {})}>{line}</InlineNote>
     </div>
   );
 }

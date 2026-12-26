@@ -148,6 +148,9 @@ export async function engineAttributionFacts(
     return { paths: [], incomplete: true };
   }
 
+  // Read on both sides of Git's answer: a commit that ends in between takes its entries out of the
+  // ledger, and a write adds some. Either would leave SpecFlow's own file without its author.
+  const before = await engineWritesOf(engine, workspaceId);
   let unclean;
   try {
     unclean = await listUncleanPaths(workspace.root);
@@ -156,12 +159,12 @@ export async function engineAttributionFacts(
     return { paths: [], incomplete: true };
   }
 
-  return attributionFactsOf(
-    workspace.root,
-    unclean,
-    layoutOf(engine, workspace.root),
-    await engineWritesOf(engine, workspaceId),
-  );
+  const after = await engineWritesOf(engine, workspaceId);
+
+  return attributionFactsOf(workspace.root, unclean, layoutOf(engine, workspace.root), {
+    byPath: new Map([...before.byPath, ...after.byPath]),
+    complete: before.complete && after.complete,
+  });
 }
 
 /**

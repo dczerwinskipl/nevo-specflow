@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { chooseRemote, hostOfRemoteUrl } from './remote-choice';
+import { chooseRemote, hostOfRemoteUrl, remoteUrlsOf } from './remote-choice';
 
 describe('chooseRemote', () => {
   it.each([
@@ -14,6 +14,19 @@ describe('chooseRemote', () => {
     ['none that would read as an option', ['--upload-pack=x'], '--upload-pack=x', undefined],
   ])('chooses %s', (_name, configured, tracked, chosen) => {
     expect(chooseRemote(configured, tracked)).toBe(chosen);
+  });
+});
+
+describe('remoteUrlsOf', () => {
+  it('reads the fetch URLs and leaves out a remote that has none', () => {
+    const listed =
+      'origin\t\n' +
+      'up\tC:/a b/up.git (fetch) [blob:none]\nup\tC:/a b/push.git (push)\n' +
+      'gh\tgit@github.com:org/repo.git (fetch)\ngh\tgit@github.com:org/repo.git (push)\n';
+    expect([...remoteUrlsOf(listed)]).toEqual([
+      ['up', 'C:/a b/up.git'],
+      ['gh', 'git@github.com:org/repo.git'],
+    ]);
   });
 });
 

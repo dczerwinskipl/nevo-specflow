@@ -14,6 +14,16 @@ export function chooseRemote(
   return names.includes('origin') ? 'origin' : names.length === 1 ? names[0] : undefined;
 }
 
+/**
+ * The fetch URL of each remote in the output of `git remote -v`. A remote without one is left out:
+ * a setting such as `remote.origin.prune` in the user's own configuration is enough for Git to list it.
+ */
+export function remoteUrlsOf(listed: string): ReadonlyMap<string, string> {
+  const lines = listed.matchAll(/^([^\t\r\n]+)\t(.+) \(fetch\)/gmu);
+
+  return new Map([...lines].map((line) => [line[1]!, line[2]!]));
+}
+
 /** The host of a remote URL (`https://host/…`, `ssh://git@host/…`, `git@host:path`). */
 export function hostOfRemoteUrl(url: string): string | undefined {
   if (url.includes('://')) {

@@ -1,6 +1,6 @@
 import { GitCapabilityError } from '../../git/errors';
 import { remoteBranchOf } from '../git/refs';
-import { findRemoteBranch, projectRemoteName } from '../remote/branches';
+import { findRemoteBranch, readProjectRemote } from '../remote/branches';
 import type { GitWorktreePolicy } from './policy';
 
 const HOME_HEAD = 'HEAD';
@@ -26,7 +26,7 @@ export async function requireProjectRemote(
   const remote = remoteBranchOf(baseRef)?.remote;
   if (
     remote !== undefined &&
-    remote !== (await projectRemoteName(root, policy.integrationTargetBranch))
+    remote !== (await readProjectRemote(root, policy.integrationTargetBranch))?.name
   ) {
     throw new GitCapabilityError(
       'BASE_REF_NOT_FOUND',

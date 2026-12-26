@@ -2,7 +2,8 @@ import { GitCapabilityError } from '../../git/errors';
 import { executeGit } from '../../git/process';
 import { refCommit } from '../git/ref-commit';
 import { remoteBranchRef } from '../git/refs';
-import { chooseRemote } from './remote-choice';
+import type { GitRemote } from './port';
+import { chooseRemote, hostOfRemoteUrl, remoteUrlsOf } from './remote-choice';
 
 /** A branch of the project's remote as the last fetch left it. */
 export interface RemoteBranch {
@@ -13,32 +14,32 @@ export interface RemoteBranch {
 }
 
 /**
- * The name of the project's remote for the repository at `root`: the one the project's integration
- * branch tracks, else `origin`, else the only one.
+ * The project's remote for the repository at `root`: the one the project's integration branch
+ * tracks, else `origin`, else the only one.
  */
-export async function projectRemoteName(
+export async function readProjectRemote(
   root: string,
   integration: string | undefined,
-): Promise<string | undefined> {
-  const listed = await executeGit(root, ['remote']);
+): Promise<GitRemote | undefined> {
+  const [listed, tracked] = await Promise.all([
+    executeGit(root, ['remote', '-v']),
+    integration === undefined
+      ? undefined
+      : executeGit(root, ['config', '--get', `branch.${integration}.remote`]),
+  ]);
   if (listed.exitCode !== 0) {
     throw new GitCapabilityError('GIT_OPERATION_FAILED', 'Unable to list Git remotes.');
   }
 
-  const names = listed.stdout
-    .split(/\r?\n/u)
-    .map((line) => line.trim())
-    .filter(Boolean);
-  if (names.length === 0) {
+  const urls = remoteUrlsOf(listed.stdout);
+  const name = chooseRemote([...urls.keys()], tracked?.stdout.trim());
+  if (name === undefined) {
     return undefined;
   }
 
-  const tracked =
-    integration === undefined
-      ? undefined
-      : (await executeGit(root, ['config', '--get', `branch.${integration}.remote`])).stdout.trim();
+  const host = hostOfRemoteUrl(urls.get(name)!);
 
-  return chooseRemote(names, tracked);
+  return { name, ...(host !== undefined ? { host } : {}) };
 }
 
 /**
@@ -50,7 +51,7 @@ export async function findRemoteBranch(
   branch: string,
   integration: string | undefined,
 ): Promise<RemoteBranch | undefined> {
-  const remote = await projectRemoteName(root, integration);
+  const remote = (await readProjectRemote(root, integration))?.name;
   if (remote === undefined) {
     return undefined;
   }

@@ -1,4 +1,5 @@
 import type { SpecFlowEngine } from '../../application';
+import { runReadRequest } from '../../project/request-verification-memo';
 import { createLocalGitClient } from '../../version-control/git/client';
 import { remoteBranchRef } from '../../version-control/git/refs';
 import {
@@ -65,7 +66,15 @@ export interface BranchRemoteReadOptions {
  * the last fetch. A pure read without network: everything but the time of that fetch comes from the
  * refs, so it is never out of date with them.
  */
-export async function readBranchRemoteState(
+export function readBranchRemoteState(
+  engine: SpecFlowEngine,
+  specId: string,
+  options: BranchRemoteReadOptions,
+): Promise<BranchRemoteState> {
+  return runReadRequest(() => readStateInRequest(engine, specId, options));
+}
+
+async function readStateInRequest(
   engine: SpecFlowEngine,
   specId: string,
   options: BranchRemoteReadOptions,
@@ -146,12 +155,14 @@ async function publishedBranch(
   const published = await resolveCommit(root, remoteBranchRef(remote, name));
   const sides = published === undefined ? undefined : await aheadBehind(root, head, published);
   const behind = sides?.behind ?? 0;
+  // The remote's branch then holds every commit of this one.
+  const nothingOutgoing = sides?.ahead === 0;
   const outgoing = [head, '--not', `--remotes=${remote}`];
   const list = (revisions: readonly string[]) =>
     listCommits(root, revisions, { limit: REMOTE_COMMITS_MAX, occupants: input.occupants });
   const [counts, outgoingCommits, incomingCommits] = await Promise.all([
-    countOutgoing(root, outgoing),
-    input.commits ? list(outgoing) : undefined,
+    nothingOutgoing ? { code: 0, records: 0 } : countOutgoing(root, outgoing),
+    !input.commits ? undefined : nothingOutgoing ? [] : list(outgoing),
     !input.commits ? undefined : behind > 0 ? list([`${head}..${published!}`]) : [],
   ]);
 

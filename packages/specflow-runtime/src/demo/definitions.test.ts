@@ -53,6 +53,8 @@ describe('demo definitions', () => {
       'architecture',
       'feature',
       'minimal',
+      'new-product',
+      'visual-identity',
       'cross-module',
     ]);
     expect(creationCatalogue.revision).toBe(demoArchetypes.revision);

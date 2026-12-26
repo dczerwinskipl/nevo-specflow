@@ -125,7 +125,8 @@ export const WorktreeFilesSchema = Type.Object(
     keepOnly: Type.Optional(
       Type.Union([
         Type.Literal('too-many-files'),
-        Type.Literal('submodule'),
+        /** A submodule, or a repository someone created inside the worktree. */
+        Type.Literal('nested-repository'),
         Type.Literal('locked'),
       ]),
     ),

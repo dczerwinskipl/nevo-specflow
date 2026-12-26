@@ -124,16 +124,16 @@ describe('the decision about asked files', () => {
     expect(isDecided(classify({}), undefined)).toBe(true);
   });
 
-  it('can only keep a worktree with a submodule or with too many asked files', () => {
-    const submodule = classify({ keepOnly: 'submodule' });
+  it('can only keep a worktree with another repository or with too many asked files', () => {
+    const nested = classify({ keepOnly: 'nested-repository' });
     const many = classify({
       status: status(
         ...Array.from({ length: ASKED_FILES_MAX + 1 }, (_, i): [string, string] => ['??', 'f' + i]),
       ),
     });
 
-    expect([submodule.keepOnly, many.keepOnly]).toEqual(['submodule', 'too-many-files']);
-    expect(isDecided(submodule, remove([], submodule.seen))).toBe(false);
+    expect([nested.keepOnly, many.keepOnly]).toEqual(['nested-repository', 'too-many-files']);
+    expect(isDecided(nested, remove([], nested.seen))).toBe(false);
     expect(isDecided(many, remove([], many.seen))).toBe(false);
     expect(isDecided(many, { worktree: 'keep' })).toBe(true);
   });

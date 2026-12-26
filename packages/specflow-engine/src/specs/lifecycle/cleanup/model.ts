@@ -13,7 +13,7 @@ export interface AskedFile {
 }
 
 /** Why the worktree can only be left where it is. */
-export type KeepOnlyReason = 'too-many-files' | 'submodule' | 'locked';
+export type KeepOnlyReason = 'too-many-files' | 'nested-repository' | 'locked';
 
 export interface FolderSize {
   files: number;

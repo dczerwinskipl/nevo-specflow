@@ -12,7 +12,7 @@ import {
   type WorktreeContents,
   type WorktreeFacts,
 } from './classify';
-import { isLink, isMissing, measure } from './files';
+import { inParallel, isLink, isMissing, measure } from './files';
 import type { FolderSize } from './model';
 
 /** What the copies of one Close may take; above it the worktree can only be left where it is. */
@@ -67,8 +67,8 @@ export async function inspectWorktree(
   const tracked = await readIndex(root, index);
   const keepOnly = (await exists(join(gitDir, 'locked')))
     ? ('locked' as const)
-    : tracked.submodule || (await exists(join(gitDir, 'modules')))
-      ? ('submodule' as const)
+    : tracked.repository || (await exists(join(gitDir, 'modules')))
+      ? ('nested-repository' as const)
       : undefined;
   const facts: WorktreeFacts = {
     status: await Promise.all(
@@ -142,7 +142,8 @@ function parseStatus(output: string): StatusPath[] {
 /** What `git status` does not say about tracked files. */
 async function readIndex(root: string, output: string) {
   const uncompared: string[] = [];
-  let submodule = false;
+  const folders = new Set<string>();
+  let repository = false;
   let localConfig = false;
   // `<tag> <mode> <object> <stage>\t<path>`
   for (const entry of output.split('\0').filter(Boolean)) {
@@ -150,13 +151,27 @@ async function readIndex(root: string, output: string) {
     const tag = entry[0]!;
     localConfig ||= path === LOCAL_CONFIG_RELATIVE_PATH;
     if (entry.startsWith('160000 ', 2)) {
-      submodule ||= await hasEntries(join(root, path));
+      repository ||= await hasEntries(join(root, path));
     } else if ((tag === 'S' || tag !== tag.toUpperCase()) && (await exists(join(root, path)))) {
       uncompared.push(path);
     }
+
+    for (let folder = dirname(path); folder !== '.' && !folders.has(folder);) {
+      folders.add(folder);
+      folder = dirname(folder);
+    }
   }
 
-  return { uncompared, submodule, localConfig };
+  // `git status` lists a repository in an untracked folder, but not one in a folder with tracked files.
+  await inParallel(folders, async (folder) => {
+    if (await exists(join(root, folder, '.git'))) {
+      repository = true;
+    }
+
+    return !repository;
+  });
+
+  return { uncompared, repository, localConfig };
 }
 
 async function listLocalFolder(root: string): Promise<WorktreeFacts['local']> {

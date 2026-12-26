@@ -15,6 +15,7 @@ import {
 import {
   fetchProjectRemote,
   readBranchRemoteState,
+  type BranchRemoteState,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
@@ -41,6 +42,17 @@ const errors = {
   422: contractRef(BranchUpdateErrorSchema),
   503: contractRef(BranchUpdateErrorSchema),
 } as const;
+
+type RemoteState = Exclude<BranchRemoteState, { readonly remote: null }>;
+
+/** What Git printed can name paths of the workstation: only who may fetch reads it. */
+function withoutFailureDetail(state: RemoteState) {
+  const { fetch } = state;
+
+  return fetch?.failure === undefined
+    ? state
+    : { ...state, fetch: { ...fetch, failure: { kind: fetch.failure.kind } } };
+}
 
 /**
  * The project's Git remote (ADR 0044): how a Specification's branch stands against it as of the last
@@ -103,7 +115,7 @@ export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
         tags: ['Specifications'],
         summary: "Read a Specification's branch against the project's Git remote",
         description:
-          "The project's remote (the one the integration branch tracks, else `origin`, else the only one; `remote: null` without one) with its last fetch, the local integration branch against the remote's, and the checkout's branch against the branch of the same name on the remote: `unpublished`, `in-sync`, `to-push`, `to-pull` or `diverged`, with the counts of both sides. The commits of each side (at most 20) are listed only for a caller with `repository.view` at the project scope `{projectId}`. A pure read of the refs as of the last fetch: it uses no network. Git off is 422 `BRANCH_UPDATE_GIT_OFF`; a Specification without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
+          "The project's remote (the one the integration branch tracks, else `origin`, else the only one; `remote: null` without one) with its last fetch (what Git printed about a failed one only with `repository.fetch`), the local integration branch against the remote's, and the checkout's branch against the branch of the same name on the remote: `unpublished`, `in-sync`, `to-push`, `to-pull` or `diverged`, with the counts of both sides. The commits of each side (at most 20) are listed only for a caller with `repository.view` at the project scope `{projectId}`. A pure read of the refs as of the last fetch: it uses no network. Git off is 422 `BRANCH_UPDATE_GIT_OFF`; a Specification without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
         params: BranchUpdateSpecParamsSchema,
         response: { 200: BranchRemoteStateSchema, ...errors },
       },
@@ -114,7 +126,13 @@ export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
           commits: can(request, 'View'),
         });
 
-        return state.remote === null ? state : { ...state, can: { fetch: can(request, 'Fetch') } };
+        if (state.remote === null) {
+          return state;
+        }
+
+        const fetch = can(request, 'Fetch');
+
+        return { ...(fetch ? state : withoutFailureDetail(state)), can: { fetch } };
       }),
   );
 

@@ -16,7 +16,10 @@ export const GitRemoteSchema = Type.Object(
   closed,
 );
 
-/** Why the last fetch failed. `detail`: what Git printed, bounded, without credentials. */
+/**
+ * Why the last fetch failed. `detail`: what Git printed, bounded, without credentials; it can name
+ * paths of the workstation, so it is absent for a caller without `repository.fetch` at the project.
+ */
 export const RemoteFailureSchema = Type.Object(
   {
     kind: Type.Union([
@@ -25,7 +28,7 @@ export const RemoteFailureSchema = Type.Object(
       Type.Literal('timeout'),
       Type.Literal('other'),
     ]),
-    detail: Type.String(),
+    detail: Type.Optional(Type.String()),
   },
   closed,
 );
@@ -90,7 +93,11 @@ export const BranchRemoteStateSchema = Type.Union([
               Type.Literal('to-pull'),
               Type.Literal('diverged'),
             ]),
-            /** Commits no branch of the remote has: `records` change only SpecFlow's records. */
+            /**
+             * Commits no branch of the remote has: `records` change only SpecFlow's records. Both are
+             * 0 with `to-push` when the branch only moved to commits of another remote branch (after a
+             * fast-forward to `origin/main`): a push then sends no commit, it moves the remote's branch.
+             */
             outgoing: Type.Object({ code: Count, records: Count, commits: Commits }, closed),
             incoming: Type.Object({ total: Count, commits: Commits }, closed),
           },

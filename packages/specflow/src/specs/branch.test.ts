@@ -2,6 +2,7 @@ import {
   BranchUpdateError,
   continueBranchUpdate,
   fetchProjectRemote,
+  readBranchRemoteState,
   readBranchUpdateStatus,
   readContinueReadiness,
   updateBranch,
@@ -16,6 +17,7 @@ vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nevo/specflow-engine')>()),
   continueBranchUpdate: vi.fn(),
   fetchProjectRemote: vi.fn(),
+  readBranchRemoteState: vi.fn(),
   readBranchUpdateStatus: vi.fn(),
   readContinueReadiness: vi.fn(),
   updateBranch: vi.fn(),
@@ -59,6 +61,29 @@ describe('specs branch', () => {
       '  fatal: no',
       '  hint',
     ]);
+  });
+
+  it('says that a push only moves the branch when the remote has its commits', async () => {
+    vi.mocked(readBranchUpdateStatus).mockResolvedValue({
+      kind: 'preview',
+      preview: { branch: 'feature/a', checkout: 'linked', blockers: [], consequences: [] },
+    } as unknown as Awaited<ReturnType<typeof readBranchUpdateStatus>>);
+    vi.mocked(readBranchRemoteState).mockResolvedValue({
+      remote: { name: 'origin' },
+      branch: {
+        name: 'feature/a',
+        head: 'a'.repeat(40),
+        state: 'to-push',
+        outgoing: { code: 0, records: 0 },
+        incoming: { total: 0 },
+      },
+    });
+    const { branch, stdout } = command();
+    await branch.parseAsync(['status', SPEC], { from: 'user' });
+
+    expect(stdout.at(-1)).toBe(
+      'feature/a: ahead of the remote; the remote has its commits on another branch, a push only moves this one',
+    );
   });
 
   it('updates against the current preview, with the start point and its confirmations', async () => {

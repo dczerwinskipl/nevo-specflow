@@ -189,9 +189,12 @@ function branchRemoteLines(state: BranchRemoteState): string[] {
 
   if (branch) {
     const { outgoing, incoming } = branch;
+    const total = outgoing.code + outgoing.records;
     lines.push(
-      `${branch.name}: ${RELATIONS[branch.state]}; to push ${String(outgoing.code + outgoing.records)} commits ` +
-        `(${String(outgoing.code)} code, ${String(outgoing.records)} SpecFlow records), to pull ${String(incoming.total)}`,
+      branch.state === 'to-push' && total === 0
+        ? `${branch.name}: ${RELATIONS['to-push']}; the remote has its commits on another branch, a push only moves this one`
+        : `${branch.name}: ${RELATIONS[branch.state]}; to push ${String(total)} commits ` +
+            `(${String(outgoing.code)} code, ${String(outgoing.records)} SpecFlow records), to pull ${String(incoming.total)}`,
     );
   }
 

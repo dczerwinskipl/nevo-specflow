@@ -38924,8 +38924,7 @@
                             "failure": {
                               "type": "object",
                               "required": [
-                                "kind",
-                                "detail"
+                                "kind"
                               ],
                               "properties": {
                                 "kind": {
@@ -72473,7 +72472,7 @@
         "tags": [
           "Specifications"
         ],
-        "description": "The project's remote (the one the integration branch tracks, else `origin`, else the only one; `remote: null` without one) with its last fetch, the local integration branch against the remote's, and the checkout's branch against the branch of the same name on the remote: `unpublished`, `in-sync`, `to-push`, `to-pull` or `diverged`, with the counts of both sides. The commits of each side (at most 20) are listed only for a caller with `repository.view` at the project scope `{projectId}`. A pure read of the refs as of the last fetch: it uses no network. Git off is 422 `BRANCH_UPDATE_GIT_OFF`; a Specification without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
+        "description": "The project's remote (the one the integration branch tracks, else `origin`, else the only one; `remote: null` without one) with its last fetch (what Git printed about a failed one only with `repository.fetch`), the local integration branch against the remote's, and the checkout's branch against the branch of the same name on the remote: `unpublished`, `in-sync`, `to-push`, `to-pull` or `diverged`, with the counts of both sides. The commits of each side (at most 20) are listed only for a caller with `repository.view` at the project scope `{projectId}`. A pure read of the refs as of the last fetch: it uses no network. Git off is 422 `BRANCH_UPDATE_GIT_OFF`; a Specification without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
         "parameters": [
           {
             "schema": {
@@ -72540,8 +72539,7 @@
                             "failure": {
                               "type": "object",
                               "required": [
-                                "kind",
-                                "detail"
+                                "kind"
                               ],
                               "properties": {
                                 "kind": {

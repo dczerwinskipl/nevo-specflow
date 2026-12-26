@@ -77,17 +77,21 @@ afterEach(() => {
 });
 
 describe('the project remote', () => {
-  it('lists commits and offers fetch only with the repository capabilities', async () => {
+  it('lists commits, offers fetch and shows what Git printed only with the repository capabilities', async () => {
     vi.mocked(readBranchRemoteState).mockResolvedValue(state);
 
     const viewer = await appFor(['spec.view']).inject(REMOTE_URL);
-    expect(viewer.json()).toEqual({ ...state, can: { fetch: false } });
+    expect(viewer.json()).toEqual({
+      ...state,
+      fetch: { failure: { kind: 'unreachable' } },
+      can: { fetch: false },
+    });
     expect(vi.mocked(readBranchRemoteState).mock.lastCall?.[2]).toEqual({ commits: false });
 
     const developer = await appFor(['spec.view', 'repository.view', 'repository.fetch']).inject(
       REMOTE_URL,
     );
-    expect(developer.json()).toMatchObject({ can: { fetch: true } });
+    expect(developer.json()).toEqual({ ...state, can: { fetch: true } });
     expect(vi.mocked(readBranchRemoteState).mock.lastCall?.[2]).toEqual({ commits: true });
   });
 

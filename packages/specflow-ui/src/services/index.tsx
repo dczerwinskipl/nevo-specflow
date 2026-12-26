@@ -67,8 +67,11 @@ import {
 } from '../features/documents/api';
 import { createDemoDocumentsApi } from '../features/documents/api.demo';
 import {
+  branchRemoteReadOperation,
   checkoutGitReadOperation,
+  createRuntimeBranchRemoteApi,
   createRuntimeCheckoutGitApi,
+  type BranchRemoteApi,
   type CheckoutGitApi,
 } from '../features/git/read-model';
 import {
@@ -125,6 +128,8 @@ export interface SpecFlowAppServices {
   readonly checkoutGitApi: CheckoutGitApi;
   /** The update of a Specification branch from its integration branch, and its commit history. */
   readonly branchUpdateApi: BranchUpdateApi;
+  /** The project's Git remote: fetch, and a Specification branch's push and pull. */
+  readonly branchRemoteApi: BranchRemoteApi;
   /** The changes of an agent attempt commit: its manifest and its files' patches (read only). */
   readonly commitChangesApi: CommitChangesApi;
   /** The agent notes of a Specification (read only, ADR 0031). */
@@ -159,6 +164,7 @@ export interface SpecFlowServicesOptions {
   readonly operationsApi?: OperationsApi;
   readonly checkoutGitApi?: CheckoutGitApi;
   readonly branchUpdateApi?: BranchUpdateApi;
+  readonly branchRemoteApi?: BranchRemoteApi;
   readonly commitChangesApi?: CommitChangesApi;
   readonly agentNotesApi?: AgentNotesApi;
   readonly automationApi?: AutomationApi;
@@ -244,6 +250,11 @@ export function createSpecFlowAppServices(
       options.branchUpdateApi ??
       createRuntimeBranchUpdateApi(
         createApiTransport(runtimeHttp, { operation: branchUpdateReadOperation }),
+      ),
+    branchRemoteApi:
+      options.branchRemoteApi ??
+      createRuntimeBranchRemoteApi(
+        createApiTransport(runtimeHttp, { operation: branchRemoteReadOperation }),
       ),
     commitChangesApi:
       options.commitChangesApi ??

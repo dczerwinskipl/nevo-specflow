@@ -7,15 +7,18 @@ import { DisclosureToggle, TextAction } from '../../../shared/actions';
 import { MergeInProgress } from './MergeInProgress';
 import { Actions, Note, ReadOnly } from './StatusParts';
 import { Refused } from './StatusResults';
-import type { BranchStatusActions, BranchStatusView } from './statusView';
+import type { BranchStatusActions, BranchStatusRemote, BranchStatusView } from './statusView';
 
 /** A precondition that does not hold: the screen's own words where it has them, else the Engine's. */
-function BlockerLines({
+export function BlockerLines({
   blockers,
   actions,
 }: {
   readonly blockers: readonly BranchUpdateBlocker[];
-  readonly actions: BranchStatusActions;
+  readonly actions: Pick<
+    BranchStatusActions,
+    'onViewChanges' | 'onOpenSession' | 'onOpenDocuments'
+  >;
 }) {
   const { t } = useTranslation();
 
@@ -181,6 +184,8 @@ export function BranchStatus({
   integration,
   actions,
   comparisons,
+  remote,
+  secondary = false,
   readOnly = false,
 }: {
   readonly view: BranchStatusView;
@@ -190,6 +195,9 @@ export function BranchStatus({
   readonly actions: BranchStatusActions;
   /** The comparisons the branch offers now (#428 B4); absent: none. */
   readonly comparisons?: BranchComparisons | undefined;
+  readonly remote?: BranchStatusRemote | undefined;
+  /** Another action of the screen comes first (Pull and merge): Update branch is not the primary. */
+  readonly secondary?: boolean;
   /** Without `spec.update-branch`: the status is shown, every action is replaced by why. */
   readonly readOnly?: boolean;
 }) {
@@ -201,6 +209,8 @@ export function BranchStatus({
         integration={integration}
         actions={actions}
         comparisons={comparisons}
+        remote={remote}
+        secondary={secondary}
       />
     </ReadOnly.Provider>
   );
@@ -222,12 +232,16 @@ function BranchStatusBody({
   integration,
   actions,
   comparisons,
+  remote,
+  secondary,
 }: {
   readonly view: BranchStatusView;
   readonly counts: { readonly ahead: number; readonly behind: number } | undefined;
   readonly integration: string;
   readonly actions: BranchStatusActions;
   readonly comparisons: BranchComparisons | undefined;
+  readonly remote: BranchStatusRemote | undefined;
+  readonly secondary: boolean;
 }) {
   const { t } = useTranslation();
   const readOnly = useContext(ReadOnly);
@@ -241,7 +255,17 @@ function BranchStatusBody({
   }
 
   if (view.kind === 'refused') {
-    return <Refused view={view} integration={integration} />;
+    return (
+      <div className="grid gap-3">
+        <Refused view={view} integration={integration} />
+        {view.reason === 'missing-ref' ? (
+          <>
+            {remote?.comparison(undefined)}
+            {remote?.notices}
+          </>
+        ) : null}
+      </div>
+    );
   }
 
   const blocked = view.kind === 'behind' && view.blockers.length > 0;
@@ -263,7 +287,7 @@ function BranchStatusBody({
           {counts ? <Counts ahead={counts.ahead} behind={counts.behind} /> : null}
           {view.kind === 'behind' && !readOnly ? (
             <Button
-              variant={blocked ? 'secondary' : 'primary'}
+              variant={blocked || secondary ? 'secondary' : 'primary'}
               disabled={blocked}
               onClick={actions.onUpdate}
             >
@@ -271,7 +295,12 @@ function BranchStatusBody({
             </Button>
           ) : null}
         </div>
-        <p className="text-body-sm text-content-secondary">{line}</p>
+        {remote && !merging ? (
+          remote.comparison(integration)
+        ) : (
+          <p className="text-body-sm text-content-secondary">{line}</p>
+        )}
+        {merging ? null : remote?.notices}
       </div>
       {comparisons?.onViewBranchChanges || comparisons?.onViewIncomingChanges ? (
         // Two separate diffs from the merge base, never one (#428 B4): reads, kept read-only too.

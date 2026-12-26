@@ -36,6 +36,13 @@ export interface RepositoryViewProps {
   readonly currentBranch?: string;
   /** The integration branch the branch status compares with, read on this screen (no repo context). */
   readonly integrationBranch?: string;
+  /** The project's Git remote (`origin · github.com`); absent: there is none, nothing is said. */
+  readonly remote?: string | undefined;
+  /** What to push to or pull from the remote, above Working tree (no title: nothing waits). */
+  readonly remoteSection?:
+    { readonly title?: string | undefined; readonly body: ReactNode } | undefined;
+  /** What needs a decision before the rest of the screen: the branch and the remote diverged. */
+  readonly attention?: ReactNode;
   /** Opens the Changes page; absent where it is not available (no link offered). */
   readonly onGoToChanges?: (() => void) | undefined;
   /**
@@ -58,7 +65,7 @@ function Section({
   marker,
   className,
 }: {
-  readonly title?: string;
+  readonly title?: string | undefined;
   readonly children: ReactNode;
   readonly marker: string;
   readonly className?: string;
@@ -103,6 +110,9 @@ export function RepositoryView({
   showHeading = true,
   branchStatus,
   workingTree,
+  remote,
+  remoteSection,
+  attention,
 }: RepositoryViewProps) {
   const { t } = useTranslation();
   // Secondary always holds Working tree: the arrangement follows the content width alone.
@@ -151,6 +161,8 @@ export function RepositoryView({
             {t('specification.repositoryHeading')}
           </Typography>
         ) : null}
+
+        {attention}
 
         {/* Measured instead of the content, whose height changes with the arrangement. */}
         <div ref={setSentinel} aria-hidden="true" className="h-0" />
@@ -204,6 +216,7 @@ export function RepositoryView({
                 label={t('git.panel.integrationBranch')}
                 value={integration ?? t('git.panel.integrationNotSet')}
               />
+              {remote ? <Fact label={t('git.remote.fact')} value={remote} /> : null}
               {specificationBranch ? (
                 <Fact label={t('git.panel.specificationBranch')} value={specificationBranch} />
               ) : null}
@@ -230,6 +243,12 @@ export function RepositoryView({
             className={twoColumns ? 'col-start-2 row-start-2 min-w-0 self-start' : secondaryInline}
             data-repository-secondary=""
           >
+            {remoteSection ? (
+              <Section marker="remote" title={remoteSection.title} className={DIVIDER}>
+                {remoteSection.body}
+              </Section>
+            ) : null}
+
             <Section marker="working-tree" title={t('git.panel.workingTree')} className={DIVIDER}>
               <div className="flex min-w-0 items-center gap-3">
                 {known ? (

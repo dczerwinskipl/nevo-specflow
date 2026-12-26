@@ -3,6 +3,7 @@ import type {
   BranchUpdateOperation,
   ContinueReadiness,
 } from '@nevo/specflow-contracts/specs';
+import type { ReactNode } from 'react';
 import type { BranchUpdateAbortReport, BranchCommit } from './api';
 
 export type ConflictKind = BranchUpdateOperation['conflicts'][number]['kind'];
@@ -91,6 +92,17 @@ export type BranchStatusView =
 export type BranchUpdateEnded =
   | { readonly kind: 'completed' }
   | { readonly kind: 'aborted'; readonly report: BranchUpdateAbortReport };
+
+/** What the project's Git remote adds to the section (`../remote`); absent: no remote. */
+export interface BranchStatusRemote {
+  /**
+   * What the branch is compared with, when it was fetched, and Fetch; in place of the plain line.
+   * Without `source` nothing was compared (the branch to compare with is missing): Fetch alone.
+   */
+  readonly comparison: (source: string | undefined) => ReactNode;
+  /** Under it: a fetch that failed, the local integration branch behind the remote's. */
+  readonly notices?: ReactNode;
+}
 
 /** What the section's actions do; each names the update it acts on. */
 export interface BranchStatusActions {

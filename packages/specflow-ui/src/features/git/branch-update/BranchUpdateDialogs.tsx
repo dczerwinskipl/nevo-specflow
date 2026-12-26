@@ -18,6 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
   InlineNote,
+  Spinner,
   Typography,
 } from '@nevo/ui';
 import type { BranchUpdateConsequence, BranchUpdatePreview } from '@nevo/specflow-contracts/specs';
@@ -27,6 +28,7 @@ import { productIcons } from '../../../shared/product-icons';
 import { Note } from './StatusParts';
 import { CopyableIdentifier } from '../../../shared/clipboard/CopyableIdentifier';
 import { FullPath, PathList } from './paths';
+import { sourceName } from './source';
 
 type StartPoint = Extract<NonNullable<BranchUpdatePreview['startPoint']>, { status: 'available' }>;
 
@@ -152,16 +154,17 @@ export function LongDialog({
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly title: string;
-  readonly description: string;
+  readonly description?: string;
   readonly children: ReactNode;
   readonly footer: ReactNode;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      {/* Without a description the title says it all: no dangling reference to one. */}
+      <DialogContent {...(description === undefined ? { 'aria-describedby': undefined } : {})}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          {description === undefined ? null : <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
         {/* A long dialog on a low screen: a clear edge while more content is below. */}
         <DialogBody className="grid gap-3 text-body-sm data-[more=true]:border-b-border-strong">
@@ -189,37 +192,56 @@ function StaleNote({ onRefresh }: { readonly onRefresh: () => void }) {
   );
 }
 
-/** Update branch's confirmation: what merges into what, and its consequences. */
+function Refreshing({ label }: { readonly label: string }) {
+  return (
+    <p className="flex items-center gap-2 text-content-secondary" role="status">
+      <Spinner size="sm" />
+      {label}
+    </p>
+  );
+}
+
+/**
+ * The confirmation of Update branch, and of Pull and merge (its own `title` and `confirm`): what
+ * merges into what, and its consequences.
+ */
 export function BranchUpdatePreviewDialog({
   open,
+  title,
+  confirm,
   preview,
   pending,
   progress,
   stale,
+  refreshing,
   onCancel,
   onConfirm,
   onRefresh,
 }: {
   readonly open: boolean;
+  readonly title?: string;
+  readonly confirm?: string;
   readonly preview: BranchUpdatePreview;
   readonly pending: boolean;
   /** What the update request does now, shown at the top while it is pending. */
   readonly progress?: ReactNode;
   /** The branch or the integration branch moved since this preview was read. */
   readonly stale: boolean;
+  /** What is read again before the update can be confirmed ("Fetching from origin…"). */
+  readonly refreshing?: string | undefined;
   readonly onCancel: () => void;
   readonly onConfirm: () => void;
   readonly onRefresh: () => void;
 }) {
   const { t } = useTranslation();
-  const integration = preview.integration?.branch ?? '';
-  const blocked = pending || stale;
+  const integration = preview.integration ? sourceName(preview.integration) : '';
+  const blocked = pending || stale || refreshing !== undefined;
 
   return (
     <LongDialog
       open={open}
       onOpenChange={(next) => (!next && !pending ? onCancel() : undefined)}
-      title={t('git.branchUpdate.previewTitle')}
+      title={title ?? t('git.branchUpdate.previewTitle')}
       description={t('git.branchUpdate.previewDescription', {
         integration,
         branch: preview.branch ?? '',
@@ -235,12 +257,13 @@ export function BranchUpdatePreviewDialog({
             aria-busy={pending}
             onClick={onConfirm}
           >
-            {pending ? t('git.branchUpdate.updating') : t('git.branchUpdate.update')}
+            {pending ? t('git.branchUpdate.updating') : (confirm ?? t('git.branchUpdate.update'))}
           </Button>
         </>
       }
     >
       {pending ? progress : null}
+      {refreshing ? <Refreshing label={refreshing} /> : null}
       {stale ? <StaleNote onRefresh={onRefresh} /> : null}
       <p className="text-content-secondary">
         {t('git.branchUpdate.newCommits', { count: preview.relation?.behind ?? 0, integration })} ·{' '}
@@ -312,6 +335,7 @@ export function StartPointDialog({
   pending,
   progress,
   stale,
+  refreshing,
   onCancel,
   onConfirm,
   onRefresh,
@@ -324,6 +348,8 @@ export function StartPointDialog({
   readonly progress?: ReactNode;
   /** The branch or the integration branch moved since this preview was read. */
   readonly stale: boolean;
+  /** What is read again before the update can be confirmed ("Fetching from origin…"). */
+  readonly refreshing?: string | undefined;
   readonly onCancel: () => void;
   /** With the preview and the start commit the owner's assertion was given for. */
   readonly onConfirm: (consent: StartPointConsent) => void;
@@ -343,8 +369,9 @@ export function StartPointDialog({
     open &&
     consent?.previewFingerprint === preview.fingerprint &&
     consent.startCommit === startPoint.startCommit;
-  const blocked = !consented || pending || stale;
-  const integration = preview.integration?.branch ?? '';
+  const blocked = !consented || pending || stale || refreshing !== undefined;
+  const integration = preview.integration ? sourceName(preview.integration) : '';
+  const localIntegration = preview.integration?.branch ?? '';
   const commit = startPoint.startCommit.slice(0, 7);
   const files = startPoint.skipped;
   // Verified: the integration branch never changed these since the merge base, so the branch's
@@ -378,6 +405,7 @@ export function StartPointDialog({
       }
     >
       {pending ? progress : null}
+      {refreshing ? <Refreshing label={refreshing} /> : null}
       {stale ? <StaleNote onRefresh={onRefresh} /> : null}
       <BothSidesFigures
         normal={preview.relation?.bothSides.count ?? 0}
@@ -448,11 +476,14 @@ export function StartPointDialog({
       {startPoint.inLocalIntegration ? (
         <Note
           tone="attention"
-          title={t('git.branchUpdate.startPointUnpushed', { integration, commit })}
+          title={t('git.branchUpdate.startPointUnpushed', {
+            integration: localIntegration,
+            commit,
+          })}
         >
           {t('git.branchUpdate.startPointUnpushedBody', {
             remote: preview.integration?.remote ?? '',
-            integration,
+            integration: localIntegration,
           })}
         </Note>
       ) : null}

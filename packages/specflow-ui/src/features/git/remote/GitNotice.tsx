@@ -10,7 +10,10 @@ export function GitDetails({ children }: { readonly children: string }) {
   return (
     <div className="min-w-0 pl-6">
       <Collapsible density="inline" className="text-body-sm text-content-secondary">
-        <Collapsible.Trigger>{t('git.remote.details')}</Collapsible.Trigger>
+        {/* Above the touch area of the action in the line over it, which reaches this far down. */}
+        <Collapsible.Trigger className="relative pointer-coarse:py-2">
+          {t('git.remote.details')}
+        </Collapsible.Trigger>
         <Collapsible.Content>
           <p className="max-h-60 overflow-y-auto font-mono whitespace-pre-wrap [overflow-wrap:anywhere]">
             {children}

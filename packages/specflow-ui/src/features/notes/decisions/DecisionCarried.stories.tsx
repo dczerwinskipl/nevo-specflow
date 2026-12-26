@@ -73,7 +73,8 @@ export const Start: Story = {
     const row = await rowIn(canvasElement, 'needs-you');
     await expect(row.getByRole('button', { name: /^Run with agent(?!…)/ })).toBeVisible();
     // The request has one row: the attention item about it is not a second one.
-    await expect(within(canvasElement).getAllByText(question)).toHaveLength(1);
+    const rows = [...canvasElement.querySelectorAll('[data-now-row]')];
+    await expect(rows.filter((item) => item.textContent.includes(question))).toHaveLength(1);
   },
 };
 /** No agent to start is known: the owner chooses one, as at any other start. */
@@ -111,10 +112,25 @@ export const NoteNext: Story = { args: { state: 'next', screen: 'note' } };
 export const NoteWorking: Story = { args: { state: 'working', screen: 'note' } };
 export const NoteAsks: Story = { args: { state: 'asks', screen: 'note' } };
 export const NoteStart: Story = { args: { state: 'start', screen: 'note' } };
+export const NoteChooseAgent: Story = { args: { state: 'no-agent', screen: 'note' } };
 export const NoteNotCarriedOut: Story = { args: { state: 'not-carried-out', screen: 'note' } };
 export const NoteHeld: Story = { args: { state: 'held', screen: 'note' } };
+/** The step asks for the confirmation, not the decision: its note is under Planned. */
 export const NoteAwaitingConfirmation: Story = {
+  tags: ['contract'],
   args: { state: 'awaiting-confirmation', screen: 'note' },
+  play: async ({ canvasElement, args }) => {
+    if (args.locale === 'pl') {
+      return;
+    }
+
+    const page = within(canvasElement.ownerDocument.body);
+    await userEvent.click(await page.findByRole('button', { name: /^Filter/ }, wait));
+    await page.findByRole('menuitemradio', { name: 'Needs attention · 1' });
+    await userEvent.click(await page.findByRole('menuitemradio', { name: 'Planned · 1' }));
+    const group = '[data-note-group="executing"]';
+    await waitFor(() => expect(canvasElement.querySelector(group)).toHaveTextContent(question));
+  },
 };
 export const NotePersonWorking: Story = { args: { state: 'person-working', screen: 'note' } };
 export const NoteNoStep: Story = { args: { state: 'no-step', screen: 'note' } };

@@ -48,6 +48,18 @@ function notStartableText(
   }
 }
 
+/** `no-agent`: none is known, or none could be started. Either way the owner chooses one. */
+function startRowKey(reason: Extract<DecisionCarrier, { kind: 'owner' }>['reason']) {
+  switch (reason) {
+    case 'not-carried-out':
+      return 'notCarriedOut';
+    case 'no-agent':
+      return 'chooseAgent';
+    default:
+      return 'start';
+  }
+}
+
 /** One line in a list or on the Overview: that it is decided, and who carries it out. */
 export function carrierRowText(t: TFunction, { carrier, held = false }: DecisionCarrierWords) {
   switch (carrier.kind) {
@@ -64,13 +76,7 @@ export function carrierRowText(t: TFunction, { carrier, held = false }: Decision
     case 'owner':
       return (
         notStartableText(t, carrier) ??
-        t(
-          held
-            ? 'agentNotes.decision.carrier.row.held'
-            : carrier.reason === 'not-carried-out'
-              ? 'agentNotes.decision.carrier.row.notCarriedOut'
-              : 'agentNotes.decision.carrier.row.start',
-        )
+        t(`agentNotes.decision.carrier.row.${held ? 'held' : startRowKey(carrier.reason)}`)
       );
   }
 }
@@ -98,7 +104,9 @@ export function carrierNoteText(
           ? t('agentNotes.decision.carrier.note.held')
           : carrier.reason === 'not-carried-out'
             ? t('agentNotes.decision.carrier.note.notCarriedOut')
-            : undefined)
+            : carrier.reason === 'no-agent'
+              ? t('agentNotes.decision.carrier.note.chooseAgent')
+              : undefined)
       );
   }
 }

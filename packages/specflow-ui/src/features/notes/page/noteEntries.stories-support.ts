@@ -23,7 +23,7 @@ import type {
 import { HttpClientError } from '@nevo/http-client';
 import type { DecisionFacts, PostActionResult } from '@nevo/specflow-contracts/workflow';
 import { ApiError } from '../../../api';
-import type { AgentNoteChangeRequest, AgentNotesApi } from '../read-model';
+import { ownerMoveOf, type AgentNoteChangeRequest, type AgentNotesApi } from '../read-model';
 
 /*
  * Notes of the control center's "Single sign-on" Specification (`sso`, Tasks T-01 to T-07; T-06 is
@@ -1158,6 +1158,10 @@ export const manyNoteEntries: readonly AgentNoteEntry[] = [
   ...copiesOf(rejectedNote, 11, 300),
 ];
 
+/** A decision asks the owner only when they can start an agent, or decide again. */
+export const asksOwner = (carrier: DecisionCarrier | undefined): boolean =>
+  ['start', 'change'].includes(ownerMoveOf(carrier, false) ?? '');
+
 /** Why a note needs the owner, as the Runtime says it for the states these fixtures hold. */
 function attentionOf({ state }: AgentNoteEntry): AgentNoteEntry['state']['attention'] {
   if (state.status !== 'open' || state.plan || (state.postponed && !state.postponed.due)) {
@@ -1167,7 +1171,7 @@ function attentionOf({ state }: AgentNoteEntry): AgentNoteEntry['state']['attent
   if (state.decision) {
     return state.decision.phase === 'awaiting-owner'
       ? { kind: 'decide', reason: 'decision-requested' }
-      : state.decision.carrier?.kind === 'owner'
+      : asksOwner(state.decision.carrier)
         ? { kind: 'decide', reason: 'decision-not-carried-out' }
         : state.decision.carrier?.kind === 'session' && state.decision.carrier.state === 'asks'
           ? { kind: 'decide', reason: 'decision-agent-asks' }

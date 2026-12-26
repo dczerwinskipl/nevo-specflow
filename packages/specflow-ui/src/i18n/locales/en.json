@@ -5740,6 +5740,7 @@
           "asks": "Agent waits for your answer",
           "start": "Decided · waiting for an agent",
           "notCarriedOut": "Decided · the agent did not carry it out",
+          "chooseAgent": "Decided · choose an agent",
           "held": "Decided · you can run an agent when the current one finishes",
           "awaitingConfirmation": "Decided · after you confirm the result of {{step}}",
           "personWorking": "Decided · after {{step}} is finished",
@@ -5753,6 +5754,7 @@
           "working": "An agent is carrying out your decision.",
           "asks": "The agent waits for your answer.",
           "notCarriedOut": "The agent finished without carrying out the decision.",
+          "chooseAgent": "Choose an agent to carry out the decision.",
           "held": "You can run an agent when the current one finishes."
         },
         "whenFinished": "When the agent finishes",
@@ -6304,7 +6306,7 @@
       "start-refused": "the next step could not be started",
       "look-failed": "SpecFlow tries again in about a minute",
       "agent-unavailable": "SpecFlow checks it again every few minutes",
-      "decision-not-carried-out": "the agent finished without carrying out your decision"
+      "decision-not-carried-out": "no agent carried out your decision"
     },
     "action": {
       "pause": "Pause automation",

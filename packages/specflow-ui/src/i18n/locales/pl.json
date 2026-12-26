@@ -5740,6 +5740,7 @@
           "asks": "Agent czeka na twoją odpowiedź",
           "start": "Zdecydowano · czeka na agenta",
           "notCarriedOut": "Zdecydowano · agent jej nie wykonał",
+          "chooseAgent": "Zdecydowano · wybierz agenta",
           "held": "Zdecydowano · uruchomisz agenta, gdy obecny skończy pracę",
           "awaitingConfirmation": "Zdecydowano · po zatwierdzeniu wyniku kroku {{step}}",
           "personWorking": "Zdecydowano · po zakończeniu kroku {{step}}",
@@ -5753,6 +5754,7 @@
           "working": "Agent wykonuje twoją decyzję.",
           "asks": "Agent czeka na twoją odpowiedź.",
           "notCarriedOut": "Agent skończył pracę, ale nie wykonał decyzji.",
+          "chooseAgent": "Wybierz agenta, który wykona decyzję.",
           "held": "Uruchomisz agenta, gdy obecny skończy pracę."
         },
         "whenFinished": "Gdy agent skończy pracę",
@@ -6304,7 +6306,7 @@
       "start-refused": "nie udało się uruchomić kolejnego kroku",
       "look-failed": "SpecFlow spróbuje ponownie za około minutę",
       "agent-unavailable": "SpecFlow sprawdza go ponownie co kilka minut",
-      "decision-not-carried-out": "agent skończył pracę, ale nie wykonał twojej decyzji"
+      "decision-not-carried-out": "żaden agent nie wykonał twojej decyzji"
     },
     "action": {
       "pause": "Wstrzymaj automatyzację",

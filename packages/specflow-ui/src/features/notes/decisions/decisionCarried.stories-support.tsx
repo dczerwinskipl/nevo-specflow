@@ -13,6 +13,7 @@ import {
   type Scenario,
 } from '../../tasks/execution/now/SpecificationNow.stories-support';
 import {
+  asksOwner,
   awaitingDecisionNote,
   carriedBy,
   createFixtureAgentNotesApi,
@@ -154,7 +155,9 @@ const states = {
   'no-agent': {
     carrier: owner('no-agent'),
     scenario: 'automationOffDecision',
-    automation: OFF,
+    automation: {
+      standing: { kind: 'waiting', cause: 'decision-not-carried-out', source: 'note' },
+    },
   },
   /** Automation's agent ended without closing the request. */
   'not-carried-out': {
@@ -331,7 +334,7 @@ async function workspaceOf(scenario: Scenario, entry: AgentNoteEntry, carrier: D
   const attention = tasks.data.attention.flatMap((item) =>
     item.code !== 'decision-required'
       ? [item]
-      : waits || carrier.kind === 'owner'
+      : waits || asksOwner(carrier)
         ? [
             {
               ...item,

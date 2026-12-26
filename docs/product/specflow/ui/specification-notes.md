@@ -275,6 +275,7 @@ graph.
   | An agent that asks              | The agent waits for your answer.                        | **Open session** (primary)                                 |
   | The owner                       | None                                                    | **Run with agent** (primary)                               |
   | The owner, after an agent ended | The agent finished without carrying out the decision.   | **Run with agent** (primary); **Open session** in the menu |
+  | The owner, no agent to start    | Choose an agent to carry out the decision.              | **Run with agent…** (primary)                              |
   | The owner, another agent works  | You can run an agent when the current one finishes.     | None; the menu is in the header                            |
   | The owner, a result to confirm  | Decided · after you confirm the result of `<step>`      | None; the menu is in the header                            |
   | The owner, a person on the step | Decided · after `<step>` is finished                    | None; the menu is in the header                            |

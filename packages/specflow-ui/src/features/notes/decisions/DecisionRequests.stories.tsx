@@ -577,7 +577,7 @@ export const DecideRecommendedReturn: Story = {
   args: { noteId: awaiting.note.id },
   play: async ({ canvasElement }) => {
     const dialog = await openDecide(canvasElement);
-    await expect(dialog.getByRole('radio', { name: 'Go back to an earlier step' })).toBeChecked();
+    await expect(dialog.getByRole('radio', { name: /^Go back to an earlier step/ })).toBeChecked();
     await expect(dialog.getByRole('combobox', { name: 'Choose a step' })).toHaveTextContent(
       /^Solution/,
     );
@@ -588,7 +588,7 @@ export const DecideInPlace: Story = {
   args: { noteId: ownerDecisionNote.note.id },
   play: async ({ canvasElement }) => {
     const dialog = await openDecide(canvasElement);
-    await expect(dialog.getByRole('radio', { name: 'Don’t go back' })).toBeChecked();
+    await expect(dialog.getByRole('radio', { name: /^Don’t go back/ })).toBeChecked();
     await expect(dialog.queryByRole('combobox')).toBeNull();
   },
 };
@@ -597,7 +597,7 @@ export const DecideReturnBlocked: Story = {
   args: { situation: 'confirmation', noteId: awaiting.note.id },
   play: async ({ canvasElement }) => {
     const dialog = await openDecide(canvasElement);
-    await expect(dialog.getByRole('radio', { name: 'Go back to an earlier step' })).toBeDisabled();
+    await expect(dialog.getByRole('radio', { name: /^Go back to an earlier step/ })).toBeDisabled();
     await expect(dialog.getByText(/^First confirm or reject the result of/)).toBeVisible();
   },
 };

@@ -43,6 +43,7 @@ describe('who carries a decision out', () => {
     [session('asks'), 'Agent waits for your answer'],
     [{ kind: 'owner', reason: 'automation-off' }, 'Decided · waiting for an agent'],
     [{ kind: 'owner', reason: 'not-carried-out' }, 'Decided · the agent did not carry it out'],
+    [{ kind: 'owner', reason: 'no-agent' }, 'Decided · choose an agent'],
     [confirmation, 'Decided · after you confirm the result of Design'],
     [
       { kind: 'owner', reason: 'person-working', step: 'design', title: 'Design' },
@@ -57,6 +58,9 @@ describe('who carries a decision out', () => {
     const carrier = { kind: 'owner', reason: 'automation-off' } as const;
 
     expect(carrierNoteText(t, { carrier })).toBeUndefined();
+    expect(carrierNoteText(t, { carrier: { kind: 'owner', reason: 'no-agent' } })).toBe(
+      'Choose an agent to carry out the decision.',
+    );
     expect(carrierNoteText(t, { carrier, held: true })).toContain('when the current one finishes');
     // Automation waits by itself.
     expect(carrierNoteText(t, { carrier: { kind: 'automation' }, held: true })).toBe(

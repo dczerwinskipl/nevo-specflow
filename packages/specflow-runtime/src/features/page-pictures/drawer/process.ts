@@ -23,6 +23,12 @@ const HEAP_MIB = 256;
 /** `write` of an owned process takes 1 MiB, and a character has at most 4 bytes. */
 const WRITTEN_AT_ONCE = /.{1,250000}/gsu;
 
+const notStarted = (cause: unknown) =>
+  new PictureRefusal(
+    'The program that draws pages did not start. Go on without a picture, and say in your answer that you have not seen how it looks.',
+    { cause },
+  );
+
 /** The installed program beside the bundle; from sources the one of the last build. */
 const installedProgram = () =>
   fileURLToPath(
@@ -86,10 +92,7 @@ export function createDrawerProcess(options: {
     } catch (error) {
       signal.throwIfAborted();
 
-      throw new PictureRefusal(
-        'The program that draws pages did not start. Go on without a picture, and say in your answer that you have not seen how it looks.',
-        { cause: error },
-      );
+      throw notStarted(error);
     }
   }
 
@@ -130,7 +133,10 @@ export function createDrawerProcess(options: {
             ? undefined
             : parseDrawerMessage(line.value);
           if (!message) {
-            throw new Error('The program that draws pages ended without an answer.');
+            const error = new Error('The program that draws pages ended without an answer.');
+
+            // Without a browser there was no page yet that could be the cause.
+            throw browser === undefined ? notStarted(error) : error;
           }
 
           if ('refusal' in message) {

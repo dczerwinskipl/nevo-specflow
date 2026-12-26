@@ -199,6 +199,13 @@ describe.skipIf(!installed && !process.env.CI)(
       ).rejects.toThrow('loads itself again');
     });
 
+    it('does not take an error of the page for a navigation', async () => {
+      const own = `<h1>Own</h1><script>Array.prototype.map = () => { throw new Error('No context to navigate'); }</script>`;
+      await expect(pictures.take(request(html(own)), running)).rejects.toThrow(
+        /could not be drawn: .*No context to navigate/u,
+      );
+    });
+
     it('ends the browser of a page that never ends right after the answer', async () => {
       const impatient = service({}, 4_000);
       const flood = html('<h1>Loop</h1><script>for(;;)console.log("abc")</script>');
@@ -234,18 +241,25 @@ describe.skipIf(!installed && !process.env.CI)(
 
 describe('the program that draws', () => {
   it.each([
-    ['dies', 'process.exit(3)'],
-    ['answers rubbish', 'console.log("picture")'],
-    ['answers without end', 'setInterval(() => process.stdout.write("x".repeat(1e6)), 1)'],
-  ])('is a refusal when it %s', async (_way, source) => {
+    ['dies at once', 'process.exit(3)', 'did not start'],
+    ['answers rubbish', 'console.log("picture")', 'did not start'],
+    [
+      'dies with its browser',
+      `console.log('{"browser":2147483000}'); setTimeout(() => process.exit(3), 50)`,
+      'ended before there was a picture',
+    ],
+    [
+      'answers without end',
+      'setInterval(() => process.stdout.write("x".repeat(1e6)), 1)',
+      'ended before there was a picture',
+    ],
+  ])('is a refusal when it %s', async (_way, source, reason) => {
     const directory = await mkdtemp(join(tmpdir(), 'nevo-drawer-'));
     try {
       const controlled = join(directory, 'program.mjs');
       await writeFile(controlled, source);
       const pictures = service({ program: controlled, executable: process.execPath });
-      await expect(pictures.take(request(html('')), running)).rejects.toThrow(
-        'ended before there was a picture',
-      );
+      await expect(pictures.take(request(html('')), running)).rejects.toThrow(reason);
       await pictures.close();
       expect(await leftProfiles()).toEqual([]);
     } finally {

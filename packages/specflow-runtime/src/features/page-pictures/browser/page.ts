@@ -61,9 +61,18 @@ interface Content {
   look<T>(look: (frame: Frame) => Promise<T>): Promise<T>;
 }
 
+/** What `playwright-core` says when a navigation ended what ran. An error of the page has its own words. */
+const NAVIGATED =
+  /execution context was destroyed|cannot find context|frame (?:was|has been) detached|interrupted by another navigation|navigated or closed/iu;
+
 function contentOf(context: BrowserContext): Content {
   const frame = () => {
-    const [content] = context.pages()[0]!.mainFrame().childFrames();
+    const [page] = context.pages();
+    if (!page) {
+      throw new Error('The browser has been closed.');
+    }
+
+    const [content] = page.mainFrame().childFrames();
     if (!content) {
       throw new PictureRefusal('The page removed itself, so there is nothing to see.');
     }
@@ -80,7 +89,7 @@ function contentOf(context: BrowserContext): Content {
 
           return await look(frame());
         } catch (error) {
-          if (!/context|navigat|detached/iu.test((error as Error).message)) {
+          if (!NAVIGATED.test((error as Error).message)) {
             throw error;
           }
         }

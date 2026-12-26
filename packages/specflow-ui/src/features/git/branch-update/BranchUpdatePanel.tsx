@@ -686,7 +686,10 @@ export function BranchUpdatePanel({
       ) : null}
       <BranchStatus
         view={view}
-        counts={lastRelation.current.counts}
+        // The counts compare the branch with its integration branch, never with its own upstream.
+        counts={
+          operation?.integration.source === 'upstream' ? undefined : lastRelation.current.counts
+        }
         integration={integration}
         actions={actions}
         comparisons={comparisons}

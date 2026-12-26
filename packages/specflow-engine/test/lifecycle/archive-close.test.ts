@@ -19,6 +19,7 @@ import {
   readWorkspaceSpecification,
   reserveCloseOperation,
 } from '../../src/testing';
+import { pendingCloseOperation, resumeCloseOperation } from '../../src/specs/operations/api';
 import { createGitTestProject, git, commitStaged } from '../support/git-project';
 
 /** What every mutating Git process of the Engine printed as warnings or errors. */
@@ -230,8 +231,12 @@ describe('E2.T14 physical archive and exact scoped Git commit', () => {
       journal: { outcome: 'archived-linked-awaiting-integration' },
     });
     await rm(join(root, 'started-meanwhile.txt'));
+    const notMerged = { operationId, status: 'requires-resolution', reason: 'archived-not-merged' };
+    expect(await pendingCloseOperation(engine, spec.specId)).toMatchObject(notMerged);
+    expect(await resumeCloseOperation(engine, operationId)).toMatchObject(notMerged);
     const merged = await closeWorktree(engine, { operationId: randomUUID(), specId: spec.specId });
     expect(merged.status).toBe('completed');
+    expect(await pendingCloseOperation(engine, spec.specId)).toBeUndefined();
     expect((await readWorkspaceSpecification(root, spec.specId)).location).toBe('archive');
   }, 120000);
 

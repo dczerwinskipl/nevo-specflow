@@ -114,6 +114,9 @@ describe('Q05 transport-neutral operation projections', () => {
   ] as const)('maps %s without exposing durable evidence', (stage, status) => {
     const result = projectCloseOperation(journal(stage));
     expect(result).toMatchObject({ operationId, specId, kind: 'specification-close', status });
+    expect(result.reason).toBe(
+      stage === 'archived-linked-awaiting-integration' ? 'archived-not-merged' : undefined,
+    );
     expect(result).not.toHaveProperty('stage');
     expect(result).not.toHaveProperty('journal');
     expect(result).not.toHaveProperty('scratchRoot');

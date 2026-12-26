@@ -61,7 +61,10 @@ function inspectionOf(journal: CloseJournal): PublicCloseInspection {
   return { ...projectCloseOperation(journal), integrationRequired, sourceWorkspace };
 }
 
-/** The Close of a Specification that is to be finished with {@link resumeCloseOperation}. */
+/**
+ * The Close of a Specification that is to be finished: with {@link resumeCloseOperation}, or with a
+ * Worktree Close when its `reason` is `archived-not-merged`.
+ */
 export async function pendingCloseOperation(
   engine: SpecFlowEngine,
   specId: string,

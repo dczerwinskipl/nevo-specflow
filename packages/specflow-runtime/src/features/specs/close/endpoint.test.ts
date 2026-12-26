@@ -177,6 +177,17 @@ describe('Routes of a started Close', () => {
       const found = await app.inject({ method: 'GET', url });
       expect(found.statusCode, found.body).toBe(200);
       expect(found.json()).toEqual({ operation: pending });
+      const { cleanup: _cleanup, ...inspection } = recorded;
+      const notMerged = {
+        kind: 'specification-close',
+        status: 'requires-resolution',
+        reason: 'archived-not-merged',
+        outcome: 'archived-linked-awaiting-integration',
+      } as const;
+      vi.mocked(pendingCloseOperation).mockResolvedValue({ ...inspection, ...notMerged });
+      expect((await app.inject({ method: 'GET', url })).json()).toEqual({
+        operation: { operationId: OPERATION, specId: SPEC, ...notMerged },
+      });
     } finally {
       await app.close();
     }

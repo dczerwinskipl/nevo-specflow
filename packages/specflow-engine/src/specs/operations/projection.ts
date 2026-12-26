@@ -25,6 +25,8 @@ export interface PublicCloseOperation {
   readonly specId: string;
   readonly kind: Exclude<CloseKind, 'workspace-close'>;
   readonly status: PublicCloseStatus;
+  /** With `requires-resolution`: a Worktree Close with a new operation ID merges the archive. */
+  readonly reason?: 'archived-not-merged';
   readonly outcome?: CloseOutcome;
   /** With `cleanup-pending`. */
   readonly cleanup?: PendingCleanup;
@@ -80,13 +82,13 @@ function projectCloseJournalState(
   cleanup: PendingCleanup | undefined,
 ): Omit<PublicCloseOperation, 'operationId' | 'specId' | 'kind'> {
   const stage = journal.stage;
+  const archivedNotMerged = stage === 'archived-linked-awaiting-integration';
   const status: PublicCloseStatus =
     stage === 'completed'
       ? 'completed'
       : isCleanupPending(stage)
         ? 'cleanup-pending'
-        : stage === 'archived-linked-awaiting-integration' ||
-            stage === 'integration-scratch-conflict'
+        : archivedNotMerged || stage === 'integration-scratch-conflict'
           ? 'requires-resolution'
           : stage === 'recovery-required' ||
               stage === 'archive-initiated' ||
@@ -98,6 +100,7 @@ function projectCloseJournalState(
 
   return {
     status,
+    ...(archivedNotMerged ? { reason: 'archived-not-merged' as const } : {}),
     ...(journal.outcome !== undefined ? { outcome: journal.outcome } : {}),
     ...(status === 'cleanup-pending' ? { cleanup: cleanup ?? recordedCleanup(journal) } : {}),
     ...(status === 'requires-resolution' && journal.scratch?.conflictPaths

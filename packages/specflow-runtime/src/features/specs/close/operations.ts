@@ -37,7 +37,7 @@ import { whileReleased, type ReleaseWorkspace } from './release-workspace';
 const READ_DESCRIPTION =
   'Read what is recorded about a Close. It changes nothing; the resume route of the operation continues it.';
 const RESUME_DESCRIPTION =
-  'Continue an unfinished Close from where it stopped, mostly to remove its worktree (cleanup-pending). Needs the permissions of the Close. files replaces the recorded decision about the files of the worktree. 200 when completed or cleanup-pending, 202 while unsettled. A completed Close answers its result again.';
+  'Continue an unfinished Close from where it stopped, mostly to remove its worktree (cleanup-pending). Needs the permissions of the Close. files replaces the recorded decision about the files of the worktree. 200 when completed or cleanup-pending, 202 while unsettled. A completed Close answers its result again. A Close with the reason archived-not-merged is not merged this way: start a Worktree Close with a new operationId.';
 
 export interface CloseOperationOptions {
   readonly engine?: SpecFlowEngine;
@@ -127,7 +127,7 @@ export function registerCloseOperationRoutes(
         tags: ['Specifications'],
         summary: 'Read the unfinished close operation of a Specification',
         description:
-          'Read the Close of the Specification that is to be finished: one that stopped on its way, or a closed one whose worktree is still on disk (cleanup-pending). operation is absent when there is none. Its kind names the resume route: specification-close, worktree-close or workspace-close. Needs the permission to close the Specification and the permissions of the recorded Close. It changes nothing.',
+          'Read the Close of the Specification that is to be finished: one that stopped on its way, one whose archive is not merged (reason archived-not-merged; a new Worktree Close merges it), or a closed one whose worktree is still on disk (cleanup-pending). operation is absent when there is none. Otherwise its kind names the resume route: specification-close, worktree-close or workspace-close. Needs the permission to close the Specification and the permissions of the recorded Close. It changes nothing.',
         params: CloseSpecParamsSchema,
         response: { 200: PendingCloseSchema, ...errors },
       },

@@ -9,21 +9,30 @@ import {
 import type { CloseRequest } from './preflight';
 
 /**
- * The Close of a Specification that is still to be finished: one that stopped on its way, before
- * one that only has a worktree to remove.
+ * The Close of a Specification that is still to be finished: one that stopped on its way, before one
+ * whose archive is not merged, before one that only has a worktree to remove.
  */
 export async function findPendingClose(
   engine: SpecFlowEngine,
   specId: string,
 ): Promise<CloseJournal | undefined> {
-  await engine.readRegistry();
-  const unfinished = (await listCloseJournals(engine.context)).filter(
-    (journal) =>
-      concerns(journal, specId) &&
-      (!isCloseEffective(journal.stage) || isCleanupPending(journal.stage)),
+  const { specBindings } = await engine.readRegistry();
+  const binding = specBindings.find((item) => item.specId === specId);
+  const journals = (await listCloseJournals(engine.context)).filter((journal) =>
+    concerns(journal, specId),
   );
 
-  return unfinished.find((journal) => !isCloseEffective(journal.stage)) ?? unfinished[0];
+  return (
+    journals.find((journal) => !isCloseEffective(journal.stage)) ??
+    // The Close that merges the archive binds the Specification to another checkout.
+    journals.find(
+      ({ stage, plan }) =>
+        stage === 'archived-linked-awaiting-integration' &&
+        binding?.workspaceId === plan.source.workspaceId &&
+        binding.generation === plan.bindingGeneration,
+    ) ??
+    journals.find((journal) => isCleanupPending(journal.stage))
+  );
 }
 
 /**

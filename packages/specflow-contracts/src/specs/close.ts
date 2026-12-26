@@ -136,9 +136,12 @@ export const WorktreeFilesSchema = Type.Object(
 export type WorktreeFiles = Static<typeof WorktreeFilesSchema>;
 /**
  * `cleanup-pending`: the Close is done and the folder `worktree` is still on disk. `files-in-use`: a
- * program holds a file or an agent works there; `files-need-decision`: `files` lists files nobody
- * decided about; `worktree-changed`: a tracked file, the branch or the worktree itself changed;
+ * program holds a file or an agent works there; `files-need-decision`: it has files nobody decided
+ * about; `worktree-changed`: a tracked file, the branch or the worktree itself changed;
  * `interrupted`: anything else, with the `code` of the error.
+ *
+ * `files` comes with `files-need-decision` only in the answer to a Close or its `resume`, which look
+ * at the worktree. An operation that is read has no `files`; a `resume` without a decision lists them.
  */
 export const CloseCleanupSchema = Type.Object(
   {
@@ -580,6 +583,11 @@ export const CloseResultSchema = Type.Object(
           'Close operation outcome: completed, cleanup-pending (closed; only its worktree is still on disk, see cleanup), requires-resolution, in-progress or recovery-required. Inspect/retry by unchanged operation id; do not infer Git outcome from an interrupted response.',
       },
     ),
+    /**
+     * With `requires-resolution`. `archived-not-merged`: the Specification is archived on its branch,
+     * which is not merged. A Worktree Close with a new `operationId` merges it; `resume` does not.
+     */
+    reason: Type.Optional(Type.Literal('archived-not-merged')),
     outcome: Type.Optional(
       Type.Union([
         Type.Literal('integrated-and-removed'),
@@ -720,7 +728,8 @@ export type ResumeCloseRequest = Static<typeof ResumeCloseRequestSchema>;
 
 /**
  * `GET /api/specs/:specId/close/pending`: the Close of the Specification that is to be finished with
- * its `resume` route, chosen by `kind`. Absent: there is none.
+ * its `resume` route, chosen by `kind`, or with a new Worktree Close when its `reason` is
+ * `archived-not-merged`. Absent: there is none.
  */
 export const PendingCloseSchema = Type.Object(
   { operation: Type.Optional(Type.Union([CloseResultSchema, CloseWorkspaceResultSchema])) },

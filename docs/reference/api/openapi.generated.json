@@ -8538,6 +8538,12 @@
             ],
             "description": "Close operation outcome: completed, cleanup-pending (closed; only its worktree is still on disk, see cleanup), requires-resolution, in-progress or recovery-required. Inspect/retry by unchanged operation id; do not infer Git outcome from an interrupted response."
           },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "archived-not-merged"
+            ]
+          },
           "outcome": {
             "anyOf": [
               {
@@ -75392,7 +75398,7 @@
         "tags": [
           "Specifications"
         ],
-        "description": "Continue an unfinished Close from where it stopped, mostly to remove its worktree (cleanup-pending). Needs the permissions of the Close. files replaces the recorded decision about the files of the worktree. 200 when completed or cleanup-pending, 202 while unsettled. A completed Close answers its result again.",
+        "description": "Continue an unfinished Close from where it stopped, mostly to remove its worktree (cleanup-pending). Needs the permissions of the Close. files replaces the recorded decision about the files of the worktree. 200 when completed or cleanup-pending, 202 while unsettled. A completed Close answers its result again. A Close with the reason archived-not-merged is not merged this way: start a Worktree Close with a new operationId.",
         "requestBody": {
           "required": true,
           "content": {
@@ -75624,7 +75630,7 @@
         "tags": [
           "Specifications"
         ],
-        "description": "Read the Close of the Specification that is to be finished: one that stopped on its way, or a closed one whose worktree is still on disk (cleanup-pending). operation is absent when there is none. Its kind names the resume route: specification-close, worktree-close or workspace-close. Needs the permission to close the Specification and the permissions of the recorded Close. It changes nothing.",
+        "description": "Read the Close of the Specification that is to be finished: one that stopped on its way, one whose archive is not merged (reason archived-not-merged; a new Worktree Close merges it), or a closed one whose worktree is still on disk (cleanup-pending). operation is absent when there is none. Otherwise its kind names the resume route: specification-close, worktree-close or workspace-close. Needs the permission to close the Specification and the permissions of the recorded Close. It changes nothing.",
         "parameters": [
           {
             "schema": {
@@ -75717,6 +75723,12 @@
                                 }
                               ],
                               "description": "Close operation outcome: completed, cleanup-pending (closed; only its worktree is still on disk, see cleanup), requires-resolution, in-progress or recovery-required. Inspect/retry by unchanged operation id; do not infer Git outcome from an interrupted response."
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "archived-not-merged"
+                              ]
                             },
                             "outcome": {
                               "anyOf": [
@@ -153341,7 +153353,7 @@
         "tags": [
           "Workspaces"
         ],
-        "description": "Continue an unfinished Close from where it stopped, mostly to remove its worktree (cleanup-pending). Needs the permissions of the Close. files replaces the recorded decision about the files of the worktree. 200 when completed or cleanup-pending, 202 while unsettled. A completed Close answers its result again.",
+        "description": "Continue an unfinished Close from where it stopped, mostly to remove its worktree (cleanup-pending). Needs the permissions of the Close. files replaces the recorded decision about the files of the worktree. 200 when completed or cleanup-pending, 202 while unsettled. A completed Close answers its result again. A Close with the reason archived-not-merged is not merged this way: start a Worktree Close with a new operationId.",
         "requestBody": {
           "required": true,
           "content": {
@@ -154358,7 +154370,7 @@
         "tags": [
           "Workspaces"
         ],
-        "description": "Continue an unfinished Close from where it stopped, mostly to remove its worktree (cleanup-pending). Needs the permissions of the Close. files replaces the recorded decision about the files of the worktree. 200 when completed or cleanup-pending, 202 while unsettled. A completed Close answers its result again.",
+        "description": "Continue an unfinished Close from where it stopped, mostly to remove its worktree (cleanup-pending). Needs the permissions of the Close. files replaces the recorded decision about the files of the worktree. 200 when completed or cleanup-pending, 202 while unsettled. A completed Close answers its result again. A Close with the reason archived-not-merged is not merged this way: start a Worktree Close with a new operationId.",
         "requestBody": {
           "required": true,
           "content": {

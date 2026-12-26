@@ -145,50 +145,38 @@ async function isAncestor(root: string, ancestor: string, descendant: string): P
 }
 
 /**
- * Whether the range `base`..`head` is one of the checkout's comparisons with its integration
- * branch `integration` (a local branch name): `head` is reachable from the checkout's HEAD or from
- * the integration branch, and `base` is a common ancestor of `head`, HEAD and the integration
- * branch. The merge base the client pinned stays readable while both branches only move forward,
+ * Whether the range `base`..`head` is one of the checkout's comparisons with the branch whose tip
+ * is `otherTip`: `head` is reachable from the checkout's HEAD or from that branch, and `base` is a
+ * common ancestor of `head`, HEAD and that branch. The merge base the client pinned stays readable while both branches only move forward,
  * so a pinned range keeps reading the same after either branch moved on. `false` for anything
- * else, a missing integration branch included.
+ * else.
  */
 export async function isComparisonOf(
   root: string,
   base: string,
   head: string,
-  integration: string,
+  otherTip: string,
 ): Promise<boolean> {
-  const tip = await executeGit(
-    root,
-    // A full ref name: it never reads as an option.
-    [...BASE, 'rev-parse', '--verify', '--quiet', `refs/heads/${integration}^{commit}`],
-    { timeoutMs: COMMIT_READ_TIMEOUT_MS },
-  );
-  const integrationTip = tip.stdout.trim();
-  if (tip.exitCode !== 0 || integrationTip === '') {
-    return false;
-  }
-
   if (!(await isAncestor(root, base, head))) {
     return false;
   }
 
   // `base` is in `head`'s history: it is then in the history of the branch `head` is on, so only
   // the other branch is left to check.
-  const [onBranch, baseOnIntegration] = await Promise.all([
+  const [onBranch, baseOnOther] = await Promise.all([
     isAncestor(root, head, 'HEAD'),
-    isAncestor(root, base, integrationTip),
+    isAncestor(root, base, otherTip),
   ]);
   if (onBranch) {
-    return baseOnIntegration;
+    return baseOnOther;
   }
 
-  const [onIntegration, baseOnBranch] = await Promise.all([
-    isAncestor(root, head, integrationTip),
+  const [onOther, baseOnBranch] = await Promise.all([
+    isAncestor(root, head, otherTip),
     isAncestor(root, base, 'HEAD'),
   ]);
 
-  return onIntegration && baseOnBranch;
+  return onOther && baseOnBranch;
 }
 
 /**

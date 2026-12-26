@@ -15,6 +15,7 @@ const groups: readonly { readonly label: ParseKeys; readonly items: readonly Per
       { label: 'settings.permissions.view', capabilities: ['spec.view'] },
       { label: 'settings.permissions.createAndEdit', capabilities: ['spec.create', 'spec.manage'] },
       { label: 'settings.permissions.updateBranch', capabilities: ['spec.update-branch'] },
+      { label: 'settings.permissions.pushBranch', capabilities: ['spec.push-branch'] },
       {
         label: 'settings.permissions.close',
         capabilities: ['spec.close-specification', 'spec.close-worktree'],
@@ -41,6 +42,7 @@ const groups: readonly { readonly label: ParseKeys; readonly items: readonly Per
       { label: 'settings.permissions.documentation', capabilities: ['docs.view'] },
       { label: 'settings.permissions.workspaces', capabilities: ['workspace.view'] },
       { label: 'settings.permissions.repository', capabilities: ['repository.view'] },
+      { label: 'settings.permissions.fetch', capabilities: ['repository.fetch'] },
       {
         label: 'settings.permissions.closeWorkspaces',
         capabilities: ['project-git.close-workspace'],

@@ -6,6 +6,7 @@ import { specificationRoute } from '../specs/routes';
 import { parseSpecificationCollection } from '../../app/router/search';
 
 import { BranchUpdatePanel } from './branch-update/BranchUpdatePanel';
+import type { OpenBranchCommitChanges } from './branch-update/CommitHistory';
 import {
   CommitHistoryLinksProvider,
   useCommitHistoryPanel,
@@ -13,8 +14,9 @@ import {
 import { useBranchUpdateStatus, useMergeWorkingTree } from './branch-update/queries';
 import { changesStack } from './changes/changesStack';
 import { useCheckoutGitState } from './read-model';
+import { useRepositoryRemote } from './remote/useRepositoryRemote';
 import { ChangesView } from './views/ChangesView';
-import { liveCurrentBranch } from './views/currentBranch';
+import { integrationBranchOf, liveCurrentBranch } from './views/currentBranch';
 import { RepositoryView } from './views/RepositoryView';
 import type { SpecificationWorkspaceData } from '../specs/read-model';
 
@@ -114,10 +116,25 @@ function RepositoryScreen({
   const status = useBranchUpdateStatus(specId).data;
   const git = useCheckoutGitState(specId).state;
   const currentBranch = liveCurrentBranch(status, git);
-  const integrationBranch =
-    status?.kind === 'operation'
-      ? status.operation.integration.branch
-      : status?.preview.integration?.branch;
+  const onOpenSession = (sessionId: string) =>
+    void navigate({
+      to: '/sessions/$sessionId',
+      params: { sessionId },
+      search: { collection },
+    });
+  const onViewChanges = goToChanges ? () => goToChanges('uncommitted') : undefined;
+  const onOpenDocuments = () =>
+    void navigate({ to: '/specs/$specId/documents', params: { specId }, search: { collection } });
+  // Over the history, as a commit's changes: Back or Close returns to it.
+  const onOpenComparison: OpenBranchCommitChanges = (target) =>
+    void secondaryNavigation.open(changesStack, target);
+  const remote = useRepositoryRemote(specId, {
+    onOpenSession,
+    onViewChanges,
+    onOpenDocuments,
+    onOpenComparison,
+  });
+  const integrationBranch = integrationBranchOf(status) ?? remote?.integrationBranch;
   const workingTree =
     useMergeWorkingTree(specId) ??
     (git
@@ -135,10 +152,14 @@ function RepositoryScreen({
       {...(data.checkout ? { checkout: data.checkout } : {})}
       {...(currentBranch ? { currentBranch } : {})}
       {...(integrationBranch ? { integrationBranch } : {})}
+      remote={remote?.label}
+      remoteSection={remote?.section}
+      attention={remote?.panel}
       onGoToChanges={goToChanges ? () => goToChanges('base') : undefined}
-      branchStatus={
+      branchStatus={(heading) => (
         <BranchUpdatePanel
           key={specId}
+          heading={heading}
           specId={specId}
           sessions={data.sessions.map((session) => ({
             id: session.id,
@@ -149,25 +170,13 @@ function RepositoryScreen({
             status: session.navigationStatus,
             lastActivityAt: session.lastActivityAt,
           }))}
-          onOpenSession={(sessionId) =>
-            void navigate({
-              to: '/sessions/$sessionId',
-              params: { sessionId },
-              search: { collection },
-            })
-          }
-          onViewChanges={goToChanges ? () => goToChanges('uncommitted') : undefined}
-          onOpenDocuments={() =>
-            void navigate({
-              to: '/specs/$specId/documents',
-              params: { specId },
-              search: { collection },
-            })
-          }
-          // Over the history, as a commit's changes: Back or Close returns to it.
-          onOpenComparison={(target) => void secondaryNavigation.open(changesStack, target)}
+          onOpenSession={onOpenSession}
+          onViewChanges={onViewChanges}
+          onOpenDocuments={onOpenDocuments}
+          onOpenComparison={onOpenComparison}
+          remote={remote?.branchUpdate}
         />
-      }
+      )}
       {...(workingTree ? { workingTree } : {})}
     />
   );

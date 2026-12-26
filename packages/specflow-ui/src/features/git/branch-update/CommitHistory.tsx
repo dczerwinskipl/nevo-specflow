@@ -21,6 +21,7 @@ import type { ChangesStackParams } from '../changes/changesStack';
 import { ViewChangesAction } from '../changes/ViewChangesAction';
 import { branchUpdateRefusal, type BranchCommit } from './api';
 import { branchUpdateKeys, useBranchCommits } from './queries';
+import { sourceName } from './source';
 
 type CommitKind = 'agent' | 'owner' | 'record' | 'update';
 
@@ -356,7 +357,7 @@ export function useCommitHistorySection({
     commits.isFetchNextPageError &&
     branchUpdateRefusal(commits.error)?.code !== 'BRANCH_UPDATE_STALE';
 
-  const integration = first.integration.branch;
+  const integration = sourceName(first.integration);
 
   return {
     title: t('git.history.heading', { count: first.total }),

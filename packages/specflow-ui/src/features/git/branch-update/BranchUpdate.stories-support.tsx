@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { HttpClientError } from '@nevo/http-client';
 import type {
+  BranchRemoteErrorBody,
   BranchUpdateErrorBody,
   BranchUpdateOperation,
   BranchUpdatePreview,
@@ -37,6 +38,15 @@ import { BranchUpdatePanel } from './BranchUpdatePanel';
 import { CommitHistoryPanel } from './CommitHistoryPanel';
 import type { OpenBranchCommitChanges } from './CommitHistory';
 import { useMergeWorkingTree } from './queries';
+import type { BranchRemoteApi } from '../read-model';
+import { useRepositoryRemote } from '../remote/useRepositoryRemote';
+import {
+  AGENT_TURN,
+  fakeBranchRemoteApi,
+  remoteRefusal,
+  remoteScenarios,
+  type RemoteScenario,
+} from '../remote/remote.stories-support';
 
 /*
  * The branch update (#264) on the real Repository screen components with the Runtime replaced by
@@ -67,6 +77,22 @@ const REPO: RepoContext = {
   repositoryName: 'nevo-crm',
   linkedPr: { number: 128, title: 'Single sign-on for project members' },
   freshness: 'fresh',
+};
+
+/** The branch of the same name on the remote, as Pull and merge merges it. */
+const UPSTREAM: BranchUpdateOperation['integration'] = {
+  branch: BRANCH,
+  source: 'upstream',
+  remote: 'origin',
+  commit: sha('d4'),
+};
+
+/** The integration branch as the last fetch read it from the remote. */
+export const PUBLISHED_INTEGRATION: BranchUpdateOperation['integration'] = {
+  branch: INTEGRATION,
+  source: 'configured',
+  remote: 'origin',
+  commit: sha('b2'),
 };
 
 const CONFLICTS: BranchUpdateOperation['conflicts'] = [
@@ -423,9 +449,9 @@ export const branchUpdateScenarios = {
         blockers: [
           {
             kind: 'integration-branch-not-found',
-            summary: 'No local main',
-            reason: 'There is no local branch main.',
-            remedy: 'Create or pull it.',
+            summary: 'There is no branch main.',
+            reason: 'Neither the remote nor this repository has it.',
+            remedy: 'Fetch, or create it locally.',
           },
         ],
       }),
@@ -500,6 +526,25 @@ export const branchUpdateScenarios = {
       readinessOf(LONG_CONFLICTS, []),
     ),
 } satisfies Record<string, () => BranchUpdateStatusView>;
+
+/**
+ * The status of a project with a remote: the preview compares with `origin/main`, and an agent that
+ * holds the branch blocks the update as it blocks the push.
+ */
+const withRemote = (
+  status: BranchUpdateStatusView,
+  remote: RemoteScenario | undefined,
+): BranchUpdateStatusView =>
+  remote !== undefined && status.kind === 'preview' && status.preview.integration
+    ? {
+        ...status,
+        preview: {
+          ...status.preview,
+          integration: PUBLISHED_INTEGRATION,
+          ...(remote === 'agent-working' ? { blockers: [AGENT_TURN] } : {}),
+        },
+      }
+    : status;
 
 export type BranchUpdateScenario = keyof typeof branchUpdateScenarios;
 
@@ -599,11 +644,32 @@ export function fakeBranchUpdateApi(
   };
 
   return {
-    status: () => Promise.resolve(status),
+    status: (_specId, _signal, from) =>
+      Promise.resolve(
+        from === 'upstream' && status.kind === 'preview'
+          ? {
+              ...status,
+              preview: {
+                ...previewOf({ integration: UPSTREAM }),
+                relation: {
+                  ahead: 5,
+                  behind: 2,
+                  upToDate: false,
+                  mergeBase: MERGE_BASE,
+                  bothSides: { count: 1, paths: ['Directory.Packages.props'] },
+                },
+              },
+            }
+          : status,
+      ),
     update: async (_specId, input) => {
       record('update', input);
 
-      const operation = operationOf({ operationId: input.operationId, base: input.base });
+      const operation = operationOf({
+        operationId: input.operationId,
+        base: input.base,
+        ...(input.from === 'upstream' ? { integration: UPSTREAM } : {}),
+      });
       readiness = readinessOf(CONFLICTS, []);
       status = openOf(operation, readiness);
 
@@ -813,11 +879,14 @@ export function branchUpdateServices(
   resolverSession?: SessionSnapshot | 'pending',
   /** What the cancellation of the resolver's Turn does (Stop agent). */
   cancel?: () => void,
+  /** The project's Git remote; without it there is none. */
+  remote: BranchRemoteApi = fakeBranchRemoteApi(undefined),
 ) {
   const defaults = createSpecFlowAppServices();
 
   return createSpecFlowAppServices({
     branchUpdateApi: api,
+    branchRemoteApi: remote,
     managedSessionsApi: {
       ...defaults.managedSessionsApi,
       providers: () => Promise.resolve({ items: PROVIDERS }),
@@ -869,6 +938,12 @@ export function RepositoryScreenFixture({
       }
     : REPO;
   const workingTree = useMergeWorkingTree(SPEC_ID);
+  const remote = useRepositoryRemote(SPEC_ID, {
+    onOpenSession: () => undefined,
+    onViewChanges: () => undefined,
+    onOpenDocuments: () => undefined,
+    onOpenComparison,
+  });
 
   return (
     <div className="grid gap-4 px-4 py-6 sm:px-8">
@@ -877,10 +952,21 @@ export function RepositoryScreenFixture({
       </Typography>
       <RepositoryView
         showHeading={false}
-        repoContext={{ ...repo, syncStatus: t('git.panel.localOnly') }}
+        // With a remote as the Engine's Repository screen: no repository projection.
+        {...(remote
+          ? {
+              checkout: { kind: 'linked' as const },
+              currentBranch: BRANCH,
+              integrationBranch: INTEGRATION,
+              remote: remote.label,
+              remoteSection: remote.section,
+              attention: remote.panel,
+            }
+          : { repoContext: { ...repo, syncStatus: t('git.panel.localOnly') } })}
         onGoToChanges={() => undefined}
-        branchStatus={
+        branchStatus={(heading) => (
           <BranchUpdatePanel
+            heading={heading}
             specId={SPEC_ID}
             sessions={[
               {
@@ -895,9 +981,14 @@ export function RepositoryScreenFixture({
             onViewChanges={() => undefined}
             onOpenDocuments={() => undefined}
             onOpenComparison={onOpenComparison}
+            remote={remote?.branchUpdate}
           />
-        }
-        {...(workingTree ? { workingTree } : {})}
+        )}
+        {...(workingTree
+          ? { workingTree }
+          : remote
+            ? { workingTree: { state: 'clean' as const, count: 0 } }
+            : {})}
       />
       {historyOpen ? (
         <div className="max-w-content-standard border-t border-divider-section">
@@ -962,20 +1053,34 @@ export function BranchUpdateFixture({
  */
 export function RepositoryPageFixture({
   scenario = 'behind',
+  remote,
+  pushFails,
   locale = 'en',
   historyOpen = false,
 }: {
   readonly scenario?: BranchUpdateScenario;
+  /** The project has a Git remote, in this state. */
+  readonly remote?: RemoteScenario;
+  /** The next push is refused with it. */
+  readonly pushFails?: BranchRemoteErrorBody;
   readonly locale?: 'en' | 'pl';
   readonly historyOpen?: boolean;
 }) {
   const [queryClient] = useState(() => createSpecFlowQueryClient());
   const services = useMemo(
     () => ({
-      ...branchUpdateServices(fakeBranchUpdateApi(branchUpdateScenarios[scenario]())),
+      ...branchUpdateServices(
+        fakeBranchUpdateApi(withRemote(branchUpdateScenarios[scenario](), remote)),
+        undefined,
+        undefined,
+        fakeBranchRemoteApi(
+          remote && remoteScenarios[remote](),
+          pushFails ? { pushFails: remoteRefusal(pushFails) } : {},
+        ),
+      ),
       runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' as const }) },
     }),
-    [scenario],
+    [scenario, remote, pushFails],
   );
 
   return (

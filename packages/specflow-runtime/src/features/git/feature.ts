@@ -4,6 +4,7 @@ import { openAgentAttempts, type SpecFlowEngine } from '@nevo/specflow-engine';
 import type { RuntimeFeature } from '../runtime-feature';
 import type { ProjectIdSource } from '../specs';
 import { commitChangesEndpoint } from './commit-changes/endpoint';
+import { remoteEndpoint } from './remote/endpoint';
 import { checkoutGitRoutes } from './routes';
 import { createEngineCheckoutGitSource, type CheckoutGitSource } from './source';
 
@@ -20,8 +21,9 @@ export interface GitFeatureDependencies {
 
 /**
  * The owner's Git of a Specification's checkout (ADR 0029): the state behind the Repository block,
- * the commit of chosen files and the changes of a commit (ADR 0039, which owns `repository.view`). The demo Runtime has no
- * checkout: without an Engine the routes are unavailable, and the Repository block stays hidden.
+ * the commit of chosen files, the changes of a commit (ADR 0039, which owns `repository.view`) and
+ * the project's remote (ADR 0044). The demo Runtime has no checkout: without an Engine the routes
+ * are unavailable, and the Repository block stays hidden.
  */
 export function createGitFeature(dependencies: GitFeatureDependencies = {}): RuntimeFeature {
   return {
@@ -37,6 +39,7 @@ export function createGitFeature(dependencies: GitFeatureDependencies = {}): Run
         dependencies.projectId?.() ?? dependencies.engine?.context.project.projectId;
       app.register(checkoutGitRoutes, { ...(source ? { source } : {}), projectId });
       app.register(commitChangesEndpoint, { ...(source ? { source } : {}), projectId });
+      app.register(remoteEndpoint, { ...(engine ? { engine } : {}), projectId });
     },
   };
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type {
   BranchUpdatePreview,
   BranchUpdateStatusView,
@@ -15,13 +15,14 @@ import { outcomeCause } from '../../sessions';
 import { useAgentCatalogue } from '../../sessions';
 import { branchUpdateRefusal, type BranchUpdateAbortReport } from './api';
 import { shortSha } from '../changes/identity/identity';
-import { BranchStatus, type BranchComparisons } from './BranchStatus';
+import { BlockerLines, BranchStatus, type BranchComparisons } from './BranchStatus';
 import type { OpenBranchCommitChanges } from './CommitHistory';
 import { Note } from './StatusParts';
 import { EndedNote } from './StatusResults';
 import type {
   BranchUpdateEnded,
   BranchStatusActions,
+  BranchStatusRemote,
   BranchStatusView,
   ConflictFile,
   MergeView,
@@ -42,6 +43,7 @@ import {
   useContinueReadiness,
   useIncomingCommits,
 } from './queries';
+import { sourceName } from './source';
 import { ResolveWithAgentDialog, type ResolverSessionOption } from './ResolveWithAgentDialog';
 import { UpdateProgress } from './UpdateProgress';
 
@@ -125,7 +127,7 @@ export function branchComparisons(
   const compare = (direction: 'branch' | 'incoming', head: string, headRef: string) => () =>
     open({
       source: { kind: 'range', specId: preview.specId, base, head },
-      identity: { kind: 'range', direction, headRef, integration: integration.branch },
+      identity: { kind: 'range', direction, headRef, integration: sourceName(integration) },
     });
   const { head, branch } = preview;
 
@@ -134,9 +136,23 @@ export function branchComparisons(
       ? { onViewBranchChanges: compare('branch', head, branch ?? shortSha(head)) }
       : {}),
     ...(preview.relation.behind > 0 && integration.commit !== undefined
-      ? { onViewIncomingChanges: compare('incoming', integration.commit, integration.branch) }
+      ? { onViewIncomingChanges: compare('incoming', integration.commit, sourceName(integration)) }
       : {}),
   };
+}
+
+/** What the project's Git remote adds to the branch update (`../remote`); absent: no remote. */
+export interface BranchUpdateRemote extends BranchStatusRemote {
+  /** The owner reviews an update: the branch it merges is fetched first. */
+  readonly onReview: () => void;
+  /** That fetch, while it runs ("Fetching from origin…"): the update waits for it. */
+  readonly refreshing?: string | undefined;
+  /** Why that fetch failed, said above what a dialog asks. */
+  readonly fetchNotice?: ReactNode;
+  /** A dialog opened or closed: nothing is fetched on its own under an open one. */
+  readonly onDialogChange: (open: boolean) => void;
+  /** The branch and its own upstream have diverged: Pull and merge comes first. */
+  readonly diverged: boolean;
 }
 
 /**
@@ -146,13 +162,17 @@ export function branchComparisons(
  * again on focus and polled only while the update or its agent is active.
  */
 export function BranchUpdatePanel({
+  heading,
   specId,
   sessions,
   onOpenSession,
   onViewChanges,
   onOpenDocuments,
   onOpenComparison,
+  remote,
 }: {
+  /** The section's heading: Update branch is centred beside it and the lines under it. */
+  readonly heading?: ReactNode;
   readonly specId: string;
   /** This Specification's Sessions: the ones Resolve with agent may continue in. */
   readonly sessions: readonly ResolverSessionOption[];
@@ -165,6 +185,7 @@ export function BranchUpdatePanel({
    * where the screen hosts the viewer; absent: no comparison offered.
    */
   readonly onOpenComparison?: OpenBranchCommitChanges | undefined;
+  readonly remote?: BranchUpdateRemote | undefined;
 }) {
   const { t, i18n } = useTranslation();
   const now = useNow();
@@ -172,7 +193,12 @@ export function BranchUpdatePanel({
   const catalogue = useAgentCatalogue(specId);
   const status = useBranchUpdateStatus(specId);
   const commands = useBranchUpdateCommands(specId);
-  const [dialog, setDialog] = useState<Dialog | undefined>(undefined);
+  const [dialog, showDialog] = useState<Dialog | undefined>(undefined);
+  const setDialog = (next: Dialog | undefined) => {
+    showDialog(next);
+    remote?.onDialogChange(next !== undefined);
+  };
+
   const [stale, setStale] = useState(false);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   const [resolveRefusal, setResolveRefusal] = useState<string | undefined>(undefined);
@@ -196,8 +222,8 @@ export function BranchUpdatePanel({
   // screen opened during one shows none rather than invented zeros.
   const lastRelation = useRef<{
     counts?: { readonly ahead: number; readonly behind: number };
-    integration: string;
-  }>({ integration: '' });
+    integration?: BranchUpdatePreview['integration'];
+  }>({});
 
   const data = status.data;
   const operation = data?.kind === 'operation' ? data.operation : undefined;
@@ -243,19 +269,21 @@ export function BranchUpdatePanel({
   if (preview?.relation) {
     lastRelation.current = {
       counts: { ahead: preview.relation.ahead, behind: preview.relation.behind },
-      integration: preview.integration?.branch ?? '',
+      integration: preview.integration,
     };
   } else if (preview?.integration) {
-    lastRelation.current = { ...lastRelation.current, integration: preview.integration.branch };
+    lastRelation.current = {
+      ...lastRelation.current,
+      integration: preview.integration,
+    };
   }
 
-  const integration = operation?.integration.branch ?? lastRelation.current.integration;
+  const source = operation?.integration ?? lastRelation.current.integration;
+  const integration = source ? sourceName(source) : '';
   // The Update branch request in flight, followed through the status until it answers.
   const updating = commands.update.isPending ? commands.update.variables?.operationId : undefined;
   const updateStage = useBranchUpdateProgress(specId, updating, updating !== undefined);
-  const progress = (
-    <UpdateProgress stage={updateStage} integration={preview?.integration?.branch ?? integration} />
-  );
+  const progress = <UpdateProgress stage={updateStage} integration={integration} />;
 
   // The note on how the last update ended belongs to the preview read right after it: a new
   // update, or a branch that changed since (another update, a commit), clears it.
@@ -432,6 +460,7 @@ export function BranchUpdatePanel({
     if (next === 'preview' || next === 'start-point') {
       updateId.current = newId();
       setStale(false);
+      remote?.onReview();
     }
 
     setDialog(next);
@@ -631,39 +660,55 @@ export function BranchUpdatePanel({
     const body = branchUpdateRefusal(status.error);
 
     return (
-      <div className="grid gap-2" data-branch-status="unread" role="alert">
-        <Note tone="attention" title={t('git.branchUpdate.statusFailed')}>
-          {body?.message ?? body?.error}{' '}
-          <TextAction onClick={() => void status.refetch()}>
-            {t('git.branchUpdate.checkAgain')}
-          </TextAction>
-        </Note>
-      </div>
+      <>
+        {heading}
+        <div className="grid gap-2" data-branch-status="unread" role="alert">
+          <Note tone="attention" title={t('git.branchUpdate.statusFailed')}>
+            {body?.message ?? body?.error}{' '}
+            <TextAction onClick={() => void status.refetch()}>
+              {t('git.branchUpdate.checkAgain')}
+            </TextAction>
+          </Note>
+        </div>
+      </>
     );
   }
 
+  const endedShown = ended !== undefined && data?.kind !== 'operation' ? ended : undefined;
+  // What was just answered comes under the heading, before the branch as it is now.
+  const answered = refusal !== undefined || endedShown !== undefined;
+
   return (
     <>
+      {answered ? heading : null}
       {refusal ? (
         <div className="pb-3" role="alert">
           <Note tone="danger" title={refusal} />
         </div>
       ) : null}
-      {ended && data?.kind !== 'operation' ? (
+      {endedShown ? (
         <div className="pb-3">
           <EndedNote
-            ended={ended}
+            ended={endedShown}
             integration={integration}
+            pushHint={remote === undefined}
             onDismiss={() => setEnded(undefined)}
           />
         </div>
       ) : null}
       <BranchStatus
+        heading={answered ? undefined : heading}
         view={view}
-        counts={lastRelation.current.counts}
+        // The counts compare the branch with its integration branch, never with its own upstream.
+        counts={
+          operation?.integration.source === 'upstream' ? undefined : lastRelation.current.counts
+        }
         integration={integration}
+        local={source?.remote === undefined}
         actions={actions}
         comparisons={comparisons}
+        remote={remote}
+        secondary={remote?.diverged === true}
         readOnly={data?.canUpdate === false}
       />
       {preview ? (
@@ -673,6 +718,9 @@ export function BranchUpdatePanel({
           pending={commands.update.isPending}
           progress={progress}
           stale={stale}
+          refreshing={remote?.refreshing}
+          notice={remote?.fetchNotice}
+          blockers={<BlockerLines blockers={preview.blockers} actions={actions} />}
           onCancel={() => setDialog(undefined)}
           onConfirm={() => update('git')}
           onRefresh={refreshPreview}
@@ -686,6 +734,9 @@ export function BranchUpdatePanel({
           pending={commands.update.isPending}
           progress={progress}
           stale={stale}
+          refreshing={remote?.refreshing}
+          notice={remote?.fetchNotice}
+          blockers={<BlockerLines blockers={preview.blockers} actions={actions} />}
           onCancel={() => setDialog(undefined)}
           onConfirm={(consent) => update('start-point', consent)}
           onRefresh={refreshPreview}

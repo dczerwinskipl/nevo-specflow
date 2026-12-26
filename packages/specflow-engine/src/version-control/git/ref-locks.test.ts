@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 
 import { publishGitFastForward } from './integration';
-import { awaitGitRefLocks } from './ref-locks';
+import { awaitGitRefLocks, isGitLockFileHeld } from './ref-locks';
 
 let root = '';
 afterEach(async () => {
@@ -58,6 +58,24 @@ it('moves the branch once another process releases its ref lock', async () => {
 
   expect(git('rev-parse', 'refs/heads/main')).toBe(source);
   expect(git('status', '--porcelain')).toBe('');
+}, 60_000);
+
+it('tells a held lock file from a ref that moved', async () => {
+  const { target, source, lock } = await repository();
+  const refusal = () => {
+    try {
+      git('update-ref', 'refs/heads/main', source, source);
+    } catch (error) {
+      return (error as { stderr: string }).stderr;
+    }
+
+    return '';
+  };
+
+  expect(refusal()).toContain(`is at ${target} but expected`);
+  expect(isGitLockFileHeld(refusal())).toBe(false);
+  await writeFile(lock, '');
+  expect(isGitLockFileHeld(refusal())).toBe(true);
 }, 60_000);
 
 it('waits for the locks a publication needs, and says which one when it runs out', async () => {

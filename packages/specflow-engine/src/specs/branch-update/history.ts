@@ -7,8 +7,9 @@
  */
 import type { SpecFlowEngine } from '../../application';
 import { ENGINE_EMAIL } from '../../version-control/commits/git-adapter';
+import { resolveIntegrationBranch } from '../integration-branch';
 import { gitRead, resolveCommit } from './git';
-import { branchUpdateError } from './model';
+import { branchUpdateError, type BranchUpdatePlan } from './model';
 import { parseSpecFlowTrailers, type SpecFlowTrailers, type TrailerAgent } from './message';
 import { resolveBranchUpdateTarget } from './target';
 
@@ -52,7 +53,12 @@ export interface BranchCommitRecord {
 
 export interface BranchCommitPage {
   readonly range: BranchCommitRange;
-  readonly integration: { readonly branch: string; readonly commit: string };
+  readonly integration: {
+    readonly branch: string;
+    /** The remote the tip was read from; absent: the local branch. */
+    readonly remote?: string;
+    readonly commit: string;
+  };
   readonly head: string;
   /** How many commits the range holds. */
   readonly total: number;
@@ -120,6 +126,78 @@ export function recordOf(
   };
 }
 
+/** At most `limit` commits of the `revisions` (as `git log` takes them), newest first. */
+export async function listCommits(
+  root: string,
+  revisions: readonly string[],
+  page: {
+    readonly limit: number;
+    readonly offset?: number;
+    /** The Specifications of the checkout: they complete the record of a commit that names none. */
+    readonly occupants: readonly string[];
+  },
+): Promise<readonly BranchCommit[]> {
+  const out = await gitRead(root, [
+    'log',
+    '--no-color',
+    `--max-count=${String(page.limit)}`,
+    `--skip=${String(page.offset ?? 0)}`,
+    `--format=${['%H', '%h', '%an', '%ae', '%aI', '%P', '%ce', '%s', '%(trailers:only,unfold)'].join('%x1f')}%x1e`,
+    ...revisions,
+  ]);
+  const commits: BranchCommit[] = [];
+  for (const record of out.split(RECORD)) {
+    const fields = record.replace(/^\n+/u, '').split(FIELD);
+    if (fields.length < 9 || fields[0] === '') {
+      continue;
+    }
+
+    const [sha, shortSha, name, email, authoredAt, parents, committer, subject, trailers] =
+      fields as [string, string, string, string, string, string, string, string, string];
+    const parentList = parents.split(' ').filter(Boolean);
+    commits.push({
+      sha,
+      shortSha,
+      subject,
+      author: { name, email },
+      authoredAt,
+      parents: parentList,
+      merge: parentList.length > 1,
+      ...(committer === ENGINE_EMAIL
+        ? {
+            specflow: recordOf(
+              trailers.split('\n').filter((line) => line.trim() !== ''),
+              page.occupants,
+            ),
+          }
+        : {}),
+    });
+  }
+
+  return commits;
+}
+
+/**
+ * The commits an update brings in (`H..T` as it pinned them), newest first, and how many there are:
+ * what moved since does not change them.
+ */
+export async function readUpdateCommits(
+  engine: SpecFlowEngine,
+  input: Pick<BranchUpdatePlan, 'specId' | 'head' | 'integration'> & { readonly limit: number },
+): Promise<{ readonly commits: readonly BranchCommit[]; readonly total: number }> {
+  const { root, occupants } = await resolveBranchUpdateTarget(engine, input.specId);
+  const range = `${input.head}..${input.integration.commit}`;
+  const [count, commits] = await Promise.all([
+    gitRead(root, ['rev-list', '--count', range]),
+    listCommits(root, [range], {
+      limit: input.limit,
+      occupants: occupants.map((entry) => entry.specId),
+    }),
+  ]);
+
+  return { commits, total: Number(count.trim()) };
+}
+
 /**
  * The commits of `range`, newest first: `limit` (default 50, at most 200) after the cursor's
  * offset. A cursor from before HEAD or the integration tip moved is refused (`BRANCH_UPDATE_STALE`):
@@ -148,11 +226,15 @@ export async function readBranchCommits(
 
   const { root } = target;
   const head = await resolveCommit(root, 'HEAD');
-  const tip = await resolveCommit(root, 'refs/heads/' + target.integration.branch);
+  const { commit: tip, remote } = await resolveIntegrationBranch(
+    root,
+    target.integration,
+    target.policy,
+  );
   if (head === undefined || tip === undefined) {
     throw branchUpdateError(
       'BRANCH_UPDATE_BLOCKED',
-      `There is no local branch ${target.integration.branch}, or the checkout has no commit.`,
+      `There is no branch ${target.integration.branch}, or the checkout has no commit.`,
     );
   }
 
@@ -167,49 +249,20 @@ export async function readBranchCommits(
   const offset = cursor?.offset ?? 0;
   const spec = input.range === 'branch' ? `${tip}..${head}` : `${head}..${tip}`;
   const total = Number((await gitRead(root, ['rev-list', '--count', spec])).trim());
-  const out = await gitRead(root, [
-    'log',
-    '--no-color',
-    `--max-count=${String(limit)}`,
-    `--skip=${String(offset)}`,
-    `--format=${['%H', '%h', '%an', '%ae', '%aI', '%P', '%ce', '%s', '%(trailers:only,unfold)'].join('%x1f')}%x1e`,
-    spec,
-  ]);
-  const occupants = target.occupants.map((entry) => entry.specId);
-  const commits: BranchCommit[] = [];
-  for (const record of out.split(RECORD)) {
-    const fields = record.replace(/^\n+/u, '').split(FIELD);
-    if (fields.length < 9 || fields[0] === '') {
-      continue;
-    }
-
-    const [sha, shortSha, name, email, authoredAt, parents, committer, subject, trailers] =
-      fields as [string, string, string, string, string, string, string, string, string];
-    const parentList = parents.split(' ').filter(Boolean);
-    commits.push({
-      sha,
-      shortSha,
-      subject,
-      author: { name, email },
-      authoredAt,
-      parents: parentList,
-      merge: parentList.length > 1,
-      ...(committer === ENGINE_EMAIL
-        ? {
-            specflow: recordOf(
-              trailers.split('\n').filter((line) => line.trim() !== ''),
-              occupants,
-            ),
-          }
-        : {}),
-    });
-  }
-
+  const commits = await listCommits(root, [spec], {
+    limit,
+    offset,
+    occupants: target.occupants.map((entry) => entry.specId),
+  });
   const next = offset + commits.length;
 
   return {
     range: input.range,
-    integration: { branch: target.integration.branch, commit: tip },
+    integration: {
+      branch: target.integration.branch,
+      ...(remote !== undefined ? { remote } : {}),
+      commit: tip,
+    },
     head,
     total,
     commits,

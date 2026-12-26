@@ -48,7 +48,8 @@ facts, without repeating identity or ignore-rule verification. The workspace lis
 committed `.nevo/config.yaml` with `ls-tree` plus `show` for regular files. Configuration inspection
 is shared by refs naming the same commit within one request; the next request inspects again.
 For healthy attached workspaces and regular configuration files this is
-`2 + workspace count + base-ref count + 1 + 2 × unique base/default commit count` processes.
+`2 + workspace count + base-ref count + 1 + 2 × unique base/default commit count` processes, plus at
+most three to find the integration branch on the remote when no `git.worktrees.baseRef` is set.
 Registry-only, canonical overview, workspace and document reads still start no Git processes,
 and Git-disabled reads never run these inherent fact queries either.
 

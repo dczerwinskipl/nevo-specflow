@@ -36,20 +36,36 @@ export interface RepositoryViewProps {
   readonly currentBranch?: string;
   /** The integration branch the branch status compares with, read on this screen (no repo context). */
   readonly integrationBranch?: string;
+  /** The project's Git remote (`origin · github.com`); absent: there is none, nothing is said. */
+  readonly remote?: string | undefined;
+  /** What to push to or pull from the remote, above Working tree (no title: nothing waits). */
+  readonly remoteSection?:
+    { readonly title?: string | undefined; readonly body: ReactNode } | undefined;
+  /** What needs a decision before the rest of the screen: the branch and the remote diverged. */
+  readonly attention?: ReactNode;
   /** Opens the Changes page; absent where it is not available (no link offered). */
   readonly onGoToChanges?: (() => void) | undefined;
   /**
    * The Branch status body (#264): ahead/behind, Update branch and its details,
    * and an open or just-finished branch update in the same section. Without it the section says
-   * the integration was not checked.
+   * the integration was not checked. It places the section's `heading` itself: Update branch stands
+   * beside the heading and the lines under it.
    */
-  readonly branchStatus?: ReactNode;
+  readonly branchStatus?: ((heading: ReactNode) => ReactNode) | undefined;
   /** The working tree as the operation knows it (a merge in progress is never Clean). */
   readonly workingTree?: RepositoryWorkingTree;
 }
 
 /** The divider above every section but the first, in either arrangement. */
 const DIVIDER = 'border-t border-divider-section';
+
+function SectionHeading({ children }: { readonly children: string }) {
+  return (
+    <Typography as="h2" variant="section-title" className="text-content-primary">
+      {children}
+    </Typography>
+  );
+}
 
 /** A flat section of the panel: its heading, then its content. A divider separates sections. */
 function Section({
@@ -58,18 +74,14 @@ function Section({
   marker,
   className,
 }: {
-  readonly title?: string;
+  readonly title?: string | undefined;
   readonly children: ReactNode;
   readonly marker: string;
   readonly className?: string;
 }) {
   return (
     <section className={cn('grid gap-3 py-4', className)} data-repository-section={marker}>
-      {title ? (
-        <Typography as="h2" variant="section-title" className="text-content-primary">
-          {title}
-        </Typography>
-      ) : null}
+      {title ? <SectionHeading>{title}</SectionHeading> : null}
       {children}
     </section>
   );
@@ -103,6 +115,9 @@ export function RepositoryView({
   showHeading = true,
   branchStatus,
   workingTree,
+  remote,
+  remoteSection,
+  attention,
 }: RepositoryViewProps) {
   const { t } = useTranslation();
   // Secondary always holds Working tree: the arrangement follows the content width alone.
@@ -152,6 +167,8 @@ export function RepositoryView({
           </Typography>
         ) : null}
 
+        {attention}
+
         {/* Measured instead of the content, whose height changes with the arrangement. */}
         <div ref={setSentinel} aria-hidden="true" className="h-0" />
         {/* The same keyed children in both arrangements; only the boxes change. */}
@@ -192,11 +209,13 @@ export function RepositoryView({
               </div>
             </div>
             {/* Each value starts at its label: a wrapped branch name never moves its neighbour. As a
-              band across both columns the facts take one row. */}
+              band across both columns the facts take one row, the third over the side column. */}
             <dl
               className={cn(
-                'm-0 grid items-start gap-x-6 gap-y-3',
-                twoColumns ? 'grid-cols-3' : 'sm:grid-cols-2',
+                'm-0 grid items-start gap-y-3',
+                twoColumns
+                  ? 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_20rem] gap-x-12'
+                  : 'gap-x-6 sm:grid-cols-2',
               )}
             >
               <Fact label={t('git.panel.currentBranch')} value={branch ?? t('common.unknown')} />
@@ -204,6 +223,7 @@ export function RepositoryView({
                 label={t('git.panel.integrationBranch')}
                 value={integration ?? t('git.panel.integrationNotSet')}
               />
+              {remote ? <Fact label={t('git.remote.fact')} value={remote} /> : null}
               {specificationBranch ? (
                 <Fact label={t('git.panel.specificationBranch')} value={specificationBranch} />
               ) : null}
@@ -213,10 +233,10 @@ export function RepositoryView({
           <Section
             key="branch-status"
             marker="branch-status"
-            title={t('git.panel.branchStatus')}
+            {...(branchStatus ? {} : { title: t('git.panel.branchStatus') })}
             className={cn(DIVIDER, twoColumns && cn(mainColumnItem, 'self-start'))}
           >
-            {branchStatus ?? (
+            {branchStatus?.(<SectionHeading>{t('git.panel.branchStatus')}</SectionHeading>) ?? (
               <p className="text-body-sm text-content-secondary">
                 {t('specification.repoNotChecked')}
               </p>
@@ -230,6 +250,12 @@ export function RepositoryView({
             className={twoColumns ? 'col-start-2 row-start-2 min-w-0 self-start' : secondaryInline}
             data-repository-secondary=""
           >
+            {remoteSection ? (
+              <Section marker="remote" title={remoteSection.title} className={DIVIDER}>
+                {remoteSection.body}
+              </Section>
+            ) : null}
+
             <Section marker="working-tree" title={t('git.panel.workingTree')} className={DIVIDER}>
               <div className="flex min-w-0 items-center gap-3">
                 {known ? (

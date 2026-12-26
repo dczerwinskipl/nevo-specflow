@@ -11,20 +11,33 @@ export {
 export {
   BRANCH_COMMITS_DEFAULT_LIMIT,
   BRANCH_COMMITS_MAX_LIMIT,
+  listCommits,
   readBranchCommits,
+  readUpdateCommits,
   type BranchCommit,
   type BranchCommitPage,
   type BranchCommitRange,
   type BranchCommitRecord,
 } from './history';
+export {
+  aheadBehind,
+  attachedBranch,
+  gitOperationState,
+  gitRead,
+  resolveCommit,
+  statusEntries,
+} from './git';
 export { findBranchUpdateJournal, listBranchUpdateJournals } from './journal-store';
 export { parseSpecFlowTrailers, type SpecFlowTrailers, type TrailerAgent } from './message';
 export {
   BRANCH_UPDATE_STAGES,
   BranchUpdateError,
+  branchUpdateError,
   CONFLICT_KINDS,
+  resourcesForBranchUpdate,
   type BranchUpdateBase,
   type BranchUpdateErrorCode,
+  type BranchUpdateFrom,
   type BranchUpdateJournal,
   type BranchUpdateOutcome,
   type BranchUpdatePlan,
@@ -34,7 +47,12 @@ export {
   type ResolverAgent,
   type ResolverRecord,
 } from './model';
-export { readBranchUpdateOccupants, type BranchUpdateOccupant } from './target';
+export {
+  readBranchUpdateOccupants,
+  resolveBranchUpdateTarget,
+  type BranchUpdateOccupant,
+  type BranchUpdateTarget,
+} from './target';
 export { abortBranchUpdate, type BranchUpdateAbortReport } from './abort';
 export { continueBranchUpdate, type ContinueRequest } from './continue';
 export { type BranchUpdateOperationView } from './operation-view';
@@ -59,6 +77,7 @@ export {
 } from './status';
 export { updateBranch, type BranchUpdateRequest, type BranchUpdateResult } from './update';
 export {
+  claimBlocker,
   previewBranchUpdate,
   type BothSides,
   type BranchUpdateBlocker,

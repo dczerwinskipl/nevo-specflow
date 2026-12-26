@@ -12,7 +12,7 @@ import { WorkspaceCapabilities } from '../features/workspaces';
  * The built-in product role policy. Capabilities stay granular: none implies another, so a role is
  * only the set it lists. `spec.start-session` associates a new Session with a Specification and
  * implies no Session capability. `repository.view` (any commit of a Specification's branch, ADR
- * 0039) is the developer's and the admin's, never the viewer's.
+ * 0039) and `repository.fetch` are the developer's and the admin's, never the viewer's.
  */
 export function specFlowRoleCapabilities(): Readonly<
   Record<SpecFlowRoleId, readonly CapabilityId[]>
@@ -32,11 +32,13 @@ export function specFlowRoleCapabilities(): Readonly<
     SpecCapabilities.capabilities.CloseSpecification,
     SpecCapabilities.capabilities.StartSession,
     SpecCapabilities.capabilities.UpdateBranch,
+    SpecCapabilities.capabilities.PushBranch,
     SessionCapabilities.capabilities.Create,
     SessionCapabilities.capabilities.Manage,
     SessionCapabilities.capabilities.Delete,
     SessionCapabilities.capabilities.ExecuteWrite,
     RepositoryCapabilities.capabilities.View,
+    RepositoryCapabilities.capabilities.Fetch,
   ] as const;
 
   return {

@@ -9,7 +9,7 @@ import { BranchRef } from './BranchRef';
 import { MergeSuggestionNotice } from './MergeSuggestionNotice';
 import type { SettingsFocusRequest, SettingsUpdate } from './settingsTypes';
 import type { WorkspaceChoice } from './model/workspaceChoice';
-import { noUsableBaseConfig, selectedBaseConfig } from './model/baseConfig';
+import { effectiveBaseName, noUsableBaseConfig, selectedBaseConfig } from './model/baseConfig';
 import { BaseConfigDetails } from './BaseConfigDetails';
 
 /**
@@ -60,7 +60,11 @@ export function BaseRefField({
         <Field.Label className="sr-only">{t('create.workspace.fact.base')}</Field.Label>
         {error && noUsableBases && <Field.Error>{text(error)}</Field.Error>}
         {noUsableBases && (
-          <BaseConfigDetails config={selectedBaseConfig(choice, options)} noUsableBases />
+          <BaseConfigDetails
+            base={effectiveBaseName(choice, options)}
+            config={selectedBaseConfig(choice, options)}
+            noUsableBases
+          />
         )}
         <LocalizedOptionPicker
           value={choice.base.ref}
@@ -91,6 +95,7 @@ export function BaseRefField({
       </Field>
       {!noUsableBases && (
         <BaseConfigDetails
+          base={effectiveBaseName(choice, options)}
           config={selectedBaseConfig(choice, options)}
           hasUnavailableBases={options.baseRefs.some(
             (item) => item.projectConfig.status === 'unusable',

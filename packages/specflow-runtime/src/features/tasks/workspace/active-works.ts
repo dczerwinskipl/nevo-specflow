@@ -231,6 +231,8 @@ export function activeStateOf(
   readonly stop?: AgentTurnEnd;
   /** `outcome-unknown` without a record of the attempt: there is no Turn to check. */
   readonly unrecorded?: true;
+  /** `waiting-for-owner` once no Turn of it runs: there is nothing to stop. */
+  readonly turnEnded?: true;
 } {
   const current =
     turn?.step === attempt.step.id && turn.attempt === attempt.attempt ? turn : undefined;
@@ -239,7 +241,13 @@ export function activeStateOf(
   }
 
   if (current.taskChangeAt !== undefined && !current.applying) {
-    return { state: 'waiting-for-owner', at: current.taskChangeAt };
+    return {
+      state: 'waiting-for-owner',
+      at: current.taskChangeAt,
+      ...(current.turn === 'ended' || current.turn === 'session-missing'
+        ? { turnEnded: true }
+        : {}),
+    };
   }
 
   switch (current.turn) {
@@ -377,6 +385,7 @@ export function activeWorksOf(input: {
     let at: string;
     let stop: AgentTurnEnd | undefined;
     let unrecorded: true | undefined;
+    let turnEnded: true | undefined;
     if (attempt.position === 'awaiting-confirmation') {
       if (!confirming.has(attempt.taskId)) {
         continue;
@@ -390,7 +399,10 @@ export function activeWorksOf(input: {
       state = 'awaiting-confirmation';
       at = turn?.endedAt ?? turn?.startedAt ?? attempt.startedAt;
     } else {
-      ({ state, at, stop, unrecorded } = activeStateOf(attempt, input.turns.get(attempt.taskId)));
+      ({ state, at, stop, unrecorded, turnEnded } = activeStateOf(
+        attempt,
+        input.turns.get(attempt.taskId),
+      ));
       // At most one item per Task: one the Engine already has (a hold) stands for it.
       if ((state === 'stopped' || state === 'outcome-unknown') && !named.has(attempt.taskId)) {
         attention.push(
@@ -419,6 +431,7 @@ export function activeWorksOf(input: {
       ...(attempt.sessionId ? { sessionId: attempt.sessionId } : {}),
       ...(stop ? { stop } : {}),
       ...(unrecorded ? { unrecorded } : {}),
+      ...(turnEnded ? { turnEnded } : {}),
     });
   }
 

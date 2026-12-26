@@ -821,9 +821,12 @@ The answer (`answerTaskChange`) records the owner's message together with the ch
 | was stopped or interrupted, or cannot go on now | `on-continue` |
 
 While the change is open the agent waits for the owner, whether its Turn runs or ended: the Task's active work
-is `waiting-for-owner` since `proposedAt`, automation says `agent-asks`, and the Session's `readiness` is
-`requiresAttention`, with a `session-input` item. All of this is read from the journal and never stored, so the
-filters of the Sessions list, which use the stored readiness, do not find such a Session. A new change and an
+is `waiting-for-owner` since `proposedAt` (with `turnEnded` once no Turn runs, so there is nothing to stop),
+automation says `agent-asks`, and the Session's `readiness` is `requiresAttention`, with a `session-input` item.
+All of this is read from the journal. Only the Sessions list, which reads no journals, uses a mark in the Session
+store (`taskChangeOpen`). It is set with a new change, removed with the answer or the end of the attempt, and
+checked against the journals when the Runtime starts. The stored readiness stays as it is, because it decides
+whether a Turn can start. A new change and an
 answer are announced as a `session` change of the Session's stream (`attemptChanged`), and a new one as
 `session.turn-asks`. A Session read carries the changes of its latest attempt only.
 

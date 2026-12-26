@@ -61,7 +61,9 @@ let root = '';
 let coordinator: SessionCoordinator | undefined;
 let closeBroker: (() => Promise<void>) | undefined;
 let loop: AutomationLoop | undefined;
+let endStep: () => void = () => undefined;
 afterEach(async () => {
+  endStep();
   loop?.stop();
   await loop?.lookAtAll();
   loop = undefined;
@@ -410,9 +412,16 @@ it('is given back by the agent the owner starts, then carried out by the one aut
   await autoCommit(checkout, false);
   const invocations: Invocation[] = [];
   const carriers: unknown[] = [];
+  // The agent of the step works until the test ends it: an agent that ends without a result stops
+  // automation, and that could come before the test has seen the step start.
+  const stepEnds = new Promise<void>((resolve) => {
+    endStep = resolve;
+  });
   act = async (invocation, send) => {
     invocations.push(invocation);
     if (invocations.length > 1) {
+      await stepEnds;
+
       return;
     }
 
@@ -489,4 +498,16 @@ it('is given back by the agent the owner starts, then carried out by the one aut
   ]);
   // Only the step that works now has something to commit.
   expect(dirty(checkout).filter((path) => !path.includes('/api'))).toEqual([]);
+
+  // The agent ends without a result, and only that stops automation.
+  endStep();
+  await vi.waitFor(
+    async () =>
+      expect((await store.read(specId))?.standing).toMatchObject({
+        kind: 'stopped',
+        cause: 'agent-no-result',
+      }),
+    { timeout: 240_000, interval: 250 },
+  );
+  expect(failures).toEqual([]);
 }, 600_000);

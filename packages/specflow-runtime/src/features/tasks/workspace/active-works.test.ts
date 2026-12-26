@@ -81,6 +81,8 @@ describe('activeWorksOf', () => {
           activityAt: '2026-12-01T10:07:00.000Z',
         },
       ]);
+      // Only an ended Turn leaves nothing to stop.
+      expect(works[0]?.turnEnded).toBe(state === 'ended' ? true : undefined);
       // The Session's own item names it; not a stopped agent as well.
       expect(attention).toEqual([]);
     },

@@ -341,6 +341,11 @@ step. **Owner decision 2026-11-21:** the attempt commit also runs when the resul
 the owner's confirmation, so the owner decides on committed work and no agent work is left
 uncommitted by a Reject.
 
+**Commits of one checkout wait for each other.** The attempt commit, the commit of a decision's Turn and the
+commit of an owner's decision wait up to 120 seconds while another commit or document write of the checkout
+runs, instead of failing. A decision made between the end of a Turn and its attempt commit waits for that commit
+in the same way. A commit that failed for another reason still refuses at once.
+
 **The Turn that carries out a decision** ([ADR 0042](0042-automation-of-a-specification.md), point 15)
 has no attempt, and its work is committed in the same way when it ends, whoever started it: one commit
 of the ledger entries only that Turn made, whatever `git.commits.auto.documents` says. It declares no

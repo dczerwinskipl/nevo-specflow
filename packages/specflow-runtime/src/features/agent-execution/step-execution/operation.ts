@@ -2134,6 +2134,12 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
           ...(live ? { live: { invocationId: turn.invocationId } } : {}),
         });
         const announce = () => sessions?.attemptChanged(sessionId, asksOwner(attemptId));
+        // Nobody passes the answer on any more: open pages show how the agent stands without it.
+        const notPassedOn = async () => {
+          answering.delete(attemptId);
+          await announce();
+        };
+
         await announce();
         const { messageId, text } = message;
         const origin = taskChangeAnswerOf(change);
@@ -2141,26 +2147,30 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
           return { change, delivery: 'delivered' };
         }
 
-        if (message.state === 'sent' && sessions && turn) {
-          if (
-            await delivered(sessions, attemptId, sessionId, turn.turnId, {
-              messageId,
-              text,
-              ...(origin ? { origin } : {}),
-            })
-          ) {
-            return { change, delivery: 'delivered' };
+        try {
+          if (message.state === 'sent' && sessions && turn) {
+            if (
+              await delivered(sessions, attemptId, sessionId, turn.turnId, {
+                messageId,
+                text,
+                ...(origin ? { origin } : {}),
+              })
+            ) {
+              return { change, delivery: 'delivered' };
+            }
           }
-        }
 
-        const delivery = await toldLater(subject, principal, sessionId, messageId);
-        if (delivery === 'on-continue') {
-          // Nobody passes it on any more: open pages show the ended Turn, with its Continue.
-          answering.delete(attemptId);
-          await announce();
-        }
+          const delivery = await toldLater(subject, principal, sessionId, messageId);
+          if (delivery === 'on-continue') {
+            await notPassedOn();
+          }
 
-        return { change, delivery };
+          return { change, delivery };
+        } catch (error) {
+          await notPassedOn();
+
+          throw error;
+        }
       } finally {
         answering.delete(attemptId);
       }

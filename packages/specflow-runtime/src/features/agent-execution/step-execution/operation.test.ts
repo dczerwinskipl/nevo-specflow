@@ -197,7 +197,7 @@ function fakes(
   const delivered: { turnId: string; text: string; origin?: unknown; read: () => Promise<void> }[] =
     [];
   /** A running Turn refuses input (it is ending). */
-  const input = { refused: false };
+  const input: { refused: boolean; failure?: Error } = { refused: false };
   const endings = new Map<string, (value: { stopped: boolean }) => void>();
   /** The Session's conversation entries (an owner message's delivery is its id). */
   const entries = new Set<string>();
@@ -680,6 +680,10 @@ function fakes(
     },
     deliver(_sessionId, turnId, message, read) {
       calls.push(`session.deliver ${turnId}`);
+      if (input.failure) {
+        return Promise.reject(input.failure);
+      }
+
       if (input.refused) {
         return Promise.reject(
           new SessionError('TURN_CONFLICT', 'closed', { reason: 'turn-input-closed' }),
@@ -2293,6 +2297,16 @@ describe('the change of its Task an agent asks the owner for (ADR 0026 D24)', ()
 
     expect(await answer(f)).toMatchObject({ delivery: 'on-continue' });
     expect(read).toEqual(['working', 'ended']);
+  });
+
+  it('says again how the agent stands when passing the answer on fails', async () => {
+    const f = await asked();
+    f.input.failure = new Error('The Session store failed.');
+
+    await expect(answer(f)).rejects.toThrow('The Session store failed.');
+    expect(
+      f.calls.filter((call) => call === `session.attemptChanged ${sessionId} false`),
+    ).toHaveLength(2);
   });
 
   it('goes on after an answer although an earlier Turn proposed a result that was refused', async () => {

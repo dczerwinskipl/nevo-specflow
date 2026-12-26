@@ -50,6 +50,7 @@ import { createBrokerServer } from './broker/server';
 import { createAgentStepEngine } from './step-execution/engine-port';
 import { redactFirstStepNotStarted } from './step-execution/checkout-hold';
 import { sessionStepAttempts } from './step-execution/session-titles';
+import { type MarkedSession, syncTaskChangeMarks } from './step-execution/task-change-marks';
 import type { HandedOverArtifacts } from './broker/handed-over';
 import { createEngineBrokerWorkflow } from './broker/workflow';
 import { createBrokerPrevious } from './broker/previous';
@@ -341,36 +342,6 @@ export function createAgentExecutionFeature(
   };
 
   /**
-   * After a restart: the Sessions listed as waiting for the answer to a change of their Task are the
-   * ones the journals of the open attempts say wait. The Runtime may have stopped between a proposal, an
-   * answer or the end of an attempt, and saying so.
-   */
-  async function recheckTaskChanges(attempts: Awaited<ReturnType<typeof openAttempts>>) {
-    const coordinator = options.coordinator?.();
-    const listed = await coordinator?.store.call<{ sessionId: string; specId?: string }[]>({
-      op: 'task-change-sessions',
-    });
-    const { journals } = await attempts.journal.listActive();
-    const waiting = new Set<string>();
-    for (const specId of new Set(
-      journals.filter(hasOpenTaskChange).map((journal) => journal.subject.specId),
-    )) {
-      // Only an attempt that is still the active one of its run waits.
-      const waits = await readAgentTaskChangeWaits(attempts.workflow, attempts.journal, specId);
-      for (const sessionId of waits.keys()) {
-        waiting.add(sessionId);
-      }
-    }
-
-    const known = new Set((listed ?? []).map(({ sessionId }) => sessionId));
-    for (const sessionId of new Set([...known, ...waiting])) {
-      if (known.has(sessionId) !== waiting.has(sessionId)) {
-        await coordinator?.attemptChanged(sessionId, () => Promise.resolve(waiting.has(sessionId)));
-      }
-    }
-  }
-
-  /**
    * The model the Turn's provider said it runs on, from its Session's record; `undefined` when it
    * said none. It only informs: a record that cannot be read never keeps the Turn from settling.
    */
@@ -485,12 +456,25 @@ export function createAgentExecutionFeature(
         const recovery = await recoverAgentAttempts(attempts);
         // The owner's commits of failed attempts' work a crash left unresolved (ADR 0029).
         await recoverOwnerCommits(attempts);
-        await recheckTaskChanges(attempts);
         for (const failed of recovery.failed) {
           app.log.warn(
             { attemptId: failed.attemptId, code: failed.code },
             'Agent attempt recovery failed',
           );
+        }
+
+        const coordinator = options.coordinator?.();
+        if (coordinator) {
+          await syncTaskChangeMarks({
+            marked: () => coordinator.store.call<MarkedSession[]>({ op: 'task-change-sessions' }),
+            openJournals: async () => (await attempts.journal.listActive()).journals,
+            waitsOf: (specId) =>
+              readAgentTaskChangeWaits(attempts.workflow, attempts.journal, specId),
+            announce: (sessionId, waits) =>
+              coordinator.attemptChanged(sessionId, () => Promise.resolve(waits)),
+            unreadable: (specId, error) =>
+              app.log.warn({ specId, err: error }, 'Waiting Task changes could not be checked'),
+          });
         }
       } catch (error) {
         app.log.warn({ err: error }, 'Agent attempt recovery could not run');

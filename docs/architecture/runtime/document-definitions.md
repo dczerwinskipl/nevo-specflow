@@ -32,9 +32,10 @@ related:
 
 **Configuration (project data).** Everything else is project configuration: which document types exist, which
 archetypes exist, which documents an archetype requires or suggests, the templates and the authoring instructions.
-The product ships `minimal`, `feature` and `architecture` and their document types only as **seed files** that a
-project installs (`definitions install`, also done by `init`); they require nothing but `overview` and offer the
-other documents as suggestions with templates. The requirements model (`documentType` + `minCount`, persisted as a
+The product ships its archetypes ([catalogue](../../product/specflow/specification-documents.md#archetype-catalogue-first-release))
+and their document types only as **seed files** that a project installs (`definitions install`, also done by `init`).
+`minimal`, `feature` and `architecture` require nothing but `overview` and offer the other documents as suggestions with
+templates; `visual-identity` and `new-product` also require the documents their workflows check. The requirements model (`documentType` + `minCount`, persisted as a
 snapshot) stays so that owners can configure stricter archetypes; requirements never protect a file and only yield
 validation results. Governing decision: [ADR 0017](../decisions/0017-definitions-as-project-data.md).
 

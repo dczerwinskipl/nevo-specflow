@@ -33,7 +33,7 @@ async function project(config: string) {
 }
 
 // Document types, archetypes, the overview template, agent archetypes, workflows, task types.
-const ALL_SEED_FILES = 9 + 3 + 1 + 6 + 3 + 2;
+const ALL_SEED_FILES = 11 + 5 + 1 + 7 + 5 + 2;
 
 const GIT_ON = 'runtime: {}\ngit:\n  enabled: true\n';
 const GIT_OFF = 'runtime: {}\ngit:\n  enabled: false\n';

@@ -2,6 +2,8 @@ import { isDeepStrictEqual } from 'node:util';
 
 import type { SpecFlowEngine } from '../../../application';
 import { deleteConfirmedWork } from '../../../workflow/agent/work-snapshot/close';
+import type { CloseFilesChoice } from '../cleanup/model';
+import { cleanUpClosedWorktree, type FinishedClose } from '../cleanup/resume';
 import { publishCloseCheckpoint } from './checkpoint';
 import { readWorkspaceRegistry } from '../../../project/workspace/registry/registry';
 import { readWorkspaceSpecification } from '../../repository';
@@ -11,6 +13,7 @@ import { readCloseJournal } from '../journal/store';
 import {
   CloseOperationError,
   assertNoExternalMergeForSpecificationClose,
+  isCleanupPending,
   type CloseJournal,
   type ConfirmedWorkRef,
 } from '../model';
@@ -22,7 +25,7 @@ import { releaseRefusedClose } from './release';
 import { finishCloseWithoutGit } from './without-git';
 
 export type CloseSpecificationResult =
-  | { readonly status: 'completed'; readonly journal: CloseJournal }
+  | FinishedClose
   | {
       readonly status: 'requires-resolution';
       readonly journal: CloseJournal;
@@ -150,6 +153,7 @@ export async function closeSpecification(
      * equals it exactly (absent: only when there is none), and records it; exactly it is deleted.
      */
     readonly securedWork?: readonly ConfirmedWorkRef[];
+    readonly files?: CloseFilesChoice;
   },
 ): Promise<CloseSpecificationResult> {
   // Refused before any mutation, and before admission even starts (owner decision 2026-11-20): do
@@ -207,6 +211,11 @@ export async function closeSpecification(
     };
   }
 
+  // Merged; the removal of the worktree never fails the Close.
+  if (journal.integration && (journal.stage === 'completed' || isCleanupPending(journal.stage))) {
+    return cleanUpClosedWorktree(engine, request.operationId, request.files);
+  }
+
   if (journal.stage !== 'completed' || !journal.archive?.committedHead) {
     throw recovery('Close is nonterminal; inspect its exact physical effects before recovery.');
   }
@@ -217,38 +226,20 @@ export async function closeSpecification(
     throw recovery('Completion journal changed during final verification.');
   }
 
-  if (needsIntegration(journal)) {
-    const target = journal.plan.target;
+  if (
+    (await inspectArchivePhysicalRecovery(engine, request.operationId)) !== 'committed-and-verified'
+  ) {
+    throw recovery('Completed archive commit is not verified.');
+  }
+
+  await assertArchivedAt(journal.plan.source.root, request.specId);
+  if (journal.plan.source.instanceId) {
     const binding = registry.specBindings.find((x) => x.specId === request.specId);
     if (
-      !target ||
-      binding?.workspaceId !== target.workspaceId ||
-      registry.workspaces.some((x) => x.workspaceId === journal.plan.source.workspaceId)
+      binding?.workspaceId !== journal.plan.source.workspaceId ||
+      binding.generation !== journal.plan.bindingGeneration
     ) {
-      throw recovery('Integrated binding or linked workspace retirement is not proven.');
-    }
-
-    // Specification Close never carries finishAfterExternalMerge (owner decision 2026-11-20): the
-    // destination always received the real merge/fast-forward/divergent-candidate publication, so
-    // it is always expected to show the canonical archive, never the pre-archive location.
-    await assertArchivedAt(target.root, request.specId);
-  } else {
-    if (
-      (await inspectArchivePhysicalRecovery(engine, request.operationId)) !==
-      'committed-and-verified'
-    ) {
-      throw recovery('Completed archive commit is not verified.');
-    }
-
-    await assertArchivedAt(journal.plan.source.root, request.specId);
-    if (journal.plan.source.instanceId) {
-      const binding = registry.specBindings.find((x) => x.specId === request.specId);
-      if (
-        binding?.workspaceId !== journal.plan.source.workspaceId ||
-        binding.generation !== journal.plan.bindingGeneration
-      ) {
-        throw recovery('Archive-only close changed the canonical linked binding.');
-      }
+      throw recovery('Archive-only close changed the canonical linked binding.');
     }
   }
 

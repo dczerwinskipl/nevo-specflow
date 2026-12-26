@@ -5,6 +5,8 @@ import { MAX_MANAGED_WORKSPACE_SPECIFICATIONS } from '../../../project/workspace
 import { validateSpecificationSlug } from '../../model';
 import { isHistoryPathOf } from '../../execution-paths';
 import { ARCHIVE_FILES_MAX } from '../limits';
+import type { CloseCleanupReason } from '../cleanup/model';
+import { isClosedFolderName } from '../cleanup/plan';
 import { fingerprintCloseIntent, resourcesForClosePlan, type CloseJournal } from '../model';
 
 export const CLOSE_UUID =
@@ -33,6 +35,10 @@ export function isCloseJournal(
       plan.gitOff !== undefined ||
       !isConfirmedWork(value.securedWork))
   ) {
+    return false;
+  }
+
+  if (value.cleanup !== undefined && !isCleanup(value.cleanup, plan, String(value.stage))) {
     return false;
   }
 
@@ -79,7 +85,11 @@ export function isCloseJournal(
       value.reboundRevision !== plan.registryRevision + 1 ||
       (value.stage === 'completed'
         ? value.outcome !==
-          (linkedSpecification ? 'integrated-and-removed' : 'worktree-integrated-and-removed')
+          (keepsWorktree(value.cleanup)
+            ? 'integrated-worktree-kept'
+            : linkedSpecification
+              ? 'integrated-and-removed'
+              : 'worktree-integrated-and-removed')
         : value.outcome !== undefined)
     ) {
       return false;
@@ -501,6 +511,57 @@ function isConfirmedWork(value: unknown): boolean {
         typeof item.sha === 'string' &&
         OBJECT_ID.test(item.sha),
     )
+  );
+}
+
+function keepsWorktree(cleanup: unknown): boolean {
+  return isRecord(cleanup) && isRecord(cleanup.files) && cleanup.files.worktree === 'keep';
+}
+
+const CLEANUP_REASONS: ReadonlySet<unknown> = new Set<CloseCleanupReason>([
+  'files-in-use',
+  'files-need-decision',
+  'worktree-changed',
+  'interrupted',
+]);
+
+/** The removal of the worktree: only a Close that integrates a linked checkout has one. */
+function isCleanup(value: unknown, plan: Record<string, unknown>, stage: string): boolean {
+  return (
+    isRecord(value) &&
+    hasOnlyKeys(value, ['folder', 'files', 'attempt', 'settled', 'pending']) &&
+    plan.gitOff === undefined &&
+    isRecord(plan.source) &&
+    plan.source.instanceId !== undefined &&
+    (plan.kind !== 'specification-close' || plan.integrateToTargetBranch === true) &&
+    isClosedFolderName(value.folder) &&
+    (value.files === undefined || isFilesChoice(value.files)) &&
+    (stage === 'disposal-initiated' ||
+      (value.attempt === undefined &&
+        value.settled === undefined &&
+        value.pending === undefined)) &&
+    (value.attempt === undefined ||
+      (typeof value.attempt === 'string' && CLOSE_UUID.test(value.attempt))) &&
+    (value.settled === undefined || value.settled === true) &&
+    (value.pending === undefined ||
+      (isRecord(value.pending) &&
+        hasOnlyKeys(value.pending, ['reason', 'code']) &&
+        CLEANUP_REASONS.has(value.pending.reason) &&
+        (value.pending.code === undefined || typeof value.pending.code === 'string')))
+  );
+}
+
+function isFilesChoice(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    (value.worktree === 'keep'
+      ? hasOnlyKeys(value, ['worktree'])
+      : value.worktree === 'remove' &&
+        hasOnlyKeys(value, ['worktree', 'delete', 'seen']) &&
+        typeof value.seen === 'string' &&
+        SHA.test(value.seen) &&
+        Array.isArray(value.delete) &&
+        value.delete.every((path) => typeof path === 'string'))
   );
 }
 

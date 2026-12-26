@@ -1,5 +1,5 @@
 import type { SpecFlowEngine } from '../../application';
-import { CloseOperationError, type CloseJournal, type ClosePlan } from './model';
+import { CloseOperationError, isCloseEffective, type CloseJournal, type ClosePlan } from './model';
 import type {
   CheckoutQuiescence,
   CheckoutQuiescenceVerdict,
@@ -42,8 +42,8 @@ export async function requireQuietCheckout(
 /**
  * The linked checkout a Close of `plan` still has to remove and so asks quiescence for: a Worktree or
  * Workspace Close, or a Specification Close with integration, of a managed linked source with an
- * integration target, while its journal (when it has one) is not yet disposing or done. One rule for
- * Close and for every preview of it.
+ * integration target, until it is merged (the removal then asks itself). One rule for Close and for
+ * every preview of it.
  */
 export function checkoutRemovedByClose(
   plan: Pick<ClosePlan, 'kind' | 'integrateToTargetBranch' | 'source' | 'target'>,
@@ -57,8 +57,7 @@ export function checkoutRemovedByClose(
     !removesCheckout ||
     !plan.source.instanceId ||
     !plan.target ||
-    stage === 'disposal-initiated' ||
-    stage === 'completed'
+    (stage !== undefined && isCloseEffective(stage))
   ) {
     return undefined;
   }

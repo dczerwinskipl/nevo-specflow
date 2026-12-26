@@ -16,7 +16,9 @@ import {
 import { renameWindowsSafe } from '../../project/fs/windows-safe-fs';
 import {
   inspectCleanGitWorkspace,
+  isUntrackedOutside,
   listUncleanPaths,
+  removedWorktreeFolders,
   siblingSpecificationDirectories,
 } from './preflight';
 import { readableAttemptCommitHolds } from '../documents/attempt-commit-hold';
@@ -33,6 +35,7 @@ import { readCloseJournal } from './journal/store';
 import {
   CloseOperationError,
   type CloseJournal,
+  type ClosePlan,
   type CloseArchiveEvidence,
   type CloseArchiveInventory,
   type CloseArchiveMove,
@@ -98,15 +101,19 @@ async function gitRaw(root: string, args: readonly string[]): Promise<string> {
  * in the checkout refused here, including a sibling's own pre-existing staged file that the A2
  * admission widening had already correctly tolerated, AFTER this Specification's own directory had
  * already been physically moved and committed. A genuinely alien/unexplained file — one that is not
- * a known sibling's own execution state — still refuses exactly as before.
+ * a known sibling's own execution state — still refuses exactly as before. The untracked files of a
+ * worktree this Close removes are accepted as at its admission (`removedWorktreeFolders`).
  */
 async function assertNoUnexpectedDirtyPaths(
-  root: string,
+  plan: ClosePlan,
   siblings: readonly { readonly directory: string }[],
 ): Promise<void> {
-  const unclean = (await listUncleanPaths(root))
-    .map((entry) => entry.path)
-    .filter((path) => !siblings.some((sibling) => isExecutionStatePathOf(sibling.directory, path)));
+  const folders = removedWorktreeFolders(plan);
+  const unclean = (await listUncleanPaths(plan.source.root)).filter(
+    (entry) =>
+      !siblings.some((sibling) => isExecutionStatePathOf(sibling.directory, entry.path)) &&
+      !isUntrackedOutside(entry, folders),
+  );
   if (unclean.length > 0) {
     throw failure(
       "Archive checkout contains staged, modified or untracked files outside a known sibling Specification's own execution state.",
@@ -368,6 +375,7 @@ export async function archiveSpecificationWithCommit(
     specificationDirectory: oldPath,
     acceptExecutionState: true,
     siblingDirectories: siblings.map((entry) => entry.directory),
+    acceptUntrackedOutside: removedWorktreeFolders(record.plan),
     holds: await readableAttemptCommitHolds(engine, source.workspaceId),
   });
   if (
@@ -522,7 +530,7 @@ export async function reconcileArchiveCommit(
     registry,
     record.plan.specId,
   );
-  await assertNoUnexpectedDirtyPaths(root, siblings);
+  await assertNoUnexpectedDirtyPaths(record.plan, siblings);
 
   await assertArchivedFiles(root, archive);
   const diffs = (
@@ -554,11 +562,12 @@ export async function reconcileArchiveCommit(
 
 /** Independent post-effect commit proof, shared by recovery inspection and CAS. */
 async function proveArchiveCommitPhysical(
-  root: string,
+  plan: ClosePlan,
   archive: CloseArchiveEvidence,
   sha: string,
   siblings: readonly { readonly directory: string }[],
 ): Promise<string> {
+  const { root } = plan.source;
   const parent = await git(root, ['rev-list', '--parents', '-n', '1', sha]);
   if (parent !== sha + ' ' + archive.sourceCommit) {
     throw failure('Archive commit must be exactly one descendant of pinned source.');
@@ -567,7 +576,7 @@ async function proveArchiveCommitPhysical(
   const tree = await git(root, ['rev-parse', '--verify', sha + '^{tree}']);
   // #181 sibling exemption, not a blanket scope to this Specification's own paths: see
   // `assertNoUnexpectedDirtyPaths`.
-  await assertNoUnexpectedDirtyPaths(root, siblings);
+  await assertNoUnexpectedDirtyPaths(plan, siblings);
 
   const diffs = (
     await gitRaw(root, [
@@ -680,7 +689,7 @@ export async function inspectArchivePhysicalRecovery(
 
     // Git may have committed before the process died: prove effects without
     // promoting journal state or launching a second mutation.
-    await proveArchiveCommitPhysical(root, archive, currentHead, siblings);
+    await proveArchiveCommitPhysical(record.plan, archive, currentHead, siblings);
 
     return 'commit-effect-uncertain';
   }
@@ -689,7 +698,7 @@ export async function inspectArchivePhysicalRecovery(
     throw failure('Journaled archive commit differs from the physical checkout.');
   }
 
-  const tree = await proveArchiveCommitPhysical(root, archive, currentHead, siblings);
+  const tree = await proveArchiveCommitPhysical(record.plan, archive, currentHead, siblings);
   if (tree !== archive.committedTree) {
     throw failure('Archived commit tree differs from durable journal proof.');
   }

@@ -10,12 +10,12 @@ import {
 } from '../git/publication';
 import { prepareDivergentCloseCandidate } from '../git/scratch';
 import { CloseOperationError, type CloseJournal } from '../model';
-import { disposeReboundWorktree, rebindVerifiedClose } from '../worktree-disposal';
+import { rebindVerifiedClose } from './rebind';
 
 /**
  * Shared Close integration progression. The caller owns archive admission, the release of a
- * refused operation and terminal business verification; this function owns only integration
- * preparation/publication and verified rebind/disposal. A merge conflict is a refusal.
+ * refused operation and the removal of the worktree; this function owns only integration
+ * preparation/publication and the verified rebind. A merge conflict is a refusal.
  *
  * An uncertain published Git effect is intentionally NOT replayed here.
  */
@@ -75,10 +75,6 @@ export async function advanceCloseIntegration(
   if (journal.stage === 'integration-verified') {
     await requireVerifiedCloseIntegration(engine, operationId);
     journal = await rebindVerifiedClose(engine, operationId);
-  }
-
-  if (journal.stage === 'binding-rebound') {
-    journal = await disposeReboundWorktree(engine, operationId);
   }
 
   return journal;

@@ -147,20 +147,13 @@ export {
   inspectArchivePhysicalRecovery,
 } from './specs/lifecycle';
 
-/** E2.T12 scoped registry handover and non-force managed disposal. */
-export {
-  rebindVerifiedClose,
-  disposeReboundWorktree,
-  reconcileDisposedWorktree,
-} from './specs/lifecycle';
+/** The registry handover of a merged Close and the removal of its worktree. */
+export { rebindVerifiedClose, cleanUpClosedWorktree } from './specs/lifecycle';
 
 /** E2.T13 Worktree Close use case (not a public transport endpoint). */
-export { closeWorktree, closeWorkspace, type CloseWorktreeResult } from './specs/lifecycle';
+export { closeWorktree, closeWorkspace } from './specs/lifecycle';
 
-/** Recovery inspection does not re-adopt a replaced linked checkout. */
-export { inspectPendingDisposal } from './specs/lifecycle';
-
-export { closeSpecification, type CloseSpecificationResult } from './specs/lifecycle';
+export { closeSpecification, resumeClose, type CloseSpecificationResult } from './specs/lifecycle';
 export {
   finishCloseWithoutGit,
   inspectCloseWithoutGit,

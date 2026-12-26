@@ -112,6 +112,44 @@ export async function verifyLinkedWorkspaceIdentity(
     return;
   }
 
+  await verifyIdentityMarker(context, registration);
+
+  // The ignore-rule audit needs Git: mutations only (reads never spawn Git).
+  if (
+    !isReadRequest() &&
+    !(await isGitIgnored(registration.root, WORKSPACE_IDENTITY_RELATIVE_PATH))
+  ) {
+    throw new WorkspaceRegistryError(
+      'REGISTRY_WORKSPACE_MISMATCH',
+      'Linked identity marker is no longer protected by Git ignore rules.',
+    );
+  }
+}
+
+type MarkedCheckout = Pick<WorkspaceRegistration, 'root' | 'workspaceId' | 'instanceId'>;
+
+/** Whether the folder is the registered checkout, also at another place. Runs no Git. */
+export async function hasIdentityMarker(
+  context: ResolvedProjectHome,
+  checkout: MarkedCheckout,
+): Promise<boolean> {
+  try {
+    await verifyIdentityMarker(context, checkout);
+
+    return true;
+  } catch (error) {
+    if (error instanceof WorkspaceRegistryError) {
+      return false;
+    }
+
+    throw error;
+  }
+}
+
+async function verifyIdentityMarker(
+  context: ResolvedProjectHome,
+  registration: MarkedCheckout,
+): Promise<void> {
   const markerPath = join(registration.root, WORKSPACE_IDENTITY_RELATIVE_PATH);
   for (const relative of ['.nevo', '.nevo/local', '.nevo/local/state']) {
     const directory = join(registration.root, relative);
@@ -168,17 +206,6 @@ export async function verifyLinkedWorkspaceIdentity(
     throw new WorkspaceRegistryError(
       'REGISTRY_WORKSPACE_MISMATCH',
       'Linked workspace incarnation marker is corrupt.',
-    );
-  }
-
-  // The ignore-rule audit needs Git: mutations only (reads never spawn Git).
-  if (
-    !isReadRequest() &&
-    !(await isGitIgnored(registration.root, WORKSPACE_IDENTITY_RELATIVE_PATH))
-  ) {
-    throw new WorkspaceRegistryError(
-      'REGISTRY_WORKSPACE_MISMATCH',
-      'Linked identity marker is no longer protected by Git ignore rules.',
     );
   }
 

@@ -371,6 +371,9 @@ export {
 // Supported operation endpoints project the Engine's durable state to stable DTOs.
 export {
   CloseOperationError,
+  type CloseFilesChoice,
+  type PendingCleanup,
+  type WorktreeFiles,
   type CloseRepositoryBlocker,
   type CloseCheckoutRole,
   type CloseMergeFacts,
@@ -385,6 +388,8 @@ export {
 export {
   closeWorktreeOperation,
   closeWorkspaceOperation,
+  previewPublicWorkspaceCloseOperation,
+  resumeCloseOperation,
   planPublicWorkspaceCloseOperation,
   inspectPublicWorkspaceCloseOperation,
   closeSpecificationOperation,

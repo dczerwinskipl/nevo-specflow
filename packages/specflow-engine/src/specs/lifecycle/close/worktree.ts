@@ -1,31 +1,37 @@
 import type { SpecFlowEngine } from '../../../application';
-import { readWorkspaceSpecification } from '../../repository';
-import { readCloseJournal } from '../journal/store';
-import { CloseOperationError, type CloseJournal } from '../model';
+import type { CloseFilesChoice } from '../cleanup/model';
+import { cleanUpClosedWorktree, type FinishedClose } from '../cleanup/resume';
+import { CloseOperationError, isCleanupPending, type CloseJournal } from '../model';
 import { reserveCloseOperation } from '../reservation';
 import { advanceCloseIntegration } from './integration';
 import { requireQuietCheckoutBeforeClose } from '../checkout-quiescence';
 import { releaseRefusedClose } from './release';
 
-export interface CloseWorktreeResult {
-  readonly status: 'completed';
-  readonly journal: CloseJournal;
-}
-
-/** Merges and removes the admitted worktree; a refusal releases the operation and is thrown. */
-async function integrateAdmitted(
+/** Merges the admitted worktree and removes it; a refusal releases the operation and is thrown. */
+async function finishAdmitted(
   engine: SpecFlowEngine,
   admitted: CloseJournal,
-): Promise<CloseJournal> {
+  files: CloseFilesChoice | undefined,
+): Promise<FinishedClose> {
+  const { operationId } = admitted.plan;
+  let journal: CloseJournal;
   try {
     await requireQuietCheckoutBeforeClose(engine, admitted);
-
-    return await advanceCloseIntegration(engine, admitted);
+    journal = await advanceCloseIntegration(engine, admitted);
   } catch (error) {
-    await releaseRefusedClose(engine, admitted.plan.operationId).catch(() => undefined);
+    await releaseRefusedClose(engine, operationId).catch(() => undefined);
 
     throw error;
   }
+
+  if (journal.stage !== 'completed' && !isCleanupPending(journal.stage)) {
+    throw new CloseOperationError(
+      'CLOSE_RECOVERY_REQUIRED',
+      'Close is nonterminal; reconcile its exact Git/registry effect before continuing.',
+    );
+  }
+
+  return cleanUpClosedWorktree(engine, operationId, files);
 }
 
 /**
@@ -42,100 +48,28 @@ export async function closeWorktree(
     readonly specId: string;
     /** Person-initiated: finish after the content was already merged externally (#157). */
     readonly finishAfterExternalMerge?: boolean;
+    readonly files?: CloseFilesChoice;
   },
-): Promise<CloseWorktreeResult> {
+): Promise<FinishedClose> {
   const admitted = await reserveCloseOperation(engine, { ...request, kind: 'worktree-close' });
-  const journal = await integrateAdmitted(engine, admitted.journal);
-  if (journal.stage !== 'completed') {
-    throw new CloseOperationError(
-      'CLOSE_RECOVERY_REQUIRED',
-      'Close is nonterminal; reconcile its exact Git/registry effect before continuing.',
-    );
-  }
 
-  const target = journal.plan.target;
-  if (!target || !journal.integration?.publishedCommit) {
-    throw new CloseOperationError(
-      'CLOSE_RECOVERY_REQUIRED',
-      'Terminal Close has no destination evidence.',
-    );
-  }
-
-  const final = await readCloseJournal(engine.context, request.operationId);
-  const registry = await engine.readRegistry();
-  const binding = registry.specBindings.find((x) => x.specId === request.specId);
-  if (
-    final?.stage !== 'completed' ||
-    registry.workspaces.some((x) => x.workspaceId === journal.plan.source.workspaceId) ||
-    binding?.workspaceId !== target.workspaceId ||
-    (await readWorkspaceSpecification(target.root, request.specId)).location !==
-      journal.plan.location
-  ) {
-    throw new CloseOperationError(
-      'CLOSE_RECOVERY_REQUIRED',
-      'Final destination/binding was not verified.',
-    );
-  }
-
-  return { status: 'completed', journal: final };
+  return finishAdmitted(engine, admitted.journal, request.files);
 }
 
 /**
  * I03: explicit workspace-scoped Close. The registry, not the caller, chooses
  * every canonical occupant. Publication is once per branch and the subsequent
- * CAS transfers every pinned binding together before any physical disposal.
+ * CAS transfers every pinned binding together before the worktree is removed.
  */
 export async function closeWorkspace(
   engine: SpecFlowEngine,
-  request: { readonly operationId: string; readonly workspaceId: string },
-): Promise<CloseWorktreeResult> {
+  request: {
+    readonly operationId: string;
+    readonly workspaceId: string;
+    readonly files?: CloseFilesChoice;
+  },
+): Promise<FinishedClose> {
   const admitted = await reserveCloseOperation(engine, { ...request, kind: 'workspace-close' });
-  const journal = await integrateAdmitted(engine, admitted.journal);
-  if (
-    journal.stage !== 'completed' ||
-    !journal.plan.occupants?.length ||
-    journal.plan.workspaceId !== request.workspaceId
-  ) {
-    throw new CloseOperationError(
-      'CLOSE_RECOVERY_REQUIRED',
-      'Workspace Close is nonterminal or lacks its immutable occupant inventory.',
-    );
-  }
 
-  const target = journal.plan.target;
-  if (!target || !journal.integration?.publishedCommit) {
-    throw new CloseOperationError(
-      'CLOSE_RECOVERY_REQUIRED',
-      'Published target evidence is absent.',
-    );
-  }
-
-  const final = await readCloseJournal(engine.context, request.operationId);
-  const registry = await engine.readRegistry();
-  if (
-    final?.stage !== 'completed' ||
-    registry.workspaces.some((x) => x.workspaceId === request.workspaceId) ||
-    registry.specBindings.some((x) => x.workspaceId === request.workspaceId)
-  ) {
-    throw new CloseOperationError('CLOSE_RECOVERY_REQUIRED', 'Workspace retirement is not proven.');
-  }
-
-  for (const occupant of journal.plan.occupants) {
-    const binding = registry.specBindings.find((x) => x.specId === occupant.specId);
-    const canonical = await readWorkspaceSpecification(target.root, occupant.specId);
-    if (
-      binding?.workspaceId !== target.workspaceId ||
-      binding.generation !== journal.reboundRevision ||
-      canonical.specId !== occupant.specId ||
-      canonical.slug !== occupant.slug ||
-      canonical.location !== occupant.location
-    ) {
-      throw new CloseOperationError(
-        'CLOSE_RECOVERY_REQUIRED',
-        'Workspace occupant was not preserved after integration.',
-      );
-    }
-  }
-
-  return { status: 'completed', journal: final };
+  return finishAdmitted(engine, admitted.journal, request.files);
 }

@@ -75,7 +75,7 @@ import {
   readSpecificationListings,
 } from './operations/execution-read';
 import { guardCloseReservations } from './state/close-guard';
-import { listCloseJournals } from '../specs/lifecycle';
+import { isCloseEffective, listCloseJournals } from '../specs/lifecycle';
 import { readAutomation } from './automation';
 import { listAgentNotes, readAgentNote } from './notes';
 
@@ -241,12 +241,11 @@ function pendingTaskDocuments(engine: SpecFlowEngine): PendingTaskDocumentChange
   return (specId, taskId) => hasPendingTaskDocumentChange(engine.context, specId, taskId);
 }
 
-/** An unsettled Close journal names the Specification (its subject, or a Workspace Close occupant). */
+/** A Close that is not merged or settled yet names the Specification, itself or as an occupant. */
 export async function closeInProgress(engine: SpecFlowEngine, specId: string): Promise<boolean> {
   return (await listCloseJournals(engine.context)).some(
     (journal) =>
-      journal.stage !== 'completed' &&
-      journal.stage !== 'archived-linked-awaiting-integration' &&
+      !isCloseEffective(journal.stage) &&
       (journal.plan.specId === specId ||
         (journal.plan.occupants ?? []).some((occupant) => occupant.specId === specId)),
   );

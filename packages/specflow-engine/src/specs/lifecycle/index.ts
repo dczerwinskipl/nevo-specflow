@@ -11,6 +11,8 @@ export {
 } from './reservation';
 export {
   CloseOperationError,
+  isCleanupPending,
+  isCloseEffective,
   resourcesForClosePlan,
   type CloseRepositoryBlocker,
   type IntegrationBranchCandidate,
@@ -49,12 +51,10 @@ export {
   inspectArchiveRecovery,
   inspectArchivePhysicalRecovery,
 } from './archive-effects';
-export {
-  rebindVerifiedClose,
-  disposeReboundWorktree,
-  reconcileDisposedWorktree,
-  inspectPendingDisposal,
-} from './worktree-disposal';
+export { rebindVerifiedClose } from './close/rebind';
+export { cleanUpClosedWorktree, type FinishedClose, type PendingCleanup } from './cleanup/resume';
+export { previewWorktreeFiles } from './cleanup/decision';
+export type { CloseFilesChoice, WorktreeFiles } from './cleanup/model';
 export { withCheckoutQuiescence } from './checkout-quiescence';
 export type {
   CheckoutQuiescence,
@@ -62,8 +62,9 @@ export type {
   CloseCheckout,
 } from './checkout-quiescence-port';
 export { closePreviewCheckoutBlocker } from './close-preview-occupancy';
-export { closeWorktree, closeWorkspace, type CloseWorktreeResult } from './close/worktree';
+export { closeWorktree, closeWorkspace } from './close/worktree';
 export { closeSpecification, type CloseSpecificationResult } from './close/specification';
+export { resumeClose } from './close/resume';
 export {
   finishCloseWithoutGit,
   inspectCloseWithoutGit,

@@ -20,7 +20,7 @@ import {
   prepareCloseGitIntegration,
   publishCloseGitFastForward,
   rebindVerifiedClose,
-  disposeReboundWorktree,
+  cleanUpClosedWorktree,
   createSpecificationForTesting,
   inspectCloseOperation,
   readWorkspaceSpecification,
@@ -593,14 +593,14 @@ describe('E2.T15 Specification Close (real Git filesystem)', () => {
     expect(resumed.stage).toBe('binding-rebound');
     expect((await engine.readRegistry()).revision).toBe(revision + 1);
     expect(git(root, 'rev-parse', 'HEAD')).toBe(published);
-    const disposed = await disposeReboundWorktree(engine, operationId);
-    expect(disposed.stage).toBe('completed');
+    const disposed = await cleanUpClosedWorktree(engine, operationId);
+    expect(disposed.status).toBe('completed');
     expect((await engine.readRegistry()).revision).toBe(revision + 2);
     expect((await closeWorkspace(engine, { operationId, workspaceId })).status).toBe('completed');
     expect(git(root, 'rev-parse', 'HEAD')).toBe(published);
   }, 120000);
 
-  it('I03: refuses to delete shared source containing unknown ignored user data', async () => {
+  it('I03: asks about an unknown ignored file of a shared worktree and leaves the worktree when told', async () => {
     const { root, engine, spec: a } = await fixture(true);
     const initial = await engine.readRegistry();
     const workspaceId = initial.specBindings.find((x) => x.specId === a.specId)!.workspaceId;
@@ -624,12 +624,19 @@ describe('E2.T15 Specification Close (real Git filesystem)', () => {
     await writeFile(unknown, 'preserve me exactly');
     const operationId = randomUUID();
     await expect(closeWorkspace(engine, { operationId, workspaceId })).rejects.toMatchObject({
-      code: 'CLOSE_RECOVERY_REQUIRED',
+      code: 'CLOSE_FILES_NEED_DECISION',
+      worktree: { ask: { entries: [{ path: '.nevo/local/state/notes-not-owned.txt' }] } },
+    });
+    expect(await inspectCloseOperation(engine, operationId)).toBeUndefined();
+
+    const files = { worktree: 'keep' } as const;
+    expect(await closeWorkspace(engine, { operationId, workspaceId, files })).toMatchObject({
+      status: 'completed',
+      journal: { outcome: 'integrated-worktree-kept' },
     });
     expect(await readFile(unknown, 'utf8')).toBe('preserve me exactly');
-    expect((await inspectCloseOperation(engine, operationId))?.stage).toBe('binding-rebound');
     const registry = await engine.readRegistry();
-    expect(registry.workspaces.some((x) => x.workspaceId === workspaceId)).toBe(true);
+    expect(registry.workspaces.some((x) => x.workspaceId === workspaceId)).toBe(false);
     expect(registry.specBindings.every((x) => x.workspaceId !== workspaceId)).toBe(true);
     for (const specId of [a.specId, b.specId]) {
       expect((await readWorkspaceSpecification(root, specId)).location).toBe('active');
@@ -767,10 +774,10 @@ describe('E2.T15 Specification Close (real Git filesystem)', () => {
     try {
       const marker = JSON.parse(oldMarker) as Record<string, unknown>;
       await writeFile(markerPath, JSON.stringify({ ...marker, instanceId: randomUUID() }) + '\n');
-      await expect(disposeReboundWorktree(engine, operationId)).rejects.toMatchObject({
-        code: 'CLOSE_RECOVERY_REQUIRED',
+      expect(await cleanUpClosedWorktree(engine, operationId)).toMatchObject({
+        status: 'cleanup-pending',
+        cleanup: { reason: 'worktree-changed' },
       });
-      expect((await inspectCloseOperation(engine, operationId))?.stage).toBe('binding-rebound');
       expect((await engine.readRegistry()).revision).toBe(registryBefore.revision);
       expect(
         (await engine.readRegistry()).workspaces.some((x) => x.workspaceId === a.workspaceId),

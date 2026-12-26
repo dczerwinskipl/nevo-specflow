@@ -17,8 +17,7 @@ import {
   inspectCloseOperation,
   inspectArchivePhysicalRecovery,
   archiveSpecificationWithCommit,
-  inspectPendingDisposal,
-  disposeReboundWorktree,
+  cleanUpClosedWorktree,
   openSpecFlowEngine,
   prepareCloseGitIntegration,
   prepareDivergentCloseCandidate,
@@ -27,7 +26,6 @@ import {
   rebindVerifiedClose,
   reconcileArchiveCommit,
   reconcileCloseGitPublication,
-  reconcileDisposedWorktree,
   reserveCloseOperation,
   withProjectControlLock,
 } from '../../src/testing';
@@ -204,8 +202,8 @@ describe('E2.I03 three-owner OS-process SIGKILL regression', () => {
       );
     }
 
-    const disposed = await disposeReboundWorktree(reopened, operationId);
-    expect(disposed.stage).toBe('completed');
+    const disposed = await cleanUpClosedWorktree(reopened, operationId);
+    expect(disposed.status).toBe('completed');
     expect(
       (
         await closeWorkspace(reopened, {
@@ -248,7 +246,7 @@ describe('E2.I03 three-owner OS-process SIGKILL regression', () => {
     const recovered = await rebindVerifiedClose(reopened, operationId);
     expect(recovered.stage).toBe('binding-rebound');
     expect((await reopened.readRegistry()).revision).toBe(rebound.revision);
-    await disposeReboundWorktree(reopened, operationId);
+    await cleanUpClosedWorktree(reopened, operationId);
     expect(
       (
         await closeWorkspace(reopened, {
@@ -270,14 +268,10 @@ describe('E2.I03 three-owner OS-process SIGKILL regression', () => {
     await killAtCheckpoint(root, operationId, 'removed-pre-retirement');
     const reopened = await openSpecFlowEngine({ cwd: root });
     expect((await inspectCloseOperation(reopened, operationId))?.stage).toBe('disposal-initiated');
-    expect(await inspectPendingDisposal(reopened, operationId)).toBe('source-removed');
     await expect(access(spec.workspaceRoot)).rejects.toMatchObject({ code: 'ENOENT' });
-    await expect(reconcileDisposedWorktree(reopened, operationId, false)).rejects.toMatchObject({
-      code: 'CLOSE_RECOVERY_REQUIRED',
-    });
     expect((await reopened.readRegistry()).revision).toBe(before.revision);
-    const reconciled = await reconcileDisposedWorktree(reopened, operationId, true);
-    expect(reconciled.stage).toBe('completed');
+    const resumed = await cleanUpClosedWorktree(reopened, operationId);
+    expect(resumed.status).toBe('completed');
     const after = await reopened.readRegistry();
     expect(after.revision).toBe(before.revision + 1);
     expect(after.workspaces.some((x) => x.workspaceId === spec.workspaceId)).toBe(false);
@@ -374,7 +368,7 @@ describe('E2.T11 actual OS-process SIGKILL and physical reconciliation', () => {
     expect(git(root, 'status', '--porcelain')).toBe('');
   }, 150000);
 
-  it('LC22: SIGKILL after disposal intent cannot claim removed worktree', async () => {
+  it('LC22: SIGKILL before the worktree is removed keeps it until the Close is resumed', async () => {
     const { root, spec, engine, operationId } = await project();
     await prepareDivergentCloseCandidate(engine, operationId);
     await publishDivergentCloseCandidate(engine, operationId);
@@ -384,18 +378,11 @@ describe('E2.T11 actual OS-process SIGKILL and physical reconciliation', () => {
     const reopened = await openSpecFlowEngine({ cwd: root });
     const journal = await inspectCloseOperation(reopened, operationId);
     expect(journal?.stage).toBe('disposal-initiated');
-    expect(await inspectPendingDisposal(reopened, operationId)).toBe('original-checkout-present');
     await access(spec.workspaceRoot);
-    await expect(reconcileDisposedWorktree(reopened, operationId, false)).rejects.toMatchObject({
-      code: 'CLOSE_RECOVERY_REQUIRED',
-    });
-    await expect(reconcileDisposedWorktree(reopened, operationId, true)).rejects.toMatchObject({
-      code: 'CLOSE_RECOVERY_REQUIRED',
-    });
-    expect((await reopened.readRegistry()).revision).toBe(registry.revision);
-    expect(
-      (await reopened.readRegistry()).workspaces.some((x) => x.root === spec.workspaceRoot),
-    ).toBe(true);
+    expect(await reopened.readRegistry()).toEqual(registry);
+
+    expect((await cleanUpClosedWorktree(reopened, operationId)).status).toBe('completed');
+    await expect(access(spec.workspaceRoot)).rejects.toMatchObject({ code: 'ENOENT' });
     expect(git(root, 'status', '--porcelain')).toBe('');
   }, 150000);
 
@@ -587,16 +574,14 @@ describe('E2.T11 actual OS-process SIGKILL and physical reconciliation', () => {
     const reopened = await openSpecFlowEngine({ cwd: root });
     const incomplete = await inspectCloseOperation(reopened, operationId);
     expect(incomplete?.stage).toBe('disposal-initiated');
-    expect(await inspectPendingDisposal(reopened, operationId)).toBe('source-removed');
     await expect(access(spec.workspaceRoot)).rejects.toMatchObject({ code: 'ENOENT' });
     expect((await reopened.readRegistry()).revision).toBe(before.revision);
-    await expect(reconcileDisposedWorktree(reopened, operationId, false)).rejects.toMatchObject({
-      code: 'CLOSE_RECOVERY_REQUIRED',
-    });
 
-    const reconciled = await reconcileDisposedWorktree(reopened, operationId, true);
-    expect(reconciled.stage).toBe('completed');
-    expect(reconciled.outcome).toBe('worktree-integrated-and-removed');
+    const resumed = await cleanUpClosedWorktree(reopened, operationId);
+    expect(resumed).toMatchObject({
+      status: 'completed',
+      journal: { outcome: 'worktree-integrated-and-removed' },
+    });
     const after = await reopened.readRegistry();
     expect(after.revision).toBe(before.revision + 1);
     expect(after.specBindings.find((item) => item.specId === spec.specId)?.workspaceId).toBe(
@@ -605,9 +590,7 @@ describe('E2.T11 actual OS-process SIGKILL and physical reconciliation', () => {
     expect(after.workspaces.some((item) => item.root === spec.workspaceRoot)).toBe(false);
     expect(git(root, 'rev-parse', 'HEAD')).toBe(primaryHead);
     expect(git(root, 'status', '--porcelain')).toBe('');
-    await expect(reconcileDisposedWorktree(reopened, operationId, true)).rejects.toMatchObject({
-      code: 'CLOSE_CONFLICT',
-    });
+    expect((await cleanUpClosedWorktree(reopened, operationId)).status).toBe('completed');
     expect((await reopened.readRegistry()).revision).toBe(after.revision);
   }, 150000);
 

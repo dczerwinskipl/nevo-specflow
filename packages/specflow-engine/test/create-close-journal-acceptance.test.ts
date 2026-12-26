@@ -359,6 +359,22 @@ describe('Q00 Close journal current-format acceptance baseline', () => {
         record(worktreePlan, 'disposal-initiated', {
           integration: ffPublished,
           reboundRevision: 3,
+          cleanup: {
+            folder: 'nevo-12',
+            files: { worktree: 'remove', delete: ['a.db'], seen: 'a'.repeat(64) },
+            attempt: randomUUID(),
+            settled: true,
+            pending: { reason: 'files-in-use', code: 'EPERM' },
+          },
+        }),
+      ],
+      [
+        'worktree left on disk',
+        record(worktreePlan, 'completed', {
+          integration: ffPublished,
+          reboundRevision: 3,
+          outcome: 'integrated-worktree-kept',
+          cleanup: { folder: 'nevo-12', files: { worktree: 'keep' } },
         }),
       ],
       [
@@ -433,6 +449,26 @@ describe('Q00 Close journal current-format acceptance baseline', () => {
           integration: divergent,
           scratch: { ...scratchConflict, root: '/forged' },
         }),
+      ],
+      [
+        'worktree left without that decision',
+        record(worktreePlan, 'completed', {
+          integration: ffPublished,
+          reboundRevision: 3,
+          outcome: 'integrated-worktree-kept',
+        }),
+      ],
+      [
+        'copies outside the folder of closed worktrees',
+        record(worktreePlan, 'binding-rebound', {
+          integration: ffPublished,
+          reboundRevision: 3,
+          cleanup: { folder: '../nevo-12' },
+        }),
+      ],
+      [
+        'cleanup of a Close in the primary checkout',
+        record(primaryPlan, 'reserved', { cleanup: { folder: 'nevo-12' } }),
       ],
       ['conflict scratch without its integration', { ...archivedConflict, integration: undefined }],
       ['wrong retained conflict outcome', { ...archivedConflict, outcome: 'archive-only-closed' }],

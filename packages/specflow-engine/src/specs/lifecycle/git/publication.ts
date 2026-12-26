@@ -20,7 +20,7 @@ import { inspectCloseGitIntegration } from './integration';
 import { disabledIntegrationHooksDirectory, requireRecordedDivergentCandidate } from './scratch';
 import { readCloseJournal } from '../journal/store';
 import { CloseOperationError, REPOSITORY_PATHS_NAMED, type CloseJournal } from '../model';
-import { inspectCleanGitWorkspace } from '../preflight';
+import { inspectCleanGitWorkspace, removedWorktreeFolders } from '../preflight';
 
 function conflict(message: string): CloseOperationError {
   return new CloseOperationError('CLOSE_CONFLICT', message);
@@ -264,7 +264,9 @@ export async function reconcileCloseGitPublication(
       throw conflict('Pinned Git checkout became unavailable after publication.');
     }
 
-    const sourceFacts = await inspectCleanGitWorkspace(sourceWorkspace);
+    const sourceFacts = await inspectCleanGitWorkspace(sourceWorkspace, {
+      acceptUntrackedOutside: removedWorktreeFolders(journal.plan),
+    });
     if (
       sourceFacts.head !== integration.sourceCommit ||
       sourceFacts.branch !== journal.plan.source.branch
@@ -522,7 +524,9 @@ export async function requireVerifiedCloseIntegration(
       throw conflict('Physical source or target checkout is unavailable.');
     }
 
-    const sourceFacts = await inspectCleanGitWorkspace(sourceRegistration);
+    const sourceFacts = await inspectCleanGitWorkspace(sourceRegistration, {
+      acceptUntrackedOutside: removedWorktreeFolders(record.plan),
+    });
     const targetFacts = await inspectCleanGitWorkspace(targetRegistration);
     if (
       sourceFacts.head !== integration.sourceCommit ||

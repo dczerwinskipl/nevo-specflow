@@ -16,10 +16,8 @@ import {
   prepareCloseGitIntegration,
   publishCloseGitFastForward,
   reconcileCloseGitPublication,
-  reconcileDisposedWorktree,
   rebindVerifiedClose,
-  disposeReboundWorktree,
-  inspectPendingDisposal,
+  cleanUpClosedWorktree,
   readWorkspaceSpecification,
   closeSpecification,
   type GitClosePlan,
@@ -357,8 +355,8 @@ describe('E2.I02 workspace-owned integration destination', () => {
     expect(git(feature.workspaceRoot, 'rev-parse', 'HEAD')).toBe(sourceHead);
     await reconcileCloseGitPublication(engine, operationId, true);
     await rebindVerifiedClose(engine, operationId);
-    const completed = await disposeReboundWorktree(engine, operationId);
-    expect(completed.stage).toBe('completed');
+    const completed = await cleanUpClosedWorktree(engine, operationId);
+    expect(completed.status).toBe('completed');
     expect(git(root, 'rev-parse', 'HEAD')).toBe(primaryHead);
     const bound = (await engine.readRegistry()).specBindings.find(
       (item) => item.specId === child.specId,
@@ -402,8 +400,8 @@ describe('E2.I02 workspace-owned integration destination', () => {
     expect(rebound.reboundRevision).toBe(afterCrash.revision);
     expect((await engine.readRegistry()).revision).toBe(afterCrash.revision);
     expect(await rebindVerifiedClose(engine, operationId)).toEqual(rebound);
-    const settled = await disposeReboundWorktree(engine, operationId);
-    expect(settled.stage).toBe('completed');
+    const settled = await cleanUpClosedWorktree(engine, operationId);
+    expect(settled.status).toBe('completed');
     const finalRevision = (await engine.readRegistry()).revision;
     expect(finalRevision).toBe(initialRevision + 2);
     expect(await closeWorktree(engine, { operationId, specId: child.specId })).toMatchObject({
@@ -413,12 +411,12 @@ describe('E2.I02 workspace-owned integration destination', () => {
     expect(git(feature.workspaceRoot, 'rev-parse', 'HEAD')).toBe(sourceHead);
     expect(git(root, 'rev-parse', 'HEAD')).toBe(primaryHead);
     expect(
-      git(root, 'rev-parse', 'refs/heads/' + (settled.plan as GitClosePlan).source.branch),
+      git(root, 'rev-parse', 'refs/heads/' + (settled.journal.plan as GitClosePlan).source.branch),
     ).toBe(sourceHead);
     await expect(lstat(child.workspaceRoot)).rejects.toMatchObject({ code: 'ENOENT' });
   }, 180000);
 
-  it('reconciles a linked-destination Git removal crash without removing or rebinding twice', async () => {
+  it('finishes a linked-destination Close whose worktree is already gone', async () => {
     const { root, engine, feature } = await fixture();
     const primaryHead = git(root, 'rev-parse', 'HEAD');
     const child = await createCommittedChild(engine, feature, 'Removal-crash linked destination');
@@ -436,28 +434,12 @@ describe('E2.I02 workspace-owned integration destination', () => {
     const afterRebind = (await engine.readRegistry()).revision;
     expect(afterRebind).toBe(initialRevision + 1);
 
-    await expect(
-      disposeReboundWorktree(engine, operationId, undefined, () =>
-        Promise.reject(new Error('injected crash after linked worktree Git removal')),
-      ),
-    ).rejects.toThrow('injected crash after linked worktree Git removal');
-    expect((await inspectCloseOperation(engine, operationId))?.stage).toBe('disposal-initiated');
-    expect(await inspectPendingDisposal(engine, operationId)).toBe('source-removed');
-    expect((await engine.readRegistry()).revision).toBe(afterRebind);
-    expect(
-      (await engine.readRegistry()).workspaces.some(
-        (item) => item.workspaceId === child.workspaceId,
-      ),
-    ).toBe(true);
-    await expect(lstat(child.workspaceRoot)).rejects.toMatchObject({ code: 'ENOENT' });
-    await expect(
-      closeWorktree(engine, { operationId, specId: child.specId }),
-    ).rejects.toMatchObject({ code: 'CLOSE_RECOVERY_REQUIRED' });
-    expect((await inspectCloseOperation(engine, operationId))?.stage).toBe('disposal-initiated');
-
-    const recovered = await reconcileDisposedWorktree(engine, operationId, true);
-    expect(recovered.stage).toBe('completed');
-    expect(recovered.outcome).toBe('worktree-integrated-and-removed');
+    git(root, 'worktree', 'remove', '--force', child.workspaceRoot);
+    const recovered = await closeWorktree(engine, { operationId, specId: child.specId });
+    expect(recovered).toMatchObject({
+      status: 'completed',
+      journal: { outcome: 'worktree-integrated-and-removed' },
+    });
     const finalRegistry = await engine.readRegistry();
     expect(finalRegistry.revision).toBe(initialRevision + 2);
     expect(

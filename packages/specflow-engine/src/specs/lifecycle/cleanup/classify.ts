@@ -1,0 +1,156 @@
+import { createHash } from 'node:crypto';
+
+import {
+  LOCAL_CONFIG_COPY_RECORD_RELATIVE_PATH,
+  type LocalConfigCopyState,
+} from '../../../project/workspace/local-config-copy';
+import { LOCAL_CONFIG_RELATIVE_PATH } from '../../../project/git-checkout';
+import { WORKSPACE_IDENTITY_RELATIVE_PATH } from '../../../project/workspace/identity';
+import type { AskedFile, AskedFileKind, CloseFilesChoice, KeepOnlyReason } from './model';
+
+/** The folder whose content only SpecFlow and its agents write; Git ignores it as a whole. */
+export const LOCAL_FOLDER = '.nevo/local/';
+const CACHE = '.nevo/local/cache';
+const STATE = '.nevo/local/state/';
+const ENGINE_FILES: ReadonlySet<string> = new Set([
+  WORKSPACE_IDENTITY_RELATIVE_PATH,
+  LOCAL_CONFIG_COPY_RECORD_RELATIVE_PATH,
+]);
+
+/** How many asked files a decision can name; above it the worktree can only be left. */
+export const ASKED_FILES_MAX = 200;
+
+/** A path of `git status` with its two-letter status, or the link it is reached through. */
+export interface StatusPath {
+  readonly status: string;
+  readonly path: string;
+  readonly link?: true;
+}
+
+/** What a worktree holds besides unchanged tracked files. */
+export interface WorktreeFacts {
+  readonly status: readonly StatusPath[];
+  /** Tracked files on disk that Git is told not to compare. */
+  readonly uncompared: readonly string[];
+  /** The entries of `.nevo/local/`, those of its `state/` one by one. */
+  readonly local: readonly { readonly path: string; readonly link?: true }[];
+  readonly localConfig: LocalConfigCopyState | 'tracked';
+  readonly keepOnly?: Exclude<KeepOnlyReason, 'too-many-files'>;
+}
+
+export interface ClassifyOptions {
+  /** Whether the last segment of an ignored path is build output (`git.worktrees.buildOutput`). */
+  readonly isBuildOutput: (name: string) => boolean;
+  /** The folders of the Specifications the Close is for, each ending with `/`. */
+  readonly specificationFolders: readonly string[];
+}
+
+/** What happens to each file of a worktree a Close removes, unchanged tracked files left out. */
+export interface WorktreeContents {
+  /** Changed tracked files and untracked files of the closing Specifications: nothing is removed. */
+  readonly changed: readonly string[];
+  readonly remove: readonly string[];
+  /** Below {@link LOCAL_FOLDER}. */
+  readonly copy: readonly string[];
+  readonly ask: readonly AskedFile[];
+  /** Digest of `ask`: a decision is valid only for the files that were shown. */
+  readonly seen: string;
+  readonly keepOnly?: KeepOnlyReason;
+}
+
+export function classifyWorktree(facts: WorktreeFacts, options: ClassifyOptions): WorktreeContents {
+  const changed = new Set<string>();
+  const remove = new Set<string>();
+  const copy = new Set<string>();
+  const ask = new Map<string, AskedFileKind>();
+
+  for (const { status, path, link } of facts.status) {
+    const ignored = status === '!!';
+    if (!ignored && status !== '??') {
+      changed.add(path);
+    } else if (path.startsWith(LOCAL_FOLDER)) {
+      // Listed from the folder itself, below.
+    } else if (!ignored && options.specificationFolders.some((folder) => path.startsWith(folder))) {
+      changed.add(path);
+    } else if (ignored && options.isBuildOutput(lastSegment(path))) {
+      remove.add(path);
+    } else {
+      ask.set(path, link ? 'link' : ignored ? 'ignored' : 'untracked');
+    }
+  }
+
+  for (const path of facts.uncompared) {
+    ask.set(path, 'hidden-change');
+  }
+
+  for (const { path, link } of facts.local) {
+    if (path === LOCAL_CONFIG_RELATIVE_PATH) {
+      if (facts.localConfig === 'unchanged') {
+        remove.add(path);
+      } else if (facts.localConfig !== 'tracked' && facts.localConfig !== 'absent') {
+        ask.set(path, link ? 'link' : 'local-config');
+      }
+    } else if (path === CACHE || ENGINE_FILES.has(path)) {
+      remove.add(path);
+    } else if (path.startsWith(STATE) || path + '/' === STATE) {
+      ask.set(path, link ? 'link' : 'ignored');
+    } else {
+      copy.add(path);
+    }
+  }
+
+  const asked = [...ask]
+    .map(([path, kind]) => ({ path, kind }))
+    .sort((a, b) => (a.path < b.path ? -1 : 1));
+  const keepOnly =
+    facts.keepOnly ?? (asked.length > ASKED_FILES_MAX ? ('too-many-files' as const) : undefined);
+
+  return {
+    changed: [...changed],
+    remove: [...remove],
+    copy: [...copy],
+    ask: asked,
+    seen: digest(asked),
+    ...(keepOnly ? { keepOnly } : {}),
+  };
+}
+
+/** Whether `choice` decides every asked file of `contents`. */
+export function isDecided(
+  contents: WorktreeContents,
+  choice: CloseFilesChoice | undefined,
+): boolean {
+  if (choice?.worktree === 'keep') {
+    return true;
+  }
+
+  if (contents.keepOnly) {
+    return false;
+  }
+
+  return (
+    contents.ask.length === 0 ||
+    (choice?.seen === contents.seen &&
+      choice.delete.every((path) => contents.ask.some((file) => file.path === path)))
+  );
+}
+
+/** The asked files a decided choice keeps: all it does not name for deletion. */
+export function chosenCopies(
+  contents: WorktreeContents,
+  choice: CloseFilesChoice | undefined,
+): readonly string[] {
+  const deleted = new Set(choice?.worktree === 'remove' ? choice.delete : []);
+
+  return contents.ask.map((file) => file.path).filter((path) => !deleted.has(path));
+}
+
+function lastSegment(path: string): string {
+  return path.replace(/\/$/u, '').split('/').pop() ?? '';
+}
+
+function digest(files: readonly AskedFile[]): string {
+  return createHash('sha256')
+    .update(files.map((file) => file.kind + '\0' + file.path + '\0').join(''), 'utf8')
+    .digest('hex');
+}

@@ -36,6 +36,9 @@ import {
   type CloseWorkspaceEvidence,
   type UncommittedPath,
 } from './model';
+import { checkoutRemovedByClose } from './checkout-quiescence';
+import type { CloseFilesChoice } from './cleanup/model';
+import { specificationFolders } from './cleanup/plan';
 import { sortedResources } from './resources';
 import { assertVersionedArchiveSource, inspectArchiveSource } from './admission/archive-source';
 import { branchProblems } from './admission/checks';
@@ -57,11 +60,14 @@ export type CloseRequest =
       readonly specId: string;
       /** Person-initiated: finish after the content was already merged externally (#157). */
       readonly finishAfterExternalMerge?: boolean;
+      /** Absent: refused `CLOSE_FILES_NEED_DECISION` when the worktree has files to decide about. */
+      readonly files?: CloseFilesChoice;
     }
   | {
       readonly kind: 'workspace-close';
       readonly operationId?: string;
       readonly workspaceId: string;
+      readonly files?: CloseFilesChoice;
     }
   | {
       readonly kind: 'specification-close';
@@ -76,6 +82,7 @@ export type CloseRequest =
        * work exactly; absent means none was confirmed (refused when there is work).
        */
       readonly securedWork?: readonly { readonly ref: string; readonly sha: string }[];
+      readonly files?: CloseFilesChoice;
     };
 
 const TARGET_MISSING =
@@ -238,6 +245,11 @@ export interface CleanTreeCheck {
    */
   readonly siblingDirectories?: readonly string[];
   /**
+   * Accept untracked files outside these folders: a Close that removes the worktree asks about them
+   * ({@link removedWorktreeFolders}). Absent: none is accepted.
+   */
+  readonly acceptUntrackedOutside?: readonly string[];
+  /**
    * The checkout's role in the Close preflight: a refusal the owner can fix in the repository then
    * carries its {@link CloseRepositoryBlocker} for that checkout.
    */
@@ -318,10 +330,7 @@ export function scopedPaths(
  */
 export function isAcceptedDirtyPath(path: string, check: CleanTreeCheck): boolean {
   const { specificationDirectory: directory, acceptExecutionState, siblingDirectories } = check;
-  // Folded like every other held-path check (`attemptCommitHeld`): a spelling that differs in case
-  // only is the same file on a case-insensitive file system.
-  const key = foldPathKey(path);
-  if (check.holds?.holds.some((hold) => hold.paths.some((held) => foldPathKey(held) === key))) {
+  if (isHeld(path, check)) {
     return false;
   }
 
@@ -330,6 +339,34 @@ export function isAcceptedDirtyPath(path: string, check: CleanTreeCheck): boolea
   }
 
   return siblingDirectories?.some((sibling) => isExecutionStatePathOf(sibling, path)) ?? false;
+}
+
+function isHeld(path: string, check: CleanTreeCheck): boolean {
+  // Folded like every other held-path check (`attemptCommitHeld`): a spelling that differs in case
+  // only is the same file on a case-insensitive file system.
+  const key = foldPathKey(path);
+
+  return (
+    check.holds?.holds.some((hold) => hold.paths.some((held) => foldPathKey(held) === key)) ?? false
+  );
+}
+
+/** An untracked file that is not in one of `folders`; it never stops a Close from merging. */
+export function isUntrackedOutside(
+  { status, path }: UncleanPath,
+  folders: readonly string[] | undefined,
+): boolean {
+  return (
+    status === '??' && folders !== undefined && !folders.some((folder) => path.startsWith(folder))
+  );
+}
+
+/**
+ * The folders of the closing Specifications when the Close removes their worktree: untracked files
+ * outside them are decided about with the worktree. Undefined for every other Close.
+ */
+export function removedWorktreeFolders(plan: ClosePlan): readonly string[] | undefined {
+  return checkoutRemovedByClose(plan) ? specificationFolders(plan) : undefined;
 }
 
 /**
@@ -349,8 +386,12 @@ export async function inspectCleanGitWorkspace(
   const { specificationDirectory: directory, role } = check;
   await requireNoGitOperation(root, role);
   const unclean = (await listUncleanPaths(root))
-    .map((entry) => entry.path)
-    .filter((path) => !isAcceptedDirtyPath(path, check));
+    .filter(
+      (entry) =>
+        !isAcceptedDirtyPath(entry.path, check) &&
+        (isHeld(entry.path, check) || !isUntrackedOutside(entry, check.acceptUntrackedOutside)),
+    )
+    .map((entry) => entry.path);
   if (unclean.length > 0) {
     // One order everywhere: the Specification's own paths first (message, `paths`, blocker).
     const failed = attemptsHolding(
@@ -803,6 +844,14 @@ async function previewGitClose(
       specificationDirectory,
       acceptExecutionState: request.kind === 'specification-close',
       siblingDirectories: siblings.map((entry) => entry.directory),
+      ...(linked && integrate
+        ? {
+            acceptUntrackedOutside: specificationFolders({
+              slug: canonical.specification.slug,
+              ...(sharedBy ? { occupants: sharedBy } : {}),
+            }),
+          }
+        : {}),
       role: 'specification',
       holds,
     }),

@@ -22,6 +22,7 @@ import {
 import { readCloseJournal, publishCloseJournal } from './journal/store';
 import { assertResourcesAvailable } from './resources';
 import { checkoutRemovedByClose, requireQuietCheckout } from './checkout-quiescence';
+import { decideCleanup } from './cleanup/decision';
 import {
   previewCloseOperation,
   siblingSpecificationDirectories,
@@ -116,6 +117,8 @@ async function admitClosePlan(
     allowance,
   );
   await options.hooks?.afterFlush?.();
+  // The removal of the worktree inspects it again; this refuses before anything is written.
+  const cleanup = await decideCleanup(engine, plan, request.files);
 
   return withProjectControlLock(engine.context, async () => {
     const previous = await readCloseJournal(engine.context, request.operationId);
@@ -196,6 +199,7 @@ async function admitClosePlan(
       stage: 'reserved',
       plan,
       ...(securedWork !== undefined ? { securedWork } : {}),
+      ...(cleanup ? { cleanup } : {}),
     };
     await publishCloseJournal(engine.context, journal);
     const stored = await readCloseJournal(engine.context, plan.operationId);

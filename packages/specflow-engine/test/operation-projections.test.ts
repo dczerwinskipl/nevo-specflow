@@ -107,7 +107,8 @@ describe('Q05 transport-neutral operation projections', () => {
     ['archive-commit-initiated', 'recovery-required'],
     ['integration-publish-initiated', 'recovery-required'],
     ['integration-scratch-initiated', 'recovery-required'],
-    ['disposal-initiated', 'recovery-required'],
+    ['binding-rebound', 'cleanup-pending'],
+    ['disposal-initiated', 'cleanup-pending'],
     ['integration-scratch-conflict', 'requires-resolution'],
     ['archived-linked-awaiting-integration', 'requires-resolution'],
   ] as const)('maps %s without exposing durable evidence', (stage, status) => {

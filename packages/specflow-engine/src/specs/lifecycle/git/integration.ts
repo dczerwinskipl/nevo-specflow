@@ -6,7 +6,7 @@ import {
   type GitIntegrationEvidence,
 } from '../../../version-control/git/integration';
 import { readProjectGitPolicy } from '../../../version-control/worktrees/config';
-import { inspectCleanGitWorkspace } from '../preflight';
+import { inspectCleanGitWorkspace, removedWorktreeFolders } from '../preflight';
 import { readCloseJournal } from '../journal/store';
 import { CloseOperationError, type CloseWorkspaceEvidence } from '../model';
 
@@ -95,7 +95,10 @@ export async function inspectCloseGitIntegration(
       throw conflict('Pinned Git checkout is missing or was replaced.');
     }
 
-    const facts = await inspectCleanGitWorkspace(registered);
+    const facts = await inspectCleanGitWorkspace(
+      registered,
+      expected === plan.source ? { acceptUntrackedOutside: removedWorktreeFolders(plan) } : {},
+    );
     const expectedHead =
       journal.archive && expected.workspaceId === plan.source.workspaceId
         ? journal.archive.committedHead

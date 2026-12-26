@@ -32,11 +32,7 @@ function conflict(message: string): WorkspaceRegistryError {
   return new WorkspaceRegistryError('REGISTRY_CONFLICT', message);
 }
 
-function assertOwnership(
-  current: WorkspaceRegistry,
-  claim: LifecycleRegistryCAS,
-  afterRebind = false,
-): void {
+function assertOwnership(current: WorkspaceRegistry, claim: LifecycleRegistryCAS): void {
   const source = current.workspaces.find((w) => w.workspaceId === claim.sourceWorkspaceId);
   const destination = current.workspaces.find((w) => w.workspaceId === claim.targetWorkspaceId);
   if (
@@ -55,11 +51,7 @@ function assertOwnership(
   const bound = current.specBindings
     .filter((x) => x.workspaceId === claim.sourceWorkspaceId)
     .sort((a, b) => a.specId.localeCompare(b.specId));
-  if (afterRebind) {
-    if (bound.length !== 0) {
-      throw conflict('Source still owns canonical Specifications.');
-    }
-  } else if (!claim.occupants) {
+  if (!claim.occupants) {
     if (bound.length !== 1 || bound[0]?.specId !== claim.specId) {
       throw conflict('Lifecycle source is not an exclusively bound checkout.');
     }
@@ -124,34 +116,36 @@ export async function rebindLifecycleSpec(
   });
 }
 
-/** Narrow second CAS, only after physical non-force Git removal was independently proved. */
+/**
+ * Ends the registration of a worktree whose Specifications a Close bound to another checkout. The
+ * registry may have changed since: only this workspace is compared. Already ended is fine.
+ */
 export async function retireLifecycleWorkspace(
   context: ResolvedProjectHome,
-  claim: LifecycleRegistryCAS,
-  reboundRevision: number,
+  claim: {
+    readonly operationId: string;
+    readonly workspaceId: string;
+    readonly instanceId: string | undefined;
+    readonly root: string;
+  },
 ): Promise<WorkspaceRegistry> {
   return withProjectControlLock(context, async () => {
     const current = await readWorkspaceRegistry(context);
-    if (current.revision !== reboundRevision) {
-      throw conflict('Post-rebind registry changed.');
+    const source = current.workspaces.find((item) => item.workspaceId === claim.workspaceId);
+    if (!source) {
+      return current;
     }
 
-    assertOwnership(current, claim, true);
-    const ids = claim.occupants?.map((x) => x.specId) ?? [claim.specId];
     if (
-      ids.some((specId) => {
-        const bound = current.specBindings.find((x) => x.specId === specId);
-
-        return (
-          bound?.workspaceId !== claim.targetWorkspaceId || bound.generation !== reboundRevision
-        );
-      }) ||
-      current.specBindings.some((x) => x.workspaceId === claim.sourceWorkspaceId)
+      source.kind !== 'linked' ||
+      source.instanceId !== claim.instanceId ||
+      source.root !== claim.root ||
+      current.specBindings.some((item) => item.workspaceId === claim.workspaceId)
     ) {
-      throw conflict('Source workspace still owns a binding.');
+      throw conflict('The registered worktree is not the one the Close integrated.');
     }
 
-    await assertSharedResourcesAvailable(context, claim.resources, {
+    await assertSharedResourcesAvailable(context, ['checkout:' + claim.workspaceId], {
       kind: 'close',
       operationId: claim.operationId,
     });
@@ -159,7 +153,7 @@ export async function retireLifecycleWorkspace(
       {
         ...current,
         revision: current.revision + 1,
-        workspaces: current.workspaces.filter((x) => x.workspaceId !== claim.sourceWorkspaceId),
+        workspaces: current.workspaces.filter((item) => item.workspaceId !== claim.workspaceId),
       },
       context,
     );

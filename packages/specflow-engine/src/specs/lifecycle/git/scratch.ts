@@ -23,7 +23,12 @@ import { inspectCloseGitIntegration } from './integration';
 export { disabledIntegrationHooksDirectory } from './scratch-directories';
 import { createRealDirectory, requireDirectory, scratchDirectories } from './scratch-directories';
 import { readCloseJournal } from '../journal/store';
-import { CloseOperationError, type CloseJournal, type CloseIntegrationScratch } from '../model';
+import {
+  CloseOperationError,
+  isCloseEffective,
+  type CloseIntegrationScratch,
+  type CloseJournal,
+} from '../model';
 
 const OWNER_MARKER = '.nevo/local/state/integration-scratch-owner.json';
 
@@ -85,9 +90,11 @@ async function putScratchOwner(
   }
 }
 
+type OwnedScratch = Pick<CloseIntegrationScratch, 'root'> & { readonly instanceId?: string };
+
 async function verifyScratchOwner(
   engine: SpecFlowEngine,
-  scratch: CloseIntegrationScratch,
+  scratch: OwnedScratch,
   operationId: string,
 ): Promise<void> {
   if (
@@ -119,7 +126,7 @@ async function verifyScratchOwner(
     !('operationId' in owner) ||
     owner.operationId !== operationId ||
     !('instanceId' in owner) ||
-    owner.instanceId !== scratch.instanceId ||
+    (scratch.instanceId !== undefined && owner.instanceId !== scratch.instanceId) ||
     !(await isGitIgnored(scratch.root, OWNER_MARKER))
   ) {
     throw recovery('Scratch checkout belongs to a different physical owner.');
@@ -354,21 +361,53 @@ export async function requireRecordedDivergentCandidate(
   }
 }
 
-/**
- * Removes the scratch checkout of a Close that ended before its publication. The owner marker proves
- * the checkout is this operation's; Git still refuses to remove one with other files in it.
- */
+/** Removes the scratch checkout of a Close that ended before its publication. */
 export async function discardIntegrationScratch(
   engine: SpecFlowEngine,
   journal: CloseJournal,
 ): Promise<void> {
-  const { scratch } = journal;
-  if (!scratch) {
-    return;
+  if (journal.scratch) {
+    await removeOwnedScratch(engine, journal.scratch, journal.plan.operationId);
   }
+}
 
-  await verifyScratchOwner(engine, scratch, journal.plan.operationId);
-  if (scratch.conflictPaths) {
+/**
+ * Removes the scratch checkouts no Close needs any more: those of a merged or settled Close, and
+ * those whose Close was withdrawn while a program held a file in them. One that cannot be removed
+ * stays for the next sweep.
+ */
+export async function sweepIntegrationScratch(engine: SpecFlowEngine): Promise<void> {
+  const { root } = await scratchDirectories(engine);
+  for (const operationId of await readdir(root)) {
+    try {
+      const journal = await readCloseJournal(engine.context, operationId);
+      if (!journal || isCloseEffective(journal.stage)) {
+        const scratch = journal?.scratch ?? { root: join(root, operationId) };
+        await removeOwnedScratch(engine, scratch, operationId);
+      }
+    } catch {
+      // Not a scratch checkout, or one that cannot be removed now.
+    }
+  }
+}
+
+/**
+ * The owner marker proves the checkout is this operation's; Git still refuses to remove one with
+ * other files in it.
+ */
+async function removeOwnedScratch(
+  engine: SpecFlowEngine,
+  scratch: OwnedScratch,
+  operationId: string,
+): Promise<void> {
+  await verifyScratchOwner(engine, scratch, operationId);
+  const merging = await executeGit(scratch.root, [
+    'rev-parse',
+    '--verify',
+    '--quiet',
+    'MERGE_HEAD',
+  ]);
+  if (merging.exitCode === 0) {
     const { hooks } = await scratchDirectories(engine);
     const aborted = await executeGitMutation(scratch.root, [
       '-c',
@@ -382,59 +421,6 @@ export async function discardIntegrationScratch(
   }
 
   await removeScratchCheckout(engine, scratch.root);
-}
-
-/**
- * T11 disposal: the original scratch owner marker survives until Git itself
- * removes the checkout. Never unlink the marker first or use --force.
- * Called only after a durable disposal-initiated journal checkpoint.
- */
-export async function removeVerifiedIntegrationScratch(
-  engine: SpecFlowEngine,
-  journal: CloseJournal,
-): Promise<void> {
-  if (
-    journal.stage !== 'disposal-initiated' ||
-    !journal.scratch ||
-    journal.integration?.relationship !== 'divergent'
-  ) {
-    throw recovery('Divergent scratch disposal needs durable, pinned intent.');
-  }
-
-  await requireRecordedDivergentCandidate(engine, journal);
-
-  // A clean Git status alone misses ignored data, so enumerate the whole
-  // checkout and authorize just the single verified owner marker.
-  const root = journal.scratch.root;
-  const tracked = await executeGit(root, ['ls-files', '-z', '--cached', '--full-name']);
-  if (tracked.exitCode !== 0) {
-    throw recovery('Cannot inventory scratch Git index.');
-  }
-
-  const indexed = new Set(tracked.stdout.split('\0').filter(Boolean));
-  let visited = 0;
-  async function walk(relative: string): Promise<void> {
-    for (const entry of await readdir(join(root, relative), { withFileTypes: true })) {
-      if (++visited > 100000) {
-        throw recovery('Scratch inventory exceeded safety bound.');
-      }
-
-      const name = relative ? relative + '/' + entry.name : entry.name;
-      if (entry.isSymbolicLink() || (!entry.isDirectory() && !entry.isFile())) {
-        throw recovery('Scratch contains an unknown filesystem entry.');
-      }
-
-      if (entry.isDirectory()) {
-        await walk(name);
-      } else if (name !== OWNER_MARKER && !(name === '.git' && !relative) && !indexed.has(name)) {
-        throw recovery('Unrecognized ignored/untracked scratch content blocks cleanup.');
-      }
-    }
-  }
-
-  await walk('');
-  await removeScratchCheckout(engine, root);
-  await proveIntegrationScratchAbsent(engine, journal);
 }
 
 /**

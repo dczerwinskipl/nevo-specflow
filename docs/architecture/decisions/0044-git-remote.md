@@ -68,7 +68,9 @@ credentials the Engine does not have, and its result is on another machine.
    pinned commit.
 5. **State.** `remote-state.json` in the project's local state holds what Git does not know: when a
    fetch was last tried and last succeeded, and why it failed. Ahead, behind and commits are read from
-   the refs every time. A failed fetch blocks no read, Create, branch update or Close.
+   the refs every time. Two counts of own commits exist: `ahead`, against the branch of the same name on
+   the remote, says how far a diverged branch is; `outgoing`, against every branch of the remote, says
+   what a push sends. A failed fetch blocks no read, Create, branch update or Close.
 6. **The integration branch is the remote's** (`refs/remotes/<remote>/<branch>`) for the branch
    update, the branch's history and comparison, when it exists; otherwise the local one. A
    Specification pinned to another branch than the project's uses the local branch. An unset
@@ -85,6 +87,13 @@ credentials the Engine does not have, and its result is on another machine.
 8. **Pull** is a fast-forward or nothing, for the Specification's branch and for the local integration
    branch. A **diverged** branch is merged by the branch update with the remote's branch as its
    source: the same preview, conflicts, Continue, Abort and recovery.
+   The pull of the integration branch is the project's operation and moves only
+   `git.integrationTargetBranch`. For a Specification pinned to another branch the state shows how that
+   local branch stands and offers no pull: the branch may belong to another Specification, and a right
+   on the project does not reach it.
+   A push or a pull names the branch and the commit the user saw, and a pull of the integration branch
+   names that branch. Both are checked under the control lock, and another one now is refused as stale.
+   The commit alone is not enough, because two branches can be at the same one.
 9. **No journal for the network.** A remote ref changes atomically and the remote is the truth. After
    a crash or a timeout the next fetch shows whether a push arrived, and repeating it is harmless.
 10. **Access.** Reading the state needs `spec.view`, its commit lists also `repository.view`. Fetch

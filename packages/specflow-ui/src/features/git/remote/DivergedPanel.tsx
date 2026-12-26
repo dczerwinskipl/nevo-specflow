@@ -65,7 +65,7 @@ export function DivergedPanel({
   const preview = status?.preview;
   const source = preview?.integration ? sourceName(preview.integration) : '';
   const remote = state.remote.name;
-  const { incoming, outgoing } = state.branch!;
+  const { incoming, ahead } = state.branch!;
   const blockers = preview?.blockers ?? [];
   // Another Specification's records on the remote's side have no merge here: one line of our own.
   const records = blockers.some(({ kind }) => kind === 'spec-records-changed');
@@ -137,7 +137,7 @@ export function DivergedPanel({
             <p className="text-body-sm text-content-secondary">
               {t('git.remote.divergedCounts', {
                 incoming: t('git.remote.onlyOnRemote', { count: incoming.total, remote }),
-                outgoing: outgoing.code + outgoing.records,
+                outgoing: ahead,
               })}
             </p>
           </div>

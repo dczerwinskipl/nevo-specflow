@@ -115,10 +115,13 @@ export function fetchFailure(
     : undefined;
 }
 
-/** The local integration branch against the remote's; nothing when they agree or there is none. */
+/**
+ * The local integration branch against the remote's; nothing when they agree or there is none. Only
+ * the project's own branch can be pulled, never one the Specification is pinned to.
+ */
 export function localIntegration(
   state: Pick<RemoteState, 'remote' | 'integration' | 'can'>,
-): { readonly text: Message; readonly canPull: boolean } | undefined {
+): { readonly branch: string; readonly text: Message; readonly canPull: boolean } | undefined {
   const { integration, can } = state;
   const local = integration?.local;
   if (integration === undefined || local === undefined || local.ahead + local.behind === 0) {
@@ -129,10 +132,12 @@ export function localIntegration(
 
   return local.ahead > 0
     ? {
+        branch,
         text: message('git.remote.localOwnCommits', { branch, remote: state.remote.name }),
         canPull: false,
       }
     : {
+        branch,
         text: message('git.remote.localBehind', { branch, count: local.behind }),
         canPull: can.pullIntegration,
       };

@@ -8,6 +8,7 @@ import {
   readBranchRemoteState,
   readBranchUpdateStatus,
   readContinueReadiness,
+  readProjectIntegrationBranch,
   updateBranch,
 } from '@nevo/specflow-engine';
 import { describe, expect, it, vi } from 'vitest';
@@ -25,6 +26,7 @@ vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   readBranchRemoteState: vi.fn(),
   readBranchUpdateStatus: vi.fn(),
   readContinueReadiness: vi.fn(),
+  readProjectIntegrationBranch: vi.fn(),
   updateBranch: vi.fn(),
 }));
 vi.mock('../engine-at', () => ({ engineAt: vi.fn(() => Promise.resolve({})) }));
@@ -92,11 +94,11 @@ describe('specs branch', () => {
     );
   });
 
-  it('pushes the commit the branch has now, and prints what the hook said', async () => {
+  it('pushes the branch and commit the checkout has now, and prints what the hook said', async () => {
     const head = 'a'.repeat(40);
     vi.mocked(readBranchRemoteState).mockResolvedValue({
       remote: { name: 'origin' },
-      branch: { head },
+      branch: { name: 'feature/a', head },
     } as unknown as Awaited<ReturnType<typeof readBranchRemoteState>>);
     vi.mocked(pushBranch).mockRejectedValue(
       new BranchRemoteError('PUSH_REFUSED', 'The hook failed.', {
@@ -110,11 +112,17 @@ describe('specs branch', () => {
       .catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(ReportedFailure);
-    expect(vi.mocked(pushBranch).mock.lastCall![1]).toEqual({ specId: SPEC, head, publish: true });
+    expect(vi.mocked(pushBranch).mock.lastCall![1]).toEqual({
+      specId: SPEC,
+      branch: 'feature/a',
+      head,
+      publish: true,
+    });
     expect(stderr).toEqual(['PUSH_REFUSED: The hook failed.', '  2 tests failed', '  see above']);
   });
 
   it('pulls the integration branch without a Specification, and says why it did not move', async () => {
+    vi.mocked(readProjectIntegrationBranch).mockResolvedValue('main');
     vi.mocked(pullIntegrationBranch).mockResolvedValue({
       branch: 'main',
       result: { moved: false, reason: 'own-commits' },
@@ -123,6 +131,7 @@ describe('specs branch', () => {
     const { branch, stdout } = command();
     await branch.parseAsync(['pull', '--integration'], { from: 'user' });
 
+    expect(vi.mocked(pullIntegrationBranch).mock.lastCall![1]).toEqual({ branch: 'main' });
     expect(stdout).toEqual(['main: has commits that are not on the remote.']);
   });
 

@@ -28,7 +28,9 @@ export interface PublishedBranch {
   readonly name: string;
   readonly head: string;
   readonly state: BranchRemoteRelation;
-  /** Commits of the branch that no branch of the remote has. */
+  /** Commits its counterpart does not have, also when another branch of the remote does. */
+  readonly ahead?: number;
+  /** Commits of the branch that no branch of the remote has: what a push sends. */
   readonly outgoing: {
     /** Commits that change files outside the Specification folder, and merges. */
     readonly code: number;
@@ -40,9 +42,11 @@ export interface PublishedBranch {
   readonly incoming: { readonly total: number; readonly commits?: readonly BranchCommit[] };
 }
 
-/** The local integration branch against the one of the remote. */
+/** The Specification's integration branch: the local one against the one of the remote. */
 export interface IntegrationAgainstRemote {
   readonly branch: string;
+  /** Not the project's integration branch but one of this Specification: no pull moves it. */
+  readonly pinned?: true;
   /** How the remote's branch is shown: `origin/main`. */
   readonly ref: string;
   /** Absent: there is no local branch of this name. */
@@ -100,7 +104,7 @@ export async function readTargetRemoteState(
     return { remote: null };
   }
 
-  const [record, relation, blockers] = await Promise.all([
+  const [record, { integration, branch }, blockers] = await Promise.all([
     readRemoteFetchRecord(engine.context, remote.name),
     readBranchAgainstRemote(target.root, remote.name, {
       ...('branch' in target.integration ? { integration: target.integration.branch } : {}),
@@ -110,7 +114,14 @@ export async function readTargetRemoteState(
     attachedBranch(target.root).then((branch) => pushBlockers(engine, target, remote, branch)),
   ]);
 
-  return { ...remoteStateOf(remote, record), ...relation, blockers };
+  const pinned = integration?.branch !== target.policy.integrationTargetBranch;
+
+  return {
+    ...remoteStateOf(remote, record),
+    ...(integration ? { integration: { ...integration, ...(pinned ? { pinned } : {}) } } : {}),
+    ...(branch ? { branch } : {}),
+    blockers,
+  };
 }
 
 /** The Git part of {@link readBranchRemoteState}, for the checkout at `root`. */
@@ -183,6 +194,7 @@ async function publishedBranch(
     name,
     head,
     state: relationOf(sides),
+    ...(sides !== undefined ? { ahead: sides.ahead } : {}),
     outgoing: { ...counts, ...(outgoingCommits ? { commits: outgoingCommits } : {}) },
     incoming: { total: behind, ...(incomingCommits ? { commits: incomingCommits } : {}) },
   };

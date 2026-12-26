@@ -11,6 +11,7 @@ import {
   pullIntegrationBranch,
   pushBranch,
   readBranchRemoteState,
+  readProjectIntegrationBranch,
   readBranchUpdateStatus,
   readContinueReadiness,
   recoverBranchUpdate,
@@ -204,7 +205,7 @@ function branchRemoteLines(state: BranchRemoteState): string[] {
 }
 
 function relationLine(
-  { name, state, outgoing, incoming }: PublishedBranch,
+  { name, state, ahead, outgoing, incoming }: PublishedBranch,
   remote: string,
 ): string {
   const total = outgoing.code + outgoing.records;
@@ -215,7 +216,7 @@ function relationLine(
     'to-push':
       total === 0 ? `${remote} has its commits on another branch, a push moves this one` : toPush,
     'to-pull': `new commits on ${remote}: ${String(incoming.total)}`,
-    diverged: `diverged from ${remote}, commits only there: ${String(incoming.total)}, only here: ${String(total)}`,
+    diverged: `diverged from ${remote}, commits only there: ${String(incoming.total)}, only here: ${String(ahead)}`,
   };
 
   return `${name}: ${lines[state]}`;
@@ -319,11 +320,15 @@ async function reportingBranchRefusals(
   }
 }
 
-/** The branch's commit now. Without one the command itself says what is wrong. */
-async function currentHead(engine: SpecFlowEngine, specId: string): Promise<string> {
+/** The branch and its commit now. Without one the command itself says what is wrong. */
+async function currentBranch(
+  engine: SpecFlowEngine,
+  specId: string,
+): Promise<{ readonly branch: string; readonly head: string }> {
   const state = await readBranchRemoteState(engine, specId, { commits: false });
+  const { name = '', head = '' } = (state.remote === null ? undefined : state.branch) ?? {};
 
-  return state.remote === null ? '' : (state.branch?.head ?? '');
+  return { branch: name, head };
 }
 
 /** The open update of `specId`: the one `--operation` names, else the one its status shows. */
@@ -427,7 +432,7 @@ export function createBranchCommand(context: BranchCommandContext): Command {
         const engine = await engineAt(context.cwd, options.projectRoot);
         const result = await pushBranch(engine, {
           specId,
-          head: await currentHead(engine, specId),
+          ...(await currentBranch(engine, specId)),
           ...(options.publish ? { publish: true } : {}),
         });
         print(options.json, result, () => [
@@ -459,7 +464,9 @@ export function createBranchCommand(context: BranchCommandContext): Command {
         await reportingBranchRefusals(context, options.json, async () => {
           const engine = await engineAt(context.cwd, options.projectRoot);
           if (specId === undefined) {
-            const pulled = await pullIntegrationBranch(engine);
+            const pulled = await pullIntegrationBranch(engine, {
+              branch: await readProjectIntegrationBranch(engine),
+            });
             print(options.json, pulled, () =>
               pullLines(pulled.branch, pulled.result, pulled.state),
             );
@@ -469,7 +476,7 @@ export function createBranchCommand(context: BranchCommandContext): Command {
 
           const pulled = await pullBranch(engine, {
             specId,
-            head: await currentHead(engine, specId),
+            ...(await currentBranch(engine, specId)),
           });
           print(options.json, pulled, () => [
             ...pullLines('Branch', pulled.result, pulled.state, specId),

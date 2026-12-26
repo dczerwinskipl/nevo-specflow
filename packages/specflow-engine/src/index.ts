@@ -272,6 +272,7 @@ export {
   pullIntegrationBranch,
   pushBranch,
   readBranchRemoteState,
+  readProjectIntegrationBranch,
   type BranchPullResult,
   type BranchPushResult,
   type BranchRemoteErrorCode,

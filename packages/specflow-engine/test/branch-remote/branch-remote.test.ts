@@ -13,6 +13,7 @@ import {
   pullBranch,
   pullIntegrationBranch,
   pushBranch,
+  readBranchRemoteState,
 } from '../../src/specs/branch-remote';
 import { REMOTE_STATE_RELATIVE_PATH } from '../../src/specs/branch-remote/store';
 import {
@@ -102,6 +103,7 @@ describe.concurrent('a branch against its remote', { timeout: 120_000 }, () => {
       outgoing: { code: 3, records: 1 },
       incoming: { total: 0, commits: [] },
     });
+    expect(unpublished.branch).not.toHaveProperty('ahead');
     expect(unpublished.branch?.outgoing.commits?.[0]).toMatchObject({
       subject: 'merge side',
       merge: true,
@@ -126,6 +128,15 @@ describe.concurrent('a branch against its remote', { timeout: 120_000 }, () => {
     expect(diverged.branch?.incoming.commits).toEqual([
       expect.objectContaining({ subject: 'change theirs.txt' }),
     ]);
+
+    // On another branch of the remote the own commit is not outgoing, but the sides still differ.
+    git(work, 'push', 'origin', 'feature/a:refs/heads/other');
+    expect((await read()).branch).toMatchObject({
+      state: 'diverged',
+      ahead: 1,
+      outgoing: { code: 0, records: 0, commits: [] },
+      incoming: { total: 1 },
+    });
 
     git(work, 'reset', '--hard', 'HEAD~1');
     expect((await read()).branch).toMatchObject({ state: 'to-pull', outgoing: { code: 0 } });
@@ -195,11 +206,14 @@ async function openProject() {
   await installDefinitionsForTesting(engine);
   git(work, 'push', 'origin', 'main');
   git(colleague, 'pull');
-  const create = (title: string) =>
+  const create = (
+    title: string,
+    into?: { readonly baseRef: string; readonly integrationTargetWorkspaceId: string },
+  ) =>
     createSpecificationFromRequestForTesting(engine, {
       title,
       archetype: { id: 'minimal', version: 1 },
-      target: { kind: 'new-worktree' },
+      target: { kind: 'new-worktree', ...into },
     });
 
   return { ...repositories, engine, create };
@@ -214,15 +228,15 @@ describe.concurrent('push and pull', { timeout: 120_000 }, () => {
     const remoteHead = () =>
       git(bare, 'for-each-ref', '--format=%(objectname)', `refs/heads/${branch}`);
     const push = (publish?: true) =>
-      pushBranch(engine, { specId, head: head(), ...(publish ? { publish } : {}) });
-    const pull = () => pullBranch(engine, { specId, head: head() });
+      pushBranch(engine, { specId, branch, head: head(), ...(publish ? { publish } : {}) });
+    const pull = () => pullBranch(engine, { specId, branch, head: head() });
 
     await expect(push()).rejects.toMatchObject({
       code: 'PUSH_CONFIRMATION_REQUIRED',
       details: { state: { branch: { state: 'unpublished' }, blockers: [] } },
     });
     await expect(
-      pushBranch(engine, { specId, head: git(work, 'rev-parse', 'main'), publish: true }),
+      pushBranch(engine, { specId, branch, head: git(work, 'rev-parse', 'main'), publish: true }),
     ).rejects.toMatchObject({ code: 'PUSH_STALE' });
     expect(remoteHead()).toBe('');
 
@@ -365,6 +379,55 @@ describe.concurrent('push and pull', { timeout: 120_000 }, () => {
     });
   });
 
+  it('moves only the branch the caller saw', async () => {
+    const { engine, create, bare, work, colleague } = await openProject();
+    const parent = await create('Parent');
+    const feature = git(parent.workspaceRoot, 'branch', '--show-current');
+    git(work, 'push', 'origin', feature);
+    git(colleague, 'fetch', 'origin');
+    for (const branch of [feature, 'main']) {
+      git(colleague, 'switch', branch);
+      await commit(colleague, 'theirs.txt', branch);
+      git(colleague, 'push', 'origin', branch);
+    }
+
+    // Merges into its parent's branch, not into the project's main.
+    const { specId, workspaceRoot: root } = await create('Child', {
+      baseRef: `refs/heads/${feature}`,
+      integrationTargetWorkspaceId: parent.workspaceId,
+    });
+    const branch = git(root, 'branch', '--show-current');
+    const head = git(root, 'rev-parse', 'HEAD');
+    git(root, 'push', 'origin', branch);
+    git(colleague, 'fetch', 'origin');
+    git(colleague, 'switch', branch);
+    await commit(colleague, 'more.txt', 'more');
+    git(colleague, 'push', 'origin', branch);
+    // A second branch at the same commit.
+    git(root, 'switch', '-c', 'twin');
+    const refs = () => [git(work, 'for-each-ref', 'refs/heads'), git(bare, 'for-each-ref')];
+    const before = refs();
+
+    await fetchProjectRemote(engine);
+    expect(await readBranchRemoteState(engine, specId, { commits: false })).toMatchObject({
+      integration: { branch: feature, pinned: true, local: { ahead: 0, behind: 1 } },
+    });
+    await expect(pullIntegrationBranch(engine, { branch: feature })).rejects.toMatchObject({
+      code: 'PULL_STALE',
+    });
+    const seen = { specId, branch, head };
+    await expect(pullBranch(engine, seen)).rejects.toMatchObject({ code: 'PULL_STALE' });
+    await expect(pushBranch(engine, { ...seen, publish: true })).rejects.toMatchObject({
+      code: 'PUSH_STALE',
+      details: { state: { branch: { name: 'twin', head } } },
+    });
+    expect(refs()).toEqual(before);
+
+    const own = await readBranchRemoteState(engine, parent.specId, { commits: false });
+    expect(own).toMatchObject({ integration: { branch: 'main', local: { behind: 1 } } });
+    expect(own).not.toHaveProperty('integration.pinned');
+  });
+
   it('fast-forwards the local integration branch, checked out or not', async () => {
     const { engine, bare, work, colleague } = await openProject();
     const main = () => git(work, 'rev-parse', 'main');
@@ -375,7 +438,7 @@ describe.concurrent('push and pull', { timeout: 120_000 }, () => {
       return git(colleague, 'rev-parse', 'HEAD');
     };
 
-    const pull = async () => (await pullIntegrationBranch(engine)).result;
+    const pull = async () => (await pullIntegrationBranch(engine, { branch: 'main' })).result;
 
     expect(await pull()).toEqual({ moved: false, reason: 'up-to-date' });
     const from = main();

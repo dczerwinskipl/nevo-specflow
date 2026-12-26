@@ -1,5 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { BranchPushRequest, RepositoryRemoteState } from '@nevo/specflow-contracts/specs';
+import type {
+  BranchPullRequest,
+  BranchPushRequest,
+  IntegrationPullRequest,
+  RepositoryRemoteState,
+} from '@nevo/specflow-contracts/specs';
 import { useAppServices } from '../../../app/useAppServices';
 import { branchUpdateKeys, invalidateAfterBranchUpdate } from '../branch-update/queries';
 import { useRemoteFetch } from '../read-model';
@@ -87,9 +92,12 @@ export function usePulls(specId: string) {
 
   return {
     branch: useMutation({
-      mutationFn: (input: { head: string }) => branchRemoteApi.pull(specId, input),
+      mutationFn: (input: BranchPullRequest) => branchRemoteApi.pull(specId, input),
       onSettled,
     }),
-    integration: useMutation({ mutationFn: () => branchRemoteApi.pullIntegration(), onSettled }),
+    integration: useMutation({
+      mutationFn: (input: IntegrationPullRequest) => branchRemoteApi.pullIntegration(input),
+      onSettled,
+    }),
   };
 }

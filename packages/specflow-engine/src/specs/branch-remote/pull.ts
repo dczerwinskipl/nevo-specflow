@@ -6,7 +6,6 @@ import { createLocalGitClient } from '../../version-control/git/client';
 import { publishGitFastForward } from '../../version-control/git/integration';
 import { isGitLockFileHeld, retryOnGitLockContention } from '../../version-control/git/ref-locks';
 import { remoteBranchRef } from '../../version-control/git/refs';
-import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import {
   aheadBehind,
   attachedBranch,
@@ -20,7 +19,7 @@ import {
 import { assertSharedResourcesAvailable, SharedResourceError } from '../coordination/resources';
 import { disabledIntegrationHooksDirectory } from '../lifecycle/git/scratch-directories';
 import { BranchRemoteError } from './errors';
-import { fetchProjectRemote, type RepositoryRemoteState } from './fetch';
+import { enabledGitPolicy, fetchProjectRemote, type RepositoryRemoteState } from './fetch';
 import { readTargetRemoteState, type BranchRemoteState } from './state';
 
 /** Killing the merge leaves a half-written checkout, so it gets the time a large one needs. */
@@ -48,8 +47,14 @@ export type FastForward =
 
 export interface BranchPullRequest {
   readonly specId: string;
-  /** The commit of the branch the caller saw. Another one now refuses the pull. */
+  /** The branch and its commit as the caller saw them. Another one now refuses the pull. */
+  readonly branch: string;
   readonly head: string;
+}
+
+export interface IntegrationPullRequest {
+  /** The integration branch the caller saw. Another one of the project now refuses the pull. */
+  readonly branch: string;
 }
 
 export interface BranchPullResult {
@@ -83,7 +88,7 @@ export async function pullBranch(
       return { moved: false, reason: 'no-local-branch' };
     }
 
-    if (head !== request.head) {
+    if (branch !== request.branch || head !== request.head) {
       throw new BranchRemoteError('PULL_STALE', 'The branch has changed. Check it and pull again.');
     }
 
@@ -104,29 +109,41 @@ export async function pullBranch(
   return { result, state: await readTargetRemoteState(engine, target) };
 }
 
-/**
- * Fetches, then fast-forwards the project's local integration branch to the remote's, in the
- * checkout that has it, or its ref alone when none does.
- */
-export async function pullIntegrationBranch(
-  engine: SpecFlowEngine,
-): Promise<IntegrationPullResult> {
-  const { policy } = await readProjectGitPolicy(engine.context);
-  const branch = policy.integrationTargetBranch;
-  if (policy.enabled && branch === undefined) {
+/** The project's integration branch: the only one {@link pullIntegrationBranch} moves. */
+export async function readProjectIntegrationBranch(engine: SpecFlowEngine): Promise<string> {
+  const { integrationTargetBranch } = await enabledGitPolicy(engine);
+  if (integrationTargetBranch === undefined) {
     throw branchUpdateError(
       'BRANCH_UPDATE_UNAVAILABLE',
       'No integration branch is set. Set git.integrationTargetBranch.',
     );
   }
 
-  // Git off is refused by the fetch.
-  const state = await fetchProjectRemote(engine);
-  const result = await withProjectControlLock(engine.context, async () =>
-    fastForward(engine, branch!, state.remote?.name, await checkoutOf(engine, branch!)),
-  );
+  return integrationTargetBranch;
+}
 
-  return { branch: branch!, result, state };
+/**
+ * Fetches, then fast-forwards the project's local integration branch to the remote's, in the
+ * checkout that has it, or its ref alone when none does. A branch a Specification is pinned to is
+ * never moved: it may belong to another Specification.
+ */
+export async function pullIntegrationBranch(
+  engine: SpecFlowEngine,
+  { branch }: IntegrationPullRequest,
+): Promise<IntegrationPullResult> {
+  const state = await fetchProjectRemote(engine);
+  const result = await withProjectControlLock(engine.context, async () => {
+    if ((await readProjectIntegrationBranch(engine)) !== branch) {
+      throw new BranchRemoteError(
+        'PULL_STALE',
+        'The integration branch has changed. Check it and pull again.',
+      );
+    }
+
+    return fastForward(engine, branch, state.remote?.name, await checkoutOf(engine, branch));
+  });
+
+  return { branch, result, state };
 }
 
 interface Checkout {

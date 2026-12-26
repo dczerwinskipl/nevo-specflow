@@ -93,10 +93,14 @@ When the branch and the remote's have diverged, `specs branch update <spec-id> -
 remote's branch, as last fetched, into the branch. It is the same update as from the integration
 branch, with `status --upstream` as its preview and the same `continue`, `abort` and `recover`. It is
 refused when the remote's commits change this Specification's own records: merge those with Git.
-Afterwards push the branch.
+Afterwards push the branch. For a diverged branch `status` counts the commits that are not on the
+remote's branch of the same name, also when another branch of the remote has them.
 
 `specs branch pull` moves the branch forward to the remote's, and `--integration` the local
-integration branch, with the files of the checkout that has it. It never merges: with commits of its
+integration branch, with the files of the checkout that has it. `--integration` moves only the
+project's `git.integrationTargetBranch`, not a branch a Specification is pinned to. A push or pull is
+refused (`PUSH_STALE`, `PULL_STALE`, exit 1) when the checkout switches to another branch or commit
+while the command starts. A pull never merges: with commits of its
 own, uncommitted files, or an agent or another operation in the checkout the branch stays as it is,
 and the command says why and exits 0. An interrupted pull can leave `index.lock`, changed files and
 new files. When no Git process runs in the checkout, delete the lock (`git rev-parse --git-path

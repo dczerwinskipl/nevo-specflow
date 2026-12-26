@@ -20,6 +20,16 @@ export interface RemoteFetchView {
 export type RepositoryRemoteState =
   { readonly remote: null } | { readonly remote: GitRemote; readonly fetch?: RemoteFetchView };
 
+/** The project's Git policy; refused with Git off. */
+export async function enabledGitPolicy(engine: SpecFlowEngine): Promise<GitWorktreePolicy> {
+  const { policy } = await readProjectGitPolicy(engine.context);
+  if (!policy.enabled) {
+    throw branchUpdateError('BRANCH_UPDATE_GIT_OFF', 'Git is off for this project.');
+  }
+
+  return policy;
+}
+
 /** The remote of the project: one for every Specification, chosen by its integration branch. */
 export function projectRemote(
   engine: SpecFlowEngine,
@@ -87,12 +97,7 @@ export async function fetchProjectRemote(
   engine: SpecFlowEngine,
   options: RemoteFetchOptions = {},
 ): Promise<RepositoryRemoteState> {
-  const { policy } = await readProjectGitPolicy(engine.context);
-  if (!policy.enabled) {
-    throw branchUpdateError('BRANCH_UPDATE_GIT_OFF', 'Git is off for this project.');
-  }
-
-  const remote = await projectRemote(engine, policy);
+  const remote = await projectRemote(engine, await enabledGitPolicy(engine));
   if (remote === undefined) {
     return { remote: null };
   }

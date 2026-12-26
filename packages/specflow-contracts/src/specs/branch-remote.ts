@@ -68,11 +68,19 @@ export const BranchRemoteStateSchema = Type.Union([
     {
       remote: GitRemoteSchema,
       fetch: Fetch,
-      /** The local integration branch against the remote's; absent when the remote has none. */
+      /**
+       * The Specification's integration branch, the local one against the remote's; absent when the
+       * remote has none.
+       */
       integration: Type.Optional(
         Type.Object(
           {
             branch: Type.String(),
+            /**
+             * The Specification is pinned to this branch, and the project has another integration
+             * branch. No pull moves it: it may belong to another Specification.
+             */
+            pinned: Type.Optional(Type.Literal(true)),
             /** `origin/main`. */
             ref: Type.String(),
             /** Absent: there is no local branch of this name. */
@@ -95,9 +103,16 @@ export const BranchRemoteStateSchema = Type.Union([
               Type.Literal('diverged'),
             ]),
             /**
-             * Commits no branch of the remote has: `records` change only SpecFlow's records. Both are
-             * 0 with `to-push` when the branch only moved to commits of another remote branch (after a
-             * fast-forward to `origin/main`): a push then sends no commit, it moves the remote's branch.
+             * Commits the branch of the same name on the remote does not have, the counterpart of
+             * `incoming.total`; absent when the remote has no such branch.
+             */
+            ahead: Type.Optional(Count),
+            /**
+             * What a push sends: commits no branch of the remote has. `records` change only SpecFlow's
+             * records. It is not `ahead`: a commit that is on another branch of the remote counts there
+             * and not here. So both are 0 with `to-push` when the branch only moved to commits of
+             * another remote branch (after a fast-forward to `origin/main`): a push then sends no
+             * commit, it moves the remote's branch.
              */
             outgoing: Type.Object({ code: Count, records: Count, commits: Commits }, closed),
             incoming: Type.Object({ total: Count, commits: Commits }, closed),
@@ -113,7 +128,7 @@ export const BranchRemoteStateSchema = Type.Union([
        * What the caller may do, whatever the state: `fetch` needs `repository.fetch` and
        * `pullIntegration` `project-git.integrate` at the project; `push` needs `spec.push-branch` and
        * `pull` `spec.update-branch` on this Specification (the action checks every Specification of
-       * the checkout).
+       * the checkout). `pullIntegration` is `false` for everyone when `integration` is `pinned`.
        */
       can: Type.Object(
         {
@@ -131,10 +146,15 @@ export const BranchRemoteStateSchema = Type.Union([
 export type BranchRemoteState = Static<typeof BranchRemoteStateSchema>;
 
 const CommitId = Type.String({ pattern: '^[a-f0-9]{40}([a-f0-9]{24})?$' });
+const BranchName = Type.String({ minLength: 1, maxLength: 1024 });
 
 export const BranchPushRequestSchema = Type.Object(
   {
-    /** The branch's commit the caller saw (`branch.head`); another one now is `PUSH_STALE`. */
+    /**
+     * The branch the caller saw (`branch.name`) and its commit (`branch.head`). Another branch or
+     * commit now is `PUSH_STALE`: two branches can be at the same commit.
+     */
+    branch: BranchName,
     head: CommitId,
     /** Confirms that a branch the remote does not have yet is created there. */
     publish: Type.Optional(Type.Literal(true)),
@@ -156,7 +176,8 @@ export type BranchPushResult = Static<typeof BranchPushResultSchema>;
 
 export const BranchPullRequestSchema = Type.Object(
   {
-    /** The branch's commit the caller saw (`branch.head`); another one now is `PULL_STALE`. */
+    /** As in a push (`branch.name`, `branch.head`); another branch or commit is `PULL_STALE`. */
+    branch: BranchName,
     head: CommitId,
   },
   closed,
@@ -195,6 +216,15 @@ export const BranchPullResultSchema = Type.Object(
   closed,
 );
 export type BranchPullResult = Static<typeof BranchPullResultSchema>;
+
+export const IntegrationPullRequestSchema = Type.Object(
+  {
+    /** The project's integration branch the caller saw; another one now is `PULL_STALE`. */
+    branch: BranchName,
+  },
+  closed,
+);
+export type IntegrationPullRequest = Static<typeof IntegrationPullRequestSchema>;
 
 export const IntegrationPullResultSchema = Type.Object(
   { branch: Type.String(), result: FastForwardSchema, state: RepositoryRemoteStateSchema },

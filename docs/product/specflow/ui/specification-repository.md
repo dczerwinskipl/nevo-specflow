@@ -115,7 +115,9 @@ available.
 
 **Comparison line** under the counts: "Against origin/main · fetched 2 minutes ago" and Fetch. When
 the local integration branch differs from the remote's, a line under it says so: only behind, with
-**Pull** for a user who may integrate; with commits of its own, the fact alone.
+**Pull** for a user who may integrate; with commits of its own, the fact alone. A Specification that
+merges into another branch than the project's shows that branch here, without Pull: it may belong to
+another Specification.
 
 **To push** and **To pull** are the branch against the branch of the same name on the remote:
 
@@ -138,7 +140,9 @@ without `spec.push-branch` or `spec.update-branch` sees the counts without the b
 shown for a detached HEAD or when the checkout is on the integration branch.
 
 **Diverged.** When both sides have commits of their own, a panel above the page's sections says "The
-branch and origin have diverged" and how many commits each side has. **Pull and merge** is the
+branch and origin have diverged" and how many commits each side has that the other does not. The
+number for this side can differ from the counts under To push: those leave out commits that another
+branch of the remote already has. **Pull and merge** is the
 branch update with `origin/<branch>` as its source, so its conflicts, Continue and Abort are the
 ones below. Its confirmation, "Pull and merge?", is shorter: how many commits come from the remote,
 how many files changed on both sides, and that conflicts are resolved before the merge is finished.

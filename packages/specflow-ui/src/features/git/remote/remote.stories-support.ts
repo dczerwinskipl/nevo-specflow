@@ -44,6 +44,9 @@ export const remoteBranchOf = (
   name: REMOTE_BRANCH,
   head: REMOTE_HEAD,
   state,
+  ...(state === 'unpublished'
+    ? {}
+    : { ahead: state === 'to-push' || state === 'diverged' ? 5 : 0 }),
   outgoing:
     state === 'in-sync' || state === 'to-pull'
       ? { code: 0, records: 0, commits: [] }
@@ -213,8 +216,8 @@ export function fakeBranchRemoteApi(
 
       return Promise.resolve({ result, state: result.moved ? moveTo('in-sync') : known() });
     },
-    pullIntegration: () => {
-      record('pullIntegration');
+    pullIntegration: (input) => {
+      record('pullIntegration', input);
       state = state && {
         ...state,
         integration: { branch: 'main', ref: 'origin/main', local: { ahead: 0, behind: 0 } },

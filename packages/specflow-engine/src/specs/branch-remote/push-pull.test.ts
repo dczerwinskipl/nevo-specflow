@@ -47,7 +47,7 @@ const head = 'a'.repeat(40);
 const older = 'b'.repeat(40);
 const remote = { name: 'origin' };
 const state = { remote } as BranchRemoteState;
-const request = { specId: 'spec', head };
+const request = { specId: 'spec', branch: 'feature/a', head };
 const elsewhere = vi.fn<() => Promise<boolean>>();
 const gitPush = vi.fn<() => Promise<RemotePushResult>>();
 const network: string[] = [];
@@ -203,7 +203,8 @@ describe('pullBranch', () => {
 
   it('leaves the integration branch and a held checkout alone', async () => {
     vi.mocked(attachedBranch).mockResolvedValueOnce('main');
-    expect(await reasonOf()).toEqual({ moved: false, reason: 'on-integration-branch' });
+    const { result } = await pullBranch(engine, { ...request, branch: 'main' });
+    expect(result).toEqual({ moved: false, reason: 'on-integration-branch' });
 
     vi.mocked(resolveCommit).mockResolvedValue(head);
     vi.mocked(aheadBehind).mockResolvedValue({ ahead: 0, behind: 1 });

@@ -89,15 +89,16 @@ export function useRepositoryRemote(
   };
 
   const { name, host } = state.remote;
-  const head = state.branch?.head ?? '';
+  const seen = { branch: state.branch?.name ?? '', head: state.branch?.head ?? '' };
+  const isSeen = (request: typeof seen | undefined) =>
+    request?.branch === seen.branch && request.head === seen.head;
   const local = localIntegration(state);
-  // An answer about a commit the branch is no longer at says nothing about the branch now, unless
-  // it is that the branch moved.
+  // An answer about another branch or commit says nothing about the branch now, unless it is that
+  // the branch moved.
   const notice =
-    row?.kind === 'to-push' && push.isError && (push.variables.head === head || isStale(push.error))
+    row?.kind === 'to-push' && push.isError && (isSeen(push.variables) || isStale(push.error))
       ? pushNotice(push.error, name)
-      : row?.kind === 'to-pull' &&
-          (pulls.branch.variables?.head === head || isStale(pulls.branch.error))
+      : row?.kind === 'to-pull' && (isSeen(pulls.branch.variables) || isStale(pulls.branch.error))
         ? pulls.branch.isError
           ? pullErrorNotice(pulls.branch.error)
           : pulls.branch.data && pullNotice(pulls.branch.data.result)
@@ -118,7 +119,7 @@ export function useRepositoryRemote(
   const send = (publish: boolean) => {
     setPublishing(false);
     push.mutate(
-      { head, ...(publish ? { publish: true } : {}) },
+      { ...seen, ...(publish ? { publish: true } : {}) },
       { onError: (error) => setPublishing(needsPublish(error)) },
     );
   };
@@ -130,7 +131,7 @@ export function useRepositoryRemote(
     } else if (action === 'push') {
       send(false);
     } else {
-      pulls.branch.mutate({ head });
+      pulls.branch.mutate(seen);
     }
   };
 
@@ -212,7 +213,7 @@ export function useRepositoryRemote(
                   local.canPull
                     ? () => {
                         forget();
-                        pulls.integration.mutate();
+                        pulls.integration.mutate({ branch: local.branch });
                       }
                     : undefined
                 }

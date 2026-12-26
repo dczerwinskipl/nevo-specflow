@@ -9,7 +9,7 @@ export type BranchRemoteErrorCode =
   | 'PUSH_BLOCKED'
   /** This process is pushing the branch already. */
   | 'PUSH_BUSY'
-  /** HEAD is not the commit the request names. */
+  /** The checkout is not on the branch and commit the request names. */
   | 'PUSH_STALE'
   /** The remote does not have the branch yet: publishing it needs `publish`. */
   | 'PUSH_CONFIRMATION_REQUIRED'
@@ -19,7 +19,7 @@ export type BranchRemoteErrorCode =
   | 'PUSH_REFUSED'
   /** Git could not reach the remote or finish; the remote does not show the commit. */
   | 'PUSH_FAILED'
-  /** HEAD is not the commit the request names. */
+  /** The same of a pull, or the project has another integration branch than the request names. */
   | 'PULL_STALE';
 
 export interface BranchRemoteErrorDetails {

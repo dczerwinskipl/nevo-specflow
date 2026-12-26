@@ -20,12 +20,14 @@ import {
 import {
   AGENT_TURN,
   HOOK_REFUSAL,
+  REMOTE_BRANCH,
   REMOTE_HEAD,
   fakeBranchRemoteApi,
   remoteAnswer,
   remoteBranchOf,
   remoteOf,
   remoteRefusal,
+  remoteScenarios,
 } from './remote.stories-support';
 import type { BranchUpdateApi } from '../branch-update/api';
 import type { BranchRemoteApi } from '../read-model';
@@ -36,6 +38,8 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
 });
+
+const SEEN = { branch: REMOTE_BRANCH, head: REMOTE_HEAD };
 
 type Calls = { name: string; input?: unknown }[];
 
@@ -64,7 +68,12 @@ function renderScreen(
   const inputs = (name: string) =>
     calls.filter((call) => call.name === name).map(({ input }) => input);
 
-  return { pushes: () => inputs('push'), fetches: () => inputs('fetch').length };
+  return {
+    pushes: () => inputs('push'),
+    pulls: () => inputs('pull'),
+    integrationPulls: () => inputs('pullIntegration'),
+    fetches: () => inputs('fetch').length,
+  };
 }
 
 /** The owner leaves the window and is back after a minute, when a fetch is due again. */
@@ -146,7 +155,7 @@ describe('Push', () => {
         .queryAllByRole('button', { name: 'Details' })
         .every((toggle) => toggle.getAttribute('aria-expanded') === 'false'),
     ).toBe(true);
-    expect(pushes()).toEqual([{ head: REMOTE_HEAD }]);
+    expect(pushes()).toEqual([SEEN]);
   });
 
   it('asks before it creates the branch on the remote, also when it was deleted there', async () => {
@@ -164,7 +173,7 @@ describe('Push', () => {
     fireEvent.click(dialog.getByRole('button', { name: 'Push' }));
 
     await waitFor(() => expect(screen.getByText('In sync with origin')).toBeTruthy());
-    expect(pushes()).toEqual([{ head: REMOTE_HEAD }, { head: REMOTE_HEAD, publish: true }]);
+    expect(pushes()).toEqual([SEEN, { ...SEEN, publish: true }]);
   });
 });
 
@@ -194,10 +203,18 @@ describe('Pull', () => {
       'SpecFlow did not answer. Fetch to see the current state.',
     ],
   ])('says how it ended: %s', async (_name, options, text) => {
-    renderScreen(remoteOf('to-pull'), options);
+    const { pulls } = renderScreen(remoteOf('to-pull'), options);
     await press('Pull');
 
     expect(await screen.findByText(text)).toBeTruthy();
+    expect(pulls()).toEqual([SEEN]);
+  });
+
+  it('names the local integration branch it shows', async () => {
+    const { integrationPulls } = renderScreen(remoteScenarios['local-main-behind']());
+    await press('Pull');
+
+    await waitFor(() => expect(integrationPulls()).toEqual([{ branch: 'main' }]));
   });
 });
 
@@ -285,6 +302,16 @@ describe('A fetch after a push that failed', () => {
 });
 
 describe('Pull and merge', () => {
+  it('counts what the remote branch does not have, also when another remote branch does', async () => {
+    renderScreen(
+      remoteOf('diverged', {
+        branch: remoteBranchOf('diverged', { ahead: 3, outgoing: { code: 0, records: 0 } }),
+      }),
+    );
+
+    expect(await screen.findByText('2 commits only on origin, 3 only here')).toBeTruthy();
+  });
+
   const openDialog = async () => {
     const open = await screen.findByRole('button', { name: 'Pull and merge' });
     await waitFor(() => expect(open).toHaveProperty('disabled', false));

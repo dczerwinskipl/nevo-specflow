@@ -8,9 +8,11 @@ export { fetchProjectRemote, type RemoteFetchView, type RepositoryRemoteState } 
 export {
   pullBranch,
   pullIntegrationBranch,
+  readProjectIntegrationBranch,
   type BranchPullRequest,
   type BranchPullResult,
   type FastForward,
+  type IntegrationPullRequest,
   type IntegrationPullResult,
 } from './pull';
 export { pushBranch, type BranchPushRequest, type BranchPushResult } from './push';

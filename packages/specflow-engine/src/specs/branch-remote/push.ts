@@ -20,7 +20,8 @@ import { readTargetRemoteState, type BranchRemoteState } from './state';
 
 export interface BranchPushRequest {
   readonly specId: string;
-  /** The commit of the branch the caller saw. Another one now refuses the push. */
+  /** The branch and its commit as the caller saw them. Another one now refuses the push. */
+  readonly branch: string;
   readonly head: string;
   /** Confirms the first push: it creates the branch on the remote, for everyone who reads it. */
   readonly publish?: boolean;
@@ -72,7 +73,7 @@ async function push(
   const { root } = target;
   const state = () => readTargetRemoteState(engine, target);
   const { branch, commit } = await pinCommit(engine, target, remote);
-  if (commit !== request.head) {
+  if (branch !== request.branch || commit !== request.head) {
     throw new BranchRemoteError('PUSH_STALE', 'The branch has changed. Check it and push again.', {
       state: await state(),
     });

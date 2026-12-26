@@ -78,6 +78,7 @@ const state: BranchRemoteState = {
     name: 'feature/a',
     head: 'a'.repeat(40),
     state: 'to-push',
+    ahead: 4,
     outgoing: { code: 1, records: 2 },
     incoming: { total: 0 },
   },
@@ -106,6 +107,25 @@ describe('the project remote', () => {
     );
     expect(developer.json()).toEqual({ ...state, can: { ...nothing, fetch: true } });
     expect(vi.mocked(readBranchRemoteState).mock.lastCall?.[2]).toEqual({ commits: true });
+  });
+
+  it('offers no pull of an integration branch the Specification is pinned to', async () => {
+    const integration = { branch: 'feature/parent', ref: 'origin/feature/parent' };
+    const offered = async (pinned: object) => {
+      vi.mocked(readBranchRemoteState).mockResolvedValue({
+        ...state,
+        integration: { ...integration, ...pinned },
+      });
+      const response = await appFor(['spec.view', 'project-git.integrate']).inject(REMOTE_URL);
+
+      return response.json<object>();
+    };
+
+    expect(await offered({})).toMatchObject({ can: { pullIntegration: true } });
+    expect(await offered({ pinned: true })).toMatchObject({
+      integration: { pinned: true },
+      can: { pullIntegration: false },
+    });
   });
 
   it('answers remote: null without a remote', async () => {
@@ -138,10 +158,11 @@ describe('the project remote', () => {
 
 describe('push and pull', () => {
   const head = 'a'.repeat(40);
+  const seen = { branch: 'feature/a', head };
   const post = (path: string, payload?: object) =>
     ({ method: 'POST', url: path, ...(payload ? { payload } : {}) }) as const;
-  const push = post(`/api/specs/${SPEC}/branch/push`, { head, publish: true });
-  const pull = post(`/api/specs/${SPEC}/branch/pull`, { head });
+  const push = post(`/api/specs/${SPEC}/branch/push`, { ...seen, publish: true });
+  const pull = post(`/api/specs/${SPEC}/branch/pull`, seen);
   const occupants = (...specIds: string[]) =>
     vi
       .mocked(readBranchUpdateOccupants)
@@ -172,7 +193,7 @@ describe('push and pull', () => {
       commit: head,
       state: { ...shown, can: { ...nothing, push: true } },
     });
-    expect(pushBranch).toHaveBeenCalledWith(engine, { specId: SPEC, head, publish: true });
+    expect(pushBranch).toHaveBeenCalledWith(engine, { specId: SPEC, ...seen, publish: true });
     expect((await appFor(['spec.update-branch']).inject(pull)).json()).toEqual({
       result: { moved: false, reason: 'dirty' },
       state: { ...shown, can: { ...nothing, pull: true } },
@@ -206,9 +227,10 @@ describe('push and pull', () => {
       state: { remote: { name: 'origin' } },
     } as const;
     vi.mocked(pullIntegrationBranch).mockResolvedValue(pulled);
-    const request = post('/api/repository/integration-branch/pull');
+    const request = post('/api/repository/integration-branch/pull', { branch: 'main' });
 
     expect((await appFor(['spec.update-branch']).inject(request)).statusCode).toBe(403);
     expect((await appFor(['project-git.integrate']).inject(request)).json()).toEqual(pulled);
+    expect(pullIntegrationBranch).toHaveBeenCalledWith(engine, { branch: 'main' });
   });
 });

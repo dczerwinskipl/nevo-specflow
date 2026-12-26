@@ -4,6 +4,7 @@ import type {
   BranchPushRequest,
   BranchPushResult,
   BranchRemoteState,
+  IntegrationPullRequest,
   IntegrationPullResult,
   RepositoryFetchRequest,
   RepositoryRemoteState,
@@ -19,7 +20,7 @@ export interface BranchRemoteApi {
   push(specId: string, input: BranchPushRequest): Promise<BranchPushResult>;
   pull(specId: string, input: BranchPullRequest): Promise<BranchPullResult>;
   /** Fast-forwards the project's local integration branch. */
-  pullIntegration(): Promise<IntegrationPullResult>;
+  pullIntegration(input: IntegrationPullRequest): Promise<IntegrationPullResult>;
 }
 
 export const branchRemoteReadOperation = 'git.remote';
@@ -51,8 +52,8 @@ export function createRuntimeBranchRemoteApi(transport: ApiTransport): BranchRem
         operation: 'git.pull',
         timeoutMs: PULL_TIMEOUT_MS,
       }),
-    pullIntegration: () =>
-      transport.post('/api/repository/integration-branch/pull', undefined, {
+    pullIntegration: (input) =>
+      transport.post('/api/repository/integration-branch/pull', input, {
         operation: 'git.pull',
         timeoutMs: PULL_TIMEOUT_MS,
       }),

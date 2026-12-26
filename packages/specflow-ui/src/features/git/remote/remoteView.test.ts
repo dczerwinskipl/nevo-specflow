@@ -64,16 +64,19 @@ describe('remoteRow', () => {
 });
 
 describe('the lines under the comparison', () => {
-  const local = (ahead: number, behind: number) =>
+  const local = (ahead: number, behind: number, overrides: Partial<RemoteState> = {}) =>
     localIntegration(
       remoteOf('in-sync', {
+        ...overrides,
         integration: { branch: 'main', ref: 'origin/main', local: { ahead, behind } },
       }),
     );
 
   it('offers a pull of a local main that is only behind', () => {
     expect(local(0, 0)).toBeUndefined();
-    expect(local(0, 2)).toMatchObject({ canPull: true });
+    expect(local(0, 2)).toMatchObject({ branch: 'main', canPull: true });
+    // No right, or a branch the Specification is pinned to: the line stays, without Pull.
+    expect(local(0, 2, viewer)).toMatchObject({ canPull: false });
     expect(translateMessage(t, local(0, 2)!.text)).toBe('Local main: 2 commits behind');
     expect(local(1, 2)).toMatchObject({ canPull: false });
     expect(translateMessage(t, local(1, 2)!.text)).toBe(

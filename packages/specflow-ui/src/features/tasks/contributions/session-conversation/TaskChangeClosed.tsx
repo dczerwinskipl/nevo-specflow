@@ -9,7 +9,7 @@ export function TaskChangeClosed({
 }: {
   readonly specId: string;
   readonly collection: 'current' | 'archive';
-  /** The note left in its place, when the attempt finished. */
+  /** The note left in its place. */
   readonly noteId: string | undefined;
 }) {
   const { t } = useTranslation();

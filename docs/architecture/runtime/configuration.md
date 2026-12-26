@@ -35,6 +35,7 @@ Nevo SpecFlow uses one repository namespace:
 │                               #   workflows, agent archetypes, task types (ADR 0019)
 └── local/                      # entirely Git-ignored
     ├── config.yaml             # workstation/operator configuration + secrets
+    ├── .env                    # optional: keys of outside services, one NAME=value per line
     ├── state/                  # persistent application-owned local data; must not be deleted
     └── cache/                  # disposable, rebuildable data; safe to delete
 ```
@@ -47,7 +48,7 @@ The canonical ignore entry is:
 
 Do not introduce a sibling `.nevo-local/` namespace.
 
-`.nevo/local/` has exactly these three top-level entries. A capability that needs local data adds a
+`.nevo/local/` has exactly these four top-level entries. A capability that needs local data adds a
 subdirectory inside `state/` or `cache/` (for example `cache/docs-index/`). It MUST NOT add another
 top-level entry under `.nevo/local/`, another ignore entry, or a setup step for its directory: the
 single ignore entry already covers it, and the capability creates its subdirectory on first use.
@@ -94,6 +95,8 @@ sessions:
   agentInstructions: .nevo/agent-instructions.md # optional; default: AGENTS.md when present
   browser: # local only; default: an installed Chrome, Edge or Chromium
     executable: C:\Program Files\Google\Chrome\Application\chrome.exe
+  photos:
+    apiKeyEnv: PEXELS_API_KEY # the name of the key, never the key; this is the default
 
 git:
   enabled: true
@@ -200,10 +203,40 @@ By default, **local configuration overrides project configuration** per key (whi
 - **Overridable locally (`Local > Project > Product default`):**
   - `runtime.server`: `host`, `port`, `publicOrigin`, `tls.enabled`, `rateLimit`. When `authentication.mode` is `none` and `host` or `publicOrigin` is non-loopback, Runtime logs a startup warning.
   - `specs.overview.current.sections`.
-  - `sessions`: `enabled`, `maxConcurrentAgents`, `agentInstructions`, and `providers.<id>.enabled` (legacy project `allowed` is accepted during migration).
+  - `sessions`: `enabled`, `maxConcurrentAgents`, `agentInstructions`, `photos.apiKeyEnv` (see [keys of outside services](#keys-of-outside-services)), and `providers.<id>.enabled` (legacy project `allowed` is accepted during migration).
   - `sessions.providers.<id>.defaultModeId` overrides the product's verified default native provider mode for new workflow Sessions; a local value overrides the project choice. The mode id must be one offered by that provider. Existing Sessions keep their saved mode until a user changes it. Writing modes require `session.execute-write`; the UI identifies Full access/Bypass permissions modes and explains their broader local access before selection.
   - `git`: `enabled`, `integrationTargetBranch`, `worktrees.branchPattern`, `worktrees.baseRef`, and `commits.auto.<capability>`.
   - `docs` (`root`, `search.semantic`) and `ai.embeddings` / `ai.reranking`.
+
+### Keys of outside services
+
+Configuration names a key and never holds it: `sessions.photos.apiKeyEnv` (default `PEXELS_API_KEY`) and
+`apiKeyEnv` of `ai.embeddings` and `ai.reranking`. The Runtime looks for that name in its own environment
+and then in `.nevo/local/.env`:
+
+```dotenv
+# .nevo/local/.env (ignored by Git)
+PEXELS_API_KEY=...
+```
+
+- One `NAME=value` per line. Empty lines and lines that begin with `#` are skipped, and quotes around a value
+  are removed. Nothing is expanded.
+- A variable of the environment wins over the file.
+- The file is read when a key is needed, so a change counts without a restart.
+- Only the Runtime reads it. A command such as `nevo-specflow docs search` takes its key from the environment.
+- No value of the file becomes part of the environment of the Runtime, of a provider or of a command, and none
+  is logged or shown. An agent that may read files or use a terminal can still open the file, as anything else
+  in the checkout.
+
+#### Photographs for agents
+
+Agents find photographs with `fetch_image`. Without a key they come from Wikimedia Commons, which has fewer
+photographs that suit a product. For photographs from Pexels:
+
+1. Get a free key at <https://www.pexels.com/api/>.
+2. Write the line `PEXELS_API_KEY=<your key>` in `.nevo/local/.env` of the project.
+3. Ask an agent for a photograph. The answer of the tool says that it is from Pexels. A key that Pexels does
+   not accept is named in the answer too.
 
 ### Session providers: project and workstation
 

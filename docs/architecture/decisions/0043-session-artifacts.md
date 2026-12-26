@@ -9,12 +9,13 @@ areas: [ai, runtime, security]
 tags: [sessions, artifacts, read-only, plan-mode, mcp, access-control, html, isolation, csp]
 summary: >
   An artifact is a model of its own, independent of its format and of the provider. Every Turn, also
-  one that only reads, gets a port with four operations: publish, list, read and view. The port is not the
-  broker of agent step execution. References from Sessions are the only thing that keeps an artifact,
-  a person reads it only through a Session they may view, and each provider carries the same four
-  tools in the way it supports. It becomes a file of the project only as an output of a workflow step. HTML is untrusted: it runs only in a sandboxed frame, isolated by the
-  headers of its own response, with no SpecFlow operation, token or cookie. An agent sees
-  its page as pictures from an installed browser that has no network.
+  one that only reads, gets a port with five operations: publish, list, read, view and fetch image. The port is
+  not the broker of agent step execution. References from Sessions are the only thing that keeps an artifact,
+  a person reads it only through a Session they may view, and each provider carries the same tools in the
+  way it supports. It becomes a file of the project only as an output of a workflow step. HTML is untrusted: it
+  runs only in a sandboxed frame, isolated by the headers of its own response, with no SpecFlow operation,
+  token or cookie. An agent sees its page as pictures from an installed browser that has no network. Photographs come from a photo service
+  through the Runtime alone, with their author and licence.
 related:
   - architecture.ai.provider-boundary
   - adr.0026-agent-step-execution
@@ -29,7 +30,7 @@ related:
 
 Current. Owner decisions of 2026-12-25; decisions 8 to 10 were added with HTML, decisions 11 and 12 on
 2026-12-26 with the documents made from artifacts. Also on 2026-12-26 the port got a fourth operation, view
-(decision 2), with decisions 13 and 14. The contract, with its
+(decision 2), with decisions 13 and 14, and a fifth, fetch image, with decisions 15 to 17. The contract, with its
 limits and exact headers, is in the specification of session artifacts
 ([PR 2](../../ideas/session-artifacts/README.md#contract-of-pr-2),
 [PR 3](../../ideas/session-artifacts/README.md#contract-of-pr-3)).
@@ -47,9 +48,9 @@ tied to its own account or its own application.
    versions that never change. The provider and the model are facts of a version. A new format adds a
    type and a way to show it, not another model, store or access rule. One application service checks,
    limits and stores; an adapter only carries the call.
-2. **A Turn gets a port with exactly four operations**: publish, list, read and view. It is bound to the
-   Session, the Turn, the invocation and the checkout, and it ends with the Turn. No input names a
-   destination.
+2. **A Turn gets a port with exactly five operations**: publish, list, read, view and fetch image. It is
+   bound to the Session, the Turn, the invocation and the checkout, and it ends with the Turn. No input names a
+   destination. A Turn without web access has no fetch image.
 3. **The port stands beside the broker of
    [ADR 0026](0026-agent-step-execution.md), and a read-only Turn may have it.** The broker writes to
    the project in the name of an agent, so a Turn that only reads has none, and that stays so. The port
@@ -67,7 +68,7 @@ tied to its own account or its own application.
 6. **Each provider carries the same tools its own way.** Claude Code takes them over its control
    protocol. Antigravity gets them from the local bridge of the Turn, Codex from a local server that
    exists for one process. Both servers accept only the token of the invocation. An adapter allows the
-   four exact tool names, never a whole server, and refuses calls before the start of the Turn was
+   exact tool names, never a whole server, and refuses calls before the start of the Turn was
    verified. Codex withholds the token from the commands the agent runs.
 7. **A transcript holds facts, not content.** It keeps the size of what was published, the facts of
    what was read or looked at and the number of what was listed. The content is in the artifact, and a reader of the
@@ -107,6 +108,19 @@ tied to its own account or its own application.
     browser or its sandbox the agent gets a refusal and says that it has not seen the look. The mechanics and
     limits are in
     [pictures of pages for agents](../runtime/page-pictures.md).
+15. **Photographs come through the Runtime, and only with an author and a licence.** The agent gives words, and
+    then the id of a photograph, never an address. The Runtime asks Pexels when it has a key and Wikimedia
+    Commons when it has none, at fixed hosts over https. It checks redirects, addresses, sizes and the type of
+    the bytes. A request carries the words of the agent and a generic client name. A photograph becomes an image
+    artifact whose version keeps source, page, author and licence as fields.
+16. **A page names a picture as `artifact:<id>`, and the picture is put in when the page is composed.** The
+    version of the page records which version of each picture it was published with, so it never changes. The
+    pictures travel as data inside the document: the policy of decision 8 stays closed, and a file that was
+    exported shows them too. Only a picture that the Session or its Specification may read is put in. For a
+    missing one the agent gets a remark when it publishes and when it looks.
+17. **The pictures of a page go with it into the project.** When a page becomes a document (decision 11), its
+    pictures become files beside it, with relative addresses in the page and a `SOURCES.md` that names source,
+    author and licence. The document owns these files: handed over again, it leaves none that it no longer uses.
 
 ## Consequences
 
@@ -127,6 +141,9 @@ tied to its own account or its own application.
   leaves them as uncommitted files.
 - The product carries the driver of the browser as files beside its bundle, and looking needs a browser that is
   installed. In a container without one, or without the sandbox of the browser, agents work without pictures.
+- The words an agent searches for leave the workstation. A Turn without web access cannot send any.
+- A page can hold 16 MiB of pictures. Its document is as large as its pictures together, because the frame may
+  load nothing.
 - Every look starts a program and a browser, so it takes a second or two.
 
 ## Rejected
@@ -144,6 +161,9 @@ tied to its own account or its own application.
   disturb the person, and untrusted content would run beside their logins.
 - **A browser shipped or downloaded by SpecFlow.** It is over 100 MB, and SpecFlow would have to deliver its
   security updates.
+- **Pictures by address in the page.** The policy would have to open for hosts, and a page could tell them
+  what it holds. The picture could also change or disappear.
+- **A photograph the agent downloads itself.** A Plan Turn cannot, and nothing would record its author and licence.
 - **Driving the browser in the Runtime, with limits in the page.** The driver keeps a message of the browser
   whole, and a page has more ways to send a huge one than a script in the page could limit.
 - **A second domain or port for untrusted content.** The sandbox already gives the frame an origin of its

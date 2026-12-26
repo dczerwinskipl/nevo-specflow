@@ -221,6 +221,18 @@ nevo-specflow init
 nevo-specflow start
 ```
 
+### Photographs for agents
+
+Agents can use photographs in their designs. Without any setup they come from Wikimedia Commons. For photographs from Pexels:
+
+1. Get a free key at [pexels.com/api](https://www.pexels.com/api/).
+2. Write the line `PEXELS_API_KEY=<your key>` in `.nevo/local/.env` of your project. Git ignores this file.
+3. Ask an agent for a photograph. The answer of the tool names Pexels as the source.
+
+No restart is needed. [More about keys](docs/architecture/runtime/configuration.md#keys-of-outside-services)
+
+### Sample data
+
 To explore the workbench with built-in sample data without configuring a live provider, run `nevo-specflow start --demo`.
 
 ## Development & roadmap

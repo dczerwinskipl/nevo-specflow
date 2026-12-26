@@ -85,20 +85,20 @@ A reader outside the live stream may hold a stale digest: a new Work's first sum
 
 #### Native identity mapping
 
-| Provider    | Native identity                                                                       | Operation             |
-| ----------- | ------------------------------------------------------------------------------------- | --------------------- |
-| Claude      | `Read`                                                                                | read                  |
-| Claude      | `Glob`, `Grep`                                                                        | search                |
-| Claude      | `Edit` / `Write`                                                                      | edit / write          |
-| Claude      | `Bash`                                                                                | command               |
-| Codex       | ThreadItem `commandExecution` (one action, parsed fragments ignored)                  | command               |
-| Codex       | ThreadItem `fileChange` (one patch)                                                   | edit                  |
-| Antigravity | `view_file` / `list_dir`                                                              | read / list           |
-| Antigravity | `find_by_name`, `grep_search`                                                         | search                |
-| Antigravity | `write_to_file` / `replace_file_content`, `multi_replace_file_content`                | write / edit          |
-| Antigravity | `run_command`                                                                         | command               |
-| any         | SpecFlow's `publish_artifact` / `list_artifacts` / `read_artifact`, `view_artifact`   | publish / list / read |
-| any         | anything else (other MCP tools, undeclared names, mock scenarios without `operation`) | other                 |
+| Provider    | Native identity                                                                                     | Operation                   |
+| ----------- | --------------------------------------------------------------------------------------------------- | --------------------------- |
+| Claude      | `Read`                                                                                              | read                        |
+| Claude      | `Glob`, `Grep`                                                                                      | search                      |
+| Claude      | `Edit` / `Write`                                                                                    | edit / write                |
+| Claude      | `Bash`                                                                                              | command                     |
+| Codex       | ThreadItem `commandExecution` (one action, parsed fragments ignored)                                | command                     |
+| Codex       | ThreadItem `fileChange` (one patch)                                                                 | edit                        |
+| Antigravity | `view_file` / `list_dir`                                                                            | read / list                 |
+| Antigravity | `find_by_name`, `grep_search`                                                                       | search                      |
+| Antigravity | `write_to_file` / `replace_file_content`, `multi_replace_file_content`                              | write / edit                |
+| Antigravity | `run_command`                                                                                       | command                     |
+| any         | SpecFlow's `publish_artifact` / `list_artifacts` / `read_artifact`, `view_artifact` / `fetch_image` | publish / list / read / web |
+| any         | anything else (other MCP tools, undeclared names, mock scenarios without `operation`)               | other                       |
 
 ## Content ranges
 

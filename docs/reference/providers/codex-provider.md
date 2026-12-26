@@ -85,7 +85,7 @@ Discovery never submits inference or edits user files.
   checked), projected environment, strict config, disabled hooks, plugins, network,
   extensions, bundled skills and JavaScript code mode, and the unelevated Windows sandbox. The
   native tool-host backend stays enabled because built-in patch tools require it.
-- Only the process of a Turn has an MCP server: SpecFlow's four artifact tools, on a private loopback
+- Only the process of a Turn has an MCP server: SpecFlow's artifact tools, on a private loopback
   port with a random bearer credential in its environment. The app-server calls them outside the
   command sandbox, so they work in Plan and without network. Codex is configured not to ask before
   these calls; if it asks all the same, the Runtime allows exactly them. A Turn does not start when

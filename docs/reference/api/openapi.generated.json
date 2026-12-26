@@ -43423,6 +43423,43 @@
                           "createdAt": {
                             "type": "string"
                           },
+                          "credit": {
+                            "type": "object",
+                            "required": [
+                              "source",
+                              "page",
+                              "author",
+                              "licence"
+                            ],
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 60
+                              },
+                              "page": {
+                                "type": "string",
+                                "pattern": "^https://",
+                                "maxLength": 2048
+                              },
+                              "author": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              "licence": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100
+                              },
+                              "licencePage": {
+                                "type": "string",
+                                "pattern": "^https?://",
+                                "maxLength": 2048
+                              }
+                            },
+                            "additionalProperties": false
+                          },
                           "sourceSession": {
                             "type": "object",
                             "required": [
@@ -43722,6 +43759,43 @@
                         },
                         "createdAt": {
                           "type": "string"
+                        },
+                        "credit": {
+                          "type": "object",
+                          "required": [
+                            "source",
+                            "page",
+                            "author",
+                            "licence"
+                          ],
+                          "properties": {
+                            "source": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60
+                            },
+                            "page": {
+                              "type": "string",
+                              "pattern": "^https://",
+                              "maxLength": 2048
+                            },
+                            "author": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            "licence": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100
+                            },
+                            "licencePage": {
+                              "type": "string",
+                              "pattern": "^https?://",
+                              "maxLength": 2048
+                            }
+                          },
+                          "additionalProperties": false
                         }
                       },
                       "additionalProperties": false
@@ -43853,7 +43927,7 @@
         "tags": [
           "Sessions"
         ],
-        "description": "Read the bytes of one version, for an image to show it. HTML is answered as the document of a sandboxed frame of the application: the script of the Runtime, the style file and the content, with a policy that isolates it. A request for HTML whose Sec-Fetch-Dest is anything but iframe gets 403 as plain text. The same access and the same 404 as the version itself. Cache-Control: private, no-cache with the digest as a strong ETag: every read is authorized again, and If-None-Match may then return 304.",
+        "description": "Read the bytes of one version, for an image to show it. HTML is answered as the document of a sandboxed frame of the application: the script of the Runtime, the style file, the content and, as data in it, the image artifacts it refers to, with a policy that isolates it. A request for HTML whose Sec-Fetch-Dest is anything but iframe gets 403 as plain text. The same access and the same 404 as the version itself. Cache-Control: private, no-cache with the digest as a strong ETag: every read is authorized again, and If-None-Match may then return 304.",
         "parameters": [
           {
             "schema": {
@@ -78239,7 +78313,7 @@
         "tags": [
           "Documents"
         ],
-        "description": "Answer an .html document of a Specification as the document of a sandboxed frame of the application, under spec.view: the script of the Runtime and the content, with the policy and headers that isolate an HTML artifact. A request whose Sec-Fetch-Dest is anything but iframe gets 403 as plain text. Any other document is 404 DOCUMENT_NOT_FOUND, HTML above 1 MiB 413 DOCUMENT_TOO_LARGE. A strong ETag permits If-None-Match/304. The raw route keeps serving HTML as plain text.",
+        "description": "Answer an .html document of a Specification as the document of a sandboxed frame of the application, under spec.view: the script of the Runtime, the content and, as data in it, the images of the Specification that it refers to by relative paths, up to 16 MiB together, with the policy and headers that isolate an HTML artifact. A request whose Sec-Fetch-Dest is anything but iframe gets 403 as plain text. Any other document is 404 DOCUMENT_NOT_FOUND, HTML above 1 MiB 413 DOCUMENT_TOO_LARGE. A strong ETag permits If-None-Match/304. The raw route keeps serving HTML as plain text.",
         "parameters": [
           {
             "schema": {
@@ -98992,6 +99066,10 @@
                                   "revision": {
                                     "type": "string",
                                     "pattern": "^[0-9a-f]{64}$"
+                                  },
+                                  "broughtBy": {
+                                    "type": "string",
+                                    "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
                                   }
                                 },
                                 "additionalProperties": false

@@ -129,7 +129,7 @@ are standalone. Schema version 4 adds the indexed `provider` column. Schema vers
 `session_associations_activity(spec, activity_at, created_seq)` for the `activity` list order
 ([activity order](session-association-and-list.md#activity-order)); the 4 -> 5 migration starts
 each Session at its `updated_at`. Schema version 6 adds `styles` to `artifact_versions`
-([Artifacts](#artifacts)). Versions 0-6 are accepted; a later version is refused.
+([Artifacts](#artifacts)), and version 7 adds `credit` and `pictures` there. Versions 0-7 are accepted; a later version is refused.
 
 **Brief delivery registry** (`brief_deliveries`, `persistence/brief-deliveries.ts`; created with
 the other tables, no version bump): for agent step execution's incremental brief, per Session and
@@ -363,13 +363,13 @@ and close because the Session no longer resolves. There is no tombstone.
 ## Artifacts
 
 What agents publish in a Session ([ADR 0043](../decisions/0043-session-artifacts.md)) is in three tables
-of the same database (`persistence/artifacts.ts`; schema version 6 added the digest of the styles):
+of the same database (`persistence/artifacts.ts`; schema version 6 added the digest of the styles, version 7 the credit and the pictures):
 
-| Table                 | Holds                                                                                                                                                                                                         |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `artifacts`           | id, type, title and the Specification of the publishing Session, if it had one                                                                                                                                |
-| `artifact_versions`   | the numbered versions, never changed: digest, size and media type of the content, the digest of the style file of HTML, and the Session, Turn, provider and model that published it, kept as facts afterwards |
-| `artifact_references` | which Session published or shows which artifact                                                                                                                                                               |
+| Table                 | Holds                                                                                                                                                                                                                                                                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `artifacts`           | id, type, title and the Specification of the publishing Session, if it had one                                                                                                                                                                                                                                                       |
+| `artifact_versions`   | the numbered versions, never changed: digest, size and media type of the content, the digest of the style file of HTML, the source, author and licence of a photograph (`credit`), the version of each picture an HTML page uses (`pictures`), and the Session, Turn, provider and model that published it, kept as facts afterwards |
+| `artifact_references` | which Session published or shows which artifact                                                                                                                                                                                                                                                                                      |
 
 Only the references are Session-owned. They alone keep an artifact, so it outlives the Session that
 published it while another Session shows it. The reference of an answer is written in the transaction

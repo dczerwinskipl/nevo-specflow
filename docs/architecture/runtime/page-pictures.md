@@ -33,8 +33,9 @@ providers; `features/artifacts/view.ts` decides what can be drawn and writes the
 ## The same page
 
 The browser gets the document of `agent-html` with its own headers, in a frame with the same sandbox,
-name and theme as in the full preview of the application. There is no second copy of the policy. An
-image is drawn as such a document too. Mermaid and Markdown are drawn by components of the application,
+name and theme as in the full preview of the application. There is no second copy of the policy. The
+pictures a page names as `artifact:<id>` are in the document as data, so the browser needs no address for
+them; one that is missing is named in the report. An image is drawn as such a document too. Mermaid and Markdown are drawn by components of the application,
 so a look at them is refused.
 
 ## Isolation

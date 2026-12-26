@@ -33,8 +33,8 @@ related:
 
 # Agent view and web
 
-> **Status: accepted by the owner on 2026-12-26. PR 1 is built; the contract of PR 2 is still to be
-> written.** Owner decisions are marked **[owner]**.
+> **Status: accepted by the owner on 2026-12-26. PR 1 and the photographs of PR 2 are built; the web
+> tools and switches of PR 2 are built on their own branch.** Owner decisions are marked **[owner]**.
 
 ## Goal
 
@@ -83,13 +83,36 @@ Open:
 
 ## PR 2: photographs and the web
 
-Its contract is written after PR 1. Planned:
+### Photographs
 
-- `fetch_image`: Pexels with a key, Wikimedia Commons without one;
-- pictures in HTML as `artifact:<id>`;
-- the search and reading tools the providers already have;
-- the switches for a project and a role;
-- `.nevo/local/.env` for the key.
+Built. `fetch_image` is the fifth tool of `specflow-artifacts`, in every mode
+([ADR 0043](../../architecture/decisions/0043-session-artifacts.md), decisions 15 to 17).
+
+| Input                                   | Answer                                                                             |
+| --------------------------------------- | ---------------------------------------------------------------------------------- |
+| `query`, `orientation`, `color`, `page` | One contact sheet of up to 12 numbered photographs, with id, size, author, licence |
+| `photo`, `width` (320 to 1920)          | An image artifact, 1600 px wide without `width`, with source, author and licence   |
+
+- Pexels with a key, Wikimedia Commons without one. How to add the key is in
+  [configuration](../../architecture/runtime/configuration.md#keys-of-outside-services).
+- From Wikimedia Commons only public domain, CC0, CC BY and CC BY-SA, and only with a known author. It has
+  no search by colour.
+- A page uses the photograph as `artifact:<id>` wherever an address of a picture stands. 40 pictures and
+  16 MiB in one page; 30 searches and 30 photographs in a Turn.
+- Handed over with a finish, the photographs are files beside the page, with a `SOURCES.md`.
+
+Measured on 2026-12-26: a page with 15 photographs of 1600 px, up to 24 MiB together, is drawn by
+`view_artifact` in 2.4 to 3.2 s within the memory limit of its program.
+
+Open:
+
+- a page published from a `path` does not bring along the pictures it names by a relative address;
+- a document that is moved or deleted later leaves its photographs where they are;
+- the name of the key has no row on the Settings page.
+
+### The web
+
+The search and reading tools the providers already have, and the switches for a project and a role.
 
 ## PR 3: default roles and flows
 

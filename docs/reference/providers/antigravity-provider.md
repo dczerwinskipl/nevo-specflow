@@ -273,7 +273,7 @@ expire live interactions; lost acknowledgement never retransmits.
 
 ## Artifacts
 
-The invocation-private `specflow-artifacts` MCP server on the same loopback port offers SpecFlow's four
+The invocation-private `specflow-artifacts` MCP server on the same loopback port offers SpecFlow's
 artifact tools in every mode, from dispatch until the Turn ends. Its path and the tool hooks take
 bodies up to 1 MiB, so a whole document passes; every other path keeps 64 KiB. Antigravity tells the
 agent only the names of MCP tools and writes their descriptions to its private home: the hook allows

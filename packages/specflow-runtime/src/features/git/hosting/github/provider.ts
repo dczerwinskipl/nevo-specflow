@@ -174,6 +174,18 @@ export function gitHubProvider(now: () => number = Date.now): GitHostingProvider
   };
 }
 
+/**
+ * Whether an error at `path` left out checks or the rules that require them. An error at
+ * `branchProtectionRule` does not count: only administrators may read it, and `refUpdateRule` says the
+ * same to the others.
+ */
+function hidesChecks(path: readonly (string | number)[]): boolean {
+  return (
+    path.at(-1) === 'baseRef' ||
+    ['commits', 'rules', 'refUpdateRule'].some((part) => path.includes(part))
+  );
+}
+
 /** GitHub has no groups: any other path is not one of its repositories. */
 function repositoryVariables({ repository: { path } }: HostingRequest) {
   const [owner, name] = path.split('/');
@@ -182,8 +194,8 @@ function repositoryVariables({ repository: { path } }: HostingRequest) {
 }
 
 /**
- * The checks an answer has for the newest commit. `unreadable` when GitHub left any of them out: a
- * result without them could be a false "passed".
+ * The checks an answer has for the newest commit. `unreadable` when GitHub left out any of them, or
+ * which of them are required: a result without that could be a false "passed".
  */
 function pageOf(
   pull: PullRequest,
@@ -195,10 +207,14 @@ function pageOf(
       readonly nodes: ChecksPage['nodes'];
       readonly next?: string;
     } {
-  const commit = pull.commits.nodes?.[0]?.commit;
+  const newest = pull.commits.nodes?.[0];
+  const commit = newest?.commit;
   const contexts = commit?.statusCheckRollup?.contexts;
-  const leftOut = errors.some(({ path }) => path?.includes('statusCheckRollup'));
-  if (leftOut || contexts?.nodes.includes(null)) {
+  if (
+    newest === null ||
+    errors.some(({ path }) => hidesChecks(path ?? [])) ||
+    contexts?.nodes.includes(null)
+  ) {
     return 'unreadable';
   }
 

@@ -162,7 +162,7 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
         tags: ['Specifications'],
         summary: "Read the pull requests of a Specification's branch",
         description:
-          "The pull requests from the branch of the Specification's checkout, newest first (at most 20, none from forks), read from the Git host of the project's remote. `status: unavailable` with a `reason` when there is no supported host; nothing is sent then. `ci` is the result of the checks that count: the required ones, or all of them in a repository that requires none. A host that cannot be read is 200 with `failure` and what was read before, as of `readAt`. An answer is repeated for 15 seconds. Needs `spec.view`, and `repository.view` at the project scope `{projectId}`. Git off is 422 `BRANCH_UPDATE_GIT_OFF`; a Specification without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
+          "The pull requests from the branch of the Specification's checkout, newest first (at most 20, none from forks), read from the Git host of the project's remote. `status: unavailable` with a `reason` when there is no supported host; nothing is sent then. `ci` is the result of the checks that count: the required ones, or all of them in a repository that requires none. A host that cannot be read is 200 with `failure` and what was read before, as of `readAt`. An answer is repeated for 15 seconds. Needs `spec.view`, and `repository.view` at the project scope `{projectId}`. A Specification without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
         params: BranchUpdateSpecParamsSchema,
         response: { 200: SpecChangeRequestsSchema, ...errors },
       },

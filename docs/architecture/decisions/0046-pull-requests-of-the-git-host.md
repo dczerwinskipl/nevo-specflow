@@ -66,7 +66,8 @@ the shapes.
 6. **A token leaves the Runtime only in the request to its host.** It is read for every request and
    kept nowhere. A failure is a kind (`auth`, `forbidden`, `unreachable` and so on), never a text of the
    host or of an exception, because either can repeat it. Agents do not get the variables: their
-   environment is a list of its own.
+   environment is a list of its own. Git does not get the ones named in `tokenEnv` either, because a
+   push runs the hook of the repository.
 7. **Texts of the host are not trusted.** Titles, names and messages lose control characters and
    characters that turn the reading direction, and have a bounded length. The link of a pull request is
    made from the configured host and the number. The link of a check may lead to another service, and
@@ -75,11 +76,13 @@ the shapes.
    repository requires none. A required check that has not reported is shown as expected. GitHub's own
    summary stays pending for an optional status that never ends, and does not know a check that is
    missing. Required checks come from rulesets, from classic protection and from what someone without
-   administrator rights can read of it. A result that cannot be read whole is absent, never "passed".
+   administrator rights can read of it. A run for a push and one for the pull request are two checks,
+   and both count. When the checks or the rules cannot be read whole, the result is absent, never
+   "passed".
 9. **Reads are shared and short-lived.** Nothing tells SpecFlow that something changed on the host, so
    an answer is given again for 15 seconds (a minute for the list of Specifications) and then read
    anew. Equal reads at the same time are one request. After a failure the last answer stays, with its
-   time. When the host says to wait, nothing is sent to it until then.
+   time, and the host is asked again after 3 seconds. When the host says to wait, nothing is sent to it until then.
 10. **Nothing decides by it.** No operation of SpecFlow checks a pull request or CI. A merge on the
     host is shown and changes nothing here: Close is still the user's.
 11. **Access.** `spec.view` and, at the project scope, `repository.view`: the host's content is the

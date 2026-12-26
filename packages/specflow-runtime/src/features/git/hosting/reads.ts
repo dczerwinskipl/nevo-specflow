@@ -13,6 +13,10 @@ import type {
 
 /** An answer younger than this is given again, also to another tab or client. */
 const MIN_AGE_MS = 15_000;
+/** After a failure, so that a host in trouble is not asked by every client at once. */
+const FAILED_MIN_AGE_MS = 3_000;
+/** What the user or the time ends, so the next read tries at once. */
+const RETRIED_AT_ONCE: readonly unknown[] = ['no-credentials', 'rate-limited'];
 /** The list of Specifications asks about every branch at once and says only one thing of each. */
 const OVERVIEW_MIN_AGE_MS = 60_000;
 const ENTRIES_MAX = 200;
@@ -101,7 +105,9 @@ export function createHostingReads({
       return entry.running as Promise<HostingRead<T>>;
     }
 
-    if (sentAt !== undefined && last.failure === undefined && now() - sentAt < minAge) {
+    const held = last.failure === undefined ? minAge : FAILED_MIN_AGE_MS;
+    const again = RETRIED_AT_ONCE.includes(last.failure?.kind);
+    if (sentAt !== undefined && !again && now() - sentAt < held) {
       return Promise.resolve(last as HostingRead<T>);
     }
 

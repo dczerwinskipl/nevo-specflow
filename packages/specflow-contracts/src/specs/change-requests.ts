@@ -155,7 +155,10 @@ export const ChangeRequestCheckSchema = Type.Object(
   {
     id: Type.String(),
     name: Type.String(),
-    /** The workflow or the stage it belongs to. */
+    /**
+     * The workflow or the stage it belongs to. Checks with the same name have different groups: the
+     * group then also says what tells them apart, for example what started it, `CI (push)`.
+     */
     group: Type.Optional(Type.String()),
     /** Without this check the change request cannot be merged. */
     required: Type.Boolean(),
@@ -184,15 +187,15 @@ export const ChangeRequestCheckSchema = Type.Object(
 export type ChangeRequestCheck = Static<typeof ChangeRequestCheckSchema>;
 
 /**
- * CI ran for long although the change request changes only `specs/`, and `workflow` names no such
- * path. `required`: a check of it is required, so a path filter would block the merge and the job
- * needs a condition instead.
+ * CI ran for long although the change request changes only `specs/`, and the `file` that defines the
+ * checks names no such path. `required`: a check of it is required, so leaving out the whole file would block the
+ * merge, and its jobs need a condition instead.
  */
 export const CiSkipHintSchema = Type.Object(
   {
-    /** The file name in `.github/workflows/`. */
-    workflow: Type.String(),
-    /** How long the checks of this workflow ran. */
+    /** The name of the file, without its folder: `ci.yml`. */
+    file: Type.String(),
+    /** How long the checks it defines ran. */
     seconds: Count,
     required: Type.Boolean(),
   },

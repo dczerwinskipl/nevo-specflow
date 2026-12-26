@@ -52,7 +52,7 @@ const CI = '.github/workflows/ci.yml';
 
 it('names the workflow that ran for minutes for records alone', async () => {
   expect(await hintOf([ran(CI, 13, true), ran('.github/workflows/docs.yml', 30)])).toEqual({
-    workflow: 'ci.yml',
+    file: 'ci.yml',
     seconds: 780,
     required: true,
   });
@@ -70,12 +70,6 @@ it('says nothing about other changes, a short run, or CI that still runs', async
   expect(await hintOf([ran(CI, 13)])).toBeUndefined();
 });
 
-it.each(['.github/workflows/../../secret.yml', 'ci.yml', '.github/workflows/missing.yml'])(
-  'reads no other file: %s',
-  async (definition) => {
-    await writeFile(join(root, 'secret.yml'), 'x');
-    await writeFile(join(root, 'ci.yml'), 'x');
-
-    expect(await hintOf([ran(definition, 13)])).toBeUndefined();
-  },
-);
+it('says nothing about a file the checkout does not have', async () => {
+  expect(await hintOf([ran('.github/workflows/missing.yml', 13)])).toBeUndefined();
+});

@@ -14,7 +14,7 @@ const CHANGE = `fragment Change on PullRequest {
 
 const CHECK = `fragment Run on CheckRun {
   databaseId name status conclusion startedAt completedAt
-  checkSuite { app { databaseId } workflowRun { file { path } workflow { name } } }
+  checkSuite { app { databaseId name } workflowRun { event file { path } workflow { name } } }
 }
 fragment Status on StatusContext { context state }`;
 

@@ -9,13 +9,11 @@ import type { HostedCheck, HostedDetails } from './port';
 
 /** Shorter runs are not worth a hint. */
 const WORTH_SECONDS = 120;
-/** Only a plain file name of this folder is ever read. */
-const WORKFLOW = /^\.github\/workflows\/[\w-][\w.-]*\.ya?ml$/u;
-/** `specs/**`, `!specs/**`, `startsWith(…, 'specs/')`: a workflow that names it already decides. */
+/** `specs/**`, `!specs/**`, `startsWith(…, 'specs/')`: a file that names it already decides. */
 const NAMES_RECORDS = /(?<![\w./-])(?:\.\/)?specs\//u;
 
 /**
- * The longest workflow that ran for minutes although the change request changes only SpecFlow's
+ * The file whose checks ran longest: they ran for minutes although the change request changes only SpecFlow's
  * records, and whose file in the checkout names no such path. It is advice, so whatever cannot be
  * read here gives none.
  */
@@ -28,15 +26,15 @@ export async function findSkipHint(
     return undefined;
   }
 
-  const workflows = new Map<string, HostedCheck[]>();
+  const byFile = new Map<string, HostedCheck[]>();
   for (const check of checks) {
-    if (check.definition !== undefined && WORKFLOW.test(check.definition)) {
-      workflows.set(check.definition, [...(workflows.get(check.definition) ?? []), check]);
+    if (check.definition !== undefined) {
+      byFile.set(check.definition, [...(byFile.get(check.definition) ?? []), check]);
     }
   }
 
-  const long = [...workflows]
-    .map(([file, jobs]) => ({ file, jobs, seconds: secondsRun(jobs, now) ?? 0 }))
+  const long = [...byFile]
+    .map(([path, own]) => ({ path, own, seconds: secondsRun(own, now) ?? 0 }))
     .filter(({ seconds }) => seconds > WORTH_SECONDS)
     .sort((a, b) => b.seconds - a.seconds);
   if (long.length === 0) {
@@ -49,10 +47,10 @@ export async function findSkipHint(
     return undefined;
   }
 
-  for (const { file, jobs, seconds } of long) {
-    const text = await readFile(join(root, file), 'utf8').catch(() => undefined);
+  for (const { path, own, seconds } of long) {
+    const text = await readFile(join(root, path), 'utf8').catch(() => undefined);
     if (text !== undefined && !NAMES_RECORDS.test(text)) {
-      return { workflow: basename(file), seconds, required: jobs.some((job) => job.required) };
+      return { file: basename(path), seconds, required: own.some((check) => check.required) };
     }
   }
 

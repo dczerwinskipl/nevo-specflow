@@ -1,3 +1,5 @@
+import { posix } from 'node:path';
+
 import type { ChangeRequestCheck, FailureNote } from '@nevo/specflow-contracts/specs';
 
 import type { HostedChangeRequest, HostedCheck, HostedRepository } from '../port';
@@ -10,6 +12,8 @@ const PATH_MAX = 500;
 const MESSAGE_MAX = 2000;
 const NOTES_MAX = 5;
 
+/** The text comes from GitHub: only a plain file name of this folder is ever read in a checkout. */
+const WORKFLOW_FILE = /^\.github\/workflows\/[\w-][\w.-]*\.ya?ml$/u;
 /** GitHub gives the messages of the job itself, not of a file, this path. */
 const JOB_PATH = '.github';
 /** Messages of the job that say no more than "failed". */
@@ -77,10 +81,13 @@ export function checksOf(pull: PullRequest, contexts: ChecksPage['nodes']): read
     }
   }
 
-  const reported = [...newest.values()].map((context) =>
-    context.__typename === 'CheckRun' ? runOf(context, required) : statusOf(context, required),
+  const counted = [...newest.values()];
+  const reported = counted.map((context) =>
+    context.__typename === 'CheckRun'
+      ? runOf(context, required, groupOf(context, counted))
+      : statusOf(context, required),
   );
-  const names = new Set([...newest.values()].map(nameOf));
+  const names = new Set(counted.map(nameOf));
   const missing = pull.state === 'OPEN' ? [...required].filter((name) => !names.has(name)) : [];
 
   return [
@@ -97,7 +104,10 @@ export function checksOf(pull: PullRequest, contexts: ChecksPage['nodes']): read
 const nameOf = (context: CheckRun | StatusContext) =>
   context.__typename === 'CheckRun' ? context.name : context.context;
 
-/** The same check: the same name of the same workflow, or of the same app without one. */
+/**
+ * The same check: the same name of the same workflow started by the same event, or of the same app
+ * without one. A run for the push and one for the pull request are two checks: both count on GitHub.
+ */
 function keyOf(context: CheckRun | StatusContext): string {
   if (context.__typename === 'StatusContext') {
     return JSON.stringify(['status', context.context]);
@@ -107,8 +117,44 @@ function keyOf(context: CheckRun | StatusContext): string {
 
   return JSON.stringify([
     workflowRun?.file?.path ?? workflowRun?.workflow?.name ?? app?.databaseId ?? null,
+    workflowRun?.event ?? null,
     context.name,
   ]);
+}
+
+/**
+ * The workflow of a check. When another check has the same name and workflow name, also what tells
+ * them apart: `CI (push)`, `CI (nightly.yml)`, or the app of a check without a workflow.
+ */
+function groupOf(run: CheckRun, all: readonly (CheckRun | StatusContext)[]): string | undefined {
+  const workflowOf = (context: CheckRun | StatusContext) =>
+    context.__typename === 'CheckRun' ? context.checkSuite?.workflowRun : undefined;
+  const own = workflowOf(run);
+  const twins = all.filter(
+    (other) =>
+      other !== run &&
+      nameOf(other) === run.name &&
+      workflowOf(other)?.workflow?.name === own?.workflow?.name,
+  );
+  if (twins.length === 0) {
+    return own?.workflow?.name;
+  }
+
+  if (!own) {
+    return run.checkSuite?.app?.name ?? undefined;
+  }
+
+  const file = own.file?.path;
+  const differs = [
+    ...(file && twins.some((twin) => workflowOf(twin)?.file?.path !== file)
+      ? [posix.basename(file)]
+      : []),
+    ...(twins.some((twin) => workflowOf(twin)?.event !== own.event) ? [own.event] : []),
+  ];
+
+  return [own.workflow?.name, differs.length > 0 ? `(${differs.join(', ')})` : undefined]
+    .filter(Boolean)
+    .join(' ');
 }
 
 function isNewer(context: CheckRun | StatusContext, known: CheckRun | StatusContext): boolean {
@@ -123,9 +169,13 @@ function isNewer(context: CheckRun | StatusContext, known: CheckRun | StatusCont
   return age > 0;
 }
 
-function runOf(run: CheckRun, required: ReadonlySet<string>): HostedCheck {
+function runOf(
+  run: CheckRun,
+  required: ReadonlySet<string>,
+  group: string | undefined,
+): HostedCheck {
   const state = stateOfRun(run);
-  const { workflowRun } = run.checkSuite ?? {};
+  const definition = run.checkSuite?.workflowRun?.file?.path;
   // A queued run "starts" when it was queued, and a skipped one can end before it starts.
   const ran = ['running', 'passed', 'failed', 'cancelled'].includes(state);
   const startedAt = ran ? timeOf(run.startedAt) : undefined;
@@ -136,8 +186,8 @@ function runOf(run: CheckRun, required: ReadonlySet<string>): HostedCheck {
   return {
     id: run.databaseId == null ? keyOf(run) : String(run.databaseId),
     name: plainLine(run.name, NAME_MAX),
-    ...(workflowRun?.workflow ? { group: plainLine(workflowRun.workflow.name, NAME_MAX) } : {}),
-    ...(workflowRun?.file ? { definition: workflowRun.file.path } : {}),
+    ...(group ? { group: plainLine(group, NAME_MAX) } : {}),
+    ...(definition !== undefined && WORKFLOW_FILE.test(definition) ? { definition } : {}),
     required: run.isRequired === true || required.has(run.name),
     state,
     ...(url !== undefined ? { url } : {}),

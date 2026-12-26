@@ -82,7 +82,7 @@ describe('reads of the Git host', () => {
     expect(list).toHaveBeenCalledExactlyOnceWith(expect.anything(), ['a', 'b'], 3);
   });
 
-  it('keep the last answer when a newer read fails, and try again on the next one', async () => {
+  it('keep the last answer when a newer read fails, and try again after 3 seconds', async () => {
     const { reads, target, list, pass } = setUp();
     await reads.ofBranch(target, 'a');
     pass(20);
@@ -93,9 +93,13 @@ describe('reads of the Git host', () => {
       readAt: '2026-12-26T12:00:00.000Z',
       failure: { kind: 'unreachable' },
     });
+    pass(2);
+    expect(await reads.ofBranch(target, 'a')).toHaveProperty('failure');
+    expect(list).toHaveBeenCalledTimes(2);
+    pass(1);
     expect(await reads.ofBranch(target, 'a')).toEqual({
       value: [change('a')],
-      readAt: '2026-12-26T12:00:20.000Z',
+      readAt: '2026-12-26T12:00:23.000Z',
     });
   });
 
@@ -121,7 +125,7 @@ describe('reads of the Git host', () => {
       .mockResolvedValueOnce({ kind: 'program' })
       .mockResolvedValueOnce({ kind: 'variable', variable: 'MY_TOKEN' })
       .mockResolvedValue({ kind: 'program', token: 'token' });
-    const { reads, target, list } = setUp({ credential });
+    const { reads, target, list, pass } = setUp({ credential });
     const signIn = { command: 'gh auth login --hostname github.com' };
 
     expect(await reads.ofBranch(target, 'a')).toEqual({
@@ -134,7 +138,7 @@ describe('reads of the Git host', () => {
 
     list.mockResolvedValueOnce(failing({ kind: 'auth' }));
     expect(await reads.ofBranch(target, 'a')).toEqual({ failure: { kind: 'auth', signIn } });
-    // A new login counts at once.
+    pass(3);
     expect(await reads.ofBranch(target, 'a')).toHaveProperty('value');
   });
 

@@ -21,7 +21,10 @@ export interface HostedChangeRequest extends ChangeRequest {
 }
 
 export interface HostedCheck extends ChangeRequestCheck {
-  /** The file of the repository that defines the check, `.github/workflows/ci.yml`. */
+  /**
+   * The file of the repository that defines the check, `.github/workflows/ci.yml`. It is read in the
+   * checkout, so the provider gives only a path that cannot lead anywhere else.
+   */
   readonly definition?: string;
 }
 

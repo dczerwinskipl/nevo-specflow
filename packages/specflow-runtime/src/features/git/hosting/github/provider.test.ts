@@ -11,6 +11,7 @@ import {
   pull,
   run,
   status,
+  suite,
 } from './answers.test-support';
 import { gitHubProvider } from './provider';
 
@@ -182,19 +183,55 @@ describe('checks', () => {
       startedAt: '2026-12-26T18:06:00Z',
       completedAt: '2026-12-26T18:07:00Z',
     };
-    const other = {
-      checkSuite: { app: { databaseId: 7 }, workflowRun: null },
-      databaseId: 3,
-    };
+    const other = (databaseId: number, name: string) =>
+      run('title', { databaseId, checkSuite: { app: { databaseId, name }, workflowRun: null } });
     const { checks } = await read(
-      pull([run('title', again), run('title', { conclusion: 'FAILURE' }), run('title', other)]),
+      pull([
+        run('title', again),
+        run('title', { conclusion: 'FAILURE' }),
+        other(3, 'One app'),
+        other(4, 'Other app'),
+      ]),
     );
 
     expect(checks).toMatchObject([
-      { id: '2', state: 'passed' },
-      { id: '3', state: 'passed' },
+      { id: '2', state: 'passed', group: 'CI' },
+      { id: '3', state: 'passed', group: 'One app' },
+      { id: '4', state: 'passed', group: 'Other app' },
     ]);
   });
+
+  it('of the push and of the pull request both count, and their groups tell them apart', async () => {
+    const pushed = { databaseId: 1, conclusion: 'FAILURE', checkSuite: suite('push') };
+    const later = { databaseId: 2, startedAt: '2026-12-26T18:06:00Z' };
+    const { change, checks } = await read(
+      pull([
+        run('build', pushed),
+        run('build', later),
+        run('build', { databaseId: 3, checkSuite: suite('push', 'nightly.yml') }),
+        run('lint', { databaseId: 4 }),
+      ]),
+    );
+
+    expect(change.ci).toMatchObject({ result: 'failed', passed: 3, total: 4 });
+    expect(checks!.map(({ name, group, state }) => [name, group, state])).toEqual([
+      ['build', 'CI (ci.yml, push)', 'failed'],
+      ['build', 'CI (ci.yml, pull_request)', 'passed'],
+      ['build', 'CI (nightly.yml, push)', 'passed'],
+      ['lint', 'CI', 'passed'],
+    ]);
+  });
+
+  it.each(['.github/workflows/../../secret.yml', 'ci.yml', '.github/workflows/a/b.yml'])(
+    'name no file outside the folder of the workflows: %s',
+    async (path) => {
+      const checkSuite = { app: null, workflowRun: { event: 'push', file: { path } } };
+
+      expect((await read(pull([run('x', { checkSuite })]))).checks![0]).not.toHaveProperty(
+        'definition',
+      );
+    },
+  );
 
   it.each([
     [run('x', { conclusion: 'NEUTRAL' }), 'passed'],
@@ -234,6 +271,34 @@ describe('checks', () => {
 
     const some = await read(pull([run('build'), null as unknown as object]));
     expect(some).not.toHaveProperty('checks');
+
+    const noCommit = await read(pull([], { commits: { nodes: [null] } }), [
+      { type: 'INTERNAL', path: path.slice(0, 4) },
+    ]);
+    expect(noCommit).not.toHaveProperty('checks');
+  });
+
+  it.each([
+    ['baseRef', null],
+    ['rules', { ...base.none, rules: null }],
+    ['refUpdateRule', base.none],
+  ])('are absent when GitHub does not say which are required (%s)', async (part, baseRef) => {
+    const path = ['repository', 'pullRequest', ...(part === 'baseRef' ? [] : ['baseRef']), part];
+    const { change, ...rest } = await read(pull([run('build')], { baseRef }), [
+      { type: 'INTERNAL', path },
+    ]);
+
+    expect(change).not.toHaveProperty('ci');
+    expect(rest).toEqual({});
+  });
+
+  it('are read without the rule only an administrator may see', async () => {
+    const path = ['repository', 'pullRequest', 'baseRef', 'branchProtectionRule'];
+    const { change } = await read(pull([run('build')], { baseRef: base.updateRule('build') }), [
+      { type: 'FORBIDDEN', path },
+    ]);
+
+    expect(change.ci).toMatchObject({ result: 'passed', required: true });
   });
 
   it('are read whole when there are more than one page', async () => {

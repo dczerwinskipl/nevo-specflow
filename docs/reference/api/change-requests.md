@@ -73,20 +73,22 @@ requires none. `passed` of `total` includes skipped checks.
 | `waiting`     | Nothing runs, and one waits for a person, another service or a required report that did not come |
 
 `ci.seconds` is the time in which at least one check ran, so the time between two runs does not count.
-Without `ci` the token may not read checks.
+Without `ci` the checks, or which of them are required, could not be read; show no result then.
 
 ## Checks
 
 A check has a `name`, a `group` (the workflow), `required`, a `state`, its times and a `url`. `expected`
 is a required check that has not reported, only while the pull request is open. Of a check that ran
-twice the newer run counts.
+twice the newer run counts. A run for the push and one for the pull request are two checks. Checks with
+the same name have different groups, for example `CI (push)` and `CI (pull_request)`.
 
 A failed check has `notes` when the host has error messages that say more than an exit code: at most
 five, those about files first. They come with the checks, without a second request. Without `notes` the
 log at `url` is all there is.
 
-`skipHint` is present when a workflow ran for more than two minutes, the pull request changes only
-`specs/`, and the file of the workflow does not name that folder. `skipHint.required` says that a check
+`skipHint` is present when the checks one file defines ran for more than two minutes, the pull request
+changes only `specs/`, and that file does not name the folder. `skipHint.file` is its name, `ci.yml`.
+`skipHint.required` says that a check
 of it is required: a path filter would then block the merge, and the jobs need a condition instead.
 
 Texts come from the host. They have no control characters and a bounded length, and must be shown as
@@ -94,9 +96,13 @@ plain text.
 
 ## How often to ask
 
-An answer is repeated for 15 seconds, the one of all Specifications for a minute, and equal reads at the
+An answer is repeated for 15 seconds, the one of all Specifications for a minute, a failure for 3
+seconds (a missing sign-in not at all), and equal reads at the
 same time share one request. Ask when the page opens or gets the focus back. Ask in between, not more
 often than every 15 seconds, only while a check is `queued` or `running` and the page is visible.
+Between two stages of a workflow nothing may be queued or running for a moment, and `ci.result` is
+`waiting`. So go on asking for a short time, about two minutes, while a required check is still
+`expected`. The same time is enough for `not-started`.
 
 GitHub gives an account 5,000 points an hour. Each of these reads costs one; the list of Specifications
 costs more only with many branches.

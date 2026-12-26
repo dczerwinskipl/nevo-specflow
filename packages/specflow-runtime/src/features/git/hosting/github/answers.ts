@@ -21,9 +21,11 @@ export const CheckRunSchema = Type.Object({
   isRequired: Type.Optional(Type.Boolean()),
   checkSuite: Maybe(
     Type.Object({
-      app: Maybe(Type.Object({ databaseId: Maybe(Type.Integer()) })),
+      app: Maybe(Type.Object({ databaseId: Maybe(Type.Integer()), name: MaybeText })),
       workflowRun: Maybe(
         Type.Object({
+          /** What started it: `push`, `pull_request`. */
+          event: Type.String(),
           file: Maybe(Type.Object({ path: Type.String() })),
           workflow: Maybe(Type.Object({ name: Type.String() })),
         }),

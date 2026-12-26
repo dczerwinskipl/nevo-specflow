@@ -1,6 +1,16 @@
 /** Answers of GitHub's GraphQL API, recorded on 2026-12-26 and cut to what a test is about. */
 
-const ACTIONS = { databaseId: 15368 };
+const ACTIONS = { databaseId: 15368, name: 'GitHub Actions' };
+
+/** The suite of a run that `event` started. */
+export const suite = (event = 'pull_request', file = 'ci.yml') => ({
+  app: ACTIONS,
+  workflowRun: {
+    event,
+    file: { path: `.github/workflows/${file}` },
+    workflow: { name: 'CI' },
+  },
+});
 
 export const run = (name: string, fields: object = {}) => ({
   __typename: 'CheckRun',
@@ -12,10 +22,7 @@ export const run = (name: string, fields: object = {}) => ({
   completedAt: '2026-12-26T18:05:00Z',
   detailsUrl: 'https://github.com/team/app/actions/runs/1/job/1',
   isRequired: false,
-  checkSuite: {
-    app: ACTIONS,
-    workflowRun: { file: { path: '.github/workflows/ci.yml' }, workflow: { name: 'CI' } },
-  },
+  checkSuite: suite(),
   annotations: { nodes: [] },
   ...fields,
 });

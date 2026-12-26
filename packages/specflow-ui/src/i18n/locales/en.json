@@ -3446,6 +3446,7 @@
       "notCompleted": "Close needs attention",
       "status": {
         "requires-resolution": "The branch needs a resolution before it can be integrated.",
+        "cleanup-pending": "The specification is closed, but its worktree could not be removed yet.",
         "in-progress": "Close is still running.",
         "recovery-required": "Close stopped part way and needs recovery."
       },
@@ -3692,7 +3693,7 @@
       "returnNotAllowed": "The workflow cannot return to that step.",
       "specificationEnded": "The specification has ended.",
       "exitBlocked": "Something still holds the specification.",
-      "localConfigModified": "The worktree's local configuration (.nevo/local/config.yaml) was changed, added by hand or cannot be read. Move or delete it, then close again.",
+      "filesNeedDecision": "The worktree has files that are not in Git. Commit them or move them out, then close again.",
       "busy": "The specification is busy with another change. Try again in a moment.",
       "draftConflict": "A draft you keep depends on a draft you unticked. Keep both, or untick both.",
       "tasksOpen": "The specification cannot complete while tasks are open: {{tasks}}. Finish or cancel them first.",
@@ -6610,6 +6611,10 @@
       "noBranch": "No branch",
       "protectedNone": "SpecFlow can commit to any allowed branch, including the merge target.",
       "allowed": "Allowed branches",
+      "buildOutput": "Build output",
+      "buildOutputNone": "None",
+      "buildOutputHelp": "Closing a specification deletes these ignored files and folders with the worktree.",
+      "buildOutputNoneHelp": "Closing a specification asks about every ignored file in the worktree.",
       "allowedAny": "All except the protected ones",
       "allowedHelp": "SpecFlow commits only to these.",
       "documents": "Committing documents",

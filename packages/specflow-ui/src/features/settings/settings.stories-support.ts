@@ -32,6 +32,8 @@ const yaml = (committed?: object, local?: object): SettingsYaml => ({
   ...(local ? { local: stringify(local) } : {}),
 });
 
+const BUILD_OUTPUT = ['bin', 'obj', 'node_modules', 'dist', 'coverage', '*.tsbuildinfo'];
+
 const files = { project: '.nevo/config.yaml', local: '.nevo/local/config.yaml' };
 
 const viewer = ['spec.view', 'session.view', 'docs.view', 'workspace.view'];
@@ -141,6 +143,7 @@ export const repositorySettings: Settings = {
     enabled: project(true, false),
     branchPattern: project('feature/{key}-{slug}', 'feature/{key}-{slug}'),
     baseRef: byDefault('HEAD'),
+    buildOutput: byDefault(BUILD_OUTPUT),
     integrationTargetBranch: project('main'),
     worktreesRoot: byDefault('C:\\repos\\nevo-specflow-worktrees'),
     protectedBranches: project(['main'], []),
@@ -258,6 +261,7 @@ export const minimalSettings: Settings = {
     enabled: byDefault(false),
     branchPattern: byDefault('feature/{key}-{slug}'),
     baseRef: byDefault('HEAD'),
+    buildOutput: byDefault(BUILD_OUTPUT),
     integrationTargetBranch: unset,
     worktreesRoot: byDefault('/home/anna/notes-worktrees'),
     protectedBranches: byDefault([]),
@@ -334,6 +338,7 @@ export const fullSettings: Settings = {
     enabled: project(true, false),
     branchPattern: project('team/platform/specifications/{key}-{slug}', 'feature/{key}-{slug}'),
     baseRef: project('origin/develop', 'HEAD'),
+    buildOutput: byDefault(BUILD_OUTPUT),
     integrationTargetBranch: host('release/2027.1-long-term-support', 'develop'),
     worktreesRoot: host(
       '/mnt/fast-storage/specflow/worktrees/customer-relationship-platform',

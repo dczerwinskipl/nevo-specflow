@@ -316,7 +316,7 @@ sessions:
 git:
   enabled: true
   integrationTargetBranch: main
-  worktrees: { branchPattern: 'work/{key}', baseRef: main }
+  worktrees: { branchPattern: 'work/{key}', baseRef: main, buildOutput: [publish] }
   commits: { protectedBranches: [main], allowedBranches: [work/*], auto: { documents: true } }
 docs: { root: guides, search: { semantic: true } }
 ai:
@@ -474,7 +474,7 @@ describe('GET /api/settings', () => {
           .map(([path, { value }]) => [path, value]),
       ),
     );
-    expect(replaced).toHaveLength(23);
+    expect(replaced).toHaveLength(24);
     // Every setting is set in the first read, so none of them hides a missing default.
     expect([...set].filter(([, { source }]) => source === 'default' || source === 'unset')).toEqual(
       [],

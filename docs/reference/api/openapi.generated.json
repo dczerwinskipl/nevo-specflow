@@ -53708,6 +53708,7 @@
                             "enabled",
                             "branchPattern",
                             "baseRef",
+                            "buildOutput",
                             "integrationTargetBranch",
                             "worktreesRoot",
                             "protectedBranches",
@@ -53880,6 +53881,67 @@
                                 "defaultValue": {
                                   "type": "string",
                                   "minLength": 1
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "buildOutput": {
+                              "type": "object",
+                              "required": [
+                                "source"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "source": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "project"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "local"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "default"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "unset"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "projectValue": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "projectRefused": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
+                                },
+                                "defaultValue": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
                                 }
                               },
                               "additionalProperties": false

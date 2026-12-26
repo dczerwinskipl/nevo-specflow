@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { DEFAULT_BUILD_OUTPUT } from '../src/version-control/worktrees/build-output';
 import { readProjectGitPolicy } from '../src/version-control/worktrees/config';
 
 import {
@@ -59,12 +60,14 @@ describe('Version Control worktree policy (VC01)', () => {
       enabled: true,
       branchPattern: DEFAULT_BRANCH_PATTERN,
       baseRef: DEFAULT_BASE_REF,
+      buildOutput: DEFAULT_BUILD_OUTPUT,
       commits: { protectedBranches: [] },
     });
     expect(parseGitWorktreePolicy({})).toEqual({
       enabled: false,
       branchPattern: DEFAULT_BRANCH_PATTERN,
       baseRef: DEFAULT_BASE_REF,
+      buildOutput: DEFAULT_BUILD_OUTPUT,
       commits: { protectedBranches: [] },
     });
   });
@@ -182,6 +185,19 @@ describe('Version Control worktree policy (VC01)', () => {
       { git: 'nope' },
     ]) {
       expect(() => parseGitWorktreePolicy({ git: { enabled: true } }, local)).toThrow();
+    }
+  });
+
+  it('replaces the build output names, local before committed, and refuses paths and bare wildcards', () => {
+    const git = (buildOutput: unknown) => ({ git: { enabled: true, worktrees: { buildOutput } } });
+    expect(parseGitWorktreePolicy(git(['target', '*.log'])).buildOutput).toEqual([
+      'target',
+      '*.log',
+    ]);
+    expect(parseGitWorktreePolicy(git(['target']), git([])).buildOutput).toEqual([]);
+    for (const refused of ['bin', ['a/b'], ['a\\b'], ['*'], ['?*'], [''], ['..'], [7]]) {
+      expect(() => parseGitWorktreePolicy(git(refused))).toThrow('git.worktrees.buildOutput');
+      expect(() => parseGitWorktreePolicy(git([]), git(refused))).toThrow();
     }
   });
 

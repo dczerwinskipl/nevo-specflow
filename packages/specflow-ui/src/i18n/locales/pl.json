@@ -3446,6 +3446,7 @@
       "notCompleted": "Zamknięcie wymaga uwagi",
       "status": {
         "requires-resolution": "Gałąź wymaga rozwiązania, zanim będzie można ją zintegrować.",
+        "cleanup-pending": "Specyfikacja jest zamknięta, ale nie udało się jeszcze usunąć jej worktree.",
         "in-progress": "Zamknięcie wciąż trwa.",
         "recovery-required": "Zamknięcie zatrzymało się w połowie i wymaga odzyskania."
       },
@@ -3692,7 +3693,7 @@
       "returnNotAllowed": "Przepływ nie może wrócić do tego kroku.",
       "specificationEnded": "Specyfikacja się zakończyła.",
       "exitBlocked": "Coś wciąż blokuje specyfikację.",
-      "localConfigModified": "Lokalna konfiguracja worktree (.nevo/local/config.yaml) została zmieniona, dodana ręcznie albo nie da się jej odczytać. Przenieś ją lub usuń, a potem zamknij ponownie.",
+      "filesNeedDecision": "W worktree są pliki, których nie ma w Gicie. Zatwierdź je albo przenieś w inne miejsce, a potem zamknij ponownie.",
       "busy": "Specyfikacja jest zajęta inną zmianą. Spróbuj za chwilę.",
       "draftConflict": "Zachowany szkic zależy od szkicu, który odznaczono. Zachowaj oba albo odznacz oba.",
       "tasksOpen": "Specyfikacja nie może się zakończyć, dopóki zadania są otwarte: {{tasks}}. Najpierw je ukończ lub anuluj.",
@@ -6610,6 +6611,10 @@
       "noBranch": "Żadna gałąź",
       "protectedNone": "SpecFlow może commitować na każdej dozwolonej gałęzi, także docelowej.",
       "allowed": "Dozwolone gałęzie",
+      "buildOutput": "Pliki budowania",
+      "buildOutputNone": "Brak",
+      "buildOutputHelp": "Zamknięcie specyfikacji usuwa te ignorowane pliki i foldery razem z worktree.",
+      "buildOutputNoneHelp": "Zamknięcie specyfikacji pyta o każdy ignorowany plik w worktree.",
       "allowedAny": "Wszystkie oprócz chronionych",
       "allowedHelp": "SpecFlow commituje tylko na nich.",
       "documents": "Commit dokumentów",

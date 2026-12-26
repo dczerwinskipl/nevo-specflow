@@ -3,6 +3,11 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import { GitCapabilityError } from '../../git/errors';
 import { validateBaseRef, validateBranchName } from '../git/refs';
 import { BRANCH_PATTERN_MAX_ENTRIES, branchPatternProblem } from '../commits/branch-patterns';
+import {
+  BUILD_OUTPUT_MAX_ENTRIES,
+  DEFAULT_BUILD_OUTPUT,
+  isBuildOutputPattern,
+} from './build-output';
 
 export { validateBaseRef, validateBranchName, normalizeBaseRef } from '../git/refs';
 
@@ -44,6 +49,8 @@ export interface GitWorktreePolicy {
   readonly enabled: boolean;
   readonly branchPattern: string;
   readonly baseRef: string;
+  /** `git.worktrees.buildOutput`: ignored files a Close deletes with the worktree without asking. */
+  readonly buildOutput: readonly string[];
   /** Independently configured destination for existing-worktree integration. */
   readonly integrationTargetBranch?: string;
   /** Nothing is protected by default (`protectedBranches: []`, no allow-list). */
@@ -101,6 +108,7 @@ export function parseGitWorktreePolicy(
       enabled: localGit.enabled ?? false,
       branchPattern: localGit.branchPattern ?? DEFAULT_BRANCH_PATTERN,
       baseRef: localGit.baseRef ?? DEFAULT_BASE_REF,
+      buildOutput: localGit.buildOutput ?? DEFAULT_BUILD_OUTPUT,
       ...(localGit.integrationTargetBranch !== undefined
         ? { integrationTargetBranch: localGit.integrationTargetBranch }
         : {}),
@@ -131,16 +139,12 @@ export function parseGitWorktreePolicy(
     throw invalid('git.worktrees must be an object.');
   }
 
-  if (
-    worktrees !== undefined &&
-    Object.keys(worktrees).some((key) => key !== 'branchPattern' && key !== 'baseRef')
-  ) {
-    throw invalid('Unsupported git.worktrees policy key.');
-  }
+  assertWorktreeKeys(worktrees);
 
   const branchPattern =
     localGit.branchPattern ?? worktrees?.branchPattern ?? DEFAULT_BRANCH_PATTERN;
   const baseRef = localGit.baseRef ?? worktrees?.baseRef ?? DEFAULT_BASE_REF;
+  const projectBuildOutput = parseBuildOutput(worktrees?.buildOutput);
   if (typeof branchPattern !== 'string' || typeof baseRef !== 'string') {
     throw invalid('Git worktree policy values must be strings.');
   }
@@ -165,11 +169,38 @@ export function parseGitWorktreePolicy(
     enabled: localGit.enabled ?? value.enabled,
     branchPattern,
     baseRef,
+    buildOutput: localGit.buildOutput ?? projectBuildOutput ?? DEFAULT_BUILD_OUTPUT,
     ...(target !== undefined ? { integrationTargetBranch: target } : {}),
     commits: parseCommitsPolicy(value.commits),
     ...(localGit.worktreesRoot !== undefined ? { worktreesRoot: localGit.worktreesRoot } : {}),
     ...(localGit.auto !== undefined ? { localAutoCommit: localGit.auto } : {}),
   };
+}
+
+const WORKTREE_KEYS: readonly string[] = ['branchPattern', 'baseRef', 'buildOutput'];
+
+function assertWorktreeKeys(worktrees: Record<string, unknown> | undefined): void {
+  if (Object.keys(worktrees ?? {}).some((key) => !WORKTREE_KEYS.includes(key))) {
+    throw invalid('Unsupported git.worktrees policy key.');
+  }
+}
+
+function parseBuildOutput(value: unknown): readonly string[] | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (
+    !Array.isArray(value) ||
+    value.length > BUILD_OUTPUT_MAX_ENTRIES ||
+    !value.every(isBuildOutputPattern)
+  ) {
+    throw invalid(
+      'git.worktrees.buildOutput must be a list of file or folder names; * and ? are allowed, a path and a name of wildcards only are not.',
+    );
+  }
+
+  return value;
 }
 
 /**
@@ -287,6 +318,7 @@ function parseLocalGit(localConfig: unknown): {
   readonly enabled?: boolean;
   readonly branchPattern?: string;
   readonly baseRef?: string;
+  readonly buildOutput?: readonly string[];
   readonly integrationTargetBranch?: string;
   readonly worktreesRoot?: string;
   readonly auto?: AutoCommitSettings;
@@ -321,14 +353,14 @@ function parseLocalGit(localConfig: unknown): {
 
   let branchPattern: string | undefined;
   let baseRef: string | undefined;
+  let buildOutput: readonly string[] | undefined;
   if (local.worktrees !== undefined) {
     if (!isRecord(local.worktrees)) {
       throw invalid('git.worktrees must be an object.');
     }
 
-    if (Object.keys(local.worktrees).some((key) => key !== 'branchPattern' && key !== 'baseRef')) {
-      throw invalid('Unsupported git.worktrees policy key.');
-    }
+    assertWorktreeKeys(local.worktrees);
+    buildOutput = parseBuildOutput(local.worktrees.buildOutput);
 
     if (local.worktrees.branchPattern !== undefined) {
       if (typeof local.worktrees.branchPattern !== 'string') {
@@ -388,6 +420,7 @@ function parseLocalGit(localConfig: unknown): {
     ...(enabled !== undefined ? { enabled } : {}),
     ...(branchPattern !== undefined ? { branchPattern } : {}),
     ...(baseRef !== undefined ? { baseRef } : {}),
+    ...(buildOutput !== undefined ? { buildOutput } : {}),
     ...(integrationTargetBranch !== undefined ? { integrationTargetBranch } : {}),
     ...(value !== undefined ? { worktreesRoot: value } : {}),
     ...(auto !== undefined ? { auto } : {}),

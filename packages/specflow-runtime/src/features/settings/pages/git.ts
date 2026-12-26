@@ -17,7 +17,7 @@ const SHAPE = {
     enabled: 'text',
     integrationTargetBranch: 'text',
     worktreesRoot: 'text',
-    worktrees: { branchPattern: 'text', baseRef: 'text' },
+    worktrees: { branchPattern: 'text', baseRef: 'text', buildOutput: 'text' },
     commits: {
       protectedBranches: 'text',
       allowedBranches: 'text',
@@ -78,6 +78,11 @@ export function gitSettings(git: ProjectGit): GitSettings {
     enabled: setting('enabled', policy.enabled, defaults.enabled),
     branchPattern: setting('worktrees.branchPattern', policy.branchPattern, defaults.branchPattern),
     baseRef: setting('worktrees.baseRef', policy.baseRef, defaults.baseRef),
+    buildOutput: setting(
+      'worktrees.buildOutput',
+      [...policy.buildOutput],
+      [...defaults.buildOutput],
+    ),
     integrationTargetBranch: setting('integrationTargetBranch', policy.integrationTargetBranch),
     worktreesRoot: setting('worktreesRoot', git.worktreesRoot, git.defaultWorktreesRoot),
     protectedBranches: setting(

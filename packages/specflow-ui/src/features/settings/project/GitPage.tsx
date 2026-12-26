@@ -22,9 +22,10 @@ const applies = ({ enabled }: AvailableGit, { source }: Pick<Setting<unknown>, '
 
 function Work({ git, files }: { git: AvailableGit; files: Settings['files'] }) {
   const { t } = useTranslation();
-  const { enabled, branchPattern, baseRef, integrationTargetBranch, worktreesRoot } = git;
+  const { enabled, branchPattern, baseRef, buildOutput, integrationTargetBranch, worktreesRoot } =
+    git;
   const on = enabled.value === true;
-  const shown = (setting: Setting<string>) => applies(git, setting);
+  const shown = (setting: Setting<unknown>) => applies(git, setting);
   const example = exampleBranch(branchPattern.value);
 
   return (
@@ -77,6 +78,24 @@ function Work({ git, files }: { git: AvailableGit; files: Settings['files'] }) {
               : t('settings.git.worktreesRefused')
           }
           code
+        />
+      ) : null}
+      {shown(buildOutput) ? (
+        <ValueRow
+          label={t('settings.git.buildOutput')}
+          setting={buildOutput}
+          show={(names) =>
+            names.length > 0 ? (
+              <span className="font-mono text-body-sm">{names.join(', ')}</span>
+            ) : (
+              t('settings.git.buildOutputNone')
+            )
+          }
+          help={t(
+            buildOutput.value?.length
+              ? 'settings.git.buildOutputHelp'
+              : 'settings.git.buildOutputNoneHelp',
+          )}
         />
       ) : null}
     </Section>
@@ -191,6 +210,7 @@ export function GitPage({ settings }: { settings: Settings }) {
               'git.worktreesRoot',
               'git.worktrees.branchPattern',
               'git.worktrees.baseRef',
+              'git.worktrees.buildOutput',
               'git.commits.protectedBranches',
               'git.commits.allowedBranches',
               'git.commits.auto.documents',

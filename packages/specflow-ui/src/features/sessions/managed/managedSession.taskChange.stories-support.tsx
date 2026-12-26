@@ -3,6 +3,7 @@ import { RouterContextProvider, createMemoryHistory } from '@tanstack/react-rout
 import type {
   AgentTaskChange,
   ConversationEntry,
+  RequestOrigin,
   SessionSnapshot,
 } from '@nevo/specflow-contracts/sessions';
 import { createSpecFlowRouter } from '../../../app/router';
@@ -102,6 +103,7 @@ export const taskChangeStates = [
   'allowed',
   'denied',
   'outdated',
+  'later-attempt',
   'on-continue',
   'closed',
 ] as const;
@@ -127,6 +129,13 @@ function changeOf(state: AgentTaskChange['state'], locale: Locale): AgentTaskCha
   };
 }
 
+const briefOrigin: RequestOrigin = {
+  kind: 'specflow-step-brief',
+  specId: SPEC,
+  step: { id: 'implement', title: 'Implementation' },
+  attempt: 2,
+};
+
 /** The conversation up to the question: the brief, what the agent read, and that it asks. */
 function conversationOf(served: SessionSnapshot, locale: Locale): ConversationEntry[] {
   const text = TEXT[locale];
@@ -141,12 +150,7 @@ function conversationOf(served: SessionSnapshot, locale: Locale): ConversationEn
   return [
     {
       ...said(brief!, text.brief),
-      origin: {
-        kind: 'specflow-step-brief',
-        specId: SPEC,
-        step: { id: 'implement', title: 'Implementation' },
-        attempt: 2,
-      },
+      origin: briefOrigin,
     },
     said(start!, text.start),
     ...work,
@@ -161,8 +165,14 @@ function conversationOf(served: SessionSnapshot, locale: Locale): ConversationEn
 type AttemptMessage = NonNullable<SessionSnapshot['session']['agentAttempt']>['messages'][number];
 
 function snapshotOf(state: TaskChangeState, locale: Locale): SessionSnapshot {
+  // The first attempt had its answer, and the Session's second one works now.
+  const later = state === 'later-attempt';
   const runs =
-    state === 'working' || state === 'allowed' || state === 'denied' || state === 'outdated';
+    later ||
+    state === 'working' ||
+    state === 'allowed' ||
+    state === 'denied' ||
+    state === 'outdated';
   const ended = state === 'closed';
   const served = runs
     ? attemptWorkingSnapshot()
@@ -172,7 +182,7 @@ function snapshotOf(state: TaskChangeState, locale: Locale): SessionSnapshot {
   const entries = conversationOf(served, locale);
   const last = entries.at(-1)!;
   const changeState =
-    state === 'on-continue'
+    state === 'on-continue' || later
       ? 'allowed'
       : state === 'allowed' || state === 'denied' || state === 'outdated' || state === 'closed'
         ? state
@@ -186,7 +196,7 @@ function snapshotOf(state: TaskChangeState, locale: Locale): SessionSnapshot {
     ...served,
     entries: [
       ...entries,
-      ...(state === 'allowed' || state === 'denied' || state === 'outdated'
+      ...(later || state === 'allowed' || state === 'denied' || state === 'outdated'
         ? [
             {
               ...last,
@@ -195,6 +205,22 @@ function snapshotOf(state: TaskChangeState, locale: Locale): SessionSnapshot {
               kind: 'request' as const,
               delivery: 'delivered' as const,
               text: { text: TEXT[locale].message, complete: true as const },
+              origin: {
+                kind: 'specflow-task-change-answer' as const,
+                proposalId: PROPOSAL,
+                taskId: TASK,
+                answer: later ? ('allowed' as const) : state,
+              },
+            },
+          ]
+        : []),
+      ...(later
+        ? [
+            {
+              ...entries[0]!,
+              id: '6b1f0a52-1c3d-4e5f-8a9b-0c1d2e3f4a62',
+              ordinal: last.ordinal + 2,
+              origin: { ...briefOrigin, attempt: 3 },
             },
           ]
         : []),
@@ -232,7 +258,8 @@ function snapshotOf(state: TaskChangeState, locale: Locale): SessionSnapshot {
         open: !ended,
         input: 'live',
         messages: queued,
-        taskChanges: [changeOf(changeState, locale)],
+        // The Session names the changes of its latest attempt only.
+        ...(later ? {} : { taskChanges: [changeOf(changeState, locale)] }),
       },
       stepAttempts: [
         {
@@ -262,7 +289,11 @@ function runtimeOf(state: TaskChangeState, locale: Locale) {
     }
 
     const running =
-      now === 'working' || now === 'allowed' || now === 'denied' || now === 'outdated';
+      now === 'later-attempt' ||
+      now === 'working' ||
+      now === 'allowed' ||
+      now === 'denied' ||
+      now === 'outdated';
     const at = agentAttemptProjection(running ? 'working' : 'stopped');
     const open = now === 'open' || now === 'working' || now === 'viewer' || now === 'loading';
 

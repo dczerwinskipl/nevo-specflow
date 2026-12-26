@@ -41802,136 +41802,36 @@
                             "additionalProperties": false
                           },
                           "origin": {
-                            "type": "object",
-                            "required": [
-                              "kind",
-                              "specId",
-                              "step",
-                              "attempt"
-                            ],
-                            "properties": {
-                              "kind": {
-                                "type": "string",
-                                "enum": [
-                                  "specflow-step-brief"
-                                ]
-                              },
-                              "specId": {
-                                "type": "string",
-                                "maxLength": 128
-                              },
-                              "task": {
+                            "anyOf": [
+                              {
                                 "type": "object",
                                 "required": [
-                                  "id",
-                                  "title"
-                                ],
-                                "properties": {
-                                  "id": {
-                                    "type": "string",
-                                    "maxLength": 128
-                                  },
-                                  "title": {
-                                    "type": "string",
-                                    "maxLength": 512
-                                  }
-                                },
-                                "additionalProperties": false
-                              },
-                              "step": {
-                                "type": "object",
-                                "required": [
-                                  "id",
-                                  "title"
-                                ],
-                                "properties": {
-                                  "id": {
-                                    "type": "string",
-                                    "maxLength": 128
-                                  },
-                                  "title": {
-                                    "type": "string",
-                                    "maxLength": 512
-                                  }
-                                },
-                                "additionalProperties": false
-                              },
-                              "attempt": {
-                                "type": "integer",
-                                "minimum": 1
-                              },
-                              "archetype": {
-                                "type": "object",
-                                "required": [
-                                  "id",
-                                  "title"
-                                ],
-                                "properties": {
-                                  "id": {
-                                    "type": "string",
-                                    "maxLength": 128
-                                  },
-                                  "title": {
-                                    "type": "string",
-                                    "maxLength": 512
-                                  }
-                                },
-                                "additionalProperties": false
-                              },
-                              "continuation": {
-                                "type": "boolean",
-                                "enum": [
-                                  true
-                                ]
-                              },
-                              "ownerNote": {
-                                "type": "string",
-                                "maxLength": 4000
-                              },
-                              "omittedSections": {
-                                "type": "array",
-                                "items": {
-                                  "type": "string",
-                                  "maxLength": 64
-                                },
-                                "maxItems": 32
-                              },
-                              "handoff": {
-                                "type": "object",
-                                "required": [
-                                  "kind"
+                                  "kind",
+                                  "specId",
+                                  "step",
+                                  "attempt"
                                 ],
                                 "properties": {
                                   "kind": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "transition"
-                                        ]
-                                      },
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "return"
-                                        ]
-                                      }
+                                    "type": "string",
+                                    "enum": [
+                                      "specflow-step-brief"
                                     ]
                                   },
-                                  "from": {
+                                  "specId": {
+                                    "type": "string",
+                                    "maxLength": 128
+                                  },
+                                  "task": {
                                     "type": "object",
                                     "required": [
-                                      "step",
-                                      "attempt"
+                                      "id",
+                                      "title"
                                     ],
                                     "properties": {
-                                      "step": {
+                                      "id": {
                                         "type": "string",
                                         "maxLength": 128
-                                      },
-                                      "attempt": {
-                                        "type": "integer",
-                                        "minimum": 1
                                       },
                                       "title": {
                                         "type": "string",
@@ -41940,35 +41840,187 @@
                                     },
                                     "additionalProperties": false
                                   },
-                                  "transition": {
-                                    "type": "string",
-                                    "maxLength": 128
+                                  "step": {
+                                    "type": "object",
+                                    "required": [
+                                      "id",
+                                      "title"
+                                    ],
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "maxLength": 128
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "maxLength": 512
+                                      }
+                                    },
+                                    "additionalProperties": false
                                   },
-                                  "label": {
-                                    "type": "string",
-                                    "maxLength": 256
+                                  "attempt": {
+                                    "type": "integer",
+                                    "minimum": 1
                                   },
-                                  "result": {
-                                    "type": "string",
-                                    "maxLength": 128
+                                  "archetype": {
+                                    "type": "object",
+                                    "required": [
+                                      "id",
+                                      "title"
+                                    ],
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "maxLength": 128
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "maxLength": 512
+                                      }
+                                    },
+                                    "additionalProperties": false
                                   },
-                                  "feedback": {
-                                    "type": "string",
-                                    "maxLength": 8192
+                                  "continuation": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
                                   },
-                                  "artifacts": {
+                                  "ownerNote": {
+                                    "type": "string",
+                                    "maxLength": 4000
+                                  },
+                                  "omittedSections": {
                                     "type": "array",
                                     "items": {
                                       "type": "string",
-                                      "maxLength": 1024
+                                      "maxLength": 64
                                     },
-                                    "maxItems": 64
+                                    "maxItems": 32
+                                  },
+                                  "handoff": {
+                                    "type": "object",
+                                    "required": [
+                                      "kind"
+                                    ],
+                                    "properties": {
+                                      "kind": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "transition"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "return"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "from": {
+                                        "type": "object",
+                                        "required": [
+                                          "step",
+                                          "attempt"
+                                        ],
+                                        "properties": {
+                                          "step": {
+                                            "type": "string",
+                                            "maxLength": 128
+                                          },
+                                          "attempt": {
+                                            "type": "integer",
+                                            "minimum": 1
+                                          },
+                                          "title": {
+                                            "type": "string",
+                                            "maxLength": 512
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      "transition": {
+                                        "type": "string",
+                                        "maxLength": 128
+                                      },
+                                      "label": {
+                                        "type": "string",
+                                        "maxLength": 256
+                                      },
+                                      "result": {
+                                        "type": "string",
+                                        "maxLength": 128
+                                      },
+                                      "feedback": {
+                                        "type": "string",
+                                        "maxLength": 8192
+                                      },
+                                      "artifacts": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "maxLength": 1024
+                                        },
+                                        "maxItems": 64
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "proposalId",
+                                  "taskId",
+                                  "answer"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "specflow-task-change-answer"
+                                    ]
+                                  },
+                                  "proposalId": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                  },
+                                  "taskId": {
+                                    "type": "string",
+                                    "maxLength": 128
+                                  },
+                                  "answer": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "allowed"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "denied"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "outdated"
+                                        ]
+                                      }
+                                    ]
                                   }
                                 },
                                 "additionalProperties": false
                               }
-                            },
-                            "additionalProperties": false
+                            ]
                           },
                           "delivery": {
                             "type": "string",
@@ -44588,136 +44640,36 @@
                             "additionalProperties": false
                           },
                           "origin": {
-                            "type": "object",
-                            "required": [
-                              "kind",
-                              "specId",
-                              "step",
-                              "attempt"
-                            ],
-                            "properties": {
-                              "kind": {
-                                "type": "string",
-                                "enum": [
-                                  "specflow-step-brief"
-                                ]
-                              },
-                              "specId": {
-                                "type": "string",
-                                "maxLength": 128
-                              },
-                              "task": {
+                            "anyOf": [
+                              {
                                 "type": "object",
                                 "required": [
-                                  "id",
-                                  "title"
-                                ],
-                                "properties": {
-                                  "id": {
-                                    "type": "string",
-                                    "maxLength": 128
-                                  },
-                                  "title": {
-                                    "type": "string",
-                                    "maxLength": 512
-                                  }
-                                },
-                                "additionalProperties": false
-                              },
-                              "step": {
-                                "type": "object",
-                                "required": [
-                                  "id",
-                                  "title"
-                                ],
-                                "properties": {
-                                  "id": {
-                                    "type": "string",
-                                    "maxLength": 128
-                                  },
-                                  "title": {
-                                    "type": "string",
-                                    "maxLength": 512
-                                  }
-                                },
-                                "additionalProperties": false
-                              },
-                              "attempt": {
-                                "type": "integer",
-                                "minimum": 1
-                              },
-                              "archetype": {
-                                "type": "object",
-                                "required": [
-                                  "id",
-                                  "title"
-                                ],
-                                "properties": {
-                                  "id": {
-                                    "type": "string",
-                                    "maxLength": 128
-                                  },
-                                  "title": {
-                                    "type": "string",
-                                    "maxLength": 512
-                                  }
-                                },
-                                "additionalProperties": false
-                              },
-                              "continuation": {
-                                "type": "boolean",
-                                "enum": [
-                                  true
-                                ]
-                              },
-                              "ownerNote": {
-                                "type": "string",
-                                "maxLength": 4000
-                              },
-                              "omittedSections": {
-                                "type": "array",
-                                "items": {
-                                  "type": "string",
-                                  "maxLength": 64
-                                },
-                                "maxItems": 32
-                              },
-                              "handoff": {
-                                "type": "object",
-                                "required": [
-                                  "kind"
+                                  "kind",
+                                  "specId",
+                                  "step",
+                                  "attempt"
                                 ],
                                 "properties": {
                                   "kind": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "transition"
-                                        ]
-                                      },
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "return"
-                                        ]
-                                      }
+                                    "type": "string",
+                                    "enum": [
+                                      "specflow-step-brief"
                                     ]
                                   },
-                                  "from": {
+                                  "specId": {
+                                    "type": "string",
+                                    "maxLength": 128
+                                  },
+                                  "task": {
                                     "type": "object",
                                     "required": [
-                                      "step",
-                                      "attempt"
+                                      "id",
+                                      "title"
                                     ],
                                     "properties": {
-                                      "step": {
+                                      "id": {
                                         "type": "string",
                                         "maxLength": 128
-                                      },
-                                      "attempt": {
-                                        "type": "integer",
-                                        "minimum": 1
                                       },
                                       "title": {
                                         "type": "string",
@@ -44726,35 +44678,187 @@
                                     },
                                     "additionalProperties": false
                                   },
-                                  "transition": {
-                                    "type": "string",
-                                    "maxLength": 128
+                                  "step": {
+                                    "type": "object",
+                                    "required": [
+                                      "id",
+                                      "title"
+                                    ],
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "maxLength": 128
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "maxLength": 512
+                                      }
+                                    },
+                                    "additionalProperties": false
                                   },
-                                  "label": {
-                                    "type": "string",
-                                    "maxLength": 256
+                                  "attempt": {
+                                    "type": "integer",
+                                    "minimum": 1
                                   },
-                                  "result": {
-                                    "type": "string",
-                                    "maxLength": 128
+                                  "archetype": {
+                                    "type": "object",
+                                    "required": [
+                                      "id",
+                                      "title"
+                                    ],
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "maxLength": 128
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "maxLength": 512
+                                      }
+                                    },
+                                    "additionalProperties": false
                                   },
-                                  "feedback": {
-                                    "type": "string",
-                                    "maxLength": 8192
+                                  "continuation": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
                                   },
-                                  "artifacts": {
+                                  "ownerNote": {
+                                    "type": "string",
+                                    "maxLength": 4000
+                                  },
+                                  "omittedSections": {
                                     "type": "array",
                                     "items": {
                                       "type": "string",
-                                      "maxLength": 1024
+                                      "maxLength": 64
                                     },
-                                    "maxItems": 64
+                                    "maxItems": 32
+                                  },
+                                  "handoff": {
+                                    "type": "object",
+                                    "required": [
+                                      "kind"
+                                    ],
+                                    "properties": {
+                                      "kind": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "transition"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "return"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "from": {
+                                        "type": "object",
+                                        "required": [
+                                          "step",
+                                          "attempt"
+                                        ],
+                                        "properties": {
+                                          "step": {
+                                            "type": "string",
+                                            "maxLength": 128
+                                          },
+                                          "attempt": {
+                                            "type": "integer",
+                                            "minimum": 1
+                                          },
+                                          "title": {
+                                            "type": "string",
+                                            "maxLength": 512
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      "transition": {
+                                        "type": "string",
+                                        "maxLength": 128
+                                      },
+                                      "label": {
+                                        "type": "string",
+                                        "maxLength": 256
+                                      },
+                                      "result": {
+                                        "type": "string",
+                                        "maxLength": 128
+                                      },
+                                      "feedback": {
+                                        "type": "string",
+                                        "maxLength": 8192
+                                      },
+                                      "artifacts": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "maxLength": 1024
+                                        },
+                                        "maxItems": 64
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "proposalId",
+                                  "taskId",
+                                  "answer"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "specflow-task-change-answer"
+                                    ]
+                                  },
+                                  "proposalId": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                  },
+                                  "taskId": {
+                                    "type": "string",
+                                    "maxLength": 128
+                                  },
+                                  "answer": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "allowed"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "denied"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "outdated"
+                                        ]
+                                      }
+                                    ]
                                   }
                                 },
                                 "additionalProperties": false
                               }
-                            },
-                            "additionalProperties": false
+                            ]
                           },
                           "delivery": {
                             "type": "string",

@@ -24,6 +24,21 @@ describe('the change of its Task an agent asks for', () => {
     ]);
   });
 
+  it('replaces the whole text when nearly every line changed, without comparing for long', () => {
+    const text = (word: string, end: string) =>
+      Array.from({ length: 5000 }, (_, index) => `${word} ${String(index)}`).join('\n') + end;
+    const lines = taskChangePatch(text('old', '\n'), text('new', '')).split('\n');
+
+    expect(lines.slice(1, 5)).toEqual([
+      '--- a/task.md',
+      '+++ b/task.md',
+      '@@ -1,5000 +1,5000 @@',
+      '-old 0',
+    ]);
+    expect(lines.slice(5003, 5005)).toEqual(['-old 4999', '+new 0']);
+    expect(lines.slice(-3)).toEqual(['+new 4999', '\\ No newline at end of file', '']);
+  });
+
   it.each([
     [refusal('WORKFLOW_STATE_CONFLICT'), `${failed}.other`],
     [refusal('WORKFLOW_ACTOR_NOT_ALLOWED'), `${failed}.forbidden`],

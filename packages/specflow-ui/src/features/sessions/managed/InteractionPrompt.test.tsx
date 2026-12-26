@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { act, render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Interaction } from '@nevo/specflow-contracts/sessions';
 import { StoryLocalization } from '../../../i18n/StoryLocalization';
@@ -149,5 +149,32 @@ describe('multi-select question', () => {
     cleanup();
     renderPrompt(question({ maxSelections: 2 }), true);
     expect(screen.getByRole('checkbox', { name: 'Alpha' })).toHaveProperty('disabled', true);
+  });
+});
+
+describe('a card with more than it shows', () => {
+  it('is a tab stop only while it overflows, so the keyboard scrolls it', () => {
+    let resized: () => void = () => undefined;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe = vi.fn();
+        disconnect = vi.fn();
+      },
+    );
+    renderPrompt(question());
+    const area = screen.getByRole('heading', { name: 'Response required' }).parentElement!
+      .parentElement!;
+    act(() => resized());
+    expect(area.hasAttribute('tabindex')).toBe(false);
+
+    Object.defineProperty(area, 'scrollHeight', { value: 500 });
+    act(() => resized());
+    expect(area.tabIndex).toBe(0);
+    expect(screen.getByRole('group', { name: 'Response required' })).toBe(area);
+    vi.unstubAllGlobals();
   });
 });

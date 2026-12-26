@@ -877,7 +877,9 @@ type HandedOff = 'here' | 'elsewhere' | 'owner' | 'rework';
 function reviewHereSession(handedOff: HandedOff = 'here'): SessionSnapshot {
   const reviewAttempt = handedOff === 'here' || handedOff === 'rework' ? 1 : 2;
   const served = finishedSession();
-  const brief = served.entries.find((entry) => entry.origin?.kind === 'specflow-step-brief')!;
+  const brief = served.entries
+    .map(({ origin }) => origin)
+    .find((origin) => origin?.kind === 'specflow-step-brief')!;
   const implementationTurn = served.entries.at(-1)!.turnId;
 
   return {
@@ -889,7 +891,7 @@ function reviewHereSession(handedOff: HandedOff = 'here'): SessionSnapshot {
           kind: 'request',
           text: 'Review of the change.',
           origin: {
-            ...brief.origin!,
+            ...brief,
             step: { id: 'review', title: 'Review' },
             attempt: reviewAttempt,
           },

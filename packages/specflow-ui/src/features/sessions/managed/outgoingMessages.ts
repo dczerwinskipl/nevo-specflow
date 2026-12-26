@@ -11,6 +11,10 @@ export interface ConversationPoint {
   readonly messageIds: ReadonlySet<string>;
 }
 
+/** A request that may carry a message sent here: not an answer to a change of the agent's Task. */
+export const isSentRequest = ({ kind, origin }: ConversationEntry): boolean =>
+  kind === 'request' && origin?.kind !== 'specflow-task-change-answer';
+
 /** A message sent here that the conversation shows until the Runtime's own copy of it arrives. */
 export interface OutgoingMessage {
   /** As the conversation shows it; its id is the request's. */
@@ -85,12 +89,12 @@ export function withArrived<
   };
 
   const entries = snapshot.entries.map((entry) => {
-    if (entry.kind !== 'request') {
+    if (!isSentRequest(entry)) {
       return entry;
     }
 
     const { origin } = entry;
-    if (origin) {
+    if (origin?.kind === 'specflow-step-brief') {
       take(
         entry.id,
         (message) =>

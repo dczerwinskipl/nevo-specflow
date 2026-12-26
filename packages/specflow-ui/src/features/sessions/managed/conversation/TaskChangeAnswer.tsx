@@ -10,7 +10,10 @@ const ANSWERS = {
 
 type AnsweredState = keyof typeof ANSWERS;
 
-/** The owner's answers to the changes of its Task the agent proposed, by the message that carries each. */
+/**
+ * The owner's answers to the changes of its Task the agent proposed, by the message that carries each
+ * while the agent did not get it. A delivered one says itself what it is (its entry's `origin`).
+ */
 export function taskChangeAnswers(
   changes: readonly AgentTaskChange[] | undefined,
 ): ReadonlyMap<string, AnsweredState> {

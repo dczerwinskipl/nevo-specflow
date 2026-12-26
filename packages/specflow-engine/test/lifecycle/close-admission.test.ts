@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 
 import { branchProblems, type BranchToMerge } from '../../src/specs/lifecycle/admission/checks';
+import { mergeDivergentInScratch } from '../../src/version-control/git/integration-scratch';
 import { commitStaged, createGitTestProject, git } from '../support/git-project';
 
 /** One repository; every case branches from `base` and compares commits only. */
@@ -81,6 +82,26 @@ it('reports a clean merge that would change the files of the closing Specificati
   expect(await blockers(source, target, 'worktree-close')).toEqual([
     { kind: 'merge-conflict', paths: ['specs/active/own/overview.md'], count: 1 },
   ]);
+});
+
+it('merges an archive that empties specs/active with a file the target added there', async () => {
+  git(root, 'switch', '-q', '-C', 'feature', base);
+  await mkdir(join(root, 'specs/archive'), { recursive: true });
+  git(root, 'mv', 'specs/active/own', 'specs/archive/own');
+  git(root, 'mv', 'specs/active/other', 'specs/archive/other');
+  commitStaged(root, 'archive');
+  const sourceCommit = git(root, 'rev-parse', 'HEAD');
+  const targetCommit = await commitOn('main', { 'specs/active/README.md': 'main\n' }, base);
+
+  expect(
+    await mergeDivergentInScratch({
+      scratchRoot: root,
+      sourceCommit,
+      targetCommit,
+      hooksDirectory: join(root, 'no-hooks'),
+    }),
+  ).toMatchObject({ status: 'candidate' });
+  expect(git(root, 'ls-files', 'specs')).toContain('specs/active/README.md');
 });
 
 it('recognizes content merged outside SpecFlow, on the target or only on its upstream', async () => {

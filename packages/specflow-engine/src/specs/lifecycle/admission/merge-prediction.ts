@@ -1,4 +1,5 @@
 import { executeGit, PATH_LIST_MAX_OUTPUT_BYTES } from '../../../git/process';
+import { KEEP_ADDED_FILES_IN_PLACE } from '../../../version-control/git/integration-scratch';
 import { diffPaths } from './branch-contents';
 
 /**
@@ -16,7 +17,16 @@ export async function predictMergeConflicts(
 ): Promise<readonly string[]> {
   const merged = await executeGit(
     root,
-    ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', target, source],
+    [
+      ...KEEP_ADDED_FILES_IN_PLACE,
+      'merge-tree',
+      '--write-tree',
+      '--name-only',
+      '--no-messages',
+      '-z',
+      target,
+      source,
+    ],
     { maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES },
   );
   const [tree, ...conflicts] = merged.stdout.split('\0').filter(Boolean);

@@ -58,6 +58,7 @@ describe('the artifacts a finish hands over', () => {
           type: 'ux',
           content: Buffer.from('<p>Page</p>'),
           origin: { ref: `artifact:${ID}@2`, sessionId: 'session-earlier' },
+          files: [],
         },
         artifact: { title: 'Reschedule a visit', version: 2 },
       },
@@ -88,6 +89,96 @@ describe('the artifacts a finish hands over', () => {
     expect(
       await fileOf({ type: 'image', mediaType: 'image/jpeg', content: PNG }, 'shot.jpeg'),
     ).toEqual(PNG);
+  });
+
+  it('brings the pictures of a page along as files, with who made them', async () => {
+    const photo = {
+      artifactId: '22222222-2222-4222-8222-222222222222',
+      version: 1,
+      title: "Zoë's café *(evening)* (pexels 1)",
+      mediaType: 'image/jpeg' as const,
+      data: Buffer.from('jpeg'),
+      credit: {
+        source: 'Pexels',
+        page: 'https://www.pexels.com/photo/1/',
+        author: 'Ann [x](http://evil.test)',
+        licence: 'CC BY 4.0',
+        licencePage: 'https://creativecommons.org/licenses/by/4.0/',
+      },
+    };
+    const own = {
+      ...photo,
+      artifactId: '33333333-3333-4333-8333-333333333333',
+      title: 'Plan',
+      mediaType: 'image/png' as const,
+      data: PNG,
+      credit: undefined,
+    };
+    const { credit: _credit, ...plan } = own;
+    const reference = `artifact:${photo.artifactId}`;
+    const stored = {
+      text: `<img src="${reference}"><img src="${reference}@1"><img src="artifact:${own.artifactId}">`,
+      styles: Buffer.from(`a{background:url(${reference})}`),
+      pictures: [
+        { ...photo, reference },
+        { ...photo, reference: `${reference}@1` },
+        { ...plan, reference: `artifact:${own.artifactId}` },
+      ],
+    };
+    const handOver = async (path: string, toTask: boolean) => {
+      const [handedOver] = await handedOverDocuments(
+        artifacts(stored),
+        'session-now',
+        [`${ID}@2=${path}:ux`],
+        toTask,
+      );
+
+      return handedOver!.document;
+    };
+
+    const file = 'zoe-s-cafe-evening-pexels-1-22222222.jpg';
+    const document = await handOver('mocks/My page (1).html', false);
+    const beside = 'My%20page%20%281%29-photos';
+    expect(String(document.content)).toBe(
+      `<!doctype html><meta charset="utf-8"><style>a{background:url(${beside}/${file})}</style><img src="${beside}/${file}"><img src="${beside}/${file}"><img src="${beside}/plan-33333333.png">`,
+    );
+    const session = { sessionId: 'session-earlier' };
+    expect(document.files).toEqual([
+      {
+        path: `mocks/My page (1)-photos/${file}`,
+        content: photo.data,
+        origin: { ref: `${reference}@1`, ...session },
+      },
+      {
+        path: 'mocks/My page (1)-photos/plan-33333333.png',
+        content: PNG,
+        origin: { ref: `artifact:${own.artifactId}@1`, ...session },
+      },
+      {
+        path: 'mocks/My page (1)-photos/SOURCES.md',
+        content: expect.any(Buffer) as Buffer,
+        origin: { ref: `artifact:${ID}@2`, ...session },
+      },
+    ]);
+    expect(String(document.files!.at(-1)!.content)).toBe(
+      [
+        '# Photographs of My page (1).html',
+        '',
+        'File, author, licence and page.',
+        '',
+        `- \`${file}\`: Ann \\[x\\](http://evil.test), [CC BY 4.0](<https://creativecommons.org/licenses/by/4.0/>), Pexels: <https://www.pexels.com/photo/1/>`,
+        '',
+      ].join('\n'),
+    );
+
+    // The folder of a Task holds no folders.
+    const task = await handOver('page.html', true);
+    expect(String(task.content)).toContain(`<img src="page-photos-${file}">`);
+    expect(task.files!.map(({ path }) => path)).toEqual([
+      `page-photos-${file}`,
+      'page-photos-plan-33333333.png',
+      'page-photos-SOURCES.md',
+    ]);
   });
 
   it.each<[string, Parameters<typeof artifacts>[0], string, string]>([

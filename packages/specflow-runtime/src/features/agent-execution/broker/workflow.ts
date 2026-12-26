@@ -187,6 +187,7 @@ export function createEngineBrokerWorkflow(open: {
         open.artifacts(),
         binding.sessionId,
         input.artifacts ?? [],
+        binding.scope.taskId !== undefined,
       );
       const result = await proposeAgentFinishWithDocuments(await open.attempts(), {
         turn: attemptTurn(binding),

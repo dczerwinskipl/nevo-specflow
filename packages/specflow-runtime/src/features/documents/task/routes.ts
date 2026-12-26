@@ -184,7 +184,12 @@ export const taskDocumentRoutes: FastifyPluginCallback<TaskDocumentRoutesOptions
     documentRoute((request, reply) => {
       const { specId, taskId, documentId } = request.params;
 
-      return sendFramedDocument(request, reply, async () => open(specId, taskId, documentId));
+      return sendFramedDocument(
+        request,
+        reply,
+        async () => open(specId, taskId, documentId),
+        options.source?.pictures?.bind(options.source, specId, taskId),
+      );
     }),
   );
 

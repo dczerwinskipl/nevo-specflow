@@ -1,13 +1,24 @@
+import { posix } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { Type } from 'typebox';
 import { AuthorizationForbiddenErrorResponseSchema } from '@nevo/specflow-contracts/authorization';
-import { DocumentError, TEXT_CONTENT_MAX_BYTES, type OpenedDocument } from '@nevo/specflow-engine';
+import {
+  DocumentError,
+  TEXT_CONTENT_MAX_BYTES,
+  type DocumentPicture,
+  type OpenedDocument,
+} from '@nevo/specflow-engine';
 
 import { matchesEtag, sendNotModified } from '../../../server/etag';
 import { contractRef } from '../../../server/shared-contracts';
-import { framedHtmlRefusal, framedHtmlResponse, sendFramedHtml } from '../../agent-html';
+import {
+  framedHtmlRefusal,
+  framedHtmlResponse,
+  pictureReferences,
+  sendFramedHtml,
+} from '../../agent-html';
 import { rawEtag, rawNotModifiedHeaders, rawResponseHeaders } from './raw-headers';
 import { documentReadErrorResponses } from './route-support';
 
@@ -89,6 +100,41 @@ export function sendRawDocument<R extends FastifyReply>(
     .send(opened.stream);
 }
 
+/** The images at these paths, relative to the folder of the Specification or Task. */
+export type ReadDocumentPictures = (
+  paths: readonly string[],
+) => Promise<ReadonlyMap<string, DocumentPicture>>;
+
+/** The path an address in the page at `page` leads to; `undefined` when it leaves the folder. */
+function pathBeside(page: string, address: string): string | undefined {
+  let path: string;
+  try {
+    path = posix.join(posix.dirname(page), decodeURIComponent(address));
+  } catch {
+    return undefined;
+  }
+
+  return address.startsWith('/') || path.startsWith('../') ? undefined : path;
+}
+
+/** The images of the project the page refers to by relative paths, by the address it writes. */
+async function picturesOf(page: string, content: Buffer, read: ReadDocumentPictures) {
+  const paths = pictureReferences([content.toString('utf8')]).files.flatMap((address) => {
+    const path = pathBeside(page, address);
+
+    return path === undefined ? [] : [[address, path] as const];
+  });
+  const found = paths.length > 0 ? await read(paths.map(([, path]) => path)) : undefined;
+
+  return new Map(
+    paths.flatMap(([address, path]) => {
+      const picture = found?.get(path);
+
+      return picture ? [[address, picture] as const] : [];
+    }),
+  );
+}
+
 /**
  * An `.html` document as the document of a sandboxed frame, isolated like an artifact: a file of
  * the repository is trusted no more than what an agent published. Any other document has no such
@@ -98,6 +144,7 @@ export function sendFramedDocument(
   request: FastifyRequest,
   reply: FastifyReply,
   open: () => Promise<OpenedDocument>,
+  readPictures?: ReadDocumentPictures,
 ) {
   return sendFramedHtml(request, reply, async () => {
     const { metadata, stream } = await open();
@@ -113,6 +160,12 @@ export function sendFramedDocument(
       throw new DocumentError('DOCUMENT_TOO_LARGE', 'The document is too large to be shown.');
     }
 
-    return { content: await buffer(stream), styles: undefined };
+    const content = await buffer(stream);
+
+    return {
+      content,
+      styles: undefined,
+      ...(readPictures ? { pictures: await picturesOf(metadata.path, content, readPictures) } : {}),
+    };
   });
 }

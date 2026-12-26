@@ -151,6 +151,7 @@ export {
   readDocumentOperationStatus,
   type DocumentChangeListingRow,
   type OperationStatusOptions,
+  type DocumentPicture,
   type OpenedDocument,
   type OpenedDocumentMetadata,
   type RegisteredDocumentSummary,

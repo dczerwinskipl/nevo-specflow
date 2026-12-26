@@ -89,8 +89,8 @@ export interface DocumentPicture {
 
 /**
  * The images of a Specification or Task at `paths`, relative to its folder. A path without one, or
- * that does not name a regular image file inside the folder, is left out. `maxBytes` is for all of
- * them: beyond it `DOCUMENT_TOO_LARGE`, before the file is read.
+ * that does not name a regular image file inside the folder, is left out; so is one that does not fit
+ * any more into `maxBytes`, which is for all of them.
  */
 export async function readDocumentPictures(
   engine: SpecFlowEngine,
@@ -112,17 +112,16 @@ export async function readDocumentPictures(
     }
 
     const outcome = await withOpenFile(fs, loaded.rootDir, path, async ({ handle, stat }) => {
-      total += Number(stat.size);
-      if (total > maxBytes) {
-        throw new DocumentError(
-          'DOCUMENT_TOO_LARGE',
-          `The images of this page have more than ${String(Math.floor(maxBytes / 1024 / 1024))} MiB together.`,
-        );
+      if (total + Number(stat.size) > maxBytes) {
+        return undefined;
       }
 
-      return handle.readFile();
+      const data = await handle.readFile();
+      total += data.length;
+
+      return data;
     });
-    if (outcome.state === 'opened') {
+    if (outcome.state === 'opened' && outcome.value) {
       pictures.set(path, {
         mediaType: classifyContent(extensionOf(path), outcome.value).mediaType,
         data: outcome.value,

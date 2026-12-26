@@ -95,13 +95,18 @@ interactive element where plain presentation of information is enough.
 
 1. **A clickable row or card is clickable as a whole.** The title is the primary link, stretched
    over the row (or the whole row is the link); hover and focus-visible tint the whole row.
-   - **With a mouse, on a wide layout, it carries no trailing arrow**: the hover state, the pointer
-     and the link text already say that it opens.
-   - **In the phone layout and on touch devices (`hover: none`) it ends with a chevron**, because
-     hover and the pointer do not exist there. The chevron is small, points right, uses
-     `content-muted` and is hidden from assistive technology. It is part of the row, not a control
-     of its own. Every row of the list that opens another page has it, and no other row does: a row
-     that opens nothing and a row that unfolds in place never get one.
+   - **With a mouse, outside the phone layout, it carries no trailing arrow**: the hover state, the
+     pointer and the link text already say that it opens.
+   - **In the stacked (phone) layout, and on touch devices of any width (`hover: none`), tablets
+     included, a row that opens another page ends with a chevron**, because touch has no hover and
+     no pointer to say so. A narrow desktop window has the phone layout, so it shows the chevron
+     too; a narrow pane beside another one is not the phone layout.
+   - The chevron is small, points right, uses `content-muted` and is hidden from assistive
+     technology. It is part of the row's link, not a control of its own. Every row of the list that
+     opens another page has it, and no other row does: not a row that opens nothing, one that only
+     contains a link, or one that unfolds in place.
+   - In a row that also has an actions menu ("...") both stay. The chevron ends the link, and the
+     menu keeps its own button after it, at the edge of the row.
 2. **A chevron at the leading edge means a disclosure**: expanding or collapsing hidden content
    (Technical details, a group of rows, a tree node, "Show all"). It turns, right when closed and
    down when open: `Collapsible`, the group headers and the documents tree all follow this. A
@@ -184,8 +189,8 @@ Before accepting a repeated item treatment, verify:
 3. Are utility/trailing affordances semantically consistent with sibling collections?
 4. Does state change meaning without inventing a new row hierarchy?
 5. If the row grammar differs materially, is the user-facing reason documented?
-   Does every clickable row follow the interaction grammar (whole-row target, a trailing
-   chevron only where there is no hover and only on rows that open another page, a leading chevron
-   only for a real disclosure, no empty actions menu)?
+   Does every clickable row follow the interaction grammar (whole-row target; in the phone
+   layout and on touch devices a trailing chevron on every row that opens another page and on no
+   other row, elsewhere none; a leading chevron only for a real disclosure; no empty actions menu)?
 6. Are geometry, tracks, spacing, containment, separators, and responsive behavior delegated to
    `design-system.principles.layout-and-containment`?

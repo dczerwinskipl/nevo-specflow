@@ -674,7 +674,7 @@ describe('Run with agent dialog', () => {
 
     const dialog = await openDialog();
     const alert = within(dialog)
-      .getByText('Commit or undo these changes first')
+      .getByText('Some files are not committed')
       .closest<HTMLElement>('[role=status]')!;
     expect(within(alert).getByText('scratch-notes.txt')).toBeTruthy();
     expect(within(alert).getByText('src/auth/refresh.ts')).toBeTruthy();
@@ -684,7 +684,7 @@ describe('Run with agent dialog', () => {
     fireEvent.click(within(alert).getByRole('button', { name: 'Check again' }));
     await waitFor(() => expect(check).toHaveBeenCalledTimes(2));
     await waitFor(() =>
-      expect(within(dialog).queryByText('Commit or undo these changes first')).toBeNull(),
+      expect(within(dialog).queryByText('Some files are not committed')).toBeNull(),
     );
     await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
   });
@@ -892,7 +892,7 @@ describe('Run with agent dialog', () => {
     const dialog = await openDialog();
     fireEvent.click(footerOf(dialog)[1]!);
     const alert = await within(dialog).findByRole('alert');
-    expect(within(alert).getByText('Commit or undo these changes first')).toBeTruthy();
+    expect(within(alert).getByText('Some files are not committed')).toBeTruthy();
     expect(within(alert).getByText('scratch-notes.txt')).toBeTruthy();
     expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
     await waitFor(() =>
@@ -1295,7 +1295,7 @@ describe('Hand to agent', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Hand to agent' }));
     const dialog = await screen.findByRole('dialog');
-    expect(await within(dialog).findByText('Commit or undo your changes first')).toBeTruthy();
+    expect(await within(dialog).findByText('Some files are not committed')).toBeTruthy();
     expect(within(dialog).getByText('src/auth/refresh.ts')).toBeTruthy();
     expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
     expect(startAgent).not.toHaveBeenCalled();
@@ -1717,7 +1717,7 @@ describe('waiting for the checkout', () => {
     // The Turn left files behind.
     check.mockResolvedValue(checkOf({ ...agentOptions.dirty, session: option.session! }));
     await stream.end();
-    await within(dialog).findByText('Commit or undo these changes first');
+    await within(dialog).findByText('Some files are not committed');
     expect(dialog.textContent).not.toContain('It has finished');
     expect(dialog.textContent).not.toContain('The agent did not start');
     expect(noticesOf(dialog)).toHaveLength(0);

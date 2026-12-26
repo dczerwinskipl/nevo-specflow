@@ -250,7 +250,7 @@ export function AgentBlocker({
       <InlineNote
         role={liveRole}
         tone="attention"
-        title={title}
+        title={t('workflowExecution.close.uncommitted.title')}
         actions={
           onCheckAgain ? (
             <CheckAgainButton checking={checking} onCheckAgain={onCheckAgain} />

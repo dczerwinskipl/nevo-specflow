@@ -849,9 +849,9 @@ action order. Then, in order:
    is sent; in the secondary look while it only waits, for the checkout or the selected session, below,
    and while no agent or model is chosen). A refusal of the start that names the agent or the dirty checkout is shown as the same
    blocker (announced as an alert); any other refusal is explained in its own words and code.
-   Uncommitted files take a title, one line and **Check again** here; the explanation, the paths and
-   the checkout's folder are behind **View 3 files**, closed at first. On Create's page the same
-   blocker shows everything.
+   Uncommitted files read as in the Close dialog: "Some files are not committed", one line and
+   **Check again**; the explanation, the paths and the checkout's folder are behind **View 3 files**,
+   closed at first. On a page the same blocker has its own title (below) and shows everything.
    - **Commit or undo these changes first** (uncommitted changes): the files changed outside
      SpecFlow and are not committed; the agent starts from a committed checkout so that everything
      that changes afterwards is its own work; documents and tasks SpecFlow saved itself do not
@@ -1927,7 +1927,7 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   blockers, the Session and the commit note. No reason is asked. When findings have answers of the
   owner, it says that the agent gets them, how many are marked as fixed and disputed, and how many are
   left for the agent.
-- **Commit or undo your changes first**: the checkout has uncommitted changes besides SpecFlow's own
+- **Some files are not committed**: the checkout has uncommitted changes besides SpecFlow's own
   workflow state (the owner's work in the step, a document not committed yet). The agent's attempt
   would count them as its own work, so they are named before anything is sent (five paths, then "and
   N more", the checkout's folder with **Copy path**), "Commit your work, or undo what you do not

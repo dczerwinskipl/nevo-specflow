@@ -19,8 +19,11 @@ export function CheckAgainButton({
       className="mt-1"
       onClick={onCheckAgain}
       disabled={checking}
+      aria-busy={checking}
     >
-      {t('workflowExecution.agent.checkAgain')}
+      {checking
+        ? t('workflowExecution.agent.checkingAgain')
+        : t('workflowExecution.agent.checkAgain')}
     </Button>
   );
 }

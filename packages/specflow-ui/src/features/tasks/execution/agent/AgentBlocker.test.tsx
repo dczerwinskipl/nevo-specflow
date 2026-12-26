@@ -10,14 +10,19 @@ afterEach(cleanup);
 const RUNTIME_LIMIT =
   '3 agents are already working in this project, as many as it allows at once (sessions.maxConcurrentAgents: 3).';
 
-function renderBlocker(option: UnavailableAgent, locale: 'en' | 'pl' = 'en', inDialog = false) {
+function renderBlocker(
+  option: UnavailableAgent,
+  locale: 'en' | 'pl' = 'en',
+  inDialog = false,
+  checking = false,
+) {
   return render(
     <LocalizationProvider instance={createSpecFlowI18n(locale)}>
       <AgentBlocker
         option={option}
         step="Implementation"
         role="Implementer agent"
-        checking={false}
+        checking={checking}
         inDialog={inDialog}
         onCheckAgain={() => undefined}
       />
@@ -177,6 +182,7 @@ describe('AgentBlocker', () => {
         true,
       );
 
+      expect(screen.getByText('Some files are not committed')).toBeTruthy();
       expect(screen.getByText(line).closest('[hidden]')).toBeNull();
       expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
       expect(screen.getByText('a.ts').closest('[hidden]')).not.toBeNull();
@@ -187,6 +193,19 @@ describe('AgentBlocker', () => {
       expect(screen.getByText(explanation).closest('[hidden]')).toBeNull();
     },
   );
+
+  it('says in a dialog that it checks again', () => {
+    renderBlocker(
+      { kind: 'unavailable', reason: 'dirty-baseline', paths: ['a.ts'], count: 1 },
+      'en',
+      true,
+      true,
+    );
+
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Checking…' });
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute('aria-busy')).toBe('true');
+  });
 
   it('says which other workflow changes to commit from Repository before an agent starts', () => {
     const run = 'specs/active/s/.execution/tasks/b.yaml';

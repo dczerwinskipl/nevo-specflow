@@ -200,11 +200,12 @@ function SimpleBlocker({
       );
     case 'git-operation-in-progress':
       return (
-        <Group
-          heading={t('workflowExecution.close.repository.gitOperation.title')}
-          explanation={t('workflowExecution.close.repository.gitOperation.explanation', {
-            checkout: checkoutName(t, blocker.checkout),
-          })}
+        <FilesBehindLink
+          text={
+            blocker.checkout === 'specification'
+              ? t('workflowExecution.close.repository.gitOperation.specification')
+              : t('workflowExecution.close.repository.gitOperation.integrationTarget')
+          }
         />
       );
     case 'branch-detached':

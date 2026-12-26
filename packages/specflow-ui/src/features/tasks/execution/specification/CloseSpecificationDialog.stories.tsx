@@ -403,6 +403,32 @@ export const ArchivedConflict: Story = {
   },
 };
 
+/** An update of the branch waits in conflicts: it is finished in Repository, not asked for again. */
+export const ArchivedUpdateNotFinished: Story = {
+  args: answers({
+    ...notMergedClose,
+    refusal: {
+      code: 'CLOSE_PREFLIGHT',
+      reason: 'repository',
+      message: '',
+      repository: [
+        { kind: 'git-operation-in-progress', checkout: 'specification' },
+        { kind: 'merge-conflict', paths: ['src/auth/session.ts'], count: 1 },
+      ],
+    },
+  }),
+  play: async ({ canvasElement }) => {
+    const dialog = await openFromNow(canvasElement);
+    await userEvent.click(await dialog.findByRole('button', CONFIRM));
+    await expect(
+      await dialog.findByText(
+        'A merge or rebase on this branch is not finished. Finish or abort it.',
+      ),
+    ).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Open repository' })).toBeVisible();
+  },
+};
+
 /** Archived and not merged for a reason that is not in the repository: check again. */
 export const ArchivedAgentWorking: Story = {
   args: answers({

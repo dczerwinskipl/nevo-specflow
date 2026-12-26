@@ -3536,8 +3536,8 @@
           "explanation": "Close integrates the specification into {{expected}}, but the checkout of {{expected}} is on {{branch}}. Switch it back to {{expected}}, then check again."
         },
         "gitOperation": {
-          "title": "Unfinished Git operation",
-          "explanation": "A merge, rebase, cherry-pick or revert is still in progress in {{checkout}}. Finish or abort it, then check again."
+          "specification": "A merge or rebase on this branch is not finished. Finish or abort it.",
+          "integrationTarget": "A merge or rebase is not finished in the folder this branch merges into. Finish or abort it."
         },
         "detached": {
           "title": "Not on a branch",

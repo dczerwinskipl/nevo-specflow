@@ -3536,8 +3536,8 @@
           "explanation": "Zamknięcie integruje specyfikację z {{expected}}, ale katalog roboczy {{expected}} jest na {{branch}}. Przełącz go z powrotem na {{expected}} i sprawdź ponownie."
         },
         "gitOperation": {
-          "title": "Niedokończona operacja Git",
-          "explanation": "Wciąż trwa scalanie, rebase, cherry-pick albo revert ({{checkout}}). Dokończ je lub przerwij i sprawdź ponownie."
+          "specification": "Merge albo rebase na tej gałęzi nie jest dokończony. Dokończ go albo przerwij.",
+          "integrationTarget": "W folderze, do którego trafia ta gałąź, trwa merge albo rebase. Dokończ go albo przerwij."
         },
         "detached": {
           "title": "Poza gałęzią",

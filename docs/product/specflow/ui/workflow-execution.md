@@ -594,9 +594,10 @@ about.
     **Copy setting** stays off with "Choose a branch first" until then. No branch (`main` included)
     is ever assumed. Without any local branch the list reads "No local branch can receive it". The
     choice is not saved: the person edits the file, then checks again.
-  - **Integration checkout on another branch**, **Unfinished Git operation**, **Not on a branch**:
-    what holds the Close and what to do. A Git operation in the checkout of the Specification, such as a
-    branch update that waits in conflicts, has **Open repository** (primary) and **Check again**.
+  - **A merge or rebase that is not finished:** one line, about this branch or about the folder it merges
+    into. On this branch, for example a branch update that waits in conflicts, it has **Open repository**
+    (primary) and **Check again**.
+  - **Integration checkout on another branch**, **Not on a branch**: what holds the Close and what to do.
 
   "Abandon instead" is not offered while only repository problems remain (abandoning needs a Close, which
   meets the same checks). The footer has **Dismiss** (secondary) and **Check again** (primary, last in the

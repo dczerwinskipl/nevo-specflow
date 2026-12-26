@@ -33,8 +33,8 @@ const RETURNED_TEXT_BYTES = 48 * 1024;
 type Content = CallToolResult['content'];
 const text = (value: string): Content[number] => ({ type: 'text', text: value });
 
-/** One line of facts: of a read, it alone goes to the transcript (`artifactToolOutput`). */
-const facts = (artifact: ArtifactVersion) =>
+/** One line of facts: of a read and a look, it alone goes to the transcript (`artifactToolOutput`). */
+const facts = (artifact: ArtifactVersion, seen?: Record<string, string | number>) =>
   JSON.stringify({
     id: artifact.artifactId,
     version: artifact.version,
@@ -42,6 +42,7 @@ const facts = (artifact: ArtifactVersion) =>
     title: artifact.title,
     mediaType: artifact.mediaType,
     bytes: artifact.bytes,
+    ...seen,
   });
 
 /** One line of a list: what `artifactId` and `type` of a publication need, and the reference. */
@@ -96,7 +97,12 @@ function contentOf({ artifact, data, offset }: ArtifactContent): Content {
     : [{ type: 'image', data: data.toString('base64'), mimeType: artifact.mediaType }];
 }
 
-async function call(port: TurnArtifacts, name: ArtifactToolName, input: unknown): Promise<Content> {
+async function call(
+  port: TurnArtifacts,
+  name: ArtifactToolName,
+  input: unknown,
+  cancelled: AbortSignal,
+): Promise<Content> {
   switch (name) {
     case 'publish_artifact': {
       const artifact = await port.publish(input);
@@ -138,6 +144,24 @@ async function call(port: TurnArtifacts, name: ArtifactToolName, input: unknown)
         ...contentOf(read),
       ];
     }
+
+    case 'view_artifact': {
+      const { artifact, width, height, theme, parts, report, pictures } = await port.view(
+        input,
+        cancelled,
+      );
+      const shown = `${String(parts.from)}-${String(parts.to)} of ${String(parts.of)}`;
+
+      return [
+        text(facts(artifact, { width, height, theme, parts: shown })),
+        text(report),
+        ...pictures.map(({ data, mediaType }): Content[number] => ({
+          type: 'image',
+          data: data.toString('base64'),
+          mimeType: mediaType,
+        })),
+      ];
+    }
   }
 }
 
@@ -151,27 +175,30 @@ export function createArtifactToolServer(port: TurnArtifacts): Server {
     { capabilities: { tools: {} }, instructions: artifactServerInstructions },
   );
   server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: artifactTools }));
-  server.setRequestHandler(CallToolRequestSchema, async ({ params }): Promise<CallToolResult> => {
-    const name = artifactToolNames.find((tool) => tool === params.name);
-    if (!name) {
-      throw new McpError(ErrorCode.InvalidParams, 'Unknown artifact tool.');
-    }
+  server.setRequestHandler(
+    CallToolRequestSchema,
+    async ({ params }, { signal }): Promise<CallToolResult> => {
+      const name = artifactToolNames.find((tool) => tool === params.name);
+      if (!name) {
+        throw new McpError(ErrorCode.InvalidParams, 'Unknown artifact tool.');
+      }
 
-    try {
-      return { content: await call(port, name, params.arguments ?? {}) };
-    } catch (error) {
-      return {
-        isError: true,
-        content: [
-          text(
-            error instanceof SessionError
-              ? error.message
-              : 'SpecFlow could not do this with the artifact. Go on without it, and say so.',
-          ),
-        ],
-      };
-    }
-  });
+      try {
+        return { content: await call(port, name, params.arguments ?? {}, signal) };
+      } catch (error) {
+        return {
+          isError: true,
+          content: [
+            text(
+              error instanceof SessionError
+                ? error.message
+                : 'SpecFlow could not do this with the artifact. Go on without it, and say so.',
+            ),
+          ],
+        };
+      }
+    },
+  );
 
   return server;
 }

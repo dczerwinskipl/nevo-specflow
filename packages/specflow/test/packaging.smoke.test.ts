@@ -434,7 +434,10 @@ describe('packaged @nevo/specflow — isolated tarball install', () => {
         'package/dist/bin.js',
         'package/dist/session-worker.js',
         'package/dist/antigravity-hook.js',
+        'package/dist/page-drawer.js',
         'package/dist/native/koffi/index.cjs',
+        'package/dist/native/playwright-core/index.js',
+        'package/dist/native/playwright-core/NOTICE',
         'package/dist/native/@koromix/koffi-win32-x64/win32_x64/koffi.node',
         'package/dist/native/@koromix/koffi-win32-arm64/win32_arm64/koffi.node',
         'package/dist/ui/index.html',
@@ -455,6 +458,7 @@ describe('packaged @nevo/specflow — isolated tarball install', () => {
           path === 'package/dist/bin.js' ||
           path === 'package/dist/session-worker.js' ||
           path === 'package/dist/antigravity-hook.js' ||
+          path === 'package/dist/page-drawer.js' ||
           path.startsWith('package/dist/native/') ||
           path.startsWith('package/dist/ui/') ||
           path.startsWith('package/dist/definitions/'),
@@ -486,6 +490,9 @@ describe('packaged @nevo/specflow — isolated tarball install', () => {
     expect(notices).toContain(`react-dom ${declaredDependencyVersion('specflow-ui', 'react-dom')}`);
     expect(notices).toContain(
       `@tanstack/react-router ${declaredDependencyVersion('specflow-ui', '@tanstack/react-router')}`,
+    );
+    expect(notices).toContain(
+      `playwright-core ${declaredDependencyVersion('specflow-runtime', 'playwright-core')}`,
     );
     // esbuild is build-only — its code is not in the bundle, so it is not listed.
     expect(notices).not.toMatch(/esbuild/i);

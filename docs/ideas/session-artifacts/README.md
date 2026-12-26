@@ -23,6 +23,7 @@ related:
   - product.specflow.ui.full-session
   - adr.0031-agent-notes
   - adr.0043-session-artifacts
+  - ideas.agent-view-and-web
 ---
 
 # Session artifacts
@@ -142,6 +143,9 @@ versions, references and storage live in that service. A provider adapter only c
 | `publish_artifact` | `title`, `type`, `content` or `path`, optional `styles` and `artifactId` | The reference to paste                                              |
 | `list_artifacts`   | none                                                                     | Those of the Session and its Specification, each with its reference |
 | `read_artifact`    | `id`, optional `version` and `offset`                                    | The content and the reference; a long text in parts                 |
+
+A fourth operation, `view_artifact`, came later with
+[agent view and web](../agent-view-and-web/README.md).
 
 - `content` goes directly to the Runtime; nothing is written to the repository first [owner].
 - `path` is for files that already exist in the checkout, mostly screenshots. The existing workspace

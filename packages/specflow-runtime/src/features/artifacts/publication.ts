@@ -3,10 +3,12 @@ import {
   ArtifactLimits,
   PublishArtifactSchema,
   ReadArtifactSchema,
+  ViewArtifactSchema,
   type ArtifactMediaType,
   type ArtifactType,
   type PublishArtifact,
   type ReadArtifact,
+  type ViewArtifact,
 } from '@nevo/specflow-contracts/sessions';
 import { redactAgentCapabilityShapes } from '@nevo/specflow-contracts/runtime';
 
@@ -35,7 +37,10 @@ function tooLarge(what: string, limit: string): never {
   throw new SessionError('SESSION_PAYLOAD_TOO_LARGE', `${what} may have at most ${limit}.`);
 }
 
-function problem(schema: typeof PublishArtifactSchema | typeof ReadArtifactSchema, input: unknown) {
+function problem(
+  schema: typeof PublishArtifactSchema | typeof ReadArtifactSchema | typeof ViewArtifactSchema,
+  input: unknown,
+) {
   const [first] = Value.Errors(schema, input);
 
   return first
@@ -77,6 +82,18 @@ export function parseRead(input: unknown): ReadArtifact {
   return Value.Check(ReadArtifactSchema, input)
     ? input
     : refuse(problem(ReadArtifactSchema, input));
+}
+
+export function parseView(input: unknown): ViewArtifact {
+  if (!Value.Check(ViewArtifactSchema, input)) {
+    return refuse(problem(ViewArtifactSchema, input));
+  }
+
+  if (input.part !== undefined && input.area === 'screen') {
+    refuse('Only area "page" has parts.');
+  }
+
+  return input;
 }
 
 function assertNoCapability(text: string): void {

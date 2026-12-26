@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdtemp, mkdir, realpath, rm, symlink } from 'node:fs/promises';
+import { mkdtemp, mkdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { prepareAntigravityPermission } from './permissions';
@@ -90,7 +90,7 @@ describe('native Antigravity hook policy', () => {
       f.hook('call_mcp_tool', { ServerName, ToolName, Arguments: { title: 'Flow' } });
     const written = (file: string) =>
       f.hook('view_file', { AbsolutePath: join(toolDescriptions, 'specflow-artifacts', file) });
-    for (const tool of ['publish_artifact', 'list_artifacts', 'read_artifact']) {
+    for (const tool of ['publish_artifact', 'list_artifacts', 'read_artifact', 'view_artifact']) {
       for (const request of [call(tool), written(tool + '.json'), written('instructions.md')]) {
         const allowed = await prepareAntigravityPermission(request, offered);
         expect(allowed.decision).toEqual({ decision: 'allow' });
@@ -112,6 +112,45 @@ describe('native Antigravity hook policy', () => {
       }),
     ]) {
       await expect(prepareAntigravityPermission(request, offered)).rejects.toThrow();
+    }
+  });
+
+  it('allows reading the pictures its tools returned in this conversation, and nothing beside them', async () => {
+    const f = await fixture();
+    const conversations = join(f.outside, 'brain');
+    const context = { ...f.context, artifactsEnabled: true, conversations };
+    const own = join(conversations, f.context.nativeSessionId, '.system_generated', 'steps', '7');
+    await mkdir(own, { recursive: true });
+    await writeFile(join(own, 'media_0.jpg'), 'picture');
+    const read = (Path: string, more: object = { ImageOptions: { MediaResolution: 'high' } }) =>
+      f.hook('read_file', { Path, ...more });
+    for (const request of [
+      read(join(own, 'media_0.jpg')),
+      f.hook('view_file', { AbsolutePath: join(own, 'media_1.png').replaceAll('\\', '/') }),
+    ]) {
+      const allowed = await prepareAntigravityPermission(request, context);
+      expect(allowed.decision).toEqual({ decision: 'allow' });
+      expect(allowed.fileAccess).toBeUndefined();
+      await allowed.revalidate();
+      await expect(
+        prepareAntigravityPermission(request, { ...context, artifactsEnabled: false }),
+      ).rejects.toThrow();
+    }
+
+    const linked = join(conversations, f.context.nativeSessionId, '.system_generated/steps/8');
+    await symlink(f.outside, linked, 'junction');
+    for (const request of [
+      read(join(own, 'output.txt')),
+      read(join(own, 'media_0.txt')),
+      read(join(own, '..', 'media_0.png')),
+      read(join(own, '..', '..', '..', '..', 'other', '.system_generated/steps/7/media_0.png')),
+      read(join(linked, 'media_0.png')),
+      read(join(own, 'media_0.jpg'), { ImageOptions: { MediaResolution: 'high', Path: 'x' } }),
+      read(join(own, 'media_0.jpg'), { ImageOptions: { MediaResolution: '../x' } }),
+      f.hook('list_dir', { DirectoryPath: join(own, 'media_0.jpg') }),
+      f.hook('write_file', { Path: join(own, 'media_0.jpg'), Content: 'x' }),
+    ]) {
+      await expect(prepareAntigravityPermission(request, context)).rejects.toThrow();
     }
   });
 

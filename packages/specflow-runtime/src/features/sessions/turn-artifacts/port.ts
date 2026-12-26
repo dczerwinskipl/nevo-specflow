@@ -1,4 +1,4 @@
-import type { ArtifactVersion } from '@nevo/specflow-contracts/sessions';
+import type { ArtifactFrameTheme, ArtifactVersion } from '@nevo/specflow-contracts/sessions';
 
 export interface ArtifactContent {
   readonly artifact: ArtifactVersion;
@@ -7,6 +7,23 @@ export interface ArtifactContent {
   readonly hasStyles: boolean;
   /** The byte the agent reads a long text from. */
   readonly offset: number;
+}
+
+/** A look at a version as the user sees it. */
+export interface ArtifactView {
+  readonly artifact: ArtifactVersion;
+  readonly width: number;
+  /** The height of the page, also when the picture shows one window of it. */
+  readonly height: number;
+  readonly theme: ArtifactFrameTheme;
+  /** The parts of the page that the pictures show, from 1, and how many it has. */
+  readonly parts: { readonly from: number; readonly to: number; readonly of: number };
+  /** What the pictures do not tell and how to see more, for the agent. */
+  readonly report: string;
+  readonly pictures: readonly {
+    readonly data: Buffer;
+    readonly mediaType: 'image/png' | 'image/jpeg';
+  }[];
 }
 
 /**
@@ -20,6 +37,8 @@ export interface TurnArtifacts {
   /** The artifacts of the Session and of its Specification, by their latest version. */
   list(): Promise<readonly ArtifactVersion[]>;
   read(input: unknown): Promise<ArtifactContent>;
+  /** Draws a version outside the application; it writes nothing. `cancelled` ends it early. */
+  view(input: unknown, cancelled?: AbortSignal): Promise<ArtifactView>;
 }
 
 /** The Turn the port is bound to, as the Runtime admitted it; never anything the agent says. */

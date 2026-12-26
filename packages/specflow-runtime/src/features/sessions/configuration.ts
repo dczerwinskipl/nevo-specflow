@@ -68,6 +68,11 @@ export interface SessionsFeatureConfig {
    * brief points to `AGENTS.md` at the repository root, when there is one.
    */
   agentInstructions?: string;
+  /**
+   * The browser that draws pages for agents (`sessions.browser.executable`), workstation-local.
+   * Absent: an installed Chrome, Edge or Chromium.
+   */
+  browserExecutable?: string;
 }
 
 /** Three agents in three worktrees: parallel work without saturating a workstation by default. */
@@ -87,15 +92,21 @@ const LOCAL_FILE = '.nevo/local/config.yaml';
 /**
  * Product defaults -> Project config (`.nevo/config.yaml`) -> Local config (`.nevo/local/config.yaml`).
  * Local overrides project for `enabled`, `maxConcurrentAgents`, `agentInstructions`, and
- * per-provider `enabled` / `defaultModeId`. `executable` and `logErrorOutput` are workstation-local only. Legacy project
+ * per-provider `enabled` / `defaultModeId`. `browser`, `executable` and `logErrorOutput` are workstation-local only. Legacy project
  * `providers.<id>.allowed` is
  * accepted as an alias for `enabled` during migration.
  */
 export function parseSessionsFeatureConfig(
   documents: SessionsConfigurationDocuments,
 ): SessionsFeatureConfig {
-  const { enabled, maxConcurrentAgents, agentInstructions, providers, withheld } =
-    resolveSessionsConfiguration(documents);
+  const {
+    enabled,
+    maxConcurrentAgents,
+    agentInstructions,
+    browserExecutable,
+    providers,
+    withheld,
+  } = resolveSessionsConfiguration(documents);
 
   return {
     enabled,
@@ -104,6 +115,7 @@ export function parseSessionsFeatureConfig(
     ...(enabled && withheld.length > 0 ? { withheld } : {}),
     maxConcurrentAgents,
     ...(agentInstructions === undefined ? {} : { agentInstructions }),
+    ...(browserExecutable === undefined ? {} : { browserExecutable }),
   };
 }
 
@@ -111,6 +123,7 @@ export interface ResolvedSessionsConfiguration {
   readonly enabled: boolean;
   readonly maxConcurrentAgents: number;
   readonly agentInstructions?: string;
+  readonly browserExecutable?: string;
   readonly providers: Required<SessionsFeatureConfig['providers']>;
   readonly withheld: readonly WithheldSessionProvider[];
 }
@@ -169,6 +182,9 @@ export function resolveSessionsConfiguration(
     withheld,
     maxConcurrentAgents,
     ...(agentInstructions === undefined ? {} : { agentInstructions }),
+    ...(local.browserExecutable === undefined
+      ? {}
+      : { browserExecutable: local.browserExecutable }),
   };
 }
 
@@ -184,6 +200,7 @@ interface ParsedSessionsLayer {
   readonly enabled?: boolean;
   readonly maxConcurrentAgents?: number;
   readonly agentInstructions?: string;
+  readonly browserExecutable?: string;
   readonly providers: Partial<Record<SessionProviderId, ParsedProviderLayer>>;
 }
 
@@ -195,7 +212,7 @@ function parseLayer(value: unknown, source: 'project' | 'local'): ParsedSessions
   const sessions = record(value, 'sessions');
   onlyKeys(
     sessions,
-    new Set(['enabled', 'providers', 'maxConcurrentAgents', 'agentInstructions']),
+    new Set(['enabled', 'providers', 'maxConcurrentAgents', 'agentInstructions', 'browser']),
     'sessions',
   );
   const enabled = boolean(sessions.enabled, 'sessions.enabled');
@@ -221,6 +238,13 @@ function parseLayer(value: unknown, source: 'project' | 'local'): ParsedSessions
     maxConcurrentAgents = limit;
   }
 
+  if (source === 'project' && sessions.browser !== undefined) {
+    throw new RuntimeConfigError(
+      `sessions.browser names a program of the workstation and cannot be set in ${PROJECT_FILE}. Move it to sessions.browser in ${LOCAL_FILE}.`,
+    );
+  }
+
+  const browserExecutable = browserPath(sessions.browser);
   const providers: Partial<Record<SessionProviderId, ParsedProviderLayer>> = {};
   for (const [providerId, entry] of providerEntries(sessions.providers)) {
     const path = `sessions.providers.${providerId}`;
@@ -291,15 +315,7 @@ function parseLayer(value: unknown, source: 'project' | 'local'): ParsedSessions
         path,
       );
       const providerEnabled = boolean(entry.enabled, `${path}.enabled`);
-      const executable = entry.executable;
-      if (
-        executable !== undefined &&
-        (typeof executable !== 'string' || !isAbsolute(executable) || executable.includes('\0'))
-      ) {
-        throw new RuntimeConfigError(
-          `${path}.executable must be an absolute native executable path.`,
-        );
-      }
+      const executable = executablePath(entry.executable, `${path}.executable`);
 
       const compatibility =
         providerId === 'mock'
@@ -326,8 +342,31 @@ function parseLayer(value: unknown, source: 'project' | 'local'): ParsedSessions
     ...(enabled === undefined ? {} : { enabled }),
     ...(maxConcurrentAgents === undefined ? {} : { maxConcurrentAgents }),
     ...(agentInstructions === undefined ? {} : { agentInstructions }),
+    ...(browserExecutable === undefined ? {} : { browserExecutable }),
     providers,
   };
+}
+
+function browserPath(value: unknown): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  const browser = record(value, 'sessions.browser');
+  onlyKeys(browser, new Set(['executable']), 'sessions.browser');
+
+  return executablePath(browser.executable, 'sessions.browser.executable');
+}
+
+function executablePath(value: unknown, path: string): string | undefined {
+  if (
+    value !== undefined &&
+    (typeof value !== 'string' || !isAbsolute(value) || value.includes('\0'))
+  ) {
+    throw new RuntimeConfigError(`${path} must be an absolute native executable path.`);
+  }
+
+  return value;
 }
 
 /** A file of the repository named by its path from the repository root, with `/` separators. */

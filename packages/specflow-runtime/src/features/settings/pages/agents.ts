@@ -28,6 +28,7 @@ const EXECUTION_SHAPE = {
     enabled: 'text',
     maxConcurrentAgents: 'text',
     agentInstructions: 'text',
+    browser: { executable: 'text' },
     providers: 'elsewhere',
   },
 } as const;

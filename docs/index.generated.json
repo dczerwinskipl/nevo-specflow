@@ -1331,6 +1331,41 @@
       ]
     },
     {
+      "id": "architecture.runtime.page-pictures",
+      "type": "architecture",
+      "title": "Pictures of pages for agents",
+      "status": "current",
+      "file": "docs/architecture/runtime/page-pictures.md",
+      "read_when": [
+        "changing view_artifact, its steps, its limits or its answer",
+        "changing how the Runtime starts a browser or what that browser may reach",
+        "changing the headers or the frame of agent HTML"
+      ],
+      "summary": "How an agent sees a page as the user does: the Runtime draws the framed document of an artifact in an installed Chrome, Edge or Chromium, started for one call, sandboxed, without a network and with a profile of its own, by a program outside the Runtime. Covers isolation, limits, the cutting of a page into pictures and refusals.",
+      "related": [
+        "adr.0043-session-artifacts",
+        "architecture.runtime.configuration",
+        "architecture.runtime.ownership-and-lifecycle",
+        "reference.providers.antigravity",
+        "ideas.agent-view-and-web"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "ai",
+        "security"
+      ],
+      "tags": [
+        "artifacts",
+        "html",
+        "browser",
+        "playwright",
+        "isolation",
+        "view-artifact",
+        "agent-html"
+      ]
+    },
+    {
       "id": "architecture.runtime.specflow-engine",
       "type": "architecture",
       "title": "SpecFlow Engine ownership and transport boundaries",
@@ -3664,12 +3699,13 @@
       "status": "current",
       "file": "docs/architecture/decisions/0043-session-artifacts.md",
       "read_when": [],
-      "summary": "An artifact is a model of its own, independent of its format and of the provider. Every Turn, also one that only reads, gets a port with three operations: publish, list and read. The port is not the broker of agent step execution. References from Sessions are the only thing that keeps an artifact, a person reads it only through a Session they may view, and each provider carries the same three tools in the way it supports. It becomes a file of the project only as an output of a workflow step. HTML is untrusted: it runs only in a sandboxed frame, isolated by the headers of its own response, with no SpecFlow operation, token or cookie.",
+      "summary": "An artifact is a model of its own, independent of its format and of the provider. Every Turn, also one that only reads, gets a port with four operations: publish, list, read and view. The port is not the broker of agent step execution. References from Sessions are the only thing that keeps an artifact, a person reads it only through a Session they may view, and each provider carries the same four tools in the way it supports. It becomes a file of the project only as an output of a workflow step. HTML is untrusted: it runs only in a sandboxed frame, isolated by the headers of its own response, with no SpecFlow operation, token or cookie. An agent sees its page as pictures from an installed browser that has no network.",
       "related": [
         "architecture.ai.provider-boundary",
         "adr.0026-agent-step-execution",
         "ideas.session-artifacts",
-        "architecture.ai.session-storage-and-lifecycle"
+        "architecture.ai.session-storage-and-lifecycle",
+        "architecture.runtime.page-pictures"
       ],
       "scope": "specflow",
       "areas": [
@@ -4452,6 +4488,41 @@
       ]
     },
     {
+      "id": "ideas.agent-view-and-web",
+      "type": "engineering",
+      "title": "Agent view and web — agents that see their work, use photographs and design a look",
+      "status": "draft",
+      "file": "docs/ideas/agent-view-and-web/README.md",
+      "read_when": [
+        "planning or implementing how an agent looks at its own artifacts",
+        "planning photographs, web search or web reading for agents",
+        "planning default roles and flows for visual design"
+      ],
+      "summary": "One specification, three pull requests that lead to a repeatable process for a professional look of very different products: an agent sees its artifact as a picture; it uses photographs and the web; the default definitions bring roles and flows for design. SpecFlow delivers capabilities, the roles and flows belong to the project. Records the owner decisions and what is open.",
+      "related": [
+        "architecture.runtime.page-pictures",
+        "adr.0043-session-artifacts",
+        "ideas.session-artifacts"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ai",
+        "runtime",
+        "security",
+        "workflow"
+      ],
+      "tags": [
+        "artifacts",
+        "view-artifact",
+        "browser",
+        "photographs",
+        "web",
+        "design-director",
+        "visual-identity",
+        "definitions"
+      ]
+    },
+    {
       "id": "ideas.audits.current-document-dispositions-2026-11-23",
       "type": "engineering",
       "title": "Current documentation disposition coverage after the P2 split",
@@ -4668,7 +4739,8 @@
         "architecture.runtime.agent-step-execution",
         "product.specflow.ui.full-session",
         "adr.0031-agent-notes",
-        "adr.0043-session-artifacts"
+        "adr.0043-session-artifacts",
+        "ideas.agent-view-and-web"
       ],
       "scope": "specflow",
       "areas": [

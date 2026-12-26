@@ -39,12 +39,15 @@ const exitGraceMs = 500;
 
 export async function launchOwnedProcess(options: {
   invocationId: string;
-  scope: InvocationScope;
+  /** Closed when the process is gone. */
+  scope: Pick<InvocationScope, 'close'>;
   executable: string;
   args: readonly string[];
   cwd: string;
   environment: ProviderEnvironment;
   signal: AbortSignal;
+  /** The most bytes the process and its descendants may take together. Only Windows enforces it. */
+  memory?: number;
   diagnostics?: DiagnosticStore;
   /** Keep protocol stdout out of diagnostics when only process stderr is useful. */
   diagnosticStreams?: readonly ('stdout' | 'stderr')[];
@@ -107,7 +110,9 @@ export async function launchOwnedProcess(options: {
     }
 
     windowsJob =
-      process.platform === 'win32' ? createWindowsJob(options.executable, options.args) : undefined;
+      process.platform === 'win32'
+        ? createWindowsJob(options.executable, options.args, options.memory)
+        : undefined;
     child = spawn(
       windowsJob?.executable ?? options.executable,
       windowsJob?.args ?? [...options.args],

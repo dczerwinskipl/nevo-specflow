@@ -37,6 +37,29 @@ async function setup() {
 }
 
 describe('owned provider process', () => {
+  it.runIf(process.platform === 'win32')(
+    'gives a process and its descendants only the memory of the launch together',
+    async () => {
+      const input = await setup();
+      // The MiB a descendant gets until the system refuses more.
+      const greedy = `
+        const kept = [];
+        try { while (kept.length < 60) kept.push(new Uint8Array(1 << 24).fill(1)); } catch {}
+        console.log(kept.length * 16);`;
+      running = await launchOwnedProcess({
+        ...input,
+        memory: 512 * 1024 * 1024,
+        args: [
+          '-e',
+          `require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(greedy)}], { stdio: 'inherit' })`,
+        ],
+      });
+      const line = await running.lines().next();
+      // A process that is refused memory inside the engine ends without a line.
+      expect(line.done ? 0 : Number(line.value)).toBeLessThan(512);
+    },
+  );
+
   it('drains a native result after graceful EOF without treating EOF as cancellation', async () => {
     const input = await setup();
     running = await launchOwnedProcess({

@@ -37,6 +37,7 @@ import {
 } from '../documents/review-findings';
 import { FindingChangeSchema, FindingSchema } from './findings';
 import { AGENT_OWNER_NOTE_MAX_LENGTH } from '../documents/agent-commands';
+import { AgentTaskChangeSchema } from '../sessions/model';
 
 /**
  * The owner commands on a workflow subject and their results. The actor is never part of a request:
@@ -340,7 +341,8 @@ export const PostActionResultSchema = Type.Union([
   /**
    * `reason`: `git-disabled`, `auto-commit-on`, `nothing-to-commit`, or `no-operation` (the change
    * names no operation to commit, a replayed finish: nothing was committed now, and files it left
-   * uncommitted are the owner's to commit from Repository).
+   * uncommitted are the owner's to commit from Repository), or `agent-working` (a decision made while
+   * an agent works: it is committed once that agent's Turn ended).
    */
   Type.Object({ action: PostActionName, status: Type.Literal('skipped'), reason: Type.String() }),
   Type.Object({
@@ -1065,6 +1067,61 @@ export const StopAgentStepExecutionResultSchema = Type.Object(
 );
 export type StopAgentStepExecutionResult = Static<typeof StopAgentStepExecutionResultSchema>;
 
+/** `GET .../workflow/agent-execution/task-changes`: one proposed change of an attempt, by its id. */
+export const AgentTaskChangeQuerySchema = Type.Object(
+  {
+    attemptId: Type.String({ minLength: 1, maxLength: 64 }),
+    proposalId: Type.String({ minLength: 1, maxLength: 64 }),
+  },
+  { additionalProperties: false },
+);
+
+/**
+ * The proposed change with its texts: `before` is `task.md` as it was when the agent proposed,
+ * `after` the whole text the agent proposes.
+ */
+export const AgentTaskChangeDetailsSchema = Type.Object(
+  { change: AgentTaskChangeSchema, before: Type.String(), after: Type.String() },
+  { additionalProperties: false },
+);
+export type AgentTaskChangeDetails = Static<typeof AgentTaskChangeDetailsSchema>;
+
+/**
+ * `POST .../workflow/agent-execution/task-changes/answer`: the owner allows or denies the open
+ * change (`spec.manage`; no work mode, command list or automation answers it). Repeating the same
+ * answer replays it.
+ */
+export const AnswerAgentTaskChangeRequestSchema = Type.Object(
+  {
+    /** The attempt and the change the owner was shown. */
+    attemptId: Type.String({ minLength: 1, maxLength: 64 }),
+    proposalId: Type.String({ minLength: 1, maxLength: 64 }),
+    answer: Type.Union([Type.Literal('allow'), Type.Literal('deny')]),
+  },
+  { additionalProperties: false },
+);
+export type AnswerAgentTaskChangeRequest = Static<typeof AnswerAgentTaskChangeRequestSchema>;
+
+/**
+ * `change.state` says what happened (`allowed`, `denied`, or `outdated`: nothing was written). How
+ * the agent hears it, `delivery`: `delivered` into its running Turn, `queued` until that Turn ends
+ * (then it continues by itself), `continued` in a new Turn just started, `on-continue`: its Turn was
+ * stopped or interrupted, or it could not continue now, so the owner continues it.
+ */
+export const AnswerAgentTaskChangeResultSchema = Type.Object(
+  {
+    change: AgentTaskChangeSchema,
+    delivery: Type.Union([
+      Type.Literal('delivered'),
+      Type.Literal('queued'),
+      Type.Literal('continued'),
+      Type.Literal('on-continue'),
+    ]),
+  },
+  { additionalProperties: false },
+);
+export type AnswerAgentTaskChangeResult = Static<typeof AnswerAgentTaskChangeResultSchema>;
+
 /**
  * `GET .../workflow/agent-execution/check`: whether an agent can run the step now, with every reason
  * the start would refuse with, the checkout's baseline included (explain before action: the dialog
@@ -1462,7 +1519,7 @@ export const AgentAttemptHistorySchema = Type.Object({
       state: literals(['interrupting', 'interrupted'] as const),
       at: Type.String(),
       work: literals(['none', 'commit', 'set-aside', 'discard'] as const),
-      undelivered: Type.Array(Type.String(), { maxItems: 40 }),
+      undelivered: Type.Array(Type.String(), { maxItems: 50 }),
     }),
   ),
   /** The owner's attempt that handed the step to the agent (Hand to agent). */

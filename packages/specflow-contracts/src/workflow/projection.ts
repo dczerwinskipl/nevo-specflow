@@ -15,7 +15,7 @@ import {
 } from '../documents';
 import { FindingIdSchema } from '../documents/review-findings';
 import { TransitionVerdictSchema } from '../documents/workflow-definition-files';
-import { ProviderLimitSchema } from '../sessions/model';
+import { AgentTaskChangeSchema, ProviderLimitSchema } from '../sessions/model';
 import { WorkflowActorSchema } from './actor';
 import { FindingChangeSchema, FindingSignalSchema, RunFindingsSchema } from './findings';
 
@@ -792,6 +792,11 @@ export const AgentAttemptViewSchema = Type.Object({
     ),
   }),
   turns: Type.Integer({ minimum: 1 }),
+  /**
+   * The change of its own Task the agent asks the owner to allow (ADR 0026 D24), only while it is
+   * open. The attempt waits for the owner then, also once its Turn ended: the answer continues it.
+   */
+  taskChange: Type.Optional(AgentTaskChangeSchema),
   proposal: Type.Optional(
     Type.Object({
       transition: Type.String(),

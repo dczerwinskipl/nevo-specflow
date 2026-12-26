@@ -189,6 +189,45 @@ export const SessionStepAttemptSchema = Type.Object(
 );
 export type SessionStepAttempt = Static<typeof SessionStepAttemptSchema>;
 
+/**
+ * A change of the attempt's own Task the agent proposed to the owner (ADR 0026 D24): the new text of
+ * `task.md` and why. The texts are read on demand (`GET .../agent-execution/task-changes`).
+ *
+ * - `open`: waits for the owner, whether or not the agent's Turn still runs;
+ * - `allowed`: SpecFlow wrote exactly the proposed text;
+ * - `denied`: nothing was written;
+ * - `outdated`: the owner allowed it, but `task.md` had changed meanwhile, so nothing was written and
+ *   the agent was told to ask again;
+ * - `replaced`: the agent proposed another change before the owner answered this one;
+ * - `closed`: the attempt ended first; a finished one left the note `noteId` in its place.
+ *
+ * `messageId`: the message the answer reached the agent with. It is one of the attempt's `messages`
+ * until delivered, then the conversation entry of that id: show the answer there, not its text.
+ */
+export const AgentTaskChangeSchema = Type.Object(
+  {
+    proposalId: SessionUuidSchema,
+    taskId: text(128),
+    reason: text(2000),
+    proposedAt: text(40),
+    /** The Turn it was proposed in. */
+    turnId: Type.Optional(TurnIdSchema),
+    state: Type.Union([
+      Type.Literal('open'),
+      Type.Literal('allowed'),
+      Type.Literal('denied'),
+      Type.Literal('outdated'),
+      Type.Literal('replaced'),
+      Type.Literal('closed'),
+    ]),
+    closedAt: Type.Optional(text(40)),
+    messageId: Type.Optional(SessionUuidSchema),
+    noteId: Type.Optional(text(128)),
+  },
+  closed,
+);
+export type AgentTaskChange = Static<typeof AgentTaskChangeSchema>;
+
 export const SessionInfoSchema = Type.Object(
   {
     sessionId: SessionIdSchema,
@@ -230,6 +269,11 @@ export const SessionInfoSchema = Type.Object(
          * Turn's outcome is unknown.
          */
         message: Type.Optional(Type.Boolean()),
+        /**
+         * The caller may allow or deny the open attempt's proposed change of its Task
+         * (`agentAttempt.taskChanges`, the `open` one): `spec.manage`, never a Session right.
+         */
+        taskChange: Type.Optional(Type.Boolean()),
         questions: Type.Boolean(),
         permissions: Type.Boolean(),
         executeWrite: Type.Optional(Type.Boolean()),
@@ -260,7 +304,8 @@ export const SessionInfoSchema = Type.Object(
      * (`StartTurn.agentAttempt`) only while `open`. `messages`: the owner's messages not delivered,
      * in the order sent: `queued` while the attempt is open (its next Turn carries them),
      * `not-delivered` once it ended without them. Present for an ended attempt only while it has
-     * such messages. `continueRefusal`: why the attempt did not continue by itself with its queued
+     * such messages or `taskChanges`: the changes of its own Task's `task.md` the agent proposed
+     * (ADR 0026 D24), oldest first, at most one of them `open`. `continueRefusal`: why the attempt did not continue by itself with its queued
      * messages, with the workflow's sentence (`reason`: the agent option's reason, else a code).
      */
     agentAttempt: Type.Optional(
@@ -279,8 +324,10 @@ export const SessionInfoSchema = Type.Object(
               },
               closed,
             ),
-            { maxItems: 40 },
+            // The owner's own, and one per answered `taskChanges`.
+            { maxItems: 50 },
           ),
+          taskChanges: Type.Optional(Type.Array(AgentTaskChangeSchema, { maxItems: 10 })),
           continueRefusal: Type.Optional(
             Type.Object({ reason: text(100), message: text(4000) }, closed),
           ),

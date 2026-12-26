@@ -745,6 +745,8 @@ export type DecisionCarrier = Static<typeof DecisionCarrierSchema>;
  * - `carrier`: with `awaiting-execution` who carries the decision out, with `awaiting-owner` who would
  *   carry out a decision in place made now. Only on the reads and results that report `attention`;
  *   absent when the workflow does not say (its definition changed).
+ * - `whileAgentWorks`: the owner may decide it in place, or change that decision, also while an agent
+ *   holds the Specification's checkout: no agent started on it. Never a return. Reported like `carrier`.
  * - `conflict`: the decisions the heads of a forked history hold, when they differ.
  * - `raisedWith`: the `escalate` recorded together with the note (an agent's `notes add --decision`
  *   or the owner's own request), known by its id derived from the note id, never by time. A client
@@ -781,6 +783,7 @@ export const AgentNoteDecisionStateSchema = Type.Object(
     ),
     current: Type.Optional(DecisionFactSchema),
     carrier: Type.Optional(DecisionCarrierSchema),
+    whileAgentWorks: Type.Optional(Type.Literal(true)),
     conflict: Type.Optional(
       Type.Object(
         { decisions: Type.Array(AgentNoteEventIdSchema, { minItems: 2 }) },

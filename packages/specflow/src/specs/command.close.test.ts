@@ -2,6 +2,7 @@ import {
   CloseOperationError,
   closeSpecificationOperation,
   DocumentError,
+  fetchProjectRemote,
   previewPublicWorkspaceCloseOperation,
   previewPublicCloseOperation,
   resumeCloseOperation,
@@ -21,6 +22,8 @@ vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   closeSpecificationOperation: vi.fn(),
   resumeCloseOperation: vi.fn(),
   closePreviewCheckoutBlocker: vi.fn(() => Promise.resolve(undefined)),
+  readProjectIntegrationBranch: vi.fn(() => Promise.resolve('main')),
+  fetchProjectRemote: vi.fn(() => Promise.resolve({ remote: null })),
 }));
 vi.mock('@nevo/specflow-runtime', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nevo/specflow-runtime')>()),
@@ -107,6 +110,26 @@ describe('specs close --preview', () => {
     merge: { status: 'not-integrated' as const, reason: 'primary-checkout' as const },
     securedWork: [discarded],
   };
+
+  it('fetches first, and goes on with the last fetched state when that fails', async () => {
+    const at = '2026-12-26T08:00:00.000Z';
+    vi.mocked(fetchProjectRemote).mockImplementationOnce(() => {
+      expect(previewPublicCloseOperation).not.toHaveBeenCalled();
+
+      return Promise.resolve({
+        remote: { name: 'origin' },
+        fetch: { at, failure: { kind: 'timeout', detail: '' } },
+      });
+    });
+    vi.mocked(previewPublicCloseOperation)
+      .mockReset()
+      .mockResolvedValue(plan as never);
+    const { command, stdout, stderr } = specsCommand();
+    await command.parseAsync(['close', SPEC, '--preview', '--json'], { from: 'user' });
+
+    expect(stdout).toHaveLength(1);
+    expect(stderr).toEqual([`The fetch from origin failed. Using the state fetched ${at}.`]);
+  });
 
   it('names the discarded work Close deletes, in the JSON plan and in the human note', async () => {
     vi.mocked(previewPublicCloseOperation).mockResolvedValue(plan as never);

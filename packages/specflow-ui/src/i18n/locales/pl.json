@@ -3552,6 +3552,7 @@
         "projectConfig": "Gałąź zmienia .nevo/config.yaml. Zmerguj najpierw tę zmianę do gałęzi integracji.",
         "conflict": "Konflikt z gałęzią integracji. Zaktualizuj gałąź.",
         "behindUpstream": "Lokalny {{branch}} jest nieaktualny. Zrób git pull.",
+        "behindUpstreamPull": "Lokalny {{branch}} jest nieaktualny.",
         "severalMergeBases": "Ta gałąź i gałąź integracji były mergowane w obie strony. Zaktualizuj gałąź.",
         "alreadyMerged": "Gałąź jest już w gałęzi integracji.",
         "named": {

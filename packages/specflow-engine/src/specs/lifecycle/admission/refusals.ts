@@ -44,7 +44,7 @@ export function severalMergeBasesRefusal(targetBranch: string): CloseOperationEr
 }
 
 export function targetBehindUpstreamRefusal(branch: string, upstream: string): CloseOperationError {
-  return refusal(`Local ${branch} is out of date. Run git pull.`, {
+  return refusal(`Local ${branch} is out of date.`, {
     kind: 'target-behind-upstream',
     branch,
     upstream,

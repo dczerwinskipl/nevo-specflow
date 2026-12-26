@@ -207,4 +207,20 @@ describe('What the CLI prints about a worktree', () => {
       ).at(-1),
     ).toBe('Details: GIT_UNAVAILABLE: spawn git ENOENT');
   });
+
+  it('names the pull of an integration branch that is out of date, and Git for another branch', () => {
+    const remedy = (branch: string) =>
+      closeRefusalLines(
+        {
+          code: 'CLOSE_PREFLIGHT',
+          reason: 'repository',
+          message: `Local ${branch} is out of date.`,
+          repository: [{ kind: 'target-behind-upstream', branch, upstream: `origin/${branch}` }],
+        },
+        { again, integrationBranch: 'main' },
+      )[1];
+
+    expect(remedy('main')).toBe('Pull it: nevo-specflow specs branch pull --integration');
+    expect(remedy('feature/parent')).toBe('Run git pull.');
+  });
 });

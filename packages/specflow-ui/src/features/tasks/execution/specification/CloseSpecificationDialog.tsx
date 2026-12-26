@@ -15,10 +15,15 @@ import {
   Spinner,
   Typography,
 } from '@nevo/ui';
-import type { CloseFilesChoice, CloseResult } from '@nevo/specflow-contracts/specs';
+import type {
+  CloseFilesChoice,
+  CloseResult,
+  RepositoryBlocker,
+} from '@nevo/specflow-contracts/specs';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { useAppServices } from '../../../../app/useAppServices';
 import { TextAction } from '../../../../shared/actions';
+import { useFreshIntegration } from '../../../git';
 import type { DocumentItem } from '../../../specs/read-model';
 import { taskKeys } from '../../queries';
 import { workflowRefusalOf } from '../refusal';
@@ -161,6 +166,9 @@ function OpenCloseDialog({
   const queryClient = useQueryClient();
   const externally = mergedElsewhere ? { finishAfterExternalMerge: true as const } : {};
   const previewKey = ['close-preview', specId, kind, mergedElsewhere ?? false];
+  const planned = workflowBlockers === undefined && started === undefined;
+  // The preview names the commit the branch is merged into: the remote is fetched before it.
+  const integration = useFreshIntegration(specId, { enabled: planned });
   // The preview plans the Close: its operation id must stay the one the Close sends, so it is
   // read once per opening (and on "Check again"), outside the Specification caches that a Close
   // refreshes.
@@ -170,7 +178,7 @@ function OpenCloseDialog({
       merging
         ? workflowExecutionApi.worktreeClosePreview(specId, externally, signal)
         : workflowExecutionApi.closePreview(specId, signal),
-    enabled: workflowBlockers === undefined && started === undefined,
+    enabled: planned && integration.ready,
     retry: false,
     gcTime: 0,
     staleTime: Infinity,
@@ -263,7 +271,7 @@ function OpenCloseDialog({
       if (worktree) {
         queryClient.setQueryData<ClosePreviewResult>(
           previewKey,
-          (planned) => planned && { ...planned, worktree },
+          (plan) => plan && { ...plan, worktree },
         );
       }
     },
@@ -276,6 +284,7 @@ function OpenCloseDialog({
   const continued = useContinueClose(specId, closed);
   const checkAgain = () => {
     setRechecksFrom(preview.errorUpdateCount);
+    integration.forgetPull();
     close.reset();
     void preview.refetch();
   };
@@ -349,6 +358,7 @@ function OpenCloseDialog({
   };
   /** Merges the branch of the archived Specification: a Worktree Close, which checks first. */
   const planMerge = () => {
+    integration.forgetPull();
     close.reset();
     continued.reset();
     setSubject({ kind: 'worktree-close' });
@@ -356,6 +366,14 @@ function OpenCloseDialog({
 
   const merge = preview.data?.merge;
   const targetBranch = merge?.status === 'integrates' ? merge.targetBranch : integrationBranch;
+
+  const pullFor = (repository: readonly RepositoryBlocker[]) => {
+    const behind = repository.find(({ kind: of }) => of === 'target-behind-upstream');
+
+    return behind?.kind === 'target-behind-upstream'
+      ? integration.pullOf(behind.branch)
+      : undefined;
+  };
 
   const go = (action: () => void) => () => {
     dismiss();
@@ -447,6 +465,7 @@ function OpenCloseDialog({
                 <RepositoryBlockers
                   repository={repository}
                   specTitle={specTitle}
+                  pull={pullFor(repository)}
                   onRetried={checkAgain}
                   {...(targetBranch !== undefined ? { targetBranch } : {})}
                 />
@@ -486,6 +505,7 @@ function OpenCloseDialog({
             <RepositoryActions
               repository={repository}
               updateUnfinished={branchUpdate === true}
+              pull={pullFor(repository)}
               onDismiss={dismiss}
               onCheckAgain={checkAgain}
               {...openRepository}
@@ -496,7 +516,15 @@ function OpenCloseDialog({
 
       case 'checking':
         return {
-          body: <Checking specTitle={specTitle} documents={outcome.waitingFor === 'documents'} />,
+          body: (
+            <Checking
+              // What is slow is said about the part that runs.
+              key={integration.ready ? 'check' : 'fetch'}
+              specTitle={specTitle}
+              fetching={integration.fetching}
+              documents={outcome.waitingFor === 'documents'}
+            />
+          ),
           footer: (
             <Button data-initial-focus="" variant="secondary" onClick={dismiss}>
               {t('common.cancel')}
@@ -635,6 +663,7 @@ function OpenCloseDialog({
               <RepositoryBlockers
                 repository={outcome.repository}
                 specTitle={specTitle}
+                pull={pullFor(outcome.repository)}
                 onRetried={planMerge}
                 {...(targetBranch !== undefined ? { targetBranch } : {})}
               />
@@ -647,6 +676,7 @@ function OpenCloseDialog({
             outcome.repository.length > 0 || outcome.reasonKey ? (
               <RepositoryActions
                 repository={outcome.repository}
+                pull={pullFor(outcome.repository)}
                 onDismiss={dismiss}
                 onCheckAgain={planMerge}
                 {...openRepository}
@@ -757,6 +787,13 @@ function OpenCloseDialog({
     }
   })();
 
+  // Only beside what was read from the integration branch.
+  const aboutIntegration =
+    setAsideWork.length === 0 &&
+    (outcome.kind === 'ready' ||
+      outcome.kind === 'closing' ||
+      (outcome.kind === 'blocked' && outcome.repository.length > 0));
+
   return (
     // A request that runs is waited for: its answer is what the dialog is for.
     <Dialog
@@ -777,7 +814,12 @@ function OpenCloseDialog({
             <DialogDescription aria-live="polite">{view.description}</DialogDescription>
           ) : null}
         </DialogHeader>
-        {view.body ? <DialogBody className={BODY}>{view.body}</DialogBody> : null}
+        {view.body ? (
+          <DialogBody className={BODY}>
+            {aboutIntegration ? integration.notice : null}
+            {view.body}
+          </DialogBody>
+        ) : null}
         <DialogFooter>{view.footer}</DialogFooter>
       </DialogContent>
     </Dialog>
@@ -798,13 +840,16 @@ function AttentionTitle({ children }: { readonly children: ReactNode }) {
 
 /**
  * The check in progress: one polite live line, and after {@link SLOW_CHECK_MS} the slow part it
- * waits for. Waiting for document commits names them instead.
+ * waits for. Waiting for the fetch or for document commits names them instead.
  */
 function Checking({
   specTitle,
+  fetching,
   documents,
 }: {
   readonly specTitle: string;
+  /** "Fetching from origin…" */
+  readonly fetching?: string | undefined;
   readonly documents: boolean;
 }) {
   const { t } = useTranslation();
@@ -825,9 +870,9 @@ function Checking({
       <span className="text-body-md text-content-primary">
         {documents
           ? t('workflowExecution.close.documentsCheckingTitle')
-          : t('workflowExecution.close.checking', { title: specTitle })}
+          : (fetching ?? t('workflowExecution.close.checking', { title: specTitle }))}
       </span>
-      {documents || slow ? (
+      {documents || (slow && fetching === undefined) ? (
         <Typography as="p" variant="body-sm" className="col-start-2 text-content-secondary">
           {documents
             ? t('workflowExecution.close.documentsCheckingBody')

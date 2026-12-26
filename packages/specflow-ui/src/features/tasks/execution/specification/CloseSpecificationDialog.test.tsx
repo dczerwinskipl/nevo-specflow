@@ -10,6 +10,8 @@ import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
 import { createSpecFlowAppServices } from '../../../../services';
 import { TestServicesRouterContext } from '../../../../../test-support/app/TestServicesRouterContext';
 import { stubLayoutApis } from '../../../../../test-support/app/stubLayoutApis';
+import type { BranchRemoteApi } from '../../../git/read-model';
+import { fakeBranchRemoteApi, remoteOf } from '../../../git/remote/remote.stories-support';
 import { refusal } from '../../authoring/authoring.test-support';
 import type { WorkflowExecutionApi } from '../api';
 import { SPEC, specificationWorkflowProjection } from '../projections.stories-support';
@@ -72,6 +74,7 @@ function renderDialog({
   onOpenChange = vi.fn(),
   onOpenRepository = vi.fn(),
   worktreeClosePreview = vi.fn(never),
+  branchRemoteApi = fakeBranchRemoteApi(undefined),
 }: {
   readonly closePreview: WorkflowExecutionApi['closePreview'];
   readonly close?: WorkflowExecutionApi['close'];
@@ -89,6 +92,7 @@ function renderDialog({
   readonly onOpenChange?: (open: boolean) => void;
   readonly onOpenRepository?: (archived: boolean) => void;
   readonly worktreeClosePreview?: WorkflowExecutionApi['worktreeClosePreview'];
+  readonly branchRemoteApi?: BranchRemoteApi;
 }) {
   stubLayoutApis();
   const workflowExecutionApi: WorkflowExecutionApi = {
@@ -128,6 +132,7 @@ function renderDialog({
   const defaults = createSpecFlowAppServices();
   const services = createSpecFlowAppServices({
     workflowExecutionApi,
+    branchRemoteApi,
     workspaceApi: { list: listWorkspaces },
     taskApi: { ...defaults.taskApi, getTaskList },
   });
@@ -180,6 +185,129 @@ function dirtyPreview() {
 
   return dirty;
 }
+
+describe('the integration branch on the remote', () => {
+  const behind = refusal('CLOSE_PREFLIGHT', 422);
+  (behind.cause as { data: Record<string, unknown> }).data.repository = [
+    { kind: 'target-behind-upstream', branch: 'main', upstream: 'origin/main' },
+  ];
+  const localMain = (overrides: Parameters<typeof remoteOf>[1] = {}) =>
+    remoteOf('in-sync', {
+      integration: { branch: 'main', ref: 'origin/main', local: { ahead: 0, behind: 2 } },
+      ...overrides,
+    });
+
+  it('is fetched before the check; a failed fetch is one line and never holds the Close', async () => {
+    const at = new Date(Date.now() - 3 * 3_600_000).toISOString();
+    const remote = fakeBranchRemoteApi(remoteOf('in-sync'), {
+      fetches: [{ at, failure: { kind: 'unreachable' } }],
+    });
+    const answered = Promise.withResolvers<void>();
+    const fetch = vi.fn<BranchRemoteApi['fetch']>((input) =>
+      answered.promise.then(() => remote.fetch(input)),
+    );
+    const closePreview = vi.fn(() => Promise.resolve(planned()));
+    const dialog = renderDialog({ closePreview, branchRemoteApi: { ...remote, fetch } });
+
+    expect(await within(dialog).findByText('Fetching from origin…')).toBeTruthy();
+    expect(closePreview).not.toHaveBeenCalled();
+    answered.resolve();
+
+    const confirm = await within(dialog).findByRole('button', { name: 'Close specification' });
+    expect(confirm.hasAttribute('disabled')).toBe(false);
+    expect(within(dialog).getByText('Cannot reach origin. Last fetched 3 hours ago.')).toBeTruthy();
+    expect(fetch).toHaveBeenCalledExactlyOnceWith({ ifOlderThanSeconds: 60 });
+    expect(closePreview).toHaveBeenCalledOnce();
+  });
+
+  it('is not waited for when the remote does not answer', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const dialog = renderDialog({
+        closePreview: vi.fn(() => Promise.resolve(planned())),
+        branchRemoteApi: { ...fakeBranchRemoteApi(remoteOf('in-sync')), fetch: never },
+      });
+      await within(dialog).findByText('Fetching from origin…');
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(
+        await within(dialog).findByRole('button', { name: 'Close specification' }),
+      ).toBeTruthy();
+      expect(
+        within(dialog).getByText(/^origin did not answer in time\. Last fetched/),
+      ).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('is pulled here when the local one is out of date, and the Close is checked again', async () => {
+    const calls: { name: string; input?: unknown }[] = [];
+    const closePreview = vi
+      .fn<WorkflowExecutionApi['closePreview']>()
+      .mockRejectedValueOnce(behind)
+      .mockResolvedValue(planned());
+    const dialog = renderDialog({
+      closePreview,
+      branchRemoteApi: fakeBranchRemoteApi(localMain(), { calls }),
+    });
+
+    expect(await within(dialog).findByText('Local main is out of date.')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Pull' }));
+
+    expect(await within(dialog).findByRole('button', { name: 'Close specification' })).toBeTruthy();
+    expect(calls.at(-1)).toEqual({ name: 'pullIntegration', input: { branch: 'main' } });
+    expect(closePreview).toHaveBeenCalledTimes(2);
+  });
+
+  it('says why a pull moved nothing, and does not check again', async () => {
+    const closePreview = vi.fn(() => Promise.reject(behind));
+    const remote = fakeBranchRemoteApi(localMain());
+    const dialog = renderDialog({
+      closePreview,
+      branchRemoteApi: {
+        ...remote,
+        pullIntegration: ({ branch }) =>
+          Promise.resolve({
+            branch,
+            result: { moved: false, reason: 'dirty' },
+            state: { remote: { name: 'origin' } },
+          }),
+      },
+    });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Pull' }));
+
+    expect(
+      await within(dialog).findByText(
+        'Local main has uncommitted changes. Commit or discard them.',
+      ),
+    ).toBeTruthy();
+    expect(closePreview).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [
+      'the reader may not pull it',
+      { can: { fetch: true, push: true, pull: true, pullIntegration: false } },
+    ],
+    [
+      'the Close merges into another branch',
+      {
+        integration: { branch: 'develop', ref: 'origin/develop', local: { ahead: 0, behind: 2 } },
+      },
+    ],
+  ])('leaves the pull to Git when %s', async (_name, overrides) => {
+    const dialog = renderDialog({
+      closePreview: vi.fn(() => Promise.reject(behind)),
+      branchRemoteApi: fakeBranchRemoteApi(localMain(overrides)),
+    });
+
+    expect(
+      await within(dialog).findByText('Local main is out of date. Run git pull.'),
+    ).toBeTruthy();
+    expect(within(dialog).queryByRole('button', { name: 'Pull' })).toBeNull();
+  });
+});
 
 describe('agent work whose commit failed', () => {
   const attempt = {

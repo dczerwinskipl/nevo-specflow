@@ -3,8 +3,13 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
 import type { CloseResult } from '@nevo/specflow-contracts/specs';
 import type { SecuredWork } from '@nevo/specflow-contracts/workflow';
 import type { SpecFlowServicesOptions } from '../../../../services';
+import {
+  fakeBranchRemoteApi,
+  remoteOf,
+  remoteScenarios,
+} from '../../../git/remote/remote.stories-support';
 import type { CloseOperation, WorkflowExecutionApi } from '../api';
-import { WorkflowExecutionFixture } from '../ProjectWorkflowExecution.stories-support';
+import { refusal, WorkflowExecutionFixture } from '../ProjectWorkflowExecution.stories-support';
 import { SPEC } from '../projections.stories-support';
 import {
   askingWorktree,
@@ -78,6 +83,14 @@ function withClose(api: Partial<WorkflowExecutionApi>) {
     workflowExecutionApi: { ...options.workflowExecutionApi!, ...api },
   });
 }
+
+/** The project has a Git remote, in the state `remote`. */
+const withRemote =
+  (remote: ReturnType<typeof remoteOf>, api: Partial<WorkflowExecutionApi> = {}) =>
+  (options: SpecFlowServicesOptions): SpecFlowServicesOptions => ({
+    ...withClose(api)(options),
+    branchRemoteApi: fakeBranchRemoteApi(remote),
+  });
 
 /** The check runs: one live line, and after 3 s the slow part; only Cancel. */
 export const Checking: Story = {
@@ -301,6 +314,43 @@ export const BlockedByTheBranch: Story = {
     await expect(dialog.getByText('Local main is out of date. Run git pull.')).toBeVisible();
     await userEvent.click(dialog.getAllByRole('button', { name: 'Show files' })[1]!);
     await expect(dialog.getByText('and 4 more')).toBeVisible();
+  },
+};
+
+/** The fetch before the check failed: one line, and the Close goes on with the last fetched state. */
+export const FetchFailed: Story = {
+  args: {
+    scenario: 'close-integrates',
+    overrideServices: withRemote(remoteScenarios.offline()),
+  },
+  play: async ({ canvasElement }) => {
+    const dialog = await openFromNow(canvasElement);
+    await expect(
+      await dialog.findByText('Cannot reach origin. Last fetched 3 hours ago.'),
+    ).toBeVisible();
+    await expect(dialog.getByRole('button', CONFIRM)).toBeEnabled();
+  },
+};
+
+/** The local integration branch is out of date: Pull, then the check runs again. */
+export const LocalBranchOutOfDate: Story = {
+  args: {
+    scenario: 'close-integrates',
+    overrideServices: withRemote(remoteScenarios['local-main-behind'](), {
+      closePreview: () =>
+        Promise.reject(
+          refusal('CLOSE_PREFLIGHT', {
+            repository: [
+              { kind: 'target-behind-upstream', branch: 'main', upstream: 'origin/main' },
+            ],
+          }),
+        ),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const dialog = await openFromNow(canvasElement);
+    await expect(await dialog.findByText('Local main is out of date.')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Pull' })).toBeEnabled();
   },
 };
 

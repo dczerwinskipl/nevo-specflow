@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { InlineNote } from '@nevo/ui';
 import type { UncommittedHoldDetails } from '@nevo/specflow-contracts/documents';
 import type { RepositoryBlocker } from '@nevo/specflow-contracts/specs';
+import type { IntegrationPull } from '../../../git';
 import { useWorkspaces } from '../../../workspaces/read-model';
 import { TextAction } from '../../../../shared/actions';
 import { CopyAction } from './CopyAction';
@@ -175,9 +176,11 @@ function CheckoutPath({ workspaceId }: { readonly workspaceId: string }) {
 function SimpleBlocker({
   blocker,
   targetBranch,
+  pull,
 }: {
   readonly blocker: RepositoryBlocker;
   readonly targetBranch?: string;
+  readonly pull?: IntegrationPull | undefined;
 }) {
   const { t } = useTranslation();
   const aboutTarget = (
@@ -243,7 +246,16 @@ function SimpleBlocker({
         />
       );
     case 'target-behind-upstream':
-      return (
+      return pull ? (
+        <>
+          <FilesBehindLink
+            text={t('workflowExecution.close.repository.behindUpstreamPull', {
+              branch: blocker.branch,
+            })}
+          />
+          {pull.notice}
+        </>
+      ) : (
         <FilesBehindLink
           text={t('workflowExecution.close.repository.behindUpstream', { branch: blocker.branch })}
         />
@@ -268,12 +280,15 @@ export function RepositoryBlockers({
   repository,
   specTitle,
   targetBranch,
+  pull,
   onRetried,
 }: {
   readonly repository: readonly RepositoryBlocker[];
   readonly specTitle: string;
   /** The integration branch, to name it; without it the texts say "the integration branch". */
   readonly targetBranch?: string;
+  /** Offered beside them, for a local integration branch that is out of date. */
+  readonly pull?: IntegrationPull | undefined;
   /** An agent attempt's failed commit was made: the Close is checked again. */
   readonly onRetried: () => void;
 }) {
@@ -299,6 +314,7 @@ export function RepositoryBlockers({
               <SimpleBlocker
                 key={key}
                 blocker={blocker}
+                pull={pull}
                 {...(targetBranch !== undefined ? { targetBranch } : {})}
               />
             );

@@ -10,6 +10,7 @@ import type {
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import { createSpecFlowAppServices } from '../../../services';
+import { fakeBranchRemoteApi } from '../../git/remote/remote.stories-support';
 import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import { ApiError } from '../../../api';
@@ -99,6 +100,7 @@ function renderWith(
       options.taskActions ? { taskActions: vi.fn(options.taskActions) } : {},
     ),
     workflowExecutionApi: options.execution ?? fakeExecutionApi(),
+    branchRemoteApi: fakeBranchRemoteApi(undefined),
   });
 
   return render(
@@ -1046,6 +1048,7 @@ describe('manual workflow execution', () => {
     // Only Cancel while checking: nothing to confirm yet.
     expect(within(dialog).queryByRole('button', { name: 'Close specification' })).toBeNull();
 
+    await waitFor(() => expect(closePreview).toHaveBeenCalled());
     act(() => answer(planned));
 
     const submit = await within(dialog).findByRole<HTMLButtonElement>('button', {

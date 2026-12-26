@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Button } from '@nevo/ui';
 import type { RepositoryBlocker } from '@nevo/specflow-contracts/specs';
+import type { IntegrationPull } from '../../../../git';
 
 /** Only an update of the branch, on Repository, clears it. */
 const isClearedByUpdate = ({ kind }: RepositoryBlocker) =>
@@ -20,18 +21,21 @@ export const shownBlockers = (repository: readonly RepositoryBlocker[]) =>
     : repository;
 
 /**
- * The way on from what stops the branch: Open repository for an update that is not finished, Update
- * branch where only that helps, each with Check again beside it; else Check again.
+ * The way on from what stops the branch: Pull for a local integration branch that is out of date,
+ * Open repository for an update that is not finished, Update branch where only that helps, each with
+ * Check again beside it; else Check again.
  */
 export function RepositoryActions({
   repository,
   updateUnfinished = false,
+  pull,
   onDismiss,
   onCheckAgain,
   onOpenRepository,
 }: {
   readonly repository: readonly RepositoryBlocker[];
   readonly updateUnfinished?: boolean;
+  readonly pull?: IntegrationPull | undefined;
   readonly onDismiss: () => void;
   readonly onCheckAgain: () => void;
   /** Without it there is no way to Repository from here: only Check again. */
@@ -40,6 +44,28 @@ export function RepositoryActions({
   const { t } = useTranslation();
   const finishesUpdate = updateUnfinished || mergeIsOpen(repository);
   const leads = onOpenRepository && (finishesUpdate || repository.some(isClearedByUpdate));
+
+  if (pull) {
+    return (
+      <>
+        <Button
+          data-initial-focus=""
+          variant="secondary"
+          disabled={pull.pending}
+          onClick={onCheckAgain}
+        >
+          {t('workflowExecution.close.checkAgain')}
+        </Button>
+        <Button
+          disabled={pull.pending}
+          aria-busy={pull.pending || undefined}
+          onClick={() => pull.send(onCheckAgain)}
+        >
+          {pull.pending ? t('git.remote.pulling') : t('git.remote.pull')}
+        </Button>
+      </>
+    );
+  }
 
   return leads ? (
     <>

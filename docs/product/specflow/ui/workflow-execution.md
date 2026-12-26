@@ -554,7 +554,9 @@ about.
 
 - **Checking:** a spinner with one polite live line, "Checking whether <title> can close…", and after
   3 s a second line, "Checking the repository. This can take a few seconds." The footer has only
-  **Cancel**. When saved documents in the checkout are still queued for their automatic commit
+  **Cancel**. In a project with a Git remote the dialog first fetches, as the Repository screen does
+  when it opens, and says "Fetching from origin…". A fetch that fails, or does not answer in 10 s,
+  does not stop the check: above its result one line says why and when the last fetch was. When saved documents in the checkout are still queued for their automatic commit
   (`DOCUMENT_COMMITS_PENDING`, `commit-pending`), it reads **Saving document commits…** and the
   preview is read again by itself (every 1.5 s, about 30 s at most); after that it becomes a failed
   check with **Check again**.
@@ -580,7 +582,9 @@ about.
     merged into each other, or the local integration branch is behind its upstream. The texts name the
     integration branch when it is known. While the branch has conflicts, or it and the integration
     branch were merged into each other, the primary action is **Update branch**, which opens
-    Repository, and **Check again** is the secondary one.
+    Repository, and **Check again** is the secondary one. For the project's integration branch that is
+    behind (`can.pullIntegration`) it is **Pull**, which then checks again; a pull that moved nothing
+    says why under the problem. Otherwise the line asks for `git pull`.
   - **An update of the branch that is not finished:** "The branch update is not finished." with **Open
     repository** (primary) and **Check again**.
   - **The Specification folder cannot be archived:** the archive already has the folder, Git ignores one

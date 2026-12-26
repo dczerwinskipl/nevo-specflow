@@ -173,14 +173,17 @@ An integrating Close compares the branch with the target by commits, before it r
   merged into the branch again.
 - `specification-folder`: the Specification folder cannot be archived, with the `reason` and `path`.
 - `target-behind-upstream`: the upstream of the target, as last fetched, already has the changes of
-  the branch and the local target does not. Update it with `git pull`.
+  the branch and the local target does not. Pull the local target: in the Close dialog, with
+  `specs branch pull --integration`, or with `git pull` when the Specification is pinned to another
+  branch than the project's.
 - `already-merged` (Worktree Close): the target has the changes and not the commits;
   `finishAfterExternalMerge` closes it. A Specification Close is allowed, and its preview says that
   only the archive is new (`contentOnTarget`).
 
-Close does not fetch. When the remote was not fetched after an external merge, or the target later
-changed the same files, it cannot tell that the branch was merged, and the Close is an ordinary
-merge.
+The Engine does not fetch for a Close. The Close dialog and the CLI do it before the check, and go on
+without an answer from the remote after 10 seconds. When the remote was not fetched after an external
+merge, or the target later changed the same files, the Close cannot tell that the branch was merged,
+and it is an ordinary merge.
 
 ## Files of the worktree
 

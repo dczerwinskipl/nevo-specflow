@@ -24,6 +24,7 @@ import { UiModulesProvider } from '../../../app/ui-modules/UiModulesProvider';
 import { StoryLocalization } from '../../../i18n/StoryLocalization';
 import { createSpecFlowAppServices, type SpecFlowServicesOptions } from '../../../services';
 import type { CheckoutGitApi } from '../../git/read-model';
+import { fakeBranchRemoteApi } from '../../git/remote/remote.stories-support';
 import { createTaskDetailFixture } from '../detail/taskDetail.test-support';
 import {
   authoringApi,
@@ -1071,6 +1072,7 @@ function services(
 
   const options: SpecFlowServicesOptions = {
     checkoutGitApi: git,
+    branchRemoteApi: fakeBranchRemoteApi(undefined),
     authStore: createAuthStore(defaults.authApi, {
       authenticationRequired: false,
       authenticated: false,

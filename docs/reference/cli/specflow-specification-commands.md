@@ -128,7 +128,10 @@ omitted HTTP Create target means primary; do not conflate these defaults.
 
 Use `--preview` before any destructive Close; mutation requires `--yes`.
 Workspace Close takes `workspaceId`, not one of its Specs. Reuse the original
-`--operation-id` on retries. These commands work offline; the CLI does **not** call Runtime
+`--operation-id` on retries. Before `specs close`, `specs worktree close` and `specs workspace close`
+check the integration branch they fetch from the project's Git remote, unless a fetch was tried in the
+last 60 seconds. When it fails or takes longer than 10 seconds, they say so and go on with the last
+fetched state. These commands work offline; the CLI does **not** call Runtime
 HTTP and its local OS-account trust is distinct from authenticated HTTP grants.
 
 A Close that removes a worktree with files that are not in Git asks what to do with them
@@ -153,7 +156,9 @@ A Specification Close that archived the Specification and could not merge its br
 archived Specification first.
 
 A refused Close prints on stderr what stops it, the files or work it is about, the command to continue
-with when there is one, and a last line `Details:` with the code. `--json` also prints
+with when there is one, and a last line `Details:` with the code. For a local integration branch that is
+out of date the command is `specs branch pull --integration`, or `git pull` for a branch the
+Specification is pinned to. `--json` also prints
 `{error: {code, reason, message, ...}}` on stdout. The exit code is 1.
 
 `--finish-after-external-merge` on `specs worktree close` (#157) finishes after the branch was

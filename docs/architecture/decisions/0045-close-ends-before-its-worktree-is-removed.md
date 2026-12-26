@@ -14,6 +14,7 @@ summary: >
 related:
   - adr.0022-workspace-scoped-documentation-reader
   - adr.0038-specification-branch-update
+  - adr.0044-git-remote
   - architecture.runtime.specification-close-admission
   - architecture.runtime.specification-worktree-integration
   - engineering.shared.specflow-git-recovery
@@ -58,6 +59,8 @@ delete.
    target behind its upstream. A refused operation without effects is deleted, and its id can be used
    again. No scratch checkout is kept for a conflict. A Specification Close refused after its archive
    commit ends as archived and not merged, and a Worktree Close merges it.
+   The dialog and the CLI [fetch](0044-git-remote.md) before that check, so it knows what was merged
+   on the remote. They wait at most 10 seconds and go on with the last fetched state.
 7. **An archive that is not merged can get its branch updated.** The merge may stop on a conflict that
    was not predicted, and only a [branch update](0038-specification-branch-update.md) resolves it. The
    update is allowed while the Specification is still bound to the worktree in which its Close archived

@@ -23,6 +23,8 @@ export interface RefusedClose {
   readonly projectRoot?: string | undefined;
   /** The command that repeats it, for a refusal the person answers with more options. */
   readonly again: string;
+  /** The project's integration branch: the only one `specs branch pull --integration` moves. */
+  readonly integrationBranch?: string;
 }
 
 /**
@@ -86,7 +88,7 @@ export function closeRefusalLines(refusal: CloseRefusal, close: RefusedClose): s
 
 function repositoryLines(
   blocker: CloseRepositoryBlocker,
-  { specId, projectRoot }: RefusedClose,
+  { specId, projectRoot, integrationBranch }: RefusedClose,
 ): string[] {
   switch (blocker.kind) {
     case 'integration-target-missing':
@@ -109,6 +111,12 @@ function repositoryLines(
 
     case 'specification-folder':
       return ['  ' + blocker.path];
+    case 'target-behind-upstream':
+      return [
+        blocker.branch === integrationBranch
+          ? 'Pull it: ' + specsCommandLine(projectRoot, 'branch pull --integration')
+          : 'Run git pull.',
+      ];
     case 'already-merged':
       return specId === undefined
         ? []

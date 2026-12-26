@@ -3552,6 +3552,7 @@
         "projectConfig": "The branch changes .nevo/config.yaml. Merge that change into the integration branch first.",
         "conflict": "Conflicts with the integration branch. Update the branch.",
         "behindUpstream": "Local {{branch}} is out of date. Run git pull.",
+        "behindUpstreamPull": "Local {{branch}} is out of date.",
         "severalMergeBases": "This branch and the integration branch were merged into each other. Update the branch.",
         "alreadyMerged": "The branch is already in the integration branch.",
         "named": {

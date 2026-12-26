@@ -3735,6 +3735,7 @@
       "related": [
         "adr.0022-workspace-scoped-documentation-reader",
         "adr.0038-specification-branch-update",
+        "adr.0044-git-remote",
         "architecture.runtime.specification-close-admission",
         "architecture.runtime.specification-worktree-integration",
         "engineering.shared.specflow-git-recovery",

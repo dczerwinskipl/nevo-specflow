@@ -5,6 +5,7 @@ import { TEXT_CONTENT_MAX_BYTES } from '../../limits';
 import { documentChangeError } from '../errors';
 import {
   CREATE_DOCUMENTS_MAX_FILES,
+  PUT_BROUGHT_MAX_FILES,
   PUT_DOCUMENTS_MAX_TOTAL_BYTES,
   PUT_FILE_MAX_BYTES,
 } from '../limits';
@@ -29,6 +30,9 @@ import type { PlanningOptions, PlanningSnapshot } from './snapshot';
  * nobody registered is never replaced, and neither is the required document of the container, which
  * has rules of its own. The same content with the same origin changes nothing.
  *
+ * The files a document brings along are registered with its type and name it in their origin. Those
+ * it brought before and does not name any more are removed, unless somebody changed them since.
+ *
  * Internal to the Engine: no transport takes this action from a client.
  */
 export function planPut(
@@ -42,9 +46,17 @@ export function planPut(
   const occupancy = occupancyAfter(snapshot, () => false);
   const claimed: Claimed = { files: new Set(), folders: new Set() };
   const draft = newDraft();
-  for (const entry of request.documents) {
+
+  /** `broughtBy`: the document the file comes with; a document itself has none. */
+  function put(entry: PutEntry, broughtBy?: ManifestDocument): ManifestDocument {
     const post = stateOfContent(entry.content);
-    const origin = { ...entry.origin, revision: post.sha256 };
+    const { ref, sessionId } = entry.origin;
+    const origin = {
+      ref,
+      sessionId,
+      revision: post.sha256,
+      ...(broughtBy ? { broughtBy: broughtBy.id } : {}),
+    };
     const file = snapshot.files.find((candidate) => candidate.path === entry.path);
     const position = registry.findIndex((candidate) => candidate.path === entry.path);
     let document: ManifestDocument;
@@ -63,7 +75,24 @@ export function planPut(
       registry.push(document);
       draft.allocatedIds.push(document.id);
     } else {
-      document = { ...replaceable(snapshot, registry[position]!, entry), origin };
+      const present = registry[position]!;
+      const owner = present.origin?.broughtBy;
+      // The document that brought it may be deleted by now; then the next one may have the file.
+      const left = owner !== undefined && registry.every(({ id }) => id !== owner);
+      if (owner !== broughtBy?.id && !left) {
+        throw documentChangeError(
+          'path-conflict',
+          `"${entry.path}" belongs to ${broughtBy ? 'something else' : 'another document, which brought it'}. Use another path for the document.`,
+        );
+      }
+
+      document = {
+        // A file follows the type of its document, which may have another one by now.
+        ...(broughtBy
+          ? { ...present, type: broughtBy.type }
+          : replaceable(snapshot, present, entry)),
+        origin,
+      };
       registry[position] = document;
     }
 
@@ -77,11 +106,52 @@ export function planPut(
     }
 
     draft.documents.push({ id: document.id, path: entry.path, type: document.type, ...post });
+
+    return document;
+  }
+
+  for (const { files, ...entry } of request.documents) {
+    const document = put(entry);
+    if (files === undefined) {
+      continue;
+    }
+
+    const { type } = document;
+    const named = new Set(files.map((file) => file.path));
+    for (const file of files) {
+      put({ ...file, type }, document);
+    }
+
+    for (const earlier of broughtFiles(snapshot, entry.path)) {
+      const file = snapshot.files.find((candidate) => candidate.path === earlier.path);
+      if (named.has(earlier.path) || (file && file.sha256 !== earlier.origin?.revision)) {
+        continue;
+      }
+
+      registry.splice(
+        registry.findIndex((candidate) => candidate.id === earlier.id),
+        1,
+      );
+      draft.removedDocumentIds.push(earlier.id);
+      if (file) {
+        draft.removals.push({ path: file.path, pre: stateOfFile(file) });
+      }
+    }
   }
 
   draft.registry = { documents: registry, folders: [...snapshot.manifest.folders] };
 
   return finishPlan(snapshot, 'put', draft);
+}
+
+/** The registered files the document at `path` brought along. */
+export function broughtFiles(
+  { manifest: { documents } }: PlanningSnapshot,
+  path: string,
+): readonly ManifestDocument[] {
+  const owner = documents.find((document) => document.path === path);
+
+  return owner ? documents.filter(({ origin }) => origin?.broughtBy === owner.id) : [];
 }
 
 function assertRequestBounds({ documents }: PutRequest): void {
@@ -92,12 +162,21 @@ function assertRequestBounds({ documents }: PutRequest): void {
     );
   }
 
-  if (new Set(documents.map((entry) => foldPathKey(entry.path))).size !== documents.length) {
+  const files = documents.flatMap((entry) => entry.files ?? []);
+  if (files.length > PUT_BROUGHT_MAX_FILES) {
+    throw documentChangeError(
+      'limit-exceeded',
+      `The documents of one change bring at most ${String(PUT_BROUGHT_MAX_FILES)} files along.`,
+    );
+  }
+
+  const written = [...documents, ...files];
+  if (new Set(written.map((entry) => foldPathKey(entry.path))).size !== written.length) {
     throw documentChangeError('operation-invalid', 'A document path appears twice.');
   }
 
   let total = 0;
-  for (const { path, content } of documents) {
+  for (const { path, content } of written) {
     const text = classifyContent(extensionOf(path), content).kind === 'text';
     if (content.byteLength > (text ? TEXT_CONTENT_MAX_BYTES : PUT_FILE_MAX_BYTES)) {
       throw documentChangeError('too-large', `"${path}" exceeds the content limit.`);

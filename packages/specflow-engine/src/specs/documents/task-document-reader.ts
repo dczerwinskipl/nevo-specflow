@@ -1,7 +1,7 @@
 import type { Action, ContentKind, DocumentOrigin } from '@nevo/specflow-contracts/documents';
 
 import type { SpecFlowEngine } from '../../application';
-import { originOf } from '../document-origin';
+import { isBroughtFile, originOf } from '../document-origin';
 import type { ManifestDocument } from '../model';
 import { mapBounded } from '../../concurrency';
 import { sha256Hex } from '../../hash';
@@ -37,6 +37,8 @@ export interface TaskDocumentListing {
   readonly classification: 'registered' | 'unclassified';
   /** The required `task` document: it cannot be deleted or renamed. */
   readonly required: boolean;
+  /** A file another document brought along, such as a photograph of a mock. */
+  readonly brought?: true;
   /** What the file holds (`contentStateOf`); registered documents with a (readable) file only. */
   readonly contentState?: DocumentContentState;
   /** Where the content came from, while the file still is that content (`originOf`). */
@@ -182,6 +184,7 @@ export async function readTaskDocuments(
             type: document.type,
             classification: 'registered',
             required: isRequiredDocument(loaded.container, document),
+            ...(isBroughtFile(document) ? { brought: true as const } : {}),
           },
           document,
         ),

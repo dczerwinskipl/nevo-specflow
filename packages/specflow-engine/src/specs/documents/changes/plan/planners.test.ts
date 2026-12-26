@@ -7,7 +7,12 @@ import { parseSpecificationManifestText } from '../../../model';
 import { DOCUMENT_BATCH_MAX_PATHS } from '../limits';
 import { buildSnapshot, TEST_SLUG } from '../test-support';
 import { decodePlan, encodePlan, planDocumentChange } from './index';
-import type { DocumentChangeRequest, PlanningOptions, PlanningSnapshot } from './index';
+import type {
+  DocumentChangePlan,
+  DocumentChangeRequest,
+  PlanningOptions,
+  PlanningSnapshot,
+} from './index';
 
 const DIR = 'specs/active/' + TEST_SLUG + '/';
 const BEHAVIOUR = { id: 'behaviour', path: 'behaviour.md', type: 'behaviour' };
@@ -527,6 +532,111 @@ describe('put', () => {
       expectedRevision: revision,
     }).plan;
     expect(moved.registry!.documents[1]).toEqual({ ...replaced, path: 'mock.html' });
+  });
+
+  describe('with files the document brings along', () => {
+    const photo = (name: string) => ({
+      path: `mock-photos/${name}.jpg`,
+      content: Buffer.from(name),
+      origin: ORIGIN,
+    });
+    const mock = (...names: string[]) =>
+      ({
+        action: 'put',
+        documents: [
+          {
+            path: 'mock.html',
+            type: 'ux-mock',
+            content: HTML,
+            origin: ORIGIN,
+            files: names.map(photo),
+          },
+        ],
+      }) satisfies DocumentChangeRequest;
+    /** The registry and the files after `result`, with some files changed by a person. */
+    const after = (result: DocumentChangePlan, files: string[], changed: string[] = []) =>
+      buildSnapshot({
+        documents: result.registry!.documents.filter(({ id }) => id !== 'overview'),
+        files: [
+          { path: 'overview.md', content: '# Overview\n' },
+          { path: 'mock.html', content: HTML.toString() },
+          ...files.map((name) => ({
+            path: `mock-photos/${name}.jpg`,
+            content: changed.includes(name) ? 'edited' : name,
+          })),
+        ],
+      });
+    const paths = (result: DocumentChangePlan) =>
+      result.paths.map(({ path, post }) => [path.slice(DIR.length), post !== null]);
+
+    it('registers them as its own, and removes those it does not name any more', () => {
+      const first = plan(buildSnapshot({}), mock('a', 'b', 'c')).plan;
+      expect(paths(first)).toEqual([
+        ['mock.html', true],
+        ['mock-photos/a.jpg', true],
+        ['mock-photos/b.jpg', true],
+        ['mock-photos/c.jpg', true],
+        ['specification.yaml', true],
+      ]);
+      const [html, a] = first.registry!.documents.filter(({ origin }) => origin);
+      expect(html!.origin).not.toHaveProperty('broughtBy');
+      expect(a).toMatchObject({ type: 'ux-mock', origin: { ...ORIGIN, broughtBy: html!.id } });
+
+      expect(decodePlan(encodePlan(first).text)).toEqual(first);
+
+      // `b` was edited by a person since, so it stays although no page shows it.
+      const again = plan(after(first, ['a', 'b', 'c'], ['b']), mock('a')).plan;
+      expect(paths(again)).toEqual([
+        ['mock-photos/c.jpg', false],
+        ['specification.yaml', true],
+      ]);
+      expect(again.registry!.documents.map(({ path }) => path)).toEqual([
+        'overview.md',
+        'mock.html',
+        'mock-photos/a.jpg',
+        'mock-photos/b.jpg',
+      ]);
+      expect(plan(after(first, ['a', 'b', 'c']), mock('a', 'b', 'c')).plan.paths).toEqual([]);
+      // Entries whose file is gone already leave the registry too.
+      expect(paths(plan(after(first, []), mock()).plan)).toEqual([['specification.yaml', true]]);
+    });
+
+    it('takes back the files of a document that was deleted', () => {
+      const first = plan(buildSnapshot({}), mock('a')).plan;
+      const { broughtBy: _, ...origin } = first.registry!.documents[2]!.origin!;
+      const orphaned = {
+        ...first,
+        registry: {
+          ...first.registry!,
+          documents: [
+            { ...first.registry!.documents[2]!, origin: { ...origin, broughtBy: 'gone' } },
+          ],
+        },
+      };
+      const snapshot = after(orphaned, ['a']);
+      const files = snapshot.files.filter(({ path }) => path !== 'mock.html');
+      const again = plan({ ...snapshot, files }, mock('a')).plan;
+      expect(again.registry!.documents[1]!.origin!.broughtBy).toBe(
+        again.registry!.documents[2]!.id,
+      );
+    });
+
+    it('never takes a file that is not its own', () => {
+      const first = plan(buildSnapshot({}), mock('a')).plan;
+      const snapshot = after(first, ['a']);
+      const code = (request: DocumentChangeRequest) => refusal(snapshot, request).code;
+      const other = { path: 'other.html', type: 'ux-mock', content: HTML, origin: ORIGIN };
+      expect(code({ action: 'put', documents: [{ ...other, files: [photo('a')] }] })).toBe(
+        'DOCUMENT_PATH_CONFLICT',
+      );
+      expect(code({ action: 'put', documents: [photo('a')] })).toBe('DOCUMENT_PATH_CONFLICT');
+      expect(
+        code({
+          action: 'put',
+          documents: [{ ...other, files: [{ ...photo('a'), path: 'mock.html' }] }],
+        }),
+      ).toBe('DOCUMENT_PATH_CONFLICT');
+    });
   });
 
   it('refuses what it may not write', () => {

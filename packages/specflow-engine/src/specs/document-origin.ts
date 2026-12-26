@@ -20,9 +20,16 @@ export function originEntry(entry: WithOrigin): WithOrigin {
     return {};
   }
 
-  const { ref, sessionId, revision } = entry.origin;
+  const { ref, sessionId, revision, broughtBy } = entry.origin;
 
-  return { origin: { ref, sessionId, revision } };
+  return {
+    origin: { ref, sessionId, revision, ...(broughtBy !== undefined ? { broughtBy } : {}) },
+  };
+}
+
+/** Whether the entry is a file another document brought along: a part of it, no document to read. */
+export function isBroughtFile(entry: WithOrigin): boolean {
+  return entry.origin?.broughtBy !== undefined;
 }
 
 /**

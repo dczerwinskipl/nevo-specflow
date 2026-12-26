@@ -5,6 +5,7 @@ import type { SpecFlowEngine } from '../../../application';
 import { getProjectCatalogue } from '../../../definitions/process-catalogue';
 import { sha256Hex } from '../../../hash';
 import { resolveSpecification } from '../../../specs/discovery';
+import { isBroughtFile } from '../../../specs/document-origin';
 import { deriveDocumentTitle } from '../../../specs/documents/document-title';
 import { readRegisteredDocumentSummaries } from '../../../specs/documents/summaries';
 import { readTaskDocuments } from '../../../specs/documents/task-document-reader';
@@ -71,7 +72,8 @@ export function engineAgentContextSource(engine: SpecFlowEngine): AgentContextSo
         found.specification.slug,
       ),
       archetype: found.specification.archetype.id,
-      documentCount: found.specification.documents.length,
+      documentCount: found.specification.documents.filter((document) => !isBroughtFile(document))
+        .length,
     };
   }
 
@@ -105,7 +107,10 @@ export function engineAgentContextSource(engine: SpecFlowEngine): AgentContextSo
     const listing = await readTaskDocuments(engine, specId, taskId);
 
     return listing.documents.flatMap((document): ContextDocument[] =>
-      document.classification === 'registered' && document.file && document.type !== undefined
+      document.classification === 'registered' &&
+      !document.brought &&
+      document.file &&
+      document.type !== undefined
         ? [
             {
               id: document.id,

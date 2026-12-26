@@ -16,6 +16,7 @@ export {
 export {
   openSpecificationDocument,
   openTaskDocument,
+  readDocumentPictures,
   type OpenedDocument,
   type OpenedDocumentMetadata,
 } from './open';

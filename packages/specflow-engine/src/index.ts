@@ -136,6 +136,7 @@ export { DocumentError } from './specs/documents';
 export {
   openSpecificationDocument,
   openTaskDocument,
+  readDocumentPictures,
   readRegisteredDocumentSummaries,
   readSpecificationDocument,
   readSpecificationDocumentTree,

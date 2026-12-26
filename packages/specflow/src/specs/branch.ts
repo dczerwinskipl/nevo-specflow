@@ -1,10 +1,14 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  BranchRemoteError,
   BranchUpdateError,
   abortBranchUpdate,
   continueBranchUpdate,
   fetchProjectRemote,
+  pullBranch,
+  pullIntegrationBranch,
+  pushBranch,
   readBranchRemoteState,
   readBranchUpdateStatus,
   readContinueReadiness,
@@ -16,6 +20,7 @@ import {
   type BranchUpdatePreview,
   type BranchUpdateStatus,
   type ContinueReadiness,
+  type FastForward,
   type RepositoryRemoteState,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
@@ -145,6 +150,8 @@ function statusLines(status: BranchUpdateStatus): string[] {
   ];
 }
 
+const indented = (text: string): string[] => text.split('\n').map((line) => `  ${line}`);
+
 /** The remote with its last fetch. */
 function remoteLines(state: RepositoryRemoteState): string[] {
   if (state.remote === null) {
@@ -157,13 +164,12 @@ function remoteLines(state: RepositoryRemoteState): string[] {
     `Remote: ${remote.name}${remote.host ? ` (${remote.host})` : ''}, ` +
       (fetch?.at ? `fetched ${fetch.at}` : 'not fetched yet'),
     ...(fetch?.failure
-      ? [
-          `The last fetch failed (${fetch.failure.kind}):`,
-          ...fetch.failure.detail.split('\n').map((line) => `  ${line}`),
-        ]
+      ? [`The last fetch failed (${fetch.failure.kind}):`, ...indented(fetch.failure.detail)]
       : []),
   ];
 }
+
+type PublishedBranch = NonNullable<Exclude<BranchRemoteState, { readonly remote: null }>['branch']>;
 
 const RELATIONS = {
   unpublished: 'not on the remote yet',
@@ -188,20 +194,79 @@ function branchRemoteLines(state: BranchRemoteState): string[] {
   }
 
   if (branch) {
-    const { outgoing, incoming } = branch;
-    const total = outgoing.code + outgoing.records;
-    lines.push(
-      branch.state === 'to-push' && total === 0
-        ? `${branch.name}: ${RELATIONS['to-push']}; the remote has its commits on another branch, a push only moves this one`
-        : `${branch.name}: ${RELATIONS[branch.state]}; to push ${String(total)} commits ` +
-            `(${String(outgoing.code)} code, ${String(outgoing.records)} SpecFlow records), to pull ${String(incoming.total)}`,
-    );
+    lines.push(relationLine(branch));
+  }
+
+  if (state.activity === 'pushing') {
+    lines.push('A push of this branch is running.');
+  }
+
+  if (branch?.state !== 'in-sync' && state.blockers.length > 0) {
+    lines.push('Push blocked:', ...state.blockers.flatMap(blockerLines));
   }
 
   return lines;
 }
 
-/** A branch update refusal printed with its code, reason and the details that name it. */
+function relationLine(branch: PublishedBranch): string {
+  const { outgoing, incoming } = branch;
+  const total = outgoing.code + outgoing.records;
+
+  return branch.state === 'to-push' && total === 0
+    ? `${branch.name}: ${RELATIONS['to-push']}; the remote has its commits on another branch, a push only moves this one`
+    : `${branch.name}: ${RELATIONS[branch.state]}; to push ${String(total)} commits ` +
+        `(${String(outgoing.code)} code, ${String(outgoing.records)} SpecFlow records), to pull ${String(incoming.total)}`;
+}
+
+const NOT_MOVED: Readonly<Record<Extract<FastForward, { moved: false }>['reason'], string>> = {
+  'up-to-date': 'it has every commit of the remote already.',
+  'not-on-remote': 'the remote has no branch of this name.',
+  'no-local-branch': 'there is no local branch to move.',
+  'on-integration-branch':
+    'the Specification is on the integration branch. Pull that one with --integration.',
+  'own-commits': 'it has commits the remote does not have. Merge the two branches with Git.',
+  dirty:
+    'its checkout has uncommitted files or an unfinished Git operation. Commit or finish them first.',
+  busy: 'an agent or another SpecFlow operation holds it. Wait for it to end.',
+};
+
+function pullLines(branch: string, result: FastForward, fetchFailed: boolean): string[] {
+  return [
+    ...(fetchFailed ? ['The fetch failed; the last fetched state was used.'] : []),
+    result.moved
+      ? `${branch} moved from ${result.from.slice(0, 12)} to ${result.to.slice(0, 12)}.`
+      : `${branch} was not moved: ${NOT_MOVED[result.reason]}`,
+  ];
+}
+
+const fetchFailed = (state: RepositoryRemoteState): boolean =>
+  state.remote !== null && state.fetch?.failure !== undefined;
+
+function updateRefusalLines({ details }: BranchUpdateError): string[] {
+  const blockers = details.blockers as readonly BranchUpdateBlocker[] | undefined;
+  const paths = details.paths as readonly string[] | undefined;
+
+  return [
+    ...(blockers ?? []).flatMap(blockerLines),
+    ...(paths ?? []).slice(0, 20).map((path) => `  ${path}`),
+  ];
+}
+
+/** What a push or pull refusal says beyond its message. */
+function remoteRefusalLines({ details }: BranchRemoteError): string[] {
+  const { state, detail, failure } = details;
+
+  return [
+    ...(details.blockers ?? []).flatMap(blockerLines),
+    ...(detail ? indented(detail) : []),
+    ...(failure?.detail ? indented(failure.detail) : []),
+    ...(state !== undefined && state.remote !== null && state.branch
+      ? [relationLine(state.branch)]
+      : []),
+  ];
+}
+
+/** A refusal of a branch command printed with its code, reason and the details that name it. */
 async function reportingBranchRefusals(
   context: BranchCommandContext,
   json: boolean | undefined,
@@ -210,23 +275,18 @@ async function reportingBranchRefusals(
   try {
     await body();
   } catch (error) {
-    if (!(error instanceof BranchUpdateError)) {
+    if (!(error instanceof BranchUpdateError || error instanceof BranchRemoteError)) {
       throw error;
     }
 
-    const reason = typeof error.details.reason === 'string' ? ` (${error.details.reason})` : '';
+    const lines =
+      error instanceof BranchRemoteError ? remoteRefusalLines(error) : updateRefusalLines(error);
+    const reason =
+      error instanceof BranchUpdateError && typeof error.details.reason === 'string'
+        ? ` (${error.details.reason})`
+        : '';
     context.stderr(`${error.code}: ${error.message}${reason}`);
-    const blockers = error.details.blockers as readonly BranchUpdateBlocker[] | undefined;
-    for (const blocker of blockers ?? []) {
-      for (const line of blockerLines(blocker)) {
-        context.stderr(line);
-      }
-    }
-
-    const paths = error.details.paths as readonly string[] | undefined;
-    for (const path of (paths ?? []).slice(0, 20)) {
-      context.stderr(`  ${path}`);
-    }
+    lines.forEach((line) => context.stderr(line));
 
     if (json) {
       context.stdout(
@@ -238,6 +298,13 @@ async function reportingBranchRefusals(
 
     throw new ReportedFailure(error.message, 1);
   }
+}
+
+/** The branch's commit now. Without one the command itself says what is wrong. */
+async function currentHead(engine: SpecFlowEngine, specId: string): Promise<string> {
+  const state = await readBranchRemoteState(engine, specId, { commits: false });
+
+  return state.remote === null ? '' : (state.branch?.head ?? '');
 }
 
 /** The open update of `specId`: the one `--operation` names, else the one its status shows. */
@@ -267,13 +334,14 @@ interface CommonOptions {
 }
 
 /**
- * `specs branch status|fetch|update|continue|abort|recover`: the owner's branch of a Specification
- * against its integration branch (#264) and the project's remote (ADR 0044), through the Engine. Never available to an agent (the broker
- * refuses every `specs branch` command): the owner concludes an update.
+ * `specs branch status|fetch|push|pull|update|continue|abort|recover`: the owner's branch of a
+ * Specification against its integration branch (#264) and the project's remote (ADR 0044), through
+ * the Engine. Never available to an agent (the broker refuses every `specs branch` command): the
+ * owner publishes the branch and concludes an update.
  */
 export function createBranchCommand(context: BranchCommandContext): Command {
   const branch = new Command('branch').description(
-    "Update a Specification's branch from its integration branch",
+    "Update a Specification's branch from its integration branch, push and pull it",
   );
   const print = (json: boolean | undefined, value: unknown, lines: () => string[]) => {
     if (json) {
@@ -321,6 +389,74 @@ export function createBranchCommand(context: BranchCommandContext): Command {
         }
       });
     });
+
+  branch
+    .command('push')
+    .description(
+      "Push the branch to the branch of the same name on the project's remote; never forces, and runs your pre-push hook",
+    )
+    .argument('<spec-id>', 'Canonical Specification UUID')
+    .option('--publish', 'Confirm the first push: it creates the branch on the remote')
+    .option('--project-root <path>', 'Require this verified Project Home root')
+    .option('--json', 'Output machine-readable result')
+    .action(async (specId: string, options: CommonOptions & { publish?: boolean }) => {
+      await reportingBranchRefusals(context, options.json, async () => {
+        const engine = await engineAt(context.cwd, options.projectRoot);
+        const result = await pushBranch(engine, {
+          specId,
+          head: await currentHead(engine, specId),
+          ...(options.publish ? { publish: true } : {}),
+        });
+        print(options.json, result, () => [
+          result.pushed
+            ? `Pushed ${result.commit.slice(0, 12)}.`
+            : `Nothing to push: the remote has ${result.commit.slice(0, 12)}.`,
+          ...branchRemoteLines(result.state),
+        ]);
+      });
+    });
+
+  branch
+    .command('pull')
+    .description(
+      "Fast-forward the branch, or with --integration the project's local integration branch, to the remote; never merges",
+    )
+    .argument('[spec-id]', 'Canonical Specification UUID')
+    .option('--integration', 'Pull the local integration branch of the project')
+    .option('--project-root <path>', 'Require this verified Project Home root')
+    .option('--json', 'Output machine-readable result')
+    .action(
+      async (
+        specId: string | undefined,
+        options: CommonOptions & { integration?: boolean },
+        command: Command,
+      ) => {
+        if ((specId === undefined) !== (options.integration === true)) {
+          command.error('error: name a Specification, or pass --integration');
+        }
+
+        await reportingBranchRefusals(context, options.json, async () => {
+          const engine = await engineAt(context.cwd, options.projectRoot);
+          if (specId === undefined) {
+            const pulled = await pullIntegrationBranch(engine);
+            print(options.json, pulled, () =>
+              pullLines(pulled.branch, pulled.result, fetchFailed(pulled.state)),
+            );
+
+            return;
+          }
+
+          const pulled = await pullBranch(engine, {
+            specId,
+            head: await currentHead(engine, specId),
+          });
+          print(options.json, pulled, () => [
+            ...pullLines('The branch', pulled.result, fetchFailed(pulled.state)),
+            ...branchRemoteLines(pulled.state),
+          ]);
+        });
+      },
+    );
 
   branch
     .command('update')

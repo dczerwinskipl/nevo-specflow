@@ -1,6 +1,11 @@
 import {
+  BranchRemoteError,
   fetchProjectRemote,
+  pullBranch,
+  pullIntegrationBranch,
+  pushBranch,
   readBranchRemoteState,
+  readBranchUpdateOccupants,
   type BranchRemoteState,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
@@ -17,12 +22,18 @@ import { createGitFeature } from '../feature';
 vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nevo/specflow-engine')>()),
   fetchProjectRemote: vi.fn(),
+  pullBranch: vi.fn(),
+  pullIntegrationBranch: vi.fn(),
+  pushBranch: vi.fn(),
   readBranchRemoteState: vi.fn(),
+  readBranchUpdateOccupants: vi.fn(),
 }));
 
 const { ajv, schemaController } = RUNTIME_FASTIFY_OPTIONS;
 const PROJECT = 'project-1';
 const SPEC = '00000000-0000-4000-8000-000000000001';
+/** A Specification the caller has no capability on. */
+const FOREIGN = '00000000-0000-4000-8000-000000000002';
 const REMOTE_URL = `/api/specs/${SPEC}/branch/remote`;
 const engine = { context: { project: { projectId: PROJECT } } } as unknown as SpecFlowEngine;
 
@@ -34,6 +45,7 @@ interface Check {
 /** A caller who holds `granted`, each repository capability only at the project scope. */
 function appFor(granted: readonly string[]) {
   const holds = ({ capability, scope }: Check) =>
+    scope.specId !== FOREIGN &&
     granted.includes(capability) &&
     (!capability.startsWith('repository.') ||
       JSON.stringify(scope) === JSON.stringify({ projectId: PROJECT }));
@@ -69,11 +81,12 @@ const state: BranchRemoteState = {
     outgoing: { code: 1, records: 2 },
     incoming: { total: 0 },
   },
+  blockers: [],
 };
+const nothing = { fetch: false, push: false, pull: false, pullIntegration: false };
 
 afterEach(() => {
-  vi.mocked(fetchProjectRemote).mockReset();
-  vi.mocked(readBranchRemoteState).mockReset();
+  vi.resetAllMocks();
 });
 
 describe('the project remote', () => {
@@ -84,14 +97,14 @@ describe('the project remote', () => {
     expect(viewer.json()).toEqual({
       ...state,
       fetch: { failure: { kind: 'unreachable' } },
-      can: { fetch: false },
+      can: nothing,
     });
     expect(vi.mocked(readBranchRemoteState).mock.lastCall?.[2]).toEqual({ commits: false });
 
     const developer = await appFor(['spec.view', 'repository.view', 'repository.fetch']).inject(
       REMOTE_URL,
     );
-    expect(developer.json()).toEqual({ ...state, can: { fetch: true } });
+    expect(developer.json()).toEqual({ ...state, can: { ...nothing, fetch: true } });
     expect(vi.mocked(readBranchRemoteState).mock.lastCall?.[2]).toEqual({ commits: true });
   });
 
@@ -120,5 +133,82 @@ describe('the project remote', () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual(fetched);
     expect(fetchProjectRemote).toHaveBeenCalledWith(engine, { ifOlderThanSeconds: 60 });
+  });
+});
+
+describe('push and pull', () => {
+  const head = 'a'.repeat(40);
+  const post = (path: string, payload?: object) =>
+    ({ method: 'POST', url: path, ...(payload ? { payload } : {}) }) as const;
+  const push = post(`/api/specs/${SPEC}/branch/push`, { head, publish: true });
+  const pull = post(`/api/specs/${SPEC}/branch/pull`, { head });
+  const occupants = (...specIds: string[]) =>
+    vi
+      .mocked(readBranchUpdateOccupants)
+      .mockResolvedValue(specIds.map((specId) => ({ specId, directory: 'specs/active/a' })));
+
+  it.each([
+    ['push', push, 'spec.push-branch', 'spec.update-branch', pushBranch],
+    ['pull', pull, 'spec.update-branch', 'spec.push-branch', pullBranch],
+  ] as const)(
+    '%s needs its own capability on every Specification of the checkout',
+    async (_name, request, needed, other, operation) => {
+      occupants(SPEC);
+      expect((await appFor(['spec.view', other]).inject(request)).statusCode).toBe(403);
+      occupants(SPEC, FOREIGN);
+      expect((await appFor([needed]).inject(request)).statusCode).toBe(403);
+      expect(operation).not.toHaveBeenCalled();
+    },
+  );
+
+  it('answers the state with what the caller may do', async () => {
+    occupants(SPEC);
+    vi.mocked(pushBranch).mockResolvedValue({ pushed: true, commit: head, state });
+    vi.mocked(pullBranch).mockResolvedValue({ result: { moved: false, reason: 'dirty' }, state });
+    const shown = { ...state, fetch: { failure: { kind: 'unreachable' } } };
+
+    expect((await appFor(['spec.push-branch']).inject(push)).json()).toEqual({
+      pushed: true,
+      commit: head,
+      state: { ...shown, can: { ...nothing, push: true } },
+    });
+    expect(pushBranch).toHaveBeenCalledWith(engine, { specId: SPEC, head, publish: true });
+    expect((await appFor(['spec.update-branch']).inject(pull)).json()).toEqual({
+      result: { moved: false, reason: 'dirty' },
+      state: { ...shown, can: { ...nothing, pull: true } },
+    });
+  });
+
+  it('answers a refusal with its code, what the hook printed and the state', async () => {
+    occupants(SPEC);
+    vi.mocked(pushBranch).mockRejectedValue(
+      new BranchRemoteError('PUSH_REFUSED', 'The hook failed.', {
+        refusedBy: 'pre-push-hook',
+        detail: '2 tests failed',
+        state,
+      }),
+    );
+    const response = await appFor(['spec.push-branch']).inject(push);
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({
+      code: 'PUSH_REFUSED',
+      refusedBy: 'pre-push-hook',
+      detail: '2 tests failed',
+      state: { branch: { state: 'to-push' }, can: { push: true } },
+    });
+  });
+
+  it('pulls the integration branch for who may integrate into it only', async () => {
+    const pulled = {
+      branch: 'main',
+      result: { moved: true, from: head, to: 'b'.repeat(40) },
+      state: { remote: { name: 'origin' } },
+    } as const;
+    vi.mocked(pullIntegrationBranch).mockResolvedValue(pulled);
+    const request = post('/api/repository/integration-branch/pull');
+
+    expect((await appFor(['spec.update-branch']).inject(request)).statusCode).toBe(403);
+    expect((await appFor(['project-git.integrate']).inject(request)).json()).toEqual(pulled);
   });
 });

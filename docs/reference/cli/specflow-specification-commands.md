@@ -45,6 +45,9 @@ nevo-specflow specs close-reconcile-scratch <operation-id> --confirmed-git-stopp
 nevo-specflow specs recover <operation-id> --confirmed-stopped [--confirmed-git-stopped]
 nevo-specflow specs branch status <spec-id> [--json]
 nevo-specflow specs branch fetch [--json]
+nevo-specflow specs branch push <spec-id> [--publish] [--json]
+nevo-specflow specs branch pull <spec-id> [--json]
+nevo-specflow specs branch pull --integration [--json]
 nevo-specflow specs branch update <spec-id> [--fingerprint <hash>] [--confirm] [--start-point --confirm-integrated <sha>] [--operation-id <uuid>]
 nevo-specflow specs branch continue <spec-id> [--include <path>]... [--accept <path>]... (--fingerprint <hash> | --confirm) [--operation-id <uuid>]
 nevo-specflow specs branch abort <spec-id> [--confirm] [--operation-id <uuid>]
@@ -77,6 +80,21 @@ network (`remoteState` with `--json`). `status` and `update` compare with and me
 branch of the remote as of the last fetch (`origin/main`), else the local one; run `fetch` first to
 get the current one. See
 [ADR 0044](../../architecture/decisions/0044-git-remote.md).
+
+`specs branch push` sends the branch to the branch of the same name on that remote, never with force.
+The first push needs `--publish`: it creates the branch there. It is refused (exit 1) on the
+integration branch, on a protected branch, without `git.integrationTargetBranch`, while an agent, a
+Close or a branch update holds the checkout, and when the remote has commits the branch does not.
+Your `pre-push` hook runs; when it fails, its output is printed and nothing is pushed. A push ends
+after 5 minutes, the hook included, and then asks the remote whether it has the commit.
+
+`specs branch pull` moves the branch forward to the remote's, and `--integration` the local
+integration branch, with the files of the checkout that has it. It never merges: with commits of its
+own, uncommitted files, or an agent or another operation in the checkout the branch stays as it is,
+and the command says why and exits 0. An interrupted pull can leave changed files; the next one then
+reports them as uncommitted, and Git restores them. When the pull changes the Project Home's
+`.nevo/`, the Git settings and definitions apply at once; what the Runtime reads at its start, such as
+Sessions and authorization, applies after a restart.
 
 `specs close-reconcile-scratch` is the operator step after a Worktree Close archived the linked
 Specification but kept a conflicting integration scratch checkout: once the operator removed the

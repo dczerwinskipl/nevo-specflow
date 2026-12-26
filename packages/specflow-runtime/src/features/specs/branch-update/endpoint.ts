@@ -1,7 +1,6 @@
 import {
   continueBranchUpdate,
   readBranchCommits,
-  readBranchUpdateOccupants,
   readBranchUpdateStatus,
   readContinueReadiness,
   recoverBranchUpdate,
@@ -49,6 +48,7 @@ import {
 } from '../../sessions';
 import { contractRef } from '../../../server/shared-contracts';
 import { specScope } from '../scope';
+import { authorizeCheckout } from './authorize-checkout';
 import { branchUpdateRefusal } from './errors';
 import {
   createBranchUpdateResolver,
@@ -119,23 +119,6 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
         })
       : undefined);
   const principal = (request: FastifyRequest) => request.authz.readContext().subject;
-
-  /** `spec.update-branch` on the other Specifications of the checkout too (the route checked one). */
-  async function authorizeCheckout(
-    request: FastifyRequest,
-    current: SpecFlowEngine,
-    specId: string,
-  ): Promise<void> {
-    for (const occupant of await readBranchUpdateOccupants(current, specId)) {
-      if (occupant.specId !== specId) {
-        request.authz.require({
-          resource: SpecCapabilities,
-          capability: SpecCapabilities.capabilities.UpdateBranch,
-          scope: specScope(projectId(), occupant.specId),
-        });
-      }
-    }
-  }
 
   /**
    * What starting the resolver's write Turn needs, as the Session routes check it: a new Session
@@ -265,7 +248,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
     },
     (request, reply) =>
       answer(reply, async (current) => {
-        await authorizeCheckout(request, current, request.params.specId);
+        await authorizeCheckout(request, current, request.params.specId, 'UpdateBranch');
 
         return updateBranch(
           current,
@@ -332,7 +315,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
     },
     (request, reply) =>
       answer(reply, async (current, resolve) => {
-        await authorizeCheckout(request, current, request.params.specId);
+        await authorizeCheckout(request, current, request.params.specId, 'UpdateBranch');
         resolve.assertNotStopping(request.params.operationId);
 
         return continueBranchUpdate(current, {
@@ -363,7 +346,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
     },
     (request, reply) =>
       answer(reply, async (current, resolve) => {
-        await authorizeCheckout(request, current, request.params.specId);
+        await authorizeCheckout(request, current, request.params.specId, 'UpdateBranch');
         resolve.assertNotStopping(request.params.operationId);
 
         return abortBranchUpdate(current, {
@@ -392,7 +375,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
     },
     (request, reply) =>
       answer(reply, async (current, resolve) => {
-        await authorizeCheckout(request, current, request.params.specId);
+        await authorizeCheckout(request, current, request.params.specId, 'UpdateBranch');
         resolve.assertNotStopping(request.params.operationId);
 
         return recoverBranchUpdate(current, {
@@ -422,7 +405,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
     },
     (request, reply) =>
       answer(reply, async (current, resolve) => {
-        await authorizeCheckout(request, current, request.params.specId);
+        await authorizeCheckout(request, current, request.params.specId, 'UpdateBranch');
         await authorizeResolverSession(request, request.params.specId, request.body.session);
 
         return resolve.resolveWithAgent({
@@ -455,7 +438,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
     },
     (request, reply) =>
       answer(reply, async (current, resolve) => {
-        await authorizeCheckout(request, current, request.params.specId);
+        await authorizeCheckout(request, current, request.params.specId, 'UpdateBranch');
 
         return resolve.stopAndAbort({
           ...request.params,

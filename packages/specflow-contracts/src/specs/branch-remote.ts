@@ -1,6 +1,7 @@
 import { Type, type Static } from 'typebox';
 
-import { BranchCommitSchema } from './branch-update';
+import { BranchCommitSchema, BranchUpdateBlockerSchema } from './branch-update';
+import { RepositoryBlockerSchema } from './close';
 
 /**
  * The project's Git remote (ADR 0044): its last fetch, and how a Specification's branch and the
@@ -104,10 +105,124 @@ export const BranchRemoteStateSchema = Type.Union([
           closed,
         ),
       ),
-      /** What the caller may do: `fetch` needs `repository.fetch` at the project. */
-      can: Type.Object({ fetch: Type.Boolean() }, closed),
+      /** Why the branch cannot be pushed now; `state` alone says whether there is something to push. */
+      blockers: Type.Array(BranchUpdateBlockerSchema),
+      /** This Runtime is pushing the branch. */
+      activity: Type.Optional(Type.Literal('pushing')),
+      /**
+       * What the caller may do, whatever the state: `fetch` needs `repository.fetch` and
+       * `pullIntegration` `project-git.integrate` at the project; `push` needs `spec.push-branch` and
+       * `pull` `spec.update-branch` on this Specification (the action checks every Specification of
+       * the checkout).
+       */
+      can: Type.Object(
+        {
+          fetch: Type.Boolean(),
+          push: Type.Boolean(),
+          pull: Type.Boolean(),
+          pullIntegration: Type.Boolean(),
+        },
+        closed,
+      ),
     },
     closed,
   ),
 ]);
 export type BranchRemoteState = Static<typeof BranchRemoteStateSchema>;
+
+const CommitId = Type.String({ pattern: '^[a-f0-9]{40}([a-f0-9]{24})?$' });
+
+export const BranchPushRequestSchema = Type.Object(
+  {
+    /** The branch's commit the caller saw (`branch.head`); another one now is `PUSH_STALE`. */
+    head: CommitId,
+    /** Confirms that a branch the remote does not have yet is created there. */
+    publish: Type.Optional(Type.Literal(true)),
+  },
+  closed,
+);
+export type BranchPushRequest = Static<typeof BranchPushRequestSchema>;
+
+export const BranchPushResultSchema = Type.Object(
+  {
+    /** `false`: the remote's branch already had the commit. */
+    pushed: Type.Boolean(),
+    commit: Type.String(),
+    state: BranchRemoteStateSchema,
+  },
+  closed,
+);
+export type BranchPushResult = Static<typeof BranchPushResultSchema>;
+
+export const BranchPullRequestSchema = Type.Object(
+  {
+    /** The branch's commit the caller saw (`branch.head`); another one now is `PULL_STALE`. */
+    head: CommitId,
+  },
+  closed,
+);
+export type BranchPullRequest = Static<typeof BranchPullRequestSchema>;
+
+/** What a pull did. `moved: false` is an answer, not an error: the branch is as it was. */
+export const FastForwardSchema = Type.Union([
+  Type.Object({ moved: Type.Literal(true), from: Type.String(), to: Type.String() }, closed),
+  Type.Object(
+    {
+      moved: Type.Literal(false),
+      reason: Type.Union([
+        Type.Literal('up-to-date'),
+        /** The remote has no branch of this name, or the project has no remote. */
+        Type.Literal('not-on-remote'),
+        Type.Literal('no-local-branch'),
+        /** The Specification is on the integration branch, which is pulled for the project. */
+        Type.Literal('on-integration-branch'),
+        /** The branch has commits the remote's does not: only a merge brings both together. */
+        Type.Literal('own-commits'),
+        /** The checkout has uncommitted files or an unfinished Git operation. */
+        Type.Literal('dirty'),
+        /** An agent or another SpecFlow operation holds the branch or its checkout. */
+        Type.Literal('busy'),
+      ]),
+    },
+    closed,
+  ),
+]);
+export type FastForward = Static<typeof FastForwardSchema>;
+
+/** A `fetch.failure` in `state`: the pull used the last fetched state. */
+export const BranchPullResultSchema = Type.Object(
+  { result: FastForwardSchema, state: BranchRemoteStateSchema },
+  closed,
+);
+export type BranchPullResult = Static<typeof BranchPullResultSchema>;
+
+export const IntegrationPullResultSchema = Type.Object(
+  { branch: Type.String(), result: FastForwardSchema, state: RepositoryRemoteStateSchema },
+  closed,
+);
+export type IntegrationPullResult = Static<typeof IntegrationPullResultSchema>;
+
+/**
+ * A refused or failed push or pull. `code`: `PUSH_NO_REMOTE`, `PUSH_BLOCKED` (`blockers`),
+ * `PUSH_BUSY`, `PUSH_STALE`, `PUSH_CONFIRMATION_REQUIRED`, `PUSH_REJECTED` (the remote has commits
+ * the branch does not), `PUSH_REFUSED` (`refusedBy`, `detail`), `PUSH_FAILED` (`failure`; `refusedBy`
+ * when the hook did not finish), `PULL_STALE`, or a code of the branch update (`BRANCH_UPDATE_*`).
+ */
+export const BranchRemoteErrorSchema = Type.Object(
+  {
+    error: Type.String(),
+    code: Type.String(),
+    message: Type.Optional(Type.String()),
+    reason: Type.Optional(Type.String()),
+    blocker: Type.Optional(RepositoryBlockerSchema),
+    blockers: Type.Optional(Type.Array(BranchUpdateBlockerSchema)),
+    /** How the branch stands now. */
+    state: Type.Optional(BranchRemoteStateSchema),
+    refusedBy: Type.Optional(Type.Union([Type.Literal('pre-push-hook'), Type.Literal('remote')])),
+    /** The end of what the hook or the remote printed. */
+    detail: Type.Optional(Type.String()),
+    failure: Type.Optional(RemoteFailureSchema),
+  },
+  { $id: 'BranchRemoteError', additionalProperties: false },
+);
+export type BranchRemoteErrorBody = Static<typeof BranchRemoteErrorSchema>;

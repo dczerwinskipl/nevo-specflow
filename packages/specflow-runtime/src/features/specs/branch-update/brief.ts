@@ -112,6 +112,7 @@ export function resolverBrief(
       'SpecFlow stages exactly the conflicts and the files the owner includes.',
     '- `git commit`, `git merge --continue`, `git merge --abort`, `git merge --quit`, `git reset`, ' +
       '`git stash`, `git pull`, `git switch` or `git checkout` of another branch or commit.',
+    '- `git push`: the owner publishes the branch.',
     '- Continue or abort the update: the owner reviews your result and concludes it.',
     '',
     '## Report',

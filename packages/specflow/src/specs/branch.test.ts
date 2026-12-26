@@ -1,7 +1,10 @@
 import {
+  BranchRemoteError,
   BranchUpdateError,
   continueBranchUpdate,
   fetchProjectRemote,
+  pullIntegrationBranch,
+  pushBranch,
   readBranchRemoteState,
   readBranchUpdateStatus,
   readContinueReadiness,
@@ -17,6 +20,8 @@ vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nevo/specflow-engine')>()),
   continueBranchUpdate: vi.fn(),
   fetchProjectRemote: vi.fn(),
+  pullIntegrationBranch: vi.fn(),
+  pushBranch: vi.fn(),
   readBranchRemoteState: vi.fn(),
   readBranchUpdateStatus: vi.fn(),
   readContinueReadiness: vi.fn(),
@@ -77,6 +82,7 @@ describe('specs branch', () => {
         outgoing: { code: 0, records: 0 },
         incoming: { total: 0 },
       },
+      blockers: [],
     });
     const { branch, stdout } = command();
     await branch.parseAsync(['status', SPEC], { from: 'user' });
@@ -84,6 +90,42 @@ describe('specs branch', () => {
     expect(stdout.at(-1)).toBe(
       'feature/a: ahead of the remote; the remote has its commits on another branch, a push only moves this one',
     );
+  });
+
+  it('pushes the commit the branch has now, and prints what the hook said', async () => {
+    const head = 'a'.repeat(40);
+    vi.mocked(readBranchRemoteState).mockResolvedValue({
+      remote: { name: 'origin' },
+      branch: { head },
+    } as unknown as Awaited<ReturnType<typeof readBranchRemoteState>>);
+    vi.mocked(pushBranch).mockRejectedValue(
+      new BranchRemoteError('PUSH_REFUSED', 'The hook failed.', {
+        refusedBy: 'pre-push-hook',
+        detail: '2 tests failed\nsee above',
+      }),
+    );
+    const { branch, stderr } = command();
+    const failure = await branch
+      .parseAsync(['push', SPEC, '--publish'], { from: 'user' })
+      .catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ReportedFailure);
+    expect(vi.mocked(pushBranch).mock.lastCall![1]).toEqual({ specId: SPEC, head, publish: true });
+    expect(stderr).toEqual(['PUSH_REFUSED: The hook failed.', '  2 tests failed', '  see above']);
+  });
+
+  it('pulls the integration branch without a Specification, and says why it did not move', async () => {
+    vi.mocked(pullIntegrationBranch).mockResolvedValue({
+      branch: 'main',
+      result: { moved: false, reason: 'own-commits' },
+      state: { remote: { name: 'origin' } },
+    });
+    const { branch, stdout } = command();
+    await branch.parseAsync(['pull', '--integration'], { from: 'user' });
+
+    expect(stdout).toEqual([
+      'main was not moved: it has commits the remote does not have. Merge the two branches with Git.',
+    ]);
   });
 
   it('updates against the current preview, with the start point and its confirmations', async () => {

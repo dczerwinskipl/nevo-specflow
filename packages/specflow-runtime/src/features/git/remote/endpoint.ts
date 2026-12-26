@@ -6,16 +6,25 @@ import {
 } from '@nevo/specflow-contracts/authorization';
 import { RepositoryCapabilities } from '@nevo/specflow-contracts/documents';
 import {
+  BranchPullRequestSchema,
+  BranchPullResultSchema,
+  BranchPushRequestSchema,
+  BranchPushResultSchema,
+  BranchRemoteErrorSchema,
   BranchRemoteStateSchema,
-  BranchUpdateErrorSchema,
   BranchUpdateSpecParamsSchema,
+  IntegrationPullResultSchema,
   RepositoryFetchRequestSchema,
   RepositoryRemoteStateSchema,
 } from '@nevo/specflow-contracts/specs';
 import {
   fetchProjectRemote,
+  pullBranch,
+  pullIntegrationBranch,
+  pushBranch,
   readBranchRemoteState,
   type BranchRemoteState,
+  type RepositoryRemoteState,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
@@ -23,11 +32,14 @@ import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastif
 import { contractRef } from '../../../server/shared-contracts';
 import { requireCapability } from '../../auth';
 import {
+  authorizeCheckout,
   branchUpdateRefusal,
+  ProjectGitCapabilities,
   SpecCapabilities,
   specScope,
   type ProjectIdSource,
 } from '../../specs';
+import { branchRemoteRefusal } from './errors';
 
 export interface RemoteEndpointOptions {
   readonly engine?: SpecFlowEngine;
@@ -35,29 +47,27 @@ export interface RemoteEndpointOptions {
 }
 
 const errors = {
-  400: contractRef(BranchUpdateErrorSchema),
+  400: contractRef(BranchRemoteErrorSchema),
   401: contractRef(AuthenticationRequiredErrorResponseSchema),
   403: contractRef(AuthorizationForbiddenErrorResponseSchema),
-  409: contractRef(BranchUpdateErrorSchema),
-  422: contractRef(BranchUpdateErrorSchema),
-  503: contractRef(BranchUpdateErrorSchema),
+  409: contractRef(BranchRemoteErrorSchema),
+  422: contractRef(BranchRemoteErrorSchema),
+  503: contractRef(BranchRemoteErrorSchema),
 } as const;
 
-type RemoteState = Exclude<BranchRemoteState, { readonly remote: null }>;
-
 /** What Git printed can name paths of the workstation: only who may fetch reads it. */
-function withoutFailureDetail(state: RemoteState) {
-  const { fetch } = state;
-
-  return fetch?.failure === undefined
+function withoutFailureDetail<T extends RepositoryRemoteState>(state: T) {
+  return state.remote === null || state.fetch?.failure === undefined
     ? state
-    : { ...state, fetch: { ...fetch, failure: { kind: fetch.failure.kind } } };
+    : { ...state, fetch: { ...state.fetch, failure: { kind: state.fetch.failure.kind } } };
 }
+
+const specIdOf = (request: FastifyRequest) => (request.params as { specId: string }).specId;
 
 /**
  * The project's Git remote (ADR 0044): how a Specification's branch stands against it as of the last
- * fetch, and the fetch itself. A refusal has the vocabulary of the branch update; a fetch that
- * failed is a part of the answer.
+ * fetch, the fetch itself, push and pull. A refusal has a code of its own (`PUSH_*`, `PULL_*`) or one
+ * of the branch update; a fetch that failed is a part of the answer.
  */
 export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
   app,
@@ -66,21 +76,62 @@ export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
 ) => {
   const typed = app.withTypeProvider<TypeBoxTypeProvider>();
 
-  /** Whether the caller holds a repository capability at the project, never a narrower scope. */
-  const can = (request: FastifyRequest, action: 'View' | 'Fetch'): boolean => {
+  const projectScope = (): Scope => {
     const project = projectId();
 
-    return (
-      project !== undefined &&
-      request.authz.can({
-        resource: RepositoryCapabilities,
-        capability: RepositoryCapabilities.capabilities[action],
-        scope: { projectId: project },
-      })
-    );
+    return project === undefined ? {} : { projectId: project };
+  };
+
+  /** Whether the caller holds a repository capability at the project, never a narrower scope. */
+  const can = (request: FastifyRequest, action: 'View' | 'Fetch'): boolean =>
+    projectId() !== undefined &&
+    request.authz.can({
+      resource: RepositoryCapabilities,
+      capability: RepositoryCapabilities.capabilities[action],
+      scope: projectScope(),
+    });
+
+  const canSpec = (request: FastifyRequest, action: 'PushBranch' | 'UpdateBranch'): boolean =>
+    request.authz.can({
+      resource: SpecCapabilities,
+      capability: SpecCapabilities.capabilities[action],
+      scope: specScope(projectId(), specIdOf(request)),
+    });
+
+  const requireSpec = (action: 'View' | 'PushBranch' | 'UpdateBranch') =>
+    requireCapability({
+      resource: SpecCapabilities,
+      capability: SpecCapabilities.capabilities[action],
+      scope: (request) => specScope(projectId(), specIdOf(request)),
+    });
+
+  /** A branch's state with what this caller may do, and without what they may not read. */
+  const present = (request: FastifyRequest, state: BranchRemoteState) => {
+    if (state.remote === null) {
+      return state;
+    }
+
+    const fetch = can(request, 'Fetch');
+
+    return {
+      ...(fetch ? state : withoutFailureDetail(state)),
+      can: {
+        fetch,
+        push: canSpec(request, 'PushBranch'),
+        pull: canSpec(request, 'UpdateBranch'),
+        pullIntegration:
+          projectId() !== undefined &&
+          request.authz.can({
+            resource: ProjectGitCapabilities,
+            capability: ProjectGitCapabilities.capabilities.Integrate,
+            scope: projectScope(),
+          }),
+      },
+    };
   };
 
   async function answer<T>(
+    request: FastifyRequest,
     reply: FastifyReply,
     action: (engine: SpecFlowEngine) => Promise<T>,
   ): Promise<void> {
@@ -94,7 +145,9 @@ export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
     try {
       await reply.code(200).send(await action(engine));
     } catch (error) {
-      const refusal = branchUpdateRefusal(error);
+      const refusal =
+        branchRemoteRefusal(error, (state) => present(request, state)) ??
+        branchUpdateRefusal(error);
       if (!refusal) {
         throw error;
       }
@@ -106,34 +159,25 @@ export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
   typed.get(
     '/api/specs/:specId/branch/remote',
     {
-      preHandler: requireCapability({
-        resource: SpecCapabilities,
-        capability: SpecCapabilities.capabilities.View,
-        scope: (request) => specScope(projectId(), (request.params as { specId: string }).specId),
-      }),
+      preHandler: requireSpec('View'),
       schema: {
         tags: ['Specifications'],
         summary: "Read a Specification's branch against the project's Git remote",
         description:
-          "The project's remote (the one the integration branch tracks, else `origin`, else the only one; `remote: null` without one) with its last fetch (what Git printed about a failed one only with `repository.fetch`), the local integration branch against the remote's, and the checkout's branch against the branch of the same name on the remote: `unpublished`, `in-sync`, `to-push`, `to-pull` or `diverged`, with the counts of both sides. The commits of each side (at most 20) are listed only for a caller with `repository.view` at the project scope `{projectId}`. A pure read of the refs as of the last fetch: it uses no network. Git off is 422 `BRANCH_UPDATE_GIT_OFF`; a Specification without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
+          "The project's remote (the one the integration branch tracks, else `origin`, else the only one; `remote: null` without one) with its last fetch (what Git printed about a failed one only with `repository.fetch`), the local integration branch against the remote's, and the checkout's branch against the branch of the same name on the remote: `unpublished`, `in-sync`, `to-push`, `to-pull` or `diverged`, with the counts of both sides, what blocks a push (`blockers`), a push that is running (`activity`) and what the caller may do (`can`). The commits of each side (at most 20) are listed only for a caller with `repository.view` at the project scope `{projectId}`. A pure read of the refs as of the last fetch: it uses no network. Git off is 422 `BRANCH_UPDATE_GIT_OFF`; a Specification without an available checkout is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
         params: BranchUpdateSpecParamsSchema,
         response: { 200: BranchRemoteStateSchema, ...errors },
       },
     },
     (request, reply) =>
-      answer(reply, async (current) => {
-        const state = await readBranchRemoteState(current, request.params.specId, {
-          commits: can(request, 'View'),
-        });
-
-        if (state.remote === null) {
-          return state;
-        }
-
-        const fetch = can(request, 'Fetch');
-
-        return { ...(fetch ? state : withoutFailureDetail(state)), can: { fetch } };
-      }),
+      answer(request, reply, async (current) =>
+        present(
+          request,
+          await readBranchRemoteState(current, request.params.specId, {
+            commits: can(request, 'View'),
+          }),
+        ),
+      ),
   );
 
   typed.post(
@@ -142,11 +186,7 @@ export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
       preHandler: requireCapability({
         resource: RepositoryCapabilities,
         capability: RepositoryCapabilities.capabilities.Fetch,
-        scope: (): Scope => {
-          const project = projectId();
-
-          return project === undefined ? {} : { projectId: project };
-        },
+        scope: projectScope,
       }),
       schema: {
         tags: ['Specifications'],
@@ -157,7 +197,84 @@ export const remoteEndpoint: FastifyPluginCallback<RemoteEndpointOptions> = (
         response: { 200: RepositoryRemoteStateSchema, ...errors },
       },
     },
-    (request, reply) => answer(reply, (current) => fetchProjectRemote(current, request.body)),
+    (request, reply) =>
+      answer(request, reply, (current) => fetchProjectRemote(current, request.body)),
+  );
+
+  typed.post(
+    '/api/specs/:specId/branch/push',
+    {
+      preHandler: requireSpec('PushBranch'),
+      schema: {
+        tags: ['Specifications'],
+        summary: "Push a Specification's branch to the project's Git remote",
+        description:
+          "Fetches, then sends the branch's commit `head` to the branch of the same name on the remote, never with force, and fetches again to report what the remote has. Needs `spec.push-branch` on every Specification of the checkout. A branch the remote does not have yet needs `publish: true` (`PUSH_CONFIRMATION_REQUIRED`). Nothing is sent when the branch is the integration branch or protected, or an agent, a Close or a branch update holds the checkout (`PUSH_BLOCKED` with `blockers`), when `head` is no longer the branch's commit (`PUSH_STALE`), when the remote has commits the branch does not (`PUSH_REJECTED`), or when the remote cannot be fetched (503 `PUSH_FAILED` with `failure`). `PUSH_REFUSED`: the repository's `pre-push` hook or the remote refused it (`refusedBy`, `detail`). It can take several minutes; the state read says `activity: pushing` meanwhile, and a second push is `PUSH_BUSY`. After a lost connection read the state: the remote says whether the push arrived, and repeating it is safe.",
+        params: BranchUpdateSpecParamsSchema,
+        body: BranchPushRequestSchema,
+        response: { 200: BranchPushResultSchema, ...errors },
+      },
+    },
+    (request, reply) =>
+      answer(request, reply, async (current) => {
+        const { specId } = request.params;
+        await authorizeCheckout(request, current, specId, 'PushBranch');
+        const result = await pushBranch(current, { specId, ...request.body });
+
+        return { ...result, state: present(request, result.state) };
+      }),
+  );
+
+  typed.post(
+    '/api/specs/:specId/branch/pull',
+    {
+      preHandler: requireSpec('UpdateBranch'),
+      schema: {
+        tags: ['Specifications'],
+        summary: "Fast-forward a Specification's branch to the project's Git remote",
+        description:
+          "Fetches, then moves the branch and its checkout forward to the branch of the same name on the remote. It never merges: with commits of its own, uncommitted files, or an agent or another operation in the checkout the branch stays as it is, and `result.reason` says why. When the fetch fails (`state.fetch.failure`) the last fetched state is used. Needs `spec.update-branch` on every Specification of the checkout. Another `head` than the branch's commit is `PULL_STALE`.",
+        params: BranchUpdateSpecParamsSchema,
+        body: BranchPullRequestSchema,
+        response: { 200: BranchPullResultSchema, ...errors },
+      },
+    },
+    (request, reply) =>
+      answer(request, reply, async (current) => {
+        const { specId } = request.params;
+        await authorizeCheckout(request, current, specId, 'UpdateBranch');
+        const { result, state } = await pullBranch(current, { specId, ...request.body });
+
+        return { result, state: present(request, state) };
+      }),
+  );
+
+  typed.post(
+    '/api/repository/integration-branch/pull',
+    {
+      preHandler: requireCapability({
+        resource: ProjectGitCapabilities,
+        capability: ProjectGitCapabilities.capabilities.Integrate,
+        scope: projectScope,
+      }),
+      schema: {
+        tags: ['Specifications'],
+        summary: "Fast-forward the project's local integration branch to its Git remote",
+        description:
+          "Fetches, then moves the local integration branch forward to the remote's, with the files of the checkout that has it, or the branch alone when none does. It never merges: `result.reason` says why the branch stays as it is. When the fetch fails (`state.fetch.failure`) the last fetched state is used. Needs `project-git.integrate` at the project scope `{projectId}`. A project without an integration branch is 422 `BRANCH_UPDATE_UNAVAILABLE`.",
+        response: { 200: IntegrationPullResultSchema, ...errors },
+      },
+    },
+    (request, reply) =>
+      answer(request, reply, async (current) => {
+        const { branch, result, state } = await pullIntegrationBranch(current);
+
+        return {
+          branch,
+          result,
+          state: can(request, 'Fetch') ? state : withoutFailureDetail(state),
+        };
+      }),
   );
 
   done();

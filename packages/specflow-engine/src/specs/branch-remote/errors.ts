@@ -34,12 +34,17 @@ export interface BranchRemoteErrorDetails {
 
 /** A push or pull that was refused or failed. No local branch, file or commit changed. */
 export class BranchRemoteError extends Error {
+  readonly code: BranchRemoteErrorCode;
+  readonly details: BranchRemoteErrorDetails;
+
   constructor(
-    readonly code: BranchRemoteErrorCode,
+    code: BranchRemoteErrorCode,
     message: string,
-    readonly details: BranchRemoteErrorDetails = {},
+    details: BranchRemoteErrorDetails = {},
   ) {
     super(message);
+    this.code = code;
+    this.details = details;
     this.name = 'BranchRemoteError';
   }
 }

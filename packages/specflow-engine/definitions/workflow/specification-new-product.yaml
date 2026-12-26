@@ -117,7 +117,7 @@ steps:
       2. Quality, by the kind of screen in overview.md. The most important screen answers its questions from there within seconds. Presentation: it makes you understand, want and trust; pictures belong together and to the text; sections have a rhythm; the look belongs to this product only. Work: the important thing is found without reading everything; a colour has one meaning; enough data is visible; nothing covers what is compared. Both: one family of controls that work as people know them; nothing cut, overlapping or in another style than its neighbours; at least as well finished as the anchor in research.md.
       3. The task and the states. Run the main action to its end. Check selected, empty and problem states, the result of an action and the way back, the texts and the numbers.
       4. visual-identity.md says what the screens show, and the next screen can be designed from it.
-      Each finding names its place on the screen and what the user loses. A matter of taste is not a finding, except the owner's: when the owner did not accept the look, return the work with `fail` and pass on the owner's words.
+      Each finding names its place on the screen and what the user loses. A matter of taste is not a finding, except the owner's. When the owner sent the screens back, check that everything they asked for is done. When they rejected the result of this review, return the work with `fail` and pass on their words.
       If you cannot see the rendered screens, tell the owner in the conversation and do not finish the review, passed or failed, until the owner decides. Never confirm the look from the code.
       After a passed review the owner decides about the look.
     transitions:
@@ -180,7 +180,7 @@ steps:
       2. One product. Put the screens beside the reference screens of visual-identity.md: the same type, colours with the same meaning, spacing, controls and tone. Judge them by their kind, presentation or work.
       3. The task and the states. Go every way of "Flows" to its end. Check empty, loading, problem and success states, the result of an action and the way back, the texts and the numbers.
       4. ux.md matches the mockups, covers the scope of overview.md and names the data and actions of each screen.
-      Each finding names its place on the screen and what the user loses. A matter of taste is not a finding, except the owner's: when the owner did not accept the screens, return the work with `fail` and pass on the owner's words.
+      Each finding names its place on the screen and what the user loses. A matter of taste is not a finding, except the owner's. When the owner sent the screens back, check that everything they asked for is done. When they rejected the result of this review, return the work with `fail` and pass on their words.
       If you cannot see the rendered screens, tell the owner in the conversation and do not finish the review, passed or failed, until the owner decides. Never confirm the look from the code.
       After a passed review the owner decides about the screens.
     transitions:

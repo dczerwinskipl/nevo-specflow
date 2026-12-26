@@ -6,11 +6,18 @@ export type PictureFormat =
 /** One document in one browser of its own. Every call may hang with the page: the Runtime has the limit. */
 export interface BrowserPage {
   load(): Promise<void>;
-  /** `undefined` when it was done; otherwise why not, and what the page offers instead. */
-  step(step: PageStep): Promise<{ reason: string; found: readonly string[] } | undefined>;
+  /**
+   * `undefined` when it was done; `note`: done, with something to know about it; otherwise why it was not
+   * done, and what the page offers instead.
+   */
+  step(
+    step: PageStep,
+  ): Promise<{ note: string } | { reason: string; found: readonly string[] } | undefined>;
   inspect(): Promise<PageReport>;
-  /** Gives the window of the page this height; `true` when everything stayed in its place. */
-  resize(height: number): Promise<boolean>;
+  /** Gives the window of the page this height. */
+  resize(height: number): Promise<void>;
+  /** The same for a higher window, with every `min-height` kept; `true` when nothing moved. */
+  enlarge(height: number): Promise<boolean>;
   scrollTo(top: number): Promise<void>;
   /** A strip of the window over its whole width. */
   picture(strip: { top: number; height: number }, format: PictureFormat): Promise<Buffer>;

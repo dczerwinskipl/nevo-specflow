@@ -162,18 +162,38 @@ describe.skipIf(!installed && !process.env.CI)(
       });
     });
 
+    it('shows the end of a page that grows when it is seen, in the layout of its window', async () => {
+      const bar = '<div style="position:fixed;bottom:0;height:20px">Bar</div>';
+      const [opens, hero, own] = await Promise.all(
+        [
+          // 500 px open when the lower part comes into view.
+          `<div style="height:1500px">Rows</div><section id="late" style="height:1px"></section><script>new IntersectionObserver(([entry]) => { if (entry.isIntersecting) late.style.height = '500px'; }).observe(late)</script>`,
+          `<main style="min-height:calc(100vh - 900px)">Hero</main><div style="height:1500px">Rows</div>${bar}`,
+          `<div style="height:2000px">Rows</div>${bar}<script>function scrollTo(id) { document.getElementById(id).scrollIntoView(); }</script>`,
+        ].map((content) => pictures.take(request(html(content)), running)),
+      );
+      expect(opens!.report.height).toBeGreaterThan(1999);
+      expect(hero!.report.height).toBeLessThan(1650);
+      expect(own).toMatchObject({ sizedByWindow: true, parts: 3 });
+      expect(own!.pictures[0]!.data).not.toEqual(own!.pictures[1]!.data);
+    });
+
     it('clicks a control and never only a text, and asks which one of several is meant', async () => {
       const rows = html(
         `<h1>Reserve</h1><button onclick="log('button')">Reserve</button>
          <ul><li>Room 101 <button onclick="log('101')">Edit</button></li><li>Room 102 <button onclick="log('102')">Edit</button></li></ul>
          <p>Only words</p><h2>Open</h2><div id="card" style="cursor:pointer"><span>Open</span></div>
+         <label style="position:relative"><input type="radio" onchange="log('radio')" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)"><div>Deluxe</div></label>
+         <div onclick="log('menu')" aria-label="Menu" style="width:20px;height:20px"></div><button onclick="log('pay')">Pay in 4:12</button>
          <label>Guests <input oninput="log(value)"></label><label>Guests <input oninput="log('second ' + value)"></label>
          <script>const log = (text) => document.body.insertAdjacentHTML('beforeend', '<button>did ' + text + '</button>');card.addEventListener('click', () => log('card'))</script>`,
       );
-      const failureOf = async (...steps: PictureRequest['steps']) =>
-        (await pictures.take(request(rows, { steps, area: 'screen' }), running)).failedStep;
-      const [done, several, words, tooHigh, fields] = await Promise.all([
-        failureOf(
+      const after = (...steps: PictureRequest['steps']) =>
+        pictures.take(request(rows, { steps, area: 'screen' }), running);
+      const failureOf = async (step: PictureRequest['steps'][number]) =>
+        (await after(step)).failedStep;
+      const [done, more, several, words, tooHigh, fields] = await Promise.all([
+        after(
           { click: 'Reserve' },
           { click: 'did button' },
           { click: 'Edit', nth: 2 },
@@ -183,12 +203,25 @@ describe.skipIf(!installed && !process.env.CI)(
           { fill: 'Guests', value: '4', nth: 2 },
           { click: 'did second 4' },
         ),
+        after(
+          { click: 'Deluxe' },
+          { click: 'did radio' },
+          { click: 'Menu' },
+          { click: 'did menu' },
+          { click: 'Pay' },
+          { click: 'did pay' },
+        ),
         failureOf({ click: 'Edit' }),
         failureOf({ click: 'Only words' }),
         failureOf({ click: 'Edit', nth: 3 }),
         failureOf({ fill: 'Guests', value: '4' }),
       ]);
-      expect(done).toBeUndefined();
+      expect(done.failedStep).toBeUndefined();
+      expect(done.notes).toEqual([]);
+      expect(more.failedStep).toBeUndefined();
+      expect(more.notes).toEqual([
+        'Step 5 clicked "Pay in 4:12": nothing is called exactly "Pay".',
+      ]);
       expect(several).toEqual({
         step: 1,
         reason:
@@ -316,6 +349,8 @@ describe.skipIf(!installed && !process.env.CI)(
     it('lets a page take only so much memory with every process of the browser', async () => {
       const most = 1_100;
       const small = service({ browserMemory: most }, 10_000);
+      // Enough for a usual page.
+      expect((await small.take(request(html('<h1>Rooms</h1>')), running)).pictures).toHaveLength(1);
       // As high as the MiB it got, in steps, so that the watching elsewhere than on Windows sees them.
       const greedy = html(
         `<div id="got">x</div><script>const kept = [];const more = () => {

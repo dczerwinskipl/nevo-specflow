@@ -35,6 +35,11 @@ function fakePage(
     resize: vi.fn((next: number) => {
       window = next;
 
+      return Promise.resolve();
+    }),
+    enlarge: vi.fn((next: number) => {
+      window = next;
+
       return Promise.resolve(typeof height === 'number');
     }),
     scrollTo: vi.fn((top: number) => {
@@ -82,7 +87,7 @@ describe('pictures of a page', () => {
     const short = fakePage(300);
     await drawPictures(short.page, request());
     expect(short.strips).toEqual([{ top: 0, height: 300 }]);
-    expect(short.page.resize).not.toHaveBeenCalled();
+    expect(short.page.enlarge).not.toHaveBeenCalled();
     const phone = fakePage(5000);
     await drawPictures(phone.page, request({ area: 'screen', width: 390, height: 844 }));
     expect(phone.strips).toEqual([{ top: 0, height: 844 }]);
@@ -109,8 +114,8 @@ describe('pictures of a page', () => {
     ]);
 
     const low = fakePage(() => low.window() + 400);
-    await drawPictures(low.page, request({ height: 400, part: 5 }));
-    expect(low.strips).toEqual([{ top: 1000, height: 300 }]);
+    await drawPictures(low.page, request({ height: 400, part: 3 }));
+    expect(low.strips).toEqual([{ top: 500, height: 300 }]);
   });
 
   it('returns the smaller format within the limits of one picture and of one answer', async () => {
@@ -137,11 +142,12 @@ describe('pictures of a page', () => {
 
   it('stops at the first step that fails and still shows the page', async () => {
     const { page } = fakePage(500);
-    page.step.mockResolvedValueOnce(undefined);
+    page.step.mockResolvedValueOnce({ note: 'clicked "A b"' });
     page.step.mockResolvedValueOnce({ reason: 'Nothing says "Menu".', found: ['Book'] });
     const steps = [{ click: 'A' }, { click: 'Menu' }, { click: 'B' }];
     const taken = await drawPictures(page, request({ steps }));
     expect(taken.failedStep).toEqual({ step: 2, reason: 'Nothing says "Menu".', found: ['Book'] });
+    expect(taken.notes).toEqual(['Step 1 clicked "A b"']);
     expect(taken.pictures).toHaveLength(1);
     expect(page.step).toHaveBeenCalledTimes(2);
   });
@@ -152,6 +158,7 @@ describe('the browsers of a Runtime', () => {
   const never = () => new Promise<never>(() => undefined);
   const taken: PagePicturesTaken = {
     report: report(100),
+    notes: [],
     sizedByWindow: false,
     parts: 1,
     pictures: [],

@@ -300,6 +300,7 @@ describe('artifacts', () => {
     take.mockResolvedValueOnce({
       report,
       sizedByWindow: true,
+      notes: ['Step 0 clicked "Menu bar"'],
       parts: 6,
       pictures: [picture, picture],
       failedStep: { step: 1, reason: 'Nothing says "Menu".', found: ['Book', 'Call'] },
@@ -320,6 +321,7 @@ describe('artifacts', () => {
     expect(view).toMatchObject({ height: 5000, parts: { from: 2, to: 3, of: 6 } });
     for (const line of [
       'Step 1 failed',
+      'clicked "Menu bar"',
       '"Book", "Call"',
       'left for another address',
       'x is not defined',
@@ -337,6 +339,7 @@ describe('artifacts', () => {
     take.mockResolvedValueOnce({
       report: { ...report, height: 700, contentWidth: 1440, brokenImages: [], scrolling: [] },
       sizedByWindow: false,
+      notes: [],
       parts: 1,
       pictures: [picture],
     });

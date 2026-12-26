@@ -50,6 +50,7 @@ const DrawerMessageSchema = Type.Union([
       failedStep: Type.Optional(
         Type.Object({ step: Type.Integer(), reason: Type.String(), found: texts }),
       ),
+      notes: texts,
       sizedByWindow: Type.Boolean(),
       parts: Type.Integer({ minimum: 1 }),
       pictures: Type.Array(

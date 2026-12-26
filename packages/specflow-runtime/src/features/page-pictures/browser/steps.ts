@@ -2,7 +2,14 @@ import type { Frame, Locator } from 'playwright-core';
 
 import type { PageStep } from '../port';
 import type { Content } from './page';
-import { CLICKABLE, CLICKABLE_ELEMENTS, FIELD_ELEMENTS, FIELDS, namesOf } from './page-scripts';
+import {
+  CLICKABLE,
+  CLICKABLE_ELEMENTS,
+  FIELD_ELEMENTS,
+  FIELDS,
+  namesOf,
+  oneLine,
+} from './page-scripts';
 
 const STEP_LIMIT_MS = 2_000;
 const limit = { timeout: STEP_LIMIT_MS };
@@ -36,8 +43,10 @@ const CONTROL_ROLES = [
 /** Elements that one name may mean. The first of these groups that has any decides. */
 interface Group {
   readonly places: Locator;
-  /** Only text, so what of it takes a click has to be found out. */
+  /** Not surely a control, so what of it takes a click has to be found out. */
   readonly text?: true;
+  /** Found by a part of the name. */
+  readonly part?: true;
 }
 
 const labelled = (frame: Frame, label: string, exact: boolean) =>
@@ -49,8 +58,16 @@ const controls = (frame: Frame, name: string, exact: boolean) =>
     labelled(frame, name, exact),
   );
 
-/** What the script below uses of an element. */
+/** What says so and has no role: the text itself, or an element that is only labelled with it. */
+const said = (frame: Frame, name: string, exact: boolean) =>
+  frame
+    .getByText(name, { exact })
+    .or(frame.getByLabel(name, { exact }).and(frame.locator(CLICKABLE_ELEMENTS)));
+
+/** What the scripts below use of an element. */
 interface PageElement {
+  readonly type?: string;
+  readonly labels?: ArrayLike<PageElement> | null;
   readonly innerText?: string;
   readonly parentElement: PageElement | null;
   readonly ownerDocument: {
@@ -58,12 +75,15 @@ interface PageElement {
   };
   contains(other: PageElement): boolean;
   closest(selector: string): PageElement | null;
+  getAttribute(name: string): string | null;
 }
 
 interface Candidate {
   readonly locator: Locator;
   /** The text around it, which tells it from the others. */
   readonly place: string;
+  /** Its own text or label. */
+  readonly own: string;
 }
 
 /** What of the group a step can act on, without an element around another one of the group. */
@@ -89,15 +109,26 @@ async function candidatesOf({ places, text }: Group): Promise<readonly Candidate
           around = around.parentElement;
         }
 
-        return (around?.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
+        return [
+          (around?.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 60),
+          own || (element.getAttribute('aria-label') ?? ''),
+        ];
       });
     },
     text ? CLICKABLE_ELEMENTS : undefined,
   );
 
-  return (Array.isArray(found) ? found : []).flatMap((place: unknown, index) =>
-    typeof place === 'string' ? [{ locator: shown.nth(index), place }] : [],
+  return (Array.isArray(found) ? found : []).flatMap((texts: unknown, index) =>
+    Array.isArray(texts)
+      ? [{ locator: shown.nth(index), place: oneLine(texts[0]), own: oneLine(texts[1]) }]
+      : [],
   );
+}
+
+interface Found {
+  readonly locator: Locator;
+  /** Its text, when the name that was asked for is only a part of it. */
+  readonly longer?: string;
 }
 
 /** The one element that is meant, waiting a little for what an earlier step opens. */
@@ -106,19 +137,19 @@ async function find(
   name: string,
   nth: number | undefined,
   groupsOf: (frame: Frame) => readonly Group[],
-): Promise<Locator | Failure | undefined> {
+): Promise<Found | Failure | undefined> {
   const until = performance.now() + STEP_LIMIT_MS;
   let tooFew: Failure | undefined;
   do {
-    const candidates = await content.look(async (frame) => {
+    const { candidates, part } = await content.look(async (frame) => {
       for (const group of groupsOf(frame)) {
         const some = await candidatesOf(group);
         if (some.length > 0) {
-          return some;
+          return { candidates: some, part: group.part };
         }
       }
 
-      return [];
+      return { candidates: [], part: undefined };
     });
     const count = String(candidates.length);
     const meant = candidates.length === 1 && nth === undefined ? 1 : nth;
@@ -131,7 +162,10 @@ async function find(
 
     const target = meant === undefined ? undefined : candidates[meant - 1];
     if (target) {
-      return target.locator;
+      return {
+        locator: target.locator,
+        ...(part && target.own.toLowerCase() !== name.toLowerCase() ? { longer: target.own } : {}),
+      };
     }
 
     tooFew =
@@ -144,32 +178,57 @@ async function find(
   return tooFew;
 }
 
+/**
+ * Clicks as a person does. A checkbox or a radio with a look of its own keeps its real input under it or
+ * out of sight, and what a person clicks is the label.
+ */
+async function press(target: Locator): Promise<void> {
+  const label = (
+    await target.evaluateHandle((element) => {
+      const { type, labels } = element as unknown as PageElement;
+
+      return (type === 'checkbox' || type === 'radio' ? labels?.[0] : undefined) ?? null;
+    })
+  ).asElement();
+  if (label) {
+    try {
+      await target.click({ trial: true, timeout: 300 });
+    } catch {
+      await label.click(limit);
+
+      return;
+    }
+  }
+
+  await target.click(limit);
+}
+
 const offered = (content: Content, script: string) =>
   content.look(async (frame) => namesOf(await frame.evaluate(script)));
 
 export async function click(
   content: Content,
   { click: name, nth }: Extract<PageStep, { click: string }>,
-): Promise<Failure | undefined> {
+): Promise<Failure | { readonly note: string } | undefined> {
   const target = await find(content, name, nth, (frame) => [
     { places: controls(frame, name, true) },
-    { places: frame.getByText(name, { exact: true }), text: true },
+    { places: said(frame, name, true), text: true },
     // As the picture shows it, for example in capitals of the style, or a part of a longer name.
-    { places: controls(frame, name, false) },
-    { places: frame.getByText(name), text: true },
+    { places: controls(frame, name, false), part: true },
+    { places: said(frame, name, false), text: true, part: true },
   ]);
   if (target && 'reason' in target) {
     return target;
   }
 
   if (!target) {
-    const said = await content.look((frame) =>
+    const texts = await content.look((frame) =>
       frame.getByText(name).filter({ visible: true }).count(),
     );
 
     return {
       reason:
-        said > 0
+        texts > 0
           ? `"${name}" is only a text here: no button, link or other control has this name. If a click on it should do something, make it a button.`
           : `Nothing visible says "${name}".`,
       found: await offered(content, CLICKABLE),
@@ -177,7 +236,7 @@ export async function click(
   }
 
   try {
-    await target.click(limit);
+    await press(target.locator);
   } catch {
     return {
       reason: `"${name}" is there, but it cannot be clicked: it is disabled, moves, or something covers it.`,
@@ -185,7 +244,9 @@ export async function click(
     };
   }
 
-  return undefined;
+  return target.longer
+    ? { note: `clicked "${target.longer}": nothing is called exactly "${name}".` }
+    : undefined;
 }
 
 export async function fill(
@@ -195,8 +256,8 @@ export async function fill(
   const target = await find(content, label, nth, (frame) => [
     { places: labelled(frame, label, true) },
     { places: frame.getByPlaceholder(label, { exact: true }) },
-    { places: labelled(frame, label, false) },
-    { places: frame.getByPlaceholder(label) },
+    { places: labelled(frame, label, false), part: true },
+    { places: frame.getByPlaceholder(label), part: true },
   ]);
   if (target && 'reason' in target) {
     return target;
@@ -210,10 +271,11 @@ export async function fill(
   }
 
   try {
-    if ((await target.evaluate(({ localName }: { localName: string }) => localName)) === 'select') {
-      await target.selectOption(value, limit);
+    const field = target.locator;
+    if ((await field.evaluate(({ localName }: { localName: string }) => localName)) === 'select') {
+      await field.selectOption(value, limit);
     } else {
-      await target.fill(value, limit);
+      await field.fill(value, limit);
     }
   } catch {
     return {

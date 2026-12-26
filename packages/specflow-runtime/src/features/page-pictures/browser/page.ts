@@ -123,10 +123,10 @@ function browserPage(context: BrowserContext): BrowserPage {
       await settled();
     },
     async step(step) {
-      const failed = 'click' in step ? await click(content, step) : await fill(content, step);
+      const outcome = 'click' in step ? await click(content, step) : await fill(content, step);
       await settled();
 
-      return failed;
+      return outcome;
     },
     async inspect() {
       const measured = reportOf(await content.look((frame) => frame.evaluate(INSPECT)));
@@ -152,11 +152,14 @@ function browserPage(context: BrowserContext): BrowserPage {
       };
     },
     async resize(height) {
+      await page.setViewportSize({ width: page.viewportSize()!.width, height });
+      await settled();
+    },
+    async enlarge(height) {
       const layout = () => content.look((frame) => frame.evaluate(LAYOUT));
       await content.look((frame) => frame.evaluate(KEEP_MIN_HEIGHTS));
       const before = await layout();
-      await page.setViewportSize({ width: page.viewportSize()!.width, height });
-      await settled();
+      await this.resize(height);
 
       return (await layout()) === before;
     },

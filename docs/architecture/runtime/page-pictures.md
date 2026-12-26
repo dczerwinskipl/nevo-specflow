@@ -100,8 +100,9 @@ begins that part again with what is there now. After ten times the page is refus
 
 A step acts on a control, so that one that did nothing never counts as done. `click` looks for a button, a
 link or another control by its accessible name, then for a text inside something a person can click (a
-control, `onclick` or a pointer cursor), first by the whole name and then by a part of it. A text that is
-nothing of this, such as a heading, is a failed step. `fill` looks for a field by its label, then by its
+control, `onclick` or a pointer cursor), first by the whole name and then by a part of it; the report names
+what was clicked by a part. A checkbox or radio under a look of its own is clicked by its label. A text
+that is nothing of this, such as a heading, is a failed step. `fill` looks for a field by its label, then by its
 placeholder.
 
 Several with the same name are a failed step too. The report numbers them with the text around each, and
@@ -115,7 +116,9 @@ Several with the same name are a failed step too. The report numbers them with t
   margin or over a footer would grow again and push the end of the page out of the picture.
 - When the higher window still moves or sizes anything, for example a menu as high as the window or a bar at
   its lower edge, the page would look like nowhere else. It is then scrolled in the window that was asked for.
-  Each picture repeats 150 px of the one before, because a bar may cover them there. The report says so.
+  Its height is measured again then, for what came into view may have loaded or opened more. Each picture
+  repeats 150 px of the one before, because a bar may cover them there. The report says so. What moves only
+  inside a shadow root is not noticed.
 - A page over 16,000 px is refused, and `area: "screen"` still works.
 - A part is PNG or JPEG, whichever is smaller, at most 256 KiB; a part full of detail gets a lower quality
   of JPEG. An answer has at most three parts and 600 KiB, because an adapter accepts 1 MiB in one message.

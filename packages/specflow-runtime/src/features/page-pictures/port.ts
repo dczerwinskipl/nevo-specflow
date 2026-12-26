@@ -62,6 +62,8 @@ export interface FailedStep {
 export interface PagePicturesTaken {
   readonly report: PageReport;
   readonly failedStep?: FailedStep;
+  /** What to know about steps that were done. */
+  readonly notes: readonly string[];
   /** The layout follows the height of the window, so the parts were scrolled in one and overlap. */
   readonly sizedByWindow: boolean;
   /** How many parts the area has; the pictures are those from `part` on, as many as fit. */

@@ -19,15 +19,18 @@ const REPEATED = 150;
 async function follow(
   page: BrowserPage,
   steps: readonly PageStep[],
-): Promise<FailedStep | undefined> {
+): Promise<{ readonly notes: readonly string[]; readonly failedStep?: FailedStep }> {
+  const notes: string[] = [];
   for (const [index, step] of steps.entries()) {
-    const failed = await page.step(step);
-    if (failed) {
-      return { step: index + 1, ...failed };
+    const outcome = await page.step(step);
+    if (outcome && 'note' in outcome) {
+      notes.push(`Step ${String(index + 1)} ${outcome.note}`);
+    } else if (outcome) {
+      return { notes, failedStep: { step: index + 1, ...outcome } };
     }
   }
 
-  return undefined;
+  return { notes };
 }
 
 interface Cut {
@@ -38,10 +41,21 @@ interface Cut {
   show(part: number): Promise<{ top: number; height: number }>;
 }
 
+async function inspectBounded(page: BrowserPage): Promise<PageReport> {
+  const report = await page.inspect();
+  if (report.height > HIGHEST_PAGE) {
+    throw new PictureRefusal(
+      `The page is ${String(report.height)} px high, more than the ${String(HIGHEST_PAGE)} px that can be drawn. Look at one window of it with area "screen", after steps that lead to the place.`,
+    );
+  }
+
+  return report;
+}
+
 /** The page as a person scrolls through it. The last part ends with the page. */
 function cutScrolled(page: BrowserPage, window: number, report: PageReport): Cut {
   const step = window - REPEATED;
-  const last = report.height - window;
+  const last = Math.max(0, report.height - window);
 
   return {
     report,
@@ -62,20 +76,15 @@ function cutScrolled(page: BrowserPage, window: number, report: PageReport): Cut
  * or sizes anything, the page would look like nowhere else and may end below it, so it is scrolled.
  */
 async function cutPage(page: BrowserPage, window: number): Promise<Cut> {
-  const report = await page.inspect();
-  if (report.height > HIGHEST_PAGE) {
-    throw new PictureRefusal(
-      `The page is ${String(report.height)} px high, more than the ${String(HIGHEST_PAGE)} px that can be drawn. Look at one window of it with area "screen", after steps that lead to the place.`,
-    );
-  }
-
+  const report = await inspectBounded(page);
   if (report.height > window) {
     // What sticks to an edge moves with the scroll position a step left.
     await page.scrollTo(0);
-    if (!(await page.resize(report.height))) {
+    if (!(await page.enlarge(report.height))) {
       await page.resize(window);
 
-      return cutScrolled(page, window, report);
+      // What came into view may have loaded or opened something, so the page may be higher than before.
+      return cutScrolled(page, window, await inspectBounded(page));
     }
   }
 
@@ -136,7 +145,7 @@ export async function drawPictures(
 ): Promise<PagePicturesTaken> {
   const window = request.height;
   await page.load();
-  const failedStep = await follow(page, request.steps);
+  const { notes, failedStep } = await follow(page, request.steps);
   const cut = await (request.area === 'screen' ? cutScreen : cutPage)(page, window);
   if (request.part > cut.parts) {
     throw new PictureRefusal(
@@ -151,6 +160,7 @@ export async function drawPictures(
   return {
     report: cut.report,
     ...(failedStep ? { failedStep } : {}),
+    notes,
     sizedByWindow: cut.sizedByWindow,
     parts: cut.parts,
     pictures,

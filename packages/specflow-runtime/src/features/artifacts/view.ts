@@ -60,6 +60,8 @@ function reportText(
     );
   }
 
+  lines.push(...taken.notes);
+
   if (report.left) {
     lines.push(
       'The page left for another address. The frame has no network, so the user sees an error page instead. Remove that navigation.',

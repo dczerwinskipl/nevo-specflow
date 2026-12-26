@@ -86,7 +86,8 @@ export const KEEP_MIN_HEIGHTS = `(() => {
 /** Where the page snaps to would leave out what is between. */
 export const scrollScript = (top: number) => `(() => {
   document.documentElement.style.setProperty('scroll-snap-type', 'none', 'important');
-  scrollTo({ top: ${String(top)}, behavior: 'instant' });
+  // A script of the page may have a function of its own that is called scrollTo.
+  document.documentElement.scrollTo({ top: ${String(top)}, behavior: 'instant' });
 })()`;
 
 export const CLICKABLE_ELEMENTS =

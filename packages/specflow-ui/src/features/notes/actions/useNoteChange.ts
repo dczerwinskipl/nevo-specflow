@@ -12,8 +12,11 @@ import { invalidateAfterTaskChange } from '../../tasks/authoring/queries';
 export type NoteChangeInput = WithoutRequestId<AgentNoteChangeRequest>;
 
 type WithoutRequestId<Request> = Request extends { action: infer Action; body: infer Body }
-  ? { readonly noteId: string; readonly action: Action; readonly fields: Omit<Body, 'requestId'> }
+  ? { readonly noteId: string; readonly action: Action; readonly fields: FieldsOf<Body> }
   : never;
+
+/** The body of each of the change's forms (a decision: own words, or an answer) without its id. */
+type FieldsOf<Body> = Body extends unknown ? Omit<Body, 'requestId'> : never;
 
 type Retained = Record<string, unknown> & { requestId: string };
 

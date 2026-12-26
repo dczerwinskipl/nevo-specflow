@@ -1,7 +1,11 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import type { AutomationCause } from '@nevo/specflow-contracts/automation';
-import { SpecificationError, type AutomationStart } from '@nevo/specflow-engine';
+import {
+  SpecificationError,
+  type AutomationCarryOut,
+  type AutomationStart,
+} from '@nevo/specflow-engine';
 
 import type { RequestAuthorization } from '../auth';
 import type { AutomationLoopDependencies } from './dependencies';
@@ -53,7 +57,7 @@ export function createLook({
   said,
   stood,
   authorized,
-  starter: { start, settle },
+  starter: { start, carryOut: startForDecision, settle },
 }: Pick<
   AutomationLoopDependencies,
   'store' | 'views' | 'agents' | 'changesDigest' | 'recheckProviders'
@@ -161,11 +165,38 @@ export function createLook({
         leftToOwner: left,
       };
       const passedOver = new Set(passed.keys());
-      const { next } = view.decide({ ...input, passedOver });
+      const { next, carryOut } = view.decide({ ...input, passedOver });
       // What is said keeps the Tasks passed over: automation starts them itself later.
       const decision = view.decide(input);
       const say = (standing: Standing) =>
         updateLooked(record, (stored) => said(stored, decision, standing, progress));
+      if (carryOut) {
+        const outcome = await startForDecision(record, carryOut, () =>
+          stillNext(record, { carryOut }, input),
+        );
+        if (outcome.kind === 'started') {
+          return 'started';
+        }
+
+        if (outcome.kind === 'held') {
+          if (WAITS_FOR_PROVIDER.has(outcome.cause)) {
+            recheckProviders();
+          }
+
+          await say({ kind: outcome.standing, cause: outcome.cause });
+
+          return 'done';
+        }
+
+        if (lastTry) {
+          await say({ kind: 'stopped', cause: 'start-refused' });
+
+          return 'done';
+        }
+
+        return 'changed';
+      }
+
       const [unready] = passed.values();
       if (!next && unready) {
         await say({ kind: unready.standing, cause: unready.cause });
@@ -231,7 +262,7 @@ export function createLook({
 
       const looked = record;
       const outcome = await start(looked, next, authz, () =>
-        stillNext(looked, next, { ...input, passedOver }),
+        stillNext(looked, { next }, { ...input, passedOver }),
       );
       if (outcome.kind === 'started') {
         return 'started';
@@ -287,15 +318,16 @@ export function createLook({
   /** The decision made again just before the start: a request or a return may have come meanwhile. */
   async function stillNext(
     record: StoredAutomation,
-    next: AutomationStart,
+    expected: { readonly next?: AutomationStart; readonly carryOut?: AutomationCarryOut },
     input: Parameters<AutomationView['decide']>[0],
   ): Promise<boolean> {
     const view = await views(record.specId);
+    const { next, carryOut } = view.decide(input);
 
     return (
       !view.ended &&
       view.specificationReturn <= record.specificationReturn &&
-      isDeepStrictEqual(view.decide(input).next, next)
+      isDeepStrictEqual({ next, carryOut }, { next: undefined, carryOut: undefined, ...expected })
     );
   }
 

@@ -1,4 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react';
+import type { NoteAction } from '../../../app/navigation/noteAction';
 import type { CommitChangesTarget, FeedbackRef, NamedFindings } from '../../tasks';
 
 /** A Full Task section an action lands on (its heading takes focus). */
@@ -23,7 +24,7 @@ export interface WorkspaceRuntime {
   readonly openDoc: (docId: string, origin?: 'work' | 'documents') => void;
   readonly openDocumentsView: () => void;
   /** Opens the Specification's Notes page on the open notes (or on `noteId`), where offered. */
-  readonly openNotes?: (noteId?: string) => void;
+  readonly openNotes?: (noteId?: string, action?: NoteAction) => void;
   /** A note's address on the Notes page (a real link; activation goes through `openNotes`). */
   readonly noteHref?: (noteId: string) => string;
   readonly openRepository: () => void;

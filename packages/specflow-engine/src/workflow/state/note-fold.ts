@@ -614,6 +614,7 @@ function decisionStateOf(
                     : {}),
                 }
               : { kind: 'in-place' as const },
+          ...(decided.change.answer !== undefined ? { answer: decided.change.answer } : {}),
         }
       : undefined;
 
@@ -625,6 +626,13 @@ function decisionStateOf(
             eventId: escalation.id,
             at: escalation.at,
             reason: escalation.change.reason,
+            ...(escalation.author.kind !== 'owner' &&
+            own.slice(0, own.indexOf(escalation)).some(({ change }) => change.kind === 'decide')
+              ? { givenBack: true as const }
+              : {}),
+            ...(escalation.change.recommendation !== undefined
+              ? { recommendation: escalation.change.recommendation }
+              : {}),
             ...(escalation.change.recommendedReturn !== undefined
               ? {
                   recommendedReturn: {

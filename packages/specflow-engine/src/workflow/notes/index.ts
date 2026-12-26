@@ -19,6 +19,7 @@ export {
   type ChangeAgentNotesResult,
   type ChangedAgentNote,
 } from './batch';
+export { assertDecisionInForce } from './decision-in-force';
 export { listAgentNotes, readAgentNote, type AgentNoteFilter, type AgentNoteList } from './read';
 export { foldAgentNote } from '../state/note-fold';
 export { ownerNoteEventId, ownerNoteId } from './owner-ids';

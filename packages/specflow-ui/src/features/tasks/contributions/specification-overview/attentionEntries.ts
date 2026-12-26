@@ -12,6 +12,7 @@ import {
   attentionCountTitle,
 } from '../../overview/attentionWording';
 import { returnsWork } from '../../execution/presentation';
+import { decisionRequiredEntry } from '../../execution/now/decisionRequiredEntry';
 import { goToHeading } from '../../execution/goToHeading';
 import { SPECIFICATION_NOW_HEADING } from '../../execution/specification/SpecificationWorkflow';
 import {
@@ -20,7 +21,6 @@ import {
   type TaskAttentionRequest,
 } from '../../overview/attentionRequests';
 import { productIcons } from '../../../../shared/product-icons';
-import { prepareDecisionSession } from '../../../notes';
 
 type ActionCode = NonNullable<AttentionItem['action']>;
 type Context = Pick<SpecificationWorkSectionContext, 'specId' | 'actions'>;
@@ -39,7 +39,8 @@ function actionOf(
   { specId, actions, data }: Context & { readonly data: SpecificationWorkspaceData },
 ): SpecificationAttentionAction | undefined {
   if (!attentionActionHasFlow(code)) {
-    // A Session's item belongs to the Sessions owner; settings have no UI yet.
+    // A Session's item belongs to the Sessions owner, a decided request to its row in Now; settings
+    // have no UI yet.
     return undefined;
   }
 
@@ -95,27 +96,12 @@ function actionOf(
       return taskId
         ? { label, onClick: () => openTask(taskId) }
         : { label, onClick: () => goToHeading(SPECIFICATION_NOW_HEADING) };
-    // A decision request (#328 S2) is decided on its note; one no step carries out is carried out
-    // in an ordinary Specification Session whose first message names it (prepared, the owner sends).
+    // A decision request (#328 S2) is decided on its note.
     case 'open-decision': {
       const first = item.notes?.[0];
 
       return first && actions.openNotes
         ? { label, onClick: () => actions.openNotes?.(first.noteId) }
-        : undefined;
-    }
-
-    case 'carry-out-decision': {
-      const first = item.notes?.[0];
-
-      return first
-        ? {
-            label,
-            onClick: () => {
-              prepareDecisionSession(specId, { id: first.noteId, title: first.title });
-              actions.openNewSession();
-            },
-          }
         : undefined;
     }
 
@@ -183,8 +169,14 @@ export function taskAttentionEntry(
   item: AttentionItem,
   context: Context & { readonly data: SpecificationWorkspaceData },
 ): SpecificationAttentionEntry {
+  const [asked, ...alsoAsked] = item.code === 'decision-required' ? (item.notes ?? []) : [];
+  // Deciding a request also says whether the work goes back, so its row offers no return beside it.
+  if (asked) {
+    return decisionRequiredEntry(item, [asked, ...alsoAsked], context.actions);
+  }
+
   const broken = item.code === 'task-broken';
-  const decision = item.code === 'decision-required' || item.code === 'decision-unexecuted';
+  const decision = item.code === 'decision-unexecuted';
   const repeats = item.code === 'findings-repeat';
   const firstNote = decision ? item.notes?.[0] : undefined;
   const factsReason = attentionReason(item, context.data.taskOverview?.taskTitles);

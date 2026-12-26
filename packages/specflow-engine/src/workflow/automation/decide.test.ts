@@ -1,4 +1,4 @@
-import type { AgentNoteChange } from '@nevo/specflow-contracts/documents';
+import type { AgentNoteChange, DecisionCarrier } from '@nevo/specflow-contracts/documents';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import type { ExecutionCatalogue } from '../definitions/catalogue';
@@ -388,7 +388,19 @@ describe('decision requests', () => {
     addAgentNote(workflow, {
       turn: turn as never,
       noteId: NOTE,
-      input: { ...asked, ...(decision ? { decision } : {}) },
+      input: {
+        ...asked,
+        ...(decision
+          ? {
+              decision:
+                decision.recommendedReturn !== undefined
+                  ? { recommendation: { text: 'Return.', reason: 'Why.' }, ...decision }
+                  : turn === byOwner
+                    ? {}
+                    : { recommendation: 'none' },
+            }
+          : {}),
+      },
     });
 
   /** The implementer of `a` writes the note and finishes its step. */
@@ -443,10 +455,129 @@ describe('decision requests', () => {
         needsYou: [],
       });
 
-      await change(workflow, 3, session, { kind: 'escalate', reason: 'CSV cannot hold it.' });
+      await change(workflow, 3, session, {
+        kind: 'escalate',
+        reason: 'CSV cannot hold it.',
+        recommendation: 'none',
+        decision: id(2),
+      });
       expect((await decided(workflow)).standing).toEqual(everything);
     },
   );
+
+  describe('decided in place, which no step carries out', () => {
+    const decidedByOwner = async () => {
+      const workflow = await started();
+      await addByA(workflow, {});
+      await change(workflow, 2, byOwner, {
+        kind: 'decide',
+        instruction: 'CSV.',
+        route: { kind: 'in-place' },
+      });
+
+      return workflow;
+    };
+
+    const carriedBy =
+      (carrier: DecisionCarrier): NonNullable<Options['edit']> =>
+      (reading) => ({
+        ...reading,
+        notes: {
+          unreadable: [],
+          entries: reading.notes!.entries.map((entry) => ({
+            ...entry,
+            state: { ...entry.state, decision: { ...entry.state.decision!, carrier } },
+          })),
+        },
+      });
+    const atWork = {
+      kind: 'session',
+      startedBy: 'automation',
+      sessionId: 's',
+      provider: 'claude',
+      startedAt: '2026-12-25T10:00:00.000Z',
+    } as const;
+
+    it.each([['a', 'd'], []])(
+      'is carried out before anything else starts (%s)',
+      async (...tasks) => {
+        const workflow = await decidedByOwner();
+        const decision = await decided(workflow, {
+          tasks,
+          edit: carriedBy({ kind: 'automation' }),
+        });
+        expect(decision.next).toBeUndefined();
+        expect(decision).toMatchObject({
+          carryOut: { noteId: NOTE, decisionId: expect.any(String) as unknown },
+          standing: { kind: 'running' },
+        });
+      },
+    );
+
+    it('waits for an agent at work, and goes before a request that is not decided', async () => {
+      const workflow = await decidedByOwner();
+      const edit = carriedBy({ kind: 'automation' });
+      await start(workflow, 'd', claude, id(7));
+      const working = await decided(workflow, { edit, turns: new Map([[id(7), 'working']]) });
+      expect(working.carryOut).toBeUndefined();
+
+      const other = await decided(await decidedByOwner(), {
+        edit: (reading) => {
+          const marked = edit(reading);
+          const [entry] = marked.notes!.entries;
+          const { current: _current, carrier: _carrier, ...request } = entry!.state.decision!;
+
+          return {
+            ...marked,
+            notes: {
+              unreadable: [],
+              entries: [
+                {
+                  ...entry!,
+                  note: { ...entry!.note, id: id(90) },
+                  state: {
+                    ...entry!.state,
+                    decision: { ...request, phase: 'awaiting-owner' as const },
+                  },
+                },
+                entry!,
+              ],
+            },
+          };
+        },
+      });
+      expect(other.carryOut?.noteId).toBe(NOTE);
+    });
+
+    it.each([
+      ['working', { kind: 'running' }],
+      ['asks', { kind: 'waiting', cause: 'agent-asks', source: NOTE }],
+    ] as const)('holds everything while its agent %s', async (state, standing) => {
+      const workflow = await decidedByOwner();
+      for (const tasks of [['a', 'd'], []]) {
+        const decision = await decided(workflow, {
+          tasks,
+          edit: carriedBy({ ...atWork, state }),
+        });
+        expect(decision.next).toBeUndefined();
+        expect(decision.carryOut).toBeUndefined();
+        expect(decision.standing).toEqual(standing);
+      }
+    });
+
+    it.each(['not-carried-out', 'no-agent'] as const)(
+      'holds what it is about again when its agent did not do it (%s)',
+      async (reason) => {
+        const decision = await decided(await decidedByOwner(), {
+          edit: carriedBy({ kind: 'owner', reason }),
+        });
+        expect(decision).toMatchObject({
+          next: next('d', 'implement', 'first'),
+          needsYou: [{ taskId: 'a', cause: 'decision-not-carried-out', source: NOTE }],
+        });
+      },
+    );
+  });
 
   it('given to a Task that does it holds nothing', async () => {
     const workflow = await started();
@@ -489,7 +620,11 @@ describe('decision requests', () => {
     await addByA(workflow);
     expect((await decided(workflow)).next).toMatchObject(next('a', 'review', 'continue'));
 
-    await change(workflow, 2, session, { kind: 'escalate', reason: 'The owner has to say.' });
+    await change(workflow, 2, session, {
+      kind: 'escalate',
+      reason: 'The owner has to say.',
+      recommendation: 'none',
+    });
     expect((await decided(workflow)).standing).toEqual(everything);
   });
 });

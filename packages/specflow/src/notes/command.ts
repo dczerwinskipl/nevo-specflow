@@ -4,10 +4,13 @@ import {
   AGENT_COMMANDS,
   AGENT_DECISION_REQUEST_INSTRUCTIONS,
   AGENT_NOTE_COMMANDS,
+  AGENT_NOTE_DECISION_ANSWERS,
   AGENT_NOTE_RESOLUTIONS,
   AGENT_NOTES_HANDLING_INSTRUCTIONS,
   type AgentNoteChange,
+  type AgentNoteDecisionAnswer,
   type AgentNoteKind,
+  type AgentNoteRecommendation,
   type AgentNoteRef,
   type AgentNoteResolution,
 } from '@nevo/specflow-contracts/documents';
@@ -54,6 +57,40 @@ interface ChangeOptions extends CommonOptions {
   readonly requestId?: string;
 }
 
+interface RecommendationOptions {
+  readonly recommend?: string;
+  readonly because?: string;
+  /** False with `--no-recommendation`. */
+  readonly recommendation?: boolean;
+  readonly recommendReturn?: string;
+}
+
+const noRecommendation = () =>
+  new Option('--no-recommendation', 'Say that you recommend nothing').conflicts([
+    'recommend',
+    'because',
+    'recommendReturn',
+  ]);
+
+/** What the agent recommends; the Engine says when a request lacks it. */
+function recommendationOf(
+  { recommend, because, recommendation, recommendReturn }: RecommendationOptions,
+  command: Command,
+): { recommendation?: AgentNoteRecommendation; recommendedReturn?: string } {
+  if ((recommend === undefined) !== (because === undefined)) {
+    command.error('Give --recommend and --because together: what you recommend and why.');
+  }
+
+  return {
+    ...(recommend !== undefined && because !== undefined
+      ? { recommendation: { text: recommend, reason: because } }
+      : recommendation === false
+        ? { recommendation: 'none' as const }
+        : {}),
+    ...(recommendReturn !== undefined ? { recommendedReturn: recommendReturn } : {}),
+  };
+}
+
 /**
  * What `nevo-specflow notes --help` tells an agent, after the command list: the guidance an agent of
  * a Session's ad-hoc Turn has (it gets no brief), with the same owner instructions and command forms
@@ -75,7 +112,7 @@ export function agentNotesHelp(): string {
     AGENT_NOTES_HANDLING_INSTRUCTIONS,
     AGENT_DECISION_REQUEST_INSTRUCTIONS,
     '',
-    'The owner (outside an agent Turn) also adds notes ("notes add", --request-id makes a repeat the same note) and decides decision requests: "notes decide <spec-id> <note-id> (--instruction <text> | --instruction-file <file>) [--return <step>]". Only the owner gives notes to Tasks ("notes plan <spec-id> <note-id...> --task <task-id>") and postpones them ("notes postpone <spec-id> <note-id...> [--outside]"); both take several notes.',
+    'The owner (outside an agent Turn) also adds notes ("notes add", --request-id makes a repeat the same note) and decides decision requests: "notes decide <spec-id> <note-id> (--instruction <text> | --instruction-file <file>) [--return <step>]", or "--answer (recommendation | delegated) --request <request-id>". Only the owner gives notes to Tasks ("notes plan <spec-id> <note-id...> --task <task-id>") and postpones them ("notes postpone <spec-id> <note-id...> [--outside]"); both take several notes.',
     '',
     'Commands:',
     ...forms,
@@ -133,6 +170,9 @@ export function createNotesCommand(context: NotesCommandContext): Command {
         '--recommend-return <step>',
         'With --decision, an agent only: the checkpoint you recommend returning to (workflow actions: decisions.returns)',
       )
+      .option('--recommend <text>', 'With --decision, an agent only: what you would decide')
+      .option('--because <text>', 'Why you recommend it, in one or two sentences')
+      .addOption(noRecommendation())
       .option(
         '--request-id <id>',
         'The owner only: a request id, so the same command again is the same note (default: a new one)',
@@ -153,29 +193,22 @@ export function createNotesCommand(context: NotesCommandContext): Command {
         stdin?: boolean;
         targetTask?: string;
         decision?: boolean;
-        recommendReturn?: string;
         requestId?: string;
         ref: AgentNoteRef[];
-      },
+      } & RecommendationOptions,
       command: Command,
     ) => {
       if ((options.contentFile !== undefined) === (options.stdin === true)) {
         command.error('Give exactly one of --content-file and --stdin.');
       }
 
-      if (options.recommendReturn !== undefined && options.decision !== true) {
-        command.error(
-          '--recommend-return recommends a checkpoint for a decision request: add --decision.',
-        );
+      const recommended = recommendationOf(options, command);
+      if (Object.keys(recommended).length > 0 && options.decision !== true) {
+        command.error('A recommendation belongs to a decision request: add --decision.');
       }
 
       const body = await readContentInput(options, context);
-      const decision =
-        options.decision === true
-          ? options.recommendReturn !== undefined
-            ? { recommendedReturn: options.recommendReturn }
-            : {}
-          : undefined;
+      const decision = options.decision === true ? recommended : undefined;
       if (context.broker === undefined) {
         await addAsOwner(specId, options, {
           kind: options.kind,
@@ -459,28 +492,35 @@ export function createNotesCommand(context: NotesCommandContext): Command {
       notes
         .command('escalate')
         .description(
-          'Turn an open agent note into a decision request for the owner, with what is to be decided (it is then about the whole Specification). An agent of the Specification also gives a request the owner decided back this way, with why: the decision is then no longer in force',
+          'Turn an open agent note into a decision request for the owner, with what is to be decided (it is then about the whole Specification). An agent of the Specification also gives a request the owner decided back this way, with why and the decision (--decision), which is then no longer in force',
         )
         .argument('<spec-id>', 'Specification UUID')
         .argument('<note-id>', 'Note id'),
-    ).option(
-      '--recommend-return <step>',
-      'The checkpoint you recommend returning to (workflow actions: decisions.returns)',
-    ),
+    )
+      .option(
+        '--recommend-return <step>',
+        'The checkpoint you recommend returning to (workflow actions: decisions.returns)',
+      )
+      .option('--recommend <text>', 'An agent only: what you would decide')
+      .option('--because <text>', 'Why you recommend it, in one or two sentences')
+      .addOption(noRecommendation())
+      .option(
+        '--decision <decision-id>',
+        'An agent only: the decision of the owner you give back (its id, from notes read); refused when they decided again',
+      ),
   ).action(
     async (
       specId: string,
       noteId: string,
-      options: ChangeOptions & { recommendReturn?: string },
+      options: ChangeOptions & RecommendationOptions & { decision?: string },
       command: Command,
     ) => {
       const reason = await reasonOf(options, command);
       await runChange(specId, noteId, options, {
         kind: 'escalate',
         reason,
-        ...(options.recommendReturn !== undefined
-          ? { recommendedReturn: options.recommendReturn }
-          : {}),
+        ...recommendationOf(options, command),
+        ...(options.decision !== undefined ? { decision: options.decision } : {}),
       });
     },
   );
@@ -489,16 +529,26 @@ export function createNotesCommand(context: NotesCommandContext): Command {
     notes
       .command('decide')
       .description(
-        "The owner's decision on an open note (outside an agent Turn): the instruction the agent that carries it out follows, in place or with a return to a checkpoint applied together",
+        "The owner's decision on an open note (outside an agent Turn): an instruction, in place or with a return to a checkpoint applied together; or an answer to the request: accept what the agent recommends, or let the agent decide",
       )
       .argument('<spec-id>', 'Specification UUID')
       .argument('<note-id>', 'Note id')
       .addOption(
-        new Option('--instruction <text>', 'What is to be done (required)').conflicts(
-          'instructionFile',
-        ),
+        new Option('--instruction <text>', 'What is to be done').conflicts('instructionFile'),
       )
       .option('--instruction-file <path>', 'The instruction, read from this file')
+      .addOption(
+        new Option(
+          '--answer <answer>',
+          'Instead of an instruction: accept the recommendation as it is, or leave the decision to the agent',
+        )
+          .choices([...AGENT_NOTE_DECISION_ANSWERS])
+          .conflicts(['instruction', 'instructionFile', 'return']),
+      )
+      .option(
+        '--request <request-id>',
+        'With --answer: the request you answer (its id, from notes read); refused when a newer one replaced it',
+      )
       .option(
         '--return <step>',
         'Return the Specification to this checkpoint with the decision (workflow actions: decisions.returns)',
@@ -508,16 +558,36 @@ export function createNotesCommand(context: NotesCommandContext): Command {
     async (
       specId: string,
       noteId: string,
-      options: ChangeOptions & { instruction?: string; instructionFile?: string; return?: string },
+      options: ChangeOptions & {
+        instruction?: string;
+        instructionFile?: string;
+        answer?: AgentNoteDecisionAnswer;
+        request?: string;
+        return?: string;
+      },
       command: Command,
     ) => {
+      if ((options.answer !== undefined) !== (options.request !== undefined)) {
+        command.error('Give --answer and --request together: the request is the one you answer.');
+      }
+
+      if (options.answer !== undefined && options.request !== undefined) {
+        await runChange(specId, noteId, options, {
+          kind: 'decide',
+          answer: options.answer,
+          escalation: options.request,
+        });
+
+        return;
+      }
+
       const instruction =
         options.instructionFile !== undefined
           ? await readContentInput({ contentFile: options.instructionFile }, context)
           : options.instruction;
       if (instruction === undefined) {
         command.error(
-          'Give the instruction with --instruction <text> or --instruction-file <path>.',
+          'Give the decision with --instruction <text>, --instruction-file <path> or --answer.',
         );
       }
 

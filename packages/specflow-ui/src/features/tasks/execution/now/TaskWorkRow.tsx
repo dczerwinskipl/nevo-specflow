@@ -355,7 +355,7 @@ export function taskWorkCommands(
  * The time phrase of an attempt: how long a running one runs, short ("6 min", owner reference), or
  * when it asked, finished or stopped, with the one relative-time formatter every list uses.
  */
-function useTimeText() {
+export function useTimeText() {
   const { i18n } = useTranslation();
   const now = useNow();
 

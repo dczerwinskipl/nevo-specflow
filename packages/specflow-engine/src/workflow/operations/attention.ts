@@ -42,7 +42,8 @@ import {
   waitDecision,
   waitRecoveryBlockers,
 } from './advance';
-import { decisionExecutorOf, decisionReturnsOf } from './decision-facts';
+import { asksOwnerToCarryOut } from './decision-carrier';
+import { decisionReturnsOf } from './decision-facts';
 import { executionTasks, pinnedDefinitionIfUnchanged } from './loaded-execution';
 import type { StartBlocker } from './start-blockers';
 
@@ -69,8 +70,7 @@ import type { StartBlocker } from './start-blockers';
  * - with `notes` (`specificationCompletionNotes`) and a run that
  *   has not ended, one decision item beside the Specification's workflow item (#328 S2):
  *   `decision-required` while a request waits for the owner, else `decision-unexecuted` while a
- *   decision is not carried out and no agent step comes to carry it out (`decisionExecutorOf` is
- *   `none`); a wait that would settle to `completed` is then held, so `wait-ready-to-settle` gives
+ *   decision is left to the owner to be carried out (its `carrier`); a wait that would settle to `completed` is then held, so `wait-ready-to-settle` gives
  *   way to it;
  * - with them too, one `notes-open` item while the step the Specification is at completes it and
  *   open notes nobody accounted for hold that (`openNotesHoldCompletion`). A wait's
@@ -137,7 +137,7 @@ export function deriveAttention(
     const position = run.position;
     const open =
       decisions !== undefined && position.state !== 'terminal' ? openDecisionsOf(decisions) : [];
-    decisionItem = decisionAttention(subject, open, definition, run);
+    decisionItem = decisionAttention(subject, decisions ?? [], open, definition, run);
     notesItem = notesAttention(
       subject,
       decisions,
@@ -299,11 +299,12 @@ export function deriveAttention(
 /**
  * The Specification's one decision item (#328 S2): `decision-required` with the requests that wait
  * for the owner (open the first; return the Specification when it can), else `decision-unexecuted`
- * with the decided ones when no agent step will carry them out (carry out in a Session). None when
- * every decided request has an executor, or the pinned workflow changed (no facts to judge by).
+ * with the decided ones the owner has to see carried out (`carrier`). None when an agent carries out
+ * every decided request, or the step the run is at waits for the owner first (its own item says so), or the pinned workflow changed (no facts to judge by).
  */
 function decisionAttention(
   subject: WorkflowSubject,
+  entries: readonly AgentNoteEntry[],
   open: readonly OpenDecision[],
   definition: WorkflowDefinition | undefined,
   run: WorkflowRun,
@@ -322,18 +323,18 @@ function decisionAttention(
     });
   }
 
-  const decided = open.filter((decision) => decision.phase === 'awaiting-execution');
-  if (
-    decided.length === 0 ||
-    definition === undefined ||
-    decisionExecutorOf(definition, run).kind !== 'none'
-  ) {
+  const decided = entries.flatMap(({ note, state }) =>
+    state.decision?.phase === 'awaiting-execution' && asksOwnerToCarryOut(state.decision.carrier)
+      ? [{ noteId: note.id, title: note.title }]
+      : [],
+  );
+  if (decided.length === 0) {
     return undefined;
   }
 
   return item(subject, 'decision-unexecuted', {
-    notes: notesOf(decided),
-    message: `${count(decided.length, 'decision is', 'decisions are')} not carried out and no step of the workflow will: ${titles(decided)}. Carry ${decided.length === 1 ? 'it' : 'them'} out in a session of the specification.`,
+    notes: decided,
+    message: `${count(decided.length, 'decision is', 'decisions are')} not carried out and no agent will do it by itself: ${titles(decided)}. Start an agent for ${decided.length === 1 ? 'it' : 'each'}.`,
   });
 }
 

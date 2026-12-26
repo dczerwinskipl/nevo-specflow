@@ -1,3 +1,7 @@
+import {
+  DELEGATED_DECISION_INSTRUCTION,
+  type AgentNoteDecisionRoute,
+} from '@nevo/specflow-contracts/documents';
 import type {
   AgentNote,
   AgentNoteEntry,
@@ -6,7 +10,9 @@ import type {
   AgentNoteEventChange,
   AgentNotePlan,
   AgentNotePlanTaskProgress,
+  AgentNoteRecommendation,
   CommitInfo,
+  DecisionCarrier,
 } from '@nevo/specflow-contracts/documents';
 import type {
   AddOwnerAgentNoteResult,
@@ -15,9 +21,9 @@ import type {
   ChangeAgentNotesResult,
 } from '@nevo/specflow-contracts/notes';
 import { HttpClientError } from '@nevo/http-client';
-import type { PostActionResult } from '@nevo/specflow-contracts/workflow';
+import type { DecisionFacts, PostActionResult } from '@nevo/specflow-contracts/workflow';
 import { ApiError } from '../../../api';
-import type { AgentNoteChangeRequest, AgentNotesApi } from '../read-model';
+import { ownerMoveOf, type AgentNoteChangeRequest, type AgentNotesApi } from '../read-model';
 
 /*
  * Notes of the control center's "Single sign-on" Specification (`sso`, Tasks T-01 to T-07; T-06 is
@@ -641,6 +647,62 @@ export const decidedDecisionNote: AgentNoteEntry = {
   events: [scopeEscalate, scopeDecideFirst],
 };
 
+/** The decision part of a projection: the steps a decision may return to, and who carries it out. */
+export const decisionFactsOf = (
+  returns: DecisionFacts['returns'],
+  carrier: DecisionCarrier,
+  decided: readonly AgentNoteEntry[] = [],
+): DecisionFacts => ({
+  returns,
+  carrier,
+  requests: decided.flatMap(({ note: { id, title }, state: { decision } }) =>
+    decision?.phase === 'awaiting-execution' && decision.current
+      ? [
+          {
+            noteId: id,
+            title,
+            decisionId: decision.current.eventId,
+            carrier: decision.carrier ?? carrier,
+          },
+        ]
+      : [],
+  ),
+});
+
+/** An entry whose decision this one carries out (or would, while it still waits for the owner). */
+export function carriedBy(entry: AgentNoteEntry, carrier: DecisionCarrier): AgentNoteEntry {
+  const { attention: _before, ...state } = entry.state;
+
+  return withAttention({
+    ...entry,
+    state: { ...state, decision: { ...state.decision, carrier } },
+  });
+}
+
+/** The request with what its agent recommends; without a step, it recommends not to go back. */
+export function recommending(
+  entry: AgentNoteEntry,
+  recommendation: AgentNoteRecommendation,
+  recommendedReturn?: { readonly step: string; readonly title: string },
+): AgentNoteEntry {
+  const { recommendedReturn: _step, ...asked } = entry.state.decision!.escalation!;
+
+  return {
+    ...entry,
+    state: {
+      ...entry.state,
+      decision: {
+        ...entry.state.decision,
+        escalation: {
+          ...asked,
+          recommendation,
+          ...(recommendedReturn ? { recommendedReturn } : {}),
+        },
+      },
+    },
+  };
+}
+
 const scopeGiveBack = decisionEvent(
   'd1000000-0000-4000-8000-000000000015',
   scopeChange,
@@ -670,6 +732,7 @@ export const givenBackDecisionNote: AgentNoteEntry = {
         eventId: scopeGiveBack.id,
         at: scopeGiveBack.at,
         reason: scopeGiveBack.change.kind === 'escalate' ? scopeGiveBack.change.reason : '',
+        givenBack: true,
       },
       raisedWith: scopeEscalate.id,
     },
@@ -1095,6 +1158,10 @@ export const manyNoteEntries: readonly AgentNoteEntry[] = [
   ...copiesOf(rejectedNote, 11, 300),
 ];
 
+/** A decision asks the owner only when they can start an agent, or decide again. */
+export const asksOwner = (carrier: DecisionCarrier | undefined): boolean =>
+  ['start', 'change'].includes(ownerMoveOf(carrier, false) ?? '');
+
 /** Why a note needs the owner, as the Runtime says it for the states these fixtures hold. */
 function attentionOf({ state }: AgentNoteEntry): AgentNoteEntry['state']['attention'] {
   if (state.status !== 'open' || state.plan || (state.postponed && !state.postponed.due)) {
@@ -1104,7 +1171,11 @@ function attentionOf({ state }: AgentNoteEntry): AgentNoteEntry['state']['attent
   if (state.decision) {
     return state.decision.phase === 'awaiting-owner'
       ? { kind: 'decide', reason: 'decision-requested' }
-      : undefined;
+      : asksOwner(state.decision.carrier)
+        ? { kind: 'decide', reason: 'decision-not-carried-out' }
+        : state.decision.carrier?.kind === 'session' && state.decision.carrier.state === 'asks'
+          ? { kind: 'decide', reason: 'decision-agent-asks' }
+          : undefined;
   }
 
   return {
@@ -1181,6 +1252,38 @@ export interface FixtureAgentNotesOptions {
   readonly commit?: CommitInfo;
   /** Step titles a decision's return names (the Runtime stores them with the change). */
   readonly stepTitles?: Readonly<Record<string, string>>;
+  /** Who carries out a decision in place made here; absent: an agent of the Close step. */
+  readonly carrier?: DecisionCarrier;
+}
+
+/** The words and the route of a Decide request: the owner's own, or those its answer stands for. */
+function decidedBy(
+  body: Extract<AgentNoteChangeRequest, { readonly action: 'decide' }>['body'],
+  { state }: AgentNoteEntry,
+): {
+  readonly instruction: string;
+  readonly route: AgentNoteDecisionRoute;
+  readonly answer?: string;
+} {
+  if (!('answer' in body)) {
+    return { instruction: body.instruction, route: body.route };
+  }
+
+  const asked = state.decision?.escalation;
+
+  return body.answer === 'recommendation' && typeof asked?.recommendation === 'object'
+    ? {
+        instruction: asked.recommendation.text,
+        route: asked.recommendedReturn
+          ? { kind: 'return', step: asked.recommendedReturn.step }
+          : { kind: 'in-place' },
+        answer: body.answer,
+      }
+    : {
+        instruction: DELEGATED_DECISION_INSTRUCTION,
+        route: { kind: 'in-place' },
+        answer: 'delegated',
+      };
 }
 
 /** The decision part of a note's state after a change (#328 S2), as the Runtime folds it. */
@@ -1188,6 +1291,7 @@ function decisionAfter(
   current: AgentNoteEntry,
   stored: AgentNoteEvent,
   status: AgentNoteEntry['state']['status'],
+  carrier: DecisionCarrier,
 ): AgentNoteEntry['state']['decision'] {
   const { change } = stored;
   const before = current.state.decision;
@@ -1217,10 +1321,12 @@ function decisionAfter(
     return {
       ...kept,
       phase: 'awaiting-execution',
+      carrier,
       current: {
         eventId: stored.id,
         at: stored.at,
         instruction: change.instruction,
+        ...(change.answer ? { answer: change.answer } : {}),
         route:
           change.route.kind === 'return'
             ? {
@@ -1257,6 +1363,7 @@ export function createFixtureAgentNotesApi(
     postActions,
     commit,
     stepTitles,
+    carrier = { kind: 'step', step: 'close', title: 'Close' },
   }: FixtureAgentNotesOptions = {},
 ): AgentNotesApi {
   let entries = [...initial];
@@ -1287,12 +1394,14 @@ export function createFixtureAgentNotesApi(
       }
 
       const at = new Date().toISOString();
-      const { requestId, ...fields } = body;
       const index = entries.findIndex((entry) => entry.note.id === noteId);
       const current = entries[index]!;
+      const { requestId, ...sent } = body;
+      const decided = action === 'decide' ? decidedBy(body, current) : undefined;
+      const fields = decided ?? sent;
       const titled =
-        action === 'decide' && body.route.kind === 'return'
-          ? stepTitles?.[body.route.step]
+        decided?.route.kind === 'return'
+          ? stepTitles?.[decided.route.step]
           : action === 'escalate' && body.recommendedReturn
             ? stepTitles?.[body.recommendedReturn]
             : undefined;
@@ -1322,7 +1431,7 @@ export function createFixtureAgentNotesApi(
               : action === 'retarget'
                 ? current.state.storedStatus
                 : 'open';
-      const decision = decisionAfter(current, stored, status);
+      const decision = decisionAfter(current, stored, status, carrier);
       const target =
         action === 'retarget'
           ? body.targetTaskId
@@ -1396,6 +1505,27 @@ export function createFixtureAgentNotesApi(
       };
 
       return Promise.resolve(result);
+    },
+    carryOut: (_specId, noteId) => {
+      if (refuseChange) {
+        return refused('notes.carryOut');
+      }
+
+      const sessionId = 'session-carries-out';
+      entries = entries.map((entry) =>
+        entry.note.id === noteId
+          ? carriedBy(entry, {
+              kind: 'session',
+              state: 'working',
+              startedBy: 'owner',
+              sessionId,
+              provider: 'codex',
+              startedAt: new Date().toISOString(),
+            })
+          : entry,
+      );
+
+      return Promise.resolve({ sessionId, turnId: 'turn-1' });
     },
     changeMany: async (specId, { requestId, notes, change }) => {
       const { kind, ...fields } = change;

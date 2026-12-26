@@ -4,7 +4,10 @@ import { SpecIdSchema, TaskIdSchema } from '../identifiers';
 import {
   AGENT_NOTE_FALLBACK_REASONS,
   AGENT_NOTE_KINDS,
+  AgentNoteEventIdSchema,
+  AgentNoteIdSchema,
   AttemptWaitActionSchema,
+  DecisionCarrierSchema,
   TASK_CONTEXT_KINDS,
   WORKFLOW_NOTES_GATE_SCOPES,
   TaskContextEntrySchema,
@@ -1216,40 +1219,22 @@ export const DecisionReturnSchema = Type.Object({
 export type DecisionReturn = Static<typeof DecisionReturnSchema>;
 
 /**
- * Who carries out a decision decided in place (#328 S2), from the pinned workflow and where the run
- * stands, never guessed by a client: `step`, the Specification step an agent may do that the run is
- * at, or reaches next without an owner step on the way (through a wait step's `tasks-finished`);
- * `none` when no such step comes before a step only a person does (`until`) or the end of the run
- * (neither `until` nor `held`), or when the step the run is at is held where no agent works on it
- * (`held`): its result waits for the owner's confirmation (`awaiting-confirmation`), or a person
- * works on it (`person-working`). Only a path an agent really takes now names a step. With `none`, a
- * decision is carried out in a Session of the Specification.
- */
-export const DECISION_EXECUTOR_HELD_REASONS = ['awaiting-confirmation', 'person-working'] as const;
-export const DecisionExecutorSchema = Type.Union([
-  Type.Object({ kind: Type.Literal('step'), step: StepIdSchema, title: Type.String() }),
-  Type.Object({
-    kind: Type.Literal('none'),
-    until: Type.Optional(Type.Object({ step: StepIdSchema, title: Type.String() })),
-    held: Type.Optional(
-      Type.Object({
-        reason: literals(DECISION_EXECUTOR_HELD_REASONS),
-        step: StepIdSchema,
-        title: Type.String(),
-      }),
-    ),
-  }),
-]);
-export type DecisionExecutor = Static<typeof DecisionExecutorSchema>;
-
-/**
  * The decision-request facts of the Specification (#328 S2), for every subject of it while its run
  * has not ended and its pinned workflow is unchanged: the checkpoints a decision may return to
- * (`returns`, also what an agent may recommend) and who carries out a decision in place (`executor`).
+ * (`returns`, also what an agent may recommend), who would carry out a decision in place made now
+ * (`carrier`) and the decided requests with who carries each out (`requests`, oldest first).
  */
 export const DecisionFactsSchema = Type.Object({
   returns: array(DecisionReturnSchema),
-  executor: DecisionExecutorSchema,
+  carrier: DecisionCarrierSchema,
+  requests: Type.Array(
+    Type.Object({
+      noteId: AgentNoteIdSchema,
+      title: Type.String(),
+      decisionId: AgentNoteEventIdSchema,
+      carrier: DecisionCarrierSchema,
+    }),
+  ),
 });
 export type DecisionFacts = Static<typeof DecisionFactsSchema>;
 
@@ -1332,8 +1317,8 @@ export const ATTENTION_ITEM_REASONS = [
    */
   'decision-required',
   /**
-   * Nothing waits for the owner, but a decision is not carried out and no Specification agent step
-   * comes to carry it out (`decisions.executor` is `none`): `notes`, oldest first.
+   * Nothing waits for the owner, but carrying a decision out is left to them (its `carrier` is
+   * `owner`): `notes`, oldest first.
    */
   'decision-unexecuted',
   /**
@@ -1373,7 +1358,7 @@ export const ATTENTION_ACTIONS = [
   'reject-result',
   /** Open the decision request the item names first (decide it there). */
   'open-decision',
-  /** Carry the decision out in a Session of the Specification (no step will). */
+  /** Start an agent that carries the decision out. */
   'carry-out-decision',
   /** Read the findings that repeat and decide how to go on. */
   'review-findings',

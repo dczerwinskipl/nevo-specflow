@@ -138,7 +138,8 @@ unsettled:
 - a project-wide write (the definitions install, an archetype model edit: no scope) is refused while
   any agent works anywhere;
 - an execution in W is not admitted while an unfinished Create, Close, document change or manual
-  commit holds W.
+  commit holds W. When it is a document change, whose automatic commit may still be queued, the Runtime
+  has the queue commit it, waits up to 15 seconds and asks once more (`features/sessions/effects`).
 
 The `SharedResourceError` names the claim it met (`holder`: its kind and operation id, and for an
 execution its `ownerId`, the Session). Callers word the refusal from it, never from the resource

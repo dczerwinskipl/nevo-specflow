@@ -277,7 +277,7 @@ Derived by the Engine (`workflow/agent/scope/`), enforced by the broker:
 
 | Turn                                         | Writes                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ad-hoc` (an associated Session, no attempt) | `documents.create`, `documents.save`, `documents.classify`, `documents.accept-initial`, `documents.authoring` of the home Specification; `notes.add`, `notes.resolve`, `notes.reject`, `notes.reopen`, `notes.retarget`, `notes.escalate`                                                                                                                                                                                                                                           |
+| `ad-hoc` (an associated Session, no attempt) | `documents.create`, `documents.save`, `documents.classify`, `documents.accept-initial`, `documents.authoring` of the home Specification; `tasks.create` (a draft, with its whole scope); `notes.add`, `notes.resolve`, `notes.reject`, `notes.reopen`, `notes.retarget`, `notes.escalate`                                                                                                                                                                                           |
 | `attempt`                                    | documents of the subject (a Task subject: its Task's documents only); `tasks.create`, `tasks.edit`, `tasks.remove` and the documents of the step's Task drafts only when the step declares `produces: tasks`; `workflow.finish` of the bound attempt; `notes.add`, `notes.resolve`, `notes.reject`, `notes.reopen`, `notes.retarget`, `notes.escalate` (a Task subject: notes about its Task); the read `workflow.previous` only when the step's archetype has `sessionPolicy: any` |
 
 **Task scope** ([ADR 0026](../decisions/0026-agent-step-execution.md#scope-of-an-attempt), issue
@@ -382,9 +382,10 @@ workflow allows open notes, the result is accepted and the finish answer has the
 `notes-left-open` with their number.
 
 **Decision requests** ([ADR 0034](../decisions/0034-decision-requests-are-escalated-agent-notes.md)).
-`notes.add` with `decision` (`{recommendedReturn?}`) records a decision request: the note and its
+`notes.add` with `decision` (`{recommendation, recommendedReturn?}`) records a decision request: the note and its
 `escalate` event in one change, about the whole Specification (a `targetTaskId` with it is
-`WORKFLOW_INPUT_INVALID`). `notes.escalate` (`{noteId, reason, recommendedReturn?}`) turns an open
+`WORKFLOW_INPUT_INVALID`). An agent gives a `recommendation`: what it would decide and why, or `none`. `notes.escalate`
+(`{noteId, reason, recommendation, recommendedReturn?}`) turns an open
 note into one, in the scope of `notes.add` (a Task subject's attempt: a note about its Task). A
 recommended return must be one of the run's `decisions.returns`. There is no `notes.decide` for an
 agent: the broker refuses it, and an agent's resolve, reject or reopen of a request that waits for
@@ -760,6 +761,13 @@ action id is derived from `(attemptId, attempt-commit)`; a run repeated after a 
 same manual commit from its journal; an owner's retry is a new run id. With Git off it is
 `skipped: git-disabled`; with nothing to commit `skipped: nothing-to-commit`.
 
+**Commit of a Turn that carried out a decision** (`commitDecisionTurn`, the same `commitTurnsWork` as the
+attempt commit): made after the claim settled and before the Turn's end is announced, so automation looks
+at a committed checkout. Its operation id is derived from the Turn. When the Runtime stops between the
+two, the recovery of the Turn makes the commit or finds it made. A refused one is logged and leaves the
+files uncommitted. Only the Turn of the start is committed; a message the owner sends later in that
+Session starts an ordinary ad-hoc Turn.
+
 ## Owner actions during and after an attempt
 
 All are owner routes (`spec.manage`) or the offline CLI's `local:<os-user>`; an agent Turn cannot
@@ -864,6 +872,12 @@ Provider behavior differs for commands that are **not** allowlisted or when CLI 
   command, or any allowlisted command when CLI trust fails (with a one-time warning in the Turn),
   is declined (`{ decision: 'decline' }`) because Codex does not expose an owner host-shell
   approval prompt.
+
+The Turn of a Session that [carries out a decision](automation.md#an-agent-for-a-decision) gets the same list, so
+Claude, Antigravity and Codex on POSIX run its product commands without a question. No other Turn without an
+attempt gets one. **On Windows, Codex in `workspace-write` declines even the listed commands**: its agent cannot
+save anything through SpecFlow and ends without carrying the decision out, which is then the owner's. Choose
+another agent there, or a Codex mode that asks for no approval.
 
 ## Redaction
 

@@ -38,6 +38,7 @@ import {
   type PrimaryCandidate,
 } from './nowModel';
 import { changesRequestedMark, readyToContinueMark } from '../../read-model';
+import { DecisionRow, type DecisionInNow } from './DecisionRow';
 import { NowFacts, NowGroup, NowRow, runningMark } from './NowRows';
 import { useNowStale } from './nowStale';
 import { StateHint } from './StateHint';
@@ -60,6 +61,8 @@ export interface SpecificationWorkGroupsProps {
   readonly activeWorks: readonly ActiveWork[];
   /** Every contributed attention entry; the groups keep the Needs you ones (§5.4a). */
   readonly attention: readonly AttentionEntry[];
+  /** The decided requests, each with who carries it out. */
+  readonly decisions?: readonly DecisionInNow[];
   /** Next from the Tasks list; `undefined` while it is read, `'failed'` when it could not be. */
   readonly next: NextWork | 'failed' | undefined;
   /** When the workspace the rows come from was read (a start settled after it still shows). */
@@ -103,6 +106,7 @@ export interface SpecificationWorkGroupsProps {
 }
 
 const NONE: ReadonlySet<string> = new Set();
+const NO_DECISIONS: readonly DecisionInNow[] = [];
 
 /**
  * The Specification's work at its wait step (spec §5.3, §5.4): Needs you (its own row, then the
@@ -116,6 +120,7 @@ export function SpecificationWorkGroups({
   specId,
   activeWorks,
   attention,
+  decisions = NO_DECISIONS,
   next,
   readAt,
   ownRow,
@@ -286,6 +291,11 @@ export function SpecificationWorkGroups({
   };
 
   const nexts = nextRows.map(nextEntryOf);
+  const decisionsIn = (group: DecisionInNow['group']) =>
+    decisions.filter((decision) => decision.group === group);
+  const decisionsForOwner = decisionsIn('needs-you');
+  const decisionsInWork = decisionsIn('in-progress');
+  const decisionsNext = decisionsIn('next');
   // Automation leaves them to the owner, so they are not merely what could be done next.
   const leftToOwner =
     next === 'failed' || next === undefined ? [] : (next.needsOwner ?? []).map(nextEntryOf);
@@ -310,6 +320,11 @@ export function SpecificationWorkGroups({
       group: 'needs-you' as const,
       available: hasAvailableCommand(commands, stale),
       whileUnknown: canCheckOutcome(work),
+    })),
+    ...decisionsForOwner.map(({ key, commands }) => ({
+      key,
+      group: 'needs-you' as const,
+      available: hasAvailableCommand(commands, stale),
     })),
     ...attentionItems.map(({ key, commands }) => ({
       key,
@@ -395,12 +410,21 @@ export function SpecificationWorkGroups({
     />
   );
 
+  const decisionRow = (decision: DecisionInNow) => (
+    <DecisionRow
+      key={decision.key}
+      decision={decision}
+      commands={commandsOf(decision.key, decision.commands, decision.title)}
+    />
+  );
+
   const shownInProgress = expanded ? inProgress : inProgress.slice(0, IN_PROGRESS_VISIBLE);
   const hiddenInProgress = inProgress.slice(IN_PROGRESS_VISIBLE);
   const hiddenNeedYou = hiddenInProgress.filter(({ work }) => work.needsOwner).length;
   const needsYouCount =
     (ownRow ? 1 : 0) +
     needsYou.length +
+    decisionsForOwner.length +
     attentionItems.length +
     leftToOwner.length +
     (automationNeedsOwner ? 1 : 0);
@@ -523,6 +547,7 @@ export function SpecificationWorkGroups({
         >
           {ownRow}
           {needsYou.map(workRow)}
+          {decisionsForOwner.map(decisionRow)}
           {attentionItems.map(({ key, entry, commands }) => (
             <AttentionWorkRow key={key} entry={entry} commands={commandsOf(key, commands)} />
           ))}
@@ -530,11 +555,11 @@ export function SpecificationWorkGroups({
           {automationNeedsOwner ? automationRow : null}
         </NowGroup>
       ) : null}
-      {inProgress.length > 0 ? (
+      {inProgress.length + decisionsInWork.length > 0 ? (
         <NowGroup
           group="in-progress"
           label={t('workflowExecution.nowGrammar.groups.in-progress')}
-          count={inProgress.length}
+          count={inProgress.length + decisionsInWork.length}
           footer={
             hiddenInProgress.length > 0 ? (
               <DisclosureToggle expanded={expanded} onClick={() => setExpanded((open) => !open)}>
@@ -554,6 +579,7 @@ export function SpecificationWorkGroups({
             ) : undefined
           }
         >
+          {decisionsInWork.map(decisionRow)}
           {shownInProgress.map(workRow)}
         </NowGroup>
       ) : null}
@@ -561,11 +587,12 @@ export function SpecificationWorkGroups({
         <InlineNote tone="attention" icon="circle-alert" data-now-next-unreadable="">
           {t('workflowExecution.nowGrammar.nextUnreadable')}
         </InlineNote>
-      ) : nexts.length > 0 ? (
+      ) : null}
+      {nexts.length + decisionsNext.length > 0 ? (
         <NowGroup
           group="next"
           label={t('workflowExecution.nowGrammar.groups.next')}
-          count={nextCount}
+          count={nextCount + decisionsNext.length}
           trailing={
             nextCount > nexts.length && onOpenReadyTasks ? (
               <TextAction
@@ -581,6 +608,7 @@ export function SpecificationWorkGroups({
           }
           {...(startsWait && leftToOwner.length === 0 ? { lead: startsWaitLine } : {})}
         >
+          {decisionsNext.map(decisionRow)}
           {nexts.map(startRow)}
         </NowGroup>
       ) : null}

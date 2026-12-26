@@ -120,7 +120,7 @@ async function recordChanges(
     );
   }
 
-  const change = normalizedChange(request.change);
+  const change = normalizedChange(request.change, true);
   const operationId = ownerNotesOperationId(specId, requestId);
   const files = await dependencies.store.readNotes(specId);
   const grouped = eventsByNote(files.events);
@@ -157,7 +157,7 @@ async function recordChanges(
     assertTasksTakeNotes(change.taskIds, tasks);
   }
 
-  const context = attentionContextOf(dependencies.catalogue, snapshot);
+  const context = await attentionContextOf(dependencies, snapshot);
   const events: AgentNoteEvent[] = [];
   const notes = request.notes.map(({ noteId, revision }): ChangedAgentNote => {
     const note = files.notes.find((candidate) => candidate.id === noteId);

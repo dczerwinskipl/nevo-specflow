@@ -5,7 +5,7 @@ import { Icon } from '@nevo/ui';
 import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 import { useApplicationCollection } from '../../../app/navigation/ApplicationLocation';
 import { productIcons } from '../../../shared/product-icons';
-import type { InterruptedResolution } from '../read-model';
+import { carrierRowText, type InterruptedResolution } from '../read-model';
 import { interruptedStatus } from './interruptedMark';
 import { closingEvent, closingTask, noteNext } from './noteEntries';
 import type { NoteText } from './useNoteText';
@@ -56,7 +56,7 @@ export function NoteTaskLink({
 /**
  * The row's one line: what happens next with the note, or what closed it, with a link to the real
  * Task. A reason somebody wrote is in the details, never here. In the attention tone only when it
- * waits for the owner's decision.
+ * waits for the owner.
  */
 export function NoteNextLine({
   entry,
@@ -65,6 +65,7 @@ export function NoteNextLine({
   specEnded,
   interrupted,
   ownTaskId,
+  held = false,
 }: {
   readonly entry: AgentNoteEntry;
   readonly text: NoteText;
@@ -73,6 +74,8 @@ export function NoteNextLine({
   readonly interrupted?: InterruptedResolution;
   /** The Task whose screen shows the row: named "this Task", without a link. */
   readonly ownTaskId?: string;
+  /** An agent works in the checkout: the owner cannot start another one now. */
+  readonly held?: boolean;
 }): ReactNode {
   const { t } = useTranslation();
   const { state } = entry;
@@ -82,21 +85,25 @@ export function NoteNextLine({
     ) : (
       <NoteTaskLink specId={specId} taskId={taskId} title={text.taskName(taskId, stored)} onRow />
     );
-  const next = noteNext(entry, specEnded);
+  const situation = { specEnded, held };
+  const next = noteNext(entry, situation);
   switch (next) {
     case 'decide':
     case 'came-back':
     case 'new': {
       const reason = state.attention?.reason;
-      if (!reason) {
-        return null;
-      }
+      const carrier = state.decision?.carrier;
+      const line =
+        reason && reason !== 'decision-not-carried-out' && reason !== 'decision-agent-asks'
+          ? t(`agentNotes.next.attention.${reason}`)
+          : // Decided: the owner starts the agent, or answers it.
+            carrier && carrierRowText(t, { carrier });
 
-      return (
+      return line ? (
         <span className={next === 'decide' ? 'font-medium text-status-attention' : undefined}>
-          {t(`agentNotes.next.attention.${reason}`)}
+          {line}
         </span>
-      );
+      ) : null;
     }
 
     case 'working':
@@ -108,7 +115,7 @@ export function NoteNextLine({
         <span className="grid gap-0.5">
           {interrupted ? (
             <span className="text-status-attention">
-              {interruptedStatus(t, text.status(entry, specEnded), interrupted)}
+              {interruptedStatus(t, text.status(entry, situation), interrupted)}
             </span>
           ) : null}
           {tasks.slice(0, ROW_TASKS).map((task) => {
@@ -146,8 +153,11 @@ export function NoteNextLine({
     }
 
     case 'executing':
+      return state.decision?.carrier
+        ? carrierRowText(t, { carrier: state.decision.carrier, held })
+        : t('agentNotes.next.executing');
     case 'left-open':
-      return t(`agentNotes.next.${next}`);
+      return t('agentNotes.next.left-open');
     case 'postponed':
     case 'outside':
       return t(`agentNotes.status.${next}`);
@@ -156,7 +166,7 @@ export function NoteNextLine({
       if (interrupted) {
         return (
           <span className="text-status-attention">
-            {interruptedStatus(t, text.status(entry, specEnded), interrupted)}
+            {interruptedStatus(t, text.status(entry, situation), interrupted)}
           </span>
         );
       }
@@ -174,7 +184,7 @@ export function NoteNextLine({
           {task ? taskName(task.taskId, task.taskTitle) : text.author(closing.author)}
         </span>
       ) : (
-        text.status(entry, specEnded)
+        text.status(entry, situation)
       );
     }
   }

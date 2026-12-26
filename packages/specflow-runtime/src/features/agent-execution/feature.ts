@@ -75,6 +75,8 @@ export interface AgentExecutionFeatureOptions {
   /** Resolves Session scope identities for `sessionTurn` checkout-hold authorization (#257). */
   sessionOwners?: () => SessionReferenceOwner | undefined;
   projectId?: ProjectIdSource;
+  /** What automation does with the owner's decisions (`OpenWorkflowOptions`). */
+  decisionAutomation?: OpenWorkflowOptions['decisionAutomation'];
   /** The project's limit of agents writing at once (`sessions.maxConcurrentAgents`). */
   maxConcurrentAgents?: number;
   /** The repository's instructions for agents (`sessions.agentInstructions`), named in each brief. */
@@ -117,7 +119,10 @@ export function createAgentExecutionFeature(
   const workflowOptions = (): OpenWorkflowOptions => {
     const lookup = projectDocument();
 
-    return lookup ? { projectDocument: lookup } : {};
+    return {
+      ...(lookup ? { projectDocument: lookup } : {}),
+      ...(options.decisionAutomation ? { decisionAutomation: options.decisionAutomation } : {}),
+    };
   };
 
   const openAttempts = () => openAgentAttempts(engine, workflowOptions());

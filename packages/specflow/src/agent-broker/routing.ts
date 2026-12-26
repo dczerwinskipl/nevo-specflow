@@ -223,7 +223,7 @@ export function refuse(
     message: why ?? `"nevo-specflow ${path}" is not available to an agent in this Turn.`,
     hint:
       hint ??
-      'This Turn can read, and write only what its scope admits: documents of its Specification (specs documents add, save, classify, accept-initial), agent notes (notes add, resolve, reject, reopen, edit, escalate) and, in an agent attempt, Task drafts of a step that produces Tasks (tasks create, edit, remove, and their documents with --task), its finish proposal (workflow finish) and docs check --write. Anything else is for the owner.',
+      'This Turn can read, and write only what its scope admits: documents of its Specification (specs documents add, save, classify, accept-initial), agent notes (notes add, resolve, reject, reopen, edit, escalate), in a Session new draft Tasks (tasks create) and, in an agent attempt, Task drafts of a step that produces Tasks (tasks create, edit, remove, and their documents with --task), its finish proposal (workflow finish) and docs check --write. Anything else is for the owner.',
   });
 }
 

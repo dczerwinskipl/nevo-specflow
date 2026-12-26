@@ -5,13 +5,14 @@ import { join } from 'node:path';
 import {
   admitWorkspaceExecution,
   BranchUpdateError,
+  flushDocumentCommits,
   inspectWorkspaceExecution,
   recordBranchUpdateResolverAgentInLock,
   ProjectControlLockError,
   WorkspaceExecutionError,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createEngineSessionEffects, workspaceExecutionIdentity } from './engine';
 import { createSessionCoordinator, type SessionCoordinator } from '../lifecycle/coordinator';
 import { isProjectBusy } from '../lifecycle/effects';
@@ -23,10 +24,12 @@ import { SessionError } from '../errors';
 vi.mock('@nevo/specflow-engine', async (original) => ({
   ...(await original<typeof import('@nevo/specflow-engine')>()),
   admitWorkspaceExecution: vi.fn(),
+  flushDocumentCommits: vi.fn(),
   inspectWorkspaceExecution: vi.fn(),
   recordBranchUpdateResolverAgentInLock: vi.fn(),
 }));
 const admit = vi.mocked(admitWorkspaceExecution);
+const flush = vi.mocked(flushDocumentCommits);
 const inspect = vi.mocked(inspectWorkspaceExecution);
 const recordAgent = vi.mocked(recordBranchUpdateResolverAgentInLock);
 
@@ -36,6 +39,7 @@ afterEach(async () => {
   await runtime?.close();
   runtime = undefined;
   admit.mockReset();
+  flush.mockReset();
   inspect.mockReset();
   recordAgent.mockReset();
   if (root) {
@@ -82,7 +86,9 @@ it.each([
   const engine = engineIn(join(tmpdir(), 'checkout'));
   const error = failure();
   admit.mockRejectedValueOnce(error);
-  await expect(createEngineSessionEffects(engine).admit(identityIn(engine))).rejects.toMatchObject({
+  await expect(
+    createEngineSessionEffects(engine, { admissionWaitMs: 0 }).admit(identityIn(engine)),
+  ).rejects.toMatchObject({
     code: 'TURN_CONFLICT',
     details: { reason },
     cause: error,
@@ -165,7 +171,7 @@ it('goes on with the finalize of an attempt whose claim is settled, and answers 
       sessionId: identity.sessionId,
       attemptId: intent.attempt.attemptId,
     }),
-    'The finalize of a settled agent attempt could not be run again.',
+    'What follows the settlement of an agent Turn could not be run again.',
   );
 
   // A rejection without a value is a failure like any other.
@@ -176,7 +182,30 @@ it('goes on with the finalize of an attempt whose claim is settled, and answers 
     expect.objectContaining({
       err: expect.objectContaining({ code: 'SESSION_RECOVERY_REQUIRED' }) as unknown,
     }),
-    'The finalize of a settled agent attempt could not be run again.',
+    'What follows the settlement of an agent Turn could not be run again.',
+  );
+});
+
+it('finishes a settled Turn without an attempt again at its recovery', async () => {
+  const engine = engineIn(join(tmpdir(), 'checkout'));
+  const identity = { ...identityIn(engine), nativeDispatched: true };
+  const { invocationId, sessionId, binding } = identity;
+  const receipt = { invocationId, process: 'stopped', outcome: 'completed' } as const;
+  inspect.mockResolvedValue({
+    phase: 'settled',
+    intent: { operationId: invocationId, ownerId: sessionId, binding },
+    workspace: engine.workspace,
+    settlement: { kind: 'native-result', receipt },
+  } as unknown as Awaited<ReturnType<typeof inspectWorkspaceExecution>>);
+  const turnSettled = vi.fn(() => Promise.resolve());
+  const effects = createEngineSessionEffects(engine, { turnSettled });
+
+  await expect(effects.reconcile(identity)).resolves.toMatchObject(receipt);
+  expect(turnSettled).toHaveBeenCalledExactlyOnceWith({ sessionId, invocationId });
+
+  turnSettled.mockRejectedValueOnce(busy());
+  expect(isProjectBusy(await effects.reconcile(identity).catch((error: unknown) => error))).toBe(
+    true,
   );
 });
 
@@ -253,6 +282,117 @@ it('keeps any other Engine failure uncertain, with what the Engine said', async 
   expect((refusal as SessionError).details).toBeUndefined();
 });
 
+describe('a checkout another writer holds', () => {
+  const held = (kind: string) =>
+    Object.assign(new Error('Held.'), { code: 'RESOURCE_CONFLICT', holder: { kind } });
+
+  it('has the waiting commits of SpecFlow made, and asks once more', async () => {
+    const engine = engineIn(join(tmpdir(), 'checkout'));
+    admit.mockRejectedValueOnce(held('document-change')).mockResolvedValueOnce({
+      phase: 'admitted',
+      workspace: { root: engine.workspace.root },
+    } as Awaited<ReturnType<typeof admitWorkspaceExecution>>);
+
+    await expect(
+      createEngineSessionEffects(engine).admit(identityIn(engine)),
+    ).resolves.toMatchObject({ workspace: engine.workspace.root });
+    expect(flush).toHaveBeenCalledExactlyOnceWith(
+      engine,
+      { workspaceId: 'workspace', root: engine.workspace.root },
+      expect.anything(),
+    );
+  });
+
+  it('asks in the section of each claim whether what the Turn is for still holds', async () => {
+    const engine = engineIn(join(tmpdir(), 'checkout'));
+    const claims = (refusal?: Error) =>
+      admit.mockImplementationOnce(async (_engine, _intent, _target, options) => {
+        await options?.admissible?.();
+
+        throw refusal ?? new Error('Claimed.');
+      });
+    const stillHolds = vi
+      .fn<() => Promise<void>>()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('The decision changed.'));
+    claims(held('document-change'));
+    claims();
+
+    await expect(
+      createEngineSessionEffects(engine).admit(identityIn(engine), { admissible: stillHolds }),
+    ).rejects.toMatchObject({ code: 'TURN_CONFLICT', message: 'The decision changed.' });
+    expect(stillHolds).toHaveBeenCalledTimes(2);
+  });
+
+  it('is refused when the commits still hold it', async () => {
+    const engine = engineIn(join(tmpdir(), 'checkout'));
+    admit.mockRejectedValue(held('document-change'));
+
+    await expect(
+      createEngineSessionEffects(engine).admit(identityIn(engine)),
+    ).rejects.toMatchObject({ code: 'TURN_CONFLICT' });
+    expect(admit).toHaveBeenCalledTimes(2);
+  });
+
+  it('is refused at once when an agent holds it', async () => {
+    const engine = engineIn(join(tmpdir(), 'checkout'));
+    admit.mockRejectedValue(held('agent-execution'));
+
+    await expect(
+      createEngineSessionEffects(engine).admit(identityIn(engine)),
+    ).rejects.toMatchObject({ code: 'TURN_CONFLICT' });
+    expect(flush).not.toHaveBeenCalled();
+    expect(admit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a control lock another operation holds', () => {
+  it('is asked for again until it is free, with what the Turn is for checked in each section', async () => {
+    const engine = engineIn(join(tmpdir(), 'checkout'));
+    const stillHolds = vi.fn(() => Promise.resolve());
+    admit.mockRejectedValueOnce(busy()).mockRejectedValueOnce(busy());
+    admit.mockImplementationOnce(async (_engine, _intent, _target, options) => {
+      await options?.admissible?.();
+
+      return { phase: 'admitted', workspace: { root: engine.workspace.root } } as Awaited<
+        ReturnType<typeof admitWorkspaceExecution>
+      >;
+    });
+
+    await expect(
+      createEngineSessionEffects(engine).admit(identityIn(engine), { admissible: stillHolds }),
+    ).resolves.toMatchObject({ workspace: engine.workspace.root });
+    expect(admit).toHaveBeenCalledTimes(3);
+    expect(stillHolds).toHaveBeenCalledTimes(1);
+    expect(flush).not.toHaveBeenCalled();
+  });
+
+  it('refuses the Turn once the wait is over', async () => {
+    const engine = engineIn(join(tmpdir(), 'checkout'));
+    admit.mockRejectedValue(busy());
+
+    await expect(
+      createEngineSessionEffects(engine, { admissionWaitMs: 400 }).admit(identityIn(engine)),
+    ).rejects.toMatchObject({ code: 'TURN_CONFLICT', details: { reason: 'project-busy' } });
+    expect(admit.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it('is not asked for again after the Turn was stopped', async () => {
+    const engine = engineIn(join(tmpdir(), 'checkout'));
+    const stop = new AbortController();
+    admit.mockImplementation(() => {
+      setTimeout(() => stop.abort(), 10);
+
+      return Promise.reject(busy());
+    });
+
+    await expect(
+      createEngineSessionEffects(engine).admit(identityIn(engine), { signal: stop.signal }),
+    ).rejects.toMatchObject({ code: 'TURN_CONFLICT' });
+    expect(admit).toHaveBeenCalledTimes(1);
+  });
+});
+
 // Dogfood 5b N1, the suspected cause: a busy control lock at admission ends the Turn as an agent
 // that did not start, at once, instead of an unknown outcome that waits for recovery.
 it('ends a Turn whose admission found the control lock busy as not started, with its reason', async () => {
@@ -284,7 +424,7 @@ it('ends a Turn whose admission found the control lock busy as not started, with
       temporaryRoot: root,
       workspaceIdentity: workspaceExecutionIdentity(engine),
     },
-    createEngineSessionEffects(engine),
+    createEngineSessionEffects(engine, { admissionWaitMs: 0 }),
     undefined,
     undefined,
     undefined,

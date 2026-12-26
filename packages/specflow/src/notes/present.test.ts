@@ -202,6 +202,13 @@ describe('note presentation', () => {
         changedAt: decide.at,
         decision: {
           phase: 'awaiting-execution',
+          escalation: {
+            eventId: '00000000-0000-4000-8000-000000000003',
+            at: decide.at,
+            reason: 'Is the export in scope?',
+            recommendation: { text: 'Add a Task.', reason: 'The rest stays.' },
+          },
+          carrier: { kind: 'owner', reason: 'not-carried-out', sessionId: 'session-2' },
           current: {
             eventId: decide.id,
             at: decide.at,
@@ -218,6 +225,11 @@ describe('note presentation', () => {
       `Decision: ${decide.id} (2026-12-11T09:00:00.000Z), returned to breakdown "Break the solution down"`,
     );
     expect(lines).toContain('Instruction: Add a Task for the export.');
+    expect(lines).toContain('Request: 00000000-0000-4000-8000-000000000003');
+    expect(lines).toContain('The agent recommends: Add a Task. Why: The rest stays.');
+    expect(lines).toContain(
+      'Carried out by: the owner: the agent that started on it ended without doing it',
+    );
     expect(lines.at(-1)).toBe(
       `- 2026-12-11T09:00:00.000Z ${decide.id} decided with a return to breakdown by the owner (local:ann): Add a Task for the export.`,
     );

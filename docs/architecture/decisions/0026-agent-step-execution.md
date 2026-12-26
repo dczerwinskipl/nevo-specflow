@@ -119,7 +119,18 @@ completion. It may also record agent notes about that Specification (`notes.add`
 [ADR 0031](0031-agent-notes.md), owner decision 2026-12-10) and resolve, reject, reopen or retarget
 them (`notes.resolve`, `notes.reject`, `notes.reopen`, `notes.retarget`,
 [ADR 0032](0032-agent-note-lifecycle.md)), and escalate one to a decision request (`notes.escalate`,
-[ADR 0034](0034-decision-requests-are-escalated-agent-notes.md)). Task drafts and a finish need an attempt.
+[ADR 0034](0034-decision-requests-are-escalated-agent-notes.md)).
+
+It may create Tasks of that Specification, only as drafts (`tasks.create`, owner decision 2026-12-25).
+The whole scope of the draft is given when it is created: the Turn cannot change, remove or approve a
+Task, and nothing works on the draft before the owner approves it. Its origin is the Session. A finish,
+an existing Task and a step of the workflow still need an attempt.
+
+A Turn SpecFlow starts to carry out a decision of the owner
+([ADR 0042](0042-automation-of-a-specification.md), point 15) is such a Turn, with the same scope. Unlike
+other Turns without an attempt it gets the command list of a step Turn (D20), because nobody may be there
+to approve a command (owner decision 2026-12-25). The list only spares the question: what the Turn may
+write is still judged by the broker and the Engine.
 
 ### Scope of an attempt
 
@@ -327,6 +338,14 @@ agent is the owner's authorization to execute the step and to make that commit; 
 step. **Owner decision 2026-11-21:** the attempt commit also runs when the result then waits for
 the owner's confirmation, so the owner decides on committed work and no agent work is left
 uncommitted by a Reject.
+
+**The Turn that carries out a decision** ([ADR 0042](0042-automation-of-a-specification.md), point 15)
+has no attempt, and its work is committed in the same way when it ends, whoever started it: one commit
+of the ledger entries only that Turn made, whatever `git.commits.auto.documents` says. It declares no
+paths, so files changed outside SpecFlow are never in it. Shared or edited entries refuse it. The subject
+is `spec(specification): decision "<note title>" by agent in <slug>`, with the trailers
+`Nevo-Action: decision-commit`, `Nevo-Note` and `Nevo-Decision`. Otherwise the draft Task it leaves would
+refuse the next start. Every other Turn without an attempt follows the commit policy.
 
 **Amended by ADR 0035 (owner decision 2026-12-15, #328):** an agent's escalating finish (a
 suspension of a Task's step) that leaves uncommitted work is not committed at the finish: it is

@@ -20,6 +20,7 @@ import {
   ApplicationLocationIdentity,
   applicationLocationHeader,
 } from '../../../app/navigation/ApplicationLocation';
+import type { NoteAction } from '../../../app/navigation/noteAction';
 import { useWorkspaceLabels } from '../../../app/navigation/useWorkspaceLabels';
 import { LoadingPresentation } from '../../../app/loading/LoadingPresentation';
 import { TreePane } from '../../../shared/document-tree/TreePaneLayout';
@@ -30,16 +31,14 @@ import {
 import { productIcons } from '../../../shared/product-icons';
 import type { PostAction } from '../../tasks/execution/commitResult';
 import { CommitResultNote } from '../../tasks/execution/CommitResultNote';
+import { StartFailure } from '../../tasks/execution/decisions/StartFailure';
+import { useCarryOutDecision } from '../../tasks/execution/decisions/useCarryOutDecision';
 import { ChangeFailure, NoteActionDialog, type NoteDialogTask } from '../actions/NoteActionDialog';
 import { NewNoteDialog } from '../actions/NewNoteDialog';
 import { useNoteAdd, type NoteAddInput } from '../actions/useNoteAdd';
 import { useNoteChange, type NoteChangeInput } from '../actions/useNoteChange';
 import { DecideDialog, EscalateDialog } from '../decisions/DecisionDialogs';
-import {
-  prepareDecisionSession,
-  type CheckoutBusy,
-  type ReturnBlock,
-} from '../decisions/decisionRequests';
+import type { CheckoutBusy, ReturnBlock } from '../decisions/decisionRequests';
 import { NotesDialog } from '../batch/NotesDialog';
 import { SelectionPanel } from '../batch/SelectionPanel';
 import { useNoteSelection } from '../batch/useNoteSelection';
@@ -48,7 +47,7 @@ import type { DecisionActionKind, NoteActionKind } from './noteActionKinds';
 import { NoteDetails } from './NoteDetails';
 import { NotesFilter } from './NotesFilter';
 import { NotesList, NotesListEmpty } from './NotesList';
-import { useInterruptedResolutions } from '../read-model';
+import { startsAskingAgent, useInterruptedResolutions } from '../read-model';
 import { UnreadableNotes } from './UnreadableNotes';
 import { groupNotes, viewCounts, type NotesView } from './noteEntries';
 import { useNoteText, type NoteNames } from './useNoteText';
@@ -88,16 +87,16 @@ export interface NotesPageProps {
   readonly loadFailed: boolean;
   readonly onRetry: () => void;
   /**
-   * The Specification's decision facts (#328 S2: who carries out a decision in place, the
-   * checkpoints a return may name), from its projection; absent once its run ended.
+   * The Specification's decision facts (#328 S2: the checkpoints a return may name), from its
+   * projection; absent once its run ended.
    */
   readonly decisions?: DecisionFacts;
   /** An agent Turn holds the Specification's checkout: owner note writes are refused meanwhile. */
   readonly busy?: CheckoutBusy;
   /** Why a decision cannot return now (a result waits for confirmation, an agent's attempt is open). */
   readonly returnBlock?: ReturnBlock;
-  /** Opens the Specification's New session (a decision's "Carry out in a session"). */
-  readonly onNewSession?: () => void;
+  /** The dialog the page opens with, on the note in the address (a decision's action in Now). */
+  readonly opening?: NoteAction;
 }
 
 /**
@@ -135,7 +134,7 @@ function NotesWorkspace({
   decisions,
   busy,
   returnBlock,
-  onNewSession,
+  opening,
 }: NotesPageProps) {
   const { t } = useTranslation();
   const title = t('specification.viewNotes');
@@ -143,8 +142,9 @@ function NotesWorkspace({
   const { supportsSplit, measured } = useWorkspaceCapabilities();
   const text = useNoteText(names);
   const [term, setTerm] = useState('');
-  const counts = viewCounts(entries, specEnded);
-  const groups = groupNotes(entries, view, { term, specEnded });
+  const situation = { specEnded, held: busy !== undefined };
+  const counts = viewCounts(entries, situation);
+  const groups = groupNotes(entries, view, { term, ...situation });
   const listed = groups.flatMap((group) => group.entries);
   // Split layouts always show a note: the one in the address (whatever the view, so a note just
   // planned stays shown), else the list's first (as Documents opens its start document). Stacked
@@ -155,10 +155,13 @@ function NotesWorkspace({
       (supportsSplit ? listed[0] : undefined));
   // Decided by an attempt the owner interrupted (ADR 0036): rows and details say what backs it.
   const interrupted = useInterruptedResolutions(specId, entries);
-  const [request, setRequest] = useState<{
-    kind: Exclude<NoteActionKind, 'plan' | 'postpone' | 'bring-back'> | 'decide' | 'escalate';
-    noteId: string;
-  }>();
+  const [request, setRequest] = useState<
+    | {
+        kind: Exclude<NoteActionKind, 'plan' | 'postpone' | 'bring-back'> | 'decide' | 'escalate';
+        noteId: string;
+      }
+    | undefined
+  >(opening && noteId ? { kind: opening, noteId } : undefined);
   // Give to Task or Postpone, for the note of the details.
   const [planning, setPlanning] = useState<{
     kind: 'plan' | 'postpone';
@@ -195,6 +198,11 @@ function NotesWorkspace({
 
   const change = useNoteChange(specId);
   const add = useNoteAdd(specId);
+  const carryOut = useCarryOutDecision(specId, (id) => {
+    const decision = entries.find((entry) => entry.note.id === id)?.state.decision;
+
+    return decision?.current && { decisionId: decision.current.eventId, carrier: decision.carrier };
+  });
   // What the latest change's commits left to say (its document operation's commit failed; the
   // owner's commit after it failed or held files back), shown by that note's actions as the sibling
   // owner writes show theirs, until the next action is opened.
@@ -240,12 +248,17 @@ function NotesWorkspace({
       return;
     }
 
-    if (kind === 'carry-out') {
-      // An ordinary Specification Session with the note, the decision and its instruction as its
-      // first message (no other rights); the owner reviews and sends it there.
-      const current = shown.state.decision?.current;
-      prepareDecisionSession(specId, shown.note, current);
-      onNewSession?.();
+    if (kind === 'run') {
+      const decision = shown.state.decision;
+      if (decision?.current) {
+        setCommitted(undefined);
+        carryOut.run({
+          noteId: shown.note.id,
+          title: shown.note.title,
+          decisionId: decision.current.eventId,
+          agentKnown: startsAskingAgent(shown),
+        });
+      }
 
       return;
     }
@@ -309,6 +322,7 @@ function NotesWorkspace({
     }
   };
 
+  const startFailure = shown && carryOut.failureOf(shown.note.id);
   const requested = entries.find((entry) => entry.note.id === request?.noteId);
   const closeRequest = (open: boolean) => {
     if (!open) {
@@ -346,7 +360,6 @@ function NotesWorkspace({
         entry={request?.kind === 'decide' ? requested : undefined}
         facts={decisions}
         {...(returnBlock ? { returnBlock } : {})}
-        text={text}
         pending={change.isPending}
         error={change.error}
         onSubmit={submit}
@@ -368,6 +381,7 @@ function NotesWorkspace({
         onSubmit={submitNew}
         onOpenChange={setAdding}
       />
+      {carryOut.dialog}
     </>
   );
   const details = (titleAs: 'h1' | 'h3') =>
@@ -383,8 +397,8 @@ function NotesWorkspace({
             specEnded={specEnded}
             interrupted={shown ? interrupted.get(shown.note.id) : undefined}
             onAction={openAction}
-            {...(decisions ? { decisions } : {})}
             {...(busy ? { busy } : {})}
+            starting={carryOut.startingNoteId === shown.note.id}
             onDecisionAction={openDecisionAction}
             commitNote={
               // Brought back at once, without a dialog: a failure is said by the actions.
@@ -393,6 +407,8 @@ function NotesWorkspace({
               !planning &&
               change.variables?.noteId === shown.note.id ? (
                 <ChangeFailure error={change.error} />
+              ) : startFailure ? (
+                <StartFailure error={startFailure} />
               ) : committed?.noteId === shown.note.id ? (
                 <CommitResultNote
                   postActions={committed.postActions}
@@ -542,6 +558,7 @@ function NotesWorkspace({
                   text={text}
                   specId={specId}
                   specEnded={specEnded}
+                  held={situation.held}
                   {...(supportsSplit && shown ? { shownId: shown.note.id } : {})}
                   interrupted={interrupted}
                   {...(several.active ? { selection: several } : {})}

@@ -1,5 +1,11 @@
-import { useMemo } from 'react';
-import { createRoute, useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { useEffect, useMemo } from 'react';
+import {
+  createRoute,
+  useNavigate,
+  useParams,
+  useRouterState,
+  useSearch,
+} from '@tanstack/react-router';
 import { parseSpecificationCollection } from '../../app/router/search';
 import { useSpecificationWorkspace } from '../specs/read-model/useSpecificationWorkspace';
 import { specificationRoute } from '../specs/routes';
@@ -57,6 +63,15 @@ function NotesLayout() {
   });
   const search: { collection?: string; show?: NotesView } = useSearch({ strict: false });
   const navigate = useNavigate();
+  // Opened from Now with a dialog: once, so a reload or a Back to this entry shows the note alone.
+  const opening = useRouterState({
+    select: (state) => state.location.state.specflowNoteAction,
+  });
+  useEffect(() => {
+    if (opening) {
+      void navigate({ to: '.', search: true, replace: true, state: {} });
+    }
+  }, [navigate, opening]);
   const notes = useAgentNotes(specId);
   useNotesPageRefresh(specId);
   const workspace = useSpecificationWorkspace(specId);
@@ -64,7 +79,7 @@ function NotesLayout() {
   // then no note can be changed, and the page says so instead of offering the actions.
   const workflow = useSpecificationActions(specId);
   const specEnded = workflow.data?.position.kind === 'terminal';
-  // Decision requests (#328 S2): who carries out a decision and the checkpoints, what holds the
+  // Decision requests (#328 S2): the checkpoints a decision may return to, what holds the
   // checkout now and why a return cannot be decided: all from the Specification's projection.
   const decisions = workflow.data?.decisions;
   const busy = checkoutBusyOf(workflow.data);
@@ -132,13 +147,7 @@ function NotesLayout() {
       {...(decisions ? { decisions } : {})}
       {...(busy ? { busy } : {})}
       {...(returnBlock ? { returnBlock } : {})}
-      onNewSession={() =>
-        void navigate({
-          to: '/specs/$specId/sessions/new',
-          params: { specId },
-          search: { collection } as never,
-        })
-      }
+      {...(opening ? { opening } : {})}
       onViewChange={(next) =>
         void navigate({
           to: '/specs/$specId/notes',

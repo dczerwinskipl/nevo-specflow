@@ -902,6 +902,10 @@ it('automation takes a Task through a return from review, a return by the owner 
       },
       refusal: agentStartRefusal,
     },
+    decisions: {
+      carryOut: () => Promise.reject(new Error('no decision to carry out')),
+      leaveToOwner: () => Promise.reject(new Error('no decision to carry out')),
+    },
     changesDigest: (id) => readCheckoutChangesDigest(engine, id),
     authorizePrincipal: () => ({ can: () => true }) as unknown as RequestAuthorization,
     onFailure: (_specId, error) => failures.push(error),

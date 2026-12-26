@@ -5,6 +5,7 @@ import {
 } from '../features/specs/creation/routes';
 import { createRoute, createRouter, type RouterHistory } from '@tanstack/react-router';
 
+import type { NoteAction } from './navigation/noteAction';
 import { authRoutes, loginRoute, runtimeUnavailableRoute } from '../auth/routes';
 import {
   resolveAppAccess,
@@ -135,6 +136,8 @@ declare module '@tanstack/react-router' {
      * Overview at its scroll, the Tasks page with its filter) instead of pushing a new one.
      */
     specflowTaskReturnIndex?: number;
+    /** The dialog the Notes page opens with; the page drops it, so a reload or Back does not. */
+    specflowNoteAction?: NoteAction;
     /** A Back reached this screen by navigating: its title takes the focus. */
     specflowFocusTitle?: boolean;
     /** The place of Settings a link was followed from, with the history index of that visit. */

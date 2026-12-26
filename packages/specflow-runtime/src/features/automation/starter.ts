@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
 import type { AutomationCause } from '@nevo/specflow-contracts/automation';
-import type { AutomationStart } from '@nevo/specflow-engine';
+import type { AutomationCarryOut, AutomationStart } from '@nevo/specflow-engine';
 
 import type { RequestAuthorization } from '../auth';
+import { mayCarryOut } from '../decision-sessions';
 import type { AutomationAgents, AutomationLoopDependencies } from './dependencies';
 import type { AutomationRecord } from './record';
 import { attemptOf, judgeOption, judgeRefusal, type StartJudgement } from './start';
@@ -17,13 +18,15 @@ export type Starter = ReturnType<typeof createStarter>;
 /** Makes a start at most once: the entry `pending` first, then the start, then what became of it. */
 export function createStarter({
   agents,
+  decisions,
   views,
   onFailure,
+  projectId,
   updateLooked,
   update,
   authorized,
   stopping,
-}: Pick<AutomationLoopDependencies, 'agents' | 'views' | 'onFailure'> &
+}: Pick<AutomationLoopDependencies, 'agents' | 'decisions' | 'views' | 'onFailure' | 'projectId'> &
   AutomationRecord & {
     /** What the person automation starts agents for may do now, if they may run agents. */
     readonly authorized: (record: StoredAutomation) => RequestAuthorization | undefined;
@@ -170,6 +173,72 @@ export function createStarter({
   }
 
   /**
+   * Starts an agent for a decision no step carries out, once per decision (a start no agent ran for is
+   * made again). The decision Sessions write the start down before it is made.
+   */
+  async function carryOut(
+    record: StoredAutomation,
+    { noteId, decisionId }: AutomationCarryOut,
+    stillNext: () => Promise<boolean>,
+  ): Promise<Started | StartJudgement> {
+    const { specId, principal } = record;
+    const outcome = await inTurn(async (hold): Promise<Started | StartJudgement> => {
+      const mayStart = () => {
+        const authz = authorized(record);
+
+        return authz && mayCarryOut(authz, projectId?.(), specId) ? authz : undefined;
+      };
+
+      const authz = mayStart();
+      if (!authz) {
+        return { kind: 'held', standing: 'stopped', cause: 'not-allowed' };
+      }
+
+      try {
+        const { turnId, again } = await decisions.carryOut({
+          specId,
+          noteId,
+          decisionId,
+          requestId: decisionId,
+          startedBy: 'automation',
+          principal,
+          authz,
+          stillWanted: async () => {
+            if (!(await mayGoOn(record)) || !mayStart() || !(await stillNext())) {
+              throw new NotWanted();
+            }
+          },
+        });
+        hold(agents.turnAdmitted(turnId));
+        // No agent ran for the start before, so the two count as one.
+        if (!again) {
+          await update(
+            specId,
+            (stored) => stored && { ...stored, decisionStarts: (stored.decisionStarts ?? 0) + 1 },
+          );
+        }
+
+        return { kind: 'started' };
+      } catch (error) {
+        if (error instanceof NotWanted) {
+          return { kind: 'changed' };
+        }
+
+        const judged = judgeError(specId, error);
+        if (judged.kind === 'left') {
+          await decisions.leaveToOwner(specId, noteId, decisionId);
+
+          return { kind: 'changed' };
+        }
+
+        return judged;
+      }
+    });
+
+    return outcome ?? { kind: 'changed' };
+  }
+
+  /**
    * Writes the start down, unless the owner paused or changed the choice meanwhile, and makes it if the
    * person may still run agents. Both are asked again right before the attempt is recorded.
    */
@@ -276,6 +345,7 @@ export function createStarter({
 
   return {
     start,
+    carryOut,
     settle,
     starting: (specId: string) => startingIn.has(specId),
   };

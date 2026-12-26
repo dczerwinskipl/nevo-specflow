@@ -16,7 +16,7 @@ import {
 } from '../state/model';
 import { isTaskClosed } from '../tasks/tasks';
 import { openAgentAttemptsOf, type AutomationReading, type OpenAgentAttempt } from './read';
-import { requestScopeOf } from './requests';
+import { isNotCarriedOut, requestScopeOf } from './requests';
 
 /**
  * Why nothing starts, or a Task is left to a person. `agent-ended`: the Turn of an open attempt ended
@@ -30,6 +30,7 @@ export type AutomationCause =
   | 'attempt-commit-failed'
   | 'held-suspension'
   | 'decision-request'
+  | 'decision-not-carried-out'
   | 'notes-unreadable'
   | 'awaiting-confirmation'
   | 'tasks-need-you'
@@ -99,8 +100,16 @@ export interface AutomationStart {
   readonly after: number;
 }
 
+/** A decision of the owner that an agent of its own carries out before anything else starts. */
+export interface AutomationCarryOut {
+  readonly noteId: string;
+  readonly decisionId: string;
+}
+
+/** At most one of `next` and `carryOut`. */
 export interface AutomationDecision {
   readonly next?: AutomationStart;
+  readonly carryOut?: AutomationCarryOut;
   readonly standing: AutomationStanding;
   /** Tasks left to a person while the others go on. */
   readonly needsYou: readonly AutomationNeed[];
@@ -116,8 +125,8 @@ type Hold = Pick<AutomationNeed, 'cause' | 'source'>;
  * What automation of a Specification does now, from one reading. Pure.
  *
  * What concerns the Specification or the shared checkout holds everything. What concerns one Task holds
- * that Task and those that depend on it. Otherwise the next automatic step of a started Task comes
- * first, then the first start of a chosen Task. It knows verdicts, dependencies and automatic
+ * that Task and those that depend on it. Otherwise a decision nobody else carries out comes first, then
+ * the next automatic step of a started Task, then the first start of a chosen Task. It knows verdicts, dependencies and automatic
  * transitions only, never the name of a step or a result.
  */
 export function decideAutomation(input: AutomationInput): AutomationDecision {
@@ -168,14 +177,22 @@ export function decideAutomation(input: AutomationInput): AutomationDecision {
     ...free.flatMap((taskId) => taskStart(input, tasks.get(taskId)!)),
   ];
   const missing = missingTasks(chosen, new Set(scope.tasks), tasks, broken);
-  const whole = wholeHold(input, requests.whole);
+  const decisions = decisionWork(reading);
+  // Another request that waits for the owner does not keep a decision from being carried out.
+  const carryOut =
+    wholeHold(input, decisions.session) === undefined && !reading.notes?.unreadable.length
+      ? decisions.next
+      : undefined;
+  const whole =
+    carryOut === undefined ? wholeHold(input, decisions.session ?? requests.whole) : undefined;
   const next =
-    whole === undefined
+    whole === undefined && carryOut === undefined
       ? (starts.find((start) => start.kind === 'continue') ?? starts[0])
       : undefined;
 
   return {
     ...(next ? { next } : {}),
+    ...(carryOut ? { carryOut } : {}),
     standing: standingOf(),
     needsYou,
     queued: starts.flatMap(({ subject }) => (subject.kind === 'task' ? [subject.taskId] : [])),
@@ -183,7 +200,16 @@ export function decideAutomation(input: AutomationInput): AutomationDecision {
   };
 
   function standingOf(): AutomationStanding {
-    if (chosen.length === 0 && !atChosenStep(reading, scope)) {
+    if (carryOut !== undefined) {
+      return { kind: 'running' };
+    }
+
+    // An agent that carries a decision out is still automation's own.
+    if (
+      chosen.length === 0 &&
+      !atChosenStep(reading, scope) &&
+      (decisions.session === undefined || whole !== decisions.session)
+    ) {
       return { kind: 'finished' };
     }
 
@@ -276,6 +302,35 @@ function wholeHold(
     : undefined;
 }
 
+/** The decisions agents carry out in a Session of their own: the next one, or the Session at work. */
+function decisionWork({ notes }: AutomationReading): {
+  readonly next?: AutomationCarryOut;
+  readonly session?: AutomationStanding;
+} {
+  let next: AutomationCarryOut | undefined;
+  for (const { note, state } of notes?.entries ?? []) {
+    const { current, carrier } = state.decision ?? {};
+    if (current === undefined || carrier === undefined) {
+      continue;
+    }
+
+    if (carrier.kind === 'session') {
+      return {
+        session:
+          carrier.state === 'asks'
+            ? { kind: 'waiting', cause: 'agent-asks', source: note.id }
+            : { kind: 'running' },
+      };
+    }
+
+    if (carrier.kind === 'automation') {
+      next ??= { noteId: note.id, decisionId: current.eventId };
+    }
+  }
+
+  return next ? { next } : {};
+}
+
 /** What the open decision requests hold; notes that do not read back may hold a request. */
 function requestHolds(
   { notes }: AutomationReading,
@@ -292,10 +347,11 @@ function requestHolds(
   for (const entry of notes?.entries ?? []) {
     const scope = requestScopeOf(entry, isTask);
     const source = entry.note.id;
+    const cause = isNotCarriedOut(entry) ? 'decision-not-carried-out' : 'decision-request';
     if (scope?.kind === 'everything') {
-      whole ??= { kind: 'waiting', cause: 'decision-request', source };
+      whole ??= { kind: 'waiting', cause, source };
     } else if (scope && !tasks.has(scope.taskId)) {
-      tasks.set(scope.taskId, { cause: 'decision-request', source });
+      tasks.set(scope.taskId, { cause, source });
     }
   }
 

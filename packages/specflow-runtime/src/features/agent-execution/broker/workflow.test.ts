@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   addAgentNote,
   changeAgentNote,
+  createTask,
   deriveAgentScope,
   proposeAgentFinishWithDocuments,
   type AgentAttemptDependencies,
@@ -17,6 +18,7 @@ vi.mock('@nevo/specflow-engine', async (original) => ({
   ...(await original<typeof import('@nevo/specflow-engine')>()),
   addAgentNote: vi.fn(),
   changeAgentNote: vi.fn(),
+  createTask: vi.fn(),
   proposeAgentFinishWithDocuments: vi.fn(),
 }));
 
@@ -298,5 +300,29 @@ describe('the broker’s finish proposal (#328)', () => {
         artifact: { title: 'Rules', version: 1 },
       },
     ]);
+  });
+});
+
+it("creates an ad-hoc Turn's draft Task as its Session's (ADR 0042)", async () => {
+  vi.mocked(createTask).mockResolvedValue({
+    task: { taskId: 'api' },
+    revision: 'r1',
+  } as never);
+  const { workflow } = broker();
+  const draft = {
+    specId: 'S1',
+    taskId: 'api',
+    title: 'API',
+    type: 'implementation',
+    document: '# API',
+  };
+
+  expect(
+    await workflow.createTask(binding(deriveAgentScope({ kind: 'ad-hoc', specId: 'S1' })), draft),
+  ).toEqual({ taskId: 'api', revision: 'r1' });
+  expect(vi.mocked(createTask).mock.calls[0]![1]).toEqual({
+    ...draft,
+    actor,
+    agentSession: { sessionId: 'session-1' },
   });
 });

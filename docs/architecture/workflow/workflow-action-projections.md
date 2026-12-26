@@ -175,8 +175,9 @@ A completed transition reports `unavailable:tasks-open` while Tasks remain. `ope
   recommend), and `executor`, who carries out a decision in place: `{kind: step, step, title}` (the
   Specification agent step the run is at, or reaches next without an owner step on the way, through a
   wait's `tasks-finished`) or `{kind: none, until?}` (a human-only step `until` comes first, or the run
-  ends). Clients never derive either from the definition; the CLI prints them ("Decision
-  checkpoints", "Decisions carried out by").
+  ends). `carrier` says who would carry out a decision in place made now, automation and the owner included, and
+  `requests` lists the decided requests not carried out yet with theirs; `carrier` is what a client shows. Clients
+  never derive any of it from the definition; the CLI prints the checkpoints and the carrier.
 - **Completion.** A finish transition to `terminal completed` reads `unavailable: decisions-open`
   with `openDecisions` (`noteId`, `title`, `phase`) while decision requests are open. Precedence:
   `task-document-change`, then `tasks-open`, then `decisions-open`, then `notes-unreadable`, then `notes-open`, then `tasks-undecided`, then

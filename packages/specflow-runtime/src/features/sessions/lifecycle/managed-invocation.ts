@@ -31,6 +31,8 @@ export function createManagedInvocation(options: {
   agentAttempt?: { readonly attemptId: string };
   /** The branch update a resolver Turn is bound to (#264): recorded in the claim with its agent. */
   branchUpdate?: { readonly operationId: string };
+  /** Asked in the section that publishes the claim ({@link SessionEffects.admit}). */
+  admissible?: () => Promise<void>;
   /** The archetype allowlist of an agent step execution Turn (D20); reported when the driver cannot apply it. */
   permissions?: { readonly allow: readonly string[] };
   /** The Engine admitted the claim: from now on the Turn holds its checkout. */
@@ -165,29 +167,35 @@ export function createManagedInvocation(options: {
         );
       }
 
-      claim = await options.effects.admit({
-        invocationId: options.invocation.invocationId,
-        sessionId: options.invocation.sessionId,
-        binding: options.binding,
-        workspace: context.workspace,
-        workspaceIdentity: context.workspaceIdentity,
-        ...(context.specId !== undefined ? { specId: context.specId } : {}),
-        ...(options.agentAttempt ? { attemptId: options.agentAttempt.attemptId } : {}),
-        ...(options.branchUpdate
-          ? {
-              branchUpdate: {
-                operationId: options.branchUpdate.operationId,
-                turnId: options.invocation.turnId,
-                agent: {
-                  provider: options.invocation.selection.providerId,
-                  ...(options.invocation.selection.modelId !== undefined
-                    ? { model: options.invocation.selection.modelId }
-                    : {}),
+      claim = await options.effects.admit(
+        {
+          invocationId: options.invocation.invocationId,
+          sessionId: options.invocation.sessionId,
+          binding: options.binding,
+          workspace: context.workspace,
+          workspaceIdentity: context.workspaceIdentity,
+          ...(context.specId !== undefined ? { specId: context.specId } : {}),
+          ...(options.agentAttempt ? { attemptId: options.agentAttempt.attemptId } : {}),
+          ...(options.branchUpdate
+            ? {
+                branchUpdate: {
+                  operationId: options.branchUpdate.operationId,
+                  turnId: options.invocation.turnId,
+                  agent: {
+                    provider: options.invocation.selection.providerId,
+                    ...(options.invocation.selection.modelId !== undefined
+                      ? { model: options.invocation.selection.modelId }
+                      : {}),
+                  },
                 },
-              },
-            }
-          : {}),
-      });
+              }
+            : {}),
+        },
+        {
+          ...(options.admissible ? { admissible: options.admissible } : {}),
+          signal: options.signal,
+        },
+      );
       options.onAdmitted?.();
       // Every write driver works only in the root the Engine claimed; checked before dispatch, so a
       // mismatch is abandoned as never started.
@@ -360,16 +368,18 @@ export function createManagedInvocation(options: {
         !claim
       ) {
         await options.finalize(
-          {
-            kind: 'outcome',
-            outcome: 'failed',
-            // The project's limit of agents at once keeps its reason, so a client words it.
-            error: {
-              code: 'TURN_CONFLICT',
-              message: error.message,
-              ...(error.details?.reason ? { reason: error.details.reason } : {}),
-            },
-          },
+          options.signal.aborted
+            ? { kind: 'outcome', ...stoppedOutcome(options.signal.reason) }
+            : {
+                kind: 'outcome',
+                outcome: 'failed',
+                // The project's limit of agents at once keeps its reason, so a client words it.
+                error: {
+                  code: 'TURN_CONFLICT',
+                  message: error.message,
+                  ...(error.details?.reason ? { reason: error.details.reason } : {}),
+                },
+              },
           'not-dispatched',
         );
 

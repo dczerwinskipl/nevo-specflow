@@ -148,6 +148,7 @@ describe('agent broker dispatch', () => {
             'documents.classify',
             'documents.accept-initial',
             'documents.authoring',
+            'tasks.create',
             'notes.add',
             'notes.resolve',
             'notes.reject',
@@ -398,7 +399,8 @@ describe('agent broker dispatch', () => {
   });
 
   it.each([
-    [{ name: 'tasks.create', specId: 'S1' }, 'operation-not-in-scope'],
+    [{ name: 'tasks.edit', specId: 'S1' }, 'operation-not-in-scope'],
+    [{ name: 'tasks.remove', specId: 'S1' }, 'operation-not-in-scope'],
     [{ name: 'workflow.finish' }, 'operation-not-in-scope'],
   ])('refuses %o as out of scope with an actionable reason', async (operation, reason) => {
     const f = fixture();
@@ -930,7 +932,7 @@ describe('agent broker dispatch', () => {
           operation,
         });
 
-      return { addNote, dispatcher, request };
+      return { addNote, dispatcher, request, unused };
     }
 
     const note = {
@@ -961,6 +963,29 @@ describe('agent broker dispatch', () => {
         noteId,
         input,
       );
+    });
+
+    it('refuses to remove a Task, to finish a step and to add a Task to another Specification', async () => {
+      const f = adHocFixture();
+      const draft = { taskId: 'export', title: 'Export', type: 'implementation', document: '# E' };
+      for (const operation of [
+        { name: 'tasks.remove', specId: 'S1', taskId: 'api', expectedRevision: '0' },
+        {
+          name: 'workflow.finish',
+          specId: 'S1',
+          taskId: 'api',
+          step: 'implement',
+          stepAttempt: 1,
+        },
+        { name: 'tasks.create', specId: 'S2', ...draft },
+      ]) {
+        expect(await f.dispatcher.handle(f.request(operation)), operation.name).toMatchObject({
+          ok: false,
+          error: { code: 'AGENT_SCOPE_REFUSED' },
+        });
+      }
+
+      expect(f.unused).not.toHaveBeenCalled();
     });
 
     it('refuses a forged source, and a note for another Specification, before the Engine', async () => {

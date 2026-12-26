@@ -40,7 +40,15 @@ export interface SessionEffectClaim {
   ): Promise<void>;
 }
 export interface SessionEffects {
-  admit(identity: SessionEffectIdentity): Promise<SessionEffectClaim>;
+  /**
+   * `admissible` runs inside the section that publishes the claim, with the project's control lock held;
+   * what it throws refuses the Turn as never started (`TURN_CONFLICT`). It runs again each time the claim
+   * is asked for: a busy project is waited for a short while, or until `signal` stops the Turn.
+   */
+  admit(
+    identity: SessionEffectIdentity,
+    options?: { readonly admissible?: () => Promise<void>; readonly signal?: AbortSignal },
+  ): Promise<SessionEffectClaim>;
   /**
    * Whether another unsettled writer currently holds the exclusive write lock for `workspace`.
    * Advisory for read-only conversation fallback and UI notice; write admission remains authoritative.

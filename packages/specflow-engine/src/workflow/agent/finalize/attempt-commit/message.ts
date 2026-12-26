@@ -26,7 +26,7 @@ export interface WorkInProgressCommit {
   readonly snapshot?: string;
 }
 
-const codePoints = (text: string): number => Array.from(text).length;
+export const codePoints = (text: string): number => Array.from(text).length;
 
 /** The subject's scope: the Task of a Task attempt, else `specification`. */
 function scopeOf(journal: AgentAttemptJournal): string {
@@ -34,7 +34,8 @@ function scopeOf(journal: AgentAttemptJournal): string {
 }
 
 /** One line: control characters and line breaks become spaces. */
-const oneLine = (text: string): string => text.replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, ' ').trim();
+export const oneLine = (text: string): string =>
+  text.replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, ' ').trim();
 
 export function attemptCommitMessage(
   journal: AgentAttemptJournal,

@@ -19,7 +19,8 @@ related:
 
 # Automation of a Specification
 
-Automation starts the recommended agent for the next steps of the chosen Tasks, one at a time. The
+Automation starts the recommended agent for the next steps of the chosen Tasks, one at a time, and an agent
+for a decision of the owner that no step carries out. The
 decisions behind it are in [ADR 0042](../decisions/0042-automation-of-a-specification.md).
 
 | Part                              | Where                                              |
@@ -29,6 +30,7 @@ decisions behind it are in [ADR 0042](../decisions/0042-automation-of-a-specific
 | What follows an event             | Runtime, `features/automation/handlers`            |
 | States, standings and causes      | `@nevo/specflow-contracts/automation`              |
 | Check of a start and the start    | [Agent step execution](agent-step-execution.md)    |
+| Agents that carry out decisions   | Runtime, `features/decision-sessions`              |
 
 ## A look
 
@@ -66,7 +68,8 @@ and the state of each open agent Turn. In this order:
 1. **Finished** when every chosen Task is closed, whatever else is open in the Specification.
 2. **Everything holds** while an agent works, the commit of an attempt waits or failed, a held suspension
    waits, an open agent attempt asks, ended or cannot be read, a decision request concerns more than one
-   Task, notes do not read back, or a result of the Specification awaits confirmation.
+   Task, notes do not read back, or a result of the Specification awaits confirmation. A decision that waits
+   for an agent of its own comes before the rest (`carryOut`), also while another request waits for the owner.
 3. **One Task and its dependants hold** for the causes of that Task. It is listed in `needsYou`.
 4. **The next automatic step** of a started Task is the next start, then the first start of a chosen Task
    whose dependencies are completed and whose gates hold, in the order of the Tasks page.
@@ -76,10 +79,17 @@ and the state of each open agent Turn. In this order:
 A decision request belongs to the subject of the attempt that wrote its newest `escalate` event. It
 concerns one Task when that is a Task and the request recommends no return of the Specification.
 
-A request the owner decided in place (`route: in-place`) holds nothing any more, although its note stays open
+A request the owner decided in place (`route: in-place`) and a step carries out holds nothing any more, although its note stays open
 until an agent carries the decision out: the step that does it may be one of the Specification that waits
 for the Tasks. The Specification still cannot complete before that. A request decided with a return holds
 until it is settled, and one that an agent gave back waits for the owner and holds again.
+
+When no step carries it out, `state.decision.carrier` says who does
+([ADR 0034](../decisions/0034-decision-requests-are-escalated-agent-notes.md)). `automation` is the next start,
+`session` holds everything while its agent works or asks, and `owner` with `not-carried-out` or `no-agent`
+holds what the request held before the decision (`decision-not-carried-out`).
+The note needs the owner for `owner` (except while the step the run is at waits for confirmation or for a person,
+which asks by itself) and while the agent of `session` asks (`state.attention`), and `counts.attention` counts it then.
 
 `findings-repeat` holds a Task right after the return that raised a
 [signal](../workflow/workflow-findings.md#signals-about-findings-that-repeat). When the owner starts one
@@ -150,6 +160,43 @@ went on in between, so the look begins again instead of deciding from it.
 An open attempt without a Turn may also be a start somebody makes by hand at that moment. While this Runtime
 makes it, it counts as working, and the timer goes on because it may still fail. Any other becomes a stop
 only when a later look by the timer still sees it.
+
+## An agent for a decision
+
+`features/decision-sessions` starts a Session of the Specification whose agent carries out a decision. There is
+one way to start it, for automation and for the owner (`POST /api/specs/:specId/notes/:noteId/carry-out`), and it
+names the note and the `decide` event the caller saw.
+
+- **The agent** is the one that wrote the request, or the one the owner chose. Its mode is the one a new Session
+  of a step gets (`workModeFor`), never the mode of the Session that asked.
+- **Its Turn** may write what an [ad-hoc Turn](agent-step-execution.md#scope) may: documents of the
+  Specification, draft Tasks and notes. It gets the command list of a step Turn
+  ([provider permissions](agent-step-execution.md#provider-permissions-d20)). While another agent has the
+  checkout the start is refused; it never falls back to read-only (`mustWrite`).
+- **Checks** are those of a step start that need no step: Sessions, the provider and its limit, the checkout,
+  the limit of agents. The caller needs `spec.manage`, `spec.start-session`, `session.create` and
+  `session.execute-write`.
+- **One try.** The start is written to `runtime/decision-sessions/<specId>.json` in the local state before it is
+  made. Automation starts nothing for a decision an agent may have worked on: an unknown outcome, a Turn the
+  owner stopped and a Session deleted since all count.
+- **A start no agent ran for is no try.** The Session store proves it: the Session has no such Turn, or the Turn
+  ended `neverDispatched`. Automation starts again in the same Session, at least a minute later. Until then the
+  standing says why it waits (`checkout-busy`, `agent-limit`, `agent-unavailable`). After three such starts the
+  carrier is the owner with `no-agent`. A start of the owner that never ran leaves the carrier as it was.
+- **Waiting commits** of the checkout are made before a Session is opened, for up to 15 seconds. When one failed,
+  nothing is started and automation stops with `uncommitted-changes` until it is repaired.
+- **A busy project.** The admission of any Turn asks for a held control lock, and for a checkout with waiting
+  commits, again for up to 15 seconds in all, before the provider starts. After that the Turn ends as never
+  started (`project-busy`): for a decision that is no try (above), but a step's attempt stays open and automation
+  stops with `agent-failed` until the owner continues it.
+- **The decision in force** is checked again in the section that admits the Turn (`assertDecisionInForce`). A
+  decision that was replaced, given back or settled since the start was asked for ends that Turn as never
+  started.
+- **What it leaves.** Documents, drafts and notes are SpecFlow's own writes. They are committed when its Turn
+  ends, also without automatic commits ([commit policy](document-commit-policy.md#commits-of-workflow-state)),
+  so the next start finds nothing of them. A refused commit (files shared with somebody else or edited since)
+  and code it changed against its instructions stop the next start with `uncommitted-changes`, and the check
+  names the files.
 
 ## State
 

@@ -486,7 +486,7 @@ describe('the notes of a Task an agent completes', () => {
 
       for (const change of [
         { kind: 'retarget', targetTaskId: 'screen', reason: 'The screen does it.' },
-        { kind: 'escalate', reason: 'Which way, again?' },
+        { kind: 'escalate', reason: 'Which way, again?', recommendation: 'none' },
       ] satisfies AgentNoteChange[]) {
         await expect(f.byAgent(1, change), change.kind).rejects.toMatchObject({
           code: 'WORKFLOW_NOTE_STATE_INVALID',
@@ -505,7 +505,7 @@ describe('the notes of a Task an agent completes', () => {
     await f.note(1);
     await f.byOwner(1, intoApi);
     await f.start();
-    await f.byAgent(1, { kind: 'escalate', reason: 'Which way?' });
+    await f.byAgent(1, { kind: 'escalate', reason: 'Which way?', recommendation: 'none' });
 
     expect(await f.states()).toEqual({ 'Note 1': ['open', 'decision-requested'] });
     await expect(f.byAgent(1, done)).rejects.toMatchObject({

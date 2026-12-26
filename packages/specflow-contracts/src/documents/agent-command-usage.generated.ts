@@ -1075,6 +1075,24 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "description": "With --decision, an agent only: the checkpoint you recommend returning to (workflow actions: decisions.returns)"
       },
       {
+        "flags": "--recommend <text>",
+        "long": "--recommend",
+        "required": false,
+        "description": "With --decision, an agent only: what you would decide"
+      },
+      {
+        "flags": "--because <text>",
+        "long": "--because",
+        "required": false,
+        "description": "Why you recommend it, in one or two sentences"
+      },
+      {
+        "flags": "--no-recommendation",
+        "long": "--no-recommendation",
+        "required": false,
+        "description": "Say that you recommend nothing"
+      },
+      {
         "flags": "--request-id <id>",
         "long": "--request-id",
         "required": false,
@@ -1367,6 +1385,30 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "long": "--recommend-return",
         "required": false,
         "description": "The checkpoint you recommend returning to (workflow actions: decisions.returns)"
+      },
+      {
+        "flags": "--recommend <text>",
+        "long": "--recommend",
+        "required": false,
+        "description": "An agent only: what you would decide"
+      },
+      {
+        "flags": "--because <text>",
+        "long": "--because",
+        "required": false,
+        "description": "Why you recommend it, in one or two sentences"
+      },
+      {
+        "flags": "--no-recommendation",
+        "long": "--no-recommendation",
+        "required": false,
+        "description": "Say that you recommend nothing"
+      },
+      {
+        "flags": "--decision <decision-id>",
+        "long": "--decision",
+        "required": false,
+        "description": "An agent only: the decision of the owner you give back (its id, from notes read); refused when they decided again"
       },
       {
         "flags": "--project-root <path>",

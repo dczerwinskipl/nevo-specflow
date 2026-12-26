@@ -71,6 +71,8 @@ const StoredAutomationSchema = Type.Object(
         { additionalProperties: false },
       ),
     ),
+    /** How many agents it started for decisions, which are no steps. */
+    decisionStarts: Type.Optional(Type.Integer({ minimum: 1 })),
     pending: Type.Optional(PendingStartSchema),
     /** The last return of the Specification known when it was switched on; a newer one pauses it. */
     specificationReturn: Type.Integer({ minimum: 0 }),

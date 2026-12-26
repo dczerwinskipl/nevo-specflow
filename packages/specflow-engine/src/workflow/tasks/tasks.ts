@@ -186,9 +186,9 @@ export function materializeTasks(input: MaterializeTasksInput): MaterializedTask
 
     if (known !== undefined && !ownsDraft(input.origin, known)) {
       invalid(
-        known.origin.kind === 'manual'
-          ? `The Task "${proposal.id}" was created by hand; a breakdown cannot revise it.`
-          : `The Task "${proposal.id}" was drafted by the step "${known.origin.step}"; this step cannot revise it.`,
+        known.origin.kind === 'produced'
+          ? `The Task "${proposal.id}" was drafted by the step "${known.origin.step}"; this step cannot revise it.`
+          : `The Task "${proposal.id}" was created ${known.origin.kind === 'manual' ? 'by hand' : 'in a Session'}; a breakdown cannot revise it.`,
       );
     }
 

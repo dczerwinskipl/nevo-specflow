@@ -7,6 +7,7 @@ import type {
   RecentResult,
   TaskOverview,
 } from '@nevo/specflow-contracts/specs/workspace';
+import type { NoteAction } from '../../../../app/navigation/noteAction';
 import { useSpecificationWorkspace, type TaskProgressData } from '../../../specs/read-model';
 import { TextAction } from '../../../../shared/actions';
 import { useCheckoutGitState } from '../../../git/read-model';
@@ -37,6 +38,7 @@ import {
 } from '../now/nowModel';
 import { NOW_STALE_REASON_ID, NowStaleProvider } from '../now/nowStale';
 import { PhaseBar } from '../now/PhaseBar';
+import { useDecisionsInNow } from '../now/useDecisionsInNow';
 import { phaseBarOf } from '../now/phases';
 import { SpecificationWorkGroups } from '../now/SpecificationWorkGroups';
 import { useCheckoutFollowsWork } from './useCheckoutFollowsWork';
@@ -88,7 +90,7 @@ export interface SpecificationNowProps {
   /** Opens the Specification's own review findings ("View findings"). */
   readonly onOpenFindings: (named?: NamedFindings) => void;
   /** Opens the Notes page on the open notes (an unmet `notes` gate's fix), or on one of them. */
-  readonly onOpenNotes?: (noteId?: string) => void;
+  readonly onOpenNotes?: (noteId?: string, action?: NoteAction) => void;
   /** A note's address, so an unmet `notes` gate links each note it names. */
   readonly noteHref?: (noteId: string) => string;
   /** Opens the Repository page (automation's "Review changes"). */
@@ -160,6 +162,8 @@ export function SpecificationNow(props: SpecificationNowProps) {
   );
 }
 
+const NO_REQUESTS: NonNullable<WorkflowActionProjection['decisions']>['requests'] = [];
+
 function SpecificationNowBlock({
   documents,
   progress,
@@ -205,7 +209,16 @@ function SpecificationNowBlock({
   const { position } = projection;
   const terminal = position.kind === 'terminal';
   const git = useCheckoutGitState(specId);
-  const items = attention.map(({ item }) => item);
+  const decided = useDecisionsInNow({
+    specId,
+    requests: (terminal ? undefined : projection.decisions?.requests) ?? NO_REQUESTS,
+    attention,
+    readAt: workspace.dataUpdatedAt,
+    held: checkoutInUse,
+    noteHref,
+    onOpenNote: onOpenNotes,
+  });
+  const items = decided.attention.map(({ item }) => item);
   const request = openRequestOf(items);
   const automation = useAutomationControls({
     specId,
@@ -297,7 +310,8 @@ function SpecificationNowBlock({
       <SpecificationWorkGroups
         specId={specId}
         activeWorks={activeWorks}
-        attention={attention}
+        attention={decided.attention}
+        decisions={decided.rows}
         next={next}
         readAt={workspace.dataUpdatedAt}
         ownRow={ownRow}
@@ -332,11 +346,15 @@ function SpecificationNowBlock({
   const otherWork =
     position.kind !== 'waiting' &&
     !terminal &&
-    (activeWorks.length > 0 || attention.length > 0 || rowElsewhere) ? (
+    (activeWorks.length > 0 ||
+      decided.attention.length > 0 ||
+      decided.rows.length > 0 ||
+      rowElsewhere) ? (
       <SpecificationWorkGroups
         specId={specId}
         activeWorks={activeWorks}
-        attention={attention}
+        attention={decided.attention}
+        decisions={decided.rows}
         next={{ rows: [], count: 0 }}
         // The step offers nothing while a Task's agent is unknown, unless an agent worked on it.
         ownPrimary={
@@ -407,6 +425,7 @@ function SpecificationNowBlock({
   return (
     <>
       {automation.panel}
+      {decided.dialog}
       <WorkflowNow
         subject={{ specId }}
         projection={projection}
@@ -472,7 +491,7 @@ function SpecificationNowBlock({
           holdShown: !terminal && showsUnknownHold(projection.checkoutHold, specId, activeWorks),
           ...(heldBy !== undefined ? { agentHeldBy: heldBy } : {}),
           ...(otherWork ? { activeWorks: otherWork } : {}),
-          notesInNeedsYou: notesInNeedsYou(attention, activeWorks),
+          notesInNeedsYou: notesInNeedsYou(decided.attention, activeWorks, decided.shown),
           ...(abandonment
             ? {
                 // One archive icon, on the title; the reason under it, said once.

@@ -23,6 +23,7 @@ export {
   openAgentAttemptsOf,
   readAutomation,
   specificationReturnOf,
+  type AutomationCarryOut,
   type AutomationCause,
   type AutomationDecision,
   type AutomationInput,
@@ -351,6 +352,8 @@ export {
   recordAgentOwnerMessage,
   type AgentOwnerMessage,
   type RecordAgentOwnerMessageResult,
+  commitDecisionTurn,
+  type DecisionTurnCommit,
 } from './agent';
 export {
   startSpecificationExecution,
@@ -427,6 +430,7 @@ export type {
 } from './operations/prior-work';
 export { INTERRUPTED_CHAIN_MAX } from './operations/prior-work';
 export {
+  assertDecisionInForce,
   addAgentNote,
   changeAgentNote,
   changeAgentNotes,
@@ -454,10 +458,14 @@ export { NotesOpenError, type OpenNote } from './state/completion-notes';
 export { DecisionsOpenError, openDecisionsOf, type OpenDecision } from './state/decision-requests';
 export {
   decisionFactsOf,
-  type DecisionExecutor,
   type DecisionFacts,
   type DecisionReturn,
 } from './operations/decision-facts';
+export {
+  carryOutAgentOf,
+  type DecisionAutomation,
+  type DecisionTry,
+} from './operations/decision-carrier';
 export {
   assertAgentDraftTask,
   createTask,

@@ -84,12 +84,15 @@ export interface CreateTaskInput {
   /** The first text of `task.md`; absent: the title and summary (`initialTaskDocument`). */
   readonly document?: string;
   /**
-   * The owner, from trusted Runtime/CLI context; or the agent of the attempt `agentAttempt` of a
-   * producing step, from the trusted Runtime broker binding (D11 point 7, never from a request).
+   * The owner, from trusted Runtime/CLI context; or an agent, from the trusted Runtime broker binding
+   * (D11 point 7, never from a request): of the attempt `agentAttempt` of a producing step, or of the
+   * Session `agentSession`.
    */
   readonly actor: OwnerActor | AgentActor;
   /** With an agent actor: the agent attempt whose Turn drafts the Task. */
   readonly agentAttempt?: AgentDraftAttempt;
+  /** With an agent actor: the Session of the Specification, outside any attempt, that drafts it. */
+  readonly agentSession?: { readonly sessionId: string };
 }
 
 /** The agent attempt of a producing step a Task draft is made in (named by the trusted host). */
@@ -318,8 +321,32 @@ function assertSpecificationOpen(snapshot: ExecutionSnapshot): void {
   }
 }
 
+/** Who drafts the new Task: a producing step's attempt, a Session of the Specification or the owner. */
+function originOf(
+  dependencies: Pick<WorkflowDependencies, 'catalogue'>,
+  snapshot: ExecutionSnapshot,
+  input: CreateTaskInput,
+): TaskManifest['origin'] {
+  if (input.actor.class === 'agent' && input.agentSession !== undefined) {
+    // The Session may not change the draft afterwards, so nobody but the owner could write it then.
+    if (input.document === undefined || input.document.trim() === '') {
+      invalid(
+        'A Task created in a Session needs its text at once: write it to a file and create the Task with --content-file, or give it on standard input with --stdin.',
+      );
+    }
+
+    return { kind: 'session', sessionId: input.agentSession.sessionId };
+  }
+
+  const producing = draftingAttempt(dependencies, snapshot, input, 'creates a Task');
+
+  return producing
+    ? { kind: 'produced', step: producing.step, attempt: producing.attempt }
+    : { kind: 'manual', actorId: (input.actor as OwnerActor).details.actorId };
+}
+
 /**
- * Create a Task by hand: a `draft` with its index entry, its manifest and its `task.md`, in one
+ * Create a Task by hand, or in a Session of the Specification: a `draft` with its index entry, its manifest and its `task.md`, in one
  * change and without a run record. Its type must exist and be allowed by the effective policy (the
  * Specification run's snapshot, else the live archetype binding); its dependencies must exist and
  * stay acyclic; every context reference must resolve.
@@ -330,7 +357,7 @@ export function createTask(
 ): Promise<TaskResourceResult> {
   return dependencies.serialize(async () => {
     const snapshot = await dependencies.store.read(input.specId);
-    const producing = draftingAttempt(dependencies, snapshot, input, 'creates a Task');
+    const origin = originOf(dependencies, snapshot, input);
     if (!isValidTaskId(input.taskId)) {
       invalid(`The Task id "${input.taskId.slice(0, 80)}" is not a valid id.`);
     }
@@ -367,9 +394,7 @@ export function createTask(
       type: type.id,
       status: 'draft',
       dependsOn: [...(input.dependsOn ?? [])],
-      origin: producing
-        ? { kind: 'produced', step: producing.step, attempt: producing.attempt }
-        : { kind: 'manual', actorId: (input.actor as OwnerActor).details.actorId },
+      origin,
       documents: [
         input.document === undefined ? generatedTaskMainDocument(text) : { ...TASK_MAIN_DOCUMENT },
       ],

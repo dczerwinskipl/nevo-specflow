@@ -166,6 +166,27 @@ export const AgentNoteSchema = Type.Object(
 );
 export type AgentNote = Static<typeof AgentNoteSchema>;
 
+/** Bounds of a recommendation: a short sentence the owner can accept as it is, and a short why. */
+export const AGENT_NOTE_RECOMMENDATION_MAX_LENGTH = 500;
+export const AGENT_NOTE_RECOMMENDATION_REASON_MAX_LENGTH = 300;
+
+/**
+ * What the asking agent would decide, and why; `none` when it says that it recommends nothing. An
+ * agent always gives one of the two; the owner gives neither, and requests stored before it have none.
+ * Where the decision would be carried out stays `recommendedReturn`, which `none` excludes.
+ */
+export const AgentNoteRecommendationSchema = Type.Union([
+  Type.Literal('none'),
+  Type.Object(
+    {
+      text: Type.String({ minLength: 1, maxLength: AGENT_NOTE_RECOMMENDATION_MAX_LENGTH }),
+      reason: Type.String({ minLength: 1, maxLength: AGENT_NOTE_RECOMMENDATION_REASON_MAX_LENGTH }),
+    },
+    { additionalProperties: false },
+  ),
+]);
+export type AgentNoteRecommendation = Static<typeof AgentNoteRecommendationSchema>;
+
 /** What an agent sends to record a note (`notes.add`); everything else is the Engine's. */
 export const AddAgentNoteInputSchema = Type.Object(
   {
@@ -184,7 +205,10 @@ export const AddAgentNoteInputSchema = Type.Object(
      */
     decision: Type.Optional(
       Type.Object(
-        { recommendedReturn: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })) },
+        {
+          recommendation: Type.Optional(AgentNoteRecommendationSchema),
+          recommendedReturn: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
+        },
         { additionalProperties: false },
       ),
     ),
@@ -345,12 +369,38 @@ const ESCALATE_FIELDS = {
   reason: ReasonSchema,
   /** A checkpoint recommended for the return: a declared return of the workflow its run reached. */
   recommendedReturn: Type.Optional(StepIdSchema),
+  recommendation: Type.Optional(AgentNoteRecommendationSchema),
+  /**
+   * The decision (its `decide` event id) an agent gives back to the owner. Required for a request the
+   * owner decided, and refused unless it is the current one; absent otherwise.
+   */
+  decision: Type.Optional(AgentNoteEventIdSchema),
 };
 const DECIDE_FIELDS = {
   /** What the agent that carries it out is to do (required). */
   instruction: ReasonSchema,
   route: AgentNoteDecisionRouteSchema,
 };
+
+/**
+ * The owner's two answers without own words: `recommendation` accepts what the agent recommends, text
+ * and route as they are; `delegated` leaves the decision to the agent that carries it out.
+ */
+export const AGENT_NOTE_DECISION_ANSWERS = ['recommendation', 'delegated'] as const;
+export type AgentNoteDecisionAnswer = (typeof AGENT_NOTE_DECISION_ANSWERS)[number];
+const DecisionAnswerSchema = Type.Union([
+  Type.Literal('recommendation'),
+  Type.Literal('delegated'),
+]);
+const DECISION_ANSWER_FIELDS = {
+  answer: DecisionAnswerSchema,
+  /** The request the owner saw (`decision.escalation.eventId`): refused when a newer one replaced it. */
+  escalation: AgentNoteEventIdSchema,
+};
+
+/** The instruction the Engine stores for a `delegated` answer. */
+export const DELEGATED_DECISION_INSTRUCTION =
+  'Decide this question yourself and carry the decision out. When you resolve the note, say what you decided and why.';
 const PLAN_FIELDS = {
   /** The Tasks that will close the note, each one its part. */
   taskIds: Type.Array(TaskIdSchema, {
@@ -385,9 +435,12 @@ export const RetargetAgentNoteInputSchema = Type.Object(RETARGET_FIELDS, {
 export const EscalateAgentNoteInputSchema = Type.Object(ESCALATE_FIELDS, {
   additionalProperties: false,
 });
-export const DecideAgentNoteInputSchema = Type.Object(DECIDE_FIELDS, {
-  additionalProperties: false,
-});
+/** The owner's decision: in their own words, or one of the two answers. */
+export const DecideAgentNoteInputSchema = Type.Union([
+  Type.Object(DECIDE_FIELDS, { additionalProperties: false }),
+  Type.Object(DECISION_ANSWER_FIELDS, { additionalProperties: false }),
+]);
+export type DecideAgentNoteInput = Static<typeof DecideAgentNoteInputSchema>;
 
 /**
  * What one change does, as an agent or the owner sends it and as it is stored. A reason is required
@@ -395,7 +448,8 @@ export const DecideAgentNoteInputSchema = Type.Object(DECIDE_FIELDS, {
  * exactly for `task-created` and `task-updated`. `retarget` names the new target: a Task, or `null`
  * for the whole Specification; it never changes the status (a retargeted open note stays open).
  * `escalate` turns an open note into a decision request (#328 S2) about the whole Specification;
- * `decide` records the owner's decision on one (an instruction and where it is carried out).
+ * `decide` records the owner's decision on one: an instruction and where it is carried out, or an
+ * answer that the Engine completes from the request.
  * `plan` (the owner's) names the Tasks that will close an open note and `postpone` (the owner's) puts
  * it off; each replaces an earlier plan, Task resolution or postponement.
  */
@@ -415,6 +469,10 @@ export const AgentNoteChangeSchema = Type.Union([
     { additionalProperties: false },
   ),
   Type.Object({ kind: Type.Literal('decide'), ...DECIDE_FIELDS }, { additionalProperties: false }),
+  Type.Object(
+    { kind: Type.Literal('decide'), ...DECISION_ANSWER_FIELDS },
+    { additionalProperties: false },
+  ),
   Type.Object({ kind: Type.Literal('plan'), ...PLAN_FIELDS }, { additionalProperties: false }),
   Type.Object(
     { kind: Type.Literal('postpone'), ...POSTPONE_FIELDS },
@@ -433,7 +491,7 @@ const TaskTitleSnapshotSchema = Type.String({ minLength: 1, maxLength: TASK_TITL
  * Engine, never by the request, so the history can name a Task removed since. Optional: events
  * stored before it read unchanged. Likewise `stepTitle` of an `escalate` (the recommended step) and
  * a `decide` with a return (the step returned to), and `taskTitles` of a `plan` (in the order of its
- * `taskIds`).
+ * `taskIds`). A `decide` given as an answer is stored with the instruction and route it stands for.
  */
 export const AgentNoteEventChangeSchema = Type.Union([
   Type.Object(
@@ -463,6 +521,9 @@ export const AgentNoteEventChangeSchema = Type.Union([
       kind: Type.Literal('decide'),
       ...DECIDE_FIELDS,
       stepTitle: Type.Optional(StepTitleSnapshotSchema),
+      /** Both or neither: how the owner answered, and the request they answered. */
+      answer: Type.Optional(DecisionAnswerSchema),
+      escalation: Type.Optional(AgentNoteEventIdSchema),
     },
     { additionalProperties: false },
   ),
@@ -597,9 +658,73 @@ const DecisionFactSchema = Type.Object(
         { additionalProperties: false },
       ),
     ]),
+    /** How the owner answered; absent for a decision in their own words. */
+    answer: Type.Optional(DecisionAnswerSchema),
   },
   { additionalProperties: false },
 );
+
+/**
+ * Why a decided request needs the owner: automation is off or paused; the last Session started for it
+ * ended without carrying it out (`sessionId`); no agent is known, or it could not be started; the step the
+ * Specification is at waits for a confirmation or a person works on it (`step`, `title`); or no step
+ * will do it and nothing is known about automation (the CLI).
+ */
+export const DECISION_CARRIER_OWNER_REASONS = [
+  'automation-off',
+  'automation-paused',
+  'not-carried-out',
+  'no-agent',
+  'awaiting-confirmation',
+  'person-working',
+  'no-step',
+] as const;
+export type DecisionCarrierOwnerReason = (typeof DECISION_CARRIER_OWNER_REASONS)[number];
+
+/**
+ * Who carries out a decision, the one answer for every reader:
+ *
+ * - `step`: an agent of that step of the Specification, now or once the run reaches it;
+ * - `automation`: automation starts a Session for it, next or once what holds automation is over;
+ * - `session`: an agent in a Session that automation or the owner started for it: `working`, or `asks`
+ *   when it waits for an answer;
+ * - `owner`: nobody does it by itself, and why.
+ */
+export const DecisionCarrierSchema = Type.Union([
+  Type.Object(
+    {
+      kind: Type.Literal('step'),
+      step: StepIdSchema,
+      title: Type.String({ minLength: 1 }),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object({ kind: Type.Literal('automation') }, { additionalProperties: false }),
+  Type.Object(
+    {
+      kind: Type.Literal('session'),
+      state: Type.Union([Type.Literal('working'), Type.Literal('asks')]),
+      startedBy: Type.Union([Type.Literal('automation'), Type.Literal('owner')]),
+      sessionId: Type.String({ minLength: 1 }),
+      provider: Type.String({ minLength: 1 }),
+      startedAt: Type.String({ minLength: 1 }),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      kind: Type.Literal('owner'),
+      reason: Type.Unsafe<DecisionCarrierOwnerReason>(
+        Type.Union(DECISION_CARRIER_OWNER_REASONS.map((reason) => Type.Literal(reason))),
+      ),
+      sessionId: Type.Optional(Type.String({ minLength: 1 })),
+      step: Type.Optional(StepIdSchema),
+      title: Type.Optional(Type.String({ minLength: 1 })),
+    },
+    { additionalProperties: false },
+  ),
+]);
+export type DecisionCarrier = Static<typeof DecisionCarrierSchema>;
 
 /**
  * The decision-request part of a note's state (#328 S2), present exactly when any event of its
@@ -617,6 +742,9 @@ const DecisionFactSchema = Type.Object(
  *   kept by `resolve` and `reopen`, cleared by `reject` and when an agent gives the request back to
  *   the owner. Absent while the heads of a forked history hold different decisions (`conflict`): the request waits for the owner again, never decided by
  *   time.
+ * - `carrier`: with `awaiting-execution` who carries the decision out, with `awaiting-owner` who would
+ *   carry out a decision in place made now. Only on the reads and results that report `attention`;
+ *   absent when the workflow does not say (its definition changed).
  * - `conflict`: the decisions the heads of a forked history hold, when they differ.
  * - `raisedWith`: the `escalate` recorded together with the note (an agent's `notes add --decision`
  *   or the owner's own request), known by its id derived from the note id, never by time. A client
@@ -638,6 +766,9 @@ export const AgentNoteDecisionStateSchema = Type.Object(
           eventId: AgentNoteEventIdSchema,
           at: Type.String({ minLength: 1 }),
           reason: ReasonSchema,
+          /** An agent gave a decided request back with this `reason`: it could not carry it out. */
+          givenBack: Type.Optional(Type.Literal(true)),
+          recommendation: Type.Optional(AgentNoteRecommendationSchema),
           recommendedReturn: Type.Optional(
             Type.Object(
               { step: StepIdSchema, title: Type.Optional(StepTitleSnapshotSchema) },
@@ -649,6 +780,7 @@ export const AgentNoteDecisionStateSchema = Type.Object(
       ),
     ),
     current: Type.Optional(DecisionFactSchema),
+    carrier: Type.Optional(DecisionCarrierSchema),
     conflict: Type.Optional(
       Type.Object(
         { decisions: Type.Array(AgentNoteEventIdSchema, { minItems: 2 }) },
@@ -722,7 +854,12 @@ export type AgentNotePlan = Static<typeof AgentNotePlanSchema>;
  * handle it unless the owner says so).
  */
 export const AGENT_NOTE_ATTENTION_REASONS = {
-  decide: ['decision-requested', 'decisions-conflict', 'decision-not-carried-out'],
+  decide: [
+    'decision-requested',
+    'decisions-conflict',
+    'decision-not-carried-out',
+    'decision-agent-asks',
+  ],
   review: [
     'new',
     'task-cancelled',
@@ -742,6 +879,7 @@ export const AgentNoteAttentionSchema = Type.Union([
         Type.Literal('decision-requested'),
         Type.Literal('decisions-conflict'),
         Type.Literal('decision-not-carried-out'),
+        Type.Literal('decision-agent-asks'),
       ]),
     },
     { additionalProperties: false },

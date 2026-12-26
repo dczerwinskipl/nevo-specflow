@@ -205,8 +205,9 @@ describe('the completion guard of decision requests (#328 S2)', () => {
     expect((await inspectExecution(dependencies, SPEC)).attention).toEqual([
       expect.objectContaining({ reason: 'decision-unexecuted', action: 'carry-out-decision' }),
     ]);
-    expect((await inspectActions(dependencies, specification)).decisions?.executor).toEqual({
-      kind: 'none',
+    expect((await inspectActions(dependencies, specification)).decisions?.carrier).toEqual({
+      kind: 'owner',
+      reason: 'no-step',
     });
 
     await settle(dependencies, id(2), {

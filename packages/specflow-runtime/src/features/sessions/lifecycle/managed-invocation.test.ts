@@ -220,6 +220,24 @@ it('does not launch when admission conflicts with another writer', async () => {
     'not-dispatched',
   );
 });
+it.each([
+  ['the owner stopped it', undefined, 'cancelled'],
+  ['the Runtime shut down', 'shutdown', 'interrupted'],
+])('ends as stopped while it waited to be admitted when %s', async (_case, reason, outcome) => {
+  const f = fixture();
+  const controller = new AbortController();
+  f.options.effects.admit = (_identity, options) =>
+    new Promise((_resolve, reject) => {
+      options!.signal!.addEventListener('abort', () =>
+        reject(new SessionError('TURN_CONFLICT', 'Project busy.')),
+      );
+    });
+  const { done } = createManagedInvocation({ ...f.options, signal: controller.signal });
+  controller.abort(reason);
+  await done;
+  expect(f.start).not.toHaveBeenCalled();
+  expect(f.finalize).toHaveBeenCalledWith(expect.objectContaining({ outcome }), 'not-dispatched');
+});
 it('does not manufacture a failed outcome if the driver throws after invocation', async () => {
   const f = fixture();
   f.start.mockImplementation(() => {

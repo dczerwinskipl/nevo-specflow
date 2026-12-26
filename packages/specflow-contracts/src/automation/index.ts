@@ -57,6 +57,8 @@ export const AUTOMATION_CAUSES = [
   'held-suspension',
   /** Decision requests the owner has not decided, or decided with a return that is not carried out. */
   'decision-request',
+  /** The agent that automation started for a decision ended without carrying it out. */
+  'decision-not-carried-out',
   /** The Specification was returned to an earlier step: the chosen Tasks may no longer fit. */
   'specification-returned',
   /** Files of the notes do not read back. */

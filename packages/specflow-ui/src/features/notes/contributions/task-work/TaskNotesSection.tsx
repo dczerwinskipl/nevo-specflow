@@ -5,7 +5,7 @@ import { Button, InformationList, TooltipProvider } from '@nevo/ui';
 import { useApplicationCollection } from '../../../../app/navigation/ApplicationLocation';
 import { productIcons } from '../../../../shared/product-icons';
 import { NoteRow } from '../../page/NoteRow';
-import { previewNotes, viewOf } from '../../page/noteEntries';
+import { previewNotes, situationOf, viewCounts, viewOf } from '../../page/noteEntries';
 import { useNoteText } from '../../page/useNoteText';
 import { attentionCount } from '../attentionCount';
 import { useAgentNotes } from '../../read-model';
@@ -39,7 +39,7 @@ export function TaskNotesSection({ specId, taskId, workspace }: TaskWorkSectionC
   );
   const text = useNoteText(names);
   const { entries } = useAgentNotes(specId);
-  const specEnded = useSpecificationActions(specId).data?.position.kind === 'terminal';
+  const situation = situationOf(useSpecificationActions(specId).data);
   const own = entries.filter(
     ({ state }) =>
       state.target.taskId === taskId ||
@@ -52,9 +52,9 @@ export function TaskNotesSection({ specId, taskId, workspace }: TaskWorkSectionC
     return null;
   }
 
-  const needed = own.filter((entry) => viewOf(entry, specEnded) === 'attention').length;
+  const needed = viewCounts(own, situation).attention;
 
-  const shown = previewNotes(own, specEnded);
+  const shown = previewNotes(own, situation);
 
   return (
     // A supporting section like Documents and Context: in one column it collapses like them.
@@ -89,7 +89,7 @@ export function TaskNotesSection({ specId, taskId, workspace }: TaskWorkSectionC
               key={entry.note.id}
               entry={entry}
               text={text}
-              specEnded={specEnded}
+              {...situation}
               clampTitle
               specId={specId}
               // The screen is the Task's own: its notes do not link to it.
@@ -98,7 +98,7 @@ export function TaskNotesSection({ specId, taskId, workspace }: TaskWorkSectionC
                 void navigate({
                   to: '/specs/$specId/notes/$noteId',
                   params: { specId, noteId },
-                  search: { collection, show: viewOf(entry, specEnded) },
+                  search: { collection, show: viewOf(entry, situation) },
                 })
               }
             />

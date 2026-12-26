@@ -35,6 +35,7 @@ import {
 import { ownOperationIds, type ExecutionSnapshot } from '../state/store';
 import { assertNoteReadable } from '../state/note-files';
 import { escalationEventId, noteTasksOf, notHandledBy } from '../state/note-fold';
+import { normalizedRecommendation } from './recommendation';
 
 export { escalationEventId };
 
@@ -95,7 +96,7 @@ function invalid(message: string): never {
 }
 
 /** The input as stored: shape checked, title and body trimmed, refs checkout-relative paths. */
-function normalizedInput(input: AddAgentNoteInput): AddAgentNoteInput {
+function normalizedInput(input: AddAgentNoteInput, owner: boolean): AddAgentNoteInput {
   if (!Value.Check(AddAgentNoteInputSchema, input)) {
     const [first] = [...Value.Errors(AddAgentNoteInputSchema, input)];
     invalid(
@@ -129,20 +130,16 @@ function normalizedInput(input: AddAgentNoteInput): AddAgentNoteInput {
     );
   }
 
+  const requested =
+    input.decision !== undefined ? normalizedRecommendation(input.decision, owner) : undefined;
+
   return {
     kind: input.kind,
     title,
     body,
     ...(input.targetTaskId !== undefined ? { targetTaskId: input.targetTaskId } : {}),
     refs,
-    ...(input.decision !== undefined
-      ? {
-          decision:
-            input.decision.recommendedReturn !== undefined
-              ? { recommendedReturn: input.decision.recommendedReturn }
-              : {},
-        }
-      : {}),
+    ...(requested !== undefined ? { decision: requested } : {}),
   };
 }
 
@@ -166,7 +163,8 @@ function sameNote(
     input.decision === undefined
       ? escalation === undefined
       : escalation?.change.kind === 'escalate' &&
-        escalation.change.recommendedReturn === input.decision.recommendedReturn;
+        escalation.change.recommendedReturn === input.decision.recommendedReturn &&
+        isDeepStrictEqual(escalation.change.recommendation, input.decision.recommendation);
 
   return (
     sameSource &&
@@ -242,7 +240,7 @@ export function attemptSource(
  * - `decision` (#328 S2): the note is a decision request, recorded with its `escalate` event in the
  *   same change (the event id derived from the note id); always about the whole Specification
  *   (`targetTaskId` refused), a recommended checkpoint must be a declared return the run reached
- *   (`WORKFLOW_RETURN_NOT_ALLOWED`); the owner recommends none.
+ *   (`WORKFLOW_RETURN_NOT_ALLOWED`); an agent says what it recommends (`recommendation.ts`).
  * - The owner's note (schema version 2, no `actor`) is committed by the commit policy and, with
  *   automatic commits off, the owner's commit right after it (`afterOwnerChange`).
  */
@@ -277,12 +275,7 @@ async function recordNote(
   const { turn, noteId } = request;
   const specId =
     turn.kind === 'session' || turn.kind === 'owner' ? turn.specId : turn.subject.specId;
-  const input = normalizedInput(request.input);
-  if (turn.kind === 'owner' && input.decision?.recommendedReturn !== undefined) {
-    invalid(
-      'The owner recommends no checkpoint for a decision request; decide on it with a return instead.',
-    );
-  }
+  const input = normalizedInput(request.input, turn.kind === 'owner');
 
   const escalationId = escalationEventId(noteId);
   const files = await dependencies.store.readNotes(specId);
@@ -395,6 +388,9 @@ async function recordNote(
             kind: 'escalate',
             // What is to be decided: the note's body says it; a body too long for a reason, its title.
             reason: input.body.length <= AGENT_NOTE_REASON_MAX_LENGTH ? input.body : input.title,
+            ...(input.decision?.recommendation !== undefined
+              ? { recommendation: input.decision.recommendation }
+              : {}),
             ...(recommended !== undefined ? { recommendedReturn: recommended } : {}),
             ...(recommendedTitle !== undefined && recommendedTitle.length > 0
               ? { stepTitle: recommendedTitle }

@@ -27,7 +27,7 @@ describe('brief operations', () => {
     const notes = writeOperations(scope, form).find((operation) => operation.path === 'notes add');
 
     expect(notes?.form).toBe(
-      'nevo-specflow notes add S1 --kind (issue | idea) --title <title> (--content-file <file> | --stdin) [--target-task <task-id> | --decision [--recommend-return <step>]] [--ref <path[:line[-endLine]]>]',
+      'nevo-specflow notes add S1 --kind (issue | idea) --title <title> (--content-file <file> | --stdin) [--target-task <task-id> | --decision (--recommend <text> --because <text> [--recommend-return <step>] | --no-recommendation)] [--ref <path[:line[-endLine]]>]',
     );
     expect(notes?.purpose).not.toMatch(/your attempt/);
   });
@@ -99,7 +99,7 @@ describe('brief operations', () => {
       {
         ...scope,
         operations: scope.operations.filter(
-          (operation) => operation !== 'documents.authoring' && !operation.startsWith('notes.'),
+          (operation) => operation.startsWith('documents.') && operation !== 'documents.authoring',
         ),
       },
       { specId: 'S1', taskId: 'T1', templateIds: ['t'] },

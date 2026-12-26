@@ -20,8 +20,9 @@ import { handedOverDocuments, type HandedOverArtifacts } from './handed-over';
 /**
  * The broker's workflow writes of an agent attempt's Turn: Task drafts of its producing step (create,
  * edit, remove, and the check before a draft's documents are written) and its
- * finish proposal, through the same Engine use cases as the owner's, and the agent notes of any write
- * Turn (ADR 0031: an attempt's or a Session's ad-hoc Turn's), as the Turn's owned execution with the
+ * finish proposal, through the same Engine use cases as the owner's; the agent notes of any write
+ * Turn (ADR 0031: an attempt's or a Session's ad-hoc Turn's) and the draft Tasks an ad-hoc Turn
+ * creates (ADR 0042), as the Turn's owned execution with the
  * Turn's agent (from the capability binding, never from the request).
  */
 export function createEngineBrokerWorkflow(open: {
@@ -74,11 +75,12 @@ export function createEngineBrokerWorkflow(open: {
 
   return {
     async createTask(binding, input) {
-      const { attemptId } = attemptOf(binding);
       const result = await createTask(await open.workflow(owned(binding)), {
         ...input,
         actor: binding.actor,
-        agentAttempt: { attemptId },
+        ...(binding.scope.kind === 'ad-hoc'
+          ? { agentSession: { sessionId: binding.sessionId } }
+          : { agentAttempt: { attemptId: attemptOf(binding).attemptId } }),
       });
 
       return { taskId: result.task.taskId, revision: result.revision };

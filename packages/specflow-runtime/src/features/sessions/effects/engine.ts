@@ -3,6 +3,7 @@ import {
   markWorkspaceExecutionDispatched,
   markWorkspaceExecutionUnknown,
   abandonWorkspaceExecutionAdmission,
+  flushDocumentCommits,
   settleWorkspaceExecution,
   inspectWorkspaceExecution,
   listUnsettledWorkspaceExecutions,
@@ -17,6 +18,7 @@ import {
 } from '@nevo/specflow-engine';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import {
   engineCode,
   isProjectBusy,
@@ -63,6 +65,15 @@ export type AgentAttemptSettlement = (
 ) => Promise<void>;
 
 /**
+ * Finishes a Turn without an agent attempt whose claim settled, before the Turn ends for everybody else.
+ * It throws only while the project is busy: the settlement is then made again.
+ */
+export type SettledTurn = (turn: {
+  readonly sessionId: string;
+  readonly invocationId: string;
+}) => Promise<void>;
+
+/**
  * The agent-execution feature's judgement of an agent attempt Turn's claim (D19): `admissible`
  * prepares (outside the lock) the check that runs inside the claim admission's control-lock section
  * and refuses a Turn whose attempt the owner took over or returned after it was bound (the check
@@ -96,6 +107,68 @@ export interface AgentTurnAdmission {
       readonly expectedAttempt?: string;
     },
   ): Promise<Required<StartTurnResult> | undefined>;
+}
+
+/** Whether changes SpecFlow saved and has not committed yet hold the checkout. */
+const waitsForCommits = (error: unknown): boolean =>
+  codeOf(error) === 'RESOURCE_CONFLICT' &&
+  (error as { readonly holder?: { readonly kind: string } }).holder?.kind === 'document-change';
+
+/** Whether another operation held the control lock: thrown before the refused section ran. */
+const lockWasHeld = (error: unknown): boolean =>
+  codeOf(error) === 'CONTROL_LOCK_BUSY' || codeOf(error) === 'CONTROL_LOCK_RECOVERY_REQUIRED';
+
+/** How long an admission is asked for again while it waits for those commits or for the control lock. */
+const ADMISSION_WAIT_MS = 15_000;
+
+/** The pause before a busy control lock is asked for again; each ask waits for it as well. */
+const LOCK_PAUSE_MS = 250;
+
+/**
+ * Asks for the claim again while something that passes by itself refuses it: the control lock is held, or
+ * commits wait, which `commit` makes once. One limit for all of it. Nothing of the provider runs yet, so
+ * the stopped Turn (`signal`) just ends with the last refusal.
+ */
+async function admittedInTime<T>(
+  claim: () => Promise<T>,
+  commit: (within: {
+    readonly waitCapMs: number;
+    sleep(ms: number): Promise<void>;
+  }) => Promise<unknown>,
+  { waitMs, signal }: { readonly waitMs: number; readonly signal: AbortSignal | undefined },
+): Promise<T> {
+  const until = performance.now() + waitMs;
+  const left = () => (signal?.aborted ? 0 : until - performance.now());
+  const pause = async (ms: number) => {
+    await delay(ms, undefined, signal ? { signal } : {});
+  };
+
+  let committed = false;
+  for (;;) {
+    try {
+      return await claim();
+    } catch (error) {
+      const commits = waitsForCommits(error) && !committed;
+      if ((!commits && !lockWasHeld(error)) || left() <= 0) {
+        throw error;
+      }
+
+      try {
+        if (commits) {
+          committed = true;
+          await commit({ waitCapMs: left(), sleep: pause });
+        } else {
+          await pause(Math.min(LOCK_PAUSE_MS, left()));
+        }
+      } catch (interrupted) {
+        if (signal?.aborted) {
+          throw error;
+        }
+
+        throw interrupted;
+      }
+    }
+  }
 }
 
 /**
@@ -141,8 +214,12 @@ export function createEngineSessionEffects(
   options: {
     readonly settleAgentAttempt?: AgentAttemptSettlement;
     readonly agentTurns?: AgentTurnAdmission;
+    /** What follows the settled claim of a Turn without an attempt; called again at its recovery. */
+    readonly turnSettled?: SettledTurn;
     /** The project's limit of agents writing at once (`sessions.maxConcurrentAgents`). */
     readonly maxConcurrentAgents?: number;
+    /** How long an admission waits for what passes by itself; tests shorten it. */
+    readonly admissionWaitMs?: number;
     readonly log?: SessionLog;
   } = {},
 ): SessionEffects {
@@ -197,7 +274,11 @@ export function createEngineSessionEffects(
     }
 
     await settleWorkspaceExecution(engine, request, receipt, target);
+    await afterSettled(request);
   }
+
+  const afterSettled = async ({ ownerId, operationId }: WorkspaceExecutionIntent) =>
+    options.turnSettled?.({ sessionId: ownerId, invocationId: operationId });
 
   /**
    * The registered workspace an execution runs in, by its root, when its recorded identity is the
@@ -282,7 +363,7 @@ export function createEngineSessionEffects(
         after = page.nextAfter;
       }
     },
-    async admit(identity) {
+    async admit(identity, { admissible: stillHolds, signal } = {}) {
       const target = await claimTarget(identity);
       if (!target) {
         throw new SessionError(
@@ -294,20 +375,24 @@ export function createEngineSessionEffects(
       const request = intent(identity);
       const { attemptId } = identity;
       const turns = options.agentTurns;
-      const check =
+      const checks = [
         attemptId !== undefined && turns
           ? await guarded(() => turns.admissible(attemptId, identity.invocationId))
-          : undefined;
-      const admissible = check
+          : undefined,
+        stillHolds,
+      ].filter((check) => check !== undefined);
+      const admissible = checks.length
         ? async () => {
             try {
-              await check();
+              for (const check of checks) {
+                await check();
+              }
             } catch (error) {
-              // The owner ended the attempt or replaced the Turn: refused before any claim, so
-              // the Turn ends as never started.
+              // The owner ended the attempt, replaced the Turn or decided otherwise: refused before any
+              // claim, so the Turn ends as never started.
               throw new SessionError(
                 'TURN_CONFLICT',
-                error instanceof Error ? error.message : 'The agent attempt cannot run.',
+                error instanceof Error ? error.message : 'The agent cannot run any more.',
               );
             }
           }
@@ -324,14 +409,31 @@ export function createEngineSessionEffects(
               ...resolver.agent,
             })
         : undefined;
-      const record = await guarded(() =>
+      const claim = () =>
         admitWorkspaceExecution(engine, request, target, {
           ...(admissible ? { admissible } : {}),
           ...(beforePublish ? { beforePublish } : {}),
           ...(options.maxConcurrentAgents !== undefined
             ? { maxConcurrent: options.maxConcurrentAgents }
             : {}),
-        }).catch((error: unknown) => {
+        });
+      const record = await guarded(() =>
+        admittedInTime(
+          claim,
+          // What the owner or the agent before this one saved a moment ago is still in the queue.
+          (within) =>
+            flushDocumentCommits(
+              engine,
+              {
+                workspaceId:
+                  ('workspaceId' in target ? target.workspaceId : undefined) ??
+                  engine.workspace.workspaceId,
+                root: identity.workspace,
+              },
+              within,
+            ),
+          { waitMs: options.admissionWaitMs ?? ADMISSION_WAIT_MS, signal },
+        ).catch((error: unknown) => {
           throw notAdmitted(error) ?? error;
         }),
       );
@@ -417,26 +519,29 @@ export function createEngineSessionEffects(
 
       const { receipt } = record.settlement;
       const recorded = record.intent;
-      if (recorded.attempt !== undefined && target) {
-        // The finalize again: a replay, which goes on with the post actions a busy project refused.
-        await patiently(closing, () => settleWith(recorded, receipt, target)).catch(
-          (error: unknown) => {
-            // The settlement stands whatever else the replay found; the attempt itself shows it.
-            if (isProjectBusy(error)) {
-              throw error;
-            }
+      if (target) {
+        // What follows the settlement again: it may have been cut short, or refused by a busy project.
+        // For an attempt that is its finalize, a replay.
+        await patiently(closing, () =>
+          recorded.attempt !== undefined
+            ? settleWith(recorded, receipt, target)
+            : afterSettled(recorded),
+        ).catch((error: unknown) => {
+          // The settlement stands whatever else the replay found; the attempt itself shows it.
+          if (isProjectBusy(error)) {
+            throw error;
+          }
 
-            options.log?.warn(
-              {
-                ...failureDetails(error),
-                code: engineCode(error) ?? codeOf(error),
-                sessionId: identity.sessionId,
-                attemptId: recorded.attempt?.attemptId,
-              },
-              'The finalize of a settled agent attempt could not be run again.',
-            );
-          },
-        );
+          options.log?.warn(
+            {
+              ...failureDetails(error),
+              code: engineCode(error) ?? codeOf(error),
+              sessionId: identity.sessionId,
+              attemptId: recorded.attempt?.attemptId,
+            },
+            'What follows the settlement of an agent Turn could not be run again.',
+          );
+        });
       }
 
       return { ...receipt, source: 'native-result' };

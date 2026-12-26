@@ -1012,7 +1012,12 @@ describe('the completion guard of decision requests on an agent finish (#328 S2)
         actor: writer,
       },
       noteId,
-      input: { kind: 'issue', title: 'Scope', body: 'Is the export in scope?', decision: {} },
+      input: {
+        kind: 'issue',
+        title: 'Scope',
+        body: 'Is the export in scope?',
+        decision: { recommendation: 'none' },
+      },
     });
 
   it('refuses a completing proposal at submit, and at finalize when the request came after it', async () => {

@@ -11,7 +11,7 @@ import {
 import { formatRelativeTime, useNow } from '../../../shared/operations/panel/relativeTime';
 import { personLabel } from '../../tasks/execution/presentation';
 import { useViewer } from '../../tasks/execution/useViewer';
-import { noteNext } from './noteEntries';
+import { noteNext, type NotesSituation } from './noteEntries';
 
 /** `src/a.ts:12-18`: where a note points, as the agent named it. */
 export function refText(ref: AgentNoteRef): string {
@@ -48,8 +48,8 @@ export function useNoteText({ taskTitles, sessionTitles }: NoteNames) {
     note.kind === 'issue' ? t('agentNotes.kind.issue') : t('agentNotes.kind.idea');
 
   /** What happens next with the note, in one or two words. */
-  const status = (entry: AgentNoteEntry, specEnded: boolean) =>
-    t(`agentNotes.status.${noteNext(entry, specEnded)}`);
+  const status = (entry: AgentNoteEntry, situation: NotesSituation) =>
+    t(`agentNotes.status.${noteNext(entry, situation)}`);
 
   const target = (taskId: string | null | undefined) =>
     taskId ? taskName(taskId) : t('agentNotes.page.specification');

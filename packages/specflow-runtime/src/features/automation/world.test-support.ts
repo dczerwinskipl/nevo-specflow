@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { AgentTurnEnd } from '@nevo/specflow-contracts/workflow';
 import {
   type AgentOption,
+  type AutomationCarryOut,
   type AutomationDecision,
   type AutomationInput,
   type OpenAgentAttempt,
@@ -13,7 +14,7 @@ import {
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 
 import type { RequestAuthorization } from '../auth';
-import type { AutomationAgents } from './dependencies';
+import type { AutomationAgents, AutomationLoopDependencies } from './dependencies';
 import { createAutomationLoop, type AutomationLoop } from './loop';
 import { createFileAutomationStore, type AutomationStore } from './store';
 import type { AutomationView } from './view';
@@ -78,6 +79,12 @@ export interface Attempt {
     | { readonly turn: 'unknown' };
 }
 
+/** For a loop that meets no decision. */
+export const noDecisions: AutomationLoopDependencies['decisions'] = {
+  carryOut: () => Promise.reject(new Error('no decision to carry out')),
+  leaveToOwner: () => Promise.reject(new Error('no decision to carry out')),
+};
+
 /**
  * One Task with steps that follow each other, its run and its agent. The Task ends when no step is
  * left. `loop()` is a Runtime over the same files.
@@ -100,6 +107,12 @@ export function world(steps: string[] = ['one', 'two'], specId = SPEC) {
     /** Runs before each answer about the agent of an open attempt. */
     onActivity: undefined as (() => void) | undefined,
     onCheck: undefined as (() => void | Promise<void>) | undefined,
+    /** A decision that waits for an agent of its own. */
+    carryOut: undefined as AutomationCarryOut | undefined,
+    /** Runs when an agent is asked for the decision, before it is still wanted; it may throw. */
+    onCarryOut: undefined as (() => void | Promise<void>) | undefined,
+    /** No agent ran for the start of automation before. */
+    carriedOutAgain: false,
     now: '2026-12-24T12:00:00.000Z',
     /** The Specification cannot be read. */
     unreadable: undefined as Error | undefined,
@@ -107,6 +120,8 @@ export function world(steps: string[] = ['one', 'two'], specId = SPEC) {
   };
   const count = { views: 0, checks: 0, rechecks: 0 };
   const sent: Parameters<AutomationAgents['startAgentStepExecution']>[0][] = [];
+  const carriedOut: Parameters<AutomationLoopDependencies['decisions']['carryOut']>[0][] = [];
+  const leftToOwner: string[] = [];
   const failures: unknown[] = [];
   const last = () => attempts.at(-1);
   const openAttempt = (): OpenAgentAttempt[] => {
@@ -146,6 +161,10 @@ export function world(steps: string[] = ['one', 'two'], specId = SPEC) {
               ? { kind: 'waiting', cause: 'agent-asks', source: open.attemptId! }
               : { kind: 'stopped', cause: 'agent-ended', source: open.attemptId! },
       };
+    }
+
+    if (state.carryOut) {
+      return { ...base, standing: { kind: 'running' }, carryOut: state.carryOut };
     }
 
     if (step === undefined) {
@@ -284,6 +303,27 @@ export function world(steps: string[] = ['one', 'two'], specId = SPEC) {
         : undefined,
   };
 
+  const decisions: AutomationLoopDependencies['decisions'] = {
+    async carryOut(request) {
+      await state.onCarryOut?.();
+      await request.stillWanted?.();
+      carriedOut.push(request);
+      state.carryOut = undefined;
+
+      return {
+        sessionId: 'session',
+        turnId: 'turn',
+        ...(state.carriedOutAgain ? { again: true as const } : {}),
+      };
+    },
+    leaveToOwner(_specId, _noteId, decisionId) {
+      leftToOwner.push(decisionId);
+      state.carryOut = undefined;
+
+      return Promise.resolve();
+    },
+  };
+
   return {
     /** For a loop over more than one Specification. */
     view,
@@ -291,6 +331,9 @@ export function world(steps: string[] = ['one', 'two'], specId = SPEC) {
     attempts,
     state,
     sent,
+    /** The starts for decisions. */
+    carriedOut,
+    leftToOwner,
     failures,
     count,
     /** The agent finished its step. */
@@ -323,6 +366,7 @@ export function world(steps: string[] = ['one', 'two'], specId = SPEC) {
           },
           ...(lookAgainAfterMs !== undefined ? { lookAgainAfterMs } : {}),
           agents,
+          decisions,
           authorizePrincipal: () =>
             ({ can: () => state.manage }) as unknown as RequestAuthorization,
           onFailure: (_specId, error) => failures.push(error),

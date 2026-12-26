@@ -7,8 +7,9 @@ import { noteNext } from '../page/noteEntries';
  * rest of its list; the change then leaves it out and says so.
  */
 export function isSelectable(entry: AgentNoteEntry): boolean {
-  switch (noteNext(entry, false)) {
+  switch (noteNext(entry, { specEnded: false, held: false })) {
     case 'decide':
+      return entry.state.decision?.phase === 'awaiting-owner';
     case 'came-back':
     case 'new':
     case 'postponed':

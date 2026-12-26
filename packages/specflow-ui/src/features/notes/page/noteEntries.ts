@@ -1,10 +1,13 @@
 import type { AgentNoteEntry, AgentNoteEvent } from '@nevo/specflow-contracts/documents';
-import { escalatedAt } from '../decisions/decisionRequests';
+import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import { checkoutBusyOf, escalatedAt } from '../decisions/decisionRequests';
+import { ownerMoveOf } from '../read-model';
 
 /**
  * What the Notes page, the Overview preview and the Task screen derive from the list read (ADR 0032).
  * The Runtime folds each note's state and says whether it needs the owner (`state.attention`), which
  * Tasks it is given to (`state.plan`) or how it was postponed; nothing of that is judged again here.
+ * Only the list read does not know who works in the checkout, so that comes with `NotesSituation`.
  */
 
 /** What the list shows: what needs the owner (the default), what is planned, or every note. */
@@ -28,20 +31,41 @@ const NEXT = [
 ] as const;
 export type NoteNext = (typeof NEXT)[number];
 
+/** What the Specification's projection says about all its notes. */
+export interface NotesSituation {
+  /** Its run ended: its open notes are left open, not work still to come. */
+  readonly specEnded: boolean;
+  /** An agent works in its checkout: the owner can neither start another one nor change a decision. */
+  readonly held: boolean;
+}
+
+export const situationOf = (projection: WorkflowActionProjection | undefined): NotesSituation => ({
+  specEnded: projection?.position.kind === 'terminal',
+  held: checkoutBusyOf(projection) !== undefined,
+});
+
 /**
- * What happens next with a note: the owner decides it, or looks at it because it is new or came back;
- * a step carries out the owner's decision; an agent of its Task works with it, or no agent of the Task
+ * What happens next with a note: it waits for the owner (to decide it, to start the agent of the
+ * decision or to answer that agent), or the owner looks at it because it is new or came back;
+ * the owner's decision is still to be carried out, by a step, by automation or, once the agent that
+ * works now has finished, by an agent the owner starts; an agent of its Task works with it, or no agent of the Task
  * it waits for has started since the note was given to it; it is postponed; an ended Specification left it open; or it is
- * closed (done, outside this Specification, rejected). `specEnded` is never left out: without it the
- * notes an ended Specification left open would read as work still to come.
+ * closed (done, outside this Specification, rejected).
  */
-export function noteNext({ state }: AgentNoteEntry, specEnded: boolean): NoteNext {
+export function noteNext({ state }: AgentNoteEntry, { specEnded, held }: NotesSituation): NoteNext {
   if (state.status !== 'open') {
     return state.status;
   }
 
   if (specEnded) {
     return 'left-open';
+  }
+
+  if (
+    state.attention?.reason === 'decision-not-carried-out' &&
+    ownerMoveOf(state.decision?.carrier, held) === 'wait'
+  ) {
+    return 'executing';
   }
 
   if (state.attention) {
@@ -69,8 +93,8 @@ export function noteNext({ state }: AgentNoteEntry, specEnded: boolean): NoteNex
 export const inTasks = (next: NoteNext): boolean => next === 'working' || next === 'waiting';
 
 /** The narrowest view that lists the note. */
-export function viewOf(entry: AgentNoteEntry, specEnded: boolean): NotesView {
-  switch (noteNext(entry, specEnded)) {
+export function viewOf(entry: AgentNoteEntry, situation: NotesSituation): NotesView {
+  switch (noteNext(entry, situation)) {
     case 'decide':
     case 'came-back':
     case 'new':
@@ -87,10 +111,10 @@ export function viewOf(entry: AgentNoteEntry, specEnded: boolean): NotesView {
 
 export function viewCounts(
   entries: readonly AgentNoteEntry[],
-  specEnded: boolean,
+  situation: NotesSituation,
 ): Readonly<Record<NotesView, number>> {
   const of = (view: NotesView) =>
-    entries.filter((entry) => viewOf(entry, specEnded) === view).length;
+    entries.filter((entry) => viewOf(entry, situation) === view).length;
 
   return { attention: of('attention'), planned: of('planned'), all: entries.length };
 }
@@ -110,13 +134,13 @@ export interface NoteGroup {
 export function groupNotes(
   entries: readonly AgentNoteEntry[],
   view: NotesView,
-  { term = '', specEnded }: { readonly term?: string; readonly specEnded: boolean },
+  { term = '', ...situation }: NotesSituation & { readonly term?: string },
 ): readonly NoteGroup[] {
   const wanted = term.trim().toLocaleLowerCase();
   const every = wanted !== '' || view === 'all';
   const groups = new Map<NoteGroupId, AgentNoteEntry[]>();
-  for (const entry of orderNotes(entries, specEnded)) {
-    const inView = viewOf(entry, specEnded);
+  for (const entry of orderNotes(entries, situation)) {
+    const inView = viewOf(entry, situation);
     if (
       wanted !== ''
         ? !entry.note.title.toLocaleLowerCase().includes(wanted)
@@ -125,7 +149,7 @@ export function groupNotes(
       continue;
     }
 
-    const id = every && inView !== 'all' ? inView : noteNext(entry, specEnded);
+    const id = every && inView !== 'all' ? inView : noteNext(entry, situation);
     groups.set(id, [...(groups.get(id) ?? []), entry]);
   }
 
@@ -183,11 +207,11 @@ export function closingTask(
  */
 export function orderNotes(
   entries: readonly AgentNoteEntry[],
-  specEnded: boolean,
+  situation: NotesSituation,
 ): AgentNoteEntry[] {
   return [...entries].sort((a, b) => {
-    const next = noteNext(a, specEnded);
-    const byNext = NEXT.indexOf(next) - NEXT.indexOf(noteNext(b, specEnded));
+    const next = noteNext(a, situation);
+    const byNext = NEXT.indexOf(next) - NEXT.indexOf(noteNext(b, situation));
     if (byNext !== 0) {
       return byNext;
     }
@@ -201,7 +225,7 @@ export function orderNotes(
 /** The Overview preview: at most three, in the list's order. */
 export function previewNotes(
   entries: readonly AgentNoteEntry[],
-  specEnded: boolean,
+  situation: NotesSituation,
 ): AgentNoteEntry[] {
-  return orderNotes(entries, specEnded).slice(0, 3);
+  return orderNotes(entries, situation).slice(0, 3);
 }

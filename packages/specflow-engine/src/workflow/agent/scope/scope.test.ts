@@ -10,7 +10,7 @@ import {
 const scope = deriveAgentScope({ kind: 'ad-hoc', specId: 'S1' });
 
 describe('agent write scope', () => {
-  it('gives an ad-hoc Turn the documents of its home Specification and agent notes (D11b, ADR 0031)', () => {
+  it('gives an ad-hoc Turn the documents of its home Specification, agent notes and new draft Tasks (D11b, ADR 0031, ADR 0042)', () => {
     expect(scope).toEqual({
       kind: 'ad-hoc',
       specId: 'S1',
@@ -20,6 +20,7 @@ describe('agent write scope', () => {
         'documents.classify',
         'documents.accept-initial',
         'documents.authoring',
+        'tasks.create',
         'notes.add',
         'notes.resolve',
         'notes.reject',
@@ -37,6 +38,7 @@ describe('agent write scope', () => {
     'documents.classify',
     'documents.accept-initial',
     'documents.authoring',
+    'tasks.create',
     'notes.add',
     'notes.resolve',
     'notes.reject',
@@ -51,7 +53,9 @@ describe('agent write scope', () => {
   });
 
   it.each([
-    [{ operation: 'tasks.create', specId: 'S1' }, 'operation-not-in-scope', /may run only/],
+    [{ operation: 'tasks.edit', specId: 'S1' }, 'operation-not-in-scope', /may run only/],
+    [{ operation: 'tasks.remove', specId: 'S1' }, 'operation-not-in-scope', /may run only/],
+    [{ operation: 'tasks.create', specId: 'S2' }, 'other-specification', /S1, not for S2/],
     [{ operation: 'workflow.finish', specId: 'S1' }, 'operation-not-in-scope', /owner/],
     [{ operation: 'notes.add', specId: 'S2' }, 'other-specification', /S1, not for S2/],
     [{ operation: 'documents.save', specId: 'S2' }, 'other-specification', /S1, not for S2/],

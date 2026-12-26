@@ -538,6 +538,50 @@ describe('Session feed operation lifetime', () => {
     expect(second.getSnapshot().draft).toBe('');
     expect(second.getSnapshot().pending).toBeUndefined();
   });
+  it('sends another message beside the draft, which stays through success, refusal and a lost answer', async () => {
+    const { storage, api } = setup();
+    const refusal = new ApiError({
+      kind: 'conflict',
+      operation: 'sessions.start',
+      outcome: 'not-applied',
+      retryable: false,
+      status: 409,
+      code: 'TURN_CONFLICT',
+    });
+    const start = vi
+      .fn<ManagedSessionsApi['start']>()
+      .mockResolvedValueOnce({ turnId: 'turn' })
+      .mockRejectedValueOnce(refusal)
+      .mockRejectedValue(new Error('Lost acknowledgement'));
+    api.start = start;
+    const feed = createSessionFeed(api, 'session', 'actor', storage);
+    const mode = { mode: 'workspace-write', providerModeId: 'acceptEdits' } as const;
+
+    expect(await feed.send(mode, 'With no draft')).toBe(true);
+    expect(start.mock.calls[0]![1]).toMatchObject({ message: 'With no draft', ...mode });
+    feed.setDraft('Half a thought');
+    expect(await feed.send(undefined, 'Refused')).toBe(false);
+    expect(feed.getSnapshot()).toMatchObject({
+      draft: 'Half a thought',
+      sendFailure: 'TURN_CONFLICT',
+    });
+    expect(await feed.send(undefined, 'Lost')).toBe(false);
+    expect(feed.getSnapshot()).toMatchObject({
+      draft: 'Half a thought',
+      pending: { message: 'Lost' },
+    });
+    // The retained request goes first; another message does not replace or repeat it.
+    expect(await feed.send(undefined, 'Another')).toBe(false);
+    expect(start).toHaveBeenCalledTimes(3);
+    await feed.checkUnconfirmed();
+    expect(feed.getSnapshot().draft).toBe('Half a thought');
+    expect(feed.getSnapshot().pending).toBeUndefined();
+
+    feed.setDraft('');
+    await feed.send(undefined, 'Lost again');
+    await feed.checkUnconfirmed();
+    expect(feed.getSnapshot().draft).toBe('');
+  });
   it('partitions private browser drafts by authenticated identity', () => {
     const { storage, api } = setup();
     createSessionFeed(api, 'session', 'alice', storage).setDraft('Private');

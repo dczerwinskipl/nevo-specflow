@@ -2092,6 +2092,15 @@
       "theme": "Theme",
       "light": "Light",
       "dark": "Dark",
+      "answer": {
+        "yours": "Your answer",
+        "changed": "Changed answer",
+        "send": "Send answer",
+        "sent": "Sent at {{time}}. Change your choice to send again.",
+        "working": "{{agent}} is working. You can send when it finishes.",
+        "failed": "Not sent. The reason is above the message box.",
+        "to": "Answer to"
+      },
       "frame": {
         "failed": "Couldn’t show the preview.",
         "froze": "The page stopped responding while this preview was starting.",

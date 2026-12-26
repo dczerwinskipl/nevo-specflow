@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { cn, useTheme } from '@nevo/ui';
 import type { ArtifactFrameTheme } from '@nevo/specflow-contracts/sessions';
+import { AnswerControl } from '../answer/AnswerControl';
 import type { ShownArtifact } from '../artifactsPanel';
 import { ArtifactFrame, FrameProblemNote, type FrameProblem } from './ArtifactFrame';
 
@@ -22,18 +23,22 @@ export function HtmlStage({
   width = 'free',
   theme,
   onEscape,
+  onAnswered,
 }: {
   shown: ShownArtifact;
   width?: StageWidth;
   /** Of the content only; the application's without it. */
   theme?: ArtifactFrameTheme | undefined;
   onEscape?: () => void;
+  /** The person sent what they chose here; without it the stage takes no answers. */
+  onAnswered?: (() => void) | undefined;
 }) {
   const { resolvedTheme } = useTheme();
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
   const [stageHeight, setStageHeight] = useState(0);
   const [pageHeight, setPageHeight] = useState(0);
   const [problem, setProblem] = useState<FrameProblem>();
+  const [answer, setAnswer] = useState('');
   useEffect(() => {
     if (!stage) {
       return undefined;
@@ -70,6 +75,7 @@ export function HtmlStage({
           onSize={desktop ? (size) => setPageHeight(size.height) : undefined}
           onProblem={setProblem}
           onStopped={() => setProblem(undefined)}
+          onAnswer={setAnswer}
           onEscape={onEscape}
           boxClassName={cn(
             !desktop && 'h-full',
@@ -102,6 +108,7 @@ export function HtmlStage({
           className="shrink-0 border-t border-divider px-5 py-3"
         />
       )}
+      {onAnswered && <AnswerControl shown={shown} text={answer} docked onSent={onAnswered} />}
     </>
   );
 }

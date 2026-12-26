@@ -10,6 +10,7 @@ import {
 } from '../../managedSession.storyHelpers.stories-support';
 import { scrollOwnerSettled } from '../../managedSession.scrollPosition.stories-support';
 import {
+  answeringSessionApi,
   htmlFixtures,
   htmlReference,
   htmlSessionApi,
@@ -43,7 +44,7 @@ type Story = StoryObj<typeof meta>;
 
 const desktop = { globals: WIDE_VIEWPORT, tags: ['contract'] };
 const phone = { globals: NARROW_VIEWPORT, tags: ['contract'] };
-const { picker, rooms, broken, leaving } = htmlFixtures;
+const { picker, rooms, broken, leaving, rules } = htmlFixtures;
 
 const session = (owner: string, ...turns: Parameters<typeof htmlSnapshot>[0]) => ({
   owner: `html-${owner}`,
@@ -76,6 +77,19 @@ const tall = session('tall', [
     'Długą listę można zawęzić godziną.',
   ],
 ]);
+
+const asked = htmlSnapshot([
+  [
+    'Jakie zasady przekładania trzeba jeszcze ustalić?',
+    [
+      'Trzy zasady trzeba jeszcze ustalić. W każdej zaznaczona jest odpowiedź, którą polecam.',
+      htmlReference(rules),
+      'Gdy wyślesz odpowiedź, dodam te zasady do ekranu.',
+    ],
+  ],
+]);
+const answering = answeringSessionApi(asked);
+const answeringOnPhone = answeringSessionApi(asked);
 
 const frameOf = (within: ParentNode, title: string) =>
   waitFor(async () => {
@@ -365,5 +379,76 @@ export const BesideAndFullPreview: Story = {
     await expect(
       within(stage()!.closest('[data-workspace-surface]')!).getByText('Wersja 2'),
     ).toBeVisible();
+  },
+};
+
+const answerIn = (root: HTMLElement) => root.querySelector<HTMLElement>('[data-artifact-answer]')!;
+/** Presses the button once the answer was there long enough to be read. */
+const sendAnswer = async (root: HTMLElement) => {
+  await new Promise((resolve) => setTimeout(resolve, 700));
+  await userEvent.click(within(answerIn(root)).getByRole('button', { name: 'Wyślij odpowiedź' }));
+};
+
+const recommended =
+  'Wizytę można przełożyć do 24 godzin przed terminem, najwyżej 2 razy. Gdy lekarz nie ma wolnych terminów, pokaż terminy innych lekarzy tej specjalności.';
+
+/** What the person chooses in a proposal stands under it, and is sent as their message from there. */
+export const Answer: Story = {
+  ...desktop,
+  args: { owner: 'html-answer', api: answering.api },
+  play: async ({ canvasElement }) => {
+    await settleViewport();
+    const frame = await frameOf(canvasElement, 'Zasady przekładania wizyty');
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(recommended)).toBeVisible();
+    const editor = canvasElement.querySelector<HTMLTextAreaElement>('#managed-message')!;
+    await userEvent.type(editor, 'Mam jeszcze pytanie');
+
+    // Withdrawn, and chosen again: several in one paint count as the last one.
+    deliver(frame, { type: 'answer', text: '' });
+    await waitFor(() => expect(answerIn(canvasElement)).toBeNull());
+    deliver(frame, { type: 'answer', text: 'Pierwsza.' });
+    deliver(frame, { type: 'answer', text: 'Najwyżej raz.\n\nBez wyjątków.' });
+    await twoPaints();
+    await expect(answerIn(canvasElement)).toHaveTextContent('Najwyżej raz. Bez wyjątków.');
+
+    await sendAnswer(canvasElement);
+    await expect(answering.sent).toEqual([
+      `Odpowiedź na: ${htmlReference(rules).slice(1)}\n\nNajwyżej raz.\n\nBez wyjątków.`,
+    ]);
+    await waitFor(() =>
+      expect(answerIn(canvasElement)).toHaveTextContent(
+        /^Wysłano o .+ Zmień wybór, aby wysłać ponownie\.$/,
+      ),
+    );
+    await expect(editor.value).toBe('Mam jeszcze pytanie');
+    await expect(
+      await canvas.findByRole('button', { name: 'Odpowiedź na: Zasady przekładania wizyty' }),
+    ).toBeVisible();
+  },
+};
+
+/** The full preview holds what was chosen in it; sending from there leads to the message. */
+export const AnswerInTheFullPreviewPhone: Story = {
+  ...phone,
+  args: { owner: 'html-answer-phone', api: answeringOnPhone.api },
+  play: async ({ canvasElement }) => {
+    await settleViewport(390, 844);
+    await frameOf(canvasElement, 'Zasady przekładania wizyty');
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Otwórz podgląd: Zasady przekładania wizyty' }),
+    );
+    await frameOf(preview()!, 'Zasady przekładania wizyty');
+    await within(preview()!).findByText(recommended);
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+    await sendAnswer(preview()!);
+    await waitFor(() => expect(preview()).toBeNull());
+    await expect(answeringOnPhone.sent).toHaveLength(1);
+    const link = await canvas.findByRole('button', {
+      name: 'Odpowiedź na: Zasady przekładania wizyty',
+    });
+    await waitFor(() => expect(link.getBoundingClientRect().bottom).toBeLessThan(844));
+    await expect(link.getBoundingClientRect().top).toBeGreaterThan(0);
   },
 };

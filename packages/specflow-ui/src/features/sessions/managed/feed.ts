@@ -10,6 +10,7 @@ import { utf8Bytes, SessionLimits } from '@nevo/specflow-contracts/sessions';
 import { isApiError, type ApiErrorKind } from '../../../api';
 import { writeOutcomeUnknown } from '../../../shared/http/apiErrorCode';
 import { sendRetained, type RequestAttempt } from '../../../shared/operations/retainedRequest';
+import { parseAnswerMessage } from './artifacts/answer/answerMessage';
 import { refusalReason, sessionErrorCode, type ManagedSessionsApi } from './api';
 import {
   applySessionEvent,
@@ -187,6 +188,10 @@ export function createSessionFeed(
   // What was known when the retained Send was first attempted in this view (absent after a reload):
   // a newer request entry is that Send arriving.
   let sentSince: ConversationPoint | undefined;
+  /** The last request that did not come from the draft. */
+  let besideDraft: string | undefined;
+  /** What of the draft is being sent: out of `draft` meanwhile, but not out of the stored one. */
+  let sendingDraft: string | undefined;
   // `unreadable`: a record is there but malformed (explicit discard only); `unavailable`: the
   // storage itself cannot be read (blocks until it can).
   let retention: 'ready' | 'unreadable' | 'unavailable' = 'ready';
@@ -618,13 +623,24 @@ export function createSessionFeed(
     messageIds: new Set(),
   });
 
+  /** An answer to an artifact is no part of the draft, unless it was put there after a reload. */
+  const isBesideDraft = ({ requestId, message }: StartTurn) =>
+    besideDraft === requestId ||
+    (!!parseAnswerMessage(message) && withoutSent(message, state.draft) === state.draft);
+
   /**
    * `workModeDefault`: the work mode the Composer shows when nothing is picked but which the Session
    * would not inherit by itself (the catalogue default), so what is shown is what is sent.
+   *
+   * `message` is sent in place of the draft, which stays as it is: an answer to an artifact. The
+   * result is whether the Runtime took the message.
    */
-  async function send(workModeDefault?: FeedState['workModeOverride']) {
-    if (state.commandBusy || state.attemptHeld) {
-      return;
+  async function send(
+    workModeDefault?: FeedState['workModeOverride'],
+    message?: string,
+  ): Promise<boolean> {
+    if (state.commandBusy || state.attemptHeld || (message !== undefined && state.pending)) {
+      return false;
     }
 
     // A message to the open agent attempt keeps the attempt's agent, model and work mode.
@@ -638,7 +654,7 @@ export function createSessionFeed(
       !state.snapshot?.activeTurn &&
       state.attemptBlocked !== undefined
     ) {
-      return;
+      return false;
     }
 
     const request =
@@ -646,7 +662,7 @@ export function createSessionFeed(
       (attempt
         ? ({
             requestId: newId(),
-            message: state.draft,
+            message: message ?? state.draft,
             agentAttempt: { attemptId: attempt.attemptId },
             // The Runtime journals this with the owner message. If the running Turn is ending,
             // that captured mode decides the later queued continuation even after another change.
@@ -657,19 +673,23 @@ export function createSessionFeed(
           } satisfies StartTurn)
         : ({
             requestId: newId(),
-            message: state.draft,
+            message: message ?? state.draft,
             ...(state.modelOverride ? { modelId: state.modelOverride } : {}),
             ...(state.effortOverride ? { effort: state.effortOverride } : {}),
             ...(state.workModeOverride ?? workModeDefault),
           } satisfies StartTurn));
     if (!request.message.trim()) {
-      return;
+      return false;
     }
 
     if (utf8Bytes(request.message) > SessionLimits.messageBytes) {
       notify({ ...state, commandError: true, sendFailure: 'too-long' });
 
-      return;
+      return false;
+    }
+
+    if (message !== undefined) {
+      besideDraft = request.requestId;
     }
 
     try {
@@ -690,10 +710,11 @@ export function createSessionFeed(
     } catch {
       notify({ ...state, pending: request, commandError: true, sendFailure: 'unconfirmed' });
 
-      return;
+      return false;
     }
 
     sentSince ??= state.pending ? undefined : conversationPoint();
+    sendingDraft = isBesideDraft(request) ? undefined : request.message;
     // The stored draft keeps the message in front until it is accepted, for a view opened meanwhile.
     notify({
       ...state,
@@ -703,7 +724,7 @@ export function createSessionFeed(
         ...state.outgoing,
         outgoingMessage(request, sentSince ?? beforeNewestRequest(), !!state.snapshot?.activeTurn),
       ],
-      draft: withoutSent(request.message, state.draft),
+      draft: sendingDraft === undefined ? state.draft : withoutSent(sendingDraft, state.draft),
       commandBusy: true,
       commandError: false,
     });
@@ -720,7 +741,11 @@ export function createSessionFeed(
         throw new Error('Pending command cleanup could not be confirmed.');
       }
 
-      save(':draft', withoutSent(request.message, read(':draft')));
+      if (sendingDraft !== undefined) {
+        save(':draft', withoutSent(sendingDraft, read(':draft')));
+        sendingDraft = undefined;
+      }
+
       const next: FeedState = {
         ...state,
         sending: false,
@@ -742,6 +767,8 @@ export function createSessionFeed(
         // Queued until the agent's conversation shows it Delivered.
         void refreshAttempt();
       }
+
+      return true;
     } catch (error) {
       // A definite refusal (the server saw the command and said no) could never succeed when
       // replayed, so the Composer is released: the draft and overrides stay editable, the error
@@ -755,12 +782,13 @@ export function createSessionFeed(
         ...state,
         sending: false,
         outgoing: state.outgoing.filter((message) => message.entry.id !== request.requestId),
-        draft: withSent(request.message, state.draft),
+        draft: sendingDraft === undefined ? state.draft : withSent(sendingDraft, state.draft),
         commandBusy: false,
         // Archived elsewhere: a definite refusal with its own note, not the retry copy.
         commandError: !archived,
         archivedRefusal: archived || state.archivedRefusal,
       };
+      sendingDraft = undefined;
       const released = definite && releaseRetained(JSON.stringify(request));
       if (released) {
         delete next.pending;
@@ -781,6 +809,8 @@ export function createSessionFeed(
       }
 
       notify(next);
+
+      return false;
     }
   }
 
@@ -847,8 +877,8 @@ export function createSessionFeed(
   /**
    * The way out of a Send whose answer was lost (`unconfirmed`): re-reads the Session. When the
    * message arrived (a Turn runs, or a newer request entry is there) the same request is sent again,
-   * which only confirms it (it never runs twice); when it did not, the request is dropped and the
-   * draft is editable again. A read that fails keeps the request.
+   * which only confirms it (it never runs twice); when it did not, the request is dropped and its
+   * message is the draft again, unless it came from an artifact. A read that fails keeps the request.
    */
   async function checkUnconfirmed() {
     const request = state.pending;
@@ -890,7 +920,11 @@ export function createSessionFeed(
     const next: FeedState = {
       ...state,
       commandError: false,
-      draft: withSent(request.message, withoutSent(request.message, state.draft)),
+      // It was never in the draft. After a reload nobody knows that: it is not lost, and never put
+      // into another draft.
+      draft: !parseAnswerMessage(request.message)
+        ? withSent(request.message, withoutSent(request.message, state.draft))
+        : state.draft || (besideDraft === request.requestId ? '' : request.message),
     };
     delete next.pending;
     notify(next);
@@ -1028,7 +1062,7 @@ export function createSessionFeed(
     setDraft(draft: string) {
       save(
         ':draft',
-        state.sending && state.pending ? withSent(state.pending.message, draft) : draft,
+        sendingDraft === undefined ? draft : withSent(sendingDraft, draft),
       );
       notify({ ...state, draft });
     },

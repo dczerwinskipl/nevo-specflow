@@ -1,5 +1,6 @@
 import type { ConversationEntry, SessionSnapshot } from '@nevo/specflow-contracts/sessions';
 import type { ManagedSessionsApi } from '../../api';
+import { liveFixtureApi } from '../../managedSession.liveFeed.stories-support';
 import {
   artifactsSessionApi,
   artifactsSnapshot,
@@ -20,6 +21,7 @@ const standIn = `(() => {
   const theme = (value) => { root.dataset.theme = root.style.colorScheme = value; };
   theme(start.theme);
   root.dataset.view = start.view;
+  window.artifact = { answer: (text) => post({ type: 'answer', text }) };
   addEventListener('message', (event) => theme(event.data.theme));
   addEventListener('error', (event) => post({ type: 'error', reason: 'script', detail: event.message }));
   addEventListener('keydown', (event) => { if (event.key === 'Escape') post({ type: 'escape' }); });
@@ -39,6 +41,9 @@ h1{font-size:19px;margin:0 0 2px}p{margin:0 0 16px;color:var(--quiet)}
 .hours{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px}
 button{font:inherit;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:6px;background:var(--back);color:var(--ink);cursor:pointer}
 button[aria-pressed=true],button.main{background:var(--strong);color:var(--on-strong);border-color:var(--strong)}button:disabled{color:var(--quiet);border-style:dashed}
+fieldset{border:0;margin:0 0 20px;padding:0}fieldset:last-of-type{margin:0}legend{font-weight:600;padding:0;margin-bottom:8px}
+.options{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.options label{border:1px solid var(--line);border-radius:6px;min-height:44px;display:grid;place-items:center;cursor:pointer}.options input{position:absolute;opacity:0}.options label:has(:checked){outline:2px solid var(--ink);outline-offset:-1px;font-weight:600}.options label:has(:focus-visible){outline-offset:2px}
+.list label{display:flex;gap:10px;align-items:center;min-height:44px}.list input{width:18px;height:18px;margin:0;accent-color:var(--strong)}
 button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .end{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
 .room{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;border-top:1px solid var(--line)}.room small{color:var(--quiet);display:block;font-size:14px}`;
@@ -92,6 +97,25 @@ const broken = `${hourPicker(true)}<script>showOccupancy();</script>`;
 /** Its button leaves for another page, which the frame can never come back from. */
 const leaving = `<section data-screen><h1>Sala Brzoza</h1><p>Wtorek, 6 osób</p><button onclick="location.href='data:text/html,gone'">Szczegóły sali</button></section>`;
 
+const choice = (name: string, legend: string, layout: string, options: Record<string, string>) =>
+  `<fieldset><legend>${legend}</legend><div class="${layout}">${Object.entries(options)
+    .map(
+      ([label, said], index) =>
+        `<label><input type="radio" name="${name}" value="${said}" ${index === 1 ? 'checked' : ''}>${label}</label>`,
+    )
+    .join('')}</div></fieldset>`;
+/** Says what is chosen at the start and on every change, as the agent is told to. */
+const visitRules = `<form data-screen>${choice('until', 'Do kiedy pacjent może przełożyć wizytę?', 'options', { '2 godziny': '2 godzin', '24 godziny': '24 godzin', '48 godzin': '48 godzin' })}${choice('times', 'Ile razy może przełożyć tę samą wizytę?', 'options', { Raz: 'najwyżej raz', '2 razy': 'najwyżej 2 razy', 'Bez limitu': 'dowolnie wiele razy' })}${choice('none', 'Co pokazać, gdy lekarz nie ma wolnych terminów?', 'list', { 'Zapis na listę oczekujących': 'zapis na listę oczekujących', 'Terminy innych lekarzy tej specjalności': 'terminy innych lekarzy tej specjalności', 'Numer do rejestracji': 'numer do rejestracji' })}</form>
+<script>
+const form = document.querySelector('form');
+const say = () => {
+  const { until, times, none } = Object.fromEntries(new FormData(form));
+  window.artifact?.answer('Wizytę można przełożyć do ' + until + ' przed terminem, ' + times + '. Gdy lekarz nie ma wolnych terminów, pokaż ' + none + '.');
+};
+form.addEventListener('change', say);
+say();
+</script>`;
+
 const alone = { count: 0 };
 const html = (index: number, title: string, versions: readonly string[]): Fixture =>
   htmlArtifact(index, title, versions.map(framedDocument), alone);
@@ -101,6 +125,7 @@ export const htmlFixtures = {
   rooms: html(12, 'Lista sal', [roomList]),
   broken: html(13, 'Wybór godziny z zajętością', [broken]),
   leaving: html(14, 'Szczegóły sali', [leaving]),
+  rules: html(15, 'Zasady przekładania wizyty', [visitRules]),
 };
 const all = Object.values(htmlFixtures);
 
@@ -141,3 +166,27 @@ export function htmlSnapshot(
 
 export const htmlSessionApi = (snapshot: SessionSnapshot): ManagedSessionsApi =>
   artifactsSessionApi(() => all, snapshot);
+
+/** A Session that takes messages: each one is there at once, as its request. */
+export function answeringSessionApi(snapshot: SessionSnapshot) {
+  const sent: string[] = [];
+  const live = liveFixtureApi(snapshot, { base: htmlSessionApi(snapshot) });
+  const api: ManagedSessionsApi = {
+    ...live.api,
+    start: (_sessionId, { message }) => {
+      const request = snapshot.entries.findLast((entry) => entry.kind === 'request')!;
+      const turnId = `00000000-0000-4000-8000-0000000003${String(sent.push(message)).padStart(2, '0')}`;
+      live.push({
+        ...request,
+        id: `html-sent-${sent.length}`,
+        turnId,
+        ordinal: 100 + sent.length,
+        text: { text: message, complete: true },
+      });
+
+      return Promise.resolve({ turnId });
+    },
+  };
+
+  return { api, sent };
+}

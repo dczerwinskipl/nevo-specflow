@@ -45,6 +45,8 @@ interface FrameProps {
   theme: ArtifactFrameTheme;
   onSize?: ((size: FrameSize) => void) | undefined;
   onProblem?: ((problem: FrameProblem) => void) | undefined;
+  /** What the person chose in the content; `''` when nothing is, or once the content is gone. */
+  onAnswer?: ((text: string) => void) | undefined;
   /** Escape the content did not use, pressed while it had the focus. */
   onEscape?: (() => void) | undefined;
   /** The box that holds the frame, and may show only a part of it. */
@@ -60,6 +62,7 @@ function StartedFrame({
   theme,
   onSize,
   onProblem,
+  onAnswer,
   onEscape,
   boxClassName,
   boxStyle,
@@ -83,6 +86,7 @@ function StartedFrame({
     onShown();
   });
   const reportProblem = useEffectEvent((problem: FrameProblem) => onProblem?.(problem));
+  const reportAnswer = useEffectEvent((text: string) => onAnswer?.(text));
   const pressEscape = useEffectEvent(() => onEscape?.());
   const fail = useEffectEvent(() => onFailed());
 
@@ -97,7 +101,24 @@ function StartedFrame({
     let inView = false;
     let problem = false;
     let size: FrameSize | undefined;
+    let answer: string | undefined;
     let paint = 0;
+    // The last ones of a paint, however many the content sends.
+    const report = () => {
+      paint ||= requestAnimationFrame(() => {
+        paint = 0;
+        if (answer !== undefined) {
+          reportAnswer(answer);
+          answer = undefined;
+        }
+
+        if (size) {
+          reportSize(size);
+          size = undefined;
+          start.shown();
+        }
+      });
+    };
 
     const unanswered = setTimeout(() => fail(), UNANSWERED_MS);
     let silence: ReturnType<typeof setTimeout> | undefined;
@@ -134,13 +155,11 @@ function StartedFrame({
         heard = true;
         clearTimeout(unanswered);
         clearTimeout(silence);
-        // The last one of a paint, however many the content sends.
         size = message;
-        paint ||= requestAnimationFrame(() => {
-          paint = 0;
-          reportSize(size!);
-          start.shown();
-        });
+        report();
+      } else if (message?.type === 'answer') {
+        answer = message.text;
+        report();
       } else if (message?.type === 'error' && !problem) {
         problem = true;
         reportProblem({ reason: message.reason, detail: message.detail });
@@ -161,6 +180,7 @@ function StartedFrame({
       clearTimeout(unanswered);
       clearTimeout(silence);
       cancelAnimationFrame(paint);
+      reportAnswer('');
     };
   }, [address]);
 
@@ -206,7 +226,8 @@ function StartedFrame({
 /**
  * The one presentation of an HTML artifact, isolated from the application: in an answer, beside the
  * conversation, in the full preview and at its own address. What the content sends is untrusted; it
- * can change the size of its frame, show a line that it does not work, and close a preview.
+ * can change the size of its frame, show a line that it does not work, close a preview, and propose an
+ * answer that only the person sends.
  */
 export function ArtifactFrame({
   onStopped,

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useTheme } from '@nevo/ui';
 import { DisclosureToggle } from '../../../../../shared/actions/TextAction';
 import { useConversationPlace } from '../../conversation/conversationPlace';
+import { AnswerControl } from '../answer/AnswerControl';
 import type { ShownArtifact } from '../artifactsPanel';
 import { ArtifactFrame, FrameProblemNote, type FrameProblem } from './ArtifactFrame';
 
@@ -110,6 +111,7 @@ export function InlineHtml({
   const [windowHeight, setWindowHeight] = useState(0);
   const [open, setOpen] = useState(false);
   const [problem, setProblem] = useState<FrameProblem>();
+  const [answer, setAnswer] = useState('');
 
   const change = (apply: () => void, still: Element) =>
     place ? place.resizeAround(apply, still) : apply();
@@ -141,6 +143,7 @@ export function InlineHtml({
 
   const tall = height !== undefined && height > windowHeight * TALL_SHARE;
   const clipped = tall && !open;
+  const boxHeight = clipped ? Math.round(windowHeight * CUT_SHARE) : height;
   useFrameEntered(node, () => {
     if (clipped && node) {
       change(() => setOpen(true), node);
@@ -171,9 +174,10 @@ export function InlineHtml({
             theme={resolvedTheme}
             onSize={(size) => resize(size.height)}
             onProblem={setProblem}
+            onAnswer={setAnswer}
             onStopped={stop}
             boxStyle={{
-              height: clipped ? Math.round(windowHeight * CUT_SHARE) : height,
+              height: boxHeight,
               ...(clipped
                 ? { maskImage: 'linear-gradient(to bottom, #000 calc(100% - 5rem), transparent)' }
                 : {}),
@@ -192,6 +196,11 @@ export function InlineHtml({
           }
         />
       )}
+      <AnswerControl
+        shown={shown}
+        text={height === undefined ? '' : answer}
+        above={`${boxHeight} ${!!problem}`}
+      />
       {children(
         tall && (
           <DisclosureToggle

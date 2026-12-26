@@ -15,6 +15,8 @@ export interface DecisionTry {
 /** What only the Runtime knows about carrying decisions out. */
 export interface DecisionAutomation {
   readonly state: 'on' | 'paused' | 'off';
+  /** The Tasks automation runs while it is on; the owner may start another one themselves. */
+  readonly tasks?: readonly string[];
   /** By decision (`decide` event id). */
   readonly tries: ReadonlyMap<string, DecisionTry>;
 }

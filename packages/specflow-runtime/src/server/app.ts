@@ -317,7 +317,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
           openWorkflow: taskEngine.openWorkflow,
           sessions: () => sessionsHolder.runtime?.coordinator,
           agents: agentExecution.agentStepExecution,
-          automationState: (specId) => automation.stateOf(specId),
+          automationOf: (specId) => automation.read(specId),
           projectId: () => engine.context.project.projectId,
           log: app.log,
         })

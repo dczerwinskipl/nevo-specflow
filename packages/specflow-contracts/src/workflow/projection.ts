@@ -1837,7 +1837,7 @@ export const WorkflowActionsSchema = Type.Object({
           title: Type.String(),
           label: Type.Optional(Type.String()),
           feedback: Type.Union([Type.Literal('required'), Type.Literal('optional')]),
-          /** The step drafts Tasks (`produces: tasks`): new Tasks are added by returning to it. */
+          /** The step drafts Tasks (`produces: tasks`) and an agent may do it: new Tasks are added by returning to it. */
           producesTasks: Type.Optional(Type.Literal(true)),
         }),
       ),

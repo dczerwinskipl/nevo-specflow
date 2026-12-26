@@ -6014,6 +6014,7 @@
         "title_many": "Utwórz zadania z {{count}} notatek",
         "title_other": "Utwórz zadania z {{count}} notatki",
         "description": "Specyfikacja wróci do kroku „{{step}}”, a agent przygotuje w nim zadania.",
+        "descriptionHere": "Agent przygotuje zadania w kroku „{{step}}”, w którym specyfikacja już jest.",
         "guidance": "Wskazówki dla agenta (opcjonalnie)",
         "submit_one": "Utwórz zadanie",
         "submit_few": "Utwórz zadania",

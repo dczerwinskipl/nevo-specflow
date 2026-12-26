@@ -30,8 +30,10 @@ export interface DecisionSessionsFeatureOptions extends Omit<
 > {
   readonly engine: SpecFlowEngine;
   readonly openWorkflow: () => Promise<WorkflowDependencies>;
-  /** Whether automation of the Specification is on. */
-  readonly automationState: (specId: string) => Promise<AutomationState>;
+  /** Whether automation of the Specification is on, and for which Tasks. */
+  readonly automationOf: (
+    specId: string,
+  ) => Promise<{ readonly state: AutomationState; readonly tasks: readonly string[] }>;
   readonly projectId?: ProjectIdSource;
   readonly log: Pick<FastifyBaseLogger, 'warn'>;
 }
@@ -58,7 +60,7 @@ export function createDecisionSessionsFeature(
   /** For Sessions, when the claim of a Turn without an attempt settled. */
   readonly turnSettled: ReturnType<typeof createDecisionTurnCommit>;
 } {
-  const { engine, openWorkflow, automationState, projectId, log, ...dependencies } = options;
+  const { engine, openWorkflow, automationOf, projectId, log, ...dependencies } = options;
   const store = createDecisionStartStore(() =>
     join(engine.context.project.stateRoot, DECISION_SESSIONS_RELATIVE_DIR),
   );
@@ -90,12 +92,12 @@ export function createDecisionSessionsFeature(
     }),
     async decisionAutomation(specId) {
       try {
-        const [state, tries] = await Promise.all([
-          automationState(specId),
+        const [automation, tries] = await Promise.all([
+          automationOf(specId),
           decisions.tries(specId),
         ]);
 
-        return { state, tries };
+        return { ...automation, tries };
       } catch (error) {
         // Pages stay readable, and automation starts nothing for a decision it knows nothing about.
         log.warn({ err: error, specId }, 'The Sessions of the decisions cannot be read');

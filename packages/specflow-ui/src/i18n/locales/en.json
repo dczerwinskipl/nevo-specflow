@@ -6014,6 +6014,7 @@
         "title_many": "Create Tasks from {{count}} notes",
         "title_other": "Create Tasks from {{count}} notes",
         "description": "The Specification goes back to “{{step}}”, where an agent drafts the Tasks.",
+        "descriptionHere": "An agent drafts the Tasks in “{{step}}”, where the Specification already is.",
         "guidance": "For the agent (optional)",
         "submit_one": "Create Task",
         "submit_few": "Create Tasks",

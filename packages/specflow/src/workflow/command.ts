@@ -26,7 +26,7 @@ import {
   WorkflowError,
   type WorkflowSubject,
 } from '@nevo/specflow-engine';
-import { readAutomationState, readCurrentAgentBrief } from '@nevo/specflow-runtime';
+import { readAutomation, readCurrentAgentBrief } from '@nevo/specflow-runtime';
 import type { FindingEntry } from '@nevo/specflow-contracts/documents';
 import { namesArtifactHandOver } from '@nevo/specflow-contracts/sessions';
 import { Command, Option } from 'commander';
@@ -242,9 +242,9 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
       const text = await readCurrentAgentBrief({
         attempts: await openAgentAttempts(engine, {
           projectDocument: projectDocumentLookup(),
-          // The brief asks the owner directly unless automation runs the Tasks.
+          // The brief asks the owner directly unless automation runs the Task.
           decisionAutomation: async (id) => ({
-            state: await readAutomationState(engine.context.project.stateRoot, id),
+            ...(await readAutomation(engine.context.project.stateRoot, id)),
             tries: new Map(),
           }),
         }),

@@ -268,7 +268,7 @@ async function runtime(
     openWorkflow: open,
     sessions: () => coordinator,
     agents: agentExecution.agentStepExecution,
-    automationState: () => Promise.resolve(automation.state),
+    automationOf: () => Promise.resolve({ state: automation.state, tasks: [] }),
     log: { warn: (error: unknown) => expect(error).toBeUndefined() },
   });
   coordinator = createSessionCoordinator(

@@ -108,7 +108,7 @@ export interface BriefInput {
    * its path from the repository root. Absent: the brief points to `AGENTS.md` when there is one.
    */
   readonly repositoryInstructions?: string;
-  /** Automation runs the Specification's Tasks: a question would stop it. */
+  /** Automation runs this Task: a question would stop it. */
   readonly automated?: boolean;
 }
 
@@ -383,7 +383,7 @@ function verdictText(verdict: StepContext['finish']['transitions'][number]['verd
  * they can answer: in every step of the Specification (it prepares the work, so nothing starts from
  * an open question) and in a Task nobody automates. A question that may need a new design has the
  * option to escalate, and a decision request is what the agent leaves when the owner picks it. Only a
- * Task attempt while automation runs leaves one without asking, so it does not stop the other Tasks.
+ * Task that automation runs leaves one without asking, so it does not stop the other Tasks.
  */
 function ownerChoiceRows(
   scope: AgentWriteScope,
@@ -408,7 +408,7 @@ function ownerChoiceRows(
       [
         'The same, and an answer may need the solution designed again: a new business case to handle, for example, and not a rule of this work',
         'The same question, with one more option: escalate, so it is decided outside this step',
-        `When the owner picks it: \`notes add --decision\` with the question and your recommendation, complete what is already clear, then ${
+        `When the owner picks it: \`notes add --decision\`, or \`notes escalate\` when an open note asks it already, with the question and your recommendation, complete what is already clear, then ${
           escalating !== undefined
             ? `finish with ${escalating}, which suspends this Task`
             : 'finish and say in the feedback what waits for the decision'

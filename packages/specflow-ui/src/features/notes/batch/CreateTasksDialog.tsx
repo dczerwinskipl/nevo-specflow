@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  Alert,
   Button,
   Dialog,
   DialogBody,
@@ -15,7 +16,11 @@ import {
 import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 import { anotherAgentHelps, StartFailure } from '../../tasks/execution/decisions/StartFailure';
 import { RunDecisionDialog } from '../../tasks/execution/decisions/RunDecisionDialog';
-import { useCreateTasks, type TasksStep } from '../../tasks/execution/decisions/useCreateTasks';
+import {
+  TasksStepGoneError,
+  useCreateTasks,
+  type TasksStep,
+} from '../../tasks/execution/decisions/useCreateTasks';
 import { WorkflowRefusalAlert } from '../../tasks/execution/WorkflowRefusalAlert';
 import { focusInitial } from '../../tasks/execution/focusInitial';
 import { tasksRequest } from './tasksRequest';
@@ -46,14 +51,16 @@ export function CreateTasksDialog({
   const { t } = useTranslation();
   const formId = useId();
   const [guidance, setGuidance] = useState('');
-  const { create, returned, reset } = useCreateTasks(specId);
+  /** Only another agent can start: the owner chooses one. */
+  const [choosing, setChoosing] = useState(false);
+  const { create, returned, starting, reset } = useCreateTasks(specId);
   const open = notes.length > 0 && step !== undefined;
   const count = notes.length;
   const title = t('agentNotes.batch.createTasks.title', { count });
-  const choosing = open && create.isError && anotherAgentHelps(create.error);
   const close = () => {
     if (!create.isPending) {
       setGuidance('');
+      setChoosing(false);
       reset();
       onClose();
     }
@@ -63,7 +70,14 @@ export function CreateTasksDialog({
     if (step && !create.isPending) {
       create.mutate(
         { step: step.step, reason: tasksRequest(notes, guidance), ...(agent ? { agent } : {}) },
-        { onSuccess: close },
+        {
+          onSuccess: close,
+          onError: (error) => {
+            if (anotherAgentHelps(error)) {
+              setChoosing(true);
+            }
+          },
+        },
       );
     }
   };
@@ -83,7 +97,12 @@ export function CreateTasksDialog({
             </DialogTitle>
             <DialogDescription>
               {[
-                t('agentNotes.batch.createTasks.description', { step: step?.title ?? '' }),
+                t(
+                  step?.here
+                    ? 'agentNotes.batch.createTasks.descriptionHere'
+                    : 'agentNotes.batch.createTasks.description',
+                  { step: step?.title ?? '' },
+                ),
                 leftOut > 0 ? t('agentNotes.batch.leftOut', { count: leftOut }) : null,
               ]
                 .filter(Boolean)
@@ -93,7 +112,11 @@ export function CreateTasksDialog({
           <DialogBody>
             <form id={formId} noValidate onSubmit={submit} className="grid gap-5">
               {create.error ? (
-                returned ? (
+                create.error instanceof TasksStepGoneError ? (
+                  <Alert role="alert" tone="attention">
+                    {t('workflowExecution.refusal.stateChanged')}
+                  </Alert>
+                ) : starting ? (
                   <StartFailure error={create.error} />
                 ) : (
                   <WorkflowRefusalAlert error={create.error} />
@@ -129,7 +152,7 @@ export function CreateTasksDialog({
       </Dialog>
       <RunDecisionDialog
         specId={specId}
-        title={choosing ? title : undefined}
+        title={open && choosing ? title : undefined}
         pending={create.isPending}
         error={create.error}
         onStart={send}

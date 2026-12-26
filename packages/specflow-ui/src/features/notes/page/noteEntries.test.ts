@@ -211,6 +211,10 @@ describe('note entries', () => {
     expect([...groupToggled(many, both, rest)]).toEqual(['note-0']);
     // Some ticked: the rest of the group joins them.
     expect(groupToggled(rest, new Set(['note-3']), rest).size).toBe(AGENT_NOTE_BATCH_MAX);
+    // A tick the search hides stays while there is room for it.
+    const found = rest.slice(0, 2);
+    expect([...groupToggled(found, one, found)]).toEqual(['note-0', 'note-1', 'note-2']);
+    expect([...groupToggled(rest, one, rest)]).not.toContain('note-0');
   });
 
   it('is a conflict when two places planned the note in different Tasks', () => {

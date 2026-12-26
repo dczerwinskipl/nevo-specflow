@@ -4,6 +4,7 @@ import type {
   AgentStepExecutionRequest,
   WorkflowActionProjection,
 } from '@nevo/specflow-contracts/workflow';
+import { AGENT_OWNER_NOTE_MAX_LENGTH } from '@nevo/specflow-contracts/documents';
 import { useAppServices } from '../../../../app/useAppServices';
 import { sendRetained, type RequestAttempt } from '../../../../shared/operations/retainedRequest';
 import { writeOutcomeUnknown } from '../../../../shared/http/apiErrorCode';
@@ -14,10 +15,12 @@ import { useOpenSession } from '../agent/useOpenSession';
 export interface TasksStep {
   readonly step: string;
   readonly title: string;
+  /** The run waits at that step already: nothing goes back. */
+  readonly here?: true;
 }
 
 /**
- * The step a return to which drafts new Tasks (`produces: tasks`), as the workflow declares it.
+ * The step in which an agent drafts new Tasks (`produces: tasks`), as the workflow declares it.
  * None while an agent's attempt or a result that waits for the owner would be ended by the return.
  */
 export function tasksStepOf(
@@ -36,16 +39,30 @@ export function tasksStepOf(
 
   const target = offer.targets.find((candidate) => candidate.producesTasks);
 
-  return target && { step: target.step, title: target.title || target.step };
+  return (
+    target && {
+      step: target.step,
+      title: target.title || target.step,
+      ...(waitsAt(projection, target.step) ? { here: true as const } : {}),
+    }
+  );
 }
+
+/** Creating Tasks is no longer possible as the dialog said; nothing was started. */
+export class TasksStepGoneError extends Error {}
 
 type Agent = Pick<AgentStepExecutionRequest, 'provider' | 'model' | 'effort'>;
 type Retained = Record<string, unknown> & { requestId: string };
+type StartBody = Omit<AgentStepExecutionRequest, 'requestId'>;
+
+const waitsAt = ({ position }: WorkflowActionProjection, step: string) =>
+  position.kind === 'ready' && position.next?.step.id === step;
 
 /**
  * New Tasks in one go: the run returns to the step that drafts them, with what they are for as its
- * feedback, and the step's agent starts; its Session opens. A repeat never returns twice: when the
- * run already waits at that step, only the agent is started.
+ * feedback, and the step's agent starts; its Session opens. When the run waits at that step already,
+ * the agent gets it as the owner's message instead, so the feedback the step was sent back with stays.
+ * A repeat after this dialog's own return only starts the agent.
  */
 export function useCreateTasks(specId: string) {
   const { taskAuthoringApi, workflowExecutionApi } = useAppServices();
@@ -53,9 +70,41 @@ export function useCreateTasks(specId: string) {
   const openSession = useOpenSession();
   /** The return was made: what is left is the agent. */
   const [returned, setReturned] = useState(false);
-  const [attempt] = useState<{ current: RequestAttempt<Retained> | null }>(() => ({
-    current: null,
-  }));
+  /** What was sent last was the agent's start: an error is about it. */
+  const [starting, setStarting] = useState(false);
+  const [sent] = useState<{
+    current: RequestAttempt<Retained> | null;
+    body?: StartBody;
+    returned?: boolean;
+  }>(() => ({ current: null }));
+
+  /** Where the run has to be for the start; gives what the return did not tell the agent. */
+  const prepare = async (step: string, reason: string): Promise<string | undefined> => {
+    if (sent.returned) {
+      return undefined;
+    }
+
+    const projection = await taskAuthoringApi.specificationActions(specId);
+    if (tasksStepOf(projection)?.step !== step) {
+      throw new TasksStepGoneError();
+    }
+
+    if (waitsAt(projection, step) && reason.length <= AGENT_OWNER_NOTE_MAX_LENGTH) {
+      return reason;
+    }
+
+    const result = await workflowExecutionApi.returnTo({ specId }, { step, reason });
+    if (result.kind === 'return-requested') {
+      // An agent started meanwhile: the run returns once it has stopped.
+      throw new TasksStepGoneError();
+    }
+
+    sent.returned = true;
+    setReturned(true);
+
+    return undefined;
+  };
+
   const create = useMutation({
     mutationFn: async ({
       step,
@@ -66,22 +115,31 @@ export function useCreateTasks(specId: string) {
       readonly reason: string;
       readonly agent?: Agent;
     }) => {
-      const { position } = await taskAuthoringApi.specificationActions(specId);
-      const there = position.kind === 'ready' && position.next?.step.id === step;
-      if (!there && attempt.current === null) {
-        await workflowExecutionApi.returnTo({ specId }, { step, reason });
+      // A start whose answer was lost is sent again as it was.
+      if (sent.current === null || agent || !sent.body) {
+        setStarting(false);
+        const message = await prepare(step, reason);
+        setStarting(true);
+        const option = agent
+          ? undefined
+          : (await workflowExecutionApi.checkAgentExecution({ specId })).agent;
+        sent.body = {
+          expected: { step },
+          session: (option?.kind === 'available' ? option.session?.preferred : undefined) ?? {
+            kind: 'fresh',
+          },
+          ...agent,
+          ...(message !== undefined ? { message } : {}),
+        };
       }
 
-      setReturned(true);
+      const body = sent.body;
 
       return sendRetained(
-        attempt,
-        { expected: { step }, ...agent },
+        sent,
+        body,
         ({ requestId }) =>
-          workflowExecutionApi.startAgentExecution(
-            { specId },
-            { requestId, expected: { step }, ...agent },
-          ),
+          workflowExecutionApi.startAgentExecution({ specId }, { requestId, ...body }),
         'requestId',
         (error) => !writeOutcomeUnknown(error),
       );
@@ -93,9 +151,13 @@ export function useCreateTasks(specId: string) {
   return {
     create,
     returned,
+    starting,
     reset: () => {
-      attempt.current = null;
+      sent.current = null;
+      delete sent.body;
+      delete sent.returned;
       setReturned(false);
+      setStarting(false);
       create.reset();
     },
   };

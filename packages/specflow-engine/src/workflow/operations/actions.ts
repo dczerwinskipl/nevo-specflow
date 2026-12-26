@@ -881,7 +881,7 @@ export interface WorkflowActions {
       readonly label?: string;
       /** Whether the return needs a reason (its feedback). */
       readonly feedback: 'required' | 'optional';
-      /** The step drafts Tasks (`produces: tasks`). */
+      /** The step drafts Tasks (`produces: tasks`) and an agent may do it. */
       readonly producesTasks?: true;
     }[];
     /** As `start.unavailable`. */
@@ -2256,10 +2256,15 @@ function returnTargets(definition: WorkflowDefinition, run: WorkflowRun) {
     }));
 }
 
+/** An agent may draft Tasks in the step. */
 function producesTasks(definition: WorkflowDefinition, stepId: string): boolean {
   const step = stepOf(definition, stepId);
 
-  return step.kind === 'work' && step.annotations.produces === 'tasks';
+  return (
+    step.kind === 'work' &&
+    step.annotations.produces === 'tasks' &&
+    step.executors.includes('agent')
+  );
 }
 
 /** The task types the policy allows whose workflow is a defined Task workflow. */

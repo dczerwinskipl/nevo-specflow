@@ -236,7 +236,9 @@ Resolve, Reject). An ended Specification has no checkboxes.
   opens. The dialog names the step first. It is offered when that return is possible now
   (`actions.return.targets[].producesTasks`) and no agent's attempt or result would be cut off by it;
   otherwise the bar's button is **Give to Task**. When the return was made and the agent could not
-  start, a repeat starts only the agent. A single note's details offer the same as their main action,
+  start, a repeat starts only the agent. When the Specification waits at that step already, nothing
+  returns: the agent gets the notes and the guidance as the owner's message, beside the feedback the
+  step was sent back with. The agent works in the Session its start check prefers. A single note's details offer the same as their main action,
   with Give to Task in the menu. Where Give to Task finds no Task that can take the notes, its
   dialog offers Create Tasks instead.
 - One request changes all selected notes with one outcome (`POST /api/specs/:specId/notes/changes`).

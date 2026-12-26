@@ -32,21 +32,20 @@ export function groupToggled(
   group: readonly AgentNoteEntry[],
 ): ReadonlySet<string> {
   const ids = group.filter(isSelectable).map((entry) => entry.note.id);
-  // Ticks a search hides are no part of the change, so they take no room either.
   const shown = listed
     .filter((entry) => ticked.has(entry.note.id) && isSelectable(entry))
     .map((entry) => entry.note.id);
   const others = shown.filter((id) => !ids.includes(id));
   const room = AGENT_NOTE_BATCH_MAX - others.length;
   const chosen = ids.filter((id) => ticked.has(id));
-  if (chosen.length >= Math.min(ids.length, room)) {
-    return new Set(others);
-  }
+  const result =
+    chosen.length >= Math.min(ids.length, room)
+      ? others
+      : [...others, ...[...chosen, ...ids.filter((id) => !ticked.has(id))].slice(0, room)];
+  // Ticks a search hides stay as long as there is room: they are no part of a change made now.
+  const hidden = [...ticked].filter((id) => !shown.includes(id));
 
-  return new Set([
-    ...others,
-    ...[...chosen, ...ids.filter((id) => !ticked.has(id))].slice(0, room),
-  ]);
+  return new Set([...hidden.slice(0, AGENT_NOTE_BATCH_MAX - result.length), ...result]);
 }
 
 /**

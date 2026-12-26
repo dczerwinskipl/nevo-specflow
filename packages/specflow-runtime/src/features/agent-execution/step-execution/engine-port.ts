@@ -330,7 +330,10 @@ async function renderedBrief(
   const sections = composeAgentBrief({
     context,
     scope,
-    automated: automation?.state === 'on',
+    automated:
+      scope.taskId !== undefined &&
+      automation?.state === 'on' &&
+      (automation.tasks ?? []).includes(scope.taskId),
     ...(interruptedTurn ? { interruptedTurn } : {}),
     ...(agentInstructions !== undefined ? { repositoryInstructions: agentInstructions } : {}),
   });

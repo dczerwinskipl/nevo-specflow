@@ -117,7 +117,8 @@ The handoff is one result, so a newer review replaces an older one. What must no
 
 - **Input limits.** Finish and return input must fit the stored records. Feedback has at most 16 384
   characters, and a finish names at most 100 artifacts of 1 to 1 000 characters each. Input that does
-  not fit is rejected with `WORKFLOW_INPUT_INVALID` before anything changes. The limits live in
+  not fit is rejected with `WORKFLOW_INPUT_INVALID` before anything changes. An artifact an agent hands
+  over is recorded as the path of the document it became. The limits live in
   `workflow/limits.ts`, the single source for these checks and for the codec.
 - **History size.** A run holds any number of attempts and return records; no operation is refused
   because of the length of the history. See

@@ -446,4 +446,7 @@ specification` on `breakdown` (it applies to every breakdown result: its `propos
   its journal and transitions are unchanged and no attempt commit is made. A `drafts` gate is judged
   on the change's own working set (`ExecutionWorkingSet`), so it sees the state that change would
   write, not the state before it; a `notes` gate folds the notes with that working set's Tasks
-  (`gateNotesOf(store, base, planned)`).
+  (`gateNotesOf(store, base, planned)`). A `document` gate on the subject of an agent's finish counts
+  the documents that finish hands over, before they are written
+  ([agent step execution](../runtime/agent-step-execution.md)); its refusal for a missing document names
+  that way beside `specs documents add`.

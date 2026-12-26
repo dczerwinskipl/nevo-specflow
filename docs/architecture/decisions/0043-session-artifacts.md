@@ -12,7 +12,7 @@ summary: >
   one that only reads, gets a port with three operations: publish, list and read. The port is not the
   broker of agent step execution. References from Sessions are the only thing that keeps an artifact,
   a person reads it only through a Session they may view, and each provider carries the same three
-  tools in the way it supports. HTML is untrusted: it runs only in a sandboxed frame, isolated by the
+  tools in the way it supports. It becomes a file of the project only as an output of a workflow step. HTML is untrusted: it runs only in a sandboxed frame, isolated by the
   headers of its own response, with no SpecFlow operation, token or cookie.
 related:
   - architecture.ai.provider-boundary
@@ -25,7 +25,8 @@ related:
 
 ## Status
 
-Current. Owner decisions of 2026-12-25; decisions 8 to 10 were added with HTML. The contract, with its
+Current. Owner decisions of 2026-12-25; decisions 8 to 10 were added with HTML, decisions 11 and 12 on
+2026-12-26 with the documents made from artifacts. The contract, with its
 limits and exact headers, is in the specification of session artifacts
 ([PR 2](../../ideas/session-artifacts/README.md#contract-of-pr-2),
 [PR 3](../../ideas/session-artifacts/README.md#contract-of-pr-3)).
@@ -83,6 +84,15 @@ tied to its own account or its own application.
     downloaded as a working file, although only Chrome and Edge know `Connection-Allowlist`. In Firefox, in
     Safari and in an exported file a hostile script could send what is in the proposal, or typed into it,
     over WebRTC. It reaches neither SpecFlow, the account nor other files (#524).
+11. **An artifact becomes a file of the project only with the finish of a workflow step.** The agent names the
+    version and the path in `workflow finish`. The Runtime reads the version for the Session of the Turn, and
+    the Engine writes a document of the step's own Specification or Task through the one document writer
+    ([ADR 0016](0016-engine-owned-document-commits.md)). A finish that is refused when it is judged writes nothing.
+    The document is a copy with the address of its version as `origin`; the artifact stays as it is. When
+    the owner sends the step back, the document stays as an uncommitted file of the attempt, as any other
+    work of the agent does.
+12. **An HTML document is as untrusted as an HTML artifact.** The application shows it only in the same
+    frame, with the same headers, whoever wrote the file. Its plain address answers text.
 
 ## Consequences
 
@@ -95,8 +105,12 @@ tied to its own account or its own application.
   is published.
 - An endless loop in a proposal can freeze the whole page in a browser that runs the frame in the same
   process, such as Firefox.
-- An artifact is not a document of the project. Handing an accepted version over to the Specification is
-  a later step, through the Engine.
+- A document made from an artifact does not follow it: a newer version has to be handed over again, and it
+  replaces the content of the document.
+- The Engine has no model of artifacts and no setting for them. Which documents a step has to leave stays a
+  matter of its gates.
+- A refusal after the documents were written, for example because the owner ended the attempt in that moment,
+  leaves them as uncommitted files.
 
 ## Rejected
 

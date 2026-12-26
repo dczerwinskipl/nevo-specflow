@@ -225,6 +225,9 @@ function repositoryBlocker(blocker: CloseRepositoryBlocker): RepositoryBlocker {
         otherBranches: [...blocker.otherBranches],
         otherBranchCount: blocker.otherBranchCount,
       };
+    case 'other-specification-changes':
+    case 'merge-conflict':
+      return { ...blocker, paths: [...blocker.paths] };
     default:
       return { ...blocker };
   }

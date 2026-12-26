@@ -41,6 +41,8 @@ describe('planArchiveMove, the file limit', () => {
   it('counts every other file', async () => {
     await add('.', ['1.md', '2.md', '3.md']);
 
-    await expect(planArchiveMove(root, plan)).rejects.toThrow('file limit exceeded');
+    await expect(planArchiveMove(root, plan)).rejects.toMatchObject({
+      repository: [{ kind: 'specification-folder', reason: 'too-many-files' }],
+    });
   });
 });

@@ -35,6 +35,13 @@ describe('Close refusal contract', () => {
         { kind: 'integration-target-branch', expectedBranch: 'main', branch: 'feature' },
         { kind: 'git-operation-in-progress', checkout: 'integration-target' },
         { kind: 'branch-detached', checkout: 'specification' },
+        {
+          kind: 'other-specification-changes',
+          paths: ['specs/active/other/overview.md'],
+          count: 1,
+        },
+        { kind: 'specification-folder', reason: 'ignored-files', path: 'specs/active/a/x.log' },
+        { kind: 'target-behind-upstream', branch: 'main', upstream: 'origin/main' },
       ],
     };
 

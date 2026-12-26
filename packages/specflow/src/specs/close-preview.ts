@@ -26,6 +26,11 @@ export function withoutGitLines(checkout: 'primary' | 'linked'): string[] {
     : [ARCHIVED_WITHOUT_GIT];
 }
 
+/** The human line of a Specification Close whose content was already merged outside SpecFlow. */
+export function contentOnTargetLine(targetBranch: string): string {
+  return `${targetBranch} already has the content of this branch: only the archive is new, and a merge commit is created.`;
+}
+
 /**
  * `specs close --preview` and `specs worktree close --preview`: the read-only plan, refused with
  * `CLOSE_BLOCKED` exactly where Close would refuse, listing the workflow blockers and the agent

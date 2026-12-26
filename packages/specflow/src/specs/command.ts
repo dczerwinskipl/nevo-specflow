@@ -34,6 +34,7 @@ import { engineAt } from '../engine-at';
 import { reportingRefusals } from '../documents/report';
 import {
   ARCHIVED_WITHOUT_GIT,
+  contentOnTargetLine,
   previewCloseForCli,
   reportingRepositoryBlockers,
   withoutGitLines,
@@ -404,6 +405,14 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
                 plan.merge.reason === 'git-off'
               ) {
                 withoutGitLines(plan.merge.checkout).forEach(stderrOf(context));
+              }
+
+              if (
+                !options.json &&
+                plan.merge.status === 'integrates' &&
+                plan.merge.contentOnTarget
+              ) {
+                stderrOf(context)(contentOnTargetLine(plan.merge.targetBranch));
               }
 
               // The agents' discarded work Close deletes for good (ADR 0037), named by the preview

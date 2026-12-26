@@ -1,0 +1,105 @@
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+
+import { afterAll, beforeAll, expect, it } from 'vitest';
+
+import { branchProblems, type BranchToMerge } from '../../src/specs/lifecycle/admission/checks';
+import { commitStaged, createGitTestProject, git } from '../support/git-project';
+
+/** One repository; every case branches from `base` and compares commits only. */
+let root: string;
+let base: string;
+
+beforeAll(async () => {
+  root = await createGitTestProject('close-admission-Ż ', 'runtime: {}\n');
+  base = await commitOn('main', {
+    'specs/active/own/overview.md': 'own\n',
+    'specs/active/other/overview.md': 'other\n',
+    'shared.txt': 'base\n',
+  });
+});
+
+afterAll(async () => {
+  await rm(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 250 });
+});
+
+/** Commits `files` on `branch`, created at `from` when it is new; returns the commit. */
+async function commitOn(branch: string, files: Record<string, string>, from = 'HEAD') {
+  git(root, 'switch', '-q', '-C', branch, from);
+  for (const [path, content] of Object.entries(files)) {
+    await mkdir(dirname(join(root, path)), { recursive: true });
+    await writeFile(join(root, path), content);
+    git(root, 'add', '--', path);
+  }
+
+  commitStaged(root, 'change ' + branch);
+
+  return git(root, 'rev-parse', 'HEAD');
+}
+
+async function blockers(source: string, target: string, kind: BranchToMerge['kind']) {
+  const problems = await branchProblems({
+    kind,
+    root,
+    source,
+    target,
+    targetBranch: 'main',
+    specifications: [{ slug: 'own', location: 'active' }],
+  });
+
+  return problems.flatMap((problem) => problem.repository);
+}
+
+it('reports a foreign Specification, the configuration and the conflicts at once', async () => {
+  const source = await commitOn(
+    'feature',
+    {
+      'specs/active/own/overview.md': 'own, changed\n',
+      'specs/active/other/overview.md': 'other, changed\n',
+      '.nevo/config.yaml': 'runtime: {}\n# changed\n',
+      'shared.txt': 'feature\n',
+    },
+    base,
+  );
+  const target = await commitOn('main', { 'shared.txt': 'main\n' }, base);
+
+  expect(await blockers(source, target, 'specification-close')).toEqual([
+    {
+      kind: 'other-specification-changes',
+      paths: ['specs/active/other/overview.md'],
+      count: 1,
+    },
+    { kind: 'project-config-changed' },
+    { kind: 'merge-conflict', paths: ['shared.txt'], count: 1 },
+  ]);
+});
+
+it('reports a clean merge that would change the files of the closing Specification', async () => {
+  const source = await commitOn('feature', { 'code.ts': 'feature\n' }, base);
+  const target = await commitOn('main', { 'specs/active/own/overview.md': 'from main\n' }, base);
+
+  expect(await blockers(source, target, 'worktree-close')).toEqual([
+    { kind: 'merge-conflict', paths: ['specs/active/own/overview.md'], count: 1 },
+  ]);
+});
+
+it('recognizes content merged outside SpecFlow, on the target or only on its upstream', async () => {
+  const merged = {
+    'specs/active/own/overview.md': 'own, changed\n',
+    'specs/active/other/overview.md': 'other, changed\n',
+  };
+  const source = await commitOn('feature', merged, base);
+  const squashed = await commitOn('main', { ...merged, 'later.txt': 'main\n' }, base);
+
+  expect(await blockers(source, squashed, 'worktree-close')).toEqual([{ kind: 'already-merged' }]);
+  expect(await blockers(source, squashed, 'specification-close')).toEqual([]);
+
+  git(root, 'update-ref', 'refs/remotes/origin/main', squashed);
+  git(root, 'config', 'remote.origin.url', root);
+  git(root, 'config', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*');
+  git(root, 'config', 'branch.main.remote', 'origin');
+  git(root, 'config', 'branch.main.merge', 'refs/heads/main');
+  expect(await blockers(source, base, 'specification-close')).toEqual([
+    { kind: 'target-behind-upstream', branch: 'main', upstream: 'origin/main' },
+  ]);
+});

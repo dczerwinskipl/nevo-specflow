@@ -1,14 +1,14 @@
-import { lstat, mkdir, readFile, readdir, realpath, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
-import { parse, stringify } from 'yaml';
+import { parse } from 'yaml';
 
 import type { SpecFlowEngine } from '../../application';
 import { executeGitMutation } from '../../git/mutation';
 import { executeGit } from '../../git/process';
 import { publishCloseCheckpoint } from './close/checkpoint';
-import { ARCHIVE_FILES_MAX, ARCHIVE_FILE_MAX_BYTES, CLOSE_JOURNAL_GUARD_BYTES } from './limits';
+import { CLOSE_JOURNAL_GUARD_BYTES } from './limits';
 import {
   inspectRegisteredWorkspace,
   readWorkspaceRegistry,
@@ -20,8 +20,15 @@ import {
   siblingSpecificationDirectories,
 } from './preflight';
 import { readableAttemptCommitHolds } from '../documents/attempt-commit-hold';
-import { isHistoryPathOf, isExecutionStatePathOf } from '../execution-paths';
-import { disabledIntegrationHooksDirectory } from './git/scratch';
+import { isExecutionStatePathOf } from '../execution-paths';
+import {
+  absent,
+  archivableFiles,
+  archivedManifestText,
+  assertVersionedArchiveSource,
+  inspectArchiveSource,
+} from './admission/archive-source';
+import { disabledIntegrationHooksDirectory } from './git/scratch-directories';
 import { readCloseJournal } from './journal/store';
 import {
   CloseOperationError,
@@ -48,57 +55,20 @@ function invalid(message: string): CloseOperationError {
   return new CloseOperationError('CLOSE_PREFLIGHT', message);
 }
 
-async function expectedFile(path: string): Promise<Buffer> {
-  const stat = await lstat(path);
-  if (!stat.isFile() || stat.isSymbolicLink()) {
-    throw invalid('Archive source contains redirected/non-file data.');
+async function hashedFiles(
+  root: string,
+  files: readonly string[],
+): Promise<CloseArchiveInventory[]> {
+  const inventory: CloseArchiveInventory[] = [];
+  for (const relativePath of files) {
+    inventory.push({ relativePath, sha256: sha256Hex(await readFile(join(root, relativePath))) });
   }
 
-  if (stat.size > ARCHIVE_FILE_MAX_BYTES) {
-    throw invalid('Archive source file exceeds bounded inventory size.');
-  }
-
-  return readFile(path);
+  return inventory;
 }
 
 async function physicalInventory(root: string, relative: string): Promise<CloseArchiveInventory[]> {
-  const folder = join(root, relative);
-  const stat = await lstat(folder);
-  if (!stat.isDirectory() || stat.isSymbolicLink() || (await realpath(folder)) !== folder) {
-    throw invalid('Archive directory is missing or redirected.');
-  }
-
-  const files: CloseArchiveInventory[] = [];
-  let counted = 0;
-  async function visit(rel: string): Promise<void> {
-    for (const e of await readdir(join(root, rel), { withFileTypes: true })) {
-      if (e.isSymbolicLink() || (!e.isDirectory() && !e.isFile())) {
-        throw invalid('Archive inventory contains a symlink or special file.');
-      }
-
-      const path = rel + '/' + e.name;
-      if (e.isDirectory()) {
-        await visit(path);
-      } else {
-        if (!isHistoryPathOf(relative, path)) {
-          counted += 1;
-          if (counted > ARCHIVE_FILES_MAX) {
-            throw invalid('Archive inventory file limit exceeded.');
-          }
-        }
-
-        files.push({ relativePath: path, sha256: sha256Hex(await expectedFile(join(root, path))) });
-      }
-    }
-  }
-
-  await visit(relative);
-
-  // The durable journal validator orders portable paths by code-unit order,
-  // not locale collation (which may disagree for punctuation or case).
-  return files.sort((a, b) =>
-    a.relativePath < b.relativePath ? -1 : a.relativePath > b.relativePath ? 1 : 0,
-  );
+  return hashedFiles(root, await archivableFiles(root, relative));
 }
 
 async function git(root: string, args: readonly string[]): Promise<string> {
@@ -144,20 +114,6 @@ async function assertNoUnexpectedDirtyPaths(
   }
 }
 
-async function absent(path: string): Promise<boolean> {
-  try {
-    await lstat(path);
-
-    return false;
-  } catch (e) {
-    if (typeof e === 'object' && e !== null && 'code' in e && e.code === 'ENOENT') {
-      return true;
-    }
-
-    throw e;
-  }
-}
-
 function destinationPath(inventory: CloseArchiveMove, old: string): string {
   return inventory.destinationPath + old.slice(inventory.sourcePath.length);
 }
@@ -192,17 +148,6 @@ async function archiveCommitPaths(
       ...archive.files.map((file) => destinationPath(archive, file.relativePath)),
     ]),
   ].sort();
-}
-
-/**
- * The archived manifest: the parsed source without the legacy `status` key (archived is the
- * `specs/archive` location, not a field), so `archetype`, `documents`, `folders` and any unknown
- * top-level key survive archival unchanged.
- */
-export function archivedManifestText(parsed: object): string {
-  const { status: _legacy, ...manifest } = parsed as Record<string, unknown>;
-
-  return stringify(manifest);
 }
 
 export async function assertArchivedFiles(root: string, archive: CloseArchiveMove): Promise<void> {
@@ -242,52 +187,17 @@ async function publish(
   });
 }
 
-/**
- * The archive move of the active Specification `plan` names in the checkout at `root`, refused
- * before any effect: an existing destination, a missing or redirected source, a file that is not a
- * regular file, an obsolete `change.yaml`, a manifest of another Specification. Returns the move
- * and the archived manifest text it writes.
- */
+/** The archive move of a source {@link inspectArchiveSource} accepts, with the hash of every file. */
 export async function planArchiveMove(
   root: string,
   plan: { readonly specId: string; readonly slug: string },
 ): Promise<{ readonly move: CloseArchiveMove; readonly archivedManifest: string }> {
-  const oldPath = 'specs/active/' + plan.slug;
-  const newPath = 'specs/archive/' + plan.slug;
-  if (!(await absent(join(root, newPath)))) {
-    throw invalid('Archive destination already exists; never overwrite.');
-  }
-
-  const files = await physicalInventory(root, oldPath);
-  if (!files.some((x) => x.relativePath === oldPath + '/specification.yaml')) {
-    throw invalid('Canonical specification.yaml missing.');
-  }
-
-  if (files.some((x) => x.relativePath.endsWith('/change.yaml'))) {
-    throw invalid('Obsolete change.yaml cannot be archived.');
-  }
-
-  const sourceManifest = await readFile(join(root, oldPath, 'specification.yaml'), 'utf8');
-  const parsed = parse(sourceManifest) as unknown;
-  if (
-    typeof parsed !== 'object' ||
-    parsed === null ||
-    Array.isArray(parsed) ||
-    !('spec_id' in parsed) ||
-    parsed.spec_id !== plan.specId ||
-    !('id' in parsed) ||
-    parsed.id !== plan.slug
-  ) {
-    throw invalid('Canonical source manifest identity cannot be proved.');
-  }
-
-  const archivedManifest = archivedManifestText(parsed);
+  const { files, archivedManifest, ...paths } = await inspectArchiveSource(root, plan);
 
   return {
     move: {
-      sourcePath: oldPath,
-      destinationPath: newPath,
-      files,
+      ...paths,
+      files: await hashedFiles(root, files),
       archivedManifestSha256: sha256Hex(archivedManifest),
     },
     archivedManifest,
@@ -469,28 +379,12 @@ export async function archiveSpecificationWithCommit(
   }
 
   const { move, archivedManifest } = await planArchiveMove(source.root, record.plan);
-  const files = move.files;
-
-  // Explicitly disallow ignored/untracked files: every physical file must be
-  // indexed in Git at the pinned commit, including ancillary directories. The
-  // only exception is the Specification's execution state, which may be
-  // untracked (a new Task) or removed (a removed Task) and is committed here.
-  const tracked = new Set(
-    (await gitRaw(source.root, ['ls-files', '-z', '--', oldPath])).split('\0').filter(Boolean),
+  await assertVersionedArchiveSource(
+    source.root,
+    oldPath,
+    move.files.map((file) => file.relativePath),
+    await listUncleanPaths(source.root),
   );
-  const untracked = new Set(
-    (await listUncleanPaths(source.root))
-      .filter((entry) => entry.status === '??')
-      .map((entry) => entry.path),
-  );
-  const physical = new Set(files.map((file) => file.relativePath));
-  const execution = (path: string): boolean => isExecutionStatePathOf(oldPath, path);
-  if (
-    [...physical].some((path) => !tracked.has(path) && !(untracked.has(path) && execution(path))) ||
-    [...tracked].some((path) => !physical.has(path) && !execution(path))
-  ) {
-    throw invalid('Archive directory contains ignored or non-versioned data.');
-  }
 
   const archive: CloseArchiveEvidence = { sourceCommit: source.head, ...move };
   const initiated = await publish(engine, record, {

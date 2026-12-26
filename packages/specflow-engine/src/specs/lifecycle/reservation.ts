@@ -21,6 +21,7 @@ import {
 } from './model';
 import { readCloseJournal, publishCloseJournal } from './journal/store';
 import { assertResourcesAvailable } from './resources';
+import { checkoutRemovedByClose, requireQuietCheckout } from './checkout-quiescence';
 import {
   previewCloseOperation,
   siblingSpecificationDirectories,
@@ -98,6 +99,12 @@ async function admitClosePlan(
   plan: ClosePlan,
   options: ReserveCloseOptions,
 ): Promise<{ readonly journal: CloseJournal; readonly existing: boolean }> {
+  // Before any effect. The Close asks again once it is reserved: a Turn may start in between.
+  const removed = checkoutRemovedByClose(plan);
+  if (removed) {
+    await requireQuietCheckout(engine, removed);
+  }
+
   // Document commits of every checkout the Close owns are flushed before the lock is taken (Git runs
   // here, never inside the lock); what is still pending, failed or abandoned refuses the Close.
   // The preview and the preflight stay pure: this is the only effect, and only at admission.

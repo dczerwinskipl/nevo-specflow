@@ -124,7 +124,9 @@ export const CloseScratchReconciliationRequestSchema = Type.Object(
 /**
  * What the Close merges, read at preview time. `integrates`: `sourceBranch` is merged into
  * `targetBranch`, and `commitsAhead` counts the source commits not on the target (0: nothing to
- * merge; a Specification Close adds its archive commit on top). `not-integrated`: nothing is
+ * merge; a Specification Close adds its archive commit on top). `contentOnTarget`: the target already
+ * has the content of those commits (merged outside SpecFlow, for example with a squash merge), so a
+ * Specification Close brings only its archive, with a merge commit. `not-integrated`: nothing is
  * merged because the linked Specification is archived on its own branch as asked (`archive-only`)
  * or lives in the primary checkout and is archived directly on its branch (`primary-checkout`),
  * because a Worktree Close was requested with `finishAfterExternalMerge: true`
@@ -144,6 +146,7 @@ export const CloseMergeSchema = Type.Union(
         sourceBranch: Type.String(),
         targetBranch: Type.String(),
         commitsAhead: Type.Integer({ minimum: 0 }),
+        contentOnTarget: Type.Optional(Type.Literal(true)),
       },
       { additionalProperties: false },
     ),
@@ -335,6 +338,14 @@ export type UncommittedPath = Static<typeof UncommittedPathSchema>;
  * checkout the Close integrates into (the primary checkout for the configured
  * `git.integrationTargetBranch`, or a pinned integration destination) on `branch` instead of
  * `expectedBranch`.
+ *
+ * What the branch would bring to the target, compared by commits: `other-specification-changes`
+ * (files of a Specification that is not being closed; a file the target already has with the same
+ * content does not count), `project-config-changed` (`.nevo/config.yaml`), `merge-conflict`.
+ * `specification-folder`: the Specification folder cannot be archived for `reason`, at the
+ * checkout-relative `path`. `target-behind-upstream`: `upstream`, as last fetched, already has the
+ * changes and the local `branch` does not, so it has to be updated first. `already-merged` (Worktree
+ * Close only): the target has the changes but not the commits; `finishAfterExternalMerge` closes it.
  */
 export const RepositoryBlockerSchema = Type.Union([
   Type.Object(
@@ -390,6 +401,42 @@ export const RepositoryBlockerSchema = Type.Union([
     { kind: Type.Literal('branch-detached'), checkout: CloseCheckoutRoleSchema },
     { additionalProperties: false },
   ),
+  Type.Object(
+    {
+      kind: Type.Union([
+        Type.Literal('other-specification-changes'),
+        Type.Literal('merge-conflict'),
+      ]),
+      /** At most 10 of `count`. */
+      paths: Type.Array(Type.String({ maxLength: 4096 }), { maxItems: 10 }),
+      count: Type.Integer({ minimum: 0 }),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object({ kind: Type.Literal('project-config-changed') }, { additionalProperties: false }),
+  Type.Object(
+    {
+      kind: Type.Literal('specification-folder'),
+      reason: Type.Union([
+        Type.Literal('archive-exists'),
+        Type.Literal('ignored-files'),
+        Type.Literal('special-file'),
+        Type.Literal('too-many-files'),
+        Type.Literal('file-too-large'),
+      ]),
+      path: Type.String({ maxLength: 4096 }),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      kind: Type.Literal('target-behind-upstream'),
+      branch: BlockerBranchSchema,
+      upstream: BlockerBranchSchema,
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object({ kind: Type.Literal('already-merged') }, { additionalProperties: false }),
 ]);
 export type RepositoryBlocker = Static<typeof RepositoryBlockerSchema>;
 /** One group of a `CLOSE_BLOCKED` refusal: a workflow blocker, or running Session Turns. */

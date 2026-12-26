@@ -358,8 +358,19 @@ export type CloseLocalConfigRefusal = 'changed' | 'unrecorded' | 'unreadable';
  *   has no repository precondition);
  * - `integration-target-branch`: the primary checkout is on `branch`, not on `expectedBranch`;
  * - `git-operation-in-progress`: a merge, rebase, cherry-pick or revert is unfinished;
- * - `branch-detached`: the checkout is not on a local branch.
- * `checkout` names which checkout: the Specification's own or the one it is integrated into.
+ * - `branch-detached`: the checkout is not on a local branch;
+ * - `other-specification-changes`: the branch would bring changes of another Specification to the
+ *   target (a path the target already has with the same content does not count);
+ * - `project-config-changed`: the branch would bring a changed `.nevo/config.yaml` to the target;
+ * - `merge-conflict`: the branch does not merge cleanly into the target, or the target changed files
+ *   of the closing Specification that the branch does not have;
+ * - `specification-folder`: the Specification folder cannot be archived as it is;
+ * - `target-behind-upstream`: the last fetched `upstream` has the changes of the branch and the local
+ *   target `branch` does not;
+ * - `already-merged`: Worktree Close only, the target already has the changes of the branch but not
+ *   its commits (`finishAfterExternalMerge` closes it).
+ * `paths` holds at most {@link REPOSITORY_PATHS_NAMED} of `count`. `checkout` names which checkout:
+ * the Specification's own or the one it is integrated into.
  */
 export type CloseRepositoryBlocker =
   | {
@@ -390,7 +401,29 @@ export type CloseRepositoryBlocker =
       readonly branch: string;
     }
   | { readonly kind: 'git-operation-in-progress'; readonly checkout: CloseCheckoutRole }
-  | { readonly kind: 'branch-detached'; readonly checkout: CloseCheckoutRole };
+  | { readonly kind: 'branch-detached'; readonly checkout: CloseCheckoutRole }
+  | {
+      readonly kind: 'other-specification-changes' | 'merge-conflict';
+      readonly paths: readonly string[];
+      readonly count: number;
+    }
+  | { readonly kind: 'project-config-changed' }
+  | {
+      readonly kind: 'specification-folder';
+      readonly reason: SpecificationFolderProblem;
+      /** Checkout-relative: the file, or the folder for `archive-exists` and `too-many-files`. */
+      readonly path: string;
+    }
+  | {
+      readonly kind: 'target-behind-upstream';
+      readonly branch: string;
+      readonly upstream: string;
+    }
+  | { readonly kind: 'already-merged' };
+
+/** Why a Specification folder cannot be archived. */
+export type SpecificationFolderProblem =
+  'archive-exists' | 'ignored-files' | 'special-file' | 'too-many-files' | 'file-too-large';
 
 export type CloseCheckoutRole = 'specification' | 'integration-target';
 

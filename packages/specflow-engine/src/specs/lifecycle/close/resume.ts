@@ -1,7 +1,7 @@
 import type { SpecFlowEngine } from '../../../application';
 import type { CloseFilesChoice } from '../cleanup/model';
 import { readCloseJournal } from '../journal/store';
-import { CloseOperationError } from '../model';
+import { explainedRefusal } from '../model';
 import { closeSpecification, type CloseSpecificationResult } from './specification';
 import { closeWorkspace, closeWorktree } from './worktree';
 
@@ -16,7 +16,7 @@ export async function resumeClose(
 ): Promise<CloseSpecificationResult> {
   const plan = (await readCloseJournal(engine.context, operationId))?.plan;
   if (!plan) {
-    throw new CloseOperationError('CLOSE_CONFLICT', 'There is no Close with this operation ID.');
+    throw explainedRefusal('CLOSE_CONFLICT', 'There is no Close with this operation ID.');
   }
 
   const request = { operationId, specId: plan.specId, ...(files ? { files } : {}) };

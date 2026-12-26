@@ -25,6 +25,7 @@ import {
   REPOSITORY_PATHS_NAMED,
   assertNoExternalMergeForSpecificationClose,
   assertSpecificationExit,
+  explainedRefusal,
   fingerprintCloseIntent,
   resourcesForClosePlan,
   type CloseCheckoutRole,
@@ -86,7 +87,8 @@ export type CloseRequest =
     };
 
 const TARGET_MISSING =
-  'Project Home requires explicit git.integrationTargetBranch configuration before this operation.';
+  'No integration branch is set. Set git.integrationTargetBranch in .nevo/config.yaml.';
+const ALREADY_ARCHIVED = 'The Specification is already archived.';
 
 /**
  * The `integration-target-missing` blocker with the local branches that could receive the Close,
@@ -139,11 +141,13 @@ async function gitValue(root: string, args: readonly string[], reason: string): 
  * rather than trusting a clean index as evidence that no operation is active.
  */
 async function requireNoGitOperation(root: string, role?: CloseCheckoutRole): Promise<void> {
-  const unfinished = (message: string) =>
+  const unfinished = () =>
     new CloseOperationError(
       'CLOSE_PREFLIGHT',
-      message,
-      role ? { repository: [{ kind: 'git-operation-in-progress', checkout: role }] } : {},
+      'A Git operation is not finished. Finish or abort it.',
+      role
+        ? { repository: [{ kind: 'git-operation-in-progress', checkout: role }] }
+        : { explained: true },
     );
   // REBASE_HEAD is a pseudo-ref and may outlive the rebase (or point to an
   // object that has since been pruned). An active rebase is identified by its
@@ -152,7 +156,7 @@ async function requireNoGitOperation(root: string, role?: CloseCheckoutRole): Pr
   for (const name of ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD']) {
     const result = await executeGit(root, ['rev-parse', '--verify', '--quiet', name]);
     if (result.exitCode === 0) {
-      throw unfinished('Checkout has an unfinished Git operation: ' + name + '.');
+      throw unfinished();
     }
 
     if (result.exitCode !== 1) {
@@ -169,7 +173,7 @@ async function requireNoGitOperation(root: string, role?: CloseCheckoutRole): Pr
     try {
       await lstat(resolve(root, path));
 
-      throw unfinished('Checkout has unfinished Git sequencer state: ' + name + '.');
+      throw unfinished();
     } catch (error) {
       if (!isMissing(error)) {
         throw error;
@@ -404,16 +408,12 @@ export async function inspectCleanGitWorkspace(
       directory,
     );
     const ordered = scopedPaths(unclean, directory).map((entry) => entry.path);
-    const named = ordered.slice(0, UNCLEAN_PATHS_NAMED).join(', ');
-    const more =
-      unclean.length > UNCLEAN_PATHS_NAMED
-        ? ` and ${unclean.length - UNCLEAN_PATHS_NAMED} more`
-        : '';
 
     throw new CloseOperationError(
       'CLOSE_PREFLIGHT',
-      `Checkout has staged, modified or untracked files: ${named}${more}.`,
+      'There are uncommitted changes. Commit or discard them.',
       {
+        explained: true,
         paths: ordered,
         ...(role
           ? {
@@ -435,17 +435,17 @@ export async function inspectCleanGitWorkspace(
     );
   }
 
-  const detached = (message: string) =>
+  const detached = () =>
     new CloseOperationError(
       'CLOSE_PREFLIGHT',
-      message,
-      role ? { repository: [{ kind: 'branch-detached', checkout: role }] } : {},
+      'The checkout is not on a branch. Switch to one.',
+      role ? { repository: [{ kind: 'branch-detached', checkout: role }] } : { explained: true },
     );
   const symbolic = await executeGit(root, ['symbolic-ref', '--quiet', 'HEAD']);
   const branchRef = symbolic.stdout.trim();
   // Exit 1 is a detached HEAD; anything else is a repository Git cannot read (not the owner's branch).
   if (symbolic.exitCode === 1) {
-    throw detached('Checkout must be on an attached local branch.');
+    throw detached();
   }
 
   if (symbolic.exitCode !== 0 || !branchRef) {
@@ -453,7 +453,7 @@ export async function inspectCleanGitWorkspace(
   }
 
   if (!branchRef.startsWith('refs/heads/')) {
-    throw detached('Checkout branch is not a local ref.');
+    throw detached();
   }
 
   const head = await gitValue(
@@ -478,28 +478,29 @@ export async function inspectCleanGitWorkspace(
 async function inspectTargetCheckout(
   workspace: Parameters<typeof inspectCleanGitWorkspace>[0],
   expectedBranch: string,
-  mismatch: string,
 ): Promise<CloseWorkspaceEvidence> {
   return requireTargetBranch(
     await inspectCleanGitWorkspace(workspace, { role: 'integration-target' }),
     expectedBranch,
-    mismatch,
   );
 }
 
 function requireTargetBranch(
   target: CloseWorkspaceEvidence,
   expectedBranch: string,
-  mismatch: string,
 ): Promise<CloseWorkspaceEvidence> {
   return target.branch === expectedBranch
     ? Promise.resolve(target)
     : Promise.reject(
-        new CloseOperationError('CLOSE_PREFLIGHT', mismatch, {
-          repository: [
-            { kind: 'integration-target-branch', expectedBranch, branch: target.branch },
-          ],
-        }),
+        new CloseOperationError(
+          'CLOSE_PREFLIGHT',
+          `The checkout that receives the merge is on ${target.branch}. Switch it to ${expectedBranch}.`,
+          {
+            repository: [
+              { kind: 'integration-target-branch', expectedBranch, branch: target.branch },
+            ],
+          },
+        ),
       );
 }
 
@@ -532,7 +533,10 @@ async function resolveCloseSource(engine: SpecFlowEngine, specId: string) {
   }
 
   if (sourceWorkspace.kind === 'linked' && !sourceWorkspace.managed) {
-    throw invalid('Unmanaged linked worktree cannot be closed.');
+    throw explainedRefusal(
+      'CLOSE_PREFLIGHT',
+      'SpecFlow did not create this worktree, so it cannot close it.',
+    );
   }
 
   return { canonical, registry, sourceWorkspace };
@@ -644,7 +648,7 @@ async function previewCloseWithoutGit(
   const { canonical, registry, sourceWorkspace } = await resolveCloseSource(engine, request.specId);
   const linked = sourceWorkspace.kind === 'linked';
   if (canonical.specification.location !== 'active') {
-    throw invalid('Only an active Specification can be archived.');
+    throw explainedRefusal('CLOSE_PREFLIGHT', ALREADY_ARCHIVED);
   }
 
   await assertSpecificationExit(engine.specificationExit, request.specId);
@@ -773,7 +777,7 @@ async function previewGitClose(
   // sibling bindings and dependent integration destinations are not obstacles.
   // Whole-branch integration is admitted separately below.
   if (request.kind === 'worktree-close' && !linked) {
-    throw invalid('Close Worktree requires a managed linked checkout.');
+    throw explainedRefusal('CLOSE_PREFLIGHT', 'The Specification has no worktree to close.');
   }
 
   if (request.kind === 'worktree-close') {
@@ -782,7 +786,7 @@ async function previewGitClose(
 
   if (request.kind === 'specification-close') {
     if (canonical.specification.location !== 'active') {
-      throw invalid('Only an active Specification can be archived.');
+      throw explainedRefusal('CLOSE_PREFLIGHT', ALREADY_ARCHIVED);
     }
 
     // D07: the workflow decides first, so a refusal lists its blockers before any Git check.
@@ -806,18 +810,21 @@ async function previewGitClose(
           candidate.integrationDestination?.workspaceId === sourceWorkspace.workspaceId,
       )
     ) {
-      throw invalid('A registered source worktree still depends on this integration destination.');
+      throw explainedRefusal(
+        'CLOSE_PREFLIGHT',
+        'Another worktree merges into this one. Close that worktree first.',
+      );
     }
 
     const occupants = registry.specBindings.filter(
       (item) => item.workspaceId === sourceWorkspace.workspaceId,
     );
     if (!sharedBy && (occupants.length !== 1 || occupants[0]?.specId !== request.specId)) {
-      throw new CloseOperationError(
+      throw explainedRefusal(
         'CLOSE_SHARED_WORKTREE',
         request.kind === 'specification-close'
-          ? 'Multiple Specifications share this worktree. Archive this Specification without integration, or use an explicit workspace-scoped Close.'
-          : 'Legacy spec-scoped Worktree Close requires exclusive occupancy; use workspace-scoped Close for a shared checkout.',
+          ? 'Other Specifications use this worktree. Archive only this one, or close the whole worktree.'
+          : 'Other Specifications use this worktree. Close the whole worktree.',
       );
     }
   }
@@ -886,13 +893,7 @@ async function previewGitClose(
     }
 
     targetBranch = pinned.branch;
-    target = await checks.run(() =>
-      inspectTargetCheckout(
-        registration,
-        pinned.branch,
-        'Integration destination changed its attached local branch.',
-      ),
-    );
+    target = await checks.run(() => inspectTargetCheckout(registration, pinned.branch));
   } else if (needsTarget) {
     // Legacy/default target: retain the configured primary semantics.
     targetBranch = repository.policy.integrationTargetBranch;
@@ -928,12 +929,10 @@ async function previewGitClose(
         throw invalid('Primary worktree is unavailable.');
       }
 
-      const mismatch =
-        'Primary worktree is checked out on a different branch from git.integrationTargetBranch.';
       target =
         sourceWorkspace.workspaceId === primary.workspaceId
-          ? source && (await checks.run(() => requireTargetBranch(source, expected, mismatch)))
-          : await checks.run(() => inspectTargetCheckout(primary, expected, mismatch));
+          ? source && (await checks.run(() => requireTargetBranch(source, expected)))
+          : await checks.run(() => inspectTargetCheckout(primary, expected));
     }
   }
 

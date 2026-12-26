@@ -231,18 +231,6 @@ export const CloseSpecificationPreviewQuerySchema = Type.Object(
   { integrateToTargetBranch: Type.Optional(Type.Boolean()) },
   { additionalProperties: false },
 );
-// Trusted operator acknowledgement only: `true` asserts the operator has
-// independently established Git-process quiescence. The server cannot derive
-// process liveness from this boolean and still verifies physical scratch absence.
-export const CloseScratchReconciliationRequestSchema = Type.Object(
-  {
-    confirmedNoActiveGitProcess: Type.Literal(true, {
-      description:
-        'Operator acknowledgement only: no Git process is active. The Engine still verifies physical scratch evidence; server cannot derive liveness from this flag.',
-    }),
-  },
-  { additionalProperties: false },
-);
 /**
  * What the Close merges, read at preview time. `integrates`: `sourceBranch` is merged into
  * `targetBranch`, and `commitsAhead` counts the source commits not on the target (0: nothing to
@@ -533,12 +521,43 @@ export const RepositoryBlockerSchema = Type.Union([
 ]);
 export type RepositoryBlocker = Static<typeof RepositoryBlockerSchema>;
 /**
- * Why a Specification Close stopped after its archive commit (`requires-resolution`): the `code` and
- * `repository` a refusal before the archive has.
+ * What the person can do about a refused Close:
+ * - `repository`: change something in the repository (`repository` says what);
+ * - `workflow`: finish the work in `blockers`; `agent-working`: wait for the agent, or stop it;
+ * - `changed-meanwhile`: check again; `unavailable`: try again;
+ * - `held-by-operation`: wait for the operation in `heldBy`, or finish it;
+ * - `operation-pending`: finish the earlier Close (`GET /api/specs/:specId/close/pending`);
+ * - `shared-worktree`: archive only, or close the whole workspace;
+ * - `files-need-decision`: decide about the files in `worktree`;
+ * - `set-aside-work`: restore or drop the work in `setAsideWork`;
+ * - `documents-pending`: wait for the document commits in `details`, or retry them;
+ * - `not-merged`: merge the files in `paths`; `not-applicable`: nothing can be closed this way;
+ * - `git-unavailable`: repair Git; `recovery`: an operator has to look at it.
  */
+export const CloseRefusalReasonSchema = Type.Union([
+  Type.Literal('repository'),
+  Type.Literal('workflow'),
+  Type.Literal('agent-working'),
+  Type.Literal('changed-meanwhile'),
+  Type.Literal('held-by-operation'),
+  Type.Literal('operation-pending'),
+  Type.Literal('shared-worktree'),
+  Type.Literal('files-need-decision'),
+  Type.Literal('set-aside-work'),
+  Type.Literal('documents-pending'),
+  Type.Literal('not-merged'),
+  Type.Literal('not-applicable'),
+  Type.Literal('git-unavailable'),
+  Type.Literal('unavailable'),
+  Type.Literal('recovery'),
+]);
+export type CloseRefusalReason = Static<typeof CloseRefusalReasonSchema>;
+/** Why a Specification Close stopped after its archive commit (`requires-resolution`). */
 export const CloseRefusalSchema = Type.Object(
   {
     code: Type.String(),
+    reason: CloseRefusalReasonSchema,
+    message: Type.String(),
     repository: Type.Optional(Type.Array(RepositoryBlockerSchema, { maxItems: 8 })),
   },
   { additionalProperties: false },
@@ -578,7 +597,6 @@ export const CloseResultSchema = Type.Object(
     conflictPaths: Type.Optional(Type.Array(Type.String())),
     /** Only in the answer to the request that was refused; it is not read again by operation ID. */
     refusal: Type.Optional(CloseRefusalSchema),
-    scratchRetired: Type.Optional(Type.Boolean()),
   },
   { $id: 'CloseResult', additionalProperties: false },
 );
@@ -591,7 +609,26 @@ export const CloseErrorSchema = Type.Object(
   {
     error: Type.String(),
     code: Type.String(),
-    remedy: Type.Optional(Type.String()),
+    reason: CloseRefusalReasonSchema,
+    /** What happened and what to do, for a person. No absolute path. */
+    message: Type.String(),
+    /** The unfinished operation that uses what the Close needs. `external`: a Turn of an agent. */
+    heldBy: Type.Optional(
+      Type.Object(
+        {
+          kind: Type.Union([
+            Type.Literal('create'),
+            Type.Literal('close'),
+            Type.Literal('document-change'),
+            Type.Literal('manual-commit'),
+            Type.Literal('branch-update'),
+            Type.Literal('external'),
+          ]),
+          operationId: Type.String(),
+        },
+        { additionalProperties: false },
+      ),
+    ),
     /** Present for `DOCUMENT_COMMITS_PENDING` (`details.cause`: `commit-pending`, `commit-failed`, ...). */
     details: Type.Optional(DocumentErrorDetailsSchema),
     /**
@@ -622,6 +659,7 @@ export const CloseErrorSchema = Type.Object(
   },
   { $id: 'CloseError', additionalProperties: false },
 );
+export type CloseError = Static<typeof CloseErrorSchema>;
 
 export const CloseWorkspacePreviewSchema = Type.Object(
   {
@@ -672,3 +710,20 @@ export const CloseWorkspaceResultSchema = Type.Object(
   },
   { $id: 'CloseWorkspaceResult', additionalProperties: false },
 );
+
+/** `POST .../close/operations/:operationId/resume`: `files` replaces the recorded decision. */
+export const ResumeCloseRequestSchema = Type.Object(
+  { files: Type.Optional(CloseFilesChoiceSchema) },
+  { additionalProperties: false },
+);
+export type ResumeCloseRequest = Static<typeof ResumeCloseRequestSchema>;
+
+/**
+ * `GET /api/specs/:specId/close/pending`: the Close of the Specification that is to be finished with
+ * its `resume` route, chosen by `kind`. Absent: there is none.
+ */
+export const PendingCloseSchema = Type.Object(
+  { operation: Type.Optional(Type.Union([CloseResultSchema, CloseWorkspaceResultSchema])) },
+  { additionalProperties: false },
+);
+export type PendingClose = Static<typeof PendingCloseSchema>;

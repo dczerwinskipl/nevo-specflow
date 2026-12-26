@@ -182,6 +182,8 @@ describe('E2.T16 authorized HTTP lifecycle adapters', () => {
     const expected = {
       code: 'CLOSE_PREFLIGHT',
       error: 'CLOSE_PREFLIGHT',
+      reason: 'repository',
+      message: 'There are uncommitted changes. Commit or discard them.',
       repository: [
         {
           kind: 'uncommitted-changes',
@@ -536,6 +538,8 @@ describe('E2.T16 authorized HTTP lifecycle adapters', () => {
       expect(refused.json()).toEqual({
         code: 'CLOSE_FILES_NEED_DECISION',
         error: 'CLOSE_FILES_NEED_DECISION',
+        reason: 'files-need-decision',
+        message: 'The worktree has files that are not in Git.',
         worktree,
       });
       expect(await inspectCloseOperation(engine, operationId)).toBeUndefined();
@@ -647,55 +651,6 @@ describe('E2.T16 authorized HTTP lifecycle adapters', () => {
       });
       expect(inspection.statusCode).toBe(200);
       expect(inspection.json()).toMatchObject({ status: 'completed', occupantCount: 2 });
-    } finally {
-      await admin.app.close();
-    }
-  }, 120000);
-
-  it('requires project Git permission before even inspecting a retained conflict scratch', async () => {
-    const { root, engine, spec } = await fixture(true);
-    const url =
-      '/api/specs/' + spec.specId + '/close/operations/' + randomUUID() + '/reconcile-scratch';
-    const originalPrimary = git(root, 'rev-parse', 'HEAD');
-    const developer = await authedApp(engine, 'developer');
-    try {
-      const denied = await developer.app.inject({
-        method: 'POST',
-        url,
-        headers: developer.headers,
-        payload: { confirmedNoActiveGitProcess: true },
-      });
-      expect(denied.statusCode).toBe(403);
-      expect(git(root, 'rev-parse', 'HEAD')).toBe(originalPrimary);
-    } finally {
-      await developer.app.close();
-    }
-
-    const admin = await authedApp(engine, 'admin');
-    try {
-      // This is an operator attestation, not an automated process-liveness proof.
-      // Requests without an explicit positive acknowledgement cannot retire claims.
-      const unconfirmed = await admin.app.inject({
-        method: 'POST',
-        url,
-        headers: admin.headers,
-        payload: { confirmedNoActiveGitProcess: false },
-      });
-      expect(unconfirmed.statusCode).toBe(400);
-      const absentAcknowledgement = await admin.app.inject({
-        method: 'POST',
-        url,
-        headers: admin.headers,
-        payload: {},
-      });
-      expect(absentAcknowledgement.statusCode).toBe(400);
-      const missing = await admin.app.inject({
-        method: 'POST',
-        url,
-        headers: admin.headers,
-        payload: { confirmedNoActiveGitProcess: true },
-      });
-      expect(missing.statusCode).toBe(404);
     } finally {
       await admin.app.close();
     }

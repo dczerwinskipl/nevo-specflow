@@ -48,13 +48,6 @@ export function isCloseJournal(
 
   const awaitingIntegration = value.stage === 'archived-linked-awaiting-integration';
   if (
-    value.scratchRetired !== undefined &&
-    (!awaitingIntegration || value.scratchRetired !== true)
-  ) {
-    return false;
-  }
-
-  if (
     awaitingIntegration &&
     (value.outcome !== 'archived-linked-awaiting-integration' ||
       plan.kind !== 'specification-close')
@@ -431,7 +424,6 @@ function isGitOffCloseJournal(
     value.archive !== undefined ||
     value.integration !== undefined ||
     value.scratch !== undefined ||
-    value.scratchRetired !== undefined ||
     value.reboundRevision !== undefined ||
     !Array.isArray(plan.resources)
   ) {

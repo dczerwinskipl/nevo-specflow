@@ -5,9 +5,15 @@ import { checkoutRemovedByClose } from '../checkout-quiescence';
 import { CloseOperationError, type ClosePlan, type GitClosePlan } from '../model';
 import { isDecided, type ClassifyOptions } from './classify';
 import { inspectWorktree } from './inspect';
-import type { CloseCleanup, CloseFilesChoice, WorktreeFiles } from './model';
+import type { CloseCleanup, CloseFilesChoice, KeepOnlyReason, WorktreeFiles } from './model';
 import { closedFolderName, specificationFolders } from './plan';
 import { describeWorktreeFiles } from './worktree-files';
+
+const KEEP_ONLY: Readonly<Record<KeepOnlyReason, string>> = {
+  'too-many-files': 'The worktree has too many files to copy. Keep the worktree.',
+  'nested-repository': 'The worktree contains another Git repository. Keep the worktree.',
+  locked: 'The worktree is locked in Git. Unlock it or keep it.',
+};
 
 export async function classifyOptions(
   engine: SpecFlowEngine,
@@ -54,10 +60,15 @@ export async function decideCleanup(
     if (!isDecided(contents, choice)) {
       throw new CloseOperationError(
         'CLOSE_FILES_NEED_DECISION',
-        choice
-          ? 'The files of the worktree changed since they were shown. Decide about them again.'
-          : 'The worktree has files that are not in Git. Decide whether to copy or delete them, or leave the worktree.',
-        { worktree: await describeWorktreeFiles(plan.source.root, contents, folder) },
+        contents.keepOnly
+          ? KEEP_ONLY[contents.keepOnly]
+          : choice
+            ? 'The files of the worktree changed. Decide about them again.'
+            : 'The worktree has files that are not in Git.',
+        {
+          explained: true,
+          worktree: await describeWorktreeFiles(plan.source.root, contents, folder),
+        },
       );
     }
   }

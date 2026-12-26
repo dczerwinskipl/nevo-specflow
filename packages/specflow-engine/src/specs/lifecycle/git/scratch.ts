@@ -6,7 +6,6 @@ import { executeGitMutation } from '../../../git/mutation';
 import { join } from 'node:path';
 
 import type { SpecFlowEngine } from '../../../application';
-import { readWorkspaceSpecification } from '../../repository';
 import { GitCapabilityError } from '../../../git/errors';
 import { isGitIgnored } from '../../../project/git-checkout';
 import { publishCloseCheckpoint } from '../close/checkpoint';
@@ -441,89 +440,4 @@ async function removeScratchCheckout(engine: SpecFlowEngine, root: string): Prom
   } catch {
     throw recovery('Scratch removal outcome is uncertain; inspect Git without replay.');
   }
-}
-
-/** Pure post-effect proof, safe even after scratch metadata disappears. */
-export async function proveIntegrationScratchAbsent(
-  engine: SpecFlowEngine,
-  journal: CloseJournal,
-): Promise<void> {
-  const scratch = journal.scratch;
-  if (!scratch) {
-    return;
-  }
-
-  try {
-    await lstat(scratch.root);
-
-    throw recovery('Integration scratch path still exists.');
-  } catch (error) {
-    if (!isMissing(error)) {
-      throw error;
-    }
-  }
-
-  const listed = await executeGit(engine.context.project.homeRoot, [
-    'worktree',
-    'list',
-    '--porcelain',
-    '-z',
-  ]);
-  if (
-    listed.exitCode !== 0 ||
-    listed.stdout.split('\0').some((entry) => entry === 'worktree ' + scratch.root)
-  ) {
-    throw recovery('Git still registers the temporary integration checkout.');
-  }
-}
-
-/**
- * Explicit operator reconciliation of retained conflict scratch. Never
- * retry or force-remove Git: the operator must first resolve/abort the
- * conflict, remove the scratch checkout and confirm Git is no longer running.
- *
- * A later Worktree Close gets a NEW immutable integration intent and can
- * independently verify the still-archived canonical linked Specification.
- */
-export async function reconcileArchivedConflictScratch(
-  engine: SpecFlowEngine,
-  operationId: string,
-  confirmedNoActiveGitProcess: boolean,
-): Promise<CloseJournal> {
-  const record = await readCloseJournal(engine.context, operationId);
-  if (
-    record?.stage !== 'archived-linked-awaiting-integration' ||
-    !record.archive?.committedHead ||
-    !record.scratch?.conflictPaths?.length
-  ) {
-    throw conflict('No settled linked archive conflict scratch to reconcile.');
-  }
-
-  if (!confirmedNoActiveGitProcess) {
-    throw recovery('Cannot retire scratch while Git execution may still be active.');
-  }
-
-  await proveIntegrationScratchAbsent(engine, record);
-  const registry = await readWorkspaceRegistry(engine.context);
-  const binding = registry.specBindings.find((item) => item.specId === record.plan.specId);
-  if (
-    registry.revision !== record.plan.registryRevision ||
-    binding?.workspaceId !== record.plan.source.workspaceId ||
-    binding.generation !== record.plan.bindingGeneration
-  ) {
-    throw recovery('Canonical archived linked binding changed during scratch reconciliation.');
-  }
-
-  const archived = await readWorkspaceSpecification(record.plan.source.root, record.plan.specId);
-  if (archived.location !== 'archive') {
-    throw recovery('Archived linked canonical source is no longer available.');
-  }
-
-  if (record.scratchRetired === true) {
-    return record;
-  }
-
-  // The short Project Home lock serializes the claim release with new Create/Close.
-  // Do not perform Git subprocess operations under the lock.
-  return publishScratchStage(engine, record, { ...record, scratchRetired: true });
 }

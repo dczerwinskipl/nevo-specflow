@@ -34,6 +34,7 @@ import { disabledIntegrationHooksDirectory } from './git/scratch-directories';
 import { readCloseJournal } from './journal/store';
 import {
   CloseOperationError,
+  explainedRefusal,
   type CloseJournal,
   type ClosePlan,
   type CloseArchiveEvidence,
@@ -271,10 +272,9 @@ export async function moveReservedToArchive(
       throw error;
     }
 
-    const code = (error as NodeJS.ErrnoException).code;
-
-    throw invalid(
-      `The Specification folder could not be moved to the archive${code ? ` (${code})` : ''}. Close the programs that use its files, then try again.`,
+    throw explainedRefusal(
+      'CLOSE_PREFLIGHT',
+      'Another program is using the Specification folder. Close it and try again.',
     );
   }
 }

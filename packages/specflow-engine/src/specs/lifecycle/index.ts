@@ -4,6 +4,7 @@
 // journal/ (durable close journal).
 export { previewCloseOperation, inspectCleanGitWorkspace, type CloseRequest } from './preflight';
 export {
+  anotherOperation,
   reserveCloseOperation,
   inspectCloseOperation,
   previewWithDocumentFlush,
@@ -25,6 +26,7 @@ export {
   type CloseOutcome,
   type CloseKind,
 } from './model';
+export { findPendingClose } from './pending';
 export { readCloseMergeFacts, type CloseMergeFacts } from './merge-facts';
 export { deriveIntegrationCandidates } from './integration-candidates';
 export type { SpecificationExitBlocker, SpecificationExitGuard } from './exit-guard';
@@ -42,7 +44,6 @@ export {
 export {
   prepareDivergentCloseCandidate,
   verifyDivergentCloseCandidate,
-  reconcileArchivedConflictScratch,
   disabledIntegrationHooksDirectory,
 } from './git/scratch';
 export {

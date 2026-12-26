@@ -1,26 +1,33 @@
 import {
   CloseOperationError,
   DocumentError,
-  planPublicCloseOperation,
+  inspectPublicCloseOperation,
+  pendingCloseOperation,
   previewPublicCloseOperation,
   previewPublicWorkspaceCloseOperation,
+  resumeCloseOperation,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
+import { ProjectGitCapabilities } from '@nevo/specflow-contracts/specs';
 import Fastify from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { RUNTIME_FASTIFY_OPTIONS } from '../../../server/app';
 import { registerRuntimeErrorHandler } from '../../../server/error-handler';
 import { registerSharedContracts } from '../../../server/shared-contracts';
+import { AuthorizationForbiddenError } from '../../auth';
 import type { RequestAuthorization } from '../../auth/authorization/request-authorization';
 import { specsCloseEndpoint } from './endpoint';
 
-// Only the Engine's Close planning is replaced: the route's refusal mapping is the unit under test.
+// Only the Close operations of the Engine are replaced: the routes are the unit under test.
 vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nevo/specflow-engine')>()),
+  inspectPublicCloseOperation: vi.fn(),
+  pendingCloseOperation: vi.fn(),
   planPublicCloseOperation: vi.fn(),
   previewPublicCloseOperation: vi.fn(),
   previewPublicWorkspaceCloseOperation: vi.fn(),
+  resumeCloseOperation: vi.fn(),
 }));
 
 // The Runtime's validator options and serializer factory. Fastify's default serializer resolves
@@ -31,16 +38,19 @@ const SPEC = '00000000-0000-4000-8000-000000000001';
 const WORKSPACE = '00000000-0000-4000-8000-000000000002';
 const engine = { context: { project: { projectId: 'project-1' } } } as unknown as SpecFlowEngine;
 
-function appWithEngine() {
+function appWithEngine(denied: readonly string[] = []) {
   const app = Fastify({ ajv, schemaController });
   registerSharedContracts(app);
   registerRuntimeErrorHandler(app);
-  // Every capability is granted: authorization is not what this test is about.
   app.decorateRequest('authz', {
     getter: () =>
       ({
         requireAccess: () => undefined,
-        require: () => undefined,
+        require: ({ capability }: { capability: string }) => {
+          if (denied.includes(capability)) {
+            throw new AuthorizationForbiddenError();
+          }
+        },
       }) as unknown as RequestAuthorization,
   });
   void app.register(specsCloseEndpoint, { engine });
@@ -49,9 +59,7 @@ function appWithEngine() {
 }
 
 afterEach(() => {
-  vi.mocked(planPublicCloseOperation).mockReset();
-  vi.mocked(previewPublicCloseOperation).mockReset();
-  vi.mocked(previewPublicWorkspaceCloseOperation).mockReset();
+  vi.resetAllMocks();
 });
 
 describe('Close preview routes', () => {
@@ -132,7 +140,98 @@ describe('Close preview routes', () => {
       expect(response.json()).toEqual({
         code: 'CLOSE_PREFLIGHT',
         error: 'CLOSE_PREFLIGHT',
+        reason: 'repository',
+        message: 'No integration branch.',
         repository: [blocker],
+      });
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('Routes of a started Close', () => {
+  const OPERATION = '00000000-0000-4000-8000-000000000004';
+  const resumeUrl = `/api/specs/${SPEC}/worktree/close/operations/${OPERATION}/resume`;
+  const pending = {
+    operationId: OPERATION,
+    specId: SPEC,
+    kind: 'worktree-close',
+    status: 'cleanup-pending',
+    cleanup: { reason: 'files-in-use', worktree: 'sso' },
+  } as const;
+  const recorded = {
+    ...pending,
+    integrationRequired: true,
+    sourceWorkspace: { workspaceId: WORKSPACE, kind: 'linked' },
+  } as const;
+
+  it('name the unfinished Close of a Specification, or none', async () => {
+    const app = appWithEngine();
+    const url = `/api/specs/${SPEC}/close/pending`;
+    try {
+      const none = await app.inject({ method: 'GET', url });
+      expect(none.statusCode, none.body).toBe(200);
+      expect(none.json()).toEqual({});
+      vi.mocked(pendingCloseOperation).mockResolvedValue(recorded);
+      const found = await app.inject({ method: 'GET', url });
+      expect(found.statusCode, found.body).toBe(200);
+      expect(found.json()).toEqual({ operation: pending });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('hide a Close from a person who may not run it', async () => {
+    vi.mocked(pendingCloseOperation).mockResolvedValue(recorded);
+    vi.mocked(inspectPublicCloseOperation).mockResolvedValue(recorded);
+    const app = appWithEngine([ProjectGitCapabilities.capabilities.Integrate]);
+    try {
+      const read = await app.inject({ method: 'GET', url: `/api/specs/${SPEC}/close/pending` });
+      const resumed = await app.inject({ method: 'POST', url: resumeUrl, payload: {} });
+      expect([read.statusCode, resumed.statusCode]).toEqual([403, 403]);
+      expect(read.body + resumed.body).not.toContain('sso');
+      expect(resumeCloseOperation).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('continue a Close with the decision about its files; a kept removal is still a success', async () => {
+    vi.mocked(inspectPublicCloseOperation).mockResolvedValue(recorded);
+    vi.mocked(resumeCloseOperation).mockResolvedValue(pending);
+    const app = appWithEngine();
+    const files = { worktree: 'remove', delete: ['notes.txt'], seen: 'a'.repeat(64) } as const;
+    try {
+      const resumed = await app.inject({ method: 'POST', url: resumeUrl, payload: { files } });
+      expect(resumed.statusCode, resumed.body).toBe(200);
+      expect(resumed.json()).toEqual(pending);
+      expect(resumeCloseOperation).toHaveBeenCalledWith(engine, OPERATION, files);
+      const other = await app.inject({
+        method: 'POST',
+        url: `/api/specs/${SPEC}/close/operations/${OPERATION}/resume`,
+        payload: {},
+      });
+      expect(other.statusCode, other.body).toBe(404);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('answer without the diagnostic text of an error, which may hold a path', async () => {
+    vi.mocked(inspectPublicCloseOperation).mockResolvedValue(recorded);
+    vi.mocked(resumeCloseOperation).mockRejectedValue(
+      new CloseOperationError('CLOSE_CONFLICT', 'C:\\home\\project moved.'),
+    );
+    const app = appWithEngine();
+    try {
+      const refused = await app.inject({ method: 'POST', url: resumeUrl, payload: {} });
+      expect(refused.statusCode, refused.body).toBe(409);
+      expect(refused.json()).toEqual({
+        error: 'CLOSE_CONFLICT',
+        code: 'CLOSE_CONFLICT',
+        reason: 'changed-meanwhile',
+        message: 'The repository changed meanwhile. Check again.',
       });
     } finally {
       await app.close();

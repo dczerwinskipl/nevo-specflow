@@ -26,13 +26,14 @@ export async function requireQuietCheckout(
         quiet: false,
         sessionIds: [],
         message:
-          'This process cannot tell whether an agent Session works in the worktree. Close it from the SpecFlow UI, or with the specflow CLI.',
+          'This program cannot tell whether an agent works in the worktree. Close it from the SpecFlow UI.',
       };
   if (verdict.quiet) {
     return;
   }
 
   throw new CloseOperationError('CLOSE_BLOCKED', verdict.message, {
+    explained: true,
     blockers: [
       { kind: 'session-turn-running', subjectIds: verdict.sessionIds, message: verdict.message },
     ],

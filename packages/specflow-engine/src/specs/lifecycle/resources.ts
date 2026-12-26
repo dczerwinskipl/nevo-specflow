@@ -23,6 +23,7 @@ export async function assertResourcesAvailable(
       throw new CloseOperationError(
         error.code === 'RESOURCE_CONFLICT' ? 'CLOSE_CONFLICT' : 'CLOSE_JOURNAL_CORRUPT',
         error.message,
+        error.holder ? { heldBy: error.holder } : {},
       );
     }
 

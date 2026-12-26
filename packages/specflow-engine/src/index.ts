@@ -396,12 +396,18 @@ export {
   inspectPublicCloseOperation,
   previewPublicCloseOperation,
   planPublicCloseOperation,
-  reconcileArchivedConflictScratchOperation,
+  pendingCloseOperation,
   inspectCloseWithoutGitOperation,
   resumeCloseWithoutGitOperation,
   type PlanPublicCloseOptions,
   type PublicCloseInspection,
 } from './specs/operations/api';
+
+export {
+  describeCloseRefusal,
+  type CloseRefusal,
+  type CloseRefusalReason,
+} from './specs/operations/refusal';
 
 // Stable, transport-neutral operation summaries. Durable journals stay diagnostic.
 export { projectCreatedSpecification, type PublicCreateOperation } from './specs/create';
@@ -410,7 +416,6 @@ export {
   type PublicCloseMerge,
   type PublicClosePlan,
   type PublicClosePreview,
-  type PublicCloseRefusal,
   type PublicCloseSourceWorkspace,
   type PublicCloseStatus,
   type PublicWorkspaceClosePreview,

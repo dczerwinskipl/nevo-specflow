@@ -36,7 +36,7 @@ describe('closeRepositoryMode', () => {
         expect.objectContaining({
           code: 'CLOSE_INVALID',
           message:
-            'Git is off for this project: closing a worktree integrates it with Git; archive the Specification instead, or turn Git on.',
+            'Git is off for this project, so a worktree cannot be merged. Archive the Specification instead.',
         }),
       );
     }

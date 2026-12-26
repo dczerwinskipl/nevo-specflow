@@ -386,7 +386,6 @@ describe('Q00 Close journal current-format acceptance baseline', () => {
         }),
       ],
       ['retained linked conflict', archivedConflict],
-      ['retired conflict scratch', { ...archivedConflict, scratchRetired: true }],
       [
         'archive settled before its integration was prepared',
         { ...archivedConflict, integration: undefined, scratch: undefined },

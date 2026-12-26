@@ -70,9 +70,7 @@ export async function branchProblems(
 
   return [
     ...(mergeBases.length > 1 ? [severalMergeBasesRefusal(targetBranch)] : []),
-    ...(otherSpecifications.length > 0
-      ? [otherSpecificationRefusal(otherSpecifications, targetBranch)]
-      : []),
+    ...(otherSpecifications.length > 0 ? [otherSpecificationRefusal(otherSpecifications)] : []),
     ...(changesProjectConfig(contents) ? [projectConfigRefusal(targetBranch)] : []),
     ...(conflicts.length > 0 ? [mergeConflictRefusal(conflicts, targetBranch)] : []),
   ];

@@ -6132,7 +6132,9 @@
         "type": "object",
         "required": [
           "error",
-          "code"
+          "code",
+          "reason",
+          "message"
         ],
         "properties": {
           "error": {
@@ -6141,8 +6143,155 @@
           "code": {
             "type": "string"
           },
-          "remedy": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "repository"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "workflow"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "agent-working"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "changed-meanwhile"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "held-by-operation"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "operation-pending"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "shared-worktree"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "files-need-decision"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "set-aside-work"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "documents-pending"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "not-merged"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "not-applicable"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "git-unavailable"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "unavailable"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "recovery"
+                ]
+              }
+            ]
+          },
+          "message": {
             "type": "string"
+          },
+          "heldBy": {
+            "type": "object",
+            "required": [
+              "kind",
+              "operationId"
+            ],
+            "properties": {
+              "kind": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "create"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "close"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "document-change"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "manual-commit"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "branch-update"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "external"
+                    ]
+                  }
+                ]
+              },
+              "operationId": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
           },
           "details": {
             "type": "object",
@@ -7420,7 +7569,7 @@
                   {
                     "type": "string",
                     "enum": [
-                      "submodule"
+                      "nested-repository"
                     ]
                   },
                   {
@@ -8305,7 +8454,7 @@
                   {
                     "type": "string",
                     "enum": [
-                      "submodule"
+                      "nested-repository"
                     ]
                   },
                   {
@@ -8655,7 +8804,7 @@
                       {
                         "type": "string",
                         "enum": [
-                          "submodule"
+                          "nested-repository"
                         ]
                       },
                       {
@@ -8681,10 +8830,109 @@
           "refusal": {
             "type": "object",
             "required": [
-              "code"
+              "code",
+              "reason",
+              "message"
             ],
             "properties": {
               "code": {
+                "type": "string"
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "repository"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "workflow"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "agent-working"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "changed-meanwhile"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "held-by-operation"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "operation-pending"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "shared-worktree"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "files-need-decision"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "set-aside-work"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "documents-pending"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "not-merged"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "not-applicable"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "git-unavailable"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "unavailable"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "recovery"
+                    ]
+                  }
+                ]
+              },
+              "message": {
                 "type": "string"
               },
               "repository": {
@@ -9244,9 +9492,6 @@
               }
             },
             "additionalProperties": false
-          },
-          "scratchRetired": {
-            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -9543,7 +9788,7 @@
                       {
                         "type": "string",
                         "enum": [
-                          "submodule"
+                          "nested-repository"
                         ]
                       },
                       {
@@ -74682,7 +74927,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CloseError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CloseError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RequestErrorResponse"
+                    }
+                  ]
                 }
               }
             }
@@ -74863,7 +75115,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CloseError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CloseError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RequestErrorResponse"
+                    }
+                  ]
                 }
               }
             }
@@ -74974,7 +75233,7 @@
         "tags": [
           "Specifications"
         ],
-        "description": "Read the durable Close operation observation; it does not retry, replay uncertain Git effects or mutate repository state. Use the same operationId for recovery/retry, and refer to the operator recovery protocol when resolution is needed.",
+        "description": "Read what is recorded about a Close. It changes nothing; the resume route of the operation continues it.",
         "parameters": [
           {
             "schema": {
@@ -75015,7 +75274,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CloseError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CloseError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RequestErrorResponse"
+                    }
+                  ]
                 }
               }
             }
@@ -75119,30 +75385,70 @@
         }
       }
     },
-    "/api/specs/{specId}/close/operations/{operationId}/reconcile-scratch": {
+    "/api/specs/{specId}/close/operations/{operationId}/resume": {
       "post": {
-        "operationId": "postSpecsBySpecIdCloseOperationsByOperationIdReconcileScratch",
-        "summary": "Reconcile the scratch checkout of a close operation",
+        "operationId": "postSpecsBySpecIdCloseOperationsByOperationIdResume",
+        "summary": "Continue a Specification close operation",
         "tags": [
           "Specifications"
         ],
-        "description": "Reconcile an interrupted Close scratch checkout after trusted operator acknowledgement that no Git process is still active. Requires confirmedNoActiveGitProcess:true; this is not an inference about process state, and the Engine additionally checks physical scratch evidence.",
+        "description": "Continue an unfinished Close from where it stopped, mostly to remove its worktree (cleanup-pending). Needs the permissions of the Close. files replaces the recorded decision about the files of the worktree. 200 when completed or cleanup-pending, 202 while unsettled. A completed Close answers its result again.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "confirmedNoActiveGitProcess"
-                ],
                 "properties": {
-                  "confirmedNoActiveGitProcess": {
-                    "type": "boolean",
-                    "description": "Operator acknowledgement only: no Git process is active. The Engine still verifies physical scratch evidence; server cannot derive liveness from this flag.",
-                    "enum": [
-                      true
-                    ]
+                  "files": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "worktree"
+                        ],
+                        "properties": {
+                          "worktree": {
+                            "type": "string",
+                            "enum": [
+                              "keep"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "worktree",
+                          "delete",
+                          "seen"
+                        ],
+                        "properties": {
+                          "worktree": {
+                            "type": "string",
+                            "enum": [
+                              "remove"
+                            ]
+                          },
+                          "delete": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 4096
+                            },
+                            "maxItems": 200
+                          },
+                          "seen": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "What to do with the files of the worktree the Close removes. keep: the worktree stays on disk and SpecFlow no longer uses it. remove: every file listed in worktree.ask is copied to worktree.copy.destination unless delete names it; seen is worktree.ask.seen of that list. Without it, or when the files changed since, a worktree with files to decide about is refused 409 CLOSE_FILES_NEED_DECISION before anything is changed."
                   }
                 },
                 "additionalProperties": false
@@ -75185,12 +75491,1534 @@
               }
             }
           },
+          "202": {
+            "description": "Accepted: the operation continues asynchronously.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseResult"
+                }
+              }
+            }
+          },
           "400": {
             "description": "The request is invalid. A request that fails its schema validation or JSON parsing is answered in this shape too, with `error` `Bad Request` and `code` `FST_ERR_VALIDATION`, `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY`.",
             "content": {
               "application/json": {
                 "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CloseError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RequestErrorResponse"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
                   "$ref": "#/components/schemas/CloseError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/specs/{specId}/close/pending": {
+      "get": {
+        "operationId": "getSpecsBySpecIdClosePending",
+        "summary": "Read the unfinished close operation of a Specification",
+        "tags": [
+          "Specifications"
+        ],
+        "description": "Read the Close of the Specification that is to be finished: one that stopped on its way, or a closed one whose worktree is still on disk (cleanup-pending). operation is absent when there is none. Its kind names the resume route: specification-close, worktree-close or workspace-close. Needs the permission to close the Specification and the permissions of the recorded Close. It changes nothing.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "operation": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "operationId",
+                            "specId",
+                            "kind",
+                            "status"
+                          ],
+                          "properties": {
+                            "operationId": {
+                              "$ref": "#/components/schemas/OperationId"
+                            },
+                            "specId": {
+                              "type": "string",
+                              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+                            },
+                            "kind": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "worktree-close"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "specification-close"
+                                  ]
+                                }
+                              ]
+                            },
+                            "status": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "completed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "cleanup-pending"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "requires-resolution"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "in-progress"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "recovery-required"
+                                  ]
+                                }
+                              ],
+                              "description": "Close operation outcome: completed, cleanup-pending (closed; only its worktree is still on disk, see cleanup), requires-resolution, in-progress or recovery-required. Inspect/retry by unchanged operation id; do not infer Git outcome from an interrupted response."
+                            },
+                            "outcome": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "integrated-and-removed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "archive-only-closed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "archived-linked-awaiting-integration"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "archived-in-primary"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "worktree-integrated-and-removed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "integrated-worktree-kept"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "archived-without-git"
+                                  ]
+                                }
+                              ]
+                            },
+                            "cleanup": {
+                              "type": "object",
+                              "required": [
+                                "reason",
+                                "worktree"
+                              ],
+                              "properties": {
+                                "reason": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "files-in-use"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "files-need-decision"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "worktree-changed"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "interrupted"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "worktree": {
+                                  "type": "string"
+                                },
+                                "code": {
+                                  "type": "string"
+                                },
+                                "files": {
+                                  "type": "object",
+                                  "required": [
+                                    "remove",
+                                    "copy",
+                                    "ask"
+                                  ],
+                                  "properties": {
+                                    "remove": {
+                                      "type": "object",
+                                      "required": [
+                                        "entries",
+                                        "count"
+                                      ],
+                                      "properties": {
+                                        "entries": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "maxLength": 4096
+                                          },
+                                          "maxItems": 200
+                                        },
+                                        "count": {
+                                          "type": "integer",
+                                          "minimum": 0
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    "copy": {
+                                      "type": "object",
+                                      "required": [
+                                        "entries",
+                                        "count",
+                                        "destination"
+                                      ],
+                                      "properties": {
+                                        "entries": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "required": [
+                                              "path",
+                                              "files",
+                                              "bytes"
+                                            ],
+                                            "properties": {
+                                              "path": {
+                                                "type": "string",
+                                                "maxLength": 4096
+                                              },
+                                              "files": {
+                                                "type": "integer",
+                                                "minimum": 0
+                                              },
+                                              "bytes": {
+                                                "type": "integer",
+                                                "minimum": 0
+                                              },
+                                              "partial": {
+                                                "type": "boolean",
+                                                "enum": [
+                                                  true
+                                                ]
+                                              }
+                                            },
+                                            "additionalProperties": false
+                                          },
+                                          "maxItems": 200
+                                        },
+                                        "count": {
+                                          "type": "integer",
+                                          "minimum": 0
+                                        },
+                                        "destination": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    "ask": {
+                                      "type": "object",
+                                      "required": [
+                                        "entries",
+                                        "count",
+                                        "seen"
+                                      ],
+                                      "properties": {
+                                        "entries": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "required": [
+                                              "path",
+                                              "kind",
+                                              "files",
+                                              "bytes"
+                                            ],
+                                            "properties": {
+                                              "path": {
+                                                "type": "string",
+                                                "maxLength": 4096
+                                              },
+                                              "kind": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "untracked"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "ignored"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "hidden-change"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "local-config"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "link"
+                                                    ]
+                                                  }
+                                                ]
+                                              },
+                                              "files": {
+                                                "type": "integer",
+                                                "minimum": 0
+                                              },
+                                              "bytes": {
+                                                "type": "integer",
+                                                "minimum": 0
+                                              },
+                                              "partial": {
+                                                "type": "boolean",
+                                                "enum": [
+                                                  true
+                                                ]
+                                              }
+                                            },
+                                            "additionalProperties": false
+                                          },
+                                          "maxItems": 200
+                                        },
+                                        "count": {
+                                          "type": "integer",
+                                          "minimum": 0
+                                        },
+                                        "seen": {
+                                          "type": "string",
+                                          "pattern": "^[0-9a-f]{64}$"
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    "keepOnly": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "too-many-files"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "nested-repository"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "locked"
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "conflictPaths": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "refusal": {
+                              "type": "object",
+                              "required": [
+                                "code",
+                                "reason",
+                                "message"
+                              ],
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "reason": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "repository"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "workflow"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "agent-working"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "changed-meanwhile"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "held-by-operation"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "operation-pending"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "shared-worktree"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "files-need-decision"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "set-aside-work"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "documents-pending"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "not-merged"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "not-applicable"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "git-unavailable"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "unavailable"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "recovery"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "repository": {
+                                  "type": "array",
+                                  "items": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind",
+                                          "checkout",
+                                          "workspaceId",
+                                          "paths",
+                                          "count",
+                                          "specificationCount"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "uncommitted-changes"
+                                            ]
+                                          },
+                                          "checkout": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "specification"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "integration-target"
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          "workspaceId": {
+                                            "$ref": "#/components/schemas/WorkspaceId"
+                                          },
+                                          "paths": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "required": [
+                                                "path",
+                                                "scope"
+                                              ],
+                                              "properties": {
+                                                "path": {
+                                                  "type": "string",
+                                                  "maxLength": 4096
+                                                },
+                                                "scope": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "specification"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "other"
+                                                      ]
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              "additionalProperties": false
+                                            },
+                                            "maxItems": 10
+                                          },
+                                          "count": {
+                                            "type": "integer",
+                                            "minimum": 0
+                                          },
+                                          "specificationCount": {
+                                            "type": "integer",
+                                            "minimum": 0
+                                          },
+                                          "attempts": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "required": [
+                                                "attemptId",
+                                                "specId",
+                                                "step",
+                                                "attempt",
+                                                "stepTitle",
+                                                "code",
+                                                "count",
+                                                "paths"
+                                              ],
+                                              "properties": {
+                                                "attemptId": {
+                                                  "type": "string",
+                                                  "minLength": 36,
+                                                  "maxLength": 36
+                                                },
+                                                "specId": {
+                                                  "$ref": "#/components/schemas/SpecId"
+                                                },
+                                                "taskId": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 64
+                                                },
+                                                "step": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 200
+                                                },
+                                                "attempt": {
+                                                  "type": "integer",
+                                                  "minimum": 1
+                                                },
+                                                "stepTitle": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 1000
+                                                },
+                                                "code": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 100
+                                                },
+                                                "count": {
+                                                  "type": "integer",
+                                                  "minimum": 1
+                                                },
+                                                "paths": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string",
+                                                    "minLength": 1,
+                                                    "maxLength": 4096
+                                                  },
+                                                  "maxItems": 8
+                                                }
+                                              },
+                                              "additionalProperties": false
+                                            },
+                                            "maxItems": 8
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind",
+                                          "sourceCheckout",
+                                          "candidates",
+                                          "otherBranches",
+                                          "otherBranchCount"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "integration-target-missing"
+                                            ]
+                                          },
+                                          "sourceCheckout": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "primary"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "linked"
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          "candidates": {
+                                            "type": "array",
+                                            "items": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "object",
+                                                  "required": [
+                                                    "branch",
+                                                    "facts",
+                                                    "remote"
+                                                  ],
+                                                  "properties": {
+                                                    "branch": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "maxLength": 255
+                                                    },
+                                                    "facts": {
+                                                      "type": "array",
+                                                      "items": {
+                                                        "anyOf": [
+                                                          {
+                                                            "type": "string",
+                                                            "enum": [
+                                                              "remote-default"
+                                                            ]
+                                                          },
+                                                          {
+                                                            "type": "string",
+                                                            "enum": [
+                                                              "started-from"
+                                                            ]
+                                                          },
+                                                          {
+                                                            "type": "string",
+                                                            "enum": [
+                                                              "primary-checkout"
+                                                            ]
+                                                          }
+                                                        ]
+                                                      },
+                                                      "minItems": 1,
+                                                      "maxItems": 3,
+                                                      "uniqueItems": true,
+                                                      "contains": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "remote-default"
+                                                        ]
+                                                      }
+                                                    },
+                                                    "remote": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "maxLength": 255
+                                                    }
+                                                  },
+                                                  "additionalProperties": false
+                                                },
+                                                {
+                                                  "type": "object",
+                                                  "required": [
+                                                    "branch",
+                                                    "facts"
+                                                  ],
+                                                  "properties": {
+                                                    "branch": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "maxLength": 255
+                                                    },
+                                                    "facts": {
+                                                      "type": "array",
+                                                      "items": {
+                                                        "anyOf": [
+                                                          {
+                                                            "type": "string",
+                                                            "enum": [
+                                                              "started-from"
+                                                            ]
+                                                          },
+                                                          {
+                                                            "type": "string",
+                                                            "enum": [
+                                                              "primary-checkout"
+                                                            ]
+                                                          }
+                                                        ]
+                                                      },
+                                                      "minItems": 1,
+                                                      "maxItems": 2,
+                                                      "uniqueItems": true
+                                                    }
+                                                  },
+                                                  "additionalProperties": false
+                                                }
+                                              ]
+                                            },
+                                            "maxItems": 50
+                                          },
+                                          "otherBranches": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 255
+                                            },
+                                            "maxItems": 200
+                                          },
+                                          "otherBranchCount": {
+                                            "type": "integer",
+                                            "minimum": 0
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind",
+                                          "expectedBranch",
+                                          "branch"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "integration-target-branch"
+                                            ]
+                                          },
+                                          "expectedBranch": {
+                                            "type": "string"
+                                          },
+                                          "branch": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind",
+                                          "checkout"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "git-operation-in-progress"
+                                            ]
+                                          },
+                                          "checkout": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "specification"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "integration-target"
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind",
+                                          "checkout"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "branch-detached"
+                                            ]
+                                          },
+                                          "checkout": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "specification"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "integration-target"
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind",
+                                          "paths",
+                                          "count"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "other-specification-changes"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "merge-conflict"
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          "paths": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string",
+                                              "maxLength": 4096
+                                            },
+                                            "maxItems": 10
+                                          },
+                                          "count": {
+                                            "type": "integer",
+                                            "minimum": 0
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "project-config-changed"
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind",
+                                          "reason",
+                                          "path"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "specification-folder"
+                                            ]
+                                          },
+                                          "reason": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "archive-exists"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "ignored-files"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "special-file"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "too-many-files"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "file-too-large"
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          "path": {
+                                            "type": "string",
+                                            "maxLength": 4096
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind",
+                                          "branch",
+                                          "upstream"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "target-behind-upstream"
+                                            ]
+                                          },
+                                          "branch": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 255
+                                          },
+                                          "upstream": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 255
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "several-merge-bases"
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "already-merged"
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  },
+                                  "maxItems": 8
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "operationId",
+                            "workspaceId",
+                            "kind",
+                            "status",
+                            "occupantCount"
+                          ],
+                          "properties": {
+                            "operationId": {
+                              "$ref": "#/components/schemas/OperationId"
+                            },
+                            "workspaceId": {
+                              "$ref": "#/components/schemas/WorkspaceId"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "workspace-close"
+                              ]
+                            },
+                            "status": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "completed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "cleanup-pending"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "requires-resolution"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "in-progress"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "recovery-required"
+                                  ]
+                                }
+                              ]
+                            },
+                            "outcome": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "worktree-integrated-and-removed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "integrated-worktree-kept"
+                                  ]
+                                }
+                              ]
+                            },
+                            "cleanup": {
+                              "type": "object",
+                              "required": [
+                                "reason",
+                                "worktree"
+                              ],
+                              "properties": {
+                                "reason": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "files-in-use"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "files-need-decision"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "worktree-changed"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "interrupted"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "worktree": {
+                                  "type": "string"
+                                },
+                                "code": {
+                                  "type": "string"
+                                },
+                                "files": {
+                                  "type": "object",
+                                  "required": [
+                                    "remove",
+                                    "copy",
+                                    "ask"
+                                  ],
+                                  "properties": {
+                                    "remove": {
+                                      "type": "object",
+                                      "required": [
+                                        "entries",
+                                        "count"
+                                      ],
+                                      "properties": {
+                                        "entries": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "maxLength": 4096
+                                          },
+                                          "maxItems": 200
+                                        },
+                                        "count": {
+                                          "type": "integer",
+                                          "minimum": 0
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    "copy": {
+                                      "type": "object",
+                                      "required": [
+                                        "entries",
+                                        "count",
+                                        "destination"
+                                      ],
+                                      "properties": {
+                                        "entries": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "required": [
+                                              "path",
+                                              "files",
+                                              "bytes"
+                                            ],
+                                            "properties": {
+                                              "path": {
+                                                "type": "string",
+                                                "maxLength": 4096
+                                              },
+                                              "files": {
+                                                "type": "integer",
+                                                "minimum": 0
+                                              },
+                                              "bytes": {
+                                                "type": "integer",
+                                                "minimum": 0
+                                              },
+                                              "partial": {
+                                                "type": "boolean",
+                                                "enum": [
+                                                  true
+                                                ]
+                                              }
+                                            },
+                                            "additionalProperties": false
+                                          },
+                                          "maxItems": 200
+                                        },
+                                        "count": {
+                                          "type": "integer",
+                                          "minimum": 0
+                                        },
+                                        "destination": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    "ask": {
+                                      "type": "object",
+                                      "required": [
+                                        "entries",
+                                        "count",
+                                        "seen"
+                                      ],
+                                      "properties": {
+                                        "entries": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "required": [
+                                              "path",
+                                              "kind",
+                                              "files",
+                                              "bytes"
+                                            ],
+                                            "properties": {
+                                              "path": {
+                                                "type": "string",
+                                                "maxLength": 4096
+                                              },
+                                              "kind": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "untracked"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "ignored"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "hidden-change"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "local-config"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "link"
+                                                    ]
+                                                  }
+                                                ]
+                                              },
+                                              "files": {
+                                                "type": "integer",
+                                                "minimum": 0
+                                              },
+                                              "bytes": {
+                                                "type": "integer",
+                                                "minimum": 0
+                                              },
+                                              "partial": {
+                                                "type": "boolean",
+                                                "enum": [
+                                                  true
+                                                ]
+                                              }
+                                            },
+                                            "additionalProperties": false
+                                          },
+                                          "maxItems": 200
+                                        },
+                                        "count": {
+                                          "type": "integer",
+                                          "minimum": 0
+                                        },
+                                        "seen": {
+                                          "type": "string",
+                                          "pattern": "^[0-9a-f]{64}$"
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    "keepOnly": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "too-many-files"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "nested-repository"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "locked"
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "occupantCount": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "conflictPaths": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid. A request that fails its schema validation is answered in this shape too, with `error` `Bad Request` and `code` `FST_ERR_VALIDATION`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CloseError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RequestErrorResponse"
+                    }
+                  ]
                 }
               }
             }
@@ -75342,7 +77170,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CloseError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CloseError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RequestErrorResponse"
+                    }
+                  ]
                 }
               }
             }
@@ -151229,7 +153064,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CloseError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CloseError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RequestErrorResponse"
+                    }
+                  ]
                 }
               }
             }
@@ -151340,7 +153182,7 @@
         "tags": [
           "Workspaces"
         ],
-        "description": "Read the durable Close operation observation; it does not retry, replay uncertain Git effects or mutate repository state. Use the same operationId for recovery/retry, and refer to the operator recovery protocol when resolution is needed.",
+        "description": "Read what is recorded about a Close. It changes nothing; the resume route of the operation continues it.",
         "parameters": [
           {
             "schema": {
@@ -151381,7 +153223,246 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CloseError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RequestErrorResponse"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
                   "$ref": "#/components/schemas/CloseError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/specs/{specId}/worktree/close/operations/{operationId}/resume": {
+      "post": {
+        "operationId": "postSpecsBySpecIdWorktreeCloseOperationsByOperationIdResume",
+        "summary": "Continue a worktree close operation",
+        "tags": [
+          "Workspaces"
+        ],
+        "description": "Continue an unfinished Close from where it stopped, mostly to remove its worktree (cleanup-pending). Needs the permissions of the Close. files replaces the recorded decision about the files of the worktree. 200 when completed or cleanup-pending, 202 while unsettled. A completed Close answers its result again.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "files": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "worktree"
+                        ],
+                        "properties": {
+                          "worktree": {
+                            "type": "string",
+                            "enum": [
+                              "keep"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "worktree",
+                          "delete",
+                          "seen"
+                        ],
+                        "properties": {
+                          "worktree": {
+                            "type": "string",
+                            "enum": [
+                              "remove"
+                            ]
+                          },
+                          "delete": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 4096
+                            },
+                            "maxItems": 200
+                          },
+                          "seen": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "What to do with the files of the worktree the Close removes. keep: the worktree stays on disk and SpecFlow no longer uses it. remove: every file listed in worktree.ask is copied to worktree.copy.destination unless delete names it; seen is worktree.ask.seen of that list. Without it, or when the files changed since, a worktree with files to decide about is refused 409 CLOSE_FILES_NEED_DECISION before anything is changed."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/OperationId"
+            },
+            "in": "path",
+            "name": "operationId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseResult"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted: the operation continues asynchronously.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid. A request that fails its schema validation or JSON parsing is answered in this shape too, with `error` `Bad Request` and `code` `FST_ERR_VALIDATION`, `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CloseError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RequestErrorResponse"
+                    }
+                  ]
                 }
               }
             }
@@ -151537,7 +153618,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CloseError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CloseError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RequestErrorResponse"
+                    }
+                  ]
                 }
               }
             }
@@ -151994,7 +154082,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CloseError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CloseError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RequestErrorResponse"
+                    }
+                  ]
                 }
               }
             }
@@ -152105,7 +154200,7 @@
         "tags": [
           "Workspaces"
         ],
-        "description": "Read the durable Close operation observation; it does not retry, replay uncertain Git effects or mutate repository state. Use the same operationId for recovery/retry, and refer to the operator recovery protocol when resolution is needed.",
+        "description": "Read what is recorded about a Close. It changes nothing; the resume route of the operation continues it.",
         "parameters": [
           {
             "schema": {
@@ -152145,7 +154240,245 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CloseError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RequestErrorResponse"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
                   "$ref": "#/components/schemas/CloseError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspaceId}/close/operations/{operationId}/resume": {
+      "post": {
+        "operationId": "postWorkspacesByWorkspaceIdCloseOperationsByOperationIdResume",
+        "summary": "Continue a workspace close operation",
+        "tags": [
+          "Workspaces"
+        ],
+        "description": "Continue an unfinished Close from where it stopped, mostly to remove its worktree (cleanup-pending). Needs the permissions of the Close. files replaces the recorded decision about the files of the worktree. 200 when completed or cleanup-pending, 202 while unsettled. A completed Close answers its result again.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "files": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "worktree"
+                        ],
+                        "properties": {
+                          "worktree": {
+                            "type": "string",
+                            "enum": [
+                              "keep"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "worktree",
+                          "delete",
+                          "seen"
+                        ],
+                        "properties": {
+                          "worktree": {
+                            "type": "string",
+                            "enum": [
+                              "remove"
+                            ]
+                          },
+                          "delete": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 4096
+                            },
+                            "maxItems": 200
+                          },
+                          "seen": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "What to do with the files of the worktree the Close removes. keep: the worktree stays on disk and SpecFlow no longer uses it. remove: every file listed in worktree.ask is copied to worktree.copy.destination unless delete names it; seen is worktree.ask.seen of that list. Without it, or when the files changed since, a worktree with files to decide about is refused 409 CLOSE_FILES_NEED_DECISION before anything is changed."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceId"
+            },
+            "in": "path",
+            "name": "workspaceId",
+            "required": true
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/OperationId"
+            },
+            "in": "path",
+            "name": "operationId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseWorkspaceResult"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted: the operation continues asynchronously.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseWorkspaceResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid. A request that fails its schema validation or JSON parsing is answered in this shape too, with `error` `Bad Request` and `code` `FST_ERR_VALIDATION`, `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CloseError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RequestErrorResponse"
+                    }
+                  ]
                 }
               }
             }
@@ -152538,7 +154871,7 @@
                             {
                               "type": "string",
                               "enum": [
-                                "submodule"
+                                "nested-repository"
                               ]
                             },
                             {
@@ -152563,7 +154896,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CloseError"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CloseError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RequestErrorResponse"
+                    }
+                  ]
                 }
               }
             }

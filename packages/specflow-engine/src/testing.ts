@@ -160,8 +160,6 @@ export {
   resumeCloseWithoutGit,
 } from './specs/lifecycle';
 
-export { reconcileArchivedConflictScratch } from './specs/lifecycle';
-
 // Internal persistence/diagnostics APIs are intentionally NOT exported from the
 // application package root. Low-level integration suites use this test surface.
 export { inspectCreateSpecification, type CreatedSpecification } from './specs/create';

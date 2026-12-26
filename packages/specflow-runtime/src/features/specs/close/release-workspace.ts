@@ -31,8 +31,7 @@ export function sessionTurnBlocker(sessionIds: readonly string[]): SessionTurnBl
   return {
     kind: 'session-turn-running',
     subjectIds: [...sessionIds],
-    message:
-      'An agent Session is working in this worktree. Wait for its Turn to finish or cancel it, then close.',
+    message: 'An agent is still working.',
   };
 }
 

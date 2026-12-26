@@ -1,16 +1,16 @@
 import { basename } from 'node:path';
 
-import { CloseOperationError, isCleanupPending } from '../lifecycle';
+import { isCleanupPending } from '../lifecycle';
 import type {
   CloseJournal,
   CloseMergeFacts,
   CloseOutcome,
-  CloseRepositoryBlocker,
   ClosePlan,
   CloseKind,
   PendingCleanup,
   WorktreeFiles,
 } from '../lifecycle';
+import type { CloseRefusal } from './refusal';
 import type {
   SecuredWorkSummary,
   SetAsideBlocker,
@@ -19,13 +19,6 @@ import type {
 /** `cleanup-pending`: merged and closed; only the removal of the worktree is still to be finished. */
 export type PublicCloseStatus =
   'completed' | 'cleanup-pending' | 'in-progress' | 'requires-resolution' | 'recovery-required';
-
-/** Why a Close stopped after its archive commit; `repository` as for a thrown refusal. */
-export interface PublicCloseRefusal {
-  readonly code: string;
-  readonly message: string;
-  readonly repository: readonly CloseRepositoryBlocker[];
-}
 
 export interface PublicCloseOperation {
   readonly operationId: string;
@@ -37,8 +30,7 @@ export interface PublicCloseOperation {
   readonly cleanup?: PendingCleanup;
   readonly conflictPaths?: string[];
   /** With `requires-resolution`, only in the answer of the call that was refused. */
-  readonly refusal?: PublicCloseRefusal;
-  readonly scratchRetired?: true;
+  readonly refusal?: CloseRefusal;
 }
 
 /** The checkout a Close plan was made for, from the immutable plan (not the live bindings). */
@@ -111,7 +103,6 @@ function projectCloseJournalState(
     ...(status === 'requires-resolution' && journal.scratch?.conflictPaths
       ? { conflictPaths: [...journal.scratch.conflictPaths] }
       : {}),
-    ...(journal.scratchRetired === true ? { scratchRetired: true as const } : {}),
   };
 }
 
@@ -137,16 +128,6 @@ export function projectCloseOperation(
     specId: journal.plan.specId,
     kind: journal.plan.kind,
     ...projectCloseJournalState(journal, cleanup),
-  };
-}
-
-export function projectCloseRefusal(error: unknown): PublicCloseRefusal {
-  const { code } = error as { readonly code?: unknown };
-
-  return {
-    code: typeof code === 'string' ? code : 'CLOSE_UNAVAILABLE',
-    message: error instanceof Error ? error.message : String(error),
-    repository: error instanceof CloseOperationError ? error.repository : [],
   };
 }
 

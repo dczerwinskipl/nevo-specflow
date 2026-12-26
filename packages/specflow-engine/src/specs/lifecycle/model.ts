@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { validateOperationId } from '../create/journal';
 import { isValidSpecificationId } from '../model';
 import type { SpecificationExitBlocker, SpecificationExitGuard } from './exit-guard';
+import type { ClaimHolder } from '../durable';
 import type { UncommittedAttempt } from '../uncommitted/attempts';
 import type { CloseCleanup, WorktreeFiles } from './cleanup/model';
 import type { SetAsideBlocker } from '../../workflow/agent/work-snapshot/located';
@@ -195,8 +196,6 @@ export interface CloseJournal {
   readonly reason?: string;
   /** Only a Close that removes a linked worktree. */
   readonly cleanup?: CloseCleanup;
-  /** Operator-proven removal of retained conflict scratch; original intent stays immutable. */
-  readonly scratchRetired?: true;
   /**
    * Specification Close with Git: the agents' secured work the owner confirmed (ADR 0037), each
    * ref with the sha it held, verified equal to the current work at admission. Exactly these are
@@ -319,6 +318,8 @@ export function resourcesForClosePlan(plan: ClosePlan, projectId: string): reado
 export type CloseOperationErrorCode =
   | 'CLOSE_INVALID'
   | 'CLOSE_CONFLICT'
+  /** The Specification has an unfinished Close, or a closed worktree that is still to be removed. */
+  | 'CLOSE_OPERATION_PENDING'
   | 'CLOSE_UNAVAILABLE'
   | 'CLOSE_PREFLIGHT'
   /** The workflow of the Specification is not finished (D07); `blockers` lists what holds it. */
@@ -522,6 +523,10 @@ export class CloseOperationError extends Error {
   readonly repository: readonly CloseRepositoryBlocker[];
   /** `CLOSE_SET_ASIDE_WORK`: the set-aside work that blocks the Close; empty otherwise. */
   readonly setAside: readonly SetAsideBlocker[];
+  /** The unfinished operation that holds what the Close needs. */
+  readonly heldBy?: ClaimHolder;
+  /** `message` is written for the person who closes; without it, it is a diagnostic. */
+  readonly explained: boolean;
 
   constructor(
     code: CloseOperationErrorCode,
@@ -532,6 +537,8 @@ export class CloseOperationError extends Error {
       readonly worktree?: WorktreeFiles;
       readonly repository?: readonly CloseRepositoryBlocker[];
       readonly setAside?: readonly SetAsideBlocker[];
+      readonly heldBy?: ClaimHolder;
+      readonly explained?: boolean;
     } = {},
   ) {
     super(message);
@@ -541,10 +548,23 @@ export class CloseOperationError extends Error {
     this.paths = details.paths ?? [];
     this.repository = details.repository ?? [];
     this.setAside = details.setAside ?? [];
+    this.explained = details.explained === true || this.repository.length > 0;
+    if (details.heldBy) {
+      this.heldBy = details.heldBy;
+    }
+
     if (details.worktree) {
       this.worktree = details.worktree;
     }
   }
+}
+
+/** A refusal whose message is written for the person who closes. */
+export function explainedRefusal(
+  code: CloseOperationErrorCode,
+  message: string,
+): CloseOperationError {
+  return new CloseOperationError(code, message, { explained: true });
 }
 
 /**
@@ -564,11 +584,7 @@ export function assertNoExternalMergeForSpecificationClose(request: {
   if (request.kind === 'specification-close' && request.finishAfterExternalMerge === true) {
     throw new CloseOperationError(
       'CLOSE_EXTERNAL_MERGE_UNSUPPORTED',
-      'finishAfterExternalMerge is supported only for Worktree Close. Specification Close always ' +
-        'ends with the Specification canonically archived at the destination, but this mode never ' +
-        'merges or integrates, so the archive would never reach the destination branch. Use ' +
-        '"specs worktree close" to retire the checkout now, then close the Specification normally ' +
-        'once its archive is integrated into the target branch.',
+      'finishAfterExternalMerge is supported only for a Worktree Close.',
     );
   }
 }

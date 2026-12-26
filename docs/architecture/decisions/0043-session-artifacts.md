@@ -102,8 +102,10 @@ tied to its own account or its own application.
 14. **The Runtime uses a browser of the workstation, and that browser reaches nothing.** `playwright-core`
     drives an installed Chrome, Edge or Chromium; SpecFlow downloads and ships none. Every call gets its own
     browser with a new profile and the sandbox of the browser on. It has no network, whatever the page does and
-    also if decision 8 had a hole. Without a browser or its sandbox the agent gets a refusal and says that it has
-    not seen the look. The mechanics and limits are in
+    also if decision 8 had a hole. A program of its own reads what the browser says, for each look, because a
+    page can end that program; the Runtime takes only a bounded answer from it and ends both by force. Without a
+    browser or its sandbox the agent gets a refusal and says that it has not seen the look. The mechanics and
+    limits are in
     [pictures of pages for agents](../runtime/page-pictures.md).
 
 ## Consequences
@@ -123,9 +125,9 @@ tied to its own account or its own application.
   matter of its gates.
 - A refusal after the documents were written, for example because the owner ended the attempt in that moment,
   leaves them as uncommitted files.
-
 - The product carries the driver of the browser as files beside its bundle, and looking needs a browser that is
   installed. In a container without one, or without the sandbox of the browser, agents work without pictures.
+- Every look starts a program and a browser, so it takes a second or two.
 
 ## Rejected
 
@@ -142,5 +144,7 @@ tied to its own account or its own application.
   disturb the person, and untrusted content would run beside their logins.
 - **A browser shipped or downloaded by SpecFlow.** It is over 100 MB, and SpecFlow would have to deliver its
   security updates.
+- **Driving the browser in the Runtime, with limits in the page.** The driver keeps a message of the browser
+  whole, and a page has more ways to send a huge one than a script in the page could limit.
 - **A second domain or port for untrusted content.** The sandbox already gives the frame an origin of its
   own, and a local tool would need another address to configure and to tunnel.

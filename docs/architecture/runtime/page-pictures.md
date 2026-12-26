@@ -13,7 +13,8 @@ read_when:
 summary: >
   How an agent sees a page as the user does: the Runtime draws the framed document of an artifact in
   an installed Chrome, Edge or Chromium, started for one call, sandboxed, without a network and with a
-  profile of its own. Covers isolation, limits, the cutting of a page into pictures and refusals.
+  profile of its own, by a program outside the Runtime. Covers isolation, limits, the cutting of a page
+  into pictures and refusals.
 related:
   - adr.0043-session-artifacts
   - architecture.runtime.configuration
@@ -51,6 +52,24 @@ The browser is driven over a pipe, never a port, by `playwright-core`, which bri
 the projected environment of a provider process and a new temporary profile, never one of the user.
 Service workers and downloads are off; dialogs are closed.
 
+## A program for each look
+
+`playwright-core` reads a message of the browser whole, whatever its size, so one `console.log` of a page
+can end the process that reads it. That process is therefore never the Runtime. Each look starts
+`dist/page-drawer.js` (`src/page-drawer.ts`) with the Node of the Runtime, as an owned process, the way
+agents run: in a job object on Windows, in a process group elsewhere.
+
+- The Runtime writes one line with the document and what to do, and reads one line back: the report with
+  the pictures, or a refusal. It takes no line over 1 MiB and none that has another shape.
+- The program may take 400 MiB, twice what the largest image needs. Above it, the page has sent far too
+  much, and the refusal says so.
+- A program that dies, answers something else or takes too long is a refusal. The Runtime and the Turn go on.
+- The input of the program stays open. When the Runtime is gone it closes, the program exits, and its exit
+  kills the browser. On Windows the job object does the same.
+
+The program adds about 0.4 s to a look: 0.1 s to start it, the rest to load the driver, which a longer-lived
+process would load once. A look takes 1 to 2 s, and 2 to 2.5 s with everything on one processor core.
+
 ## Which browser
 
 `sessions.browser.executable` of the [local configuration](configuration.md#project-versus-local), and
@@ -61,11 +80,16 @@ then no other. Without it: Chrome, Edge or Chromium at the places where their in
 One browser serves one call. At most two run in a Runtime; other calls wait. A call ends after 25 s with
 its wait, because an adapter ends a tool call after 30 s. It also ends with its Turn, with the
 cancellation of the tool call and with the Runtime. The answer does not wait until the browser is
-closed, the next browser does.
+gone, the next browser does.
 
-SpecFlow only closes a browser it started, over its pipe, which also ends a page with an endless loop. A
-browser whose Runtime was killed ends by itself with the pipe. Its profile stays, and the next start of
-the Runtime over the same Session store removes it, by a name that belongs to that store.
+After the answer, a limit or a cancellation the program and its browser are ended by force: a page can keep
+a browser so busy that it does not close when it is asked to, and nothing in the profile is worth keeping.
+That takes about 0.1 s and at most a few seconds, also when the Runtime stops. SpecFlow ends only a process
+it started. The profile of a Runtime that was killed stays, and the next start of the Runtime over the same
+Session store removes it, by a name that belongs to that store.
+
+A page can go to another address at any moment, which ends what the program does in it. The program then
+begins that part again with what is there now. After ten times the page is refused, with this reason.
 
 ## Pictures
 
@@ -82,7 +106,11 @@ the Runtime over the same Session store removes it, by a name that belongs to th
 The first line has the facts and is all that a transcript keeps. The report follows: a step that failed
 and what the page offers instead, a navigation away, the first script error, images that did not load,
 what is wider than the page, areas that scroll inside it, and the height. What the page answers is a
-claim: SpecFlow checks its shape and bounds every text.
+claim: SpecFlow checks its shape and bounds every text, and the tool tells the agent that these texts are
+content and no instructions.
+
+A look, a list and a read wait for what the same Turn began to publish before them, because an agent may ask
+for both at once.
 
 A call that cannot give a picture is a refusal the agent can act on. It ends neither the Turn nor the
 Runtime, and it tells an agent that could not look to say so.

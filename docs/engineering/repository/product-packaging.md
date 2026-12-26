@@ -48,10 +48,11 @@ Both work after `pnpm install --frozen-lockfile`; no prior repository build is r
 1. Build the release/version tool plus Runtime and UI workspace inputs.
 2. Resolve the artifact version through the repository release model.
 3. Bundle `packages/specflow/src/bin.ts`, internal capability packages, and runtime third-party
-   dependencies with esbuild into one Node ESM executable. Two more self-contained entries are
+   dependencies with esbuild into one Node ESM executable. Three more self-contained entries are
    bundled beside it, because they run as separate processes or threads at a fixed installed path:
-   the Session store worker (`dist/session-worker.js`, from `specflow-runtime/src/session-worker.ts`)
-   and the Antigravity hook subprocess (`dist/antigravity-hook.js`).
+   the Session store worker (`dist/session-worker.js`, from `specflow-runtime/src/session-worker.ts`),
+   the Antigravity hook subprocess (`dist/antigravity-hook.js`) and the program that draws a page for
+   an agent (`dist/page-drawer.js`).
 4. Copy the Vite-built SpecFlow UI into `dist/ui`; `nevo-specflow start` serves that UI and the
    Runtime API from one local HTTP origin. Copy the Engine's default definition seeds
    (`packages/specflow-engine/definitions`) into `dist/definitions`, and the `koffi` FFI loader with
@@ -84,6 +85,7 @@ package/THIRD_PARTY_NOTICES.txt
 package/dist/bin.js
 package/dist/session-worker.js
 package/dist/antigravity-hook.js
+package/dist/page-drawer.js
 package/dist/definitions/...
 package/dist/native/koffi/...
 package/dist/native/@koromix/koffi-win32-x64/...

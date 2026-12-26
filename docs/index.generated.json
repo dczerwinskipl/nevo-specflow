@@ -1341,7 +1341,7 @@
         "changing how the Runtime starts a browser or what that browser may reach",
         "changing the headers or the frame of agent HTML"
       ],
-      "summary": "How an agent sees a page as the user does: the Runtime draws the framed document of an artifact in an installed Chrome, Edge or Chromium, started for one call, sandboxed, without a network and with a profile of its own. Covers isolation, limits, the cutting of a page into pictures and refusals.",
+      "summary": "How an agent sees a page as the user does: the Runtime draws the framed document of an artifact in an installed Chrome, Edge or Chromium, started for one call, sandboxed, without a network and with a profile of its own, by a program outside the Runtime. Covers isolation, limits, the cutting of a page into pictures and refusals.",
       "related": [
         "adr.0043-session-artifacts",
         "architecture.runtime.configuration",

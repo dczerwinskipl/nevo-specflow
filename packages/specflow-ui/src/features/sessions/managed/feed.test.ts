@@ -646,6 +646,31 @@ describe('Session feed operation lifetime', () => {
       providerModeId: 'acceptEdits',
     });
   });
+  it('reads who may answer a change of the Task with the attempt', async () => {
+    const { storage, api } = setup();
+    const session = {
+      sessionId: 'session',
+      capabilities: { manage: true },
+      agentAttempt: { attemptId: 'attempt', open: true, input: 'live', messages: [] },
+    };
+    const asked = {
+      ...session,
+      capabilities: { manage: true, taskChange: true },
+      agentAttempt: { ...session.agentAttempt, taskChanges: [{ proposalId: 'p', state: 'open' }] },
+    };
+    api.snapshot = vi
+      .fn()
+      .mockResolvedValueOnce({ ...snapshot, session })
+      .mockResolvedValue({ ...snapshot, session: asked });
+    const feed = createSessionFeed(api, 'session', 'actor', storage);
+    feed.connect();
+    await vi.waitFor(() => expect(feed.getSnapshot().snapshot).toBeDefined());
+
+    await feed.refreshAttempts();
+
+    expect(feed.getSnapshot().snapshot?.session).toMatchObject(asked);
+    feed.disconnect();
+  });
   it('does not persist a mode twice when the selected Session mode is already current', async () => {
     const { storage, api } = setup();
     const selectMode = vi.spyOn(api, 'selectMode');

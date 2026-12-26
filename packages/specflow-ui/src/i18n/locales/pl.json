@@ -1978,6 +1978,11 @@
     "commandDirectory": "Katalog względem workspace: {{cwd}}",
     "hostExecutionScope": "Jednorazowa zgoda na uruchomienie tej komendy z uprawnieniami Twojego konta. Może zmieniać pliki poza workspace.",
     "workspaceExecutionScope": "Jednorazowa zgoda na tę komendę w obrębie workspace.",
+    "taskChange": {
+      "allowed": "Zezwolono",
+      "denied": "Odmówiono",
+      "outdated": "Treść zadania zmieniła się. Agent zapyta ponownie."
+    },
     "allow": "Zezwól",
     "deny": "Odmów",
     "answer": "Twoja odpowiedź",
@@ -3791,12 +3796,10 @@
       },
       "earlierStep": "wcześniejszy krok",
       "waiting": {
-        "title": {
-          "question": "Agent czeka na Ciebie: zadał pytanie.",
-          "permission": "Agent czeka na Ciebie: prosi o zgodę, żeby pracować dalej.",
-          "input": "Agent czeka na Ciebie w swojej sesji."
+        "asks": {
+          "permission": "prosi o zgodę",
+          "taskChange": "prosi o zgodę na zmianę zadania"
         },
-        "body": "Nic więcej nie zrobi, dopóki tam nie odpowiesz.",
         "open": {
           "question": "Odpowiedz na pytanie",
           "permission": "Odpowiedz na prośbę o zgodę",
@@ -4420,6 +4423,21 @@
         }
       }
     },
+    "taskChange": {
+      "asks": "Agent chce zmienić treść tego zadania.",
+      "diff": "Proponowana zmiana zadania",
+      "loading": "Wczytywanie zmiany…",
+      "unread": "Nie udało się wczytać zmiany.",
+      "whoAnswers": "Odpowiedź wymaga uprawnienia do zarządzania tą specyfikacją.",
+      "onContinue": "Wznów agenta, aby przekazać mu odpowiedź.",
+      "closed": "Krok zakończył się przed odpowiedzią na prośbę o zmianę zadania.",
+      "openNote": "Otwórz notatkę",
+      "failed": {
+        "unknown": "SpecFlow nie odpowiada, więc odpowiedź mogła się nie zapisać. Możesz bezpiecznie wysłać ją ponownie.",
+        "forbidden": "Nie masz uprawnień do zmiany tego zadania.",
+        "other": "Nie zapisano odpowiedzi. Spróbuj ponownie."
+      }
+    },
     "nowGrammar": {
       "groups": {
         "needs-you": "Czeka na ciebie",
@@ -4440,7 +4458,6 @@
       "stopAgent": "Zatrzymaj agenta",
       "checkOutcome": "Sprawdź wynik",
       "reviewResult": "Przejrzyj wynik",
-      "answerQuestion": "Odpowiedz na pytanie",
       "finishStep": "Zakończ {{step}}…",
       "resumeAgent": "Wznów agenta",
       "takeOver": "Przejmij…",
@@ -5733,6 +5750,7 @@
         "return": "Cofnij do wcześniejszego kroku",
         "returnConfirmation": "Najpierw potwierdź albo odrzuć wynik kroku {{step}}.",
         "returnAgentAttempt": "Najpierw przejmij pracę agenta w kroku {{step}}.",
+        "returnAgentWorking": "Cofnięcie będzie możliwe, gdy agent skończy pracę.",
         "stepLabel": "Wybierz krok",
         "stepRequired": "Wybierz krok.",
         "submit": "Zdecyduj",

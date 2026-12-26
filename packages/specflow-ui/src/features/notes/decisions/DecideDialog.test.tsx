@@ -75,6 +75,16 @@ const insert = () => screen.getByRole('button', { name: 'Insert the agent’s re
 const step = () => screen.getByRole('combobox', { name: 'Choose a step' });
 
 describe('DecideDialog', () => {
+  it('decides in place while an agent works, and says that a return waits for it', () => {
+    renderDialog(returning, { kind: 'agent-working' });
+
+    expect(goBack()).toHaveProperty('disabled', true);
+    expect(describedBy(goBack())).toContain(
+      'Going back is possible once the agent finishes its work.',
+    );
+    expect(inPlace().getAttribute('aria-checked')).toBe('true');
+  });
+
   it('starts on the return the agent recommends', () => {
     const onSubmit = renderDialog(awaitingDecisionNote);
 

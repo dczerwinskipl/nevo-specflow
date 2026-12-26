@@ -293,12 +293,15 @@ function DecideBody({
                   }
                   {...(returnBlock
                     ? {
-                        description: t(
-                          returnBlock.kind === 'confirmation'
-                            ? 'agentNotes.decision.dialog.returnConfirmation'
-                            : 'agentNotes.decision.dialog.returnAgentAttempt',
-                          { step: returnBlock.step },
-                        ),
+                        description:
+                          returnBlock.kind === 'agent-working'
+                            ? t('agentNotes.decision.dialog.returnAgentWorking')
+                            : t(
+                                returnBlock.kind === 'confirmation'
+                                  ? 'agentNotes.decision.dialog.returnConfirmation'
+                                  : 'agentNotes.decision.dialog.returnAgentAttempt',
+                                { step: returnBlock.step },
+                              ),
                       }
                     : {})}
                 />

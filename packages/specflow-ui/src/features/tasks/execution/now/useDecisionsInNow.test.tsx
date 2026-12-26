@@ -127,6 +127,30 @@ it('waits in Next, without a start, while another agent works', () => {
   ]);
 });
 
+it('needs the owner for a decision they can change while an agent works', async () => {
+  const { state } = decidedDecisionNote;
+  const note = (whileAgentWorks: boolean) => ({
+    ...decidedDecisionNote,
+    state: {
+      ...state,
+      decision: {
+        ...state.decision,
+        ...(whileAgentWorks ? { whileAgentWorks: true as const } : {}),
+      },
+    },
+  });
+  list.mockResolvedValue(agentNoteListOf([note(true)]));
+  const allowed = inNow({ kind: 'owner', reason: 'no-step' }, { held: true });
+  await waitFor(() => expect(allowed.current.rows[0]?.group).toBe('needs-you'));
+  expect(allowed.current.rows[0]?.commands[0]).toMatchObject({ id: 'change' });
+  expect(allowed.current.rows[0]?.commands[0]).not.toHaveProperty('disabled');
+
+  list.mockResolvedValue(agentNoteListOf([note(false)]));
+  const held = inNow({ kind: 'owner', reason: 'no-step' }, { held: true });
+  await waitFor(() => expect(list).toHaveBeenCalled());
+  expect(held.current.rows[0]?.group).toBe('next');
+});
+
 it('has three dots only where the agent choice opens first', async () => {
   list.mockResolvedValue(agentNoteListOf([decidedDecisionNote]));
   const labelOf = (reason: 'automation-off' | 'no-agent') =>

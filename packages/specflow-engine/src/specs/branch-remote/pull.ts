@@ -245,13 +245,24 @@ async function isDirty(root: string): Promise<boolean> {
 
 async function moveRef(home: string, branch: string, from: string, to: string): Promise<void> {
   const args = ['update-ref', '-m', 'pull: Fast-forward', 'refs/heads/' + branch, to, from];
-  const { exitCode } = await retryOnGitLockContention(() => executeGitMutation(home, args), {
-    isContention: isGitLockFileHeld,
-  });
+  const { exitCode, stderr } = await retryOnGitLockContention(
+    () => executeGitMutation(home, args),
+    {
+      isContention: isGitLockFileHeld,
+    },
+  );
   if (exitCode !== 0) {
-    throw new GitCapabilityError(
-      'GIT_OPERATION_FAILED',
-      `Another process changed ${branch}. Pull again.`,
-    );
+    throw new GitCapabilityError('GIT_OPERATION_FAILED', refMoveFailure(branch, stderr));
   }
+}
+
+/** Why `git update-ref` did not move `branch`, with Git's own line unless the branch just moved. */
+export function refMoveFailure(branch: string, stderr: string): string {
+  if (stderr.includes(' but expected ')) {
+    return `${branch} has changed. Pull again.`;
+  }
+
+  const [line] = stderr.trim().split(/\r?\n/u);
+
+  return `${isGitLockFileHeld(stderr) ? `Another Git process holds ${branch}.` : `Git could not move ${branch}.`} ${line!}`.trim();
 }

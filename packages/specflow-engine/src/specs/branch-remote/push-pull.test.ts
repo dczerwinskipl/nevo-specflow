@@ -18,7 +18,7 @@ import {
 } from '../coordination/resources';
 import { pushBlockers } from './blockers';
 import { fetchProjectRemote, projectRemote } from './fetch';
-import { pullBranch } from './pull';
+import { pullBranch, refMoveFailure } from './pull';
 import { pushBranch } from './push';
 import { readTargetRemoteState, type BranchRemoteState } from './state';
 
@@ -209,6 +209,20 @@ describe('pullBranch', () => {
     vi.mocked(aheadBehind).mockResolvedValue({ ahead: 0, behind: 1 });
     vi.mocked(assertSharedResourcesAvailable).mockRejectedValue(held());
     expect(await reasonOf()).toEqual({ moved: false, reason: 'busy' });
+  });
+});
+
+describe('refMoveFailure', () => {
+  const ref =
+    "fatal: update_ref failed for ref 'refs/heads/main': cannot lock ref 'refs/heads/main':";
+  const lock = `${ref} Unable to create 'C:/r/.git/refs/heads/main.lock': File exists.`;
+
+  it.each([
+    ['a held lock', `${lock}\n\nAnother git process`, `Another Git process holds main. ${lock}`],
+    ['a moved branch', `${ref} is at 1 but expected 2\n`, 'main has changed. Pull again.'],
+    ['anything else', 'fatal: disk full\n', 'Git could not move main. fatal: disk full'],
+  ])('%s', (_name, stderr, message) => {
+    expect(refMoveFailure('main', stderr)).toBe(message);
   });
 });
 

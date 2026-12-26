@@ -75,7 +75,7 @@ export function isCloseJournal(
       typeof value.reboundRevision !== 'number' ||
       !Number.isSafeInteger(value.reboundRevision) ||
       typeof plan.registryRevision !== 'number' ||
-      value.reboundRevision !== plan.registryRevision + 1 ||
+      value.reboundRevision <= plan.registryRevision ||
       (value.stage === 'completed'
         ? value.outcome !==
           (keepsWorktree(value.cleanup)

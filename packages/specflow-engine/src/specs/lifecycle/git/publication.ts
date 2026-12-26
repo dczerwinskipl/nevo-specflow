@@ -5,6 +5,8 @@ import { publishCloseCheckpoint } from '../close/checkpoint';
 import {
   inspectRegisteredWorkspace,
   readWorkspaceRegistry,
+  type WorkspaceRegistration,
+  type WorkspaceRegistry,
 } from '../../../project/workspace/registry/registry';
 import {
   inspectGitIntegrationEvidence,
@@ -19,7 +21,12 @@ import { readWorkspaceSpecification, listWorkspaceSpecifications } from '../../r
 import { inspectCloseGitIntegration } from './integration';
 import { disabledIntegrationHooksDirectory, requireRecordedDivergentCandidate } from './scratch';
 import { readCloseJournal } from '../journal/store';
-import { CloseOperationError, REPOSITORY_PATHS_NAMED, type CloseJournal } from '../model';
+import {
+  CloseOperationError,
+  REPOSITORY_PATHS_NAMED,
+  type CloseJournal,
+  type CloseCheckoutEvidence,
+} from '../model';
 import { inspectCleanGitWorkspace, removedWorktreeFolders } from '../preflight';
 
 function conflict(message: string): CloseOperationError {
@@ -30,12 +37,53 @@ function recovery(message: string): CloseOperationError {
   return new CloseOperationError('CLOSE_RECOVERY_REQUIRED', message);
 }
 
-function unfinishedMerge(branch: string, commit: string): CloseOperationError {
+async function unfinishedMerge(
+  { root, branch }: { readonly root: string; readonly branch: string },
+  commit: string,
+): Promise<CloseOperationError> {
+  const later = await executeGit(root, [
+    'rev-list',
+    '--max-count=1',
+    '--ancestry-path',
+    commit + '..refs/heads/' + branch,
+  ]).catch(() => undefined);
+  const laterCommits = later?.exitCode === 0 && later.stdout.trim() !== '';
+
   return new CloseOperationError(
     'CLOSE_RECOVERY_REQUIRED',
-    `The merge into ${branch} is not confirmed. Its checkout has to be on commit ${commit} without other changes. Then finish the Close.`,
-    { explained: true, unfinishedMerge: { branch, commit } },
+    laterCommits
+      ? `The merge is already in ${branch}, with later commits on top. Create a branch that keeps them, then move ${branch} back to commit ${commit} and finish the Close.`
+      : `The merge into ${branch} is not confirmed. Its checkout has to be on commit ${commit} without other changes. Then finish the Close.`,
+    {
+      explained: true,
+      unfinishedMerge: { branch, commit, ...(laterCommits ? { laterCommits } : {}) },
+    },
   );
+}
+
+/**
+ * The registrations of the checkouts a Close uses, as it pinned them. From its publication on, a Close
+ * does not depend on other changes of the registry: its claims keep its branches, checkouts and
+ * bindings, and the rebind compares the bindings again under the lock.
+ */
+export function requirePinnedWorkspaces(
+  registry: WorkspaceRegistry,
+  plan: CloseJournal['plan'],
+): { readonly source: WorkspaceRegistration; readonly target: WorkspaceRegistration } {
+  const pinned = (expected: CloseCheckoutEvidence | undefined) =>
+    registry.workspaces.find(
+      (item) =>
+        item.workspaceId === expected?.workspaceId &&
+        item.root === expected.root &&
+        item.instanceId === expected.instanceId,
+    );
+  const source = pinned(plan.source);
+  const target = pinned(plan.target);
+  if (!source || !target) {
+    throw conflict('Pinned workspace registration changed after Git publication.');
+  }
+
+  return { source, target };
 }
 
 /**
@@ -88,15 +136,19 @@ async function requireCurrentAdmission(
   record: CloseJournal,
 ): Promise<void> {
   const registry = await readWorkspaceRegistry(engine.context);
-  if (registry.revision !== record.plan.registryRevision) {
+  const published =
+    record.stage === 'integration-publish-initiated' || record.stage === 'integration-verified';
+  if (published) {
+    requirePinnedWorkspaces(registry, record.plan);
+  } else if (registry.revision !== record.plan.registryRevision) {
     throw conflict('Workspace registry changed after Close reservation.');
   }
 
   if (record.plan.configRevision) {
-    const policy = await readProjectGitPolicy(engine.context);
+    const { policy, revision } = await readProjectGitPolicy(engine.context);
     if (
-      policy.revision !== record.plan.configRevision ||
-      policy.policy.integrationTargetBranch !== record.plan.targetBranch
+      (published ? !policy.enabled : revision !== record.plan.configRevision) ||
+      policy.integrationTargetBranch !== record.plan.targetBranch
     ) {
       throw conflict('Pinned integration target policy changed.');
     }
@@ -190,7 +242,7 @@ export async function publishCloseGitFastForward(
     });
   } catch {
     // A failure or lost child process is NOT evidence of no side effects.
-    throw unfinishedMerge(target.branch, integration.sourceCommit);
+    throw await unfinishedMerge(target, integration.sourceCommit);
   }
 
   // Test-only crash point: Git has exited successfully but reconciliation
@@ -240,25 +292,7 @@ export async function reconcileCloseGitPublication(
 
   try {
     const registry = await engine.readRegistry();
-    const sourceWorkspace = registry.workspaces.find(
-      (item) => item.workspaceId === journal.plan.source.workspaceId,
-    );
-    const targetWorkspace = registry.workspaces.find(
-      (item) => item.workspaceId === target.workspaceId,
-    );
-    if (!sourceWorkspace || !targetWorkspace) {
-      throw conflict('Pinned workspace registration disappeared during publication.');
-    }
-
-    if (
-      sourceWorkspace.root !== journal.plan.source.root ||
-      sourceWorkspace.instanceId !== journal.plan.source.instanceId ||
-      targetWorkspace.root !== target.root ||
-      targetWorkspace.instanceId !== target.instanceId
-    ) {
-      throw conflict('Pinned workspace registration changed during Git publication.');
-    }
-
+    const pinned = requirePinnedWorkspaces(registry, journal.plan);
     const source = await inspectRegisteredWorkspace(
       engine.context,
       registry,
@@ -273,7 +307,7 @@ export async function reconcileCloseGitPublication(
       throw conflict('Pinned Git checkout became unavailable after publication.');
     }
 
-    const sourceFacts = await inspectCleanGitWorkspace(sourceWorkspace, {
+    const sourceFacts = await inspectCleanGitWorkspace(pinned.source, {
       acceptUntrackedOutside: removedWorktreeFolders(journal.plan),
     });
     if (
@@ -292,8 +326,8 @@ export async function reconcileCloseGitPublication(
       expectedBranch: target.branch,
       expectedCommit: candidate,
       expectedTree: candidateTree,
-    }).catch(() => {
-      throw unfinishedMerge(target.branch, candidate);
+    }).catch(async () => {
+      throw await unfinishedMerge(target, candidate);
     });
     await verifyCloseSpecificationTrees(journal, integration.sourceCommit, candidate);
   } catch (error) {
@@ -508,29 +542,12 @@ export async function requireVerifiedCloseIntegration(
   try {
     await requireCurrentAdmission(engine, record);
     const registry = await engine.readRegistry();
-    if (registry.revision !== record.plan.registryRevision) {
-      throw conflict('Workspace registry revision changed after Git integration.');
-    }
-
     const targetPlan = record.plan.target;
     const integration = record.integration;
-    const sourceRegistration = registry.workspaces.find(
-      (workspace) => workspace.workspaceId === record.plan.source.workspaceId,
+    const { source: sourceRegistration, target: targetRegistration } = requirePinnedWorkspaces(
+      registry,
+      record.plan,
     );
-    const targetRegistration = registry.workspaces.find(
-      (workspace) => workspace.workspaceId === targetPlan.workspaceId,
-    );
-    if (
-      !sourceRegistration ||
-      !targetRegistration ||
-      sourceRegistration.root !== record.plan.source.root ||
-      sourceRegistration.instanceId !== record.plan.source.instanceId ||
-      targetRegistration.root !== targetPlan.root ||
-      targetRegistration.instanceId !== targetPlan.instanceId
-    ) {
-      throw conflict('Physical workspace registration changed after Git integration.');
-    }
-
     const [source, target] = await Promise.all([
       inspectRegisteredWorkspace(engine.context, registry, sourceRegistration.workspaceId),
       inspectRegisteredWorkspace(engine.context, registry, targetRegistration.workspaceId),
@@ -710,7 +727,7 @@ export async function publishDivergentCloseCandidate(
       sourceCommit: candidate,
     });
   } catch {
-    throw unfinishedMerge(target.branch, candidate);
+    throw await unfinishedMerge(target, candidate);
   }
 
   return reconcileCloseGitPublication(engine, operationId, true);

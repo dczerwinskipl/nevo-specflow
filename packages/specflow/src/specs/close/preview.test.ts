@@ -81,7 +81,7 @@ describe('CLI Close preview without an integration branch', () => {
       reportingCloseRefusals(
         { stdout: (line) => stdout.push(line), stderr: (line) => stderr.push(line) },
         false,
-        { again },
+        { operationId: '1', again },
         () =>
           Promise.reject(
             new CloseOperationError('CLOSE_PREFLIGHT', 'No target.', { repository: [blocker] }),
@@ -147,7 +147,7 @@ describe('CLI Close preview without an integration branch', () => {
       reportingCloseRefusals(
         { stdout: () => undefined, stderr: () => undefined },
         false,
-        { again },
+        { operationId: '1', again },
         () => Promise.reject(defect),
       ),
     ).rejects.toBe(defect);
@@ -175,7 +175,7 @@ describe('CLI Close preview with uncommitted changes', () => {
       reportingCloseRefusals(
         { stdout: (line) => stdout.push(line), stderr: (line) => stderr.push(line) },
         json,
-        { specId: self, again },
+        { operationId: '1', specId: self, again },
         () => Promise.reject(error),
       ),
     ).rejects.toBeInstanceOf(ReportedFailure);

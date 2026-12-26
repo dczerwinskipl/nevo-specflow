@@ -24,7 +24,6 @@ export interface LifecycleRegistryCAS {
   readonly targetRoot: string;
   readonly targetInstanceId?: string;
   readonly expectedBindingGeneration: number;
-  readonly expectedRegistryRevision: number;
   readonly resources: readonly string[];
 }
 
@@ -69,17 +68,17 @@ function assertOwnership(current: WorkspaceRegistry, claim: LifecycleRegistryCAS
   }
 }
 
-/** Narrow, separately coordinated binding CAS. Does NOT loosen the generic append-only port. */
+/**
+ * Narrow, separately coordinated binding CAS. Does NOT loosen the generic append-only port. The
+ * registry may have changed since the Close was reserved: only its own workspaces and bindings are
+ * compared.
+ */
 export async function rebindLifecycleSpec(
   context: ResolvedProjectHome,
   claim: LifecycleRegistryCAS,
 ): Promise<WorkspaceRegistry> {
   return withProjectControlLock(context, async () => {
     const current = await readWorkspaceRegistry(context);
-    if (current.revision !== claim.expectedRegistryRevision) {
-      throw conflict('Lifecycle registry snapshot changed.');
-    }
-
     assertOwnership(current, claim);
     const old = current.specBindings.find((x) => x.specId === claim.specId);
     if (

@@ -44,7 +44,8 @@ delete.
    successful Close. A Close that stops between the merge and the bindings is unfinished, but says that
    it is merged (`mergeState`), so it does not read as a failed one. Resuming it never repeats the
    merge: it goes on when Git proves the recorded commit in the target checkout, else it names the
-   commit and keeps its claims.
+   commit and keeps its claims. From the merge on it compares only its own checkouts, bindings and
+   target branch, so another Specification that is created meanwhile does not stop it.
 2. **Removal is resumable.** The removal can stop for a reason the person sees and be continued in
    any process. It does not depend on later commits of the target or on other changes of the
    registry.

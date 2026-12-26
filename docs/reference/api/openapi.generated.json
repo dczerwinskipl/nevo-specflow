@@ -10704,6 +10704,12 @@
               },
               "commit": {
                 "type": "string"
+              },
+              "laterCommits": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
               }
             },
             "additionalProperties": false

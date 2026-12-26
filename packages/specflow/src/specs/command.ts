@@ -112,10 +112,12 @@ async function mergeAsReported<T>(
 /** The Close of this call; its command repeats it with the same options, but for the files. */
 function closeOf(
   { projectRoot }: { readonly projectRoot?: string },
+  operationId: string,
   specId: string | undefined,
   ...command: (string | false | undefined)[]
 ): RefusedClose {
   return {
+    operationId,
     ...(specId === undefined ? {} : { specId }),
     projectRoot,
     again: specsCommandLine(projectRoot, ...command, '--yes'),
@@ -286,6 +288,7 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
       };
       const close = closeOf(
         options,
+        operationId,
         specId,
         'worktree close',
         specId,
@@ -336,7 +339,7 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
       const engine = await engineForClose(context.cwd, options.projectRoot);
       const operationId = options.operationId ?? randomUUID();
       const request = { workspaceId, operationId };
-      const close = closeOf(options, undefined, 'workspace close', workspaceId);
+      const close = closeOf(options, operationId, undefined, 'workspace close', workspaceId);
       if (options.preview) {
         await mergeAsReported(context, engine, options, close, async () =>
           outputPreview(
@@ -420,6 +423,7 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
         };
         const close = closeOf(
           options,
+          operationId,
           specId,
           'close',
           specId,
@@ -581,6 +585,7 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
           context,
           options.json,
           {
+            operationId,
             projectRoot: options.projectRoot,
             again: resumeCommand(operationId, options.projectRoot),
           },

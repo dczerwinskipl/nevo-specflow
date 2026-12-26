@@ -82,7 +82,11 @@ A refused Close that had no effect leaves nothing behind: its record is deleted,
   the target is clean and on the recorded commit, and goes on. Without that proof it is refused
   `503 CLOSE_RECOVERY_REQUIRED`, the Close keeps its claims, and `unfinishedMerge` names the `branch`
   and the `commit`. The person finishes the merge in Git and resumes. A target that already has later
-  commits is refused too, although its `mergeState` is `done`.
+  commits is refused too, although its `mergeState` is `done`. `unfinishedMerge.laterCommits` says so:
+  the person keeps those commits on another branch before moving the target back to `commit`.
+- Before the merge, any change of the workspace registry, or of the project configuration that names the
+  target, refuses the Close. From the merge on, a Close compares only what it uses: the registrations
+  of its two checkouts, the bindings of its Specifications, `git.enabled` and the target branch.
 - An operation that is read with `files-need-decision` does not have the list of files. A `resume`
   without a decision answers it.
 - Both need the permissions of the Close they are about. `pending` also needs the permission to

@@ -677,10 +677,16 @@ export const CloseErrorSchema = Type.Object(
     /**
      * `CLOSE_RECOVERY_REQUIRED` (503): the Close stopped around its merge, and what Git did is not
      * proven. `resume` goes on once the checkout of `branch` is clean and on `commit`.
+     * `laterCommits`: `branch` already has `commit` with later commits on top, which the person has to
+     * keep on another branch before they move it back.
      */
     unfinishedMerge: Type.Optional(
       Type.Object(
-        { branch: Type.String(), commit: Type.String() },
+        {
+          branch: Type.String(),
+          commit: Type.String(),
+          laterCommits: Type.Optional(Type.Literal(true)),
+        },
         { additionalProperties: false },
       ),
     ),

@@ -512,6 +512,8 @@ export const REPOSITORY_PATHS_NAMED = 10;
 export interface UnfinishedMerge {
   readonly branch: string;
   readonly commit: string;
+  /** `branch` has the commit and later ones: they are lost when it is moved back without a copy. */
+  readonly laterCommits?: true;
 }
 
 export class CloseOperationError extends Error {

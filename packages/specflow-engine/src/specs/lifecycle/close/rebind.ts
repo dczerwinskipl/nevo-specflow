@@ -8,7 +8,7 @@ import {
   verifyGitTreePathEquivalent,
   verifyPublishedGitCheckout,
 } from '../../../version-control/git/integration';
-import { requireVerifiedCloseIntegration } from '../git/publication';
+import { requirePinnedWorkspaces, requireVerifiedCloseIntegration } from '../git/publication';
 import { requireRecordedDivergentCandidate } from '../git/scratch';
 import { readCloseJournal } from '../journal/store';
 import { CloseOperationError, type CloseJournal } from '../model';
@@ -52,7 +52,6 @@ function claim(journal: CloseJournal): LifecycleRegistryCAS {
     targetRoot: plan.target.root,
     ...(plan.target.instanceId ? { targetInstanceId: plan.target.instanceId } : {}),
     expectedBindingGeneration: plan.bindingGeneration,
-    expectedRegistryRevision: plan.registryRevision,
     resources: plan.resources,
   };
 }
@@ -140,21 +139,25 @@ async function assertPublication(engine: SpecFlowEngine, record: CloseJournal): 
   }
 }
 
-function reboundBinding(registry: WorkspaceRegistry, record: CloseJournal): boolean {
-  const ids = record.plan.occupants?.map((x) => x.specId) ?? [record.plan.specId];
+/**
+ * The registry revision of the rebind, once it is made: one revision binds every Specification of the
+ * Close to the target and leaves none on the source. Only this Close can have made it, since it holds
+ * the claims of those Specifications.
+ */
+function reboundRevision(registry: WorkspaceRegistry, { plan }: CloseJournal): number | undefined {
+  const ids = plan.occupants?.map((x) => x.specId) ?? [plan.specId];
+  const bindings = registry.specBindings.filter((x) => ids.includes(x.specId));
+  const generation = bindings[0]?.generation;
 
-  return (
-    ids.every((specId) => {
-      const entry = registry.specBindings.find((x) => x.specId === specId);
-
-      return (
-        entry?.workspaceId === record.plan.target?.workspaceId &&
-        entry?.generation === record.plan.registryRevision + 1
-      );
-    }) &&
-    !registry.specBindings.some((x) => x.workspaceId === record.plan.source.workspaceId) &&
-    registry.revision === record.plan.registryRevision + 1
-  );
+  return generation !== undefined &&
+    generation > plan.registryRevision &&
+    bindings.length === ids.length &&
+    bindings.every(
+      (x) => x.workspaceId === plan.target?.workspaceId && x.generation === generation,
+    ) &&
+    !registry.specBindings.some((x) => x.workspaceId === plan.source.workspaceId)
+    ? generation
+    : undefined;
 }
 
 /**
@@ -177,23 +180,20 @@ export async function rebindVerifiedClose(
 
   const c = claim(journal);
   const now = await readWorkspaceRegistry(engine.context);
-  if (!reboundBinding(now, journal)) {
+  if (reboundRevision(now, journal) === undefined) {
     await requireVerifiedCloseIntegration(engine, operationId);
     await rebindLifecycleSpec(engine.context, c);
     // Test-only barrier between durable registry CAS and Close journal update.
     await afterRegistryCAS?.();
   } else {
     // Journal write crashed after registry CAS: prove the target and source
-    // before accepting the recorded one-step revision as our transition.
+    // before accepting the recorded rebind as our transition.
     await assertPublication(engine, journal);
-    const source = now.workspaces.find((x) => x.workspaceId === c.sourceWorkspaceId);
-    if (source?.kind !== 'linked' || source.instanceId !== c.sourceInstanceId) {
-      throw recovery('Rebind result exists but source incarnation changed.');
-    }
+    requirePinnedWorkspaces(now, journal.plan);
   }
 
-  const registry = await readWorkspaceRegistry(engine.context);
-  if (!reboundBinding(registry, journal)) {
+  const revision = reboundRevision(await readWorkspaceRegistry(engine.context), journal);
+  if (revision === undefined) {
     throw recovery('Binding rebind was not durable.');
   }
 
@@ -202,6 +202,6 @@ export async function rebindVerifiedClose(
   return stage(engine, journal, {
     ...journal,
     stage: 'binding-rebound',
-    reboundRevision: registry.revision,
+    reboundRevision: revision,
   });
 }

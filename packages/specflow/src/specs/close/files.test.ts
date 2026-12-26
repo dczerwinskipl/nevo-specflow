@@ -188,7 +188,7 @@ describe('What the CLI prints about a worktree', () => {
           message: 'An earlier Close is not finished.',
           heldBy: { kind: 'close', operationId: '1' },
         },
-        { again },
+        { operationId: '2', again },
       ),
     ).toEqual([
       'An earlier Close is not finished.',
@@ -203,9 +203,27 @@ describe('What the CLI prints about a worktree', () => {
           message: 'Git did not start.',
           detail: 'spawn git ENOENT',
         },
-        { again },
+        { operationId: '2', again },
       ).at(-1),
     ).toBe('Details: GIT_UNAVAILABLE: spawn git ENOENT');
+  });
+
+  it('names the command that finishes a Close whose merge is not proven', () => {
+    expect(
+      closeRefusalLines(
+        {
+          code: 'CLOSE_RECOVERY_REQUIRED',
+          reason: 'recovery',
+          message: 'The merge into main is not confirmed.',
+          unfinishedMerge: { branch: 'main', commit: 'abc' },
+        },
+        { operationId: '1', again: 'nevo-specflow specs close spec --yes' },
+      ),
+    ).toEqual([
+      'The merge into main is not confirmed.',
+      `Finish it: ${again}`,
+      'Details: CLOSE_RECOVERY_REQUIRED',
+    ]);
   });
 
   it('names the pull of an integration branch that is out of date, and Git for another branch', () => {
@@ -217,7 +235,7 @@ describe('What the CLI prints about a worktree', () => {
           message: `Local ${branch} is out of date.`,
           repository: [{ kind: 'target-behind-upstream', branch, upstream: `origin/${branch}` }],
         },
-        { again, integrationBranch: 'main' },
+        { operationId: '1', again, integrationBranch: 'main' },
       )[1];
 
     expect(remedy('main')).toBe('Pull it: nevo-specflow specs branch pull --integration');

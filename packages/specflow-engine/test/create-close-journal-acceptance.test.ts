@@ -355,6 +355,10 @@ describe('Q00 Close journal current-format acceptance baseline', () => {
         record(worktreePlan, 'binding-rebound', { integration: ffPublished, reboundRevision: 3 }),
       ],
       [
+        'registry rebound after other registry changes',
+        record(worktreePlan, 'binding-rebound', { integration: ffPublished, reboundRevision: 7 }),
+      ],
+      [
         'disposal intent',
         record(worktreePlan, 'disposal-initiated', {
           integration: ffPublished,
@@ -441,6 +445,10 @@ describe('Q00 Close journal current-format acceptance baseline', () => {
           integration: ffPublished,
           outcome: 'worktree-integrated-and-removed',
         }),
+      ],
+      [
+        'rebind before the reservation',
+        record(worktreePlan, 'binding-rebound', { integration: ffPublished, reboundRevision: 2 }),
       ],
       [
         'forged scratch path',

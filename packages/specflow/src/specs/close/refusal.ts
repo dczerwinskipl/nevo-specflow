@@ -18,6 +18,7 @@ import { integrationTargetMissingLines } from './preview';
 
 /** The Close a refusal is about. */
 export interface RefusedClose {
+  readonly operationId: string;
   readonly specId?: string;
   /** `--project-root` of this call. */
   readonly projectRoot?: string | undefined;
@@ -79,8 +80,8 @@ export function closeRefusalLines(refusal: CloseRefusal, close: RefusedClose): s
     // Without its title: the message says the same.
     ...setAsideCloseLines(refusal.setAsideWork ?? []).slice(1),
     ...(refusal.worktree ? fileDecisionLines(refusal.worktree, close.again) : []),
-    ...(heldBy?.kind === 'close'
-      ? ['Finish it: ' + resumeCommand(heldBy.operationId, close.projectRoot)]
+    ...(heldBy?.kind === 'close' || refusal.unfinishedMerge
+      ? ['Finish it: ' + resumeCommand(heldBy?.operationId ?? close.operationId, close.projectRoot)]
       : []),
     'Details: ' + code + (detail === undefined ? '' : ': ' + detail),
   ];

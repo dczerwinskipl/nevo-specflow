@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { lstat, mkdir, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -22,6 +22,8 @@ import {
   closeSpecification,
   type GitClosePlan,
 } from '../src/testing';
+import { workspaceRegistryPath } from '../src/project/workspace/registry/registry';
+import { resumeCloseOperation } from '../src/specs/operations/api';
 import { createGitTestProject, git, commitStaged } from './support/git-project';
 
 const cleanup: string[] = [];
@@ -414,6 +416,62 @@ describe('E2.I02 workspace-owned integration destination', () => {
       git(root, 'rev-parse', 'refs/heads/' + (settled.journal.plan as GitClosePlan).source.branch),
     ).toBe(sourceHead);
     await expect(lstat(child.workspaceRoot)).rejects.toMatchObject({ code: 'ENOENT' });
+  }, 180000);
+
+  it('resumes a published Close after other registry changes, not after a change of its target', async () => {
+    const { engine, feature } = await fixture();
+    const child = await createCommittedChild(engine, feature, 'Interrupted Close');
+    const other = await createCommittedChild(engine, feature, 'Other worktree');
+    const createInOther = (title: string) =>
+      createSpecificationForTesting(engine, {
+        operationId: randomUUID(),
+        title,
+        created: '2026-10-20',
+        archetype: { id: 'minimal', version: 1 },
+        target: { kind: 'existing', workspaceId: other.workspaceId },
+      });
+    const operationId = randomUUID();
+    await reserveCloseOperation(engine, {
+      kind: 'worktree-close',
+      operationId,
+      specId: child.specId,
+    });
+    await prepareCloseGitIntegration(engine, operationId);
+    await expect(
+      publishCloseGitFastForward(engine, operationId, undefined, () =>
+        Promise.reject(new Error('injected crash after publication')),
+      ),
+    ).rejects.toThrow('injected crash after publication');
+
+    const stopped = await inspectCloseOperation(engine, operationId);
+    expect(stopped?.stage).toBe('integration-publish-initiated');
+    const registryPath = workspaceRegistryPath(engine.context);
+    const registered = await readFile(registryPath, 'utf8');
+    const { instanceId } = (await engine.readRegistry()).workspaces.find(
+      (item) => item.workspaceId === feature.workspaceId,
+    )!;
+    await writeFile(registryPath, registered.replaceAll(instanceId!, randomUUID()));
+    await expect(resumeCloseOperation(engine, operationId)).rejects.toMatchObject({
+      code: 'CLOSE_RECOVERY_REQUIRED',
+    });
+    expect(await inspectCloseOperation(engine, operationId)).toEqual(stopped);
+    await writeFile(registryPath, registered);
+
+    await createInOther('Created before the rebind');
+    await reconcileCloseGitPublication(engine, operationId, true);
+    await expect(
+      rebindVerifiedClose(engine, operationId, () =>
+        Promise.reject(new Error('injected crash after rebind')),
+      ),
+    ).rejects.toThrow('injected crash after rebind');
+    const rebound = (await engine.readRegistry()).revision;
+    await createInOther('Created after the rebind');
+    expect(await resumeCloseOperation(engine, operationId)).toMatchObject({ status: 'completed' });
+    expect((await inspectCloseOperation(engine, operationId))?.reboundRevision).toBe(rebound);
+    expect(
+      (await engine.readRegistry()).specBindings.find((item) => item.specId === child.specId)
+        ?.workspaceId,
+    ).toBe(feature.workspaceId);
   }, 180000);
 
   it('finishes a linked-destination Close whose worktree is already gone', async () => {

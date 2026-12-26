@@ -6,8 +6,9 @@ import { networkInterfaces } from 'node:os';
  * Whether a page an agent wants to read is on the public web, judged before the request leaves this
  * computer: a page may never be a way to a service of this computer or of its network.
  *
- * It judges the address as given and every address its name has now. It does not see the request
- * itself, so a name that changes in between is not caught here.
+ * It judges the address as given and every address its name has now, with and without `www.`: a
+ * provider may follow a redirect between the two by itself. It does not see the request, so a name
+ * that changes in between is not caught here.
  */
 
 /** What the check asks the computer for; a test gives its own. */
@@ -98,12 +99,17 @@ export async function webAddressRefusal(
     return NOT_PUBLIC;
   }
 
-  const addresses = await resolved(hostname, checks);
+  const [addresses, counterpart] = await Promise.all([
+    resolved(hostname, checks),
+    resolved(hostname.startsWith('www.') ? hostname.slice(4) : `www.${hostname}`, checks),
+  ]);
   if (addresses.length === 0) {
     return UNRESOLVED;
   }
 
-  return addresses.every((found) => isPublic(found, own)) ? undefined : NOT_PUBLIC;
+  return [...addresses, ...counterpart].every((found) => isPublic(found, own))
+    ? undefined
+    : NOT_PUBLIC;
 }
 
 /**

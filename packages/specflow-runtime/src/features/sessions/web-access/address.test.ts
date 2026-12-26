@@ -12,6 +12,12 @@ const names: Readonly<Record<string, readonly string[]>> = {
   'mapped.example': ['::ffff:93.184.215.14'],
   'office.example': ['93.90.10.77'],
   'empty.example': [],
+  'both.example': ['93.184.215.14'],
+  'www.both.example': ['93.184.215.14'],
+  'plain.example': ['93.184.215.14'],
+  'www.plain.example': ['192.168.0.7'],
+  'bare.example': ['127.0.0.1'],
+  'www.bare.example': ['93.184.215.14'],
 };
 const checks: WebAddressChecks = {
   resolve: (hostname) => {
@@ -31,6 +37,8 @@ describe('the address of a page an agent wants to read', () => {
     'https://bücher.example/',
     'https://93.184.215.14/',
     'https://[2606:2800:21f:cb07:6820:80da:af6b:8b2c]/',
+    'https://both.example/',
+    'https://www.both.example/',
     'https://100.63.255.255/',
     'https://172.32.0.1/',
   ])('is public: %s', async (address) => {
@@ -88,6 +96,9 @@ describe('the address of a page an agent wants to read', () => {
     'https://six.example/',
     'https://tailnet.example/',
     'https://mapped.example/',
+    // Names whose variant with or without `www.` leads there.
+    'https://plain.example/',
+    'https://www.bare.example/',
     // A public address of the network this computer is in.
     'https://93.90.10.1/',
     'https://office.example/',

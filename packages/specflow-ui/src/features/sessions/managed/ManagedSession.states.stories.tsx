@@ -720,8 +720,8 @@ export const ContextLoadingToReady: Story = {
 };
 
 /**
- * A Send the Runtime has not answered yet (it may take minutes): the Composer shows it at once,
- * the message stays in the read-only editor and Send cannot run twice.
+ * A Send the Runtime has not answered yet (it may take minutes): the conversation shows the
+ * message at once, the editor keeps the focus and takes the next message, and Send cannot run twice.
  */
 export const SendPending: Story = {
   tags: ['contract'],
@@ -735,8 +735,11 @@ export const SendPending: Story = {
     await userEvent.type(editor, 'Sprawdź specyfikację');
     await userEvent.click(canvas.getByRole('button', { name: 'Wyślij' }));
     await expect(await canvas.findByRole('status', { name: 'Wysyłanie…' })).toBeVisible();
-    await expect(editor).toBeDisabled();
-    await expect(editor).toHaveValue('Sprawdź specyfikację');
+    await expect(editor).toHaveFocus();
+    await expect(editor).toHaveValue('');
+    await expect(canvas.getByText('Sprawdź specyfikację')).toBeVisible();
+    await userEvent.type(editor, 'I testy{Enter}');
+    await expect(editor).toHaveValue('I testy');
   },
 };
 

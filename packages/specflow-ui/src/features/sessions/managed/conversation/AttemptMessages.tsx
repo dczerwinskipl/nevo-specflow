@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Check, CircleAlert, Clock } from 'lucide-react';
 import { InlineNote, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, cn } from '@nevo/ui';
 import type { SessionSnapshot } from '@nevo/specflow-contracts/sessions';
+import type { OutgoingMessage } from '../outgoingMessages';
 
 type AgentAttempt = NonNullable<SessionSnapshot['session']['agentAttempt']>;
 
@@ -58,18 +59,28 @@ export function AttemptMessageStatus({
  */
 export function UndeliveredAttemptMessages({
   attempt,
+  outgoing,
   delivered,
   working,
   agent,
 }: {
   readonly attempt: AgentAttempt;
+  /** Sent here and not among the attempt's messages yet: they wait for the agent like them. */
+  readonly outgoing: readonly OutgoingMessage[];
   /** The ids of the conversation's entries (a delivered message's entry is its id). */
   readonly delivered: ReadonlySet<string>;
   readonly working: boolean;
   readonly agent: string;
 }) {
   const { t } = useTranslation();
-  const messages = attempt.messages.filter((message) => !delivered.has(message.messageId));
+  const messages = [
+    ...attempt.messages.filter((message) => !delivered.has(message.messageId)),
+    ...outgoing.map(({ entry }) => ({
+      messageId: entry.id,
+      text: entry.text.text,
+      state: 'queued' as const,
+    })),
+  ];
   if (messages.length === 0) {
     return null;
   }

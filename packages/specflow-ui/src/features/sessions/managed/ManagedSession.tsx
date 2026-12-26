@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
   type CSSProperties,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ArrowDown, Plus, Send, Square, X } from 'lucide-react';
@@ -436,12 +437,12 @@ function ManagedSessionConversation({
       composerEdited();
     }
   }, [composerEdited, state.draft]);
-  // Every commit that changes what the conversation renders (entries, the live Turn, the
-  // older-history spinner or its failure above the entries) re-applies the scroll position in that
+  // Every commit that changes what the conversation renders (entries, a sent message, the live Turn,
+  // the older-history spinner or its failure above the entries) re-applies the scroll position in that
   // same commit, before paint: following stays pinned to the bottom, reading keeps its entry.
   useLayoutEffect(() => {
     layoutChanged();
-  }, [layoutChanged, state.snapshot, state.historyBusy, state.historyError]);
+  }, [layoutChanged, state.snapshot, state.outgoing, state.historyBusy, state.historyError]);
   // Scroll-triggered auto-loading of older history, instead of a manual "Load older messages"
   // button: `maybeLoadOlder` (declared below, a hoisted function declaration) is called both from
   // the scroll listener below (interactive scroll) and from this effect, which re-checks after
@@ -727,6 +728,14 @@ function ManagedSessionConversation({
   );
   // A Send in flight (not a Stop or another command): the Composer says so at once.
   const sending = state.commandBusy && !!state.pending && !canCancel;
+  // Each sent message shows where its copy will: among the messages waiting for a working agent, or
+  // at the end of the conversation, also when it makes a stopped agent continue (the brief and this
+  // message come before the messages that waited).
+  const sentWaiting = snapshot?.session.agentAttempt
+    ? state.outgoing.filter((message) => message.queued)
+    : [];
+  const sentToSession = state.outgoing.filter((message) => !sentWaiting.includes(message));
+  const isEmpty = !snapshot?.entries.length && !state.outgoing.length;
   // The same action in every state; only what it does is named: with the attempt's agent stopped,
   // a message continues the attempt.
   const sendActionLabelKey = canCancel
@@ -746,10 +755,17 @@ function ManagedSessionConversation({
     // were delivered. They remain visible, with `managedSession.attach.note` under them, until the
     // user removes them.
     const { detached } = state;
-    const sent = feed.send(workModeDefault);
+    // Rendered at once: what follows needs the message in the conversation and the Composer, which
+    // a retry finds locked, back in use.
+    const sent = flushSync(() => feed.send(workModeDefault));
     // Who writes goes back to the end: that is where the message and its answer come.
     conversationScroll.followLatest();
     feed.setAway(false);
+    if (isSplit) {
+      // The pressed button is gone while the message is being sent.
+      editorRef.current?.focus({ preventScroll: true });
+    }
+
     if (detached) {
       // The end is not loaded; once the message is there, it is read with it.
       void sent.then(() => feed.latest());
@@ -864,7 +880,7 @@ function ManagedSessionConversation({
                     'mx-auto grid w-full max-w-content-standard flex-1 grid-cols-[minmax(0,1fr)] gap-4 px-5 py-5',
                     // Empty: the ready empty state centres in that height; otherwise messages
                     // stack from the top instead of stretching their rows across it.
-                    snapshot.entries.length ? 'content-start' : 'grid-rows-[1fr]',
+                    isEmpty ? 'grid-rows-[1fr]' : 'content-start',
                   )}
                   // What is brought into view here stays above the Composer (`scroll-margin-bottom`).
                   // Not the scroller's `scroll-padding`: the sticky Composer is inside it, so typing
@@ -888,7 +904,7 @@ function ManagedSessionConversation({
                       </Button>
                     </Alert>
                   )}
-                  {!snapshot.entries.length && (
+                  {isEmpty && (
                     <SessionReadyEmptyState
                       providerId={snapshot.session.providerId}
                       providerTitle={
@@ -1000,9 +1016,19 @@ function ManagedSessionConversation({
                         );
                     }
                   })}
+                  {sentToSession.map(({ entry }) => (
+                    <EntryRow
+                      key={entry.id}
+                      entry={entry}
+                      api={api}
+                      sessionId={sessionId}
+                      onGrow={layoutChanged}
+                    />
+                  ))}
                   {snapshot.session.agentAttempt ? (
                     <UndeliveredAttemptMessages
                       attempt={snapshot.session.agentAttempt}
+                      outgoing={sentWaiting}
                       delivered={new Set(snapshot.entries.map((entry) => entry.id))}
                       working={!!snapshot.activeTurn}
                       agent={
@@ -1354,7 +1380,9 @@ function ManagedSessionConversation({
                               value={state.draft}
                               onChange={(event) => feed.setDraft(event.target.value)}
                               disabled={
-                                !!state.pending || snapshot.session.readiness === 'unavailable'
+                                // The next message can be written while one is being sent.
+                                (!!state.pending && !state.sending) ||
+                                snapshot.session.readiness === 'unavailable'
                               }
                             />
                             <MessageComposer.Toolbar>
@@ -1465,7 +1493,7 @@ function ManagedSessionConversation({
                                 />
                                 {sending ? (
                                   // Shown at once, whatever the Runtime takes to answer: the
-                                  // message stays in the read-only editor until it is accepted.
+                                  // next one can be written, and waits for this one to be accepted.
                                   <span className="inline-flex size-control-height-compact items-center justify-center">
                                     <Spinner size="sm" label={t('managedSession.sending')} />
                                   </span>

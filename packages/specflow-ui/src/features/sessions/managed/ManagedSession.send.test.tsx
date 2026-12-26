@@ -85,6 +85,12 @@ async function typeAndSend(message: string) {
   return editor as HTMLTextAreaElement;
 }
 
+/** The bubbles saying what these tests send. */
+const sentMessages = () =>
+  screen
+    .queryAllByText('Please review', { ignore: 'textarea' })
+    .map((message) => message.textContent);
+
 const refusal = (code: string) =>
   new ApiError({
     kind: 'conflict',
@@ -96,7 +102,7 @@ const refusal = (code: string) =>
   });
 
 describe('the Composer Send', () => {
-  it('shows the send at once and locks the message while the Runtime has not answered', async () => {
+  it('shows the send at once and takes the next message while the Runtime has not answered', async () => {
     let answer!: (value: { turnId: string }) => void;
     const start = vi.fn<ManagedSessionsApi['start']>(
       () => new Promise((resolve) => (answer = resolve)),
@@ -107,8 +113,11 @@ describe('the Composer Send', () => {
 
     expect(screen.getByRole('status', { name: 'Sending…' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
-    expect(editor.disabled).toBe(true);
-    expect(editor.value).toBe('Please review');
+    expect(editor.disabled).toBe(false);
+    expect(document.activeElement).toBe(editor);
+    expect(editor.value).toBe('');
+    expect(sentMessages()).toEqual(['Please review']);
+    fireEvent.change(editor, { target: { value: 'And the tests' } });
     // No second request while the first is in flight.
     fireEvent.submit(editor.closest('form')!);
     await settle();
@@ -120,7 +129,7 @@ describe('the Composer Send', () => {
     });
     await settle();
     expect(screen.queryByRole('status', { name: 'Sending…' })).toBeNull();
-    expect(editor.value).toBe('');
+    expect(editor.value).toBe('And the tests');
   });
 
   it('says in plain words why the Runtime refused it and keeps the message', async () => {
@@ -129,6 +138,7 @@ describe('the Composer Send', () => {
     const editor = await typeAndSend('Please review');
 
     expect(screen.getByText(/writing to this checkout right now/)).toBeTruthy();
+    expect(sentMessages()).toEqual([]);
     expect(editor.disabled).toBe(false);
     expect(editor.value).toBe('Please review');
     expect(screen.getByRole('button', { name: 'Send' })).toBeTruthy();
@@ -148,9 +158,14 @@ describe('the Composer Send', () => {
     const editor = await typeAndSend('Please review');
 
     expect(screen.getByText(/does not know whether the message arrived/)).toBeTruthy();
+    expect(sentMessages()).toEqual([]);
     expect(editor.value).toBe('Please review');
+    start.mockReturnValue(new Promise(() => undefined));
     fireEvent.click(screen.getByRole('button', { name: 'Retry sending' }));
     await settle();
+    // The Composer is in use again, as after the first press.
+    expect(sentMessages()).toEqual(['Please review']);
+    expect(document.activeElement).toBe(editor);
     // The retry is the same request (its id makes it run at most once).
     expect(start.mock.calls[1]).toEqual(start.mock.calls[0]);
   });

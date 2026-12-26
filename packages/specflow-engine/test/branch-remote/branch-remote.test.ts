@@ -20,6 +20,7 @@ import {
   previewBranchUpdate,
   readBranchCommits,
   readContinueReadiness,
+  readUpdateCommits,
   updateBranch,
 } from '../../src/specs/branch-update';
 import { inspectCreateOptions } from '../../src/specs/create/inspect/options';
@@ -267,11 +268,42 @@ describe.concurrent('push and pull', { timeout: 120_000 }, () => {
       const { fingerprint: previewFingerprint } = await upstream();
       const request = { specId, operationId, base: 'git' as const, previewFingerprint };
 
-      return updateBranch(engine, { ...request, from: 'upstream' });
+      const result = await updateBranch(engine, { ...request, from: 'upstream' });
+      if (result.kind !== 'operation') {
+        throw new Error('There was nothing to merge.');
+      }
+
+      return result.operation;
     };
 
-    expect(await merge()).toMatchObject({
-      operation: { stage: 'completed', integration: { branch, source: 'upstream' } },
+    const { relation } = await upstream();
+    const incoming = () =>
+      readRangeChanges(
+        engine,
+        specId,
+        relation!.mergeBase!,
+        theirs,
+        () => Promise.resolve(() => false),
+        'branch',
+      );
+    const compares = await supportsAttrSource(process.cwd());
+    if (compares) {
+      expect((await incoming()).files.map((file) => file.path)).toEqual(['theirs.txt']);
+      // Without the remote's branch the same commits are unknown ones.
+      git(work, 'update-ref', '-d', `refs/remotes/origin/${branch}`);
+      await expect(incoming()).rejects.toMatchObject({ code: 'COMMIT_NOT_FOUND' });
+      await fetchProjectRemote(engine);
+    }
+
+    const merged = await merge();
+    expect(merged).toMatchObject({
+      stage: 'completed',
+      integration: { branch, source: 'upstream' },
+    });
+    // What the update brought in, although the branch has it by now.
+    expect(await readUpdateCommits(engine, { ...merged, limit: 1 })).toMatchObject({
+      total: 1,
+      commits: [{ sha: theirs }],
     });
     expect(git(root, 'rev-parse', 'HEAD^2')).toBe(theirs);
     expect(git(root, 'log', '-1', '--format=%s')).toBe(
@@ -287,13 +319,11 @@ describe.concurrent('push and pull', { timeout: 120_000 }, () => {
     await fetchProjectRemote(engine);
     const stopped = await merge();
     expect(stopped).toMatchObject({
-      operation: { stage: 'conflicts', conflicts: [{ path: 'theirs.txt' }] },
+      stage: 'conflicts',
+      conflicts: [{ path: 'theirs.txt' }],
     });
     await writeFile(join(root, 'theirs.txt'), 'both\n');
-    const id = {
-      specId,
-      operationId: 'operation' in stopped ? stopped.operation.operationId : '',
-    };
+    const id = { specId, operationId: stopped.operationId };
     const { reviewFingerprint } = await readContinueReadiness(engine, id);
     expect(await continueBranchUpdate(engine, { ...id, reviewFingerprint })).toMatchObject({
       stage: 'completed',
@@ -327,6 +357,11 @@ describe.concurrent('push and pull', { timeout: 120_000 }, () => {
     await fetchProjectRemote(engine);
     expect(await upstream()).toMatchObject({
       blockers: [{ kind: 'spec-records-changed', paths: [record] }],
+    });
+
+    git(work, 'remote', 'remove', 'origin');
+    expect(await upstream()).toMatchObject({
+      blockers: [{ kind: 'not-on-remote', summary: 'The project has no Git remote.' }],
     });
   });
 

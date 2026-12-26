@@ -75,8 +75,8 @@ Specification-scoped grant or a viewer can read, and without rebuilding the auth
   commits to push and to pull under `repository.view`.
 - **Branch comparison (#428 B4)** follows the same rule. The range reads
   (`/git/compare/:base/:head/changes` and `/patches`) need `spec.view` and `repository.view` at
-  `{projectId}`, with no attempt route; `head` must be reachable from the checkout's HEAD or from
-  the integration branch, and `base` an ancestor of both `head` and the other branch's tip, so a
+  `{projectId}`, with no attempt route; `head` must be reachable from the checkout's HEAD, from
+  the integration branch or from the branch's counterpart on the project's remote, and `base` an ancestor of both `head` and the other branch's tip, so a
   range pinned to a merge base stays readable while either branch moves forward. Every other range
   is the same `404 COMMIT_NOT_FOUND`, and the same exclusions hide its files. The branch update
   status answers `canCompare` for the Branch status actions.

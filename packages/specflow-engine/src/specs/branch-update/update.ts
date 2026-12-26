@@ -227,12 +227,10 @@ function assertUpdatable(preview: BranchUpdatePreview): void {
   }
 }
 
+const STALE_MESSAGE = 'The branch, what it merges or the checkout changed.';
+
 const staleRefusal = (preview: BranchUpdatePreview) =>
-  branchUpdateError(
-    'BRANCH_UPDATE_STALE',
-    'The branch, its integration branch or the checkout changed since the preview: review it again.',
-    { preview },
-  );
+  branchUpdateError('BRANCH_UPDATE_STALE', STALE_MESSAGE, { preview });
 
 /**
  * The preview the update runs on (S7): the one the owner saw, or, when it named queued document
@@ -290,10 +288,7 @@ async function reserve(
       (await statusEntries(plan.root)).length > 0 ||
       (await gitOperationState(plan.root)).mergeHead !== undefined
     ) {
-      throw branchUpdateError(
-        'BRANCH_UPDATE_STALE',
-        'The branch, its integration branch or the checkout changed since the preview: review it again.',
-      );
+      throw branchUpdateError('BRANCH_UPDATE_STALE', STALE_MESSAGE);
     }
 
     try {

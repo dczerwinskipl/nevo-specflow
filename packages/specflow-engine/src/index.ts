@@ -229,6 +229,7 @@ export {
   parseSpecFlowTrailers,
   previewBranchUpdate,
   readBranchCommits,
+  readUpdateCommits,
   readBranchUpdateOccupants,
   type BranchUpdateOccupant,
   readBranchUpdateStatus,

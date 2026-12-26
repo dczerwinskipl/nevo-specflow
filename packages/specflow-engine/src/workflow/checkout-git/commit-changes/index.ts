@@ -20,6 +20,7 @@ import { DocumentError } from '../../../specs/document-rules/errors';
 import { resolveSpecificationForRead } from '../../../specs/discovery';
 import { integrationBranchOf, resolveIntegrationBranch } from '../../../specs/integration-branch';
 import { SPECIFICATION_ROOT } from '../../../specs/repository';
+import { findUpstreamBranch } from '../../../version-control/remote/branches';
 import { readProjectGitPolicy } from '../../../version-control/worktrees/config';
 import type { AgentAttemptDependencies } from '../../agent/dependencies';
 import { commitNotFound, gitFailureCause, isComparisonOf, isReachableFromHead } from './git';
@@ -72,10 +73,10 @@ async function openCheckout(engine: SpecFlowEngine, specId: string) {
 
 /**
  * The repository root of the Specification and its folder (`specs/active/<slug>`) once the range
- * `base`..`head` is proven one of its checkout's comparisons with its integration branch
- * (`isComparisonOf`, #428 B4). Only `branch` access reads a range: under `attempts` access, without
- * an integration branch, or for any range that is not such a comparison, `COMMIT_NOT_FOUND` with
- * the one message of an unknown commit. The registry is read without Git (`readRegistrySnapshot`).
+ * `base`..`head` is proven one of its checkout's comparisons with its integration branch, or with
+ * the branch's counterpart on the project's remote (`isComparisonOf`, #428 B4, ADR 0044). Only
+ * `branch` access reads a range: under `attempts` access or for any range that is not such a
+ * comparison, `COMMIT_NOT_FOUND` with the one message of an unknown commit. The registry is read without Git (`readRegistrySnapshot`).
  */
 async function openReadableRange(
   engine: SpecFlowEngine,
@@ -92,21 +93,21 @@ async function openReadableRange(
   const registry = await readRegistrySnapshot(engine);
   const workspace = registry.workspaces.find((entry) => entry.workspaceId === found.workspaceId);
   const integration = workspace ? integrationBranchOf(workspace, policy) : undefined;
-  if (
-    integration === undefined ||
-    !(await readingRepository(async () => {
-      const { commit } = await resolveIntegrationBranch(found.workspaceRoot, integration, policy);
-
-      return (
-        commit !== undefined && (await isComparisonOf(found.workspaceRoot, base, head, commit))
-      );
-    }))
-  ) {
+  const root = found.workspaceRoot;
+  const compares = async (other: { readonly commit?: string } | undefined) =>
+    other?.commit !== undefined && (await isComparisonOf(root, base, head, other.commit));
+  const readable = await readingRepository(
+    async () =>
+      (integration !== undefined &&
+        (await compares(await resolveIntegrationBranch(root, integration, policy)))) ||
+      (await compares(await findUpstreamBranch(root, policy.integrationTargetBranch))),
+  );
+  if (!readable) {
     throw commitNotFound();
   }
 
   return {
-    root: found.workspaceRoot,
+    root,
     directory: `${SPECIFICATION_ROOT}/active/${found.specification.slug}`,
   };
 }
@@ -231,8 +232,9 @@ export async function readCommitPatches(
 /**
  * The manifest of the range `base`..`head` of the Specification `specId` (`RangeChanges`, #428 B4):
  * the tree of `head` compared with the tree of `base`, readable under `branch` access when `head`
- * is reachable from the checkout's HEAD or from its integration branch and `base` is a common
- * ancestor of `head` and both branches (their merge base, pinned by the client). The errors of
+ * is reachable from the checkout's HEAD or from the branch it is compared with (the integration
+ * branch, or its counterpart on the remote) and `base` is a common ancestor of `head` and both
+ * branches (their merge base, pinned by the client). The errors of
  * {@link readCommitChanges}; any range outside that rule is `COMMIT_NOT_FOUND` exactly as an
  * unknown commit. A file `hidden` names on either path is listed `hidden`.
  */

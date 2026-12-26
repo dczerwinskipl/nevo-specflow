@@ -52,6 +52,16 @@ async function listRemotes(root: string): Promise<string> {
   return listed.stdout;
 }
 
+/** The branch checked out at `root` on the project's remote, as {@link findRemoteBranch}. */
+export async function findUpstreamBranch(
+  root: string,
+  integration: string | undefined,
+): Promise<RemoteBranch | undefined> {
+  const head = await executeGit(root, ['symbolic-ref', '--quiet', '--short', 'HEAD']);
+
+  return head.exitCode === 0 ? findRemoteBranch(root, head.stdout.trim(), integration) : undefined;
+}
+
 /**
  * `branch` on the project's remote, or `undefined` without a remote or without this branch on it.
  * Reads refs only: it never fetches.

@@ -13,6 +13,7 @@ export {
   BRANCH_COMMITS_MAX_LIMIT,
   listCommits,
   readBranchCommits,
+  readUpdateCommits,
   type BranchCommit,
   type BranchCommitPage,
   type BranchCommitRange,

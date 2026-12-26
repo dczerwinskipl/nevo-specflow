@@ -5,11 +5,10 @@ import {
   abortBranchUpdate,
   checkBranchUpdateResolver,
   integrationName,
-  readBranchCommits,
-  readBranchRemoteState,
   readBranchUpdateOccupants,
   readBranchUpdateStatus,
   readBranchUpdateTurn,
+  readUpdateCommits,
   recordBranchUpdateResolver,
   type BranchUpdateAbortReport,
   type BranchUpdateOperationView,
@@ -74,12 +73,10 @@ export function engineBranchUpdatePort(engine: SpecFlowEngine): BranchUpdateEngi
     checkResolver: (input) => checkBranchUpdateResolver(engine, input),
     recordResolver: (input) => recordBranchUpdateResolver(engine, input),
     turn: (input) => readBranchUpdateTurn(engine, input),
-    briefContext: async (specId, { integration }) => {
+    briefContext: async (specId, { head, integration }) => {
       const [occupants, incoming] = await Promise.all([
         readBranchUpdateOccupants(engine, specId),
-        integration.source === 'upstream'
-          ? incomingFromUpstream(engine, specId)
-          : readBranchCommits(engine, { specId, range: 'incoming', limit: RESOLVER_BRIEF_COMMITS }),
+        readUpdateCommits(engine, { specId, head, integration, limit: RESOLVER_BRIEF_COMMITS }),
       ]);
       const directory = occupants.find((entry) => entry.specId === specId)?.directory;
 
@@ -91,13 +88,6 @@ export function engineBranchUpdatePort(engine: SpecFlowEngine): BranchUpdateEngi
     },
     abort: (input) => abortBranchUpdate(engine, input),
   };
-}
-
-async function incomingFromUpstream(engine: SpecFlowEngine, specId: string) {
-  const state = await readBranchRemoteState(engine, specId, { commits: true });
-  const incoming = state.remote === null ? undefined : state.branch?.incoming;
-
-  return { commits: incoming?.commits ?? [], total: incoming?.total ?? 0 };
 }
 
 export interface ResolveWithAgentRequest {

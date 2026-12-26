@@ -42,7 +42,7 @@ import {
   statusEntries,
 } from './git';
 import { integrationName, integrationTip, resolveIntegrationBranch } from '../integration-branch';
-import { findRemoteBranch } from '../../version-control/remote/branches';
+import { findRemoteBranch, readProjectRemote } from '../../version-control/remote/branches';
 import { resourcesForBranchUpdate, type BranchUpdateFrom, type IntegrationSource } from './model';
 import { createdForOf } from './created-for';
 import { decideStartPoint, type StartPointVerdict } from './start-point';
@@ -678,21 +678,18 @@ async function upstreamSource(
     return { blockers: [] };
   }
 
-  const published = await findRemoteBranch(
-    target.root,
-    branch,
-    target.policy.integrationTargetBranch,
-  );
+  const { integrationTargetBranch } = target.policy;
+  const published = await findRemoteBranch(target.root, branch, integrationTargetBranch);
   if (published === undefined) {
+    const remote = await readProjectRemote(target.root, integrationTargetBranch);
+    const [summary, remedy] =
+      remote === undefined
+        ? ['The project has no Git remote.', 'Add a remote with Git.']
+        : [`${branch} is not on ${remote.name}.`, 'Push the branch, or fetch.'];
+
     return {
       blockers: [
-        blocker(
-          'not-on-remote',
-          `${branch} is not on the remote.`,
-          'There is nothing to merge.',
-          'Push the branch, or fetch.',
-          { branch },
-        ),
+        blocker('not-on-remote', summary, 'There is nothing to merge.', remedy, { branch }),
       ],
     };
   }

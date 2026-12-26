@@ -9,7 +9,7 @@ import type { SpecFlowEngine } from '../../application';
 import { ENGINE_EMAIL } from '../../version-control/commits/git-adapter';
 import { resolveIntegrationBranch } from '../integration-branch';
 import { gitRead, resolveCommit } from './git';
-import { branchUpdateError } from './model';
+import { branchUpdateError, type BranchUpdatePlan } from './model';
 import { parseSpecFlowTrailers, type SpecFlowTrailers, type TrailerAgent } from './message';
 import { resolveBranchUpdateTarget } from './target';
 
@@ -175,6 +175,27 @@ export async function listCommits(
   }
 
   return commits;
+}
+
+/**
+ * The commits an update brings in (`H..T` as it pinned them), newest first, and how many there are:
+ * what moved since does not change them.
+ */
+export async function readUpdateCommits(
+  engine: SpecFlowEngine,
+  input: Pick<BranchUpdatePlan, 'specId' | 'head' | 'integration'> & { readonly limit: number },
+): Promise<{ readonly commits: readonly BranchCommit[]; readonly total: number }> {
+  const { root, occupants } = await resolveBranchUpdateTarget(engine, input.specId);
+  const range = `${input.head}..${input.integration.commit}`;
+  const [count, commits] = await Promise.all([
+    gitRead(root, ['rev-list', '--count', range]),
+    listCommits(root, [range], {
+      limit: input.limit,
+      occupants: occupants.map((entry) => entry.specId),
+    }),
+  ]);
+
+  return { commits, total: Number(count.trim()) };
 }
 
 /**

@@ -310,8 +310,14 @@ export type StoreCommand =
   | { op: 'archive'; actor: string; sessionId: string; input: ArchiveSession }
   | { op: 'unarchive'; actor: string; sessionId: string; input: ArchiveSession }
   | { op: 'delete'; sessionId: string }
-  /** Says that what a Session read composes beside the store (its agent attempt) changed. */
-  | { op: 'announce'; sessionId: string }
+  /**
+   * Says that what a Session read composes beside the store (its agent attempt) changed.
+   * `taskChangeOpen`: whether its agent waits for the answer to a change of its Task
+   * (`StoredSession.taskChangeOpen`).
+   */
+  | { op: 'announce'; sessionId: string; taskChangeOpen: boolean }
+  /** The Sessions stored with `taskChangeOpen` (a start of the Runtime checks them again). */
+  | { op: 'task-change-sessions' }
   | { op: 'telemetry'; sessionId: string; expectedScope?: string }
   | { op: 'telemetry-source'; sessionId: string }
   | { op: 'telemetry-migrate' }
@@ -490,6 +496,12 @@ export interface StoredSession {
    * completed no writing Turn since. A new native conversation of the Session never held that note.
    */
   toldReadOnly?: string;
+  /**
+   * Its agent waits for the owner's answer to a change of its Task (ADR 0026 D24). A copy of what the
+   * attempt's journal says, for the lists alone: the stored readiness, which decides whether a Turn
+   * can start, stays the Session's own.
+   */
+  taskChangeOpen?: true;
   snapshot: SessionSnapshot;
   ordinal: number;
 }

@@ -38,6 +38,7 @@ import {
   type OwnerActor,
   openTaskChangeOf,
   pendingAgentOwnerMessages,
+  hasOpenTaskChange,
   taskChangeOf,
   taskChangesOf,
 } from '@nevo/specflow-engine';
@@ -2109,7 +2110,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
           actor,
           ...(live ? { live: { invocationId: turn.invocationId } } : {}),
         });
-        await sessions?.attemptChanged(sessionId);
+        await sessions?.attemptChanged(sessionId, false);
         const { messageId, text } = message;
         if (message.state === 'delivered' || (message.state === 'sent' && !created)) {
           return { change, delivery: 'delivered' };
@@ -2926,6 +2927,24 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   }
 
   /**
+   * An owner's operation that may end the active attempt with no Turn left to settle: a change of its
+   * Task the agent still asked for then asks nobody any more, and its Session says so.
+   */
+  async function endingAttempt<T>(subject: WorkflowSubject, end: () => Promise<T>): Promise<T> {
+    const active = await engine.activeAttempt(subject).catch(() => undefined);
+    const result = await end();
+    const sessionId = active?.journal.actor.details.sessionId;
+    if (active && sessionId !== undefined && hasOpenTaskChange(active.journal)) {
+      const journal = await engine.journalOf(active.attemptId).catch(() => undefined);
+      await dependencies
+        .sessions()
+        ?.attemptChanged(sessionId, journal !== undefined && hasOpenTaskChange(journal));
+    }
+
+    return result;
+  }
+
+  /**
    * The owner's Return (D19, A2). With no agent Turn that may still run, the return applies now.
    * Otherwise the Engine records it on the attempt and the Turn is cancelled here; the claim stays
    * held until the agent's process is proven stopped, and the Turn's finalize then applies the
@@ -2936,7 +2955,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     input: ReturnToStepInput,
     principal: string,
   ): Promise<OwnerReturnResult> {
-    const result = await engine.returnStep(input);
+    const result = await endingAttempt(input.subject, () => engine.returnStep(input));
     if (result.kind !== 'return-requested') {
       return result;
     }
@@ -2967,7 +2986,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
 
   /** Take over (F17): the Engine refuses it while the agent's process may still run. */
   function takeOver(input: TakeOverAgentAttemptInput): Promise<TakeOverAgentAttemptResult> {
-    return engine.takeOver(input);
+    return endingAttempt(input.subject, () => engine.takeOver(input));
   }
 
   /**
@@ -2975,7 +2994,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
    * may still run, and judges every other rule in its section.
    */
   function interrupt(input: InterruptAgentAttemptInput): Promise<InterruptAgentAttemptResult> {
-    return engine.interrupt(input);
+    return endingAttempt(input.subject, () => engine.interrupt(input));
   }
 
   /**

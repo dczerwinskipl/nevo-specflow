@@ -58,8 +58,8 @@ describe('agent brief command forms', () => {
         const positionals =
           form
             .slice(path.length)
-            .replace(/--[a-z][a-z-]*( <[^>]+>)?/g, '')
-            .match(/(<[^>]+>|S1)/g) ?? [];
+            .replace(/--[a-z][a-z-]*( (<[^>]+>|T1))?/g, '')
+            .match(/(<[^>]+>|\b[ST]1\b)/g) ?? [];
         const required = command!.registeredArguments.filter((argument) => argument.required);
         const variadic = command!.registeredArguments.some((argument) => argument.variadic);
         expect(positionals.length).toBeGreaterThanOrEqual(required.length);

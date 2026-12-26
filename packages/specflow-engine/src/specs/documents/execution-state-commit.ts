@@ -18,6 +18,7 @@ import {
   scopeEntriesOf,
   type ScopeEntry,
 } from '../manual-commit';
+import { isAnotherCommitRunning, waitWhileRefused } from '../manual-commit/wait';
 import { containerDirectory } from './changes/plan/container';
 import {
   closedOver,
@@ -302,7 +303,8 @@ export async function commitExecutionState(
 
   for (let attempt = 1; ; attempt += 1) {
     try {
-      return await commitPlanned();
+      // Planned again after each wait: the other commit may be the one that took a shared file.
+      return await waitWhileRefused(commitPlanned, isAnotherCommitRunning);
     } catch (error) {
       if (attempt >= PLAN_ATTEMPTS || !isOperationsChanged(error)) {
         throw error;

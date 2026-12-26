@@ -1,6 +1,7 @@
 import type { AgentTaskChange } from '../../operations/actions';
 import {
   isAttemptResolved,
+  openTaskChangeOf,
   type AgentAttemptJournal,
   type AgentTaskChangeRecord,
 } from '../journal/model';
@@ -26,6 +27,10 @@ export function taskChangeOf(
     ...(noteId !== undefined ? { noteId } : {}),
   };
 }
+
+/** Whether a change of its Task waits for the owner's answer. */
+export const hasOpenTaskChange = (journal: AgentAttemptJournal): boolean =>
+  openTaskChangeOf(journal) !== undefined;
 
 /** Every change the attempt proposed, oldest first. */
 export const taskChangesOf = (journal: AgentAttemptJournal): AgentTaskChange[] =>

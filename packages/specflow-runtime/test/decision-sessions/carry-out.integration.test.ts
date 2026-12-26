@@ -457,7 +457,8 @@ it('is given back by the agent the owner starts, then carried out by the one aut
   await vi.waitFor(
     async () => {
       expect(failures).toEqual([]);
-      expect((await store.read(specId))?.standing?.kind).not.toBe('stopped');
+      // The whole standing: a stopped one says why.
+      expect((await store.read(specId))?.standing).not.toMatchObject({ kind: 'stopped' });
       expect(invocations).toHaveLength(2);
     },
     { timeout: 240_000, interval: 250 },

@@ -831,10 +831,20 @@ export async function runSessionWorker(): Promise<void> {
     if (c.op === 'announce') {
       return transaction(() => {
         const s = session(c.sessionId);
+        if (c.taskChangeOpen) {
+          s.taskChangeOpen = true;
+        } else {
+          delete s.taskChangeOpen;
+        }
+
         emit(s, 'session', { projection: projection(s) });
 
         return null;
       });
+    }
+
+    if (c.op === 'task-change-sessions') {
+      return catalogue.taskChangeSessions();
     }
 
     if (c.op === 'checkout-turns') {

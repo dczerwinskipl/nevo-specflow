@@ -5,10 +5,12 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { expect, it } from 'vitest';
 
 import { sha256Hex } from '../../src/hash';
+import { commitExecutionState } from '../../src/specs/documents/execution-state-commit';
 import {
   addAgentNote,
   answerTaskChange,
@@ -145,4 +147,85 @@ it('takes a decision and an allowed Task change while an agent has the checkout,
   expect(attemptFiles).not.toContain(decision);
   expect(dirty()).toEqual([]);
   await implementing(spec, 'b', { propose: false });
+}, 600_000);
+
+it('lets neither commit fail when the owner decides while the attempt commit is due', async () => {
+  await autoCommitDocuments(false);
+  const [spec, other] = [await newSpecification('Ending'), await newSpecification('Beside')];
+  const notes = new Map<Spec, string>();
+  for (const each of [spec, other]) {
+    const noteId = randomUUID();
+    notes.set(each, noteId);
+    await addAgentNote(await openWorkflow(engine), {
+      turn: { kind: 'owner', specId: each.specId, actor: owner },
+      noteId,
+      input: { kind: 'issue', title: 'Export', body: 'Which format?', decision: {} },
+    });
+  }
+
+  expect(dirty()).toEqual([]);
+  const decide = async (of: Spec, eventId: string, commits: boolean) => {
+    const { postActions, ...workflow } = await openWorkflow(engine);
+
+    return changeAgentNote(commits ? { ...workflow, postActions } : workflow, {
+      by: { kind: 'owner', specId: of.specId, actor: owner },
+      noteId: notes.get(of)!,
+      eventId,
+      change: { kind: 'decide', instruction: 'CSV.', route: { kind: 'in-place' } },
+    });
+  };
+
+  const file = (of: Spec, eventId: string) =>
+    `${of.directory}/.execution/notes/${notes.get(of)!}.${eventId}.yaml`;
+  const [ownEvent, otherEvent] = [randomUUID(), randomUUID()];
+  const order: string[] = [];
+  let ownDecision: ReturnType<typeof decide> | undefined;
+  let otherCommit: ReturnType<typeof commitExecutionState> | undefined;
+
+  const attempt = await agentAttempt(spec, {
+    step: 'requirements',
+    archetype: 'spec-writer',
+    work: () => Promise.resolve(),
+    // The Turn is settled and its attempt commit is next: the owner's commit of a decision on another
+    // Specification of this checkout holds the checkout now, and goes on only after a while.
+    faults: async (boundary) => {
+      if (boundary !== 'post-actions-pending') {
+        return;
+      }
+
+      await decide(other, otherEvent, false);
+      const { promise: held, resolve: holds } = Promise.withResolvers<void>();
+      otherCommit = commitExecutionState(
+        engine,
+        other.specId,
+        { phrase: 'decide', operationIds: [otherEvent], subject: {} },
+        {
+          deps: {
+            hooks: {
+              beforeCommit: async () => {
+                holds();
+                await delay(3000);
+              },
+            },
+          },
+        },
+      ).finally(() => order.push('other'));
+      await Promise.race([held, otherCommit]);
+      ownDecision = decide(spec, ownEvent, true).finally(() => order.push('own'));
+    },
+  });
+  const finished = await attempt.finalize(attempt.faulty);
+
+  expect(finished).toHaveProperty('postActions', [
+    expect.objectContaining({ action: 'attempt-commit', status: 'completed' }),
+  ]);
+  expect(await otherCommit).toMatchObject({ kind: 'committed', paths: [file(other, otherEvent)] });
+  expect((await ownDecision)?.postActions).toMatchObject([
+    { action: 'commit-execution-state', status: 'completed' },
+  ]);
+  expect(order).toEqual(['other', 'own']);
+  const attemptFiles = filesOf(attemptCommits(attempt.attemptId)[0]!);
+  expect(attemptFiles).not.toContain(file(spec, ownEvent));
+  expect(attemptFiles).not.toContain(file(other, otherEvent));
+  expect(dirty()).toEqual([]);
 }, 600_000);

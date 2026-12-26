@@ -9,7 +9,8 @@ import { memoryAgentDependencies } from '../agent/memory.test-support';
 import { startAgentAttempt } from '../agent/start';
 import type { ExecutionCatalogue } from '../definitions/catalogue';
 import { countsForNotesGates } from '../gates/notes';
-import { SpecificationBusyError } from '../errors';
+import type { SpecificationAttemptCommitWait } from '../../specs/uncommitted/attempts';
+import { SpecificationBusyError, WorkflowError } from '../errors';
 import { inspectActions } from '../operations/actions';
 import type { DecisionTry } from '../operations/decision-carrier';
 import { inspectExecution } from '../operations/inspect';
@@ -1237,6 +1238,43 @@ describe('decision requests (#328 S2)', () => {
       step: 'breakdown',
       title: 'Break the solution down',
     });
+  });
+
+  it.each([
+    ['waits for the commit of an attempt that just ended', 'attempt-commit-pending'],
+    ['is refused once that commit failed', 'attempt-commit-failed'],
+  ] as const)('a decision %s', async (_what, reason) => {
+    const { workflow } = await workflowAt('implementation');
+    await addAgentNote(workflow, {
+      turn: byOwner,
+      noteId: NOTE,
+      input: { ...question, decision: {} },
+    });
+    const refusal = new WorkflowError('WORKFLOW_ATTEMPT_COMMIT_REQUIRED', 'It waits.');
+    let refused = 0;
+    const waiting = {
+      ...workflow,
+      store: {
+        ...workflow.store,
+        apply: (specId: string, change: Parameters<typeof workflow.store.apply>[1]) =>
+          reason === 'attempt-commit-failed' || refused++ === 0
+            ? Promise.reject(refusal)
+            : workflow.store.apply(specId, change),
+      },
+      holds: {
+        ...workflow.holds,
+        attemptCommit: () =>
+          Promise.resolve({ reason } as unknown as SpecificationAttemptCommitWait),
+      },
+    };
+
+    const decided = change(waiting, id(1), decideInPlace);
+    if (reason === 'attempt-commit-pending') {
+      await decided;
+      expect(refused).toBe(2);
+    } else {
+      await expect(decided).rejects.toBe(refusal);
+    }
   });
 
   describe('while an agent holds the checkout', () => {

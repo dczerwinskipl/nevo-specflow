@@ -7,7 +7,7 @@ import type {
   WorkflowSubject,
   AgentOwnerMessage,
 } from '@nevo/specflow-engine';
-import { taskChangeOf } from '@nevo/specflow-engine';
+import { taskChangeOf, type TakeOverAgentAttemptResult } from '@nevo/specflow-engine';
 import { describe, expect, it, vi } from 'vitest';
 
 import { renderBriefSections, type BriefSection } from '../brief/render';
@@ -389,7 +389,12 @@ function fakes(
         turnId: attempt?.journal.turns.at(-1)?.turnId ?? '',
         requestedAt: 't3',
       }),
-    takeOver: () => Promise.reject(new Error('not used')),
+    takeOver: ({ actor }) => {
+      ended = { ...attempt!.journal, takeOver: { actor, at: 'x', attempt: 2 } };
+      attempt = undefined;
+
+      return Promise.resolve({} as TakeOverAgentAttemptResult);
+    },
     interrupt: () => Promise.reject(new Error('not used')),
     interruptCheck: () => Promise.reject(new Error('not used')),
     secureCheck: () => Promise.reject(new Error('not used')),
@@ -659,8 +664,8 @@ function fakes(
     acceptsTurnInput: () => options.noLiveInput !== true,
     hasEntry: (_sessionId, entryId) => Promise.resolve(entries.has(entryId)),
     homeSpecOf: () => Promise.resolve(home.specId),
-    attemptChanged(sessionId) {
-      calls.push(`session.attemptChanged ${sessionId}`);
+    attemptChanged(sessionId, taskChangeOpen) {
+      calls.push(`session.attemptChanged ${sessionId} ${String(taskChangeOpen)}`);
 
       return Promise.resolve();
     },
@@ -2211,6 +2216,18 @@ describe('the change of its Task an agent asks the owner for (ADR 0026 D24)', ()
     });
   });
 
+  it('asks nobody any more once the owner took the Task over', async () => {
+    const f = await asked();
+    await f.execution.takeOver({
+      subject,
+      step: 'breakdown',
+      attempt: 1,
+      actor: { class: 'human', details: { actorId: 'owner', trust: 'local' } },
+    });
+
+    expect(f.calls).toContain(`session.attemptChanged ${sessionId} false`);
+  });
+
   it('tells an agent at work in its running Turn, once', async () => {
     const f = await asked();
 
@@ -2219,7 +2236,7 @@ describe('the change of its Task an agent asks the owner for (ADR 0026 D24)', ()
       waitingForOwner: true,
     });
     expect(await answer(f)).toMatchObject({ change: { state: 'allowed' }, delivery: 'delivered' });
-    expect(f.calls).toContain(`session.attemptChanged ${sessionId}`);
+    expect(f.calls).toContain(`session.attemptChanged ${sessionId} false`);
     expect(await answer(f)).toMatchObject({ change: { state: 'allowed' }, delivery: 'delivered' });
     expect(f.delivered.map((entry) => entry.text)).toEqual(['The owner said allow.']);
     expect(continues(f)).toBe(0);

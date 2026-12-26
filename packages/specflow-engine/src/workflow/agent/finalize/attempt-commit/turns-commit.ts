@@ -14,6 +14,7 @@ import {
   type DeclaredCommitPath,
   type StoredMessage,
 } from '../../../../specs/manual-commit';
+import { isAnotherCommitRunning, waitWhileRefused } from '../../../../specs/manual-commit/wait';
 import { readProjectGitPolicy } from '../../../../version-control/worktrees/config';
 import { selectAttemptLedgerEntries } from './selection';
 
@@ -117,22 +118,27 @@ export async function commitTurnsWork(
     return { kind: 'skipped', reason: 'nothing-to-commit' };
   }
 
-  return {
-    kind: 'done',
-    ...(await manualCommit(
-      engine,
-      {
-        operationId,
-        scope: 'specification',
-        specId,
-        paths: ledger.paths,
-        declared,
-        authorsJudged: true,
-        composed: input.message(found.specification.slug),
-      },
-      options,
-    )),
-  };
+  // The owner may be committing something else of this checkout at the same moment (a decision or a
+  // step of another Specification): this commit waits for it.
+  const committed = await waitWhileRefused(
+    () =>
+      manualCommit(
+        engine,
+        {
+          operationId,
+          scope: 'specification',
+          specId,
+          paths: ledger.paths,
+          declared,
+          authorsJudged: true,
+          composed: input.message(found.specification.slug),
+        },
+        options,
+      ),
+    isAnotherCommitRunning,
+  );
+
+  return { kind: 'done', ...committed };
 }
 
 /** Why the commit was not made, with the paths a refusal names. */

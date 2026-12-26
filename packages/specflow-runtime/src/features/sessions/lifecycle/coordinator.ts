@@ -1508,10 +1508,15 @@ export function createSessionCoordinator(
     },
     /**
      * The agent attempt of the Session changed outside its Turn's own events: open pages read it again.
-     * `asks`: its agent now waits for the owner in this Turn. It only informs, so it never fails.
+     * `taskChangeOpen`: whether its agent waits for the answer to a change of its Task, which the
+     * lists show; `asks`: it asked just now, in this Turn. It only informs, so it never fails.
      */
-    async attemptChanged(sessionId: string, asks?: SessionTurn): Promise<void> {
-      await call({ op: 'announce', sessionId }).catch(() => undefined);
+    async attemptChanged(
+      sessionId: string,
+      taskChangeOpen: boolean,
+      asks?: SessionTurn,
+    ): Promise<void> {
+      await call({ op: 'announce', sessionId, taskChangeOpen }).catch(() => undefined);
       if (asks) {
         turns.asks(asks);
       }

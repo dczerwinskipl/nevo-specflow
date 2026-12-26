@@ -114,7 +114,7 @@ export {
   type AnswerTaskChangeInput,
   type AnswerTaskChangeResult,
 } from './task-change/answer';
-export { taskChangeOf, taskChangesOf } from './task-change/model';
+export { hasOpenTaskChange, taskChangeOf, taskChangesOf } from './task-change/model';
 export type { AgentTaskChange } from '../operations/actions';
 export { openTaskChangeOf } from './journal/model';
 export {

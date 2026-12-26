@@ -18,6 +18,7 @@ import {
 import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 import { Value } from 'typebox/value';
 
+import { waitWhileRefused } from '../../specs/manual-commit/wait';
 import { SpecificationBusyError, WorkflowError } from '../errors';
 import { isoNow, type WorkflowDependencies } from '../operations/loaded-execution';
 import type { PostActionResult } from '../operations/post-actions';
@@ -343,7 +344,14 @@ export function changeAgentNote(
   const operation = dependencies.operation ?? ((work) => work());
 
   return operation(async () => {
-    const result = await dependencies.serialize(() => recordChange(dependencies, request));
+    const record = () => dependencies.serialize(() => recordChange(dependencies, request));
+    // An owner's decision made as an agent's Turn ends waits for that attempt's commit.
+    const result =
+      request.by.kind === 'owner' && request.change.kind === 'decide'
+        ? await waitWhileRefused(record, (error) =>
+            attemptCommitRuns(dependencies, request.by, error),
+          )
+        : await record();
     if (result.kind === 'recorded' && request.by.kind === 'owner') {
       const postActions = await dependencies.postActions?.afterOwnerChange?.({
         subject: { kind: 'specification', specId: request.by.specId },
@@ -363,6 +371,16 @@ export function changeAgentNote(
     return { kind: result.kind, event: result.event, entry: result.entry };
   });
 }
+
+/** The refusal passes by itself: an ended attempt's own commit has not run yet, and did not fail. */
+const attemptCommitRuns = async (
+  { holds }: WorkflowDependencies,
+  by: AgentNoteChanger,
+  error: unknown,
+): Promise<boolean> =>
+  error instanceof WorkflowError &&
+  error.code === 'WORKFLOW_ATTEMPT_COMMIT_REQUIRED' &&
+  (await holds.attemptCommit?.(specIdOf(by)))?.reason === 'attempt-commit-pending';
 
 async function recordChange(
   dependencies: WorkflowDependencies,

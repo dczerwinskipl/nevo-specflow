@@ -241,7 +241,7 @@ describe('Session coordinator', () => {
     await waitFor(() => expect(seen).toContain('asks'));
     // The change of its Task the agent asks for: open pages read the Session again, and it asks.
     const { eventSeq } = await runtime!.snapshot(sessionId, 'actor');
-    await runtime!.attemptChanged(sessionId, { sessionId, turnId });
+    await runtime!.attemptChanged(sessionId, true, { sessionId, turnId });
     const { events } = await runtime!.store.call<{ events: { kind: string }[] }>({
       op: 'events',
       sessionId,

@@ -10,6 +10,7 @@ import {
   openAgentAttempts,
   openWorkflow,
   readAgentSessionOrigins,
+  hasOpenTaskChange,
   readAgentTaskChangeWaits,
   readDocumentOperationStatus,
   DocumentError,
@@ -136,7 +137,7 @@ export function createAgentExecutionFeature(
         workflow: (owned) => openWorkflow(engine, { ...workflowOptions(), ownedExecution: owned }),
         attempts: openAttempts,
         taskChangeProposed: ({ sessionId, turnId, specId, scope }) =>
-          options.coordinator?.()?.attemptChanged(sessionId, {
+          options.coordinator?.()?.attemptChanged(sessionId, true, {
             sessionId,
             turnId,
             specId,
@@ -316,7 +317,35 @@ export function createAgentExecutionFeature(
       receipt,
       ...(reportedModel !== undefined ? { reportedModel } : {}),
     });
+    // The proposed change of its Task may have become a note with the finish.
+    const journal = await attempts.journal.read(attemptId).catch(() => undefined);
+    if (journal?.taskChanges?.length) {
+      await options
+        .coordinator?.()
+        ?.attemptChanged(journal.actor.details.sessionId ?? '', hasOpenTaskChange(journal));
+    }
   };
+
+  /**
+   * After a restart: the Sessions listed as waiting for the answer to a change of their Task that wait
+   * no more (the Runtime stopped between the answer, or the end of the attempt, and saying so).
+   */
+  async function recheckTaskChanges(attempts: Awaited<ReturnType<typeof openAttempts>>) {
+    const coordinator = options.coordinator?.();
+    const listed = await coordinator?.store.call<{ sessionId: string; specId?: string }[]>({
+      op: 'task-change-sessions',
+    });
+    for (const { sessionId, specId } of listed ?? []) {
+      const waits =
+        specId !== undefined &&
+        (await readAgentTaskChangeWaits(attempts.workflow, attempts.journal, specId)).has(
+          sessionId,
+        );
+      if (!waits) {
+        await coordinator?.attemptChanged(sessionId, false);
+      }
+    }
+  }
 
   /**
    * The model the Turn's provider said it runs on, from its Session's record; `undefined` when it
@@ -433,6 +462,7 @@ export function createAgentExecutionFeature(
         const recovery = await recoverAgentAttempts(attempts);
         // The owner's commits of failed attempts' work a crash left unresolved (ADR 0029).
         await recoverOwnerCommits(attempts);
+        await recheckTaskChanges(attempts);
         for (const failed of recovery.failed) {
           app.log.warn(
             { attemptId: failed.attemptId, code: failed.code },

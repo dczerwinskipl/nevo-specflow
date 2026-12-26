@@ -254,6 +254,7 @@ export {
   answerTaskChange,
   type AnswerTaskChangeInput,
   type AnswerTaskChangeResult,
+  hasOpenTaskChange,
   taskChangeOf,
   taskChangesOf,
   type AgentTaskChange,

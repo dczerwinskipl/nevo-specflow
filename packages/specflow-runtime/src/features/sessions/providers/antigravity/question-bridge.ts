@@ -157,6 +157,7 @@ export async function createAntigravityQuestionBridge(
         current.writable !== context.writable ||
         current.discoveryEnabled !== context.discoveryEnabled ||
         current.artifactsEnabled !== context.artifactsEnabled ||
+        current.webAllowed !== context.webAllowed ||
         current.commandsAllowed !== context.commandsAllowed ||
         current.unrestricted !== context.unrestricted
       ) {

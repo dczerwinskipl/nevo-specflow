@@ -33,8 +33,8 @@ related:
 
 # Agent view and web
 
-> **Status: accepted by the owner on 2026-12-26. PR 1 and the photographs of PR 2 are built; the web
-> tools and switches of PR 2 are built on their own branch.** Owner decisions are marked **[owner]**.
+> **Status: accepted by the owner on 2026-12-26. PR 1 and PR 2 are built.** Owner decisions are marked
+> **[owner]**.
 
 ## Goal
 
@@ -86,8 +86,8 @@ Open:
 
 ### Photographs
 
-Built. `fetch_image` is the fifth tool of `specflow-artifacts`, in every mode
-([ADR 0043](../../architecture/decisions/0043-session-artifacts.md), decisions 15 to 17).
+Built. `fetch_image` is the fifth tool of `specflow-artifacts`, in every mode, for a Turn
+that may use the web (rules under [the web](#the-web); [ADR 0043](../../architecture/decisions/0043-session-artifacts.md), decisions 15 to 17).
 
 | Input                                   | Answer                                                                             |
 | --------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -102,7 +102,7 @@ Built. `fetch_image` is the fifth tool of `specflow-artifacts`, in every mode
   is another version. Text of the page, `alt`, `title` and `download` stay as they are. 40 pictures and
   16 MiB in one page; 30 searches and 30 photographs in a Turn.
 - Handed over with a finish, the photographs are files beside the page, with a `SOURCES.md`. A page edited in the
-  project keeps those it still names. In a Task they count towards its 50 files and are not part of the context.
+  project keeps those it still names, or another page of the same Specification or Task shows. In a Task they count towards its 50 files and are not part of the context.
 
 Measured on 2026-12-26: a page with 15 photographs of 1600 px, up to 16 MiB together, is drawn by
 `view_artifact` in 2.4 to 4 s within the memory limits.
@@ -118,7 +118,27 @@ Open:
 
 ### The web
 
-The search and reading tools the providers already have, and the switches for a project and a role.
+Built. Every agent may use the search and page tools its provider already has, in every mode and without a
+question for each call. The rules are in
+[execution authorities](../../architecture/ai/provider-boundary.md#execution-authorities).
+
+| Provider    | Search             | Pages                                                        |
+| ----------- | ------------------ | ------------------------------------------------------------ |
+| Claude Code | Anthropic's server | From this computer; the Runtime refuses all but public pages |
+| Codex       | OpenAI's server    | OpenAI's server                                              |
+| Antigravity | Google's server    | None: its tool would open them from this computer            |
+
+`sessions.web.enabled` switches the web off for the project or a workstation, `webAccess: false` in an
+agent archetype for a role. Both take the photographs away too. With the web off, Antigravity still offers its search to the agent, and the
+call is denied.
+
+Open:
+
+- neither switch has a row on the Settings page; only the preview of the file shows them;
+- a conversation that began before the rule for untrusted pages gets the web without the rule when it is
+  resumed (accepted);
+- a host name that changes its address between the check and Claude's request is not caught
+  ([details](../../reference/providers/claude-provider.md#the-web)).
 
 ## PR 3: default roles and flows
 

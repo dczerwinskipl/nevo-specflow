@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createPhotoNetwork, isPublicAddress, publicLookup, type Send } from './network';
+import { createPhotoNetwork, publicLookup, type Send } from './network';
 import { PhotoRefusal } from './port';
 
 const signal = new AbortController().signal;
@@ -72,25 +72,6 @@ describe('the requests to photo services', () => {
   });
 
   it('connect only to public addresses, also when the name of a known host leads elsewhere', async () => {
-    for (const address of [
-      '127.0.0.1',
-      '10.1.2.3',
-      '172.20.0.1',
-      '192.168.1.1',
-      '169.254.169.254',
-      '100.100.1.1',
-      '0.0.0.0',
-      '::1',
-      '::ffff:127.0.0.1',
-      'fd00::1',
-      'fe80::1',
-    ]) {
-      expect([address, isPublicAddress(address)]).toEqual([address, false]);
-    }
-
-    expect(isPublicAddress('185.15.59.240')).toBe(true);
-    expect(isPublicAddress('2a02:ec80:300:ed1a::1')).toBe(true);
-
     const resolved = (...addresses: string[]) =>
       new Promise((resolve) => {
         publicLookup((_name, done) => {
@@ -103,6 +84,9 @@ describe('the requests to photo services', () => {
         });
       });
     expect(await resolved('185.15.59.240')).toEqual([{ address: '185.15.59.240', family: 4 }]);
-    expect(await resolved('185.15.59.240', '127.0.0.1')).toContain('not public');
+    // The rule itself is the one for the pages agents read (`sessions/web-access`).
+    for (const address of ['127.0.0.1', '192.168.1.1', '169.254.169.254', '::1', 'fd00::1']) {
+      expect(await resolved('185.15.59.240', address)).toContain('not public');
+    }
   });
 });

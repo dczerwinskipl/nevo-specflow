@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, readFile, rm, symlink, writeFile, lstat } from 'node:fs
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { inspectAntigravityInstallation, prepareAntigravityProfile } from './installation';
+import { webContentRule } from '../../web-access/rule';
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -211,6 +212,13 @@ describe('Antigravity private native profile', () => {
     expect(
       JSON.parse(await readFile(join(home, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8')),
     ).toMatchObject({ toolPermission: 'proceed-in-sandbox' });
+  });
+
+  it('gives every conversation the rule about the web', async () => {
+    const test = await fixture();
+    const { home } = await prepareAntigravityProfile(await test.inspect());
+
+    expect(await readFile(join(home, '.gemini', 'GEMINI.md'), 'utf8')).toContain(webContentRule);
   });
 
   it('forwards the detected CLI version to native account inspection', async () => {

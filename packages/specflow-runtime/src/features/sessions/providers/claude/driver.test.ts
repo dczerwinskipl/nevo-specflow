@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { claudeArguments, claudeModels, verifyClaudeInit, verifyClaudeStatus } from './discovery';
 import { claudeMode, claudeModes } from './modes';
+import { artifactToolNames } from '../../turn-artifacts/tools';
 
 describe('Claude native launch contract', () => {
   it('compares the manual CLI alias against its canonical default protocol mode without accepting escalation', () => {
@@ -47,6 +48,10 @@ describe('Claude native launch contract', () => {
       mcpServers: { 'specflow-artifacts': { type: 'sdk', name: 'specflow-artifacts' } },
     });
     expect(value(args, '--allowedTools')).toBe(names.join(','));
+    expect(value(args, '--tools')).not.toContain('Web');
+    const online = claudeArguments(undefined, undefined, undefined, artifactToolNames, true);
+    expect(value(online, '--allowedTools')).toContain('mcp__specflow-artifacts__fetch_image');
+    expect(value(online, '--tools')).toContain('WebSearch,WebFetch');
     // The probe and the usage read launch Claude without it.
     expect(JSON.parse(value(claudeArguments(), '--mcp-config')!)).toEqual({ mcpServers: {} });
     expect(claudeArguments()).not.toContain('--allowedTools');

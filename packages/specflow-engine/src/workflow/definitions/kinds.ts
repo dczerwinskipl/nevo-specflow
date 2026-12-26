@@ -290,6 +290,8 @@ export const agentArchetypeKind = defineDefinitionKind<
     ...(file.sessionPolicy !== undefined && file.sessionPolicy !== 'any'
       ? { sessionPolicy: file.sessionPolicy }
       : {}),
+    // The web is on by default: only a role that switches it off says so.
+    ...(file.webAccess === false ? { webAccess: false as const } : {}),
     providers: file.providers.map((entry) => ({
       provider: entry.provider,
       ...(entry.model !== undefined ? { model: entry.model } : {}),

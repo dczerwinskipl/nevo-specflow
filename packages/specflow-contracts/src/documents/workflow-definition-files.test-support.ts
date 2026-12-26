@@ -14,6 +14,7 @@ export const agentArchetypeFile = (): AgentArchetypeDefinitionFile => ({
   description: 'Independent, evidence-based review of a scoped change.',
   profile: '.agents/skills/reviewer/SKILL.md',
   sessionPolicy: 'own',
+  webAccess: false,
   preferredProvider: 'codex',
   providers: [
     {
@@ -95,6 +96,7 @@ export const invalidAgentArchetypeFiles: [string, () => Json][] = [
     () => ({ ...agentArchetypeFile(), providers: [{ provider: 'codex', model: '' }] }),
   ],
   ['an unknown session policy', () => ({ ...agentArchetypeFile(), sessionPolicy: 'reuse' })],
+  ['web access that is not a yes or a no', () => ({ ...agentArchetypeFile(), webAccess: 'off' })],
   ['the removed independent facet', () => ({ ...agentArchetypeFile(), independent: true })],
   [
     'permissions with an empty rule',

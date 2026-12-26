@@ -36,6 +36,11 @@ export function codexArguments(
   selection?: Invocation['selection'],
   /** The artifact tools of a Turn (`CodexArtifactLaunch`); every other process gets no MCP server. */
   toolSettings: readonly string[] = ['mcp_servers={}'],
+  /**
+   * Whether the Turn may use the web. The search is OpenAI's: pages are opened from its servers,
+   * never from this computer, and the network of commands stays as the sandbox has it.
+   */
+  web = false,
 ): string[] {
   const mode = codexMode(selection ?? { providerId: 'codex', mode: 'read-only' });
 
@@ -54,7 +59,7 @@ export function codexArguments(
       'approvals_reviewer="user"',
       ...toolSettings,
       'skills.bundled.enabled=false',
-      'web_search="disabled"',
+      `web_search="${web ? 'live' : 'disabled'}"`,
       ...(mode.mode === 'unrestricted'
         ? []
         : [

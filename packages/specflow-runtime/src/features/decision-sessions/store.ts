@@ -20,6 +20,8 @@ const DecisionStartSchema = Type.Object(
     /** The execution of its Turn: the author of what the agent writes through SpecFlow. */
     invocationId: text(),
     provider: text(),
+    /** The role the Session works in: the one of the agent that asked. */
+    archetype: Type.Optional(text()),
     startedBy: Type.Union([Type.Literal('automation'), Type.Literal('owner')]),
     startedAt: text(),
     /** No agent could be started for it. */

@@ -3145,6 +3145,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     check,
     checkSession,
     permissionsFor,
+    archetypeWebAccess: (archetype: string) => engine.archetypeWebAccess(archetype),
+    webOffer: (archetype: string, provider: string) => engine.webOffer(archetype, provider),
     admission,
     turnActivity,
     startedBy,

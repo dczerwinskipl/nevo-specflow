@@ -20,6 +20,8 @@ export {
 export type { SessionDriver } from './providers/driver';
 export { launchOwnedProcess, projectProviderEnvironment } from './providers/process';
 export { SessionError } from './errors';
+export { isPublicAddress } from './web-access/address';
+export type { SessionWebAccess } from './web-access/session';
 export { canViewLimits, withoutLimitCause } from './limit-privacy';
 export { SessionCapabilities } from '@nevo/specflow-contracts/sessions';
 export type {

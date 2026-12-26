@@ -80,6 +80,13 @@ export interface SessionsFeatureConfig {
    * default {@link DEFAULT_PHOTOS_KEY_ENV}). The key itself is never in a configuration file.
    */
   photosKeyEnv?: string;
+  /**
+   * Whether agents may search the web and read public pages (`sessions.web.enabled`, on by default):
+   * off when the project or this workstation switched it off. A role may switch it off for itself,
+   * never on again. Always set by the
+   * parser; a configuration built in code without it has the web on.
+   */
+  webEnabled?: boolean;
 }
 
 export const DEFAULT_PHOTOS_KEY_ENV = 'PEXELS_API_KEY';
@@ -99,8 +106,8 @@ const LOCAL_FILE = '.nevo/local/config.yaml';
 
 /**
  * Product defaults -> Project config (`.nevo/config.yaml`) -> Local config (`.nevo/local/config.yaml`).
- * Local overrides project for `enabled`, `maxConcurrentAgents`, `agentInstructions`, `photos`, and
- * per-provider `enabled` / `defaultModeId`. `browser`, `executable` and `logErrorOutput` are workstation-local only. Legacy project
+ * Local overrides project for `enabled`, `maxConcurrentAgents`, `agentInstructions`, `photos`, and per-provider
+ * `enabled` / `defaultModeId`; `web` may be switched off in either. `browser`, `executable` and `logErrorOutput` are workstation-local only. Legacy project
  * `providers.<id>.allowed` is
  * accepted as an alias for `enabled` during migration.
  */
@@ -113,6 +120,7 @@ export function parseSessionsFeatureConfig(
     agentInstructions,
     browserExecutable,
     photosKeyEnv,
+    webEnabled,
     providers,
     withheld,
   } = resolveSessionsConfiguration(documents);
@@ -126,6 +134,7 @@ export function parseSessionsFeatureConfig(
     ...(agentInstructions === undefined ? {} : { agentInstructions }),
     ...(browserExecutable === undefined ? {} : { browserExecutable }),
     ...(photosKeyEnv === undefined ? {} : { photosKeyEnv }),
+    webEnabled,
   };
 }
 
@@ -135,6 +144,7 @@ export interface ResolvedSessionsConfiguration {
   readonly agentInstructions?: string;
   readonly browserExecutable?: string;
   readonly photosKeyEnv?: string;
+  readonly webEnabled: boolean;
   readonly providers: Required<SessionsFeatureConfig['providers']>;
   readonly withheld: readonly WithheldSessionProvider[];
 }
@@ -198,6 +208,8 @@ export function resolveSessionsConfiguration(
       ? {}
       : { browserExecutable: local.browserExecutable }),
     ...(photosKeyEnv === undefined ? {} : { photosKeyEnv }),
+    // Off in either place is off: a workstation never switches on what the project switched off.
+    webEnabled: project.webEnabled !== false && local.webEnabled !== false,
   };
 }
 
@@ -215,6 +227,7 @@ interface ParsedSessionsLayer {
   readonly agentInstructions?: string;
   readonly browserExecutable?: string;
   readonly photosKeyEnv?: string;
+  readonly webEnabled?: boolean;
   readonly providers: Partial<Record<SessionProviderId, ParsedProviderLayer>>;
 }
 
@@ -233,6 +246,7 @@ function parseLayer(value: unknown, source: 'project' | 'local'): ParsedSessions
       'agentInstructions',
       'browser',
       'photos',
+      'web',
     ]),
     'sessions',
   );
@@ -267,6 +281,7 @@ function parseLayer(value: unknown, source: 'project' | 'local'): ParsedSessions
 
   const browserExecutable = browserPath(sessions.browser);
   const photosKeyEnv = photosKeyVariable(sessions.photos);
+  const webEnabled = webSwitch(sessions.web);
   const providers: Partial<Record<SessionProviderId, ParsedProviderLayer>> = {};
   for (const [providerId, entry] of providerEntries(sessions.providers)) {
     const path = `sessions.providers.${providerId}`;
@@ -366,8 +381,20 @@ function parseLayer(value: unknown, source: 'project' | 'local'): ParsedSessions
     ...(agentInstructions === undefined ? {} : { agentInstructions }),
     ...(browserExecutable === undefined ? {} : { browserExecutable }),
     ...(photosKeyEnv === undefined ? {} : { photosKeyEnv }),
+    ...(webEnabled === undefined ? {} : { webEnabled }),
     providers,
   };
+}
+
+function webSwitch(value: unknown): boolean | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  const web = record(value, 'sessions.web');
+  onlyKeys(web, new Set(['enabled']), 'sessions.web');
+
+  return boolean(web.enabled, 'sessions.web.enabled');
 }
 
 function browserPath(value: unknown): string | undefined {

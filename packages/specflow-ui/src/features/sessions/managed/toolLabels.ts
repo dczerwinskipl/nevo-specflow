@@ -46,8 +46,9 @@ export function toolHasWords(operation: ToolOperation | undefined, tool: string)
 
 /**
  * Tools with words of their own, never their raw name: a provider's question to the person
- * (Claude's `AskUserQuestion`), and SpecFlow's artifact tools, whose operations (`read`, `list`,
- * `web`) would otherwise speak of files or pages.
+ * (Claude's `AskUserQuestion`), SpecFlow's artifact tools, whose operations (`read`, `list`, `web`)
+ * would otherwise speak of files or pages, and the web tools that say whether they search or open a
+ * page.
  */
 const toolsWithOwnWords = {
   AskUserQuestion: 'question',
@@ -55,6 +56,9 @@ const toolsWithOwnWords = {
   list_artifacts: 'listArtifacts',
   view_artifact: 'viewArtifact',
   fetch_image: 'fetchImage',
+  WebSearch: 'webSearch',
+  search_web: 'webSearch',
+  WebFetch: 'webPage',
 } as const;
 
 function ownWords(tool: string) {

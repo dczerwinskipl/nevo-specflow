@@ -1,4 +1,5 @@
 import { ArtifactLimits, type ToolOperation } from '@nevo/specflow-contracts/sessions';
+import { webContentRule } from '../web-access/rule';
 
 import type { TurnArtifacts } from './port';
 
@@ -44,10 +45,12 @@ export function artifactTool(server: unknown, tool: unknown): ArtifactToolName |
 
 /**
  * What the agent reads about the server as a whole. An agent that loads tools only when it wants
- * one sees nothing else at first.
+ * one sees nothing else at first. In a plain conversation it is the only text of SpecFlow that Claude
+ * reads, so the rule about the web stands here; the adapters of Codex and Antigravity, whose agents
+ * are not shown this text, deliver the rule themselves.
  */
-export const artifactServerInstructions =
-  'Show the user a working HTML page, a diagram, an image or a document inside your answer, when seeing beats reading, and look at it yourself with view_artifact before the user does. It changes no project file and is allowed in every mode, Plan and read-only included.';
+export const artifactServerInstructions = `Show the user a working HTML page, a diagram, an image or a document inside your answer, when seeing beats reading, and look at it yourself with view_artifact before the user does. It changes no project file and is allowed in every mode, Plan and read-only included.
+${webContentRule}`;
 
 /** What the agent reads about each tool: the one place with the technical instructions. */
 export const artifactTools = [
@@ -56,7 +59,7 @@ export const artifactTools = [
     description: `Show the user a visual or a document inside your answer: working HTML, a Mermaid diagram, an image or a Markdown document. Use it when seeing beats reading; answer in plain text otherwise. It changes no project file and is allowed in every mode, Plan and read-only included.
 Publish the smallest thing that answers the question; your answer carries the words. Publish each alternative as its own artifact with its own title.
 It must be readable on a light and a dark page, and in a column 390 px wide. An SVG paints its own background.
-HTML is one self-contained file that runs in a sandboxed frame. Scripts work; there is no network and no storage: put every script, style, font and image into it (fonts and small images as data: addresses). It shows an image artifact, such as a photograph of fetch_image, by the address artifact:<id>, in src, srcset, poster and url(): SpecFlow puts the bytes in, so never copy them. A script or a style sheet loaded by address is refused, localStorage throws, alert, confirm and prompt do nothing, and links work only to a #section. The frame has the height of the content, so reserve no empty space, size nothing by the window (100vh), and give no background to body. html carries data-theme "light" or "dark" and the matching color-scheme. Put data-page on the one element of a whole screen, never of a part of one: it then fills the window in the full preview. Without a style of the project keep a neutral look: greys and one accent colour; use the real names and data of the project.
+HTML is one self-contained file that runs in a sandboxed frame. Scripts work; there is no network and no storage: put every script, style, font and image into it (fonts and small images as data: addresses). It shows an image artifact, such as a photograph, by the address artifact:<id>, in src, srcset, poster and url(): SpecFlow puts the bytes in, so never copy them. A script or a style sheet loaded by address is refused, localStorage throws, alert, confirm and prompt do nothing, and links work only to a #section. The frame has the height of the content, so reserve no empty space, size nothing by the window (100vh), and give no background to body. html carries data-theme "light" or "dark" and the matching color-scheme. Put data-page on the one element of a whole screen, never of a part of one: it then fills the window in the full preview. Without a style of the project keep a neutral look: greys and one accent colour; use the real names and data of the project.
 When the page lets the user choose, call window.artifact?.answer(text) on every change, with the whole choice as a full sentence in the user's words, and '' when nothing is chosen. The application shows that text with a send button under the page, so draw none.
 Look at a page or an image you published with view_artifact before the answer that shows it.
 The result is a reference. The user sees the artifact only where you put that reference: copy it unchanged into your final answer, on a line of its own, next to the sentence about it.

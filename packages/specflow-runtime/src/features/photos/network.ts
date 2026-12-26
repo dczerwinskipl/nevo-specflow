@@ -1,8 +1,9 @@
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import type { IncomingHttpHeaders } from 'node:http';
 import { request } from 'node:https';
-import { BlockList, isIPv6, type LookupFunction } from 'node:net';
+import type { LookupFunction } from 'node:net';
 
+import { isPublicAddress } from '../sessions';
 import { PhotoRefusal } from './port';
 import { addressOn } from './source';
 
@@ -10,36 +11,6 @@ const REQUEST_LIMIT_MS = 10_000;
 const REDIRECTS = 3;
 /** Only what the request is, as the services ask for: nothing about the project or its owner. */
 const CLIENT = 'PhotoSearchClient/1.0';
-
-/** Addresses that are not on the public internet. A name of a photo service never leads there. */
-const notPublic = new BlockList();
-for (const [network, prefix] of [
-  ['0.0.0.0', 8],
-  ['10.0.0.0', 8],
-  ['100.64.0.0', 10],
-  ['127.0.0.0', 8],
-  ['169.254.0.0', 16],
-  ['172.16.0.0', 12],
-  ['192.0.0.0', 24],
-  ['192.168.0.0', 16],
-  ['198.18.0.0', 15],
-  ['224.0.0.0', 3],
-] as const) {
-  notPublic.addSubnet(network, prefix, 'ipv4');
-}
-
-for (const [network, prefix] of [
-  // An IPv4 address in the form of IPv6 (`::ffff:`) is checked by the rules above.
-  ['::', 96],
-  ['fc00::', 7],
-  ['fe80::', 10],
-  ['ff00::', 8],
-] as const) {
-  notPublic.addSubnet(network, prefix, 'ipv6');
-}
-
-export const isPublicAddress = (address: string): boolean =>
-  !notPublic.check(address, isIPv6(address) ? 'ipv6' : 'ipv4');
 
 type ResolveAll = (
   hostname: string,

@@ -4,6 +4,7 @@ import {
   branchContents,
   changesProjectConfig,
   isContained,
+  isTargetBehind,
   otherSpecificationPaths,
 } from './branch-contents';
 
@@ -29,6 +30,19 @@ describe('branchContents', () => {
     expect(changesProjectConfig(branchContents([config], [config]))).toBe(true);
     expect(changesProjectConfig(branchContents([config], []))).toBe(false);
     expect(changesProjectConfig(branchContents([own], [own, config]))).toBe(false);
+  });
+
+  it('finds a target behind its upstream by the changes that are only missing locally', () => {
+    const inTarget = branchContents([own, foreign], [own, foreign]);
+
+    // The branch was created from the upstream, which already has the other Specification.
+    expect(isTargetBehind(inTarget, branchContents([own], [own]), ['own'])).toBe(true);
+    // The branch changed the other Specification itself.
+    expect(isTargetBehind(inTarget, inTarget, ['own'])).toBe(false);
+    // A target that lags without a consequence for this Close does not stop it.
+    const code = branchContents([own, 'a.ts'], [own, 'a.ts']);
+    expect(isTargetBehind(code, branchContents([own], [own]), ['own'])).toBe(false);
+    expect(isTargetBehind(code, branchContents([own, 'a.ts'], []), ['own'])).toBe(true);
   });
 
   it('is contained when the target has every change, and never without a change', () => {

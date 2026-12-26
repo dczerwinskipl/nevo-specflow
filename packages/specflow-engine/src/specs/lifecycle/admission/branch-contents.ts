@@ -46,6 +46,29 @@ export function changesProjectConfig(contents: BranchContents): boolean {
   return contents.incoming.includes(PROJECT_CONFIG);
 }
 
+/**
+ * Whether the target only has to catch up with its upstream: the upstream already has the whole
+ * branch, or a change of the branch that a Close must not bring (a branch created from the upstream
+ * has the changes other people merged there).
+ */
+export function isTargetBehind(
+  inTarget: BranchContents,
+  inUpstream: BranchContents,
+  closingSlugs: readonly string[],
+): boolean {
+  if (inUpstream.changed.length === 0 || isContained(inUpstream)) {
+    return true;
+  }
+
+  const refused = (contents: BranchContents) => [
+    ...otherSpecificationPaths(contents, closingSlugs),
+    ...(changesProjectConfig(contents) ? [PROJECT_CONFIG] : []),
+  ];
+  const own = new Set(refused(inUpstream));
+
+  return refused(inTarget).some((path) => !own.has(path));
+}
+
 /** The paths `git diff` names for `range` (one or two commit arguments), optionally below `paths`. */
 export async function diffPaths(
   root: string,

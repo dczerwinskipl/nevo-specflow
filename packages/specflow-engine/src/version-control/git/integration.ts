@@ -54,6 +54,21 @@ async function isAncestor(root: string, ancestor: string, descendant: string): P
   throw conflict('Git ancestry inspection was inconclusive.');
 }
 
+/** Every merge base of two commits: several after merges in both directions, none without a common ancestor. */
+export async function readMergeBases(
+  root: string,
+  first: string,
+  second: string,
+): Promise<readonly string[]> {
+  const result = await executeGit(root, ['merge-base', '--all', first, second]);
+  // Exit code 1 says that there is no common ancestor.
+  if (result.exitCode !== 0 && result.exitCode !== 1) {
+    throw conflict('The merge base cannot be read.');
+  }
+
+  return result.stdout.trim().split(/\s+/u).filter(Boolean);
+}
+
 /**
  * Pure read-only Git port: inspect pinned commit ancestry and trees without
  * knowing Close operations, Project Home, registry or Specification identity.
@@ -66,7 +81,7 @@ export async function inspectGitIntegrationEvidence(
     throw conflict('Invalid pinned Git commit SHA.');
   }
 
-  const [sourceTree, targetTree, mergeBaseResult] = await Promise.all([
+  const [sourceTree, targetTree, bases] = await Promise.all([
     requiredGitValue(
       root,
       ['rev-parse', '--verify', sourceCommit + '^{tree}'],
@@ -77,10 +92,9 @@ export async function inspectGitIntegrationEvidence(
       ['rev-parse', '--verify', targetCommit + '^{tree}'],
       'Missing target tree.',
     ),
-    executeGit(root, ['merge-base', '--all', targetCommit, sourceCommit]),
+    readMergeBases(root, targetCommit, sourceCommit),
   ]);
-  const bases = mergeBaseResult.stdout.trim().split(/\s+/u).filter(Boolean);
-  if (mergeBaseResult.exitCode !== 0 || bases.length !== 1 || !OBJECT_ID.test(bases[0]!)) {
+  if (bases.length !== 1 || !OBJECT_ID.test(bases[0]!)) {
     throw conflict('Cannot prove a unique source/target merge base.');
   }
 

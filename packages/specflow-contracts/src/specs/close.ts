@@ -470,9 +470,10 @@ export type UncommittedPath = Static<typeof UncommittedPathSchema>;
  * (files of a Specification that is not being closed; a file the target already has with the same
  * content does not count), `project-config-changed` (`.nevo/config.yaml`), `merge-conflict`.
  * `specification-folder`: the Specification folder cannot be archived for `reason`, at the
- * checkout-relative `path`. `target-behind-upstream`: `upstream`, as last fetched, already has the
- * changes and the local `branch` does not, so it has to be updated first. `already-merged` (Worktree
- * Close only): the target has the changes but not the commits; `finishAfterExternalMerge` closes it.
+ * checkout-relative `path`. `target-behind-upstream`: `upstream`, as last fetched, has changes
+ * that are on the branch and not on the local target `branch`, which has to be updated first.
+ * `several-merge-bases`: the branch and the target were merged into each other, and the target has to
+ * be merged into the branch again. `already-merged` (Worktree Close only): the target has the changes but not the commits; `finishAfterExternalMerge` closes it.
  */
 export const RepositoryBlockerSchema = Type.Union([
   Type.Object(
@@ -563,6 +564,7 @@ export const RepositoryBlockerSchema = Type.Union([
     },
     { additionalProperties: false },
   ),
+  Type.Object({ kind: Type.Literal('several-merge-bases') }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal('already-merged') }, { additionalProperties: false }),
 ]);
 export type RepositoryBlocker = Static<typeof RepositoryBlockerSchema>;

@@ -1,8 +1,10 @@
 import { executeGit } from '../../../git/process';
+import { readMergeBases } from '../../../version-control/git/integration';
 import type { CloseKind, CloseOperationError } from '../model';
 import {
   changesProjectConfig,
   isContained,
+  isTargetBehind,
   otherSpecificationPaths,
   readBranchContents,
   type BranchContents,
@@ -13,6 +15,7 @@ import {
   mergeConflictRefusal,
   otherSpecificationRefusal,
   projectConfigRefusal,
+  severalMergeBasesRefusal,
   targetBehindUpstreamRefusal,
 } from './refusals';
 
@@ -35,8 +38,8 @@ export interface BranchToMerge {
  * What keeps `branch` from being merged, every problem at once. Only commits are compared, and the
  * reservation pins them, so none of this is checked again after it.
  *
- * Content that is already in the upstream of the target, or in the target itself, is reported alone:
- * once the owner follows that remedy there is nothing left to merge. A Specification Close whose
+ * Content that is already in the target, or a target that lags behind its upstream, is reported alone:
+ * its remedy changes what is left to merge. A Specification Close whose
  * content the target already has continues, because its archive is still new. So does a Workspace
  * Close, which has no way to finish after an external merge.
  */
@@ -49,15 +52,15 @@ export async function branchProblems(
     return [alreadyMergedRefusal(targetBranch)];
   }
 
-  const upstream = await upstreamWithContents(root, source, targetBranch, contents);
-  if (upstream !== undefined) {
-    return [targetBehindUpstreamRefusal(targetBranch, upstream)];
+  const slugs = branch.specifications.map((specification) => specification.slug);
+  const upstream =
+    contents.incoming.length > 0 ? await readUpstream(root, source, targetBranch) : undefined;
+  if (upstream && isTargetBehind(contents, upstream.contents, slugs)) {
+    return [targetBehindUpstreamRefusal(targetBranch, upstream.name)];
   }
 
-  const otherSpecifications = otherSpecificationPaths(
-    contents,
-    branch.specifications.map((specification) => specification.slug),
-  );
+  const otherSpecifications = otherSpecificationPaths(contents, slugs);
+  const mergeBases = await readMergeBases(root, target, source);
   const conflicts = await predictMergeConflicts(
     root,
     source,
@@ -66,6 +69,7 @@ export async function branchProblems(
   );
 
   return [
+    ...(mergeBases.length > 1 ? [severalMergeBasesRefusal(targetBranch)] : []),
     ...(otherSpecifications.length > 0
       ? [otherSpecificationRefusal(otherSpecifications, targetBranch)]
       : []),
@@ -74,20 +78,12 @@ export async function branchProblems(
   ];
 }
 
-/**
- * The upstream of the local target branch, as last fetched, when it has everything the branch
- * changed and the target does not.
- */
-async function upstreamWithContents(
+/** The upstream of the local target branch, as last fetched, and what the branch would bring to it. */
+async function readUpstream(
   root: string,
   source: string,
   targetBranch: string,
-  contents: BranchContents,
-): Promise<string | undefined> {
-  if (contents.incoming.length === 0) {
-    return undefined;
-  }
-
+): Promise<{ readonly name: string; readonly contents: BranchContents } | undefined> {
   const configured = await executeGit(root, [
     'for-each-ref',
     '--format=%(upstream)%00%(upstream:short)',
@@ -104,7 +100,11 @@ async function upstreamWithContents(
     return undefined;
   }
 
-  const inUpstream = await readBranchContents(root, source, fetched.stdout.trim());
+  // An upstream with another history says nothing about the branch.
+  const commit = fetched.stdout.trim();
+  if ((await readMergeBases(root, commit, source)).length === 0) {
+    return undefined;
+  }
 
-  return inUpstream.changed.length === 0 || isContained(inUpstream) ? name : undefined;
+  return { name, contents: await readBranchContents(root, source, commit) };
 }

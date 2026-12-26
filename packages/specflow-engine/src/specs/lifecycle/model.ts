@@ -380,8 +380,10 @@ export type CloseOperationErrorCode =
  * - `merge-conflict`: the branch does not merge cleanly into the target, or the target changed files
  *   of the closing Specification that the branch does not have;
  * - `specification-folder`: the Specification folder cannot be archived as it is;
- * - `target-behind-upstream`: the last fetched `upstream` has the changes of the branch and the local
- *   target `branch` does not;
+ * - `several-merge-bases`: the branch and the target were merged into each other, and the branch needs
+ *   the current target before it can be merged;
+ * - `target-behind-upstream`: the last fetched `upstream` has changes that are on the branch and not on
+ *   the local target `branch`: all of the branch, or what a Close must not bring;
  * - `already-merged`: Worktree Close only, the target already has the changes of the branch but not
  *   its commits (`finishAfterExternalMerge` closes it).
  * `paths` holds at most {@link REPOSITORY_PATHS_NAMED} of `count`. `checkout` names which checkout:
@@ -434,6 +436,7 @@ export type CloseRepositoryBlocker =
       readonly branch: string;
       readonly upstream: string;
     }
+  | { readonly kind: 'several-merge-bases' }
   | { readonly kind: 'already-merged' };
 
 /** Why a Specification folder cannot be archived. */

@@ -2904,6 +2904,21 @@
                         "kind": {
                           "type": "string",
                           "enum": [
+                            "several-merge-bases"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
                             "already-merged"
                           ]
                         }
@@ -3821,6 +3836,21 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 255
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "several-merge-bases"
+                    ]
                   }
                 },
                 "additionalProperties": false
@@ -5248,6 +5278,21 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 255
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "kind"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "several-merge-bases"
+                              ]
                             }
                           },
                           "additionalProperties": false
@@ -7150,6 +7195,21 @@
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 255
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "kind"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "several-merge-bases"
+                      ]
                     }
                   },
                   "additionalProperties": false
@@ -68497,6 +68557,21 @@
                                             "type": "string",
                                             "minLength": 1,
                                             "maxLength": 255
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "several-merge-bases"
+                                            ]
                                           }
                                         },
                                         "additionalProperties": false

@@ -50,9 +50,16 @@ export function mergeConflictRefusal(
   );
 }
 
+export function severalMergeBasesRefusal(targetBranch: string): CloseOperationError {
+  return refusal(
+    `The branch and ${targetBranch} were merged into each other, so they have no single common commit to merge from. Merge ${targetBranch} into the branch, then check again.`,
+    { kind: 'several-merge-bases' },
+  );
+}
+
 export function targetBehindUpstreamRefusal(branch: string, upstream: string): CloseOperationError {
   return refusal(
-    `${upstream} already has the changes of the branch and the local ${branch} does not. Update ${branch} with git pull, then check again.`,
+    `${upstream} has changes that are on the branch and not on the local ${branch}. Update ${branch} with git pull, then check again.`,
     { kind: 'target-behind-upstream', branch, upstream },
   );
 }

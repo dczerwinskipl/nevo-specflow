@@ -166,6 +166,41 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
         });
         return;
       }
+      if (f.message.content === 'picture') {
+        // The order of fields and the two copies of the picture are those of the real CLI.
+        const data = 'iVBORw0KGgo' + 'PiCtUrE+'.repeat(640 * 1024);
+        send({
+          type: 'assistant',
+          session_id: id,
+          message: {
+            id: 'read_message',
+            content: [
+              { type: 'tool_use', id: 'read_1', name: 'Read', input: { file_path: 'sheet.png' } },
+            ],
+          },
+        });
+        process.stdout.write(
+          JSON.stringify({
+            type: 'user',
+            message: {
+              role: 'user',
+              content: [
+                {
+                  tool_use_id: 'read_1',
+                  type: 'tool_result',
+                  content: [
+                    { type: 'image', source: { type: 'base64', data, media_type: 'image/png' } },
+                  ],
+                },
+              ],
+            },
+            parent_tool_use_id: null,
+            session_id: id,
+            uuid: randomUUID(),
+            tool_use_result: { type: 'image', file: { base64: data, type: 'image/png' } },
+          }) + '\\n',
+        );
+      }
       if (f.message.content === 'question') {
         const questions = [
           {
@@ -383,6 +418,28 @@ describe('Claude driver through the real process/store/HTTP boundary', () => {
     },
     20000,
   );
+  it('completes a Turn whose agent opened a picture of several megabytes, and keeps none of it', async () => {
+    const sessionId = await setup();
+    await start(sessionId, 'picture');
+    await vi.waitFor(
+      async () => expect((await snapshot(sessionId)).entries.at(-1)?.text.text).toBe('completed'),
+      { timeout: 10000 },
+    );
+    await app!.close();
+    app = undefined;
+    const files = await readdir(join(root, 'store'), { recursive: true, withFileTypes: true });
+    const stored = Buffer.concat(
+      await Promise.all(
+        files
+          .filter((file) => file.isFile())
+          .map((file) => readFile(join(file.parentPath, file.name))),
+      ),
+    );
+    // The store is not empty: it has the call and names the picture it returned.
+    expect(stored.includes('sheet.png')).toBe(true);
+    expect(stored.includes('[not kept]')).toBe(true);
+    expect(stored.includes('PiCtUrE+')).toBe(false);
+  }, 20000);
   it('keeps a safe quota explanation readable after Runtime restart without exposing native error prose', async () => {
     const sessionId = await setup();
     await start(sessionId, 'quota');

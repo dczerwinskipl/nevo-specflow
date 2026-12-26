@@ -122,6 +122,12 @@ has no such escape (no breakaway). Cases the evidence cannot settle follow the
 - The frame limit defaults to 1 MiB and is configurable up to 8 MiB at the adapter boundary. There
   is no transcript-sized residual buffer or queue of asynchronous per-line handlers. Protocol bytes
   are never dropped because diagnostic retention is full.
+- An adapter MAY pass `shortenLine`, which drops content SpecFlow does not read from a line that
+  reaches the frame limit, while the line is read. The frame limit still bounds what is kept in
+  memory, and the line may bring in at most 64 MiB in all. A line it cannot bring under the frame
+  limit, or one over 64 MiB, is refused with `FRAME_TOO_LARGE`. Without `shortenLine` every line over
+  the frame limit is refused. Only Claude Turns use it
+  ([Claude provider](../../reference/providers/claude-provider.md#large-tool-results)).
 - Input admits one pending write at a time, at most 1 MiB; a concurrent write is `BUSY`.
 - `done` reports OS close, exit code and signal, not a provider result. Ending the line consumer
   disposes automatically; a consumer that only awaits `done` MUST dispose explicitly. Parser

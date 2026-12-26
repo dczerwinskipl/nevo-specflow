@@ -36,6 +36,7 @@ import {
 } from '../handoff/startedSession';
 import { managedProviders } from '../catalogue/providerDescriptors.stories-support';
 import { providerDescriptor } from '../catalogue/startCatalogue.stories-support';
+import { NotificationProvider } from '../../../../shared/notifications/notifications';
 import { useManagedStartSource } from '../source/useManagedStartSource';
 import { SessionStartScreen, type SessionStartDefaults } from './SessionStartScreen';
 
@@ -62,7 +63,9 @@ export function StartEnvironment({
     <QueryClientProvider client={client}>
       <div style={{ width: '100%', height: '100vh' }}>
         <AppShell navigation={<div>Projekt</div>} style={{ height: '100%', width: '100%' }}>
-          <AppWorkspaceProvider browserHistory={browserHistory}>{children}</AppWorkspaceProvider>
+          <NotificationProvider>
+            <AppWorkspaceProvider browserHistory={browserHistory}>{children}</AppWorkspaceProvider>
+          </NotificationProvider>
         </AppShell>
       </div>
     </QueryClientProvider>

@@ -53,7 +53,7 @@ export const demoSpecificationArchetypes: readonly ArchetypeDefinition[] = [
 ];
 
 /**
- * The demo archetype catalogue: what a project gets from `definitions install` (the three seed
+ * The demo archetype catalogue: what a project gets from `definitions install` (the seed
  * archetypes and their document types, see `./definitions`) plus the demo-only owner archetype,
  * resolved by the Engine's own resolver. Create scaffolds from it.
  */

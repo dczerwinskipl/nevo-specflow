@@ -11,7 +11,7 @@ read_when:
   - changing what users and AI agents see in a Specification's documents
   - deciding how document operations behave for the user
 summary: >
-  Product behaviour of Specification archetypes (minimal, feature, architecture), document types and
+  Product behaviour of Specification archetypes (minimal, feature, architecture, visual identity, new product), document types and
   requirements, the document tree states (registered, unclassified, dangling), content kinds, and the
   user-visible behaviour of document operations on a Git-backed workspace.
 related:
@@ -67,19 +67,21 @@ them from the catalogue; they are guidance, never rules, and are not stored in a
 
 ## Document type catalogue (first release)
 
-| Type id        | Title        | Description                                                                                                                    | Use when                                                                            | Default file      |
-| -------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- | ----------------- |
-| `overview`     | Overview     | Entry point of the Specification: context, goal, non-goals, constraints, affected areas, acceptance criteria.                  | Always. Every Specification has exactly one, and it cannot be deleted.              | `overview.md`     |
-| `behaviour`    | Behaviour    | Observable product behaviour: scenarios, rules, edge cases and acceptance scenarios, independent of layout and implementation. | The change alters what the product does for a user or a caller.                     | `behaviour.md`    |
-| `ux`           | UX           | The user-experience contract: flows, screens, states, copy, responsive behaviour and accessibility.                            | The change has a user-facing interface or alters an existing one.                   | `ux.md`           |
-| `backend`      | Backend      | Server-side design: contracts, data and ownership, invariants, error cases, recovery and verification.                         | The change needs new or changed APIs, persistence, Engine or Runtime behaviour.     | `backend.md`      |
-| `architecture` | Architecture | Structural analysis: boundaries, options considered, constraints and the chosen structure.                                     | The work reshapes modules, ownership or dependencies, or answers a design question. | `architecture.md` |
-| `decisions`    | Decisions    | Recorded decisions: context, options, decision and consequences.                                                               | A choice with lasting consequences was made and should not be rediscovered.         | `decisions.md`    |
-| `research`     | Research     | Findings and evidence gathered before or during the work: questions, sources, results.                                         | Facts must be established before a decision or implementation.                      | `research.md`     |
-| `user-story`   | User story   | One or more user stories (as a ... I want ... so that ...) with their acceptance criteria.                                     | The team works from stories and wants them kept next to the specification.          | `user-story.md`   |
-| `note`         | Note         | Supporting free-form material that fits no other type.                                                                         | A file belongs to the Specification but has no more specific type.                  | `note.md`         |
+| Type id           | Title           | Description                                                                                                                                    | Use when                                                                            | Default file         |
+| ----------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | -------------------- |
+| `overview`        | Overview        | Entry point of the Specification: context, goal, non-goals, constraints, affected areas, acceptance criteria.                                  | Always. Every Specification has exactly one, and it cannot be deleted.              | `overview.md`        |
+| `behaviour`       | Behaviour       | Observable product behaviour: scenarios, rules, edge cases and acceptance scenarios, independent of layout and implementation.                 | The change alters what the product does for a user or a caller.                     | `behaviour.md`       |
+| `ux`              | UX              | The user-experience contract: flows, screens, states, copy, responsive behaviour and accessibility.                                            | The change has a user-facing interface or alters an existing one.                   | `ux.md`              |
+| `backend`         | Backend         | Server-side design: contracts, data and ownership, invariants, error cases, recovery and verification.                                         | The change needs new or changed APIs, persistence, Engine or Runtime behaviour.     | `backend.md`         |
+| `architecture`    | Architecture    | Structural analysis: boundaries, options considered, constraints and the chosen structure.                                                     | The work reshapes modules, ownership or dependencies, or answers a design question. | `architecture.md`    |
+| `decisions`       | Decisions       | Recorded decisions: context, options, decision and consequences.                                                                               | A choice with lasting consequences was made and should not be rediscovered.         | `decisions.md`       |
+| `research`        | Research        | Findings and evidence gathered before or during the work: questions, sources, results.                                                         | Facts must be established before a decision or implementation.                      | `research.md`        |
+| `user-story`      | User story      | One or more user stories (as a ... I want ... so that ...) with their acceptance criteria.                                                     | The team works from stories and wants them kept next to the specification.          | `user-story.md`      |
+| `note`            | Note            | Supporting free-form material that fits no other type.                                                                                         | A file belongs to the Specification but has no more specific type.                  | `note.md`            |
+| `mockup`          | Mockup          | A chosen design of one screen or one way through the product, as an HTML page or an image.                                                     | The owner chose a design of a screen and later work has to follow exactly that one. | `mockup.html`        |
+| `visual-identity` | Visual identity | The look of one product: its direction in one sentence, the rules that follow, patterns of screens, reference screens and rejected directions. | The look of a product is decided and its later screens have to follow it.           | `visual-identity.md` |
 
-Display titles of the archetypes are "Minimal", "Feature" and "Architecture". The title of a document type is the
+Display titles of the archetypes are "Minimal", "Feature", "Architecture", "Visual identity" and "New product". The title of a document type is the
 "Title" column. Strings in this section are the authoritative English source of the shipped default files (see "Source of the shipped text"); the seed files carry them
 verbatim and translations are a UI concern.
 
@@ -103,30 +105,46 @@ document). Suggested templates (`include: optional`) use the same rule. Each tem
 in the last column; the type's `instructions` above apply as well. The `overview` template is the present Create scaffold (frontmatter plus the headings Context, Goal,
 Non-goals, Constraints, Affected Areas, Acceptance Criteria & Verification, with the creation goal text) unchanged.
 
-| Type           | Headings                                                                     | Template `instructions`                                                                   |
-| -------------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `overview`     | (the present Create scaffold)                                                | "Fill Context and Goal first; leave a section empty rather than inventing content."       |
-| `behaviour`    | Scenarios; Rules; Edge cases; Acceptance scenarios                           | "Write scenarios before rules; each acceptance scenario must be independently checkable." |
-| `ux`           | Flows; Screens and states; Copy; Responsive behaviour; Accessibility         | "Cover every state of every screen, including empty and error."                           |
-| `backend`      | Contracts; Data and ownership; Invariants; Errors and recovery; Verification | "Name the owner of each contract and mark every test as unit or integration."             |
-| `architecture` | Context; Options considered; Chosen structure; Constraints                   | "Give at least two options with trade-offs before the chosen structure."                  |
-| `decisions`    | Context; Options; Decision; Consequences                                     | "Add one section block per decision; do not rewrite earlier decisions, supersede them."   |
-| `research`     | Questions; Sources; Findings                                                 | "List the questions first; every finding cites a source."                                 |
-| `user-story`   | Story; Acceptance criteria                                                   | "One story per section; keep acceptance criteria testable."                               |
-| `note`         | (no headings, only the title line)                                           | "State why this note belongs here."                                                       |
+| Type              | Headings                                                                     | Template `instructions`                                                                                                             |
+| ----------------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `overview`        | (the present Create scaffold)                                                | "Fill Context and Goal first; leave a section empty rather than inventing content."                                                 |
+| `behaviour`       | Scenarios; Rules; Edge cases; Acceptance scenarios                           | "Write scenarios before rules; each acceptance scenario must be independently checkable."                                           |
+| `ux`              | Flows; Screens and states; Copy; Responsive behaviour; Accessibility         | "Cover every state of every screen, including empty and error."                                                                     |
+| `backend`         | Contracts; Data and ownership; Invariants; Errors and recovery; Verification | "Name the owner of each contract and mark every test as unit or integration."                                                       |
+| `architecture`    | Context; Options considered; Chosen structure; Constraints                   | "Give at least two options with trade-offs before the chosen structure."                                                            |
+| `decisions`       | Context; Options; Decision; Consequences                                     | "Add one section block per decision; do not rewrite earlier decisions, supersede them."                                             |
+| `research`        | Questions; Sources; Findings                                                 | "List the questions first; every finding cites a source."                                                                           |
+| `user-story`      | Story; Acceptance criteria                                                   | "One story per section; keep acceptance criteria testable."                                                                         |
+| `note`            | (no headings, only the title line)                                           | "State why this note belongs here."                                                                                                 |
+| `visual-identity` | Direction; Rejected directions                                               | "Write only what was decided. Add the sections "Rules", "Screen patterns" and "Reference screens" with the representative screens." |
+
+`mockup` has no template: a mockup comes from an artifact or a file, so there is no text to start from.
 
 ## Archetype catalogue (first release)
 
-| Archetype      | Version | Requirements (type: min) | Scaffolded at Create (`include: always`) | Suggested templates (`optional`; **bold** = preselected)                        |
-| -------------- | ------- | ------------------------ | ---------------------------------------- | ------------------------------------------------------------------------------- |
-| `minimal`      | 1       | overview: 1              | `overview.md`                            | `decisions`, `research`, `note`                                                 |
-| `feature`      | 1       | overview: 1              | `overview.md`                            | **`behaviour`**, **`ux`**, **`backend`**, `user-story`, `decisions`, `research` |
-| `architecture` | 1       | overview: 1              | `overview.md`                            | **`architecture`**, **`decisions`**, `research`, `note`                         |
+| Archetype         | Version | Requirements (type: min)                                                           | Scaffolded at Create (`include: always`)                                                       | Suggested templates (`optional`; **bold** = preselected)                        |
+| ----------------- | ------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `minimal`         | 1       | overview: 1                                                                        | `overview.md`                                                                                  | `decisions`, `research`, `note`                                                 |
+| `feature`         | 1       | overview: 1                                                                        | `overview.md`                                                                                  | **`behaviour`**, **`ux`**, **`backend`**, `user-story`, `decisions`, `research` |
+| `architecture`    | 1       | overview: 1                                                                        | `overview.md`                                                                                  | **`architecture`**, **`decisions`**, `research`, `note`                         |
+| `visual-identity` | 1       | overview: 1, research: 1, visual-identity: 1                                       | `overview.md`, `research.md`, `visual-identity.md`                                             | (none)                                                                          |
+| `new-product`     | 1       | overview: 1, research: 1, visual-identity: 1, ux: 1, behaviour: 1, architecture: 1 | `overview.md`, `research.md`, `visual-identity.md`, `ux.md`, `behaviour.md`, `architecture.md` | **`backend`**, `decisions`                                                      |
 
-All three require only `overview` (the framework invariant); everything else is a suggestion. `preselected` only
-sets the default tick in a client; a person may untick it and the Specification is still complete.
+`minimal`, `feature` and `architecture` require only `overview` (the framework invariant); everything else is a
+suggestion. `visual-identity` and `new-product` also require the documents that the gates of their workflows check, and
+Create writes them. `preselected` only sets the default tick in a client; a person may untick it and the Specification
+is still complete.
 
-Archetype texts (normative; the shipped archetype files MUST carry these strings, translations are a UI concern):
+**Which one to choose.** `feature` is one change of a product that exists. `visual-identity` finds or changes only the look
+of a product and builds nothing. `new-product` starts with the look and goes on to the screens, the behaviour, the solution and the Tasks.
+What the two design archetypes do step by step is in
+[Workflow definitions](../../architecture/workflow/workflow-definitions-and-gates.md#shipped-workflows). A visual identity
+belongs to its Specification: the shipped definitions write nothing into the documentation of the repository, and a project that
+wants a lasting identity says so in its own definitions.
+
+Archetype texts (normative; the shipped archetype files MUST carry these strings, translations are a UI concern). The
+texts of `visual-identity` and `new-product`, and the `instructions` of the types `mockup` and `visual-identity`, are only
+in the seed files:
 
 - `minimal` - description: "A single overview document." useWhen: "The work is small, well understood, or exploratory, and you do not yet know which further documents it needs." instructions: "Write the overview first. If the work grows beyond one document, add documents from the suggestions or classify existing files; do not duplicate content across documents."
 - `feature` - description: "A full slice of a product capability: observable behaviour, user experience and backend design, in addition to the overview. Behaviour, UX and backend documents are suggested and preselected; user stories are an optional suggestion." useWhen: "One change spans what the product does, how it looks and how the server supports it." instructions: "Start with the overview, then behaviour, then UX, then backend, keeping each to its own concern and linking between them. Add user stories only when the team works from stories. Treat the backend document as the contract that the UI and tests are checked against."

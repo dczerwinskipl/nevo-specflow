@@ -110,7 +110,10 @@ describe('E2.T10 — read-only lifecycle admission and durable shared Git resour
           operationId,
           specId: spec.specId,
         }),
-      ).rejects.toMatchObject({ code: 'CLOSE_PREFLIGHT' });
+      ).rejects.toMatchObject({
+        // An untracked file is no commit to make: the owner decides whether it is copied.
+        code: dirty === 'untracked' ? 'CLOSE_FILES_NEED_DECISION' : 'CLOSE_PREFLIGHT',
+      });
       expect(await inspectCloseOperation(engine, operationId)).toBeUndefined();
       expect(await engine.readRegistry()).toEqual(registry);
       expect(git(spec.workspaceRoot, 'rev-parse', 'HEAD')).toBe(sourceHead);

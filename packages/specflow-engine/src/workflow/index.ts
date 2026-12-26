@@ -347,6 +347,8 @@ export {
   recordAgentOwnerMessage,
   type AgentOwnerMessage,
   type RecordAgentOwnerMessageResult,
+  commitDecisionTurn,
+  type DecisionTurnCommit,
 } from './agent';
 export {
   startSpecificationExecution,
@@ -423,8 +425,6 @@ export type {
 export { INTERRUPTED_CHAIN_MAX } from './operations/prior-work';
 export {
   assertDecisionInForce,
-  commitDecisionTurn,
-  type DecisionTurnCommit,
   addAgentNote,
   changeAgentNote,
   changeAgentNotes,

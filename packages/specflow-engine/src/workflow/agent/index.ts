@@ -88,6 +88,10 @@ export {
   type FinalizeAgentAttemptResult,
   type FinalizeBoundary,
 } from './finalize/finalize';
+export {
+  commitDecisionTurn,
+  type DecisionTurnCommit,
+} from './finalize/attempt-commit/decision-commit';
 export { recoverOwnerCommits } from './owner/owner-commit';
 export { recoverAgentAttempts } from './recovery';
 export {

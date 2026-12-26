@@ -1,13 +1,9 @@
-import type { SpecFlowEngine } from '../../application';
-import { inspectWorkspaceExecution } from '../../execution';
-import type { StoredMessage } from '../../specs/manual-commit';
-import { COMMIT_SUBJECT_MAX } from '../../version-control/commits/commit-message';
-import {
-  commitTurnsWork,
-  type TurnsCommitOptions,
-  type TurnsCommitResult,
-} from '../agent/finalize/attempt-commit/turns-commit';
-import { codePoints, oneLine } from '../agent/finalize/attempt-commit/message';
+import type { SpecFlowEngine } from '../../../../application';
+import { inspectWorkspaceExecution } from '../../../../execution';
+import type { StoredMessage } from '../../../../specs/manual-commit';
+import { COMMIT_SUBJECT_MAX } from '../../../../version-control/commits/commit-message';
+import { commitTurnsWork, type TurnsCommitOptions, type TurnsCommitResult } from './turns-commit';
+import { codePoints, oneLine } from './message';
 
 export interface DecisionTurnCommit {
   /** The commit's own operation: the same one again never makes a second commit. */

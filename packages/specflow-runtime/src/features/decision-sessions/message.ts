@@ -1,6 +1,6 @@
-import { AGENT_SCRATCH_DIRECTORY, type AgentNoteEntry } from '@nevo/specflow-contracts/documents';
+import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 
-import { fence, oneLine } from '../agent-execution';
+import { fence, oneLine, renderApprovals } from '../agent-execution';
 
 const CLI = 'nevo-specflow';
 
@@ -32,9 +32,10 @@ export function decisionMessage(
     `   - Change documents of the Specification with \`${CLI} specs documents add | save\`.`,
     `   - Work on the code belongs in a new Task: \`${CLI} tasks create ${specId} --id <task-id> --title <title> --type <task-type> --content-file <file>\` (\`${CLI} definitions list\` names the types). Put its whole scope in the file: you cannot change the Task later. It stays a draft until the owner approves it.`,
     '   - Change no code, no existing Task and no step of the workflow.',
-    `   - Write the files you pass to a command in \`${AGENT_SCRATCH_DIRECTORY}/\`.`,
     '   - Settle a formality or a small choice that is easy to change later yourself, and name it in the reason of step 3.',
     `3. Close the request: \`${CLI} notes resolve ${about} --as (implemented | task-created | already-addressed) [--task <task-id>] --decision ${decision.eventId} --reason <what you did>\`.`,
+    '',
+    ...renderApprovals(),
     '',
     `If you cannot carry it out, for example because an existing Task would have to change, give it back: \`${CLI} notes escalate ${about} --reason <what stands in the way, in one or two sentences> (--recommend <text> --because <why> | --no-recommendation) --decision ${decision.eventId}\`. The owner then decides again.`,
   ].join('\n');

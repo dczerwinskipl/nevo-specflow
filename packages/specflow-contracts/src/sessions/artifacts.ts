@@ -185,19 +185,21 @@ const HAND_OVER = new RegExp(
 );
 
 /**
- * An artifact id that stands by itself (not a part of a URL or a path), with `=` behind it or behind
- * its version.
+ * An artifact id that stands by itself (not a part of a URL or a path), with `=` right behind it or
+ * behind its version, whatever the version says.
  */
-const NAMES_HAND_OVER =
-  /(?<=^|[\s([<"'`]|artifact:)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:\s*@[^=]*|[^\s=]*\s*)=/iu;
+const ID_THEN_EQUALS =
+  /(?<=^|[\s([<"'`]|artifact:)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:\s*@[^\s=]*)?\s*=/iu;
+/** A reference that starts as a hand-over does, whatever stands in place of the id. */
+const VERSION_THEN_EQUALS = /^[^\s/=]+@\d+\s*=/u;
 
 /**
- * Whether a reference is meant to hand an artifact over: it names an artifact id and says `=`. One
- * that {@link parseArtifactHandOver} does not read is a mistake to refuse, never a plain reference: the
- * agent would believe that its artifact was handed over.
+ * Whether a reference is meant to hand an artifact over: it names an artifact, also by a damaged id,
+ * and says `=`. One that {@link parseArtifactHandOver} does not read is a mistake to refuse, never a
+ * plain reference: the agent would believe that its artifact was handed over.
  */
 export function namesArtifactHandOver(reference: string): boolean {
-  return NAMES_HAND_OVER.test(reference);
+  return ID_THEN_EQUALS.test(reference) || VERSION_THEN_EQUALS.test(reference);
 }
 
 /**

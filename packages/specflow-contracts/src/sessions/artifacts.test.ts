@@ -78,6 +78,8 @@ describe('parseArtifactHandOver', () => {
     `${id} @2=mock.html`,
     `${id}@2= mock.html`,
     `![Mock](artifact:${id}@2)=mock.html:ux`,
+    `${id.slice(0, -1)}@2=mock.html:ux`,
+    `${id.slice(0, 8)}@2=mock.html:ux`,
   ])('recognises the mistake in %s', (reference) => {
     expect(parseArtifactHandOver(reference)).toBeUndefined();
     expect(namesArtifactHandOver(reference)).toBe(true);
@@ -89,6 +91,9 @@ describe('parseArtifactHandOver', () => {
     `https://example.test/${id}?view=1`,
     `https://example.test/?item=${id}&view=1`,
     `docs/${id}.md`,
+    `${id}.log?view=1`,
+    `${artifactAddress(id, 2)} (accepted, viewport=390)`,
+    `![Mock](${artifactAddress(id, 2)}) https://example.test/?view=1`,
     'src/reschedule.ts',
     'retries=3',
   ])('leaves %s as plain text', (reference) => {

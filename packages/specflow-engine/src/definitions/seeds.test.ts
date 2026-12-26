@@ -57,7 +57,11 @@ describe('seed files', () => {
     );
 
     expect(choices).toEqual([
+      ['specification-new-product', 'look-review', ['passes', 'returns']],
+      ['specification-new-product', 'screens-review', ['passes', 'returns']],
+      ['specification-new-product', 'breakdown-review', ['passes', 'returns']],
       ['specification-standard', 'breakdown-review', ['passes', 'returns']],
+      ['specification-visual-identity', 'look-review', ['passes', 'returns']],
       ['task-standard', 'review', ['passes', 'returns']],
       ['task-ui', 'review', ['passes', 'returns']],
     ]);
@@ -90,27 +94,32 @@ describe('seed files', () => {
     const icons = Object.fromEntries(
       toArchetypeCatalogue(project).documentTypes.map((type) => [type.id, type.icon]),
     );
-    // The owner's icons; the Engine does not check the dictionary (the UI falls back). `note` has none.
+    // The owner's icons; the Engine does not check the dictionary (the UI falls back). The types without one
+    // show the file glyph: the dictionary has none for them yet.
     expect(icons).toEqual({
       architecture: 'boxes',
       backend: 'server',
       behaviour: 'list-ordered',
       decisions: 'scale',
+      mockup: undefined,
       note: undefined,
       overview: 'telescope',
       research: 'file-search',
       'user-story': 'user-pen',
       ux: 'panels-top-left',
+      'visual-identity': undefined,
     });
   });
 
   it('load without a single problem', () => {
     expect(loaded.problems).toEqual([]);
-    expect(project.catalogue.documentTypes).toHaveLength(9);
+    expect(project.catalogue.documentTypes).toHaveLength(11);
     expect(project.catalogue.archetypes.map((archetype) => archetype.id)).toEqual([
       'architecture',
       'feature',
       'minimal',
+      'new-product',
+      'visual-identity',
     ]);
   });
 
@@ -132,13 +141,13 @@ describe('seed files', () => {
 
     await walk(seedDirectory);
     // Document types, archetypes, the overview template, agent archetypes, workflows, task types.
-    expect(seen.length).toBe(9 + 3 + 1 + 6 + 3 + 2);
+    expect(seen.length).toBe(11 + 5 + 1 + 7 + 5 + 2);
   });
 
   it('pin the revision of the shipped catalogue', () => {
     // Recompute (and re-pin) only when the shipped definitions change on purpose.
     expect(project.catalogue.revision).toBe(
-      'ea2f3d5dc12d991398391f22530e58d35a61d19d552e6db944386927cf9a6d83',
+      'f9bbe91af7f8f6ed5b60292e30b968414711eb8ea073543d5fab9b5789af7761',
     );
   });
 });
@@ -196,7 +205,7 @@ describe('seed files against the product document matrix', () => {
 
   it('document type ids, titles and default files', () => {
     const rows = tableCells(section('## Document type catalogue (first release)'));
-    expect(rows).toHaveLength(9);
+    expect(rows).toHaveLength(11);
     expect(project.catalogue.documentTypes.map((type) => type.id).sort()).toEqual(
       rows.map(([id]) => stripCode(id!)).sort(),
     );
@@ -212,7 +221,7 @@ describe('seed files against the product document matrix', () => {
     const rows = tableCells(section('## Archetype catalogue (first release)')).filter(([id]) =>
       id!.startsWith('`'),
     );
-    expect(rows).toHaveLength(3);
+    expect(rows).toHaveLength(5);
     expect(project.catalogue.archetypes.map((archetype) => archetype.id).sort()).toEqual(
       rows.map(([id]) => stripCode(id!)).sort(),
     );
@@ -229,7 +238,7 @@ describe('seed files against the product document matrix', () => {
         archetype?.templates
           .filter((template) => template.include === 'always')
           .map((template) => template.filename),
-      ).toEqual([stripCode(alwaysCell!)]);
+      ).toEqual(alwaysCell!.split(', ').map(stripCode));
       expect(
         archetype?.templates
           .filter((template) => template.include === 'optional')
@@ -238,17 +247,19 @@ describe('seed files against the product document matrix', () => {
             preselected: 'preselected' in template && template.preselected === true,
           })),
       ).toEqual(
-        suggestedCell!.split(', ').map((cell) => ({
-          id: stripCode(cell),
-          preselected: cell.startsWith('**'),
-        })),
+        suggestedCell === '(none)'
+          ? []
+          : suggestedCell!.split(', ').map((cell) => ({
+              id: stripCode(cell),
+              preselected: cell.startsWith('**'),
+            })),
       );
     }
   });
 
   it('template skeletons follow the one rule and the instructions column', () => {
     const rows = tableCells(section('### Template skeletons (authoritative)'));
-    expect(rows).toHaveLength(9);
+    expect(rows).toHaveLength(10);
     for (const [typeCell, headingsCell, instructionsCell] of rows) {
       const id = stripCode(typeCell!);
       const instructions = instructionsCell!.replace(/^"/u, '').replace(/"$/u, '');
@@ -274,14 +285,16 @@ describe('seed files against the product document matrix', () => {
     }
   });
 
-  it('archetype titles are the capitalised ids named by the document', () => {
+  it('archetype titles are the ones named by the document', () => {
     expect(doc).toContain(
-      'Display titles of the archetypes are "Minimal", "Feature" and "Architecture".',
+      'Display titles of the archetypes are "Minimal", "Feature", "Architecture", "Visual identity" and "New product".',
     );
     expect(project.catalogue.archetypes.map((archetype) => archetype.title).sort()).toEqual([
       'Architecture',
       'Feature',
       'Minimal',
+      'New product',
+      'Visual identity',
     ]);
   });
 });

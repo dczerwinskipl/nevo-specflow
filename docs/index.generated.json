@@ -7148,7 +7148,7 @@
         "changing what users and AI agents see in a Specification's documents",
         "deciding how document operations behave for the user"
       ],
-      "summary": "Product behaviour of Specification archetypes (minimal, feature, architecture), document types and requirements, the document tree states (registered, unclassified, dangling), content kinds, and the user-visible behaviour of document operations on a Git-backed workspace.",
+      "summary": "Product behaviour of Specification archetypes (minimal, feature, architecture, visual identity, new product), document types and requirements, the document tree states (registered, unclassified, dangling), content kinds, and the user-visible behaviour of document operations on a Git-backed workspace.",
       "related": [
         "architecture.runtime.specification-documents",
         "adr.0015-specification-manifest-as-document-registry",

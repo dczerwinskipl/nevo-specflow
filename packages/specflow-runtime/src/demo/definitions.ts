@@ -55,6 +55,16 @@ export const seedDocumentTypes: readonly DocumentTypeDefinition[] = [
     icon: 'scale',
   },
   {
+    id: 'mockup',
+    title: 'Mockup',
+    description:
+      'A chosen design of one screen or one way through the product, as an HTML page or an image.',
+    useWhen: 'The owner chose a design of a screen and later work has to follow exactly that one.',
+    instructions:
+      'Hand over the chosen version of the artifact when you finish the step, one file for each screen or way through. The mockup shows the look and the behaviour; the decisions behind it are in the visual identity and UX documents. When the design changes, replace the file. Do not keep rejected versions.',
+    defaultFilename: 'mockup.html',
+  },
+  {
     id: 'note',
     title: 'Note',
     description: 'Supporting free-form material that fits no other type.',
@@ -106,6 +116,16 @@ export const seedDocumentTypes: readonly DocumentTypeDefinition[] = [
       'Describe the user journey: flows, each screen and its states (empty, loading, error, success), the exact copy, responsive behaviour and accessibility. Reference existing patterns and name what is new. Do not restate behaviour rules; link to the behaviour document.',
     defaultFilename: 'ux.md',
     icon: 'panels-top-left',
+  },
+  {
+    id: 'visual-identity',
+    title: 'Visual identity',
+    description:
+      'The look of one product: its direction in one sentence, the rules that follow, patterns of screens, reference screens and rejected directions.',
+    useWhen: 'The look of a product is decided and its later screens have to follow it.',
+    instructions:
+      'Start with the direction in one sentence. Write the rules as decisions that exclude something: type with sizes, colours with their values and meaning, spacing, controls and their states, pictures or density, tone of the texts. Describe the pattern of each kind of screen, name the mockups that are its reference, and give the reason for every rejected direction. Somebody who has only this document and the mockups must be able to design the next screen.',
+    defaultFilename: 'visual-identity.md',
   },
 ];
 
@@ -320,6 +340,174 @@ export const seedArchetypes: readonly ArchetypeDefinition[] = [
     ],
     execution: {
       workflow: 'specification-standard',
+    },
+  },
+  {
+    id: 'new-product',
+    version: 1,
+    title: 'New product',
+    description:
+      'A whole new product or application: its look and screens are designed and accepted first, then the solution is designed and built in Tasks.',
+    useWhen:
+      'The product does not exist yet: its look, its screens and its solution are all decided here, then built.',
+    instructions:
+      'overview.md says who the product is for, the goal and the scope. research.md holds the measured references, visual-identity.md the decisions about the look, ux.md the ways through and every screen, and the mockups show them. architecture.md starts from what the accepted screens need. The identity belongs to this Specification and is not a rule of the repository.',
+    requirements: [
+      {
+        documentType: 'overview',
+        minCount: 1,
+      },
+      {
+        documentType: 'research',
+        minCount: 1,
+      },
+      {
+        documentType: 'visual-identity',
+        minCount: 1,
+      },
+      {
+        documentType: 'ux',
+        minCount: 1,
+      },
+      {
+        documentType: 'architecture',
+        minCount: 1,
+      },
+    ],
+    templates: [
+      {
+        id: 'overview',
+        documentType: 'overview',
+        filename: 'overview.md',
+        include: 'always',
+        instructions:
+          'Fill Context and Goal first; leave a section empty rather than inventing content.',
+        content:
+          '---\nid: spec.{{slug}}\ntype: change\ntitle: {{specificationTitleJson}}\nstatus: draft\nchange: {{slug}}\n---\n\n# {{specificationTitle}}\n\n## Context\n\n## Goal\n\n<!-- Initial goal captured when this specification was created; refine or rewrite it freely. -->\n\n{{goalOrPrompt}}\n\n## Non-goals\n\n## Constraints\n\n## Affected Areas\n\n## Acceptance Criteria & Verification\n',
+      },
+      {
+        id: 'research',
+        documentType: 'research',
+        filename: 'research.md',
+        include: 'always',
+        instructions: 'List the questions first; every finding cites a source.',
+        content: '# Research\n\n## Questions\n\n## Sources\n\n## Findings\n',
+      },
+      {
+        id: 'visual-identity',
+        documentType: 'visual-identity',
+        filename: 'visual-identity.md',
+        include: 'always',
+        instructions:
+          'Write only what was decided. Add the sections "Rules", "Screen patterns" and "Reference screens" with the representative screens.',
+        content: '# Visual identity\n\n## Direction\n\n## Rejected directions\n',
+      },
+      {
+        id: 'ux',
+        documentType: 'ux',
+        filename: 'ux.md',
+        include: 'always',
+        instructions: 'Cover every state of every screen, including empty and error.',
+        content:
+          '# UX\n\n## Flows\n\n## Screens and states\n\n## Copy\n\n## Responsive behaviour\n\n## Accessibility\n',
+      },
+      {
+        id: 'architecture',
+        documentType: 'architecture',
+        filename: 'architecture.md',
+        include: 'always',
+        instructions: 'Give at least two options with trade-offs before the chosen structure.',
+        content:
+          '# Architecture\n\n## Context\n\n## Options considered\n\n## Chosen structure\n\n## Constraints\n',
+      },
+      {
+        id: 'backend',
+        documentType: 'backend',
+        filename: 'backend.md',
+        include: 'optional',
+        preselected: true,
+        instructions: 'Name the owner of each contract and mark every test as unit or integration.',
+        content:
+          '# Backend\n\n## Contracts\n\n## Data and ownership\n\n## Invariants\n\n## Errors and recovery\n\n## Verification\n',
+      },
+      {
+        id: 'behaviour',
+        documentType: 'behaviour',
+        filename: 'behaviour.md',
+        include: 'optional',
+        instructions:
+          'Write scenarios before rules; each acceptance scenario must be independently checkable.',
+        content:
+          '# Behaviour\n\n## Scenarios\n\n## Rules\n\n## Edge cases\n\n## Acceptance scenarios\n',
+      },
+      {
+        id: 'decisions',
+        documentType: 'decisions',
+        filename: 'decisions.md',
+        include: 'optional',
+        instructions:
+          'Add one section block per decision; do not rewrite earlier decisions, supersede them.',
+        content: '# Decisions\n\n## Context\n\n## Options\n\n## Decision\n\n## Consequences\n',
+      },
+    ],
+    execution: {
+      workflow: 'specification-new-product',
+    },
+  },
+  {
+    id: 'visual-identity',
+    version: 1,
+    title: 'Visual identity',
+    description:
+      'The look of one product, chosen by the owner on real screens: references, a visual identity document and mockups. It builds nothing.',
+    useWhen: 'Only the look of a product has to be found or changed. Nothing is built here.',
+    instructions:
+      'overview.md says who the product is for, the kind of its screens and what is wanted. research.md holds the measured references, visual-identity.md the decisions, and the mockups show them. The identity belongs to this Specification and is not a rule of the repository; a Specification that builds the product refers to it.',
+    requirements: [
+      {
+        documentType: 'overview',
+        minCount: 1,
+      },
+      {
+        documentType: 'research',
+        minCount: 1,
+      },
+      {
+        documentType: 'visual-identity',
+        minCount: 1,
+      },
+    ],
+    templates: [
+      {
+        id: 'overview',
+        documentType: 'overview',
+        filename: 'overview.md',
+        include: 'always',
+        instructions:
+          'Fill Context and Goal first; leave a section empty rather than inventing content.',
+        content:
+          '---\nid: spec.{{slug}}\ntype: change\ntitle: {{specificationTitleJson}}\nstatus: draft\nchange: {{slug}}\n---\n\n# {{specificationTitle}}\n\n## Context\n\n## Goal\n\n<!-- Initial goal captured when this specification was created; refine or rewrite it freely. -->\n\n{{goalOrPrompt}}\n\n## Non-goals\n\n## Constraints\n\n## Affected Areas\n\n## Acceptance Criteria & Verification\n',
+      },
+      {
+        id: 'research',
+        documentType: 'research',
+        filename: 'research.md',
+        include: 'always',
+        instructions: 'List the questions first; every finding cites a source.',
+        content: '# Research\n\n## Questions\n\n## Sources\n\n## Findings\n',
+      },
+      {
+        id: 'visual-identity',
+        documentType: 'visual-identity',
+        filename: 'visual-identity.md',
+        include: 'always',
+        instructions:
+          'Write only what was decided. Add the sections "Rules", "Screen patterns" and "Reference screens" with the representative screens.',
+        content: '# Visual identity\n\n## Direction\n\n## Rejected directions\n',
+      },
+    ],
+    execution: {
+      workflow: 'specification-visual-identity',
     },
   },
 ];

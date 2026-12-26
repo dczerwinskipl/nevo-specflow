@@ -1,0 +1,153 @@
+kind: workflow
+schemaVersion: 1
+id: specification-visual-identity
+version: 1
+title: Visual identity
+description: The look of one product. A brief with references, directions the owner chooses from, representative screens with the identity document, an independent review of the look, and owner acceptance. It makes no Tasks.
+subject: specification
+entryStep: brief
+steps:
+  - id: brief
+    kind: work
+    title: Brief and references
+    executors: [agent, human]
+    archetype: design-director
+    sessionGroup: design
+    interaction: interactive
+    purpose: An agreed goal and scope in overview.md, and measured references in research.md.
+    instructions: |
+      Agree with the owner who uses the product, in what situation and on what device, the kind of its screens (presentation or work), the questions the most important screen answers, its main action, the scope and the acceptance criteria. Ask whether it has a look it must keep. Write this into overview.md.
+      Then look at real products of the category as pictures. Write into research.md, with their addresses, what you looked at, what you measured, what you take from whom and which one is the anchor. If you could not look at them, say so there and to the owner.
+      No designs yet.
+    exitGates:
+      - id: brief-written
+        label: The brief is written in the overview
+        type: document
+        documentType: overview
+        scope: subject
+        content: non-baseline
+      - id: references-written
+        label: The references are written down
+        type: document
+        documentType: research
+        scope: subject
+        requiredSections: [Sources, Findings]
+        content: non-baseline
+    transitions:
+      - id: agreed
+        label: Brief agreed
+        to: { step: directions }
+        continuation: auto
+  - id: directions
+    kind: work
+    title: Visual directions
+    executors: [agent, human]
+    archetype: design-director
+    sessionGroup: design
+    interaction: interactive
+    purpose: A direction the owner chose on a real screen, with its mockup, and the rejected ones with the reason.
+    instructions: |
+      Design the most important screen in two or three directions with the same content. They differ in the idea, not only in colours. When the brief names a look to keep, they differ inside that look.
+      Look at each one and correct it before the owner sees it. Show them side by side in the conversation, each with its direction in one sentence, and say which one you recommend and why. The owner may choose one, join two or ask for others.
+      After the choice hand over the chosen screen as a mockup document and fill "Direction" and "Rejected directions" of visual-identity.md. Finishing asks the owner to confirm the direction.
+    exitGates:
+      - id: chosen-mockup
+        label: The chosen direction is a mockup document
+        type: document
+        documentType: mockup
+        scope: subject
+      - id: direction-written
+        label: The direction and the rejected ones are written down
+        type: document
+        documentType: visual-identity
+        scope: subject
+        requiredSections: [Direction, Rejected directions]
+        content: non-baseline
+    transitions:
+      - id: chosen
+        label: Direction chosen
+        to: { step: screens }
+        continuation: auto
+        confirmation: owner
+  - id: screens
+    kind: work
+    title: Representative screens
+    executors: [agent, human]
+    archetype: design-director
+    sessionGroup: design
+    interaction: interactive
+    purpose: At least three different screens as mockups, and a complete visual-identity.md.
+    instructions: |
+      Work out at least three different kinds of screen in the chosen direction, for example a first page, a detail and a form, or a list, a detail and a form. Give them final texts and every state, wide and at 390 px. Look at them, correct them, and improve them with the owner in the conversation.
+      Hand over every screen as its own mockup document, the first one again when it changed. Add the sections "Rules", "Screen patterns" and "Reference screens" to visual-identity.md; the last one names the mockup documents. Together they must be enough for somebody who was not in this conversation.
+      The identity belongs to this Specification. Write nothing about it into the documentation of the repository.
+      When the direction does not work on these screens, tell the owner, who can go back to the directions.
+    exitGates:
+      - id: screens-mockup
+        label: The screens are mockup documents
+        type: document
+        documentType: mockup
+        scope: subject
+      - id: identity-written
+        label: The visual identity is complete
+        type: document
+        documentType: visual-identity
+        scope: subject
+        requiredSections:
+          [Direction, Rules, Screen patterns, Reference screens, Rejected directions]
+        content: non-baseline
+    transitions:
+      - id: ready
+        label: Screens ready
+        to: { step: look-review }
+        continuation: auto
+  - id: look-review
+    kind: work
+    title: Review the look
+    executors: [agent, human]
+    archetype: reviewer
+    sessionGroup: look-review
+    purpose: An independent judgement of the screens and of visual-identity.md, then the owner's acceptance of the look.
+    instructions: |
+      Judge what can be seen. Open the mockups before you read any description, wide and at 390 px, with `view_artifact` when you have it. Then go in this order:
+      1. First impression, from the pictures alone. Write down what the product is, whom it is for, what catches the eye first, and what looks unfinished or out of place.
+      2. Quality, by the kind of screen in overview.md. Presentation: it makes you understand, want and trust; pictures belong together and to the text; sections have a rhythm; the look belongs to this product only. Work: the important thing is found without reading everything; a colour has one meaning; enough data is visible; nothing covers what is compared. Both: one family of controls that work as people know them; nothing cut, overlapping or in another style than its neighbours; at least as well finished as the anchor in research.md.
+      3. The task and the states. Run the main action to its end. Check selected, empty and problem states, the result of an action and the way back, the texts and the numbers.
+      4. visual-identity.md says what the screens show, and the next screen can be designed from it.
+      Each finding names its place on the screen and what the user loses. A matter of taste is not a finding. If you could not see the rendered screens, say in the feedback that the look was not checked; never confirm it from the code.
+      Passing the review asks the owner to accept the look.
+    transitions:
+      - id: approved
+        label: Look accepted
+        result: pass
+        verdict: passes
+        to: { step: acceptance }
+        continuation: auto
+        confirmation: owner
+      - id: changes-requested
+        label: Change the screens
+        result: fail
+        verdict: returns
+        to: { step: screens }
+        feedback: required
+        continuation: auto
+  - id: acceptance
+    kind: work
+    title: Acceptance
+    executors: [human]
+    purpose: Confirmation that the mockups and visual-identity.md are complete and later work can start from them.
+    exitGates:
+      - id: all-notes
+        type: notes
+        scope: all
+    transitions:
+      - id: accepted
+        label: Specification accepted
+        to: { terminal: completed }
+returns:
+  - step: brief
+    label: Back to the brief
+  - step: directions
+    label: Back to the directions
+  - step: screens
+    label: Back to the screens

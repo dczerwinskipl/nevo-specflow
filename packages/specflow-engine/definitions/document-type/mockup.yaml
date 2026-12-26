@@ -1,0 +1,8 @@
+kind: document-type
+schemaVersion: 1
+id: mockup
+title: Mockup
+description: "A chosen design of one screen or one way through the product, as an HTML page or an image."
+useWhen: The owner chose a design of a screen and later work has to follow exactly that one.
+instructions: "Hand over the chosen version of the artifact when you finish the step, one file for each screen or way through. The mockup shows the look and the behaviour; the decisions behind it are in the visual identity and UX documents. When the design changes, replace the file. Do not keep rejected versions."
+defaultFilename: mockup.html

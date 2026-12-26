@@ -359,6 +359,8 @@ export const BranchUpdateStartPointSchema = Type.Union([
       status: Type.Literal('available'),
       startCommit: Sha,
       startedFrom: Type.Optional(Type.String()),
+      /** The local integration branch has the start commit, the remote's does not: maybe unpushed work. */
+      inLocalIntegration: Type.Optional(Type.Literal(true)),
       bothSides: BothSidesSchema,
       /** Every file whose integration-branch version wins (the full set). */
       skipped: Type.Array(

@@ -5285,6 +5285,8 @@
       "viewFiles_many": "Pokaż {{count}} plików",
       "viewFiles_other": "Pokaż {{count}} pliku",
       "consent": "Potwierdzam, że praca z {{commit}} jest już w {{integration}}",
+      "startPointUnpushed": "Twoja lokalna gałąź {{integration}} też ma {{commit}}.",
+      "startPointUnpushedBody": "{{remote}}/{{integration}} go nie ma. To może być praca, której nikt jeszcze nie wypchnął.",
       "startPointConfirm": "Aktualizuj od punktu startu",
       "completed": "Zaktualizowano względem {{integration}}.",
       "pushHint": "Wypchnij gałąź, aby zaktualizować jej pull request.",

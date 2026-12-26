@@ -41,7 +41,12 @@ import {
   resolveCommit,
   statusEntries,
 } from './git';
-import { integrationName, resolveIntegrationBranch } from '../integration-branch';
+import {
+  integrationName,
+  integrationTip,
+  resolveIntegrationBranch,
+  type ResolvedIntegrationBranch,
+} from '../integration-branch';
 import { resourcesForBranchUpdate, type IntegrationSource } from './model';
 import { createdForOf } from './created-for';
 import { decideStartPoint, type StartPointVerdict } from './start-point';
@@ -184,6 +189,11 @@ export type BranchUpdateStartPoint =
       readonly startCommit: string;
       /** The branch the linked workspace was created from, when Create recorded it. */
       readonly startedFrom?: string;
+      /**
+       * The local integration branch has the start commit and the remote's does not: it may be work
+       * that was never pushed, not work the integration branch has under another commit.
+       */
+      readonly inLocalIntegration?: true;
       readonly bothSides: BothSides;
       /** Every file whose integration-branch version wins (the full set, never cut). */
       readonly skipped: readonly SkippedFile[];
@@ -532,10 +542,11 @@ async function startPointOf(
   target: BranchUpdateTarget,
   branch: string | undefined,
   head: string,
-  integrationCommit: string,
+  integration: ResolvedIntegrationBranch & { readonly commit: string },
   mergeBaseOfHead: string | undefined,
 ): Promise<BranchUpdateStartPoint> {
   const { root } = target;
+  const integrationCommit = integration.commit;
   const create = await findCreateCommit(root, target.specId);
   const start = create.start;
   const createdFor = await createdForOf(engine, target.workspace);
@@ -584,10 +595,18 @@ async function startPointOf(
   const incoming = [...integrationAgainstStart.keys()];
   const startedFrom = target.workspace.kind === 'linked' ? target.workspace.startedFrom : undefined;
 
+  const local =
+    integration.remote === undefined
+      ? undefined
+      : await integrationTip(root, { branch: integration.branch });
+
   return {
     status: 'available',
     startCommit,
     ...(startedFrom !== undefined ? { startedFrom } : {}),
+    ...(local !== undefined && (await isAncestor(root, startCommit, local))
+      ? { inLocalIntegration: true }
+      : {}),
     bothSides: bothSidesOf(branchSinceStart, incoming),
     skipped,
     specRecordsChanged: specRecordsChanged(target, incoming),
@@ -742,7 +761,14 @@ export async function previewForTarget(
       }
 
       consequences = await consequencesOf(engine, target, incoming);
-      startPoint = await startPointOf(engine, target, branch, head, commit, base);
+      startPoint = await startPointOf(
+        engine,
+        target,
+        branch,
+        head,
+        { ...integration, commit },
+        base,
+      );
     }
   }
 

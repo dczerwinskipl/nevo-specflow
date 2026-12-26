@@ -445,6 +445,17 @@ export function StartPointDialog({
         </div>
       </div>
       <ConsequenceNotes consequences={startPoint.consequences} integration={integration} />
+      {startPoint.inLocalIntegration ? (
+        <Note
+          tone="attention"
+          title={t('git.branchUpdate.startPointUnpushed', { integration, commit })}
+        >
+          {t('git.branchUpdate.startPointUnpushedBody', {
+            remote: preview.integration?.remote ?? '',
+            integration,
+          })}
+        </Note>
+      ) : null}
       <CheckboxField
         label={t('git.branchUpdate.consent', { commit, integration })}
         checked={consented}

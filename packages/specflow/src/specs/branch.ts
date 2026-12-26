@@ -85,6 +85,11 @@ function previewLines(preview: BranchUpdatePreview): string[] {
       `Update from start point: available (start commit ${preview.startPoint.startCommit.slice(0, 12)}, ` +
         `${String(preview.startPoint.skipped.length)} files take the integration version); ` +
         `use --start-point --confirm-integrated ${preview.startPoint.startCommit}`,
+      ...(preview.startPoint.inLocalIntegration && preview.integration
+        ? [
+            `  Your local ${preview.integration.branch} has the start commit, ${integrationName(preview.integration)} does not: it may be work that was never pushed.`,
+          ]
+        : []),
     );
   } else if (preview.startPoint) {
     lines.push(

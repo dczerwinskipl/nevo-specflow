@@ -5285,6 +5285,8 @@
       "viewFiles_many": "View {{count}} files",
       "viewFiles_other": "View {{count}} files",
       "consent": "I confirm the work of {{commit}} is already in {{integration}}",
+      "startPointUnpushed": "Your local {{integration}} has {{commit}} too.",
+      "startPointUnpushedBody": "{{remote}}/{{integration}} does not. It may be work that was never pushed.",
       "startPointConfirm": "Update from start point",
       "completed": "Updated with {{integration}}.",
       "pushHint": "Push the branch to update its pull request.",

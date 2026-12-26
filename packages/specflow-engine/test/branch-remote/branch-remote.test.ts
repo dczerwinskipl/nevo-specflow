@@ -384,6 +384,16 @@ describe('a project whose local main has commits of its own (#465)', () => {
       new RegExp(`^spec\\(update\\): merge origin/main into .* ${tip}$`, 'u'),
     );
 
+    const local = await createSpecificationFromRequestForTesting(engine, {
+      title: 'From local main',
+      archetype: { id: 'minimal', version: 1 },
+      target: { kind: 'new-worktree', baseRef: 'main' },
+    });
+    expect((await previewBranchUpdate(engine, local.specId)).startPoint).toMatchObject({
+      status: 'available',
+      inLocalIntegration: true,
+    });
+
     // Offline, with no recent attempt to excuse the fetch: the last fetched state is used.
     await rename(bare, `${bare}.gone`);
     await rm(join(engine.context.project.stateRoot, REMOTE_STATE_RELATIVE_PATH));

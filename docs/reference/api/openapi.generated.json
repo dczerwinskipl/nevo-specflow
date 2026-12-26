@@ -6306,6 +6306,12 @@
                       "startedFrom": {
                         "type": "string"
                       },
+                      "inLocalIntegration": {
+                        "type": "boolean",
+                        "enum": [
+                          true
+                        ]
+                      },
                       "bothSides": {
                         "type": "object",
                         "required": [
@@ -7606,6 +7612,12 @@
                   },
                   "startedFrom": {
                     "type": "string"
+                  },
+                  "inLocalIntegration": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
                   },
                   "bothSides": {
                     "type": "object",
@@ -68868,6 +68880,12 @@
                                     },
                                     "startedFrom": {
                                       "type": "string"
+                                    },
+                                    "inLocalIntegration": {
+                                      "type": "boolean",
+                                      "enum": [
+                                        true
+                                      ]
                                     },
                                     "bothSides": {
                                       "type": "object",

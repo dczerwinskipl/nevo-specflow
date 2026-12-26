@@ -1,6 +1,7 @@
 import type { AgentNote, AgentNoteEvent } from '@nevo/specflow-contracts/documents';
 import { describe, expect, it } from 'vitest';
 
+import { sha256Hex } from '../../hash';
 import { TASK_MAIN_DOCUMENT, type TaskManifest } from '../../tasks/resource/model';
 import type { FindingDecision } from './finding-decision';
 import { FEEDBACK_MAX } from '../limits';
@@ -595,6 +596,19 @@ export function describeWorkflowStoreContract(name: string, create: () => Workfl
         message: expect.stringContaining('task.md') as unknown,
       });
       expect(await store.read(SPEC)).toEqual(before);
+    });
+
+    it('replaces a Task document only over the revision the change names', async () => {
+      const store = await seeded();
+      const [created] = creating([manifest('api')]).documents!;
+      const replace = (expected: string, text: string) =>
+        store.apply(SPEC, { documents: [{ taskId: 'api', path: 'task.md', text, expected }] });
+
+      await replace(sha256Hex(created!.text!), '# New\n');
+      await expect(replace(sha256Hex(created!.text!), '# Other\n')).rejects.toMatchObject({
+        code: 'WORKFLOW_STATE_CONFLICT',
+      });
+      await replace(sha256Hex('# New\n'), '# Newer\n');
     });
 
     it('applies an empty change as nothing', async () => {

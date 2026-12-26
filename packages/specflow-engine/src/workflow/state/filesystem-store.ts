@@ -1062,7 +1062,9 @@ function createStore(
         path: write.path,
       };
       const before = await currentText(target);
-      if (write.text !== null && before !== undefined) {
+      if (write.expected !== undefined) {
+        requireRevision(revisionOf(before), write.expected);
+      } else if (write.text !== null && before !== undefined) {
         // Not a concurrent writer: a file the snapshot does not show (for example the `task.md` left
         // in the folder of a dangling index entry) would be overwritten.
         throw new WorkflowError(

@@ -3,6 +3,7 @@ import { readProjectRemote } from './branches';
 import { remoteFailureOf } from './failure';
 import type { RemotePort } from './port';
 import { runRemoteGit } from './process';
+import { pushCommit } from './push';
 
 const FETCH_TIMEOUT_MS = 60_000;
 
@@ -35,5 +36,6 @@ export function createGitRemotePort(): RemotePort {
 
       return result.exitCode === 0 ? { ok: true } : { ok: false, failure: remoteFailureOf(result) };
     },
+    push: pushCommit,
   };
 }

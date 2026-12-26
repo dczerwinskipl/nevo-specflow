@@ -1,5 +1,19 @@
-/** The project's Git remote (ADR 0044): fetch, and a Specification's branch against it. */
+/** The project's Git remote (ADR 0044): fetch, push, pull, and a branch against the remote. */
+export {
+  BranchRemoteError,
+  type BranchRemoteErrorCode,
+  type BranchRemoteErrorDetails,
+} from './errors';
 export { fetchProjectRemote, type RemoteFetchView, type RepositoryRemoteState } from './fetch';
+export {
+  pullBranch,
+  pullIntegrationBranch,
+  type BranchPullRequest,
+  type BranchPullResult,
+  type FastForward,
+  type IntegrationPullResult,
+} from './pull';
+export { pushBranch, type BranchPushRequest, type BranchPushResult } from './push';
 export {
   readBranchRemoteState,
   type BranchRemoteReadOptions,

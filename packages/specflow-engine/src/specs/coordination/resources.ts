@@ -209,6 +209,24 @@ export async function assertNoForeignExecutionClaim(
 }
 
 /**
+ * Refuses while an agent, a Close or a branch update holds one of `requested`. Narrower than
+ * {@link assertSharedResourcesAvailable}: for work on a commit that already exists, which a document
+ * save or a manual commit beside it does not disturb.
+ */
+export async function assertCheckoutNotHeld(
+  context: ResolvedProjectHome,
+  requested: readonly MutationResource[],
+): Promise<void> {
+  await assertNoForeignExecutionClaim(context, undefined, requested);
+  await assertClaimsAvailable(
+    context,
+    [claimCheckOf(closeClaims), claimCheckOf(branchUpdateClaims)],
+    requested,
+    undefined,
+  );
+}
+
+/**
  * Cross-slice durable admission, invoked only while holding the short Project
  * Home control lock. Journals themselves are the claim records; there is no
  * secondary reservation store and no PID/TTL-based recovery. Creates are checked

@@ -18,7 +18,14 @@ export {
   type BranchCommitRange,
   type BranchCommitRecord,
 } from './history';
-export { aheadBehind, gitRead, resolveCommit } from './git';
+export {
+  aheadBehind,
+  attachedBranch,
+  gitOperationState,
+  gitRead,
+  resolveCommit,
+  statusEntries,
+} from './git';
 export { findBranchUpdateJournal, listBranchUpdateJournals } from './journal-store';
 export { parseSpecFlowTrailers, type SpecFlowTrailers, type TrailerAgent } from './message';
 export {
@@ -26,6 +33,7 @@ export {
   BranchUpdateError,
   branchUpdateError,
   CONFLICT_KINDS,
+  resourcesForBranchUpdate,
   type BranchUpdateBase,
   type BranchUpdateErrorCode,
   type BranchUpdateJournal,
@@ -41,6 +49,7 @@ export {
   readBranchUpdateOccupants,
   resolveBranchUpdateTarget,
   type BranchUpdateOccupant,
+  type BranchUpdateTarget,
 } from './target';
 export { abortBranchUpdate, type BranchUpdateAbortReport } from './abort';
 export { continueBranchUpdate, type ContinueRequest } from './continue';
@@ -66,6 +75,7 @@ export {
 } from './status';
 export { updateBranch, type BranchUpdateRequest, type BranchUpdateResult } from './update';
 export {
+  claimBlocker,
   previewBranchUpdate,
   type BothSides,
   type BranchUpdateBlocker,

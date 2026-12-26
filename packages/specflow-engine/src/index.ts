@@ -263,9 +263,19 @@ export {
   type SkippedFile,
 } from './specs/branch-update';
 export {
+  BranchRemoteError,
   fetchProjectRemote,
+  pullBranch,
+  pullIntegrationBranch,
+  pushBranch,
   readBranchRemoteState,
+  type BranchPullResult,
+  type BranchPushResult,
+  type BranchRemoteErrorCode,
+  type BranchRemoteErrorDetails,
   type BranchRemoteState,
+  type FastForward,
+  type IntegrationPullResult,
   type RepositoryRemoteState,
 } from './specs/branch-remote';
 export type { ControlLockTakeoverResult } from './project/control-lock-takeover';

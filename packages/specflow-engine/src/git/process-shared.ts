@@ -34,8 +34,8 @@ export function gitExecutableIdentity(): string {
  * The only environment variables an Engine command may set itself: a temporary index (never the
  * user's), the fixed identity and dates of an Engine-made object, so a repeated step writes the
  * same object, no system-wide attributes file for a read whose result must not depend on the Git
- * installation, and for a network command the user's SSH program, no prompt and untranslated messages. Every other `GIT_*`
- * variable is removed.
+ * installation, and for a network command the user's SSH program, no prompt, untranslated messages
+ * and a trace of the hooks it ran. Every other `GIT_*` variable is removed.
  */
 export type GitProcessEnvName =
   | 'GIT_ATTR_NOSYSTEM'
@@ -52,6 +52,7 @@ export type GitProcessEnvName =
   | 'GIT_SSH'
   | 'GIT_SSH_COMMAND'
   | 'GIT_SSH_VARIANT'
+  | 'GIT_TRACE2_EVENT'
   | 'SSH_ASKPASS_REQUIRE'
   | 'LC_ALL';
 

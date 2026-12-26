@@ -1,0 +1,210 @@
+import type { SpecFlowEngine } from '../../application';
+import { withProjectControlLock } from '../../project/control-lock';
+import { openVersionControl } from '../../version-control';
+import { executeGitMutation } from '../../git/mutation';
+import { executeGit } from '../../git/process';
+import { remoteBranchRef } from '../../version-control/git/refs';
+import type { GitRemote, RemoteFailure } from '../../version-control/remote/port';
+import {
+  aheadBehind,
+  attachedBranch,
+  resolveBranchUpdateTarget,
+  resolveCommit,
+  type BranchUpdateTarget,
+} from '../branch-update';
+import { whilePushing } from './activity';
+import { pushBlockers } from './blockers';
+import { BranchRemoteError } from './errors';
+import { fetchProjectRemote, projectRemote } from './fetch';
+import { readTargetRemoteState, type BranchRemoteState } from './state';
+
+export interface BranchPushRequest {
+  readonly specId: string;
+  /** The commit of the branch the caller saw. Another one now refuses the push. */
+  readonly head: string;
+  /** Confirms the first push: it creates the branch on the remote, for everyone who reads it. */
+  readonly publish?: boolean;
+}
+
+export interface BranchPushResult {
+  /** `false`: the remote's branch already had the commit, and nothing was sent. */
+  readonly pushed: boolean;
+  readonly commit: string;
+  readonly state: BranchRemoteState;
+}
+
+/**
+ * Sends the checkout's branch to the branch of the same name on the project's remote (ADR 0044). The
+ * preconditions are read under the control lock; the network is used after it is released, on the
+ * commit pinned there, so work that starts meanwhile is neither sent nor disturbed. There is no
+ * journal: the remote says whether a push arrived, also after a timeout, and repeating it is safe.
+ */
+export async function pushBranch(
+  engine: SpecFlowEngine,
+  request: BranchPushRequest,
+): Promise<BranchPushResult> {
+  const target = await resolveBranchUpdateTarget(engine, request.specId);
+  const remote = await projectRemote(engine, target.policy);
+  if (remote === undefined) {
+    throw new BranchRemoteError(
+      'PUSH_NO_REMOTE',
+      'This project has no Git remote. Add one with "git remote add", then push.',
+    );
+  }
+
+  return whilePushing(
+    target,
+    () => push(engine, target, remote, request),
+    () =>
+      new BranchRemoteError(
+        'PUSH_BUSY',
+        'This branch is being pushed already. Wait for that push to end.',
+      ),
+  );
+}
+
+async function push(
+  engine: SpecFlowEngine,
+  target: BranchUpdateTarget,
+  remote: GitRemote,
+  request: BranchPushRequest,
+): Promise<BranchPushResult> {
+  const { root } = target;
+  const state = () => readTargetRemoteState(engine, target);
+  const { branch, commit } = await pinCommit(engine, target);
+  if (commit !== request.head) {
+    throw new BranchRemoteError(
+      'PUSH_STALE',
+      'The branch has other commits than the ones you saw. Check them, then push again.',
+      { state: await state() },
+    );
+  }
+
+  const published = remoteBranchRef(remote.name, branch);
+  const name = `${remote.name}/${branch}`;
+
+  const fetched = await fetchProjectRemote(engine, { fresh: true });
+  const unreachable = fetched.remote === null ? undefined : fetched.fetch?.failure;
+  if (unreachable !== undefined) {
+    throw new BranchRemoteError(
+      'PUSH_FAILED',
+      `${remote.name} could not be fetched (${unreachable.kind}), so nothing was pushed.`,
+      { failure: unreachable, state: await state() },
+    );
+  }
+
+  const theirs = await resolveCommit(root, published);
+  if (theirs === undefined && request.publish !== true) {
+    throw new BranchRemoteError(
+      'PUSH_CONFIRMATION_REQUIRED',
+      `${remote.name} does not have ${branch} yet. The first push publishes its commits to everyone ` +
+        'who can read the remote: confirm it with "publish".',
+      { state: await state() },
+    );
+  }
+
+  const sides = theirs === undefined ? undefined : await aheadBehind(root, commit, theirs);
+  if (sides !== undefined && sides.behind > 0) {
+    throw movedOnRemote(name, await state());
+  }
+
+  if (sides?.ahead === 0) {
+    return { pushed: false, commit, state: await state() };
+  }
+
+  const result = await openVersionControl(engine).remote.push(root, remote, { commit, branch });
+  if (result.kind === 'refused') {
+    const hook = result.by === 'pre-push-hook';
+
+    throw new BranchRemoteError(
+      'PUSH_REFUSED',
+      hook
+        ? "The repository's pre-push hook failed, so nothing was pushed. Fix what it reports, then push again."
+        : `${remote.name} refused the push. Its message says why.`,
+      { refusedBy: result.by, detail: result.detail, state: await state() },
+    );
+  }
+
+  // Git does not update the remote-tracking ref for every configured refspec, and a push that ran
+  // out of time may have arrived.
+  await fetchProjectRemote(engine, { fresh: true });
+  if (result.kind === 'pushed' || (await holds(root, published, commit))) {
+    await trackBranch(root, branch, published);
+
+    return { pushed: true, commit, state: await state() };
+  }
+
+  if (result.kind === 'non-fast-forward') {
+    throw movedOnRemote(name, await state());
+  }
+
+  throw notPushed(remote.name, result.failure, result.inHook === true, await state());
+}
+
+/** The branch and its commit at a moment when nothing blocks a push. */
+function pinCommit(
+  engine: SpecFlowEngine,
+  target: BranchUpdateTarget,
+): Promise<{ readonly branch: string; readonly commit: string | undefined }> {
+  return withProjectControlLock(engine.context, async () => {
+    const [branch, commit] = await Promise.all([
+      attachedBranch(target.root),
+      resolveCommit(target.root, 'HEAD'),
+    ]);
+    const blockers = await pushBlockers(engine, target, branch);
+    if (branch === undefined || blockers.length > 0) {
+      throw new BranchRemoteError('PUSH_BLOCKED', 'The branch cannot be pushed now.', {
+        blockers,
+      });
+    }
+
+    return { branch, commit };
+  });
+}
+
+function movedOnRemote(name: string, state: BranchRemoteState): BranchRemoteError {
+  return new BranchRemoteError(
+    'PUSH_REJECTED',
+    `${name} has commits this branch does not have, so nothing was pushed. Bring them in first.`,
+    { state },
+  );
+}
+
+function notPushed(
+  remote: string,
+  failure: RemoteFailure,
+  inHook: boolean,
+  state: BranchRemoteState,
+): BranchRemoteError {
+  const unverified = state.remote !== null && state.fetch?.failure !== undefined;
+  const message = inHook
+    ? "The repository's pre-push hook did not finish in time, so nothing was pushed."
+    : unverified
+      ? `The push to ${remote} failed (${failure.kind}), and ${remote} could not be asked whether it arrived. Fetch to see it.`
+      : `The push to ${remote} failed (${failure.kind}): ${remote} does not have the commit.`;
+
+  return new BranchRemoteError('PUSH_FAILED', message, {
+    failure,
+    ...(inHook ? { refusedBy: 'pre-push-hook' } : {}),
+    state,
+  });
+}
+
+async function holds(root: string, ref: string, commit: string): Promise<boolean> {
+  const theirs = await resolveCommit(root, ref);
+
+  return theirs !== undefined && (await aheadBehind(root, commit, theirs)).ahead === 0;
+}
+
+/** Lets plain Git and editors show the pushed branch as tracked. A choice the user made stays. */
+async function trackBranch(root: string, branch: string, published: string): Promise<void> {
+  const tracked = await executeGit(root, ['config', '--get', `branch.${branch}.merge`]);
+  if (tracked.exitCode === 1) {
+    await executeGitMutation(root, [
+      'branch',
+      '--quiet',
+      `--set-upstream-to=${published}`,
+      branch,
+    ]).catch(() => undefined);
+  }
+}

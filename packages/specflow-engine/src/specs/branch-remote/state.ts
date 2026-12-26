@@ -1,16 +1,20 @@
 import type { SpecFlowEngine } from '../../application';
 import { runReadRequest } from '../../project/request-verification-memo';
-import { createLocalGitClient } from '../../version-control/git/client';
 import { remoteBranchRef } from '../../version-control/git/refs';
 import {
   aheadBehind,
+  attachedBranch,
   gitRead,
   listCommits,
   resolveBranchUpdateTarget,
   resolveCommit,
   type BranchCommit,
+  type BranchUpdateBlocker,
+  type BranchUpdateTarget,
 } from '../branch-update';
 import { SPECIFICATION_ROOT } from '../repository';
+import { isPushing } from './activity';
+import { pushBlockers } from './blockers';
 import { projectRemote, remoteStateOf, type RepositoryRemoteState } from './fetch';
 import { readRemoteFetchRecord } from './store';
 
@@ -54,7 +58,13 @@ export interface BranchAgainstRemote {
 
 export type BranchRemoteState =
   | { readonly remote: null }
-  | (Exclude<RepositoryRemoteState, { readonly remote: null }> & BranchAgainstRemote);
+  | (Exclude<RepositoryRemoteState, { readonly remote: null }> &
+      BranchAgainstRemote & {
+        /** Why the branch cannot be pushed now, whatever its relation to the remote. */
+        readonly blockers: readonly BranchUpdateBlocker[];
+        /** This process is pushing the branch. */
+        readonly activity?: 'pushing';
+      });
 
 export interface BranchRemoteReadOptions {
   /** List the commits of both sides too, not only their counts. */
@@ -71,30 +81,36 @@ export function readBranchRemoteState(
   specId: string,
   options: BranchRemoteReadOptions,
 ): Promise<BranchRemoteState> {
-  return runReadRequest(() => readStateInRequest(engine, specId, options));
+  return runReadRequest(async () => {
+    const target = await resolveBranchUpdateTarget(engine, specId);
+    const state = await readTargetRemoteState(engine, target, options);
+
+    return state.remote !== null && isPushing(target) ? { ...state, activity: 'pushing' } : state;
+  });
 }
 
-async function readStateInRequest(
+/** {@link readBranchRemoteState} of a resolved checkout, without what is running on it. */
+export async function readTargetRemoteState(
   engine: SpecFlowEngine,
-  specId: string,
-  options: BranchRemoteReadOptions,
+  target: BranchUpdateTarget,
+  options: BranchRemoteReadOptions = { commits: false },
 ): Promise<BranchRemoteState> {
-  const target = await resolveBranchUpdateTarget(engine, specId);
   const remote = await projectRemote(engine, target.policy);
   if (remote === undefined) {
     return { remote: null };
   }
 
-  const [record, relation] = await Promise.all([
+  const [record, relation, blockers] = await Promise.all([
     readRemoteFetchRecord(engine.context, remote.name),
     readBranchAgainstRemote(target.root, remote.name, {
       ...('branch' in target.integration ? { integration: target.integration.branch } : {}),
       occupants: target.occupants.map((entry) => entry.specId),
       commits: options.commits,
     }),
+    attachedBranch(target.root).then((branch) => pushBlockers(engine, target, branch)),
   ]);
 
-  return { ...remoteStateOf(remote, record), ...relation };
+  return { ...remoteStateOf(remote, record), ...relation, blockers };
 }
 
 /** The Git part of {@link readBranchRemoteState}, for the checkout at `root`. */
@@ -144,10 +160,7 @@ async function publishedBranch(
   remote: string,
   input: { readonly occupants: readonly string[]; readonly commits: boolean },
 ): Promise<PublishedBranch | undefined> {
-  const [name, head] = await Promise.all([
-    createLocalGitClient(root).attachedBranch(),
-    resolveCommit(root, 'HEAD'),
-  ]);
+  const [name, head] = await Promise.all([attachedBranch(root), resolveCommit(root, 'HEAD')]);
   if (name === undefined || head === undefined) {
     return undefined;
   }

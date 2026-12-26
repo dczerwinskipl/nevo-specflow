@@ -337,16 +337,13 @@ async function checkoutBlockers(
   return { blockers, holds };
 }
 
-/** The claim precondition: nothing else holds the checkout, its branch or its Specifications. */
-async function claimBlocker(
-  engine: SpecFlowEngine,
-  resources: readonly string[],
+/** What `assertAvailable` finds holding the checkout, its branch or its Specifications, if anything. */
+export async function claimBlocker(
+  assertAvailable: () => Promise<void>,
+  action: 'update' | 'push',
 ): Promise<BranchUpdateBlocker | undefined> {
   try {
-    await assertSharedResourcesAvailable(engine.context, resources, {
-      kind: 'branch-update',
-      operationId: randomUUID(),
-    });
+    await assertAvailable();
 
     return undefined;
   } catch (error) {
@@ -363,8 +360,8 @@ async function claimBlocker(
           : 'An agent is working in this checkout.',
         error.message,
         holder.phase === 'unknown'
-          ? 'Open the Session and use Check outcome, then update.'
-          : 'Wait for the Turn to end, or stop it, then update.',
+          ? `Open the Session and use Check outcome, then ${action}.`
+          : `Wait for the Turn to end, or stop it, then ${action}.`,
         { holder },
       );
     }
@@ -373,7 +370,7 @@ async function claimBlocker(
       'operation-in-progress',
       'Another SpecFlow operation holds this checkout.',
       error.message,
-      'Let it finish, or recover it, then update.',
+      `Let it finish, or recover it, then ${action}.`,
       holder !== undefined ? { holder } : {},
     );
   }
@@ -695,13 +692,18 @@ export async function previewForTarget(
       );
     }
 
+    const resources = resourcesForBranchUpdate({
+      workspaceId: target.workspace.workspaceId,
+      branch,
+      occupants: target.occupants.map((entry) => entry.specId),
+    });
     const claim = await claimBlocker(
-      engine,
-      resourcesForBranchUpdate({
-        workspaceId: target.workspace.workspaceId,
-        branch,
-        occupants: target.occupants.map((entry) => entry.specId),
-      }),
+      () =>
+        assertSharedResourcesAvailable(engine.context, resources, {
+          kind: 'branch-update',
+          operationId: randomUUID(),
+        }),
+      'update',
     );
     if (claim !== undefined) {
       blockers.push(claim);

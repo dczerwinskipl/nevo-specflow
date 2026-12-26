@@ -17,6 +17,7 @@ export {
   type SessionsFeatureConfig,
 } from './configuration';
 export type { SessionDriver } from './providers/driver';
+export { projectProviderEnvironment } from './providers/process/environment';
 export { SessionError } from './errors';
 export { canViewLimits, withoutLimitCause } from './limit-privacy';
 export { SessionCapabilities } from '@nevo/specflow-contracts/sessions';
@@ -29,6 +30,7 @@ export type { SessionCoordinator, TurnStartOptions } from './lifecycle/coordinat
 export type {
   ArtifactContent,
   ArtifactTurn,
+  ArtifactView,
   SessionArtifacts,
   TurnArtifacts,
 } from './turn-artifacts/port';

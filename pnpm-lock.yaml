@@ -403,6 +403,9 @@ importers:
       openid-client:
         specifier: 6.9.1
         version: 6.9.1
+      playwright-core:
+        specifier: 1.66.1
+        version: 1.66.1
       typebox:
         specifier: 1.4.10
         version: 1.4.10

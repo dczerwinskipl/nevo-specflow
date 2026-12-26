@@ -16,6 +16,10 @@ export const ArtifactLimits = {
   titleLength: 120,
   /** Artifacts one finish hands over as documents. */
   handedOver: 10,
+  /** The width an agent may look at an artifact in, in CSS pixels. */
+  viewWidth: { minimum: 320, maximum: 1920, default: 1440 },
+  /** What an agent may do in the page before the picture. */
+  viewSteps: 10,
 } as const;
 
 export const ArtifactTypeSchema = Type.Union([
@@ -65,6 +69,40 @@ export const ReadArtifactSchema = Type.Object(
     version: Type.Optional(ArtifactVersionNumberSchema),
     /** The byte of a long text to read from; the start without it. */
     offset: Type.Optional(Type.Integer({ minimum: 0 })),
+  },
+  closed,
+);
+
+/** Either a click on what shows this text, or a value for the field with this label. */
+export const ArtifactViewStepSchema = Type.Union([
+  Type.Object({ click: Type.String({ minLength: 1, maxLength: 200 }) }, closed),
+  Type.Object(
+    {
+      fill: Type.String({ minLength: 1, maxLength: 200 }),
+      value: Type.String({ maxLength: 2_000 }),
+    },
+    closed,
+  ),
+]);
+/** What an agent sends to look at an artifact as the user sees it. */
+export const ViewArtifactSchema = Type.Object(
+  {
+    id: ArtifactIdSchema,
+    version: Type.Optional(ArtifactVersionNumberSchema),
+    width: Type.Optional(
+      Type.Integer({
+        minimum: ArtifactLimits.viewWidth.minimum,
+        maximum: ArtifactLimits.viewWidth.maximum,
+      }),
+    ),
+    theme: Type.Optional(Type.Union([Type.Literal('light'), Type.Literal('dark')])),
+    /** `page`: from the top to the end; `screen`: what one window shows. */
+    area: Type.Optional(Type.Union([Type.Literal('page'), Type.Literal('screen')])),
+    steps: Type.Optional(
+      Type.Array(ArtifactViewStepSchema, { maxItems: ArtifactLimits.viewSteps }),
+    ),
+    /** The part of a long page to begin with, from 1. */
+    part: Type.Optional(Type.Integer({ minimum: 1, maximum: 100 })),
   },
   closed,
 );
@@ -140,6 +178,8 @@ export type ArtifactType = Static<typeof ArtifactTypeSchema>;
 export type ArtifactMediaType = Static<typeof ArtifactMediaTypeSchema>;
 export type PublishArtifact = Static<typeof PublishArtifactSchema>;
 export type ReadArtifact = Static<typeof ReadArtifactSchema>;
+export type ArtifactViewStep = Static<typeof ArtifactViewStepSchema>;
+export type ViewArtifact = Static<typeof ViewArtifactSchema>;
 export type ArtifactVersion = Static<typeof ArtifactVersionSchema>;
 export type SessionArtifact = Static<typeof SessionArtifactSchema>;
 export type SessionArtifactList = Static<typeof SessionArtifactListSchema>;

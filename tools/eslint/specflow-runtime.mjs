@@ -22,6 +22,7 @@ const runtimeFeatures = [
   'docs',
   'documents',
   'git',
+  'page-pictures',
   'session-associations',
   'sessions',
   'settings',

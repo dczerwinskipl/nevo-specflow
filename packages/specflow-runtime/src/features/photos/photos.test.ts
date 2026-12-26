@@ -1,0 +1,320 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { PagePictures } from '../page-pictures';
+import type { PhotoNetwork } from './network';
+import { createPhotos } from './photos';
+import { wordsOf } from './wikimedia-commons';
+
+const signal = new AbortController().signal;
+
+/** The start of a JPEG that says this size. */
+const jpeg = (width: number, height: number) => {
+  const frame = Buffer.from([0xff, 0xc0, 0, 17, 8, 0, 0, 0, 0, 3]);
+  frame.writeUInt16BE(height, 5);
+  frame.writeUInt16BE(width, 7);
+
+  return Buffer.concat([
+    Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0]),
+    frame,
+    Buffer.alloc(16),
+  ]);
+};
+
+/** As https://www.pexels.com/api/documentation writes a photograph. */
+const pexelsPhoto = (changes: object = {}) => ({
+  id: 2014422,
+  width: 3024,
+  height: 3024,
+  url: 'https://www.pexels.com/photo/brown-rocks-during-golden-hour-2014422/',
+  photographer: 'Joey Farina',
+  photographer_url: 'https://www.pexels.com/@joey',
+  photographer_id: 680589,
+  avg_color: '#978E82',
+  src: {
+    original: 'https://images.pexels.com/photos/2014422/pexels-photo-2014422.jpeg',
+    medium:
+      'https://images.pexels.com/photos/2014422/pexels-photo-2014422.jpeg?auto=compress&cs=tinysrgb&h=350',
+  },
+  liked: false,
+  alt: 'Brown Rocks During Golden Hour',
+  ...changes,
+});
+
+/** As the API of Wikimedia Commons answered on 2026-12-26, shortened. */
+const commonsPhoto = (pageid: number, facts: object = {}, info: object = {}) => ({
+  pageid,
+  ns: 6,
+  title: 'File:Lobby hall with couches.jpg',
+  index: pageid,
+  imageinfo: [
+    {
+      width: 6217,
+      height: 3497,
+      thumburl: `https://thumb.wikimedia.org/wikipedia/commons/thumb/7/71/${String(pageid)}.jpg/330px-a.jpg?utm_source=commons.wikimedia.org`,
+      url: 'https://upload.wikimedia.org/wikipedia/commons/7/71/a.jpg',
+      descriptionurl: `https://commons.wikimedia.org/wiki/File:${String(pageid)}.jpg`,
+      extmetadata: {
+        Artist: {
+          value:
+            '<a href="//commons.wikimedia.org/wiki/User:Basile_Morin" title="User:Basile Morin">Basile Morin</a>',
+        },
+        LicenseShortName: { value: 'CC BY-SA 4.0' },
+        LicenseUrl: { value: 'https://creativecommons.org/licenses/by-sa/4.0' },
+        License: { value: 'cc-by-sa-4.0' },
+        ...facts,
+      },
+      mime: 'image/jpeg',
+      ...info,
+    },
+  ],
+});
+
+let key: string | undefined;
+let answers: (url: URL) => { status?: number; json?: unknown; data?: Buffer };
+const get = vi.fn<PhotoNetwork['get']>((address) => {
+  const { status = 200, json, data } = answers(new URL(address));
+
+  return Promise.resolve({ status, data: data ?? Buffer.from(JSON.stringify(json ?? {})) });
+});
+const take = vi.fn<PagePictures['take']>();
+const photos = createPhotos({
+  key: () => ({ name: 'PEXELS_API_KEY', value: key }),
+  pictures: { take },
+  network: { get },
+});
+const search = (asked: object = {}) =>
+  photos.search({ query: 'hotel lobby', page: 1, ...asked }, signal);
+const refusal = (work: Promise<unknown>) =>
+  work.then(
+    () => 'answered',
+    (error: Error) => `${error.name}: ${error.message}`,
+  );
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  key = undefined;
+  take.mockResolvedValue({
+    report: {
+      height: 500,
+      contentWidth: 960,
+      tooWide: [],
+      scrolling: [],
+      brokenImages: [],
+      left: false,
+    },
+    sizedByWindow: false,
+    parts: 1,
+    pictures: [{ data: Buffer.from('sheet'), mediaType: 'image/jpeg' }],
+  });
+});
+
+describe('photographs from Pexels', () => {
+  beforeEach(() => {
+    key = 'the-key';
+  });
+
+  it('are searched with the key, and shown on one numbered sheet', async () => {
+    answers = ({ hostname }) =>
+      hostname === 'api.pexels.com'
+        ? {
+            json: { photos: [pexelsPhoto()], next_page: 'https://api.pexels.com/v1/search?page=2' },
+          }
+        : { data: jpeg(350, 350) };
+    const found = await search({ orientation: 'square', color: 'ff0000' });
+    expect(found).toEqual({
+      source: 'Pexels',
+      photos: [
+        {
+          id: 'pexels:2014422',
+          title: 'Brown Rocks During Golden Hour',
+          width: 3024,
+          height: 3024,
+          credit: {
+            source: 'Pexels',
+            page: 'https://www.pexels.com/photo/brown-rocks-during-golden-hour-2014422/',
+            author: 'Joey Farina',
+            licence: 'Pexels License',
+            licencePage: 'https://www.pexels.com/license/',
+          },
+        },
+      ],
+      sheet: { data: Buffer.from('sheet'), mediaType: 'image/jpeg' },
+      more: true,
+      remarks: [],
+    });
+    const [url, options] = get.mock.calls[0]!;
+    expect(Object.fromEntries(new URL(url).searchParams)).toEqual({
+      query: 'hotel lobby',
+      page: '1',
+      per_page: '12',
+      orientation: 'square',
+      color: '#ff0000',
+    });
+    expect(options.headers).toEqual({ Authorization: 'the-key' });
+    // The key goes to the API alone, never to the host of the pictures.
+    expect(get.mock.calls[1]![1].headers).toBeUndefined();
+    expect(take.mock.calls[0]![0].document.body).toContain('<b>1</b><img alt="" src="data:image/');
+  });
+
+  it('are fetched in the wanted width, never a larger one than the original', async () => {
+    answers = ({ hostname }) =>
+      hostname === 'api.pexels.com'
+        ? { json: pexelsPhoto({ width: 1500 }) }
+        : { data: jpeg(1500, 1500) };
+    const photo = await photos.fetch('pexels:2014422', 1600, signal);
+    expect(photo).toMatchObject({ mediaType: 'image/jpeg', width: 1500, height: 1500 });
+    expect(get.mock.calls.map(([url]) => url)).toEqual([
+      'https://api.pexels.com/v1/photos/2014422',
+      'https://images.pexels.com/photos/2014422/pexels-photo-2014422.jpeg?auto=compress&cs=tinysrgb&w=1500',
+    ]);
+  });
+
+  it('without an author, or from another host, are no answer', async () => {
+    const photo = pexelsPhoto();
+    answers = () => ({
+      json: {
+        photos: [
+          pexelsPhoto({ photographer: ' ' }),
+          pexelsPhoto({ url: 'https://evil.test/' }),
+          pexelsPhoto({ src: { ...photo.src, medium: 'http://127.0.0.1/a.jpg' } }),
+          null,
+        ],
+      },
+    });
+    expect((await search()).photos).toEqual([]);
+    answers = () => ({ json: pexelsPhoto({ photographer: undefined }) });
+    expect(await refusal(photos.fetch('pexels:1', 1600, signal))).toContain('no author');
+  });
+
+  it('say what is wrong with the key and with too many requests, and never the key', async () => {
+    for (const [status, reason] of [
+      [401, 'refused the key in PEXELS_API_KEY'],
+      [429, 'no more requests for now'],
+      [500, 'an error (500)'],
+    ] as const) {
+      answers = () => ({ status });
+      const message = await refusal(search());
+      expect(message).toContain(reason);
+      expect(message).not.toContain('the-key');
+    }
+  });
+});
+
+describe('photographs from Wikimedia Commons', () => {
+  it('serve without a key, only those with an author and a free licence', async () => {
+    answers = ({ hostname }) =>
+      hostname === 'commons.wikimedia.org'
+        ? {
+            json: {
+              continue: { gsroffset: 30 },
+              query: {
+                pages: [
+                  commonsPhoto(9),
+                  commonsPhoto(2, { License: { value: 'fair use' } }),
+                  commonsPhoto(3, { License: undefined }),
+                  commonsPhoto(4, { Artist: { value: '<i>Unknown author</i>' } }),
+                  commonsPhoto(5, { Artist: undefined }),
+                  commonsPhoto(6, { NonFree: { value: 'true' } }),
+                  commonsPhoto(7, {}, { mime: 'image/tiff' }),
+                  commonsPhoto(8, { License: { value: 'cc-by-nc-4.0' } }),
+                  commonsPhoto(1, {
+                    License: { value: 'cc0' },
+                    LicenseShortName: { value: 'CC0' },
+                  }),
+                ],
+              },
+            },
+          }
+        : { data: jpeg(330, 186) };
+    const found = await search({ color: 'green', query: 'incategory:x "lobby"' });
+    expect(found.photos.map(({ id }) => id)).toEqual(['commons:1', 'commons:9']);
+    expect(found.photos[1]!.credit).toEqual({
+      source: 'Wikimedia Commons',
+      page: 'https://commons.wikimedia.org/wiki/File:9.jpg',
+      author: 'Basile Morin',
+      licence: 'CC BY-SA 4.0',
+      licencePage: 'https://creativecommons.org/licenses/by-sa/4.0',
+    });
+    expect(found).toMatchObject({ missingKey: 'PEXELS_API_KEY', more: true });
+    expect(found.remarks).toEqual([expect.stringContaining('no search by colour')]);
+    expect(new URL(get.mock.calls[0]![0]).searchParams.get('gsrsearch')).toBe(
+      'incategory x  lobby  filemime:image/jpeg filew:>1200',
+    );
+  });
+
+  it('are fetched in a width the service makes, and checked again', async () => {
+    answers = ({ hostname }) =>
+      hostname === 'commons.wikimedia.org'
+        ? { json: { query: { pages: [commonsPhoto(7)] } } }
+        : { data: jpeg(1920, 1080) };
+    expect(await photos.fetch('commons:7', 1600, signal)).toMatchObject({
+      id: 'commons:7',
+      title: 'Lobby hall with couches',
+      width: 1920,
+      height: 1080,
+    });
+    expect(new URL(get.mock.calls[0]![0]).searchParams.get('iiurlwidth')).toBe('1920');
+
+    answers = () => ({
+      json: { query: { pages: [commonsPhoto(7, { License: { value: 'copyrighted' } })] } },
+    });
+    expect(await refusal(photos.fetch('commons:7', 1600, signal))).toContain('free licence');
+  });
+
+  it('are what their bytes say, whatever the service calls them', async () => {
+    for (const [data, reason] of [
+      [Buffer.from('<svg onload="alert(1)"/>'), 'no JPEG or PNG'],
+      [Buffer.from([0xff, 0xd8, 0xff, 0xd9]), 'no JPEG or PNG'],
+      [jpeg(20_000, 20_000), 'too many pixels'],
+    ] as const) {
+      answers = ({ hostname }) =>
+        hostname === 'commons.wikimedia.org'
+          ? { json: { query: { pages: [commonsPhoto(7)] } } }
+          : { data };
+      expect(await refusal(photos.fetch('commons:7', 1600, signal))).toContain(reason);
+    }
+  });
+
+  it('come as a list when no browser draws the sheet, and as nothing for a damaged answer', async () => {
+    answers = ({ hostname }) =>
+      hostname === 'commons.wikimedia.org'
+        ? { json: { query: { pages: [commonsPhoto(1)] } } }
+        : { data: jpeg(330, 186) };
+    take.mockRejectedValueOnce(new Error('no browser'));
+    const found = await search();
+    expect(found.sheet).toBeUndefined();
+    expect(found.remarks).toEqual([expect.stringContaining('no picture of them')]);
+
+    answers = () => ({ data: Buffer.from('<html>') });
+    expect((await search()).photos).toEqual([]);
+  });
+
+  it('a photograph of Pexels needs the key again', async () => {
+    expect(await refusal(photos.fetch('pexels:1', 1600, signal))).toContain('PEXELS_API_KEY');
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('end in time', async () => {
+    const slow = createPhotos({
+      key: () => ({ name: 'KEY', value: undefined }),
+      pictures: { take },
+      limitMs: 20,
+      network: {
+        get: (_url, options) =>
+          new Promise((_resolve, reject) => {
+            options.signal.addEventListener('abort', () => {
+              reject(options.signal.reason as Error);
+            });
+          }),
+      },
+    });
+    expect(await refusal(slow.search({ query: 'a', page: 1 }, signal))).toContain('too slow');
+  });
+});
+
+it('reads the words of a field that is written as HTML', () => {
+  expect(wordsOf('<b>Ann&nbsp;&amp; Bob</b>\n<script>x</script>&#65;&#x42;&bogus;', 99)).toBe(
+    'Ann & Bob AB&bogus;',
+  );
+  expect(wordsOf('word '.repeat(100), 20)).toBe('word word word…');
+});

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { ARTIFACT_FRAME_SANDBOX } from '@nevo/specflow-contracts/sessions';
 
 import { ARTIFACT_FRAME_SCRIPT } from './frame-script';
+import { createEmbedding, type EmbeddedPictures } from './pictures';
 
 /** What agent HTML may load: nothing by address. `eval`, WebAssembly and workers stay off. */
 const CONTENT_POLICY =
@@ -32,6 +33,8 @@ const protectiveHeaders = (policy: string) => ({
 export interface HtmlContent {
   readonly content: Buffer;
   readonly styles: Buffer | undefined;
+  /** What the content and the styles refer to as pictures. */
+  readonly pictures?: EmbeddedPictures;
 }
 
 export interface HtmlAnswer {
@@ -43,8 +46,10 @@ export interface HtmlAnswer {
 const textOf = (data: Buffer) => data.toString('utf8').replace(/^\uFEFF/u, '');
 
 /** A browser merges a complete document after this prefix, so the content is not parsed here. */
-function composed({ content, styles }: HtmlContent): string {
-  return `${HEAD}<script>${ARTIFACT_FRAME_SCRIPT}</script><style>${BASE_STYLE}</style>${styles ? `<style>${textOf(styles)}</style>` : ''}${textOf(content)}`;
+function composed({ content, styles, pictures }: HtmlContent): string {
+  const embedded = createEmbedding(pictures);
+
+  return `${HEAD}<script>${ARTIFACT_FRAME_SCRIPT}</script><style>${BASE_STYLE}</style>${styles ? `<style>${embedded(textOf(styles))}</style>` : ''}${embedded(textOf(content))}`;
 }
 
 function answer(body: string, headers: Record<string, string>): HtmlAnswer {
@@ -62,7 +67,7 @@ export function framedHtml(html: HtmlContent): HtmlAnswer {
 }
 
 /** One file with the styles in it, as a document of the project: the content itself without styles. */
-export function htmlFile({ content, styles }: HtmlContent): Buffer {
+export function htmlFile({ content, styles }: Omit<HtmlContent, 'pictures'>): Buffer {
   return styles
     ? Buffer.from(
         `<!doctype html><meta charset="utf-8"><style>${textOf(styles)}</style>${textOf(content)}`,

@@ -174,14 +174,6 @@ function remoteLines(state: RepositoryRemoteState): string[] {
 
 type PublishedBranch = NonNullable<Exclude<BranchRemoteState, { readonly remote: null }>['branch']>;
 
-const RELATIONS = {
-  unpublished: 'not on the remote yet',
-  'in-sync': 'in sync with the remote',
-  'to-push': 'ahead of the remote',
-  'to-pull': 'behind the remote',
-  diverged: 'diverged from the remote',
-} as const;
-
 function branchRemoteLines(state: BranchRemoteState): string[] {
   const lines = remoteLines(state);
   if (state.remote === null) {
@@ -192,16 +184,16 @@ function branchRemoteLines(state: BranchRemoteState): string[] {
   if (integration?.local) {
     const { ahead, behind } = integration.local;
     lines.push(
-      `Local ${integration.branch} against ${integration.ref}: ahead by ${String(ahead)}, behind by ${String(behind)}`,
+      `Local ${integration.branch}: ${String(ahead)} ahead of ${integration.ref}, ${String(behind)} behind`,
     );
   }
 
   if (branch) {
-    lines.push(relationLine(branch));
+    lines.push(relationLine(branch, state.remote.name));
   }
 
   if (state.activity === 'pushing') {
-    lines.push('A push of this branch is running.');
+    lines.push('A push is running.');
   }
 
   if (branch?.state !== 'in-sync' && state.blockers.length > 0) {
@@ -211,39 +203,63 @@ function branchRemoteLines(state: BranchRemoteState): string[] {
   return lines;
 }
 
-function relationLine(branch: PublishedBranch): string {
-  const { outgoing, incoming } = branch;
+function relationLine(
+  { name, state, outgoing, incoming }: PublishedBranch,
+  remote: string,
+): string {
   const total = outgoing.code + outgoing.records;
+  const toPush = `to push: ${String(outgoing.code)} with code, ${String(outgoing.records)} with records`;
+  const lines: Readonly<Record<PublishedBranch['state'], string>> = {
+    unpublished: `not on ${remote} yet, ${toPush}`,
+    'in-sync': `in sync with ${remote}`,
+    'to-push':
+      total === 0 ? `${remote} has its commits on another branch, a push moves this one` : toPush,
+    'to-pull': `new commits on ${remote}: ${String(incoming.total)}`,
+    diverged: `diverged from ${remote}, commits only there: ${String(incoming.total)}, only here: ${String(total)}`,
+  };
 
-  return branch.state === 'to-push' && total === 0
-    ? `${branch.name}: ${RELATIONS['to-push']}; the remote has its commits on another branch, a push only moves this one`
-    : `${branch.name}: ${RELATIONS[branch.state]}; to push ${String(total)} commits ` +
-        `(${String(outgoing.code)} code, ${String(outgoing.records)} SpecFlow records), to pull ${String(incoming.total)}`;
+  return `${name}: ${lines[state]}`;
 }
 
-const NOT_MOVED: Readonly<Record<Extract<FastForward, { moved: false }>['reason'], string>> = {
-  'up-to-date': 'it has every commit of the remote already.',
-  'not-on-remote': 'the remote has no branch of this name.',
-  'no-local-branch': 'there is no local branch to move.',
-  'on-integration-branch':
-    'the Specification is on the integration branch. Pull that one with --integration.',
-  'own-commits': 'it has commits the remote does not have. Merge the two branches with Git.',
-  dirty:
-    'its checkout has uncommitted files or an unfinished Git operation. Commit or finish them first.',
-  busy: 'an agent or another SpecFlow operation holds it. Wait for it to end.',
-};
+function notMoved(
+  reason: Extract<FastForward, { moved: false }>['reason'],
+  specId: string | undefined,
+): string {
+  switch (reason) {
+    case 'up-to-date':
+      return 'up to date.';
+    case 'not-on-remote':
+      return 'not on the remote.';
+    case 'no-local-branch':
+      return 'there is no local branch.';
+    case 'on-integration-branch':
+      return 'this is the integration branch. Use --integration.';
+    case 'own-commits':
+      return specId === undefined
+        ? 'has commits that are not on the remote.'
+        : `diverged from the remote. Run "nevo-specflow specs branch update ${specId} --upstream".`;
+    case 'dirty':
+      return 'there are uncommitted changes. Commit or discard them.';
+    case 'busy':
+      return 'an agent or another operation is still working.';
+  }
+}
 
-function pullLines(branch: string, result: FastForward, fetchFailed: boolean): string[] {
+function pullLines(
+  branch: string,
+  result: FastForward,
+  state: RepositoryRemoteState,
+  specId?: string,
+): string[] {
   return [
-    ...(fetchFailed ? ['The fetch failed; the last fetched state was used.'] : []),
+    ...(state.remote !== null && state.fetch?.failure !== undefined
+      ? ['The fetch failed. Using the last fetched state.']
+      : []),
     result.moved
-      ? `${branch} moved from ${result.from.slice(0, 12)} to ${result.to.slice(0, 12)}.`
-      : `${branch} was not moved: ${NOT_MOVED[result.reason]}`,
+      ? `${branch}: moved from ${result.from.slice(0, 12)} to ${result.to.slice(0, 12)}.`
+      : `${branch}: ${notMoved(result.reason, specId)}`,
   ];
 }
-
-const fetchFailed = (state: RepositoryRemoteState): boolean =>
-  state.remote !== null && state.fetch?.failure !== undefined;
 
 function updateRefusalLines({ details }: BranchUpdateError): string[] {
   const blockers = details.blockers as readonly BranchUpdateBlocker[] | undefined;
@@ -264,7 +280,7 @@ function remoteRefusalLines({ details }: BranchRemoteError): string[] {
     ...(detail ? indented(detail) : []),
     ...(failure?.detail ? indented(failure.detail) : []),
     ...(state !== undefined && state.remote !== null && state.branch
-      ? [relationLine(state.branch)]
+      ? [relationLine(state.branch, state.remote.name)]
       : []),
   ];
 }
@@ -386,9 +402,7 @@ export function createBranchCommand(context: BranchCommandContext): Command {
 
   branch
     .command('fetch')
-    .description(
-      "Fetch the branches of the project's remote; changes no local branch and never asks for credentials",
-    )
+    .description("Fetch from the project's remote; changes no local branch")
     .option('--project-root <path>', 'Require this verified Project Home root')
     .option('--json', 'Output machine-readable result')
     .action(async (options: CommonOptions) => {
@@ -403,9 +417,7 @@ export function createBranchCommand(context: BranchCommandContext): Command {
 
   branch
     .command('push')
-    .description(
-      "Push the branch to the branch of the same name on the project's remote; never forces, and runs your pre-push hook",
-    )
+    .description("Push the branch to the project's remote, never with force")
     .argument('<spec-id>', 'Canonical Specification UUID')
     .option('--publish', 'Confirm the first push: it creates the branch on the remote')
     .option('--project-root <path>', 'Require this verified Project Home root')
@@ -419,9 +431,7 @@ export function createBranchCommand(context: BranchCommandContext): Command {
           ...(options.publish ? { publish: true } : {}),
         });
         print(options.json, result, () => [
-          result.pushed
-            ? `Pushed ${result.commit.slice(0, 12)}.`
-            : `Nothing to push: the remote has ${result.commit.slice(0, 12)}.`,
+          result.pushed ? `Pushed ${result.commit.slice(0, 12)}.` : 'Nothing to push.',
           ...branchRemoteLines(result.state),
         ]);
       });
@@ -430,7 +440,7 @@ export function createBranchCommand(context: BranchCommandContext): Command {
   branch
     .command('pull')
     .description(
-      "Fast-forward the branch, or with --integration the project's local integration branch, to the remote; never merges",
+      'Fast-forward the branch, or with --integration the local integration branch, to the remote',
     )
     .argument('[spec-id]', 'Canonical Specification UUID')
     .option('--integration', 'Pull the local integration branch of the project')
@@ -451,7 +461,7 @@ export function createBranchCommand(context: BranchCommandContext): Command {
           if (specId === undefined) {
             const pulled = await pullIntegrationBranch(engine);
             print(options.json, pulled, () =>
-              pullLines(pulled.branch, pulled.result, fetchFailed(pulled.state)),
+              pullLines(pulled.branch, pulled.result, pulled.state),
             );
 
             return;
@@ -462,7 +472,7 @@ export function createBranchCommand(context: BranchCommandContext): Command {
             head: await currentHead(engine, specId),
           });
           print(options.json, pulled, () => [
-            ...pullLines('The branch', pulled.result, fetchFailed(pulled.state)),
+            ...pullLines('Branch', pulled.result, pulled.state, specId),
             ...branchRemoteLines(pulled.state),
           ]);
         });

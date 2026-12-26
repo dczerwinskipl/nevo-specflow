@@ -25,9 +25,9 @@ export async function pushBlockers(
     return [
       {
         kind: 'branch-detached',
-        summary: 'The checkout is not on a branch (detached HEAD).',
-        reason: 'A push sends a branch.',
-        remedy: 'Check out the Specification branch, then push.',
+        summary: 'The checkout is not on a branch.',
+        reason: 'Only a branch can be pushed.',
+        remedy: 'Check out the Specification branch.',
       },
     ];
   }
@@ -37,17 +37,17 @@ export async function pushBlockers(
   if ('missing' in integration) {
     blockers.push({
       kind: 'integration-target-missing',
-      summary: 'No integration branch is set for this Specification.',
-      reason: 'SpecFlow never pushes the integration branch, so it has to know which one it is.',
-      remedy: 'Set git.integrationTargetBranch in the project configuration, then push.',
+      summary: 'No integration branch is set.',
+      reason: 'SpecFlow does not push that branch, so it must know which one it is.',
+      remedy: 'Set git.integrationTargetBranch.',
       repository: integration.missing,
     });
   } else if (branch === integration.branch || branch === policy.integrationTargetBranch) {
     blockers.push({
       kind: 'on-integration-branch',
-      summary: `This Specification is on ${branch} itself.`,
-      reason: 'SpecFlow does not push an integration branch.',
-      remedy: 'Push it with Git yourself, or move the work to a branch of its own.',
+      summary: `The Specification is on ${branch}.`,
+      reason: 'SpecFlow does not push the integration branch.',
+      remedy: 'Push it with Git.',
       branch,
     });
   }
@@ -56,9 +56,9 @@ export async function pushBlockers(
   if (refusal !== undefined) {
     blockers.push({
       kind: 'branch-protected',
-      summary: `SpecFlow does not push ${branch}.`,
-      reason: `The project configuration protects it (git.commits: ${refusal}).`,
-      remedy: 'Push it with Git yourself, or change git.commits.',
+      summary: `${branch} is protected.`,
+      reason: `git.commits: ${refusal}.`,
+      remedy: 'Push it with Git, or change git.commits.',
       branch,
     });
   }
@@ -67,8 +67,8 @@ export async function pushBlockers(
     blockers.push({
       kind: 'push-target-differs',
       summary: `Git would push to another repository than ${remote.name}.`,
-      reason: `The push URL of ${remote.name} is not its fetch URL.`,
-      remedy: 'Check "git remote -v" and correct the push URL.',
+      reason: 'Its push URL is not its fetch URL.',
+      remedy: 'Check git remote -v.',
     });
   }
 

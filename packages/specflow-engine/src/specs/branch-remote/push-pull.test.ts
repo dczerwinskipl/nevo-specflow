@@ -146,7 +146,7 @@ describe('pushBranch', () => {
     published = [older, older];
     await expect(pushBranch(engine, request)).rejects.toMatchObject({
       code: 'PUSH_FAILED',
-      message: expect.stringContaining('origin does not have the commit') as string,
+      message: 'The push to origin failed.',
     });
   });
 

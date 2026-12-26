@@ -84,10 +84,7 @@ export async function pullBranch(
     }
 
     if (head !== request.head) {
-      throw new BranchRemoteError(
-        'PULL_STALE',
-        'The branch has other commits than the ones you saw. Check them, then pull again.',
-      );
+      throw new BranchRemoteError('PULL_STALE', 'The branch has changed. Check it and pull again.');
     }
 
     if (branch === policy.integrationTargetBranch) {
@@ -119,7 +116,7 @@ export async function pullIntegrationBranch(
   if (policy.enabled && branch === undefined) {
     throw branchUpdateError(
       'BRANCH_UPDATE_UNAVAILABLE',
-      'No integration branch is set. Set git.integrationTargetBranch in the project configuration.',
+      'No integration branch is set. Set git.integrationTargetBranch.',
     );
   }
 
@@ -254,7 +251,7 @@ async function moveRef(home: string, branch: string, from: string, to: string): 
   if (exitCode !== 0) {
     throw new GitCapabilityError(
       'GIT_OPERATION_FAILED',
-      `Git could not move ${branch}: it changed meanwhile, or another Git process holds it.`,
+      `Another process changed ${branch}. Pull again.`,
     );
   }
 }

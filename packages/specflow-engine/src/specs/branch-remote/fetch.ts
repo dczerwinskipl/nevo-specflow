@@ -89,10 +89,7 @@ export async function fetchProjectRemote(
 ): Promise<RepositoryRemoteState> {
   const { policy } = await readProjectGitPolicy(engine.context);
   if (!policy.enabled) {
-    throw branchUpdateError(
-      'BRANCH_UPDATE_GIT_OFF',
-      'Git is off for this project: there is nothing to fetch. Turn Git on to use it.',
-    );
+    throw branchUpdateError('BRANCH_UPDATE_GIT_OFF', 'Git is off for this project.');
   }
 
   const remote = await projectRemote(engine, policy);

@@ -88,7 +88,7 @@ describe('specs branch', () => {
     await branch.parseAsync(['status', SPEC], { from: 'user' });
 
     expect(stdout.at(-1)).toBe(
-      'feature/a: ahead of the remote; the remote has its commits on another branch, a push only moves this one',
+      'feature/a: origin has its commits on another branch, a push moves this one',
     );
   });
 
@@ -123,9 +123,7 @@ describe('specs branch', () => {
     const { branch, stdout } = command();
     await branch.parseAsync(['pull', '--integration'], { from: 'user' });
 
-    expect(stdout).toEqual([
-      'main was not moved: it has commits the remote does not have. Merge the two branches with Git.',
-    ]);
+    expect(stdout).toEqual(['main: has commits that are not on the remote.']);
   });
 
   it('updates against the current preview, with the start point and its confirmations', async () => {

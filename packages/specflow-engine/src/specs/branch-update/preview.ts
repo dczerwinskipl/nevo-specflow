@@ -646,8 +646,8 @@ async function integrationSource(
       blocker(
         'integration-branch-not-found',
         `There is no branch ${integration.branch}.`,
-        'Neither the remote, as of the last fetch, nor this repository has it.',
-        `Fetch, or create ${integration.branch} locally, then update.`,
+        'Neither the remote nor this repository has it.',
+        'Fetch, or create it locally.',
         { branch: integration.branch },
       ),
     );
@@ -659,7 +659,7 @@ async function integrationSource(
         'on-integration-branch',
         `This Specification is on ${branch} itself.`,
         'An update merges the integration branch into another branch.',
-        'To bring in what the remote has, pull it: "nevo-specflow specs branch pull --integration".',
+        'Pull the integration branch instead.',
         { branch },
       ),
     );
@@ -690,7 +690,7 @@ async function upstreamSource(
           'not-on-remote',
           `${branch} is not on the remote.`,
           'There is nothing to merge.',
-          'Push the branch first, or fetch if someone else pushed it.',
+          'Push the branch, or fetch.',
           { branch },
         ),
       ],
@@ -809,10 +809,10 @@ export async function previewForTarget(
         blockers.push(
           blocker(
             'spec-records-changed',
-            `${integrationName(integration)} changed this checkout's own Specification records.`,
+            `${integrationName(integration)} changed this Specification's own records.`,
             'SpecFlow does not merge its own execution state and documents from another branch.',
             from === 'upstream'
-              ? 'Merge with Git yourself.'
+              ? 'Merge with Git.'
               : 'Undo those changes on the integration branch, or merge with Git yourself.',
             { paths: named(records) },
           ),

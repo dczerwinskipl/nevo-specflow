@@ -46,22 +46,22 @@ export async function pushBranch(
   const target = await resolveBranchUpdateTarget(engine, request.specId);
   const remote = await projectRemote(engine, target.policy);
   if (remote === undefined) {
-    throw new BranchRemoteError(
-      'PUSH_NO_REMOTE',
-      'This project has no Git remote. Add one with "git remote add", then push.',
-    );
+    throw new BranchRemoteError('PUSH_NO_REMOTE', 'The project has no Git remote.');
   }
 
   return whilePushing(
     target,
     () => push(engine, target, remote, request),
-    () =>
-      new BranchRemoteError(
-        'PUSH_BUSY',
-        'This branch is being pushed already. Wait for that push to end.',
-      ),
+    () => new BranchRemoteError('PUSH_BUSY', 'The branch is being pushed already.'),
   );
 }
+
+const NOT_REACHED: Readonly<Record<RemoteFailure['kind'], (remote: string) => string>> = {
+  unreachable: (remote) => `Cannot reach ${remote}.`,
+  auth: (remote) => `Git has no access to ${remote}. Sign in and push again.`,
+  timeout: (remote) => `${remote} did not answer in time.`,
+  other: (remote) => `Fetching from ${remote} failed.`,
+};
 
 async function push(
   engine: SpecFlowEngine,
@@ -73,39 +73,34 @@ async function push(
   const state = () => readTargetRemoteState(engine, target);
   const { branch, commit } = await pinCommit(engine, target, remote);
   if (commit !== request.head) {
-    throw new BranchRemoteError(
-      'PUSH_STALE',
-      'The branch has other commits than the ones you saw. Check them, then push again.',
-      { state: await state() },
-    );
+    throw new BranchRemoteError('PUSH_STALE', 'The branch has changed. Check it and push again.', {
+      state: await state(),
+    });
   }
 
   const published = remoteBranchRef(remote.name, branch);
-  const name = `${remote.name}/${branch}`;
 
   const fetched = await fetchProjectRemote(engine, { fresh: true });
   const unreachable = fetched.remote === null ? undefined : fetched.fetch?.failure;
   if (unreachable !== undefined) {
-    throw new BranchRemoteError(
-      'PUSH_FAILED',
-      `${remote.name} could not be fetched (${unreachable.kind}), so nothing was pushed.`,
-      { failure: unreachable, state: await state() },
-    );
+    throw new BranchRemoteError('PUSH_FAILED', NOT_REACHED[unreachable.kind](remote.name), {
+      failure: unreachable,
+      state: await state(),
+    });
   }
 
   const theirs = await resolveCommit(root, published);
   if (theirs === undefined && request.publish !== true) {
     throw new BranchRemoteError(
       'PUSH_CONFIRMATION_REQUIRED',
-      `${remote.name} does not have ${branch} yet. The first push publishes its commits to everyone ` +
-        'who can read the remote: confirm it with "publish".',
+      `The branch is not on ${remote.name} yet. Confirm with "publish" to create it there.`,
       { state: await state() },
     );
   }
 
   const sides = theirs === undefined ? undefined : await aheadBehind(root, commit, theirs);
   if (sides !== undefined && sides.behind > 0) {
-    throw movedOnRemote(name, await state());
+    throw movedOnRemote(remote.name, await state());
   }
 
   if (sides?.ahead === 0) {
@@ -118,9 +113,7 @@ async function push(
 
     throw new BranchRemoteError(
       'PUSH_REFUSED',
-      hook
-        ? "The repository's pre-push hook failed, so nothing was pushed. Fix what it reports, then push again."
-        : `${remote.name} refused the push. Its message says why.`,
+      hook ? 'The pre-push hook stopped the push.' : `${remote.name} refused the push.`,
       { refusedBy: result.by, detail: result.detail, state: await state() },
     );
   }
@@ -148,7 +141,7 @@ async function push(
   }
 
   if (result.kind === 'non-fast-forward') {
-    throw movedOnRemote(name, await state());
+    throw movedOnRemote(remote.name, await state());
   }
 
   throw notPushed(remote.name, result.failure, await state());
@@ -176,12 +169,10 @@ function pinCommit(
   });
 }
 
-function movedOnRemote(name: string, state: BranchRemoteState): BranchRemoteError {
-  return new BranchRemoteError(
-    'PUSH_REJECTED',
-    `${name} has commits this branch does not have, so nothing was pushed. Bring them in first.`,
-    { state },
-  );
+function movedOnRemote(remote: string, state: BranchRemoteState): BranchRemoteError {
+  return new BranchRemoteError('PUSH_REJECTED', `${remote} has new commits. Pull them first.`, {
+    state,
+  });
 }
 
 function notPushed(
@@ -191,8 +182,8 @@ function notPushed(
 ): BranchRemoteError {
   const unverified = state.remote !== null && state.fetch?.failure !== undefined;
   const message = unverified
-    ? `The push to ${remote} failed (${failure.kind}), and ${remote} could not be asked whether it arrived. Fetch to see it.`
-    : `The push to ${remote} failed (${failure.kind}): ${remote} does not have the commit.`;
+    ? `The push failed, and ${remote} cannot be asked whether it arrived. Fetch to see.`
+    : `The push to ${remote} failed.`;
 
   return new BranchRemoteError('PUSH_FAILED', message, { failure, state });
 }

@@ -187,13 +187,15 @@ is in the tool inventory. An account or model for which Claude does not offer th
   user name or password; loopback, private, link-local, shared (`100.64.0.0/10`), unspecified and other
   special-purpose addresses in every notation; IPv6 outside the public range; the networks this computer
   is in; `localhost`, names without a dot, `*.local`, `*.localhost`, `*.internal`, `*.lan` and
-  `*.home.arpa`; a name of which any address is one of these, or that does not resolve in 5 seconds.
+  `*.home.arpa`; a name of which any address is one of these, or that does not resolve in 5 seconds; a
+  name whose variant with or without `www.` has such an address (one that does not resolve is no reason).
 - **Redirects** (measured with 2.1.355): Claude itself follows only one that keeps scheme, port and
   host, or adds or removes `www.`. Any other target comes back to the agent as text, and opening it is
   a new call that is judged again.
-- **What the check cannot see:** the request itself. A name whose addresses change between the check and
-  the request, or the `www.` variant of a checked name, could lead to a local service. WebFetch always
-  uses TLS (it upgrades `http`), so that service would also need a certificate valid for the name.
+- **What the check cannot see:** the request itself. The owner of a name can change its addresses between
+  the check and the request, so that it leads to a local service. WebFetch always uses TLS (it upgrades
+  `http`), so that local service would have to present a certificate this computer trusts for the
+  attacker's own name.
 - Claude sends the host name of each page to Anthropic before it opens it.
 
 ## Native context and dispatch

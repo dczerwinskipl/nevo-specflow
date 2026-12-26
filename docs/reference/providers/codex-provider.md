@@ -114,7 +114,9 @@ A Turn that may use the web (`webAllowed`, see
   when Codex reports it and does not judge its address.
 - The sandbox and the network of commands do not change.
 - Codex shows its model no instructions of an MCP server, so the rule for untrusted pages and private
-  data goes into `developerInstructions` of `thread/start` and `thread/resume`.
+  data goes into `developerInstructions`. A new thread has it from its start. A thread that began before
+  SpecFlow sent the rule gets the web on resume without it: Codex keeps the instructions the thread
+  started with.
 - Codex reports a search and an opened page as the same `webSearch` item. The conversation shows both as
   use of the web, with the query or the address of the page.
 
@@ -123,8 +125,9 @@ A Turn that may use the web (`webAllowed`, see
 - Supported login: the installed CLI's ChatGPT file login. API-key and machine-managed
   authentication are unavailable.
 - **Only the original CLI owns refresh authority.** The private home receives current access/ID
-  tokens and an empty refresh token; each inspection replaces the older private snapshot. The
-  adapter never rotates or writes back the source login.
+  tokens and an empty refresh token; an inspection replaces a private snapshot that differs. Inspections
+  at the same moment write one after the other, because Windows refuses two replacements of one file at
+  once. The adapter never rotates or writes back the source login.
 - Access-token expiry, when present, is checked before launch with a one-minute margin; this is an
   availability hint, not local JWT authentication.
 - Context scope binds the selected account/workspace and the stable ChatGPT user identity; token

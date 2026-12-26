@@ -130,10 +130,17 @@ is available in every mode, read-only and Plan included, without a question for 
 - A page MUST NOT be a way into this computer or its network. Where the provider opens pages from this
   computer, the Runtime judges the address before the call runs and refuses what is not a public
   `http(s)` page. A page tool whose calls the Runtime cannot judge stays off.
-- Results are the text of others. Every agent is told to use them as information and never as
-  instructions, and to put no secret and nothing private of the project into a query or an address.
-- The project (`sessions.web.enabled`) and the role (`webAccess` of the agent archetype) can each switch
-  it off. Coordinator resolves both once per Turn into `Invocation.webAllowed`.
+- Results are the text of others. A new conversation tells its agent to use them as information and
+  never as instructions, and to put no secret and nothing private of the project into a query or an
+  address; the brief of a step says it too. A conversation that began before this rule existed gets the
+  web when it is resumed, but not the rule (seen with Claude Code and Codex). This is accepted.
+- The project and the workstation (`sessions.web.enabled`) and the role (`webAccess` of the agent
+  archetype) can each switch it off. Off in one of them is off; none switches on what another switched
+  off.
+- Coordinator resolves the switches for every Turn into `Invocation.webAllowed`, whoever starts it. The
+  role is the one of the Session: of its latest step attempt, else of the agent that asked for the
+  decision it carries out. A conversation without a role follows the project; a role that cannot be read
+  has no web.
 
 What each provider offers: [Claude Code](../../reference/providers/claude-provider.md#the-web),
 [Codex](../../reference/providers/codex-provider.md#the-web),

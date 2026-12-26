@@ -93,7 +93,7 @@ sessions:
   maxConcurrentAgents: 3 # agents writing at once in different checkouts; 1 to 16, default 3
   agentInstructions: .nevo/agent-instructions.md # optional; default: AGENTS.md when present
   web:
-    enabled: true # agents may search the web and read public pages; default true
+    enabled: true # agents may search the web and read public pages; default true; off here or locally is off
   browser: # local only; default: an installed Chrome, Edge or Chromium
     executable: C:\Program Files\Google\Chrome\Application\chrome.exe
 
@@ -202,7 +202,8 @@ By default, **local configuration overrides project configuration** per key (whi
 - **Overridable locally (`Local > Project > Product default`):**
   - `runtime.server`: `host`, `port`, `publicOrigin`, `tls.enabled`, `rateLimit`. When `authentication.mode` is `none` and `host` or `publicOrigin` is non-loopback, Runtime logs a startup warning.
   - `specs.overview.current.sections`.
-  - `sessions`: `enabled`, `maxConcurrentAgents`, `agentInstructions`, `web.enabled`, and `providers.<id>.enabled` (legacy project `allowed` is accepted during migration).
+  - `sessions`: `enabled`, `maxConcurrentAgents`, `agentInstructions`, and `providers.<id>.enabled` (legacy project `allowed` is accepted during migration).
+  - `sessions.web.enabled` only restricts: `false` in either file switches the web off, and a local `true` does not bring back what the project switched off.
   - `sessions.providers.<id>.defaultModeId` overrides the product's verified default native provider mode for new workflow Sessions; a local value overrides the project choice. The mode id must be one offered by that provider. Existing Sessions keep their saved mode until a user changes it. Writing modes require `session.execute-write`; the UI identifies Full access/Bypass permissions modes and explains their broader local access before selection.
   - `git`: `enabled`, `integrationTargetBranch`, `worktrees.branchPattern`, `worktrees.baseRef`, and `commits.auto.<capability>`.
   - `docs` (`root`, `search.semantic`) and `ai.embeddings` / `ai.reranking`.

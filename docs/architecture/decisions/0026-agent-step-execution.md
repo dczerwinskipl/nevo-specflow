@@ -569,8 +569,9 @@ is asked; the owner's note to the agent is optional, as for Run with agent.
 
 **Amended** (owner decision 2026-12-26): the web is no part of the allowlist. Every agent, in a step and
 in a plain conversation, may search the web and read public pages in every mode without a question. The
-project (`sessions.web.enabled`) and the role (`webAccess`) can each switch it off; a role whose
-definition cannot be read has no web. The rules are in
+project (`sessions.web.enabled`) and the role (`webAccess`) can each switch it off, for every Turn of a
+Session of that role; a role whose definition cannot be read has no web. The brief names the web among
+what runs without the owner only where the Turn has it, and by what the provider offers. The rules are in
 [execution authorities](../ai/provider-boundary.md#execution-authorities).
 
 An agent attempt Turn starts with the archetype's per-provider `permissions.allow`, else the

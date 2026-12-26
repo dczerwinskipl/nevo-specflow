@@ -95,12 +95,15 @@ question for each call. The rules are in
 | Codex       | OpenAI's server    | OpenAI's server                                              |
 | Antigravity | Google's server    | None: its tool would open them from this computer            |
 
-`sessions.web.enabled` switches the web off for the project, `webAccess: false` in an agent archetype for
-a role.
+`sessions.web.enabled` switches the web off for the project or a workstation, `webAccess: false` in an
+agent archetype for a role. With the web off, Antigravity still offers its search to the agent, and the
+call is denied.
 
 Open:
 
 - neither switch has a row on the Settings page; only the preview of the file shows them;
+- a conversation that began before the rule for untrusted pages gets the web without the rule when it is
+  resumed (accepted);
 - a host name that changes its address between the check and Claude's request is not caught
   ([details](../../reference/providers/claude-provider.md#the-web)).
 

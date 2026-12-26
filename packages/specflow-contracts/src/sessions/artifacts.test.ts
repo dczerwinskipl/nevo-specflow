@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { artifactAddress, parseArtifactHandOver } from './artifacts';
 import { sessionValidators } from './validation';
 
 const id = '10000000-0000-4000-8000-000000000001';
@@ -45,5 +46,31 @@ describe('Session artifact reads', () => {
     const event = { sessionId: id, eventSeq: 4, kind: 'artifacts', changes: { artifactId: other } };
     expect(sessionValidators.event(event)).toBe(true);
     expect(sessionValidators.event({ ...event, changes: {} })).toBe(false);
+  });
+});
+
+describe('parseArtifactHandOver', () => {
+  const named = { artifactId: id, version: 2 };
+
+  it.each([
+    [`${id}@2=mock.html`, { ...named, path: 'mock.html' }],
+    [`${id}@2=mocks/mock.html:ux-mock`, { ...named, path: 'mocks/mock.html', type: 'ux-mock' }],
+    [`${artifactAddress(id, 2)}=mock.html`, { ...named, path: 'mock.html' }],
+  ])('reads %s', (reference, expected) => {
+    expect(parseArtifactHandOver(reference)).toEqual(expected);
+  });
+
+  it.each([
+    artifactAddress(id, 2),
+    `${id}=mock.html`,
+    `${id}@0=mock.html`,
+    `${id}@2=`,
+    `${id}@2=mock.html:`,
+    `${id}@2=mock.html:UX mock`,
+    `${id}@2=C:/mock.html`,
+    `see ${id}@2=mock.html`,
+    'src/reschedule.ts',
+  ])('leaves %s as plain text', (reference) => {
+    expect(parseArtifactHandOver(reference)).toBeUndefined();
   });
 });

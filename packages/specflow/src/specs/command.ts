@@ -96,15 +96,15 @@ function refusedAsReported<T>(
   );
 }
 
-/** {@link refusedAsReported} for a Close that merges: the remote is fetched before it. */
+/** {@link refusedAsReported} for a Close: the remote is fetched before one that merges. */
 async function mergeAsReported<T>(
   context: SpecsCommandContext,
   engine: SpecFlowEngine,
-  json: boolean | undefined,
+  { json, archiveOnly }: { readonly json?: boolean; readonly archiveOnly?: boolean },
   close: RefusedClose,
   body: () => Promise<T>,
 ): Promise<T> {
-  const fetched = await fetchBeforeClose(engine, stderrOf(context));
+  const fetched = archiveOnly ? {} : await fetchBeforeClose(engine, stderrOf(context));
 
   return refusedAsReported(context, json, { ...close, ...fetched }, body);
 }
@@ -292,7 +292,7 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
         options.finishAfterExternalMerge && '--finish-after-external-merge',
       );
       if (options.preview) {
-        await mergeAsReported(context, engine, options.json, close, async () =>
+        await mergeAsReported(context, engine, options, close, async () =>
           outputPreview(
             context,
             options.json,
@@ -307,7 +307,7 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
         throw new Error('Closing a Git worktree requires --yes. Use --preview first.');
       }
 
-      const result = await mergeAsReported(context, engine, options.json, close, () =>
+      const result = await mergeAsReported(context, engine, options, close, () =>
         closeWithFiles(options, (files) =>
           closeWorktreeOperation(engine, { ...request, ...(files ? { files } : {}) }),
         ),
@@ -338,7 +338,7 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
       const request = { workspaceId, operationId };
       const close = closeOf(options, undefined, 'workspace close', workspaceId);
       if (options.preview) {
-        await mergeAsReported(context, engine, options.json, close, async () =>
+        await mergeAsReported(context, engine, options, close, async () =>
           outputPreview(
             context,
             options.json,
@@ -355,7 +355,7 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
         );
       }
 
-      const result = await mergeAsReported(context, engine, options.json, close, () =>
+      const result = await mergeAsReported(context, engine, options, close, () =>
         closeWithFiles(options, (files) =>
           closeWorkspaceOperation(engine, { ...request, ...(files ? { files } : {}) }),
         ),
@@ -427,7 +427,7 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
           ...options.securedWork.map(({ ref, sha }) => `--secured-work ${ref}=${sha}`),
         );
         if (options.preview) {
-          await mergeAsReported(context, engine, options.json, close, async () => {
+          await mergeAsReported(context, engine, options, close, async () => {
             const plan = await previewCloseForCli(engine, request);
             outputPreview(context, options.json, plan);
             if (
@@ -465,7 +465,7 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
           throw new Error('Archiving a Specification requires --yes. Use --preview first.');
         }
 
-        const result = await mergeAsReported(context, engine, options.json, close, () =>
+        const result = await mergeAsReported(context, engine, options, close, () =>
           closeWithFiles(options, (files) =>
             // The confirmed secured work: the Engine refuses unless it is exactly the current work.
             closeSpecificationOperation(engine, {

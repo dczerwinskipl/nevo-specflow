@@ -130,7 +130,7 @@ Use `--preview` before any destructive Close; mutation requires `--yes`.
 Workspace Close takes `workspaceId`, not one of its Specs. Reuse the original
 `--operation-id` on retries. Before `specs close`, `specs worktree close` and `specs workspace close`
 check the integration branch they fetch from the project's Git remote, unless a fetch was tried in the
-last 60 seconds. When it fails or takes longer than 10 seconds, they say so and go on with the last
+last 60 seconds. `specs close --archive-only` merges nothing and does not fetch. When it fails or takes longer than 10 seconds, they say so and go on with the last
 fetched state. These commands work offline; the CLI does **not** call Runtime
 HTTP and its local OS-account trust is distinct from authenticated HTTP grants.
 

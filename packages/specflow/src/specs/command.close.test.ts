@@ -129,6 +129,10 @@ describe('specs close --preview', () => {
 
     expect(stdout).toHaveLength(1);
     expect(stderr).toEqual([`The fetch from origin failed. Using the state fetched ${at}.`]);
+
+    vi.mocked(fetchProjectRemote).mockClear();
+    await command.parseAsync(['close', SPEC, '--archive-only', '--preview'], { from: 'user' });
+    expect(fetchProjectRemote).not.toHaveBeenCalled();
   });
 
   it('names the discarded work Close deletes, in the JSON plan and in the human note', async () => {

@@ -21,7 +21,7 @@ export function Section({
   children?: ReactNode;
 }) {
   return (
-    <section className="pt-10 first-of-type:pt-6">
+    <section className="pt-6 first-of-type:pt-4 md:pt-10 md:first-of-type:pt-6">
       {title === undefined ? null : (
         <div className="flex items-center justify-between gap-4 pb-2">
           <Typography as="h2" variant="section-title" className="text-content-primary">

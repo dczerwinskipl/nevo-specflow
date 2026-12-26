@@ -224,8 +224,8 @@ export interface BranchComparisons {
 }
 
 /**
- * The section's text with Update branch at the end of the column, centred on the text alone: what a
- * disclosure opens is a row of its own. Where the button would wrap the text, it follows it.
+ * The section's text with Update branch at the end of the column, centred on the text. Where the
+ * button would wrap the text, it follows it.
  */
 const TEXT_AND_ACTION = 'grid items-center @xl:grid-cols-[minmax(0,1fr)_auto] @xl:gap-x-8';
 
@@ -273,7 +273,6 @@ function BranchStatusBody({
           <>
             {remote?.comparison(undefined)}
             {remote?.notices}
-            {remote?.noticeDetails}
           </>
         ) : null}
       </div>
@@ -294,10 +293,10 @@ function BranchStatusBody({
           : t('git.branchUpdate.comparedLocalShort', { integration });
 
   return (
-    <div className="grid gap-3" data-branch-status={view.kind}>
+    <div className="grid gap-2" data-branch-status={view.kind}>
       <div className="@container min-w-0">
         <div className={TEXT_AND_ACTION}>
-          <div className="grid min-w-0 gap-3">
+          <div className="grid min-w-0 gap-2">
             {heading}
             <div className="grid min-w-0 gap-2">
               {counts ? <Counts ahead={counts.ahead} behind={counts.behind} /> : null}
@@ -309,9 +308,6 @@ function BranchStatusBody({
               {merging ? null : remote?.notices}
             </div>
           </div>
-          {!merging && remote?.noticeDetails ? (
-            <div className="mt-1 min-w-0 @xl:col-span-full">{remote.noticeDetails}</div>
-          ) : null}
           {view.kind === 'behind' && !readOnly ? (
             <Button
               className="mt-4 justify-self-start @xl:col-start-2 @xl:row-start-1 @xl:mt-0"

@@ -1,5 +1,5 @@
 import type { WorkspaceCheckout } from '@nevo/specflow-contracts/specs/workspace';
-import { Icon, Typography, cn } from '@nevo/ui';
+import { DescriptionList, Icon, Typography, cn } from '@nevo/ui';
 import { GitPullRequest } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +10,7 @@ import {
   mainSecondaryGrid,
   secondaryInline,
   useMainSecondaryLayout,
+  workspaceSectionDivider,
 } from '../../../shared/workspace-section';
 import { type RepoContext } from '../../specs/read-model';
 
@@ -56,9 +57,6 @@ export interface RepositoryViewProps {
   readonly workingTree?: RepositoryWorkingTree;
 }
 
-/** The divider above every section but the first, in either arrangement. */
-const DIVIDER = 'border-t border-divider-section';
-
 function SectionHeading({ children }: { readonly children: string }) {
   return (
     <Typography as="h2" variant="section-title" className="text-content-primary">
@@ -80,7 +78,7 @@ function Section({
   readonly className?: string;
 }) {
   return (
-    <section className={cn('grid gap-3 py-4', className)} data-repository-section={marker}>
+    <section className={cn('grid gap-2', className)} data-repository-section={marker}>
       {title ? <SectionHeading>{title}</SectionHeading> : null}
       {children}
     </section>
@@ -89,10 +87,10 @@ function Section({
 
 function Fact({ label, value }: { readonly label: string; readonly value: string }) {
   return (
-    <div className="grid min-w-0 gap-0.5">
-      <dt className="text-body-sm text-content-secondary">{label}</dt>
-      <dd className="m-0 text-content-primary [overflow-wrap:anywhere]">{value}</dd>
-    </div>
+    <DescriptionList.Item>
+      <DescriptionList.Term>{label}</DescriptionList.Term>
+      <DescriptionList.Detail className="text-[1rem] leading-6">{value}</DescriptionList.Detail>
+    </DescriptionList.Item>
   );
 }
 
@@ -159,16 +157,16 @@ export function RepositoryView({
   ];
 
   return (
-    <div className="min-w-0 py-2">
-      <div className="grid min-w-0 gap-4">
+    <div className="min-w-0">
+      <div className="grid min-w-0 gap-4 not-empty:mb-4">
         {showHeading ? (
           <Typography as="h2" variant="title-md" className="font-semibold text-content-primary">
             {t('specification.repositoryHeading')}
           </Typography>
         ) : null}
-
         {attention}
-
+      </div>
+      <div className="min-w-0">
         {/* Measured instead of the content, whose height changes with the arrangement. */}
         <div ref={setSentinel} aria-hidden="true" className="h-0" />
         {/* The same keyed children in both arrangements; only the boxes change. */}
@@ -181,9 +179,9 @@ export function RepositoryView({
           <Section
             key="checkout"
             marker="checkout"
-            className={cn('pt-0', twoColumns && 'col-span-2')}
+            className={cn('pb-3 md:pb-4', twoColumns && 'col-span-2')}
           >
-            <div className="flex min-w-0 items-center gap-3">
+            <div className="flex min-w-0 items-center gap-2">
               <productIcons.repository
                 aria-hidden="true"
                 className="block size-icon-md shrink-0 text-content-secondary"
@@ -210,12 +208,13 @@ export function RepositoryView({
             </div>
             {/* Each value starts at its label: a wrapped branch name never moves its neighbour. As a
               band across both columns the facts take one row, the third over the side column. */}
-            <dl
+            <DescriptionList
+              layout="stacked"
               className={cn(
-                'm-0 grid items-start gap-y-3',
+                'items-start',
                 twoColumns
                   ? 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_20rem] gap-x-12'
-                  : 'gap-x-6 sm:grid-cols-2',
+                  : 'sm:grid-cols-2',
               )}
             >
               <Fact label={t('git.panel.currentBranch')} value={branch ?? t('common.unknown')} />
@@ -227,14 +226,14 @@ export function RepositoryView({
               {specificationBranch ? (
                 <Fact label={t('git.panel.specificationBranch')} value={specificationBranch} />
               ) : null}
-            </dl>
+            </DescriptionList>
           </Section>
 
           <Section
             key="branch-status"
             marker="branch-status"
             {...(branchStatus ? {} : { title: t('git.panel.branchStatus') })}
-            className={cn(DIVIDER, twoColumns && cn(mainColumnItem, 'self-start'))}
+            className={cn(workspaceSectionDivider, twoColumns && cn(mainColumnItem, 'self-start'))}
           >
             {branchStatus?.(<SectionHeading>{t('git.panel.branchStatus')}</SectionHeading>) ?? (
               <p className="text-body-sm text-content-secondary">
@@ -251,13 +250,21 @@ export function RepositoryView({
             data-repository-secondary=""
           >
             {remoteSection ? (
-              <Section marker="remote" title={remoteSection.title} className={DIVIDER}>
+              <Section
+                marker="remote"
+                title={remoteSection.title}
+                className={workspaceSectionDivider}
+              >
                 {remoteSection.body}
               </Section>
             ) : null}
 
-            <Section marker="working-tree" title={t('git.panel.workingTree')} className={DIVIDER}>
-              <div className="flex min-w-0 items-center gap-3">
+            <Section
+              marker="working-tree"
+              title={t('git.panel.workingTree')}
+              className={workspaceSectionDivider}
+            >
+              <div className="flex min-w-0 items-center gap-2">
                 {known ? (
                   <Icon
                     name={tree.state === 'clean' ? 'circle-check' : 'circle-alert'}
@@ -301,12 +308,12 @@ export function RepositoryView({
               <Section
                 marker="pull-requests"
                 title={t('git.panel.pullRequests')}
-                className={DIVIDER}
+                className={workspaceSectionDivider}
               >
                 {pullRequests.length > 0 ? (
                   <ul className="grid gap-3">
                     {pullRequests.map((pr) => (
-                      <li key={pr.number} className="flex min-w-0 items-center gap-3">
+                      <li key={pr.number} className="flex min-w-0 items-center gap-2">
                         <GitPullRequest
                           aria-hidden="true"
                           // Neutral: no read model carries a pull request's state.

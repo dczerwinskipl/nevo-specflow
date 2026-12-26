@@ -136,7 +136,7 @@ export function WorkView({ specId, data, archived = false, stale = false }: Work
       key="description"
       data-overview-description=""
       className={cn(
-        'min-w-0 pt-3 pb-2 empty:hidden [&>*:first-child]:mt-0',
+        'min-w-0 pt-1 pb-1 empty:hidden [&>*:first-child]:mt-0',
         twoColumns && mainColumnItem,
       )}
     >

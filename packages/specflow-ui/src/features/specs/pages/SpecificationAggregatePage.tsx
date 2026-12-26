@@ -53,7 +53,6 @@ export function SpecificationAggregatePage({
   sectionGate = true,
   headerActions,
   secondary,
-  hideMobilePageTitle = false,
 }: {
   loading?: ReactNode;
   icon?: IconGlyph;
@@ -81,8 +80,6 @@ export function SpecificationAggregatePage({
    * the content on split layouts. The screen owns its `AppWorkspaceProvider` and its header toggle.
    */
   secondary?: ReactNode;
-  /** Keep the semantic `<h1>` for focus/a11y while hiding the visual duplicate on mobile where WorkspaceHeader shows the title. */
-  hideMobilePageTitle?: boolean;
   children: (data: SpecificationWorkspaceData) => ReactNode;
 }) {
   const { t } = useTranslation();
@@ -147,13 +144,9 @@ export function SpecificationAggregatePage({
         }
       >
         <AppContent className="w-content-xwide max-w-full">
-          <AppWorkspaceBody scroll="area" contentClassName="py-6">
+          <AppWorkspaceBody scroll="area" padding="page">
             <AppContentContainer align="start" size="full">
-              <ViewPageTitle
-                className={hideMobilePageTitle ? 'sr-only md:not-sr-only md:mb-6' : 'mb-6'}
-              >
-                {title}
-              </ViewPageTitle>
+              <ViewPageTitle>{title}</ViewPageTitle>
               {query.isPending || (ownSource && query.isError && !query.data && !blockingError) ? (
                 loading !== undefined ? (
                   loading

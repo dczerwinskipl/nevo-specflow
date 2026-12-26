@@ -127,7 +127,9 @@ function SpecificationSurfaceConnected({
           <AppContent className="w-content-xwide max-w-full">
             <AppWorkspaceBody scroll="area" contentClassName="py-8">
               <AppContentContainer align="start" size="full" className="grid gap-6">
-                <ViewPageTitle className="mb-0">{t('specification.title')}</ViewPageTitle>
+                <ViewPageTitle className="mb-0" repeatsTopBar={false}>
+                  {t('specification.title')}
+                </ViewPageTitle>
                 <Alert
                   role="alert"
                   tone="attention"
@@ -181,9 +183,9 @@ function SpecificationSurfaceConnected({
           }
         >
           <AppContent className="w-content-xwide max-w-full">
-            <AppWorkspaceBody scroll="area" contentClassName="py-6">
+            <AppWorkspaceBody scroll="area" padding="page">
               <AppContentContainer align="start" size="full" className="grid gap-6">
-                <ViewPageTitle>{t('specification.title')}</ViewPageTitle>
+                <ViewPageTitle repeatsTopBar={false}>{t('specification.title')}</ViewPageTitle>
                 <LoadingPresentation
                   shape="specification"
                   label={t('specification.loadingWorkspace', { id: specId })}

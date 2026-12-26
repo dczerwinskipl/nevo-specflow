@@ -4,14 +4,14 @@ import { useTranslation } from 'react-i18next';
 import { useMessage, type Message } from '../../../i18n/message';
 
 /** What Git printed, behind Details. */
-export function GitDetails({ children }: { readonly children: string }) {
+function GitDetails({ children }: { readonly children: string }) {
   const { t } = useTranslation();
 
   return (
-    <div className="min-w-0 pl-6">
+    <div className="min-w-0">
       <Collapsible density="inline" className="text-body-sm text-content-secondary">
-        {/* Above the touch area of the action in the line over it, which reaches this far down. */}
-        <Collapsible.Trigger className="relative pointer-coarse:py-2">
+        {/* Over the touch area of the action in the line above, without moving the lines apart. */}
+        <Collapsible.Trigger className="relative pointer-coarse:-my-2 pointer-coarse:py-2">
           {t('git.remote.details')}
         </Collapsible.Trigger>
         <Collapsible.Content>
@@ -57,12 +57,14 @@ export function GitNotice({
   const say = useMessage();
 
   return (
-    <div className="grid min-w-0 gap-1" role="status" data-git-notice={tone}>
-      <InlineNote tone={tone}>
-        <span className="[overflow-wrap:anywhere]">{say(text)}</span>
-        {action ? <> {action}</> : null}
-      </InlineNote>
-      {detail ? <GitDetails>{detail}</GitDetails> : null}
-    </div>
+    <InlineNote
+      tone={tone}
+      role="status"
+      data-git-notice={tone}
+      actions={action}
+      details={detail ? <GitDetails>{detail}</GitDetails> : undefined}
+    >
+      {say(text)}
+    </InlineNote>
   );
 }

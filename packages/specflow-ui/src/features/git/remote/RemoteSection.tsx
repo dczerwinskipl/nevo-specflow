@@ -1,4 +1,4 @@
-import { Button, Icon, Spinner } from '@nevo/ui';
+import { Button, Icon, Spinner, cn } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { useMessage } from '../../../i18n/message';
 import { GitNotice } from './GitNotice';
@@ -25,7 +25,7 @@ export function RemoteSection({
   const say = useMessage();
   if (row.kind === 'in-sync') {
     return (
-      <div className="flex min-w-0 items-center gap-3">
+      <div className="flex min-w-0 items-center gap-2">
         <Icon name="circle-check" size="md" className="shrink-0 text-status-success" />
         <span className="min-w-0 font-medium text-content-primary [overflow-wrap:anywhere]">
           {say(row.text)}
@@ -39,7 +39,13 @@ export function RemoteSection({
 
   return (
     <div className="grid min-w-0 gap-2">
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
+      {/* The button is taller than the line: it does not push the text away from the heading. */}
+      <div
+        className={cn(
+          'flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2',
+          action && !busy && '-mt-1.5',
+        )}
+      >
         <span className="min-w-0 text-content-primary [overflow-wrap:anywhere]">
           {say(row.text)}
         </span>

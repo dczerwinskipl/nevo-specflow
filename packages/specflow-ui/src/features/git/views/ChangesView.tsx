@@ -23,7 +23,7 @@ export function ChangesView({
   const files = (changes ? changes[currentSource] : undefined) ?? [];
 
   return (
-    <div className="grid max-w-content-standard gap-6 py-2">
+    <div className="grid max-w-content-standard gap-6">
       <div>
         {showHeading ? (
           <Typography as="h2" variant="title-md" className="font-semibold text-content-primary">

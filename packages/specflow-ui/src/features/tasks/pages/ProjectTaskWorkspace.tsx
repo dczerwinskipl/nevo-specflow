@@ -177,7 +177,7 @@ function Workspace({
           }
         >
           <AppContent className="w-full">
-            <AppWorkspaceBody scroll="area" contentClassName="py-6">
+            <AppWorkspaceBody scroll="area" padding="page">
               <AppContentContainer align="start" size="full">
                 {stale ? (
                   <Alert

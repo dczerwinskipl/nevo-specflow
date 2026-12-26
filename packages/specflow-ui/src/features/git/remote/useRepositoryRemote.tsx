@@ -6,7 +6,7 @@ import { useBranchUpdateStatus } from '../branch-update/queries';
 import { ComparisonLine } from './ComparisonLine';
 import { DivergedPanel, type DivergedPanelActions } from './DivergedPanel';
 import { FirstPushDialog } from './FirstPushDialog';
-import { GitDetails, GitNotice } from './GitNotice';
+import { GitNotice } from './GitNotice';
 import { LastFetchedNotice } from './LastFetchedNotice';
 import { LocalIntegrationLine } from './LocalIntegrationLine';
 import {
@@ -224,12 +224,12 @@ export function useRepositoryRemote(
               <GitNotice
                 tone="info"
                 text={failure.text}
+                detail={failure.detail}
                 action={fetching ? undefined : fetchAction}
               />
             ) : null}
           </div>
         ) : undefined,
-      noticeDetails: failure?.detail ? <GitDetails>{failure.detail}</GitDetails> : undefined,
     },
   };
 }

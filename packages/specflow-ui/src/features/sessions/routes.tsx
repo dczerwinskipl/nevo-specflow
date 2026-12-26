@@ -55,7 +55,6 @@ function SessionsRouteScreen() {
       section="sessions"
       // The list reads the Session list read; the workspace only gates New Session.
       ownSource
-      hideMobilePageTitle
       headerActions={(data) =>
         startSessionOffered(data?.startSession)
           ? [

@@ -126,7 +126,7 @@ export function SpecificationSessionsList({
   if (state.status === 'disabled') {
     // Sessions are turned off in the project: said once, without collections (not a failure).
     return (
-      <div className="grid max-w-content-standard gap-6 py-2">
+      <div className="grid max-w-content-standard gap-6">
         <Typography variant="body-sm" className="text-content-secondary">
           {t('sessionStart.sessionsDisabled')}
         </Typography>
@@ -140,7 +140,7 @@ export function SpecificationSessionsList({
   return (
     <div
       ref={root}
-      className="grid max-w-content-standard gap-6 py-2 @min-[62rem]/app-content:max-w-none"
+      className="grid max-w-content-standard gap-6 @min-[62rem]/app-content:max-w-none"
     >
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
         <SegmentedControl

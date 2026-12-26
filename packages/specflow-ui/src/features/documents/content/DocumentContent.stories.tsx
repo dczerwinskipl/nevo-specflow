@@ -82,7 +82,7 @@ function DocumentLifecycle({
               <AppWorkspace split="primary">
                 <AppWorkspace.Primary header={<WorkspaceHeader title="Document" />}>
                   <AppContent className="w-content-standard max-w-full">
-                    <AppWorkspaceBody scroll="area" contentClassName="py-6">
+                    <AppWorkspaceBody scroll="area" padding="page">
                       <div
                         className="mb-4 flex flex-wrap gap-2"
                         aria-label="Document test controls"

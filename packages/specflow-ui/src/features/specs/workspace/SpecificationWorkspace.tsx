@@ -378,7 +378,7 @@ function SpecificationWorkspaceInner({
               {/* The scroller fills the pane. Overview is a left-aligned reading column inside it,
               or two columns filling it once the pane is wide enough (WorkView). */}
               <AppContent className="w-full">
-                <AppWorkspaceBody scroll="area" contentClassName="py-6">
+                <AppWorkspaceBody scroll="area" padding="page">
                   <AppContentContainer align="start" size="full" className="grid gap-6">
                     {refreshFailed ? (
                       <StaleNotice

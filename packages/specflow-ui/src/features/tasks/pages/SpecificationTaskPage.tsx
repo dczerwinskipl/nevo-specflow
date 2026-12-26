@@ -89,7 +89,7 @@ export function SpecificationTaskPage({
         }
       >
         <AppContent className="w-content-xwide max-w-full">
-          <AppWorkspaceBody scroll="area" contentClassName="py-6">
+          <AppWorkspaceBody scroll="area" padding="page">
             <AppContentContainer align="start" size="full">
               <ViewPageTitle>{t('specification.viewTasks')}</ViewPageTitle>
               {taskState.isPending ? (

@@ -417,8 +417,7 @@ function NotesWorkspace({
   const details = (titleAs: 'h1' | 'h3') =>
     shown ? (
       <AppContent className="h-full w-full">
-        {/* The Task page's body: 16 px at the sides, 24 px above and below the note. */}
-        <AppWorkspaceBody scroll="area" contentClassName="py-6">
+        <AppWorkspaceBody scroll="area" padding="page">
           <NoteDetails
             entry={shown}
             text={text}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AGENT_NOTE_BATCH_MAX, type AgentNoteEntry } from '@nevo/specflow-contracts/documents';
-import { allSelectable, selectionOf, toggled } from '../batch/noteSelection';
+import { groupToggled, selectionOf, toggled } from '../batch/noteSelection';
 import {
   closingEvent,
   groupNotes,
@@ -38,6 +38,9 @@ const entries = everyGroupEntries.map(withAttention);
 const ids = (listed: readonly AgentNoteEntry[]) => listed.map((entry) => entry.note.id);
 const sizes = (groups: readonly NoteGroup[]) =>
   groups.map((group) => [group.id, group.entries.length]);
+
+/** Every note of the list ticked, as one group. */
+const all = (listed: readonly AgentNoteEntry[]) => groupToggled(listed, new Set(), listed);
 
 describe('note entries', () => {
   it('groups each view by what happens next, the owner’s decisions first', () => {
@@ -128,7 +131,19 @@ describe('note entries', () => {
     expect(sizes(groupNotes(notes, 'planned', HELD))).toEqual([['executing', 1]]);
     expect(viewCounts(notes, HELD)).toEqual({ attention: 1, planned: 1, all: 2 });
     expect(ids(previewNotes(notes, HELD))[0]).toBe(openNote.note.id);
-    expect(allSelectable(notes)).toEqual(new Set([openNote.note.id]));
+    expect(all(notes)).toEqual(new Set([openNote.note.id]));
+  });
+
+  it('keeps with the owner a decision they can change while an agent works', () => {
+    const left = withAttention(
+      carriedBy(decidedDecisionNote, { kind: 'owner', reason: 'no-step' }),
+    );
+    const changeable: AgentNoteEntry = {
+      ...left,
+      state: { ...left.state, decision: { ...left.state.decision, whileAgentWorks: true } },
+    };
+
+    expect([viewOf(left, HELD), viewOf(changeable, HELD)]).toEqual(['planned', 'attention']);
   });
 
   it('keeps what still waits for the decision or an answer with the owner while an agent works', () => {
@@ -162,7 +177,7 @@ describe('note entries', () => {
   });
 
   it('ticks open notes only, and leaves a decision request out of a change', () => {
-    const ticked = allSelectable([...entries, withAttention(decidedDecisionNote)]);
+    const ticked = all([...entries, withAttention(decidedDecisionNote)]);
     expect(ticked.has(rejectedNote.note.id)).toBe(false);
     expect(ticked.has(outsideNote.note.id)).toBe(false);
     expect(ticked.has(decidedDecisionNote.note.id)).toBe(false);
@@ -183,12 +198,35 @@ describe('note entries', () => {
       return { ...entry, note: { ...entry.note, id: `note-${String(index)}` } };
     });
     const last = many.at(-1)!.note.id;
-    const full = allSelectable(many);
+    const full = all(many);
     expect(full.size).toBe(AGENT_NOTE_BATCH_MAX);
     expect(toggled(many, full, last)).toBe(full);
     // Ticks a search hides give way to one the owner can see.
     expect([...toggled(many.slice(-1), full, last)]).toEqual([last]);
     expect(toggled(many, toggled(many, full, 'note-0'), last).has(last)).toBe(true);
+  });
+
+  it('ticks a group as far as one change takes, and unticks it once nothing more fits', () => {
+    const many = Array.from({ length: AGENT_NOTE_BATCH_MAX + 1 }, (_, index) => {
+      const entry = withAttention(openNote);
+
+      return { ...entry, note: { ...entry.note, id: `note-${String(index)}` } };
+    });
+    const [first, ...rest] = many;
+    const one = groupToggled(many, new Set(), [first!]);
+    expect([...one]).toEqual(['note-0']);
+
+    const both = groupToggled(many, one, rest);
+    expect(both.size).toBe(AGENT_NOTE_BATCH_MAX);
+    expect(both.has('note-0')).toBe(true);
+    // Only the group's own ticks go.
+    expect([...groupToggled(many, both, rest)]).toEqual(['note-0']);
+    // Some ticked: the rest of the group joins them.
+    expect(groupToggled(rest, new Set(['note-3']), rest).size).toBe(AGENT_NOTE_BATCH_MAX);
+    // A tick the search hides stays while there is room for it.
+    const found = rest.slice(0, 2);
+    expect([...groupToggled(found, one, found)]).toEqual(['note-0', 'note-1', 'note-2']);
+    expect([...groupToggled(rest, one, rest)]).not.toContain('note-0');
   });
 
   it('is a conflict when two places planned the note in different Tasks', () => {

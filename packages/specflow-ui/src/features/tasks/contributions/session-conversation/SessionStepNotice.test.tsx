@@ -42,7 +42,8 @@ import {
   resultAttemptHistory,
   resultTask,
 } from './resultPreview.stories-support';
-import type { SessionStepAttempt } from '@nevo/specflow-contracts/sessions';
+import type { AgentTaskChange, SessionStepAttempt } from '@nevo/specflow-contracts/sessions';
+import type { SessionWorkflowNoticeContext } from '../../../sessions';
 import { SessionStepHistoryEntry, SessionStepNotice } from './SessionStepNotice';
 
 afterEach(() => {
@@ -131,6 +132,7 @@ function renderNotice(
     readonly projectRuntime?: boolean;
     /** The step's projection is never answered (it is still being read). */
     readonly projectionPending?: boolean;
+    readonly taskChanges?: SessionWorkflowNoticeContext['taskChanges'];
   } = {},
 ) {
   const attempts = options.attempts ?? [sessionAttempt()];
@@ -183,6 +185,7 @@ function renderNotice(
     step: { stepId: 'implement', title: 'Implementation', attempt: 2, taskId: TASK },
     attempts,
     refreshAttempts,
+    ...(options.taskChanges ? { taskChanges: options.taskChanges } : {}),
     ...(runningTurnId ? { runningTurnId } : {}),
     messageContinuesAttempt: options.messageContinuesAttempt ?? true,
     composerBusy: options.composerBusy ?? false,
@@ -321,6 +324,27 @@ function sessionAttempt(overrides: Partial<SessionStepAttempt> = {}): SessionSte
     ...overrides,
   };
 }
+
+/** The change of its Task the agent asked for, in `state`. */
+const asked = (
+  state: AgentTaskChange['state'],
+  facts: Partial<AgentTaskChange> = {},
+  answerWaits = false,
+): NonNullable<SessionWorkflowNoticeContext['taskChanges']> => ({
+  attemptId: ATTEMPT_ID,
+  changes: [
+    {
+      proposalId: 'p-1',
+      taskId: TASK,
+      reason: 'The design says 410.',
+      proposedAt: '2026-11-14T08:30:00Z',
+      state,
+      ...facts,
+    },
+  ],
+  canAnswer: true,
+  answerWaits,
+});
 
 const resume = () => screen.queryByRole('button', { name: 'Resume agent' });
 
@@ -2317,5 +2341,47 @@ describe('the next step’s preview', () => {
     expect((await preview()).getByText('Review of the change.')).toBeTruthy();
     // The Session (its draft and conversation position) is not unmounted by the screen over it.
     expect(container.isConnected).toBe(true);
+  });
+});
+
+describe('a change of its Task the agent asks for', () => {
+  const heading = () => screen.queryByRole('heading', { name: 'Response required' });
+
+  it.each([
+    ['its Turn ended', 'stopped', undefined],
+    ['its Turn runs', 'working', 'turn-3'],
+  ] as const)('asks the owner before anything else while %s', async (_name, state, turnId) => {
+    const { read } = renderNotice(attempt(state), {
+      attempts: [],
+      taskChanges: asked('open'),
+      ...(turnId ? { runningTurnId: turnId } : {}),
+    });
+    await read();
+
+    expect(heading()).toBeTruthy();
+    expect(screen.getByText('The design says 410.')).toBeTruthy();
+    expect(resume()).toBeNull();
+  });
+
+  it('leaves Resume agent to pass on an answer the agent did not hear', async () => {
+    renderNotice(attempt('stopped'), {
+      attempts: [],
+      taskChanges: asked('allowed', { messageId: 'm-1' }, true),
+    });
+
+    expect(await screen.findByText('Resume the agent to pass on your answer.')).toBeTruthy();
+    expect(resume()).toBeTruthy();
+    expect(heading()).toBeNull();
+    expect(screen.queryByText(/with a message/)).toBeNull();
+  });
+
+  it('leads to the note left when the step ended first', async () => {
+    const { history } = renderNotice(finished(), {
+      taskChanges: asked('closed', { noteId: 'note-1' }),
+    });
+
+    const link = await within(history()[0]!).findByRole('link', { name: 'Open note' });
+    expect(link.getAttribute('href')).toContain(`/specs/${SPEC}/notes/note-1`);
+    expect(heading()).toBeNull();
   });
 });

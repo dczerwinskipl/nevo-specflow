@@ -358,6 +358,11 @@ export const ActiveWorkSchema = Type.Object(
      * how to go on.
      */
     unrecorded: Type.Optional(Type.Literal(true)),
+    /**
+     * `waiting-for-owner` after its Turn ended (the agent asked for a change of its Task and
+     * finished): there is no Turn to stop. Absent while the Turn runs.
+     */
+    turnEnded: Type.Optional(Type.Literal(true)),
   },
   { additionalProperties: false },
 );

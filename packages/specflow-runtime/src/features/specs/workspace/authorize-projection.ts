@@ -53,10 +53,13 @@ export function authorizeSessionReferences(
                   }
 
                   const { sessionId: _hidden, ...visible } = work;
+                  if (visible.state !== 'waiting-for-owner') {
+                    return visible;
+                  }
 
-                  return visible.state === 'waiting-for-owner'
-                    ? { ...visible, state: 'working' as const, needsOwner: false }
-                    : visible;
+                  const { turnEnded: _ended, ...rest } = visible;
+
+                  return { ...rest, state: 'working' as const, needsOwner: false };
                 }),
                 // The result stays; only the Session the caller may not view is not linked.
                 recentResults: {

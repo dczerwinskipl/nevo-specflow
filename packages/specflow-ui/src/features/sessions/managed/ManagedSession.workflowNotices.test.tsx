@@ -307,3 +307,63 @@ describe('notices about the workflow step a Session was made for', () => {
     expect(start.mock.calls[1]).toEqual(start.mock.calls[0]);
   });
 });
+
+describe('a change of its Task the agent asks for', () => {
+  const messageId = '6b1f0a52-1c3d-4e5f-8a9b-0c1d2e3f4a5c';
+  const asking = (state: 'open' | 'allowed'): SessionSnapshot => {
+    const served = stopped();
+    const attempt = served.session.agentAttempt!;
+
+    return {
+      ...served,
+      session: {
+        ...served.session,
+        capabilities: { ...served.session.capabilities, taskChange: true },
+        agentAttempt: {
+          ...attempt,
+          messages:
+            state === 'open'
+              ? []
+              : [{ messageId, text: 'The owner allowed it.', sentAt: 'x', state: 'queued' }],
+          taskChanges: [
+            {
+              proposalId: 'p-1',
+              taskId: 't-1',
+              reason: 'The design says so.',
+              proposedAt: '2026-12-15T11:40:00.000Z',
+              state,
+              ...(state === 'open' ? {} : { messageId }),
+            },
+          ],
+        },
+      },
+    };
+  };
+
+  const given = async () =>
+    JSON.parse((await screen.findByTestId('probe')).textContent ?? '') as {
+      taskChanges?: unknown;
+    };
+
+  it('gives it to the notice, and the header asks for a response', async () => {
+    renderSession(asking('open'), specification);
+
+    expect((await given()).taskChanges).toMatchObject({
+      changes: [{ proposalId: 'p-1' }],
+      canAnswer: true,
+      answerWaits: false,
+    });
+    expect(screen.getByText('Response required')).toBeTruthy();
+  });
+
+  it('shows the answer in place of the message that waits for the agent', async () => {
+    renderSession(asking('allowed'), specification);
+
+    expect((await given()).taskChanges).toMatchObject({ answerWaits: true });
+    expect(document.querySelector('[data-task-change-answer="allowed"]')?.textContent).toBe(
+      'Allowed',
+    );
+    expect(screen.queryByText('The owner allowed it.')).toBeNull();
+    expect(screen.queryByText('Response required')).toBeNull();
+  });
+});

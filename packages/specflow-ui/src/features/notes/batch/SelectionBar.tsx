@@ -15,19 +15,18 @@ export function SelectionBar({
   selection,
   total,
   busy,
-  onSelectAll,
   onClear,
-  onEnd,
   onAction,
+  onCreateTasks,
 }: {
   readonly selection: NoteSelection;
   /** How many listed notes can be ticked. */
   readonly total: number;
   readonly busy?: CheckoutBusy;
-  readonly onSelectAll: () => void;
   readonly onClear: () => void;
-  readonly onEnd: () => void;
   readonly onAction: (kind: NotesDialogKind) => void;
+  /** New Tasks for the ticked notes; absent where the workflow cannot go to a step that drafts them. */
+  readonly onCreateTasks?: () => void;
 }) {
   const { t } = useTranslation();
   const ticked = selection.notes.length + selection.leftOut;
@@ -44,20 +43,12 @@ export function SelectionBar({
         <Typography as="p" variant="label-md">
           {t('agentNotes.batch.count', { ticked, total })}
         </Typography>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="ml-auto"
-          onClick={full ? onClear : onSelectAll}
-        >
-          {t(full ? 'agentNotes.batch.clearAll' : 'agentNotes.batch.selectAll')}
-        </Button>
         <IconButton
           icon="close"
           size="sm"
           variant="ghost"
-          aria-label={t('agentNotes.batch.end')}
-          onClick={onEnd}
+          aria-label={t('agentNotes.batch.clearAll')}
+          onClick={onClear}
         />
       </div>
       {busy ? <CheckoutBusyNote busy={busy} /> : null}
@@ -81,9 +72,11 @@ export function SelectionBar({
             size="sm"
             variant={held ? 'secondary' : 'primary'}
             disabled={held}
-            onClick={() => onAction('plan')}
+            onClick={onCreateTasks ?? (() => onAction('plan'))}
           >
-            {t('agentNotes.actions.plan')}
+            {t(onCreateTasks ? 'agentNotes.batch.createTasks.submit' : 'agentNotes.actions.plan', {
+              count: selection.notes.length,
+            })}
           </Button>
           <Menu modal={false}>
             <MenuTrigger asChild>
@@ -92,7 +85,14 @@ export function SelectionBar({
               </Button>
             </MenuTrigger>
             <MenuContent align="end">
-              {(['postpone', 'resolve', 'reject'] as const).map((kind) => (
+              {(
+                [
+                  ...(onCreateTasks ? (['plan'] as const) : []),
+                  'postpone',
+                  'resolve',
+                  'reject',
+                ] as const
+              ).map((kind) => (
                 <MenuItem key={kind} onSelect={() => onAction(kind)}>
                   {t(`agentNotes.actions.${kind}`)}
                 </MenuItem>

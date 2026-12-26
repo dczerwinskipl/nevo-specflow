@@ -11,8 +11,8 @@ import type { NoteText } from './useNoteText';
 /**
  * One note in a list (the Notes page, the Overview preview, the Task screen): its kind's mark, its
  * title (opens the note), its kind and when it was recorded, and one line saying what happens next
- * with it, or what closed it. Where it was found is in the details only. While notes are selected its
- * checkbox takes the mark's place, and a refused change says why under it.
+ * with it, or what closed it. Where it was found is in the details only. Where notes can be
+ * ticked a checkbox takes the mark's place, and a refused change says why under it.
  */
 export function NoteRow({
   entry,

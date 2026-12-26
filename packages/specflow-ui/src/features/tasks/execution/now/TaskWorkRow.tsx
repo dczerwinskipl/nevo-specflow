@@ -203,8 +203,7 @@ export const hasAvailableCommand = (commands: readonly RowCommand[], stale: bool
 /**
  * The commands of a Task's open attempt on the Specification, by its `activeWorks` state: Stop,
  * Check outcome and Resume agent act here; Review result, Take over… and Finish ‹step›… open the
- * Task at its NOW, where their required facts and dialogs live. Open session and Answer the question
- * open the Session.
+ * Task at its NOW, where their required facts and dialogs live. Open session opens the Session.
  */
 export function taskWorkCommands(
   work: ActiveWork,
@@ -270,7 +269,12 @@ export function taskWorkCommands(
     case 'stopping':
       return session(t('workflowExecution.nowGrammar.openSession'));
     case 'waiting-for-owner':
-      return [...session(t('workflowExecution.nowGrammar.answerQuestion')), stop];
+      // A question, a permission or a change of the Task: which one, its Session says. A change of
+      // the Task waits for its answer also once the Turn ended: then nothing runs that could stop.
+      return [
+        ...session(t('workflowExecution.nowGrammar.openSession')),
+        ...(work.turnEnded ? [] : [stop]),
+      ];
     case 'awaiting-confirmation':
       return [onTask('review', t('workflowExecution.nowGrammar.reviewResult'))];
     case 'stopped': {
@@ -384,6 +388,7 @@ export function TaskWorkRow({
   work,
   ownTitle,
   own = false,
+  asks,
   href,
   onOpenTask,
   commands,
@@ -396,6 +401,8 @@ export function TaskWorkRow({
   readonly href?: string;
   /** On the Task's own NOW: the title when the state's own would not be true. */
   readonly ownTitle?: string | undefined;
+  /** On the Task's own NOW: what a waiting agent asks for, when more is known than that it asked. */
+  readonly asks?: string | undefined;
   readonly onOpenTask?: () => void;
   readonly commands: ReactNode;
   /** One sentence under the facts (what to do about an unknown outcome). */
@@ -419,7 +426,9 @@ export function TaskWorkRow({
   const time =
     work.state === 'awaiting-confirmation'
       ? undefined
-      : t(`workflowExecution.now.activeWorks.time.${work.state}`, timeOf(work));
+      : asks
+        ? timeOf(work).ago
+        : t(`workflowExecution.now.activeWorks.time.${work.state}`, timeOf(work));
   const agent = 'actorId' in work.actor ? undefined : work.actor;
   const tool = agent ? agentNameParts(agent).provider : undefined;
   // Agent working is what the In progress group already says: the provider names who works.
@@ -458,7 +467,7 @@ export function TaskWorkRow({
         <NowFacts
           parts={
             own
-              ? [tool, time]
+              ? [tool, asks, time]
               : [
                   work.step.title,
                   // One line (owner, 2026-12-11): a running attempt names its tool (never the

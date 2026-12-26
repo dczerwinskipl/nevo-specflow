@@ -9,7 +9,10 @@ import { memoryAgentDependencies } from '../agent/memory.test-support';
 import { startAgentAttempt } from '../agent/start';
 import type { ExecutionCatalogue } from '../definitions/catalogue';
 import { countsForNotesGates } from '../gates/notes';
+import type { SpecificationAttemptCommitWait } from '../../specs/uncommitted/attempts';
+import { SpecificationBusyError, WorkflowError } from '../errors';
 import { inspectActions } from '../operations/actions';
+import type { DecisionTry } from '../operations/decision-carrier';
 import { inspectExecution } from '../operations/inspect';
 import type { OwnerChangeEvent } from '../operations/post-actions';
 import {
@@ -1234,6 +1237,134 @@ describe('decision requests (#328 S2)', () => {
       kind: 'step',
       step: 'breakdown',
       title: 'Break the solution down',
+    });
+  });
+
+  it.each([
+    ['waits for the commit of an attempt that just ended', 'attempt-commit-pending'],
+    ['is refused once that commit failed', 'attempt-commit-failed'],
+  ] as const)('a decision %s', async (_what, reason) => {
+    const { workflow } = await workflowAt('implementation');
+    await addAgentNote(workflow, {
+      turn: byOwner,
+      noteId: NOTE,
+      input: { ...question, decision: {} },
+    });
+    const refusal = new WorkflowError('WORKFLOW_ATTEMPT_COMMIT_REQUIRED', 'It waits.');
+    let refused = 0;
+    const waiting = {
+      ...workflow,
+      store: {
+        ...workflow.store,
+        apply: (specId: string, change: Parameters<typeof workflow.store.apply>[1]) =>
+          reason === 'attempt-commit-failed' || refused++ === 0
+            ? Promise.reject(refusal)
+            : workflow.store.apply(specId, change),
+      },
+      holds: {
+        ...workflow.holds,
+        attemptCommit: () =>
+          Promise.resolve({ reason } as unknown as SpecificationAttemptCommitWait),
+      },
+    };
+
+    const decided = change(waiting, id(1), decideInPlace);
+    if (reason === 'attempt-commit-pending') {
+      await decided;
+      expect(refused).toBe(2);
+    } else {
+      await expect(decided).rejects.toBe(refusal);
+    }
+  });
+
+  describe('while an agent holds the checkout', () => {
+    /** `store` refuses every change for the running Turn; `beside` takes the owner's decision. */
+    async function agentWorking(
+      at: Parameters<typeof workflowAt>[0],
+      tries: ReadonlyMap<string, DecisionTry> = new Map(),
+    ) {
+      const { workflow, ownerChanges } = await workflowAt(at);
+      await addAgentNote(workflow, {
+        turn: byOwner,
+        noteId: NOTE,
+        input: { ...question, decision: {} },
+      });
+      const busy = new SpecificationBusyError(
+        'An agent works.',
+        { cause: 'agent-turn', sessionId: 's-1' },
+        { operationId: 'the-turn', sessionId: 's-1' },
+      );
+
+      return {
+        ownerChanges,
+        workflow: {
+          ...workflow,
+          store: { ...workflow.store, apply: () => Promise.reject(busy) },
+          storeBesideAgent: (invocationId: string) => {
+            expect(invocationId).toBe('the-turn');
+
+            return workflow.store;
+          },
+          decisionAutomation: () => Promise.resolve({ state: 'on' as const, tries }),
+        },
+      };
+    }
+
+    const stateOf = async (workflow: Parameters<typeof readAgentNote>[0]) =>
+      (await readAgentNote(workflow, SPEC, NOTE)).state.decision;
+    const busy = { code: 'WORKFLOW_SPECIFICATION_BUSY' };
+    const tried = (state: DecisionTry['state']) =>
+      new Map([
+        [
+          id(1),
+          { state, startedBy: 'automation', sessionId: 's-2', provider: 'claude', startedAt: '' },
+        ] as const,
+      ]);
+
+    it('takes a decision in place, and its change until an agent started on it', async () => {
+      const { workflow, ownerChanges } = await agentWorking('implementation');
+      expect(await stateOf(workflow)).toMatchObject({ whileAgentWorks: true });
+
+      await change(workflow, id(1), decideInPlace);
+      await change(workflow, id(2), { ...decideInPlace, instruction: 'Drop the export.' });
+
+      expect(await stateOf(workflow)).toMatchObject({ current: { eventId: id(2) } });
+      expect(ownerChanges.at(-1)).toMatchObject({ agentWorking: true });
+    });
+
+    it.each([
+      ['working', false],
+      ['ended', false],
+      ['refused', true],
+    ] as const)('changes a decision whose agent is %s: %s', async (state, changes) => {
+      const { workflow } = await agentWorking('implementation', tried(state));
+      await change(workflow, id(1), decideInPlace);
+
+      const again = change(workflow, id(2), { ...decideInPlace, instruction: 'Drop it.' });
+      if (changes) {
+        await again;
+      } else {
+        await expect(again).rejects.toMatchObject(busy);
+      }
+
+      expect((await stateOf(workflow))?.whileAgentWorks).toBe(changes ? true : undefined);
+    });
+
+    it('refuses a return, every other change, and a decision the working step carries out', async () => {
+      const { workflow } = await agentWorking('implementation');
+      const returning: AgentNoteChange = {
+        kind: 'decide',
+        instruction: 'Back.',
+        route: { kind: 'return', step: 'breakdown' },
+      };
+      await expect(change(workflow, id(1), returning)).rejects.toMatchObject(busy);
+      await expect(
+        change(workflow, id(2), { kind: 'reject', reason: 'No.' }),
+      ).rejects.toMatchObject(busy);
+
+      const { workflow: drafting } = await agentWorking('breakdown');
+      expect((await stateOf(drafting))?.whileAgentWorks).toBeUndefined();
+      await expect(change(drafting, id(3), decideInPlace)).rejects.toMatchObject(busy);
     });
   });
 

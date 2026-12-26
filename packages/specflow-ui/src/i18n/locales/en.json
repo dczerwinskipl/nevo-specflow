@@ -1983,6 +1983,11 @@
     "commandDirectory": "Directory relative to the workspace: {{cwd}}",
     "hostExecutionScope": "One-time permission to run this command with your account permissions. It may change files outside the workspace.",
     "workspaceExecutionScope": "One-time permission for this command within the workspace.",
+    "taskChange": {
+      "allowed": "Allowed",
+      "denied": "Denied",
+      "outdated": "The Task changed in the meantime. The agent will ask again."
+    },
     "allow": "Allow",
     "deny": "Deny",
     "answer": "Your answer",
@@ -3805,12 +3810,10 @@
       },
       "earlierStep": "an earlier step",
       "waiting": {
-        "title": {
-          "question": "The agent is waiting for you: it asked a question.",
-          "permission": "The agent is waiting for you: it asks for permission to go on.",
-          "input": "The agent is waiting for you in its session."
+        "asks": {
+          "permission": "asks for permission",
+          "taskChange": "asks to change its Task"
         },
-        "body": "It does nothing more until you answer it there.",
         "open": {
           "question": "Answer the question",
           "permission": "Answer the permission request",
@@ -4434,6 +4437,21 @@
         }
       }
     },
+    "taskChange": {
+      "asks": "The agent asks to change this Task.",
+      "diff": "Proposed change of the Task",
+      "loading": "Loading the change…",
+      "unread": "The change could not be loaded.",
+      "whoAnswers": "Answering needs permission to manage this specification.",
+      "onContinue": "Resume the agent to pass on your answer.",
+      "closed": "The agent ended its work before you answered the request to change the Task.",
+      "openNote": "Open note",
+      "failed": {
+        "unknown": "SpecFlow is not responding, so your answer may not be saved. You can safely send it again.",
+        "forbidden": "You do not have permission to change this Task.",
+        "other": "Your answer was not saved. Try again."
+      }
+    },
     "nowGrammar": {
       "groups": {
         "needs-you": "Needs you",
@@ -4454,7 +4472,6 @@
       "stopAgent": "Stop agent",
       "checkOutcome": "Check outcome",
       "reviewResult": "Review result",
-      "answerQuestion": "Answer the question",
       "finishStep": "Finish {{step}}…",
       "resumeAgent": "Resume agent",
       "takeOver": "Take over…",
@@ -5755,6 +5772,7 @@
         "return": "Go back to an earlier step",
         "returnConfirmation": "First confirm or reject the result of {{step}}.",
         "returnAgentAttempt": "First take over the agent’s work on {{step}}.",
+        "returnAgentWorking": "Going back is possible once the agent finishes its work.",
         "stepLabel": "Choose a step",
         "stepRequired": "Choose a step.",
         "submit": "Decide",
@@ -5989,13 +6007,11 @@
       "leavesOpen_other": "{{count}} open notes stay open"
     },
     "batch": {
-      "select": "Select notes",
       "selected": "Selected notes",
       "selectNote": "Select: {{title}}",
+      "selectGroup": "Select the group: {{group}}",
       "count": "{{ticked}} of {{total}} selected",
-      "selectAll": "Select all",
       "clearAll": "Clear all",
-      "end": "End selection",
       "more": "More",
       "limit": "One change takes at most {{max}} notes.",
       "planned_one": "One of these notes is planned already. A new outcome replaces its plan.",
@@ -6010,6 +6026,19 @@
       "leftOut_few": "{{count}} selected notes wait for your decision and are left out.",
       "leftOut_many": "{{count}} selected notes wait for your decision and are left out.",
       "leftOut_other": "{{count}} selected notes wait for your decision and are left out.",
+      "createTasks": {
+        "title_one": "Create a Task from the note",
+        "title_few": "Create Tasks from {{count}} notes",
+        "title_many": "Create Tasks from {{count}} notes",
+        "title_other": "Create Tasks from {{count}} notes",
+        "description": "The Specification goes back to “{{step}}”, where an agent drafts the Tasks.",
+        "descriptionHere": "An agent drafts the Tasks in “{{step}}”, where the Specification already is.",
+        "guidance": "For the agent (optional)",
+        "submit_one": "Create Task",
+        "submit_few": "Create Tasks",
+        "submit_many": "Create Tasks",
+        "submit_other": "Create Tasks"
+      },
       "plan": {
         "title_one": "Give note to a Task",
         "title_few": "Give {{count}} notes to a Task",
@@ -6024,7 +6053,7 @@
         "submit_many": "Give to Task",
         "submit_other": "Give to Task",
         "taskHint": "Cancelled and finished Tasks cannot be chosen.",
-        "noTasks": "This Specification has no Task that can still handle a note. Create a Task first."
+        "noTasks": "No Task can take notes now."
       },
       "postpone": {
         "title_one": "Postpone note",

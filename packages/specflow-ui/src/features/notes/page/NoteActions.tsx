@@ -7,7 +7,8 @@ import { inTasks, noteNext } from './noteEntries';
 
 /**
  * What the owner can do with a note that waits for no decision and carries out none. One main action
- * by what happens next: Give to Task for a note to review, Bring back for a postponed one or one
+ * by what happens next: Create Task for a note to review (Give to Task where the
+ * workflow has no way to new Tasks now), Bring back for a postponed one or one
  * outside the Specification, Change plan for a planned one (secondary: nothing has to be done). The
  * rest is in the menu. A closed note is reopened, or its target changed. A decision request planned
  * in a Task keeps the actions of a decision request: it is never planned or postponed directly.
@@ -16,12 +17,14 @@ export function NoteActions({
   entry,
   disabled,
   onAction,
+  onCreateTasks,
   onDecisionAction,
 }: {
   readonly entry: AgentNoteEntry;
   /** An agent Turn holds the checkout: every write is refused meanwhile. */
   readonly disabled: boolean;
   readonly onAction: (kind: NoteActionKind) => void;
+  readonly onCreateTasks?: () => void;
   readonly onDecisionAction?: (kind: DecisionActionKind) => void;
 }) {
   const { t } = useTranslation();
@@ -74,6 +77,15 @@ export function NoteActions({
         <Button size="sm" variant="secondary" disabled={disabled} onClick={() => onAction('plan')}>
           {t('agentNotes.actions.changePlan')}
         </Button>
+      ) : onCreateTasks ? (
+        <Button
+          size="sm"
+          variant={disabled ? 'secondary' : 'primary'}
+          disabled={disabled}
+          onClick={onCreateTasks}
+        >
+          {t('agentNotes.batch.createTasks.submit', { count: 1 })}
+        </Button>
       ) : (
         button('plan', 'primary')
       )}
@@ -89,7 +101,12 @@ export function NoteActions({
           </Button>
         </MenuTrigger>
         <MenuContent align="start">
-          {next === 'postponed' ? item('plan') : null}
+          {onCreateTasks && !decision && (next === 'postponed' || planned) ? (
+            <MenuItem onSelect={onCreateTasks}>
+              {t('agentNotes.batch.createTasks.submit', { count: 1 })}
+            </MenuItem>
+          ) : null}
+          {next === 'postponed' || (onCreateTasks && !planned && !decision) ? item('plan') : null}
           {planned && !decision ? item('bring-back') : null}
           {decision ? null : item('postpone')}
           {onDecisionAction ? (

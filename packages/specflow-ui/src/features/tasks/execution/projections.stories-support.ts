@@ -726,7 +726,13 @@ export function specificationWorkflowProjection(
         }),
     actions: ended
       ? {}
-      : { return: { targets: [{ step: 'breakdown', title: 'Breakdown', feedback: 'optional' }] } },
+      : {
+          return: {
+            targets: [
+              { step: 'breakdown', title: 'Breakdown', feedback: 'optional', producesTasks: true },
+            ],
+          },
+        },
     specification: {
       createTask: ended ? unavailable('specification-ended') : allowed,
       taskTypes: [],
@@ -775,7 +781,11 @@ function tasksOpenProjection(): FixtureProjection {
           },
         ],
       },
-      return: { targets: [{ step: 'breakdown', title: 'Breakdown', feedback: 'optional' }] },
+      return: {
+        targets: [
+          { step: 'breakdown', title: 'Breakdown', feedback: 'optional', producesTasks: true },
+        ],
+      },
     },
     specification: {
       createTask: allowed,

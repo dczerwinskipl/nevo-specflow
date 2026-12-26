@@ -132,6 +132,7 @@ describe('agent write scope', () => {
       'documents.save',
       'documents.classify',
       'documents.accept-initial',
+      'tasks.propose-change',
       'workflow.finish',
       'notes.add',
       'notes.resolve',
@@ -140,6 +141,31 @@ describe('agent write scope', () => {
       'notes.retarget',
       'notes.escalate',
     ]);
+  });
+
+  it('lets an attempt propose a change of its own read-only Task alone (ADR 0026 D24)', () => {
+    const change = (taskId?: string) => ({
+      operation: 'tasks.propose-change',
+      specId: 'S1',
+      ...(taskId !== undefined ? { taskId } : {}),
+    });
+    const own = attempt({ taskId: 'T1' });
+
+    expect(admitAgentOperation(own, change('T1'))).toMatchObject({ admitted: true });
+    for (const other of [change('T2'), change()]) {
+      expect(admitAgentOperation(own, other)).toMatchObject({ reason: 'task-not-in-scope' });
+    }
+
+    // One that may edit its task.md proposes nothing, and neither does an agent without a Task.
+    for (const bound of [
+      attempt({ taskId: 'T1', taskScopeEditable: true }),
+      attempt({ producesTasks: true }),
+      scope,
+    ]) {
+      expect(admitAgentOperation(bound, change('T1'))).toMatchObject({
+        reason: 'operation-not-in-scope',
+      });
+    }
   });
 
   it('admits agent notes and their lifecycle in every attempt scope and in an ad-hoc Turn, for its own Specification only (ADR 0031, 0032)', () => {

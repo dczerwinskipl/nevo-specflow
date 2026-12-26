@@ -18,6 +18,7 @@ import {
   type AgentAttemptJournal,
   type AgentReturnRequest,
 } from '../journal/model';
+import { leaveTaskChangeAsNote } from '../task-change/leave-note';
 import { admitUnderOwnTurn, currentTurnClaim, isUnsettled } from './claim';
 import { serializeSettling, settleOwnerOutcome } from './settle';
 import { assertNotInterrupted } from '../interruption/lock-out';
@@ -133,9 +134,11 @@ function returnInSection(
     });
 
     if (!journal || !claim || !isUnsettled(claim.phase)) {
+      const ending =
+        journal && (await leaveTaskChangeAsNote(dependencies, workflow.store, journal));
       const applied = await workflow.store.apply(request.subject.specId, plan.change);
-      if (journal) {
-        await recordApplied(dependencies, { ...journal, returnRequest: returnRequest('applied') });
+      if (ending) {
+        await recordApplied(dependencies, { ...ending, returnRequest: returnRequest('applied') });
       }
 
       return {

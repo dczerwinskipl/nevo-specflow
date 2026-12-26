@@ -1,1 +1,1 @@
-export { createAutomationFeature, type AutomationFeatureOptions } from './feature';
+export { createAutomationFeature, readAutomation, type AutomationFeatureOptions } from './feature';

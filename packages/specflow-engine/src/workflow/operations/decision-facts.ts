@@ -42,7 +42,13 @@ export interface DecisionReturn {
 
 /** Who carries out a decision decided in place. */
 export type DecisionExecutor =
-  | { readonly kind: 'step'; readonly step: string; readonly title: string }
+  | {
+      readonly kind: 'step';
+      readonly step: string;
+      readonly title: string;
+      /** An agent's attempt of that step is open: it is the one that carries the decision out. */
+      readonly active?: true;
+    }
   | {
       readonly kind: 'none';
       /** The step the run is at, where no agent works on it now. */
@@ -142,7 +148,14 @@ export function decisionExecutorOf(
 
     if (step.kind === 'work') {
       return step.executors.includes('agent')
-        ? { kind: 'step', step: step.id, title: step.title }
+        ? {
+            kind: 'step',
+            step: step.id,
+            title: step.title,
+            ...(position.state === 'active' && position.step === step.id
+              ? { active: true as const }
+              : {}),
+          }
         : { kind: 'none' };
     }
 

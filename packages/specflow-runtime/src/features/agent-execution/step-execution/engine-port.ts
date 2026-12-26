@@ -1,5 +1,8 @@
 import {
   AttributionRefusalError,
+  answerTaskChange,
+  type AnswerTaskChangeInput,
+  type AnswerTaskChangeResult,
   activeAgentAttempt,
   admitAgentTurn,
   agentAttemptBindingOf,
@@ -202,6 +205,11 @@ export interface AgentStepEngine {
     readonly messageId: string;
     readonly state: 'delivered' | 'queued';
   }): Promise<void>;
+  /**
+   * The owner's answer to a change of its Task the agent proposed (ADR 0026 D24): the text written
+   * exactly as proposed when allowed, and the message that tells the agent, recorded together.
+   */
+  answerTaskChange(input: AnswerTaskChangeInput): Promise<AnswerTaskChangeResult>;
   /** Why the attempt did not continue by itself with its queued messages. */
   recordContinueRefusal(input: {
     readonly attemptId: string;
@@ -326,9 +334,14 @@ async function renderedBrief(
     ? await interruptedTurnEnding(attempts, context, turnEnding)
     : undefined;
   const previousAttemptTurnIds = await previousAttemptTurnsOf(attempts, context);
+  const automation = await attempts.workflow.decisionAutomation?.(scope.specId);
   const sections = composeAgentBrief({
     context,
     scope,
+    automated:
+      scope.taskId !== undefined &&
+      automation?.state === 'on' &&
+      (automation.tasks ?? []).includes(scope.taskId),
     ...(interruptedTurn ? { interruptedTurn } : {}),
     ...(agentInstructions !== undefined ? { repositoryInstructions: agentInstructions } : {}),
   });
@@ -708,6 +721,7 @@ export function createAgentStepEngine(dependencies: {
     returnStep: async (input) => returnDuringAgentAttempt(await dependencies.openAttempts(), input),
     recordOwnerMessage: async (input) =>
       recordAgentOwnerMessage(await dependencies.openAttempts(), input),
+    answerTaskChange: async (input) => answerTaskChange(await dependencies.openAttempts(), input),
     async markOwnerMessage(input) {
       await markAgentOwnerMessage(await dependencies.openAttempts(), input);
     },

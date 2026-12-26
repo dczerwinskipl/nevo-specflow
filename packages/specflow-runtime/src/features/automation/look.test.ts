@@ -47,18 +47,21 @@ describe('an attempt that ends while its agent is read', () => {
 });
 
 describe('stops', () => {
-  it('goes on by itself after the answer', async () => {
-    const w = world();
-    const loop = w.loop();
-    await switchOn(loop);
-    w.attempts[0]!.turn = 'asks';
-    await loop.look(SPEC);
-    expect(await record()).toMatchObject({ standing: { kind: 'waiting', cause: 'agent-asks' } });
+  it.each(['asks', 'asks for its Task'] as const)(
+    'goes on by itself after the answer (%s)',
+    async (turn) => {
+      const w = world();
+      const loop = w.loop();
+      await switchOn(loop);
+      w.attempts[0]!.turn = turn;
+      await loop.look(SPEC);
+      expect(await record()).toMatchObject({ standing: { kind: 'waiting', cause: 'agent-asks' } });
 
-    w.finish();
-    await loop.look(SPEC);
-    expect(w.attempts).toHaveLength(2);
-  });
+      w.finish();
+      await loop.look(SPEC);
+      expect(w.attempts).toHaveLength(2);
+    },
+  );
 
   it('goes on by itself once the unknown outcome of its agent is settled', async () => {
     const w = world();

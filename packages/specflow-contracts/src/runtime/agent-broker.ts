@@ -30,6 +30,10 @@ import {
 } from '../sessions/artifacts';
 import { AddAgentNoteResultSchema, ChangeAgentNoteResultSchema } from '../notes/agent-note';
 import {
+  AGENT_TASK_CHANGE_MAX_BYTES,
+  AGENT_TASK_CHANGE_REASON_MAX_LENGTH,
+} from '../documents/agent-commands';
+import {
   AGENT_CHANGED_PATHS_MAX,
   AgentFinishProposalRequestSchema,
   AgentFinishWorkSchema,
@@ -84,7 +88,8 @@ export const AGENT_BROKER_LIMITS = {
  * produces Tasks (`tasks.create`, `tasks.edit`, `tasks.remove`, and the documents of a draft: a
  * document operation naming the draft's `taskId`) the finish proposal of the bound attempt
  * (`workflow.finish`) and agent notes (`notes.add` and the lifecycle operations; a Task subject only
- * the notes about its Task). An agent changes only the drafts its step
+ * the notes about its Task). A Task subject whose step may not change `task.md` proposes the change
+ * to the owner instead (`tasks.propose-change`, its own Task only). An agent changes only the drafts its step
  * owns (any attempt of the step); an approved or
  * started Task is closed only by a task decision in the finish, which the owner confirms.
  * `scope.describe` is always admitted and answers the Turn's scope. `workflow.previous` is a read
@@ -101,6 +106,7 @@ export const AGENT_BROKER_OPERATIONS = [
   'tasks.create',
   'tasks.edit',
   'tasks.remove',
+  'tasks.propose-change',
   'workflow.finish',
   'workflow.previous',
   'notes.add',
@@ -212,6 +218,21 @@ export const AgentBrokerOperationSchema = Type.Union([
       specId: SpecIdSchema,
       taskId: Type.String({ minLength: 1, maxLength: 128 }),
       ...RemoveTaskQuerySchema.properties,
+    },
+    { additionalProperties: false },
+  ),
+  /**
+   * A change of the Task subject's own `task.md` for the owner to allow or deny (ADR 0026 D24): the
+   * whole new text, the revision it replaces and why. Recorded on the attempt; it writes no document.
+   */
+  Type.Object(
+    {
+      name: Type.Literal('tasks.propose-change'),
+      specId: SpecIdSchema,
+      taskId: Type.String({ minLength: 1, maxLength: 128 }),
+      content: Type.String({ minLength: 1, maxLength: AGENT_TASK_CHANGE_MAX_BYTES }),
+      expectedRevision: Type.String({ minLength: 1, maxLength: 128 }),
+      reason: Type.String({ minLength: 1, maxLength: AGENT_TASK_CHANGE_REASON_MAX_LENGTH }),
     },
     { additionalProperties: false },
   ),
@@ -364,6 +385,7 @@ export const AgentBrokerScopeSchema = Type.Object(
         Type.Literal('tasks.create'),
         Type.Literal('tasks.edit'),
         Type.Literal('tasks.remove'),
+        Type.Literal('tasks.propose-change'),
         Type.Literal('workflow.finish'),
         Type.Literal('workflow.previous'),
         Type.Literal('notes.add'),
@@ -536,6 +558,27 @@ export const AgentBrokerResultSchema = Type.Union([
   ),
   Type.Object(
     { operation: Type.Literal('tasks.remove'), result: TaskRemoveResultSchema },
+    { additionalProperties: false },
+  ),
+  /**
+   * The proposed change is recorded and waits for the owner (`replaced`: it took the place of the
+   * attempt's earlier one that was still open). The agent ends its Turn; the answer continues it.
+   */
+  Type.Object(
+    {
+      operation: Type.Literal('tasks.propose-change'),
+      result: Type.Object(
+        {
+          kind: Type.Union([
+            Type.Literal('recorded'),
+            Type.Literal('replaced'),
+            Type.Literal('replayed'),
+          ]),
+          proposalId: Type.String({ minLength: 1 }),
+        },
+        { additionalProperties: false },
+      ),
+    },
     { additionalProperties: false },
   ),
   /**

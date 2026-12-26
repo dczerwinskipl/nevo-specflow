@@ -112,7 +112,7 @@ describe('NotesDialog', () => {
 
   it('explains giving notes when no Task can still handle them, and offers nothing to send', () => {
     open('plan', [finished]);
-    expect(screen.getByText(/has no Task that can still handle a note/)).toBeTruthy();
+    expect(screen.getByText('No Task can take notes now.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Give to Task' })).toBeNull();
   });
 });

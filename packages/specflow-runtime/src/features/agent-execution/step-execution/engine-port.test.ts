@@ -20,6 +20,8 @@ const engine = vi.hoisted(() => ({
   contextChanged: false,
   previousAttempt: undefined as object | undefined,
   claims: [] as object[],
+  /** The scope of the attempt when it is not the Specification's. */
+  taskScope: undefined as object | undefined,
 }));
 const scope = deriveAgentScope({
   kind: 'attempt',
@@ -60,7 +62,7 @@ vi.mock('@nevo/specflow-engine', async (original) => ({
         },
       ],
     }),
-  agentAttemptScope: () => Promise.resolve({ scope }),
+  agentAttemptScope: () => Promise.resolve({ scope: engine.taskScope ?? scope }),
   readCurrentAgentTurnContext: () =>
     Promise.resolve({
       context: {
@@ -89,6 +91,41 @@ describe('workflow brief (renderCurrentAgentBrief)', () => {
     expect(contextChanged).toBe(false);
     expect(brief.sections).toEqual(full);
     expect(brief.text).toBe(renderBriefSections(full));
+  });
+
+  it('asks the owner unless automation runs this very Task', async () => {
+    engine.active = { attemptId: 'attempt-1' };
+    engine.contextChanged = false;
+    engine.taskScope = deriveAgentScope({
+      kind: 'attempt',
+      specId: 'spec-1',
+      taskId: 'T1',
+      attemptId: 'attempt-1',
+      step: 'draft',
+      attempt: 2,
+      producesTasks: false,
+      taskScopeEditable: false,
+    });
+    const routing = async (automation: object) => {
+      const { brief } = await renderCurrentAgentBrief(
+        {
+          ...attempts,
+          workflow: { decisionAutomation: () => Promise.resolve(automation) },
+        } as unknown as AgentAttemptDependencies,
+        subject,
+      );
+
+      return brief.sections.find((section) => section.id === 'routing')!.lines.join('\n');
+    };
+
+    const asks = 'Ask in the Session now';
+
+    await expect(routing({ state: 'on', tasks: ['T1'] })).resolves.not.toContain(asks);
+    await expect(routing({ state: 'on', tasks: ['T2'] })).resolves.toContain(asks);
+    await expect(routing({ state: 'paused', tasks: ['T1'] })).resolves.toContain(asks);
+    engine.taskScope = undefined;
+    // A step of the Specification is never one of its Tasks.
+    await expect(routing({ state: 'on', tasks: ['T1'] })).resolves.toContain(asks);
   });
 
   it('renders the current brief when the Task context changed since the Turn started', async () => {

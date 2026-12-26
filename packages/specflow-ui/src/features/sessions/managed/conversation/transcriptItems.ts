@@ -2,6 +2,7 @@ import type {
   ConversationEntry,
   RequestOrigin,
   SessionSnapshot,
+  TaskChangeAnswerOrigin,
   ToolOperation,
   WorkDigest,
 } from '@nevo/specflow-contracts/sessions';
@@ -47,6 +48,8 @@ export type TranscriptItem =
   | { type: 'entry'; entry: Entry }
   /** SpecFlow's brief of an agent step: its start, or (`continuation`) the attempt resumed. */
   | { type: 'brief'; entry: Entry; origin: RequestOrigin }
+  /** The owner's answer to a change of its Task the agent proposed. */
+  | { type: 'task-change-answer'; entry: Entry; answer: TaskChangeAnswerOrigin['answer'] }
   /** Who answers from here on, before the first agent output of a Turn. */
   | { type: 'agent'; id: string; turnId: string }
   | TranscriptStage
@@ -67,6 +70,18 @@ const changingOperations: readonly ToolOperation[] = ['edit', 'write', 'command'
 
 const isOutcome = (text: string): text is Outcome =>
   text === 'completed' || text === 'failed' || text === 'cancelled' || text === 'interrupted';
+
+function requestItem(entry: Entry): TranscriptItem {
+  const { origin } = entry;
+  switch (origin?.kind) {
+    case 'specflow-step-brief':
+      return { type: 'brief', entry, origin };
+    case 'specflow-task-change-answer':
+      return { type: 'task-change-answer', entry, answer: origin.answer };
+    case undefined:
+      return { type: 'entry', entry };
+  }
+}
 
 /** `later - earlier` per operation; operations that did not grow are left out. */
 function subtract(
@@ -202,11 +217,7 @@ export function transcriptItems(
     switch (entry.kind) {
       case 'request': {
         closeStage();
-        items.push(
-          entry.origin?.kind === 'specflow-step-brief'
-            ? { type: 'brief', entry, origin: entry.origin }
-            : { type: 'entry', entry },
-        );
+        items.push(requestItem(entry));
         break;
       }
 
@@ -330,7 +341,7 @@ function placeLive(
 
 /** The Turn an item belongs to; none for an entry outside any Turn. */
 function turnOf(item: TranscriptItem): string | undefined {
-  return item.type === 'entry' || item.type === 'brief' ? item.entry.turnId : item.turnId;
+  return 'entry' in item ? item.entry.turnId : item.turnId;
 }
 
 /**

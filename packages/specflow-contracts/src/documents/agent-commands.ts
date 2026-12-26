@@ -42,6 +42,7 @@ export interface AgentCommandEntry {
     | 'tasks.create'
     | 'tasks.edit'
     | 'tasks.remove'
+    | 'tasks.propose-change'
     | 'workflow.finish'
     | 'workflow.previous'
     | 'notes.add'
@@ -75,6 +76,13 @@ const finishResult = (context: AgentFormContext): string =>
  * A longer one is refused before it runs, so document text goes in a file (`--content-file`).
  */
 export const AGENT_COMMAND_MAX_BYTES = 7000;
+
+/** The longest text an agent proposes for its Task's `task.md` (bytes of UTF-8). */
+export const AGENT_TASK_CHANGE_MAX_BYTES = 64 * 1024;
+/** The longest reason of a proposed Task change, in characters. */
+export const AGENT_TASK_CHANGE_REASON_MAX_LENGTH = 2000;
+/** One agent attempt proposes at most this many changes of its Task. */
+export const AGENT_TASK_CHANGES_MAX = 10;
 
 /** The longest owner note to an agent (a start's or a Continue's `message`), in characters. */
 export const AGENT_OWNER_NOTE_MAX_LENGTH = 4000;
@@ -238,6 +246,14 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     purpose:
       'Delete a draft Task this step drafted (in any attempt). An approved or started Task stays: propose cancelling it with --task-decisions-file in your finish instead.',
   },
+  'tasks propose-change': {
+    placement: 'brokered',
+    operation: 'tasks.propose-change',
+    form: (c) =>
+      `tasks propose-change ${c.specId} ${c.taskId ?? '<task-id>'} --expected-revision <revision> (--content-file <file> | --stdin) (--reason <text> | --reason-file <file>)`,
+    purpose:
+      'Ask the owner to change task.md of your own Task when its text is wrong or incomplete and you know the right text: give the whole new text (the revision comes from "specs documents read") and why. It writes nothing. The owner allows or denies it; end your Turn without a finish and you are continued with the answer.',
+  },
   'notes add': {
     placement: 'brokered',
     operation: 'notes.add',
@@ -317,7 +333,7 @@ export const AGENT_NOTES_HANDLING_INSTRUCTIONS =
 
 /** How an agent raises a decision request (#328 S2); in a brief its routing table says it instead. */
 const RAISE_DECISION_REQUEST =
-  'Decision requests. A mistake or a contradiction in how the work is described that the approved design already settles, or a small choice that is easy to change later, is not one: settle it yourself within your scope and say so. Work to add or leave out is one. When you find something that needs the owner to change the approved Specification (scope, requirements, design or public API), record a decision request: `notes add <spec> --decision` (always about the whole Specification), or turn an open note into one with `notes escalate <spec> <note-id> --reason …`. With both, say what you would decide and why (`--recommend … --because …`), short and complete, because the owner may accept it as it is; or say that you recommend nothing (`--no-recommendation`). Add `--recommend-return <step>` only when the Tasks that start next would have to be redone; the checkpoints are listed in `workflow actions <spec>` under decisions.returns. Then finish your step normally: a decision request does not fail your work.';
+  'Decision requests. A mistake or a contradiction in how the work is described that the approved design already settles, or a small choice that is easy to change later, is not one: settle it yourself within your scope and say so. Work to add or leave out is one. When you find something that needs the owner to change the approved Specification (scope, requirements, design or public API), ask the owner in the Session, with your recommendation, and wait for the answer. When an answer may need the solution designed again, offer to escalate as one more option. When they pick it, or when automation runs your Task, record a decision request: `notes add <spec> --decision` (always about the whole Specification), or turn an open note into one with `notes escalate <spec> <note-id> --reason …`. With both, say what you would decide and why (`--recommend … --because …`), short and complete, because the owner may accept it as it is; or say that you recommend nothing (`--no-recommendation`). Add `--recommend-return <step>` only when the Tasks that start next would have to be redone; the checkpoints are listed in `workflow actions <spec>` under decisions.returns. Then complete what is already clear and finish: with the escalating result when your step has one and your work cannot be completed without the answer, otherwise normally; a decision request does not fail your work.';
 
 /** How an agent treats a decision request that exists (#328 S2): the brief's "Decision requests". */
 export const AGENT_DECISION_REQUEST_CARRY_OUT_INSTRUCTIONS =

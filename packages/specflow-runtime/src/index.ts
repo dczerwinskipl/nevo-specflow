@@ -22,6 +22,8 @@ export {
   // `workflow brief`: the full brief of the current Turn of an agent attempt.
   readCurrentAgentBrief,
 } from './features/agent-execution';
+// `workflow brief` says how to reach the owner, which depends on whether automation runs the Task.
+export { readAutomation } from './features/automation';
 // The one table of the commands an agent may run: the CLI routing and the agent brief read it.
 export {
   AGENT_BROKERED_COMMANDS,

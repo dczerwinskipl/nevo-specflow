@@ -115,5 +115,7 @@ export {
   ContextSkeletonRows,
 } from './managed/context/ContextSectionFrame';
 export { ContextNavigationRow } from './managed/context/ContextNavigationRow';
+/** The card of what the owner has to answer above the Composer. */
+export { InteractionCard } from './managed/InteractionCard';
 /** Why a Turn that did not complete ended, as the Session's conversation words it. */
 export { outcomeCause } from './managed/outcomeReason';

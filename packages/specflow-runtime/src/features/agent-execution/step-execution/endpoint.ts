@@ -11,6 +11,10 @@ import {
 import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
 import {
   AgentAdmissionCheckSchema,
+  AgentTaskChangeDetailsSchema,
+  AgentTaskChangeQuerySchema,
+  AnswerAgentTaskChangeRequestSchema,
+  AnswerAgentTaskChangeResultSchema,
   AgentInterruptCheckSchema,
   SecuredWorkListSchema,
   DropSecuredWorkRequestSchema,
@@ -540,6 +544,58 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
       ),
     );
   }
+
+  // The change of its own Task an agent asks the owner for (ADR 0026 D24): only a Task has one.
+  const [, { base, params, subject }] = subjects;
+  typed.get(
+    `${base}/agent-execution/task-changes`,
+    {
+      onRequest: view,
+      schema: {
+        tags: ['Workflow'],
+        summary: "Read a change of its Task's text that the agent asked for",
+        description:
+          'The change with the text it was asked for and the text the agent proposes, by the attempt and the change that a Session (`agentAttempt.taskChanges`) or the workflow (`agentAttempt.taskChange`) names. Requires spec.view.',
+        params,
+        querystring: AgentTaskChangeQuerySchema,
+        response: { 200: AgentTaskChangeDetailsSchema, ...errors },
+      },
+    },
+    refusing(async (request, reply) =>
+      reply
+        .code(200)
+        .send(toWire(await execution().taskChange(subject(request.params), request.query))),
+    ),
+  );
+
+  typed.post(
+    `${base}/agent-execution/task-changes/answer`,
+    {
+      onRequest: manage,
+      bodyLimit: BODY_LIMIT_BYTES,
+      schema: {
+        tags: ['Workflow'],
+        summary: 'Allow or deny the change of its Task that the agent asked for',
+        description:
+          'Allowed, SpecFlow writes exactly the proposed text, and only over the text it was proposed for: a text that changed meanwhile is left as it is (`change.state` `outdated`). The agent is told either way (`delivery`). Requires spec.manage: the rights of a Session never answer it.',
+        params,
+        body: AnswerAgentTaskChangeRequestSchema,
+        response: { 200: AnswerAgentTaskChangeResultSchema, ...errors },
+      },
+    },
+    refusing(async (request, reply) =>
+      reply.code(200).send(
+        toWire(
+          await execution().answerTaskChange({
+            ...request.body,
+            subject: subject(request.params),
+            principal: principal(request),
+            actor: ownerActorOf(principal(request)),
+          }),
+        ),
+      ),
+    ),
+  );
 
   done();
 };

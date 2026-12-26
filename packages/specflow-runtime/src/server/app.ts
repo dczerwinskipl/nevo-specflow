@@ -317,7 +317,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
           openWorkflow: taskEngine.openWorkflow,
           sessions: () => sessionsHolder.runtime?.coordinator,
           agents: agentExecution.agentStepExecution,
-          automationState: (specId) => automation.stateOf(specId),
+          automationOf: (specId) => automation.read(specId),
           projectId: () => engine.context.project.projectId,
           log: app.log,
         })
@@ -435,6 +435,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
           title: (stored: string | undefined, origin: AgentStepOrigin) =>
             shownSessionTitle(stored, agentStepTitle(origin)),
         },
+        ...(agentExecution ? { taskChangeWaits: agentExecution.taskChangeWaits } : {}),
       }
     : {};
   // The Specifications feature keeps Create's first-step results; bound once it is composed below.

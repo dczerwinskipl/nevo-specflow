@@ -5,7 +5,7 @@ import {
   type CommitInfo,
 } from '@nevo/specflow-contracts/documents';
 import type { PostAction } from '../../tasks/execution/commitResult';
-import { allSelectable, isSelectable, selectionOf, toggled } from './noteSelection';
+import { groupToggled, isSelectable, selectionOf, toggled } from './noteSelection';
 import type { NotesDialogKind } from './NotesDialog';
 import { useNotesBatch, type NotesBatchChange } from './useNotesBatch';
 
@@ -21,12 +21,11 @@ const NOTHING: ReadonlySet<string> = new Set();
 const NO_REFUSALS: ReadonlyMap<string, string> = new Map();
 
 /**
- * Selecting several listed notes and changing them at once. Starting ticks every note of the list;
- * only notes still listed count. After a change the refused notes stay ticked with their reason, and
- * with none refused the selection ends.
+ * Ticking several listed notes and changing them at once; only notes still listed count. After a
+ * change the refused notes stay ticked with their reason, and with none refused nothing is ticked.
  */
 export function useNoteSelection(specId: string, listed: readonly AgentNoteEntry[]) {
-  const [ticked, setTicked] = useState<ReadonlySet<string>>();
+  const [ticked, setTicked] = useState(NOTHING);
   // The notes as they were when the dialog opened: their revisions are what the owner saw, and a
   // repeated request stays the same one.
   const [dialog, setDialog] = useState<{
@@ -36,11 +35,18 @@ export function useNoteSelection(specId: string, listed: readonly AgentNoteEntry
   }>();
   const [outcome, setOutcome] = useState<BatchOutcome>();
   const batch = useNotesBatch(specId);
-  const selection = selectionOf(listed, ticked ?? NOTHING);
+  const selection = selectionOf(listed, ticked);
+  // What the last change left to say goes once the owner starts over.
+  const tick = (next: ReadonlySet<string>) => {
+    if (ticked.size === 0 || next.size === 0) {
+      setOutcome(undefined);
+    }
+
+    setTicked(next);
+  };
 
   return {
-    active: ticked !== undefined,
-    ticked: ticked ?? NOTHING,
+    ticked,
     selection,
     /** As many listed notes are ticked as one change takes; the bar says so. */
     atLimit: selection.notes.length + selection.leftOut >= AGENT_NOTE_BATCH_MAX,
@@ -51,17 +57,9 @@ export function useNoteSelection(specId: string, listed: readonly AgentNoteEntry
     refusals: outcome?.refusals ?? NO_REFUSALS,
     pending: batch.isPending,
     error: batch.error,
-    start: () => {
-      setOutcome(undefined);
-      setTicked(allSelectable(listed));
-    },
-    end: () => {
-      setOutcome(undefined);
-      setTicked(undefined);
-    },
-    selectAll: () => setTicked(allSelectable(listed)),
-    clear: () => setTicked(NOTHING),
-    toggle: (noteId: string) => setTicked((current) => toggled(listed, current ?? NOTHING, noteId)),
+    clear: () => tick(NOTHING),
+    toggle: (noteId: string) => tick(toggled(listed, ticked, noteId)),
+    toggleGroup: (group: readonly AgentNoteEntry[]) => tick(groupToggled(listed, ticked, group)),
     openDialog: (kind: NotesDialogKind) => {
       batch.reset();
       setOutcome(undefined);
@@ -85,7 +83,7 @@ export function useNoteSelection(specId: string, listed: readonly AgentNoteEntry
               ),
             );
             setDialog(undefined);
-            setTicked(refusals.size > 0 ? new Set(refusals.keys()) : undefined);
+            setTicked(refusals.size > 0 ? new Set(refusals.keys()) : NOTHING);
             setOutcome({
               postActions: result.postActions ?? [],
               ...(result.commit

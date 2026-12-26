@@ -339,6 +339,23 @@ describe('NoteDetails', () => {
       expect(shown).not.toContain('Decision requested');
     });
 
+    it('can be decided while an agent works where the Runtime allows it', () => {
+      const allowed = (entry: AgentNoteEntry): AgentNoteEntry => ({
+        ...entry,
+        state: { ...entry.state, decision: { ...entry.state.decision, whileAgentWorks: true } },
+      });
+      const busy = { sessionId: 'session-impl', work: 'Implement' };
+      const asked = details(allowed(awaitingDecisionNote), listed, { busy });
+      expect(primaryButtons(asked).join('')).toContain('Decide');
+      expect(asked).not.toContain('an agent turn is running');
+
+      const left = carriedBy(decidedDecisionNote, { kind: 'owner', reason: 'no-step' });
+      expect(primaryButtons(details(left, listed, { busy }))).toEqual([]);
+      expect(primaryButtons(details(allowed(left), listed, { busy })).join('')).toContain(
+        'Change decision',
+      );
+    });
+
     it('says an agent turn holds the checkout, links its Session and disables every action', () => {
       const shown = details(awaitingDecisionNote, listed, {
         busy: { sessionId: 'session-impl', work: 'Implement' },

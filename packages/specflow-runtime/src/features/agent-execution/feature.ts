@@ -10,6 +10,8 @@ import {
   openAgentAttempts,
   openWorkflow,
   readAgentSessionOrigins,
+  hasOpenTaskChange,
+  readAgentTaskChangeWaits,
   readDocumentOperationStatus,
   DocumentError,
   recoverAgentAttempts,
@@ -48,6 +50,7 @@ import { createBrokerServer } from './broker/server';
 import { createAgentStepEngine } from './step-execution/engine-port';
 import { redactFirstStepNotStarted } from './step-execution/checkout-hold';
 import { sessionStepAttempts } from './step-execution/session-titles';
+import { type MarkedSession, syncTaskChangeMarks } from './step-execution/task-change-marks';
 import type { HandedOverArtifacts } from './broker/handed-over';
 import { createEngineBrokerWorkflow } from './broker/workflow';
 import { createBrokerPrevious } from './broker/previous';
@@ -107,6 +110,8 @@ export function createAgentExecutionFeature(
   readonly agentTurns: AgentTurnAdmission;
   /** The agent step attempts of a Session with their finishing Turns (`stepAttempts`). */
   readonly stepAttempts: SessionStepAttempts;
+  /** The Sessions whose agent waits for the answer to a change of its Task, with when it asked. */
+  readonly taskChangeWaits: (specId: string) => Promise<ReadonlyMap<string, string>>;
   readonly agentAvailability: ReturnType<typeof createAgentStepExecution>['decorate'];
   /** Agent step execution, Continue and Stop (the owner routes call it). */
   readonly agentStepExecution: ReturnType<typeof createAgentStepExecution>;
@@ -126,6 +131,14 @@ export function createAgentExecutionFeature(
   };
 
   const openAttempts = () => openAgentAttempts(engine, workflowOptions());
+  /** Reads whether the agent of the attempt waits for the answer to a change of its Task. */
+  const waitsForAnswer = (attemptId: string | undefined) => async () => {
+    const journal =
+      attemptId === undefined ? undefined : await (await openAttempts()).journal.read(attemptId);
+
+    return journal !== undefined && hasOpenTaskChange(journal);
+  };
+
   const registry = createCapabilityRegistry(options.random ? { random: options.random } : {});
   const dispatcher = createBrokerDispatcher({
     registry,
@@ -135,6 +148,16 @@ export function createAgentExecutionFeature(
       createEngineBrokerWorkflow({
         workflow: (owned) => openWorkflow(engine, { ...workflowOptions(), ownedExecution: owned }),
         attempts: openAttempts,
+        taskChangeProposed: ({ sessionId, turnId, specId, scope }) =>
+          options
+            .coordinator?.()
+            ?.attemptChanged(sessionId, waitsForAnswer(scope.attempt?.attemptId), {
+              sessionId,
+              turnId,
+              specId,
+              ...(scope.taskId !== undefined ? { taskId: scope.taskId } : {}),
+              ...(scope.attempt ? { attemptId: scope.attempt.attemptId } : {}),
+            }),
         artifacts: () => options.artifacts?.(),
         // An ad-hoc note's commit is its document operation's. None recorded (Git off, or the
         // record expired) reports none; a corrupt record surfaces as the refusal it is.
@@ -309,6 +332,13 @@ export function createAgentExecutionFeature(
       receipt,
       ...(reportedModel !== undefined ? { reportedModel } : {}),
     });
+    // The proposed change of its Task may have become a note with the end of the attempt.
+    const journal = await attempts.journal.read(attemptId).catch(() => undefined);
+    if (journal?.taskChanges?.length) {
+      await options
+        .coordinator?.()
+        ?.attemptChanged(journal.actor.details.sessionId ?? '', waitsForAnswer(attemptId));
+    }
   };
 
   /**
@@ -402,6 +432,11 @@ export function createAgentExecutionFeature(
 
       return sessionStepAttempts(attempts.workflow, attempts.journal, specId, sessionId);
     },
+    taskChangeWaits: async (specId) => {
+      const attempts = await openAttempts();
+
+      return readAgentTaskChangeWaits(attempts.workflow, attempts.journal, specId);
+    },
     agentAvailability: (subject, projection, authz) =>
       agentStepExecution.decorate(subject, projection, authz),
     agentStepExecution,
@@ -426,6 +461,20 @@ export function createAgentExecutionFeature(
             { attemptId: failed.attemptId, code: failed.code },
             'Agent attempt recovery failed',
           );
+        }
+
+        const coordinator = options.coordinator?.();
+        if (coordinator) {
+          await syncTaskChangeMarks({
+            marked: () => coordinator.store.call<MarkedSession[]>({ op: 'task-change-sessions' }),
+            openJournals: async () => (await attempts.journal.listActive()).journals,
+            waitsOf: (specId) =>
+              readAgentTaskChangeWaits(attempts.workflow, attempts.journal, specId),
+            announce: (sessionId, waits) =>
+              coordinator.attemptChanged(sessionId, () => Promise.resolve(waits)),
+            unreadable: (specId, error) =>
+              app.log.warn({ specId, err: error }, 'Waiting Task changes could not be checked'),
+          });
         }
       } catch (error) {
         app.log.warn({ err: error }, 'Agent attempt recovery could not run');

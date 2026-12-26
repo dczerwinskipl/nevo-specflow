@@ -24,7 +24,12 @@ import type {
 import type { AddAgentNoteInput, AgentNoteChange } from '@nevo/specflow-contracts/documents';
 import type { AddAgentNoteResult, ChangeAgentNoteResult } from '@nevo/specflow-contracts/notes';
 import type { AgentFinishProposalRequest } from '@nevo/specflow-contracts/workflow';
-import { DocumentError, admitAgentOperation, type OwnedExecution } from '@nevo/specflow-engine';
+import {
+  DocumentError,
+  admitAgentOperation,
+  type OwnedExecution,
+  type ProposeTaskChangeResult,
+} from '@nevo/specflow-engine';
 import { Type, type Static } from 'typebox';
 import { Value } from 'typebox/value';
 
@@ -104,6 +109,20 @@ export interface BrokerWorkflow {
     binding: CapabilityBinding,
     input: AgentFinishProposalRequest,
   ): Promise<AgentFinishProposalResult>;
+  /**
+   * The change of its own Task the attempt asks the owner for (ADR 0026 D24); it writes nothing of the
+   * Task. `proposalId` is the request's derived operation id: the same request again is the same one.
+   */
+  proposeTaskChange(
+    binding: CapabilityBinding,
+    proposalId: string,
+    input: {
+      readonly taskId: string;
+      readonly content: string;
+      readonly expectedRevision: string;
+      readonly reason: string;
+    },
+  ): Promise<ProposeTaskChangeResult>;
   /**
    * An agent note of the Turn (ADR 0031): of its bound attempt, or of its Session for an ad-hoc Turn.
    * `noteId` is the request's derived operation id: the same request again replays the same note.
@@ -265,7 +284,7 @@ export function createBrokerDispatcher(options: {
       specId: operation.specId,
       ...('taskId' in operation &&
       operation.taskId !== undefined &&
-      !operation.name.startsWith('tasks.') &&
+      (!operation.name.startsWith('tasks.') || operation.name === 'tasks.propose-change') &&
       !operation.name.startsWith('notes.')
         ? { taskId: operation.taskId }
         : {}),
@@ -465,6 +484,19 @@ export function createBrokerDispatcher(options: {
         value = {
           operation: operation.name,
           result: await (options.workflow ?? unavailable()).removeTask(binding, input),
+        };
+        break;
+      }
+
+      case 'tasks.propose-change': {
+        const { name: _name, specId: _spec, ...input } = operation;
+        value = {
+          operation: operation.name,
+          result: await (options.workflow ?? unavailable()).proposeTaskChange(
+            binding,
+            operationId,
+            input,
+          ),
         };
         break;
       }

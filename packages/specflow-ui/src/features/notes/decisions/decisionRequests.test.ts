@@ -101,6 +101,6 @@ describe('decision requests', () => {
     expect(checkoutBusyOf(redactedHold)).toEqual({});
     expect(returnBlockOf(ended)).toEqual({ kind: 'agent-attempt', step: 'Implement' });
     expect(returnBlockOf(confirming)).toEqual({ kind: 'confirmation', step: 'Implement' });
-    expect(returnBlockOf(held)).toBeUndefined();
+    expect(returnBlockOf(held)).toEqual({ kind: 'agent-working' });
   });
 });

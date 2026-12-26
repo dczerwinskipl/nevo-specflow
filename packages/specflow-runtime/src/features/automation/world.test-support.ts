@@ -72,6 +72,8 @@ export interface Attempt {
   turn:
     | 'working'
     | 'asks'
+    /** Ended its Turn for the owner's answer to the change of its Task. */
+    | 'asks for its Task'
     | 'starting'
     | 'unsent'
     | 'finished'
@@ -289,11 +291,18 @@ export function world(steps: string[] = ['one', 'two'], specId = SPEC) {
             ? { turn: 'working' }
             : turn === 'asks'
               ? { turn: 'working', waitingForOwner: true }
-              : turn === 'starting'
-                ? { turn: 'working', starting: true }
-                : turn === 'unsent'
-                  ? { turn: 'session-missing' }
-                  : { turn: 'ended', endedAt: 't', ...(typeof turn === 'object' ? turn : {}) }),
+              : turn === 'asks for its Task'
+                ? {
+                    turn: 'ended',
+                    endedAt: 't',
+                    end: { cause: 'no-result' },
+                    waitingForOwner: true,
+                  }
+                : turn === 'starting'
+                  ? { turn: 'working', starting: true }
+                  : turn === 'unsent'
+                    ? { turn: 'session-missing' }
+                    : { turn: 'ended', endedAt: 't', ...(typeof turn === 'object' ? turn : {}) }),
         },
       );
     },

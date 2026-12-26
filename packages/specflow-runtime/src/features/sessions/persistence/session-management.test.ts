@@ -4,9 +4,15 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { SessionChange } from '@nevo/specflow-contracts/sessions';
+import type { SessionChange, SessionSnapshot } from '@nevo/specflow-contracts/sessions';
 import { openSessionStore, type SessionStore } from './store';
-import type { DriverFact, EventBatch, SessionView, StartAdmission } from './protocol';
+import type {
+  DriverFact,
+  EventBatch,
+  SessionView,
+  StartAdmission,
+  StoredListSummary,
+} from './protocol';
 import { SESSION_TABLE_OWNERSHIP } from './session-management';
 
 let store: SessionStore | undefined;
@@ -492,5 +498,46 @@ describe('Session management store', () => {
     await store!.call({ op: 'delete', sessionId });
     unsubscribe();
     expect(woken).toBe(1);
+  });
+});
+
+describe('a Session whose agent waits for the answer to a change of its Task', () => {
+  it('is listed as requiring attention, also after its Turn and a restart, until it is answered', async () => {
+    await open();
+    const { sessionId } = await store!.call<{ sessionId: string }>({
+      op: 'create',
+      actor: 'user',
+      input: { requestId: randomUUID(), providerId: 'mock', mode: 'read-only' },
+      association: { specId: 'spec', taskIds: ['a'], origin: 'user' },
+    });
+    const listed = async () =>
+      (await store!.call<StoredListSummary[]>({ op: 'summaries', sessionIds: [sessionId] }))[0]!
+        .readiness;
+    const announce = (taskChangeOpen: boolean) =>
+      store!.call({ op: 'announce', sessionId, taskChangeOpen });
+    const turn = await start(sessionId);
+    expect(await listed()).toBe('busy');
+
+    await announce(true);
+    expect(await listed()).toBe('requiresAttention');
+    await turn.emit({ kind: 'outcome', outcome: 'completed' });
+    await store!.close();
+    store = await openSessionStore({ directory, projectId: 'project' });
+
+    expect(await listed()).toBe('requiresAttention');
+    // What decides whether a Turn can start is not changed.
+    const { snapshot } = await store.call<{ snapshot: SessionSnapshot }>({
+      op: 'snapshot',
+      sessionId,
+      actor: 'user',
+    });
+    expect(snapshot.session.readiness).toBe('ready');
+    expect(await store.call({ op: 'task-change-sessions' })).toEqual([
+      { projectId: 'project', sessionId, specId: 'spec' },
+    ]);
+
+    await announce(false);
+    expect(await listed()).toBe('ready');
+    expect(await store.call({ op: 'task-change-sessions' })).toEqual([]);
   });
 });

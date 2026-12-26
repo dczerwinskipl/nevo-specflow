@@ -828,6 +828,25 @@ export async function runSessionWorker(): Promise<void> {
       return transaction(() => management.execute(c));
     }
 
+    if (c.op === 'announce') {
+      return transaction(() => {
+        const s = session(c.sessionId);
+        if (c.taskChangeOpen) {
+          s.taskChangeOpen = true;
+        } else {
+          delete s.taskChangeOpen;
+        }
+
+        emit(s, 'session', { projection: projection(s) });
+
+        return null;
+      });
+    }
+
+    if (c.op === 'task-change-sessions') {
+      return catalogue.taskChangeSessions();
+    }
+
     if (c.op === 'checkout-turns') {
       return all(UNSETTLED_CHECKOUT_TURNS_SQL, c.root).map((row) => String(row.session));
     }
@@ -1308,7 +1327,7 @@ export async function runSessionWorker(): Promise<void> {
             undefined,
             undefined,
             undefined,
-            undefined,
+            message.origin,
             { messageId: message.messageId },
           );
         }

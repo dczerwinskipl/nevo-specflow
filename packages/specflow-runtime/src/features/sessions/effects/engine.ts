@@ -3,6 +3,7 @@ import {
   markWorkspaceExecutionDispatched,
   markWorkspaceExecutionUnknown,
   abandonWorkspaceExecutionAdmission,
+  commitLeftDecisions,
   flushDocumentCommits,
   settleWorkspaceExecution,
   inspectWorkspaceExecution,
@@ -254,11 +255,31 @@ export function createEngineSessionEffects(
       : expected;
   }
 
-  /** The settlement of a claim with a native-stop receipt: the attempt's finalize, or the bare one. */
+  type Target = Parameters<typeof settleWorkspaceExecution>[3];
+
+  /** Settles a claim, then commits what the owner decided in that checkout while the agent worked. */
   async function settleWith(
     request: WorkspaceExecutionIntent,
     receipt: WorkspaceExecutionReceipt,
-    target: Parameters<typeof settleWorkspaceExecution>[3],
+    target: Target,
+  ): Promise<void> {
+    await settled(request, receipt, target);
+    try {
+      await commitLeftDecisions(engine, target?.workspaceId ?? engine.workspace.workspaceId);
+    } catch (error) {
+      // The decisions are recorded and hold nobody: they go with the owner's next commit.
+      options.log?.warn(
+        { invocationId: request.operationId, ...failureDetails(error) },
+        'What the owner decided while an agent worked was not committed yet',
+      );
+    }
+  }
+
+  /** The settlement of a claim with a native-stop receipt: the attempt's finalize, or the bare one. */
+  async function settled(
+    request: WorkspaceExecutionIntent,
+    receipt: WorkspaceExecutionReceipt,
+    target: Target,
   ): Promise<void> {
     if (request.attempt !== undefined) {
       if (!options.settleAgentAttempt) {

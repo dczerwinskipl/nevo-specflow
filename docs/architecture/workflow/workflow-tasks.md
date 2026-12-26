@@ -397,6 +397,10 @@ or decided and not carried out, no transition reaches `terminal {completed}`:
 - **Held Tasks.** Deciding a request does not resume a Task that escalated. `decision.heldTasks` of the
   note names the Task whose escalating attempt wrote the request, and the owner is asked to resume or cancel
   them ([Held Tasks](workflow-continuation-and-attention.md#continuation-and-attention)).
+- **While an agent works.** The owner may decide in place, or change that decision, until an agent started on
+  it (`state.decision.whileAgentWorks`). It is committed by itself once the Turn ended
+  ([ADR 0034](../decisions/0034-decision-requests-are-escalated-agent-notes.md)). Every other change waits for
+  the Turn.
 - **Settling.** An agent of a Specification step or of a Specification Session carries out the owner's
   decision (`state.decision.carrier` says who does; [a Session started for it](../runtime/automation.md#an-agent-for-a-decision)
   when no step does) and resolves the note naming it, or gives it back to the owner with `notes escalate`, naming it, and the

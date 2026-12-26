@@ -451,6 +451,21 @@ export interface AgentAttemptChanges {
   readonly truncated?: true;
 }
 
+/** A change of its own Task an agent asked the owner for (ADR 0026 D24), without its texts. */
+export interface AgentTaskChange {
+  readonly proposalId: string;
+  readonly taskId: string;
+  readonly reason: string;
+  readonly proposedAt: string;
+  readonly turnId?: string;
+  /** `closed`: the attempt ended without an answer; `noteId` names the note that keeps the change. */
+  readonly state: 'open' | 'allowed' | 'denied' | 'outdated' | 'replaced' | 'closed';
+  readonly closedAt?: string;
+  /** The owner message that told the agent the answer. */
+  readonly messageId?: string;
+  readonly noteId?: string;
+}
+
 /**
  * The agent attempt of the active step (agent step execution), as the Runtime serves it: the Engine journal of
  * the attempt and the state of its current Turn's claim. Only the Runtime adds it.
@@ -509,6 +524,8 @@ export interface AgentAttemptView {
       readonly paths?: readonly string[];
     };
   };
+  /** The change of its Task the agent waits for the owner to allow or deny (ADR 0026 D24). */
+  readonly taskChange?: AgentTaskChange;
   /** Whether Continue can start now. */
   readonly continue: AgentOption;
   /**
@@ -881,6 +898,8 @@ export interface WorkflowActions {
       readonly label?: string;
       /** Whether the return needs a reason (its feedback). */
       readonly feedback: 'required' | 'optional';
+      /** The step drafts Tasks (`produces: tasks`) and an agent may do it. */
+      readonly producesTasks?: true;
     }[];
     /** As `start.unavailable`. */
     readonly unavailable?: AttemptCommitWait;
@@ -2250,7 +2269,19 @@ function returnTargets(definition: WorkflowDefinition, run: WorkflowRun) {
       title: stepOf(definition, entry.step).title,
       ...(entry.label !== undefined ? { label: entry.label } : {}),
       feedback: entry.feedback,
+      ...(producesTasks(definition, entry.step) ? { producesTasks: true as const } : {}),
     }));
+}
+
+/** An agent may draft Tasks in the step. */
+function producesTasks(definition: WorkflowDefinition, stepId: string): boolean {
+  const step = stepOf(definition, stepId);
+
+  return (
+    step.kind === 'work' &&
+    step.annotations.produces === 'tasks' &&
+    step.executors.includes('agent')
+  );
 }
 
 /** The task types the policy allows whose workflow is a defined Task workflow. */

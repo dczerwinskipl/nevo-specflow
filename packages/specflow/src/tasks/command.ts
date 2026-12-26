@@ -369,6 +369,75 @@ export function createTasksCommand(context: TasksCommandContext): Command {
 
   common(
     tasks
+      .command('propose-change')
+      .description(
+        'Ask the owner to change task.md of your own Task (an agent in its step only; writes nothing)',
+      )
+      .argument('<spec-id>', 'Specification UUID')
+      .argument('<task-id>', 'The Task your step works on')
+      .requiredOption(
+        '--expected-revision <revision>',
+        'The revision of task.md "specs documents read" showed',
+      )
+      .option('--content-file <path>', 'The whole new text of task.md, read from this file')
+      .option('--stdin', 'The whole new text of task.md, read from standard input')
+      .option('--reason <text>', 'Why the text has to change, for the owner')
+      .option('--reason-file <path>', 'The reason, read from this file'),
+  ).action(
+    async (
+      specId: string,
+      taskId: string,
+      options: CommonOptions & {
+        expectedRevision: string;
+        contentFile?: string;
+        stdin?: boolean;
+        reason?: string;
+        reasonFile?: string;
+      },
+      command: Command,
+    ) => {
+      if ((options.contentFile === undefined) === (options.stdin !== true)) {
+        command.error('Give exactly one of --content-file and --stdin.');
+      }
+
+      if ((options.reason === undefined) === (options.reasonFile === undefined)) {
+        command.error('Give exactly one of --reason and --reason-file.');
+      }
+
+      if (context.broker === undefined) {
+        return command.error(
+          `Only an agent working on the Task proposes a change. Edit the text yourself: specs documents save ${specId} task --task ${taskId}.`,
+        );
+      }
+
+      const content = await readContentInput(options, context);
+      const reason =
+        options.reason ??
+        (await readContentInput({ contentFile: options.reasonFile! }, context)).trim();
+      await runBrokeredWrite(
+        context,
+        context.broker,
+        options,
+        {
+          name: 'tasks.propose-change',
+          specId,
+          taskId,
+          content,
+          expectedRevision: options.expectedRevision,
+          reason,
+        },
+        (value) => [
+          'result' in value && 'kind' in value.result && value.result.kind === 'replaced'
+            ? 'Your new proposal took the place of the one the owner had not answered yet.'
+            : 'The owner is asked. Nothing is written yet.',
+          'End your Turn now without a finish: you are continued with the answer.',
+        ],
+      );
+    },
+  );
+
+  common(
+    tasks
       .command('status')
       .description('Decide the status of a Task: approve a draft, hold, resume or cancel')
       .argument('<spec-id>', 'Specification UUID')

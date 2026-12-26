@@ -21,6 +21,21 @@ import { createAutomationLoop, type AutomationLoop } from './loop';
 import { AUTOMATION_RELATIVE_DIR, createFileAutomationStore } from './store';
 import { engineAutomationViews, type AutomationViews } from './view';
 
+/** What automation of a Specification does and with which Tasks. */
+export interface AutomationNow {
+  readonly state: AutomationState;
+  readonly tasks: readonly string[];
+}
+
+/** Automation of a Specification on this machine, from its record alone (the CLI too). */
+export async function readAutomation(stateRoot: string, specId: string): Promise<AutomationNow> {
+  const store = createFileAutomationStore(() => join(stateRoot, AUTOMATION_RELATIVE_DIR));
+
+  const record = await store.read(specId);
+
+  return { state: record?.state ?? 'off', tasks: record?.scope.tasks ?? [] };
+}
+
 export interface AutomationFeatureOptions {
   readonly engine: SpecFlowEngine;
   readonly openWorkflow: () => Promise<WorkflowDependencies>;
@@ -53,7 +68,7 @@ export interface AutomationFeatureOptions {
  * Engine, the demo) its routes answer 503.
  */
 export function createAutomationFeature(options?: AutomationFeatureOptions): RuntimeFeature & {
-  readonly stateOf: (specId: string) => Promise<AutomationState>;
+  readonly read: (specId: string) => Promise<AutomationNow>;
 } {
   let loop: AutomationLoop | undefined;
   let onFailure: (error: unknown) => void = () => undefined;
@@ -65,8 +80,10 @@ export function createAutomationFeature(options?: AutomationFeatureOptions): Run
   const directory = () => join(options!.engine.context.project.stateRoot, AUTOMATION_RELATIVE_DIR);
 
   return {
-    stateOf: async (specId) =>
-      options ? ((await createFileAutomationStore(directory).read(specId))?.state ?? 'off') : 'off',
+    read: async (specId) =>
+      options
+        ? readAutomation(options.engine.context.project.stateRoot, specId)
+        : { state: 'off', tasks: [] },
     authorizationResources: [],
     register(app) {
       if (!options) {

@@ -6,6 +6,7 @@ import {
   treePaneBlockClassName,
   treePaneTextClassName,
 } from '../../../shared/document-tree';
+import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 import { OperationalGroupHeader } from '../../../shared/operational-list';
 import { isSelectable } from '../batch/noteSelection';
 import type { InterruptedResolution } from '../read-model';
@@ -13,10 +14,12 @@ import { NoteRow } from './NoteRow';
 import type { NoteGroup, NoteGroupId, NotesView } from './noteEntries';
 import type { NoteText } from './useNoteText';
 
-/** The ticked notes, while the owner selects several. */
+/** The ticked notes, where the owner may change several at once. */
 export interface ListSelection {
   readonly ticked: ReadonlySet<string>;
   readonly toggle: (noteId: string) => void;
+  /** Ticks every note of a group, or none of it when all of them are ticked. */
+  readonly toggleGroup: (group: readonly AgentNoteEntry[]) => void;
   /** No further note can be ticked. */
   readonly atLimit: boolean;
 }
@@ -64,6 +67,8 @@ export function NotesList({
     <div className={`${treePaneBlockClassName} grid gap-2 pt-1`}>
       {groups.map(({ id, entries }) => {
         const label = t(`agentNotes.group.${id}`);
+        const selectable = selection ? entries.filter(isSelectable) : [];
+        const ticks = selectable.filter((entry) => selection?.ticked.has(entry.note.id)).length;
 
         return (
           <section key={id} className="grid min-w-0 gap-1" data-note-group={id}>
@@ -72,9 +77,23 @@ export function NotesList({
               count={entries.length}
               expanded={!collapsed.has(id)}
               onToggle={() => toggle(id)}
+              {...(selection
+                ? {
+                    leading:
+                      selectable.length > 0 ? (
+                        <Checkbox
+                          aria-label={t('agentNotes.batch.selectGroup', { group: label })}
+                          checked={ticks === selectable.length}
+                          indeterminate={ticks > 0 && ticks < selectable.length}
+                          disabled={selection.atLimit && ticks === 0}
+                          onCheckedChange={() => selection.toggleGroup(entries)}
+                        />
+                      ) : null,
+                  }
+                : {})}
             />
             {collapsed.has(id) ? null : (
-              <InformationList aria-label={label} selectable={selection !== undefined}>
+              <InformationList aria-label={label} selectable={selectable.length > 0}>
                 {entries.map((entry) => {
                   const { id: noteId, title } = entry.note;
                   const refusal = refusals.get(noteId);
@@ -99,7 +118,7 @@ export function NotesList({
                             ),
                           }
                         : {})}
-                      {...(selection
+                      {...(selection && selectable.length > 0
                         ? {
                             checkbox: (
                               <Checkbox

@@ -38,6 +38,8 @@ const shape = (items: TranscriptItem[]) =>
         })`;
       case 'outcome':
         return `outcome(${item.outcome})`;
+      case 'task-change-answer':
+        return item.answer;
       case 'attempt-end':
         return `end(${item.attemptId})`;
       default:
@@ -54,6 +56,32 @@ const origin = (continuation?: true) => ({
 });
 
 describe('transcriptItems', () => {
+  it('says the owner’s answers to changes of the Task of every attempt, by their entries', () => {
+    const answered = (answer: 'allowed' | 'denied') => ({
+      origin: {
+        kind: 'specflow-task-change-answer' as const,
+        proposalId: 'p',
+        taskId: 't',
+        answer,
+      },
+    });
+    const entries = [
+      entry('a', 'request', { origin: origin() }),
+      entry('a', 'request', answered('allowed')),
+      entry('b', 'request', { origin: origin() }),
+      entry('b', 'request', answered('denied')),
+      entry('b', 'request'),
+    ];
+
+    expect(shape(transcriptItems(entries, { hasOlder: false }))).toEqual([
+      'brief',
+      'allowed',
+      'brief',
+      'denied',
+      'request',
+    ]);
+  });
+
   it('names the agent once per Turn and groups Commentary with the tool Work right after it', () => {
     const entries = [
       entry('a', 'request', { origin: origin() }),

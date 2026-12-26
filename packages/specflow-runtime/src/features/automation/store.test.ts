@@ -4,7 +4,8 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
-import { createFileAutomationStore, type StoredAutomation } from './store';
+import { readAutomation } from './feature';
+import { AUTOMATION_RELATIVE_DIR, createFileAutomationStore, type StoredAutomation } from './store';
 
 let directory = '';
 beforeEach(async () => {
@@ -62,4 +63,11 @@ it.each([
 
 it('refuses an id that is no file name', async () => {
   await expect(createFileAutomationStore(() => directory).read('../x')).rejects.toThrow();
+});
+
+it('gives the state and the Tasks of a Specification from the state directory alone', async () => {
+  const store = createFileAutomationStore(() => join(directory, AUTOMATION_RELATIVE_DIR));
+  expect(await readAutomation(directory, 'spec-1')).toEqual({ state: 'off', tasks: [] });
+  await store.write(record);
+  expect(await readAutomation(directory, 'spec-1')).toEqual({ state: 'on', tasks: ['a'] });
 });

@@ -476,6 +476,9 @@ importers:
       '@yornaath/batshit':
         specifier: 0.14.0
         version: 0.14.0(patch_hash=9594698807f4e2a480cb96350fe2f330a8f60c04c032664ebb01f1b8f9fe5abb)
+      diff:
+        specifier: 9.0.0
+        version: 9.0.0
       i18next:
         specifier: 27.2.15
         version: 27.2.15(typescript@6.0.3)
@@ -3288,6 +3291,10 @@ packages:
 
   devlop@1.1.0:
     resolution: {integrity: sha512-RWmIqhcFf1lRYBvNmr7qTNuyCt/7/ns2jbpp1+PalgE/rDQcBT0fioSMUpJ93irlUhC5hrg4cYqe6U+0ImW0rA==}
+
+  diff@9.0.0:
+    resolution: {integrity: sha512-svtcdpS8CgJyqAjEQIXdb3OjhFVVYjzGAPO8WGCmRbrml64SPw/jJD4GoE98aR7r25A0XcgrK3F02yw9R/vhQw==}
+    engines: {node: '>=0.3.1'}
 
   doctrine@3.0.0:
     resolution: {integrity: sha512-yS+Q5i3hBf7GBkd4KG8a7eBNNWNGLTaEwwYWUijIYM7zrlYDM0BFXHjjPWlWZ1Rg7UaddZeIDmi9jF3HmqiQ2w==}
@@ -7468,6 +7475,8 @@ snapshots:
   devlop@1.1.0:
     dependencies:
       dequal: 2.0.3
+
+  diff@9.0.0: {}
 
   doctrine@3.0.0:
     dependencies:

@@ -22,14 +22,31 @@ export function isSelectable(entry: AgentNoteEntry): boolean {
   }
 }
 
-/** Every note of the list that can be ticked, up to the size of one change. */
-export const allSelectable = (listed: readonly AgentNoteEntry[]): ReadonlySet<string> =>
-  new Set(
-    listed
-      .filter(isSelectable)
-      .slice(0, AGENT_NOTE_BATCH_MAX)
-      .map((entry) => entry.note.id),
-  );
+/**
+ * `ticked` with every note of a group ticked, or with none of it when all of them were. Never more
+ * than one change takes: the notes that no longer fit stay unticked.
+ */
+export function groupToggled(
+  listed: readonly AgentNoteEntry[],
+  ticked: ReadonlySet<string>,
+  group: readonly AgentNoteEntry[],
+): ReadonlySet<string> {
+  const ids = group.filter(isSelectable).map((entry) => entry.note.id);
+  const shown = listed
+    .filter((entry) => ticked.has(entry.note.id) && isSelectable(entry))
+    .map((entry) => entry.note.id);
+  const others = shown.filter((id) => !ids.includes(id));
+  const room = AGENT_NOTE_BATCH_MAX - others.length;
+  const chosen = ids.filter((id) => ticked.has(id));
+  const result =
+    chosen.length >= Math.min(ids.length, room)
+      ? others
+      : [...others, ...[...chosen, ...ids.filter((id) => !ticked.has(id))].slice(0, room)];
+  // Ticks a search hides stay as long as there is room: they are no part of a change made now.
+  const hidden = [...ticked].filter((id) => !shown.includes(id));
+
+  return new Set([...hidden.slice(0, AGENT_NOTE_BATCH_MAX - result.length), ...result]);
+}
 
 /**
  * `ticked` with `noteId` ticked or unticked. Never more than one change takes: at the limit another

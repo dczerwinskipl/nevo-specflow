@@ -28,6 +28,8 @@ export const ATTEMPT_ID = '5d1c1a52-8f3e-4a6b-9a0e-3b7f2c9d1e44';
 export type AttemptCase =
   | 'working'
   | 'waiting-for-owner'
+  /** Its Turn ended while it asks the owner to change its Task. */
+  | 'task-change'
   | 'stopping'
   | 'unknown'
   | 'session-missing'
@@ -199,6 +201,17 @@ function view(c: Exclude<AttemptCase, 'confirmation'>): AgentAttemptView {
       : { provider: 'claude', model: 'sonnet' }),
     turn,
     turns: 1,
+    ...(c === 'task-change'
+      ? {
+          taskChange: {
+            proposalId: '6b1f0a52-1c3d-4e5f-8a9b-0c1d2e3f4a5b',
+            taskId: TASK,
+            reason: 'The approved design says 410, the Task says 404.',
+            proposedAt: ended.endedAt,
+            state: 'open' as const,
+          },
+        }
+      : {}),
     ...(c === 'suspension-held'
       ? {
           proposal: {

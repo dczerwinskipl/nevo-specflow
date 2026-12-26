@@ -28,6 +28,10 @@ describe('defaultAgentAllowlist', () => {
       'nevo-specflow tasks create S export --title Export --content-file .nevo/local/scratch/t.md',
       true,
     ],
+    [
+      'cd /work/repo && nevo-specflow tasks propose-change S api --content-file .nevo/local/scratch/task.md --expected-revision r --reason-file .nevo/local/scratch/why.md',
+      true,
+    ],
     ['nevo-specflow notes resolve S n-1 --as task-created --decision d-1 --reason Done', true],
     ['nevo-specflow notes escalate S n-1 --reason Why --no-recommendation', true],
     ['nevo-specflow specs documents add S', true],

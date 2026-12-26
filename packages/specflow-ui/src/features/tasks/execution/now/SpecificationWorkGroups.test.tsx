@@ -249,7 +249,7 @@ describe('SpecificationWorkGroups', () => {
         .map((button) => button.textContent || button.getAttribute('aria-label'));
 
     // Stop agent is the row's ⋯ operation (owner, 2026-12-11).
-    expect(names('T-1')).toEqual(['Answer the question', 'More for Task T-1']);
+    expect(names('T-1')).toEqual(['Open session', 'More for Task T-1']);
     expect(names('T-2')).toEqual(['Review result']);
     // A stopped row: SplitButton with Switch agent… and Take over…, and ⋯ with Open session.
     expect(names('T-3')).toEqual([
@@ -269,6 +269,35 @@ describe('SpecificationWorkGroups', () => {
     );
     fireEvent.click(screen.getByRole('menuitem', { name: 'Stop agent' }));
     expect(commands.stop).toHaveBeenCalledWith('T-4');
+  });
+
+  it('shows a Task whose agent waits after its Turn ended once, with nothing to stop', () => {
+    const waiting = work('T-1', 'waiting-for-owner', { turnEnded: true });
+    renderGroups({
+      activeWorks: [waiting],
+      // The item as the Runtime sends it: `targetId` is the Session.
+      attention: [
+        entry({
+          id: `session-attention.${waiting.sessionId}`,
+          kind: 'session',
+          title: 'Task T-1 · Implement',
+          reason: 'The session waits for your input.',
+          targetId: waiting.sessionId!,
+          priority: 'high',
+          code: 'session-input',
+          actor: 'owner',
+          action: 'answer-session',
+        }),
+      ],
+    });
+    const rows = within(group('Needs you')!).getAllByRole('listitem');
+
+    expect(rows).toHaveLength(1);
+    expect(
+      within(rows[0]!)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Open session']);
   });
 
   it('fills one command: the first Needs you row, passing on a row without an available one', () => {

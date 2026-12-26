@@ -7,7 +7,12 @@ import {
   ERROR_DETAIL_PATHS_MAX,
   FINDINGS_PER_FINISH_MAX_BYTES,
 } from '@nevo/specflow-contracts/documents';
-import { AGENT_OWNER_NOTE_MAX_LENGTH } from '@nevo/specflow-contracts/documents';
+import {
+  AGENT_OWNER_NOTE_MAX_LENGTH,
+  AGENT_TASK_CHANGE_MAX_BYTES,
+  AGENT_TASK_CHANGE_REASON_MAX_LENGTH,
+  AGENT_TASK_CHANGES_MAX,
+} from '@nevo/specflow-contracts/documents';
 import type { AttemptWaitAction } from '@nevo/specflow-contracts/documents';
 
 import { GIT_MESSAGE_MAX } from '../../../version-control/commits/git-message';
@@ -31,8 +36,10 @@ export const AGENT_ATTEMPT_JOURNAL_VERSION = 1;
 /** The refusal of a proposal the owner's return overtook. A journal-only code, not a workflow error code. */
 export const RETURN_REQUESTED_CODE = 'WORKFLOW_RETURN_REQUESTED';
 export const AGENT_ATTEMPT_RELATIVE_DIR = 'engine/operations/agent-attempt';
-/** One attempt records at most this many owner messages (`AgentOwnerMessage`). */
+/** The owner writes at most this many messages to one attempt (`AgentOwnerMessage`). */
 export const AGENT_OWNER_MESSAGES_MAX = 40;
+/** What one attempt records: the owner's messages, and one per answered Task change. */
+const OWNER_MESSAGES_RECORDED_MAX = AGENT_OWNER_MESSAGES_MAX + AGENT_TASK_CHANGES_MAX;
 /** One attempt takes at most this many Turns (each Continue is one). */
 export const AGENT_ATTEMPT_TURNS_MAX = 100;
 /** A Turn's dirty set names at most this many paths; more are cut (`truncated`). */
@@ -51,9 +58,13 @@ export const AGENT_COMMITTED_PATHS_CHARACTERS_MAX = 64 * 1024;
 /**
  * What a proposal holds: 1 MiB for the finish input and the last Turn's dirty set (at most
  * {@link AGENT_DIRTY_PATHS_MAX} paths), and the findings, whose indented JSON takes less than three
- * times the size a finish is measured with (the shortest entry takes 69 bytes for 27).
+ * times the size a finish is measured with (the shortest entry takes 69 bytes for 27). The Task
+ * changes hold two texts each, which JSON escapes to at most twice their size.
  */
-const AGENT_ATTEMPT_JOURNAL_MAX_BYTES = 4 * RESOURCE_BYTES_MAX + 3 * FINDINGS_PER_FINISH_MAX_BYTES;
+const AGENT_ATTEMPT_JOURNAL_MAX_BYTES =
+  4 * RESOURCE_BYTES_MAX +
+  3 * FINDINGS_PER_FINISH_MAX_BYTES +
+  AGENT_TASK_CHANGES_MAX * 4 * AGENT_TASK_CHANGE_MAX_BYTES;
 
 /**
  * The trusted binding of one Turn of the attempt, recorded before it is dispatched: the Runtime
@@ -526,6 +537,38 @@ export interface AgentSuspension {
   };
 }
 
+/**
+ * A change of its own Task's `task.md` the agent proposed (ADR 0026 D24). It lives only here: local
+ * state that survives a restart, never the Specification's history. The states are the contract's
+ * (`AgentTaskChangeSchema`); the ones an ended attempt leaves `open` read as `closed`.
+ */
+export interface AgentTaskChangeRecord {
+  readonly proposalId: string;
+  /** The Turn that proposed it. */
+  readonly invocationId: string;
+  readonly reason: string;
+  /** `task.md` when it was proposed, and its revision: the only one it is written over. */
+  readonly before: string;
+  readonly baseRevision: string;
+  /** The whole text the owner is asked to allow. */
+  readonly after: string;
+  readonly proposedAt: string;
+  readonly state: 'open' | 'allowed' | 'denied' | 'outdated' | 'replaced' | 'closed';
+  readonly closedAt?: string;
+  /** Who answered (`allowed`, `denied`, `outdated`), and the message that told the agent. */
+  readonly actor?: OwnerActor;
+  readonly messageId?: string;
+  /** The note a finished attempt left in its place (`closed`). */
+  readonly noteId?: string;
+}
+
+/** The change that waits for the owner, if any: at most one, and none once the attempt ended. */
+export function openTaskChangeOf(journal: AgentAttemptJournal): AgentTaskChangeRecord | undefined {
+  return isAttemptResolved(journal)
+    ? undefined
+    : journal.taskChanges?.find((change) => change.state === 'open');
+}
+
 export interface AgentAttemptJournal {
   readonly version: typeof AGENT_ATTEMPT_JOURNAL_VERSION;
   /** The attempt's `attemptId`. */
@@ -559,6 +602,8 @@ export interface AgentAttemptJournal {
   readonly interruption?: AgentInterruption;
   /** The secured work the attempt's start restored (ADR 0037). */
   readonly inherited?: AgentInheritedWork;
+  /** The changes of its own Task the agent proposed, oldest first; at most one is `open`. */
+  readonly taskChanges?: readonly AgentTaskChangeRecord[];
 }
 
 /**
@@ -893,7 +938,7 @@ const JournalSchema = Type.Object(
           },
           closed,
         ),
-        { maxItems: AGENT_OWNER_MESSAGES_MAX },
+        { maxItems: OWNER_MESSAGES_RECORDED_MAX },
       ),
     ),
     continueRefusal: Type.Optional(
@@ -1043,7 +1088,7 @@ const JournalSchema = Type.Object(
             closed,
           ),
           digest: sha256,
-          undelivered: Type.Array(uuid, { maxItems: AGENT_OWNER_MESSAGES_MAX }),
+          undelivered: Type.Array(uuid, { maxItems: OWNER_MESSAGES_RECORDED_MAX }),
           decision: Type.Object(
             {
               requestDigest: sha256,
@@ -1067,6 +1112,35 @@ const JournalSchema = Type.Object(
           paths: declaredPaths,
         },
         closed,
+      ),
+    ),
+    taskChanges: Type.Optional(
+      Type.Array(
+        Type.Object(
+          {
+            proposalId: uuid,
+            invocationId: uuid,
+            reason: text(AGENT_TASK_CHANGE_REASON_MAX_LENGTH),
+            before: Type.String({ maxLength: AGENT_TASK_CHANGE_MAX_BYTES }),
+            baseRevision: sha256,
+            after: text(AGENT_TASK_CHANGE_MAX_BYTES),
+            proposedAt: timestamp,
+            state: Type.Union([
+              Type.Literal('open'),
+              Type.Literal('allowed'),
+              Type.Literal('denied'),
+              Type.Literal('outdated'),
+              Type.Literal('replaced'),
+              Type.Literal('closed'),
+            ]),
+            closedAt: Type.Optional(timestamp),
+            actor: Type.Optional(ActorSchema),
+            messageId: Type.Optional(uuid),
+            noteId: Type.Optional(uuid),
+          },
+          closed,
+        ),
+        { maxItems: AGENT_TASK_CHANGES_MAX },
       ),
     ),
   },
@@ -1154,6 +1228,21 @@ export function parseAgentAttemptJournal(value: unknown, operationId: string): A
     throw invalidAgentAttemptJournal();
   }
 
+  // Only the owner answers a proposed Task change, and one waits at a time.
+  const changes = journal.taskChanges ?? [];
+  if (
+    changes.filter((change) => change.state === 'open').length > 1 ||
+    changes.some(
+      (change) =>
+        !bound(change.invocationId) ||
+        (change.state === 'open') !== (change.closedAt === undefined) ||
+        ['allowed', 'denied', 'outdated'].includes(change.state) !==
+          (change.actor?.class === 'human' && change.messageId !== undefined),
+    )
+  ) {
+    throw invalidAgentAttemptJournal();
+  }
+
   // An interrupt ends an open attempt that nothing else ended, and only the owner decides it; once
   // written, its commit is the attempt's one post action, labelled interrupted.
   const interruption = journal.interruption;
@@ -1236,7 +1325,7 @@ export function agentPostActionId(attemptId: string, kind: AgentPostActionKind):
 }
 
 /** A UUID (version 8) of the sha256 of `seed`. */
-function uuidOf(seed: string): string {
+export function uuidOf(seed: string): string {
   const hex = createHash('sha256').update(seed).digest('hex');
   const variant = ((parseInt(hex[16]!, 16) & 0x3) | 0x8).toString(16);
 

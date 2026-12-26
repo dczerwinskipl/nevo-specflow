@@ -24,12 +24,20 @@ import type {
   SessionListOrder,
   NoticeSeverity,
   RequestOrigin,
+  TaskChangeAnswerOrigin,
 } from '@nevo/specflow-contracts/sessions';
 import type { NativeProcessIdentity } from '../providers/process/process-identity';
 import type { WorkAggregate } from '../lifecycle/work-aggregate';
 import type { AssociationWrite } from './associations';
 import type { SessionListPosition } from './catalogue';
 import type { ArtifactPublication, ArtifactReader, PublishedContent } from './artifacts';
+
+/** A message of the owner to the agent of a step; `origin` when it is SpecFlow's, telling an answer of theirs. */
+export interface OwnerMessage {
+  readonly messageId: string;
+  readonly text: string;
+  readonly origin?: TaskChangeAnswerOrigin;
+}
 
 export type { AssociationWrite, StoredAssociation } from './associations';
 export type {
@@ -243,7 +251,7 @@ export type StoreCommand =
       /** In-process only (agent step execution): the Turn's `request` entry is SpecFlow's brief. */
       origin?: RequestOrigin;
       /** In-process only: the owner's messages the brief carries, recorded after it in order. */
-      ownerMessages?: { messageId: string; text: string }[];
+      ownerMessages?: OwnerMessage[];
       /**
        * In-process only (agent step execution): the brief sections this Turn delivers, recorded once
        * the provider answered it, and the registry state its request was composed against.
@@ -285,6 +293,8 @@ export type StoreCommand =
       invocationId: string;
       driverSeq: number;
       fact: DriverFact;
+      /** In-process only: what the delivered owner message (`owner-message`) is, when SpecFlow wrote it. */
+      origin?: TaskChangeAnswerOrigin;
       /** The stopped Turns whose limit has room in the fact's windows (`limitStopsWithRoom`). */
       endedLimitStops?: readonly string[];
     }
@@ -310,6 +320,14 @@ export type StoreCommand =
   | { op: 'archive'; actor: string; sessionId: string; input: ArchiveSession }
   | { op: 'unarchive'; actor: string; sessionId: string; input: ArchiveSession }
   | { op: 'delete'; sessionId: string }
+  /**
+   * Says that what a Session read composes beside the store (its agent attempt) changed.
+   * `taskChangeOpen`: whether its agent waits for the answer to a change of its Task
+   * (`StoredSession.taskChangeOpen`).
+   */
+  | { op: 'announce'; sessionId: string; taskChangeOpen: boolean }
+  /** The Sessions stored with `taskChangeOpen` (a start of the Runtime checks them again). */
+  | { op: 'task-change-sessions' }
   | { op: 'telemetry'; sessionId: string; expectedScope?: string }
   | { op: 'telemetry-source'; sessionId: string }
   | { op: 'telemetry-migrate' }
@@ -488,6 +506,12 @@ export interface StoredSession {
    * completed no writing Turn since. A new native conversation of the Session never held that note.
    */
   toldReadOnly?: string;
+  /**
+   * Its agent waits for the owner's answer to a change of its Task (ADR 0026 D24). A copy of what the
+   * attempt's journal says, for the lists alone: the stored readiness, which decides whether a Turn
+   * can start, stays the Session's own.
+   */
+  taskChangeOpen?: true;
   snapshot: SessionSnapshot;
   ordinal: number;
 }

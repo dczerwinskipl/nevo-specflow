@@ -74,6 +74,7 @@ export function StepContinueNotice({
   canManage,
   holdComposer,
   blockComposer,
+  taskChanges,
 }: SessionWorkflowNoticeContext & {
   /** Switch agent…: its dialog is the parent notice's, which outlives this stopped state. */
   readonly openSwitch: (request: SwitchRequest) => void;
@@ -381,6 +382,8 @@ export function StepContinueNotice({
         { attempt },
       );
 
+  // The owner answered the agent's change of its Task, and the agent stopped before it heard that.
+  const answerWaits = canManage && taskChanges?.answerWaits === true;
   const composerWaiting =
     canManage && composerBusy && !continuing
       ? t(COMPOSER_WAITING_KEY[composerBusyReason ?? 'sending'])
@@ -436,9 +439,11 @@ export function StepContinueNotice({
     lines: [
       ...(stopped?.reset ? [stopped.reset] : []),
       ...(composerWaiting ? [composerWaiting] : []),
+      ...(answerWaits ? [t('workflowExecution.taskChange.onContinue')] : []),
       ...(canManage &&
       !missing &&
       messageContinuesAttempt &&
+      !answerWaits &&
       !composerWaiting &&
       !limitBlocks &&
       !switchFirst

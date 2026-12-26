@@ -1585,6 +1585,12 @@
                       }
                     ]
                   },
+                  "whileAgentWorks": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  },
                   "conflict": {
                     "type": "object",
                     "required": [
@@ -10008,6 +10014,9 @@
                   "message": {
                     "type": "boolean"
                   },
+                  "taskChange": {
+                    "type": "boolean"
+                  },
                   "questions": {
                     "type": "boolean"
                   },
@@ -10179,7 +10188,95 @@
                       },
                       "additionalProperties": false
                     },
-                    "maxItems": 40
+                    "maxItems": 50
+                  },
+                  "taskChanges": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "proposalId",
+                        "taskId",
+                        "reason",
+                        "proposedAt",
+                        "state"
+                      ],
+                      "properties": {
+                        "proposalId": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                        },
+                        "taskId": {
+                          "type": "string",
+                          "maxLength": 128
+                        },
+                        "reason": {
+                          "type": "string",
+                          "maxLength": 2000
+                        },
+                        "proposedAt": {
+                          "type": "string",
+                          "maxLength": 40
+                        },
+                        "turnId": {
+                          "$ref": "#/components/schemas/TurnId"
+                        },
+                        "state": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "open"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "allowed"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "denied"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "outdated"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "replaced"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "closed"
+                              ]
+                            }
+                          ]
+                        },
+                        "closedAt": {
+                          "type": "string",
+                          "maxLength": 40
+                        },
+                        "messageId": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                        },
+                        "noteId": {
+                          "type": "string",
+                          "maxLength": 128
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 10
                   },
                   "continueRefusal": {
                     "type": "object",
@@ -22484,6 +22581,12 @@
                               ]
                             }
                           ]
+                        },
+                        "producesTasks": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
                         }
                       }
                     },
@@ -26604,6 +26707,90 @@
               "turns": {
                 "type": "integer",
                 "minimum": 1
+              },
+              "taskChange": {
+                "type": "object",
+                "required": [
+                  "proposalId",
+                  "taskId",
+                  "reason",
+                  "proposedAt",
+                  "state"
+                ],
+                "properties": {
+                  "proposalId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "taskId": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "proposedAt": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "turnId": {
+                    "$ref": "#/components/schemas/TurnId"
+                  },
+                  "state": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "open"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "allowed"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "denied"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "outdated"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "replaced"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "closed"
+                        ]
+                      }
+                    ]
+                  },
+                  "closedAt": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "messageId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "noteId": {
+                    "type": "string",
+                    "maxLength": 128
+                  }
+                },
+                "additionalProperties": false
               },
               "proposal": {
                 "type": "object",
@@ -34646,7 +34833,7 @@
                               "items": {
                                 "type": "string"
                               },
-                              "maxItems": 40
+                              "maxItems": 50
                             }
                           }
                         },
@@ -40468,6 +40655,9 @@
                             "message": {
                               "type": "boolean"
                             },
+                            "taskChange": {
+                              "type": "boolean"
+                            },
                             "questions": {
                               "type": "boolean"
                             },
@@ -40639,7 +40829,95 @@
                                 },
                                 "additionalProperties": false
                               },
-                              "maxItems": 40
+                              "maxItems": 50
+                            },
+                            "taskChanges": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "proposalId",
+                                  "taskId",
+                                  "reason",
+                                  "proposedAt",
+                                  "state"
+                                ],
+                                "properties": {
+                                  "proposalId": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                  },
+                                  "taskId": {
+                                    "type": "string",
+                                    "maxLength": 128
+                                  },
+                                  "reason": {
+                                    "type": "string",
+                                    "maxLength": 2000
+                                  },
+                                  "proposedAt": {
+                                    "type": "string",
+                                    "maxLength": 40
+                                  },
+                                  "turnId": {
+                                    "$ref": "#/components/schemas/TurnId"
+                                  },
+                                  "state": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "open"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "allowed"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "denied"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "outdated"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "replaced"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "closed"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "closedAt": {
+                                    "type": "string",
+                                    "maxLength": 40
+                                  },
+                                  "messageId": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                  },
+                                  "noteId": {
+                                    "type": "string",
+                                    "maxLength": 128
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "maxItems": 10
                             },
                             "continueRefusal": {
                               "type": "object",
@@ -41530,136 +41808,36 @@
                             "additionalProperties": false
                           },
                           "origin": {
-                            "type": "object",
-                            "required": [
-                              "kind",
-                              "specId",
-                              "step",
-                              "attempt"
-                            ],
-                            "properties": {
-                              "kind": {
-                                "type": "string",
-                                "enum": [
-                                  "specflow-step-brief"
-                                ]
-                              },
-                              "specId": {
-                                "type": "string",
-                                "maxLength": 128
-                              },
-                              "task": {
+                            "anyOf": [
+                              {
                                 "type": "object",
                                 "required": [
-                                  "id",
-                                  "title"
-                                ],
-                                "properties": {
-                                  "id": {
-                                    "type": "string",
-                                    "maxLength": 128
-                                  },
-                                  "title": {
-                                    "type": "string",
-                                    "maxLength": 512
-                                  }
-                                },
-                                "additionalProperties": false
-                              },
-                              "step": {
-                                "type": "object",
-                                "required": [
-                                  "id",
-                                  "title"
-                                ],
-                                "properties": {
-                                  "id": {
-                                    "type": "string",
-                                    "maxLength": 128
-                                  },
-                                  "title": {
-                                    "type": "string",
-                                    "maxLength": 512
-                                  }
-                                },
-                                "additionalProperties": false
-                              },
-                              "attempt": {
-                                "type": "integer",
-                                "minimum": 1
-                              },
-                              "archetype": {
-                                "type": "object",
-                                "required": [
-                                  "id",
-                                  "title"
-                                ],
-                                "properties": {
-                                  "id": {
-                                    "type": "string",
-                                    "maxLength": 128
-                                  },
-                                  "title": {
-                                    "type": "string",
-                                    "maxLength": 512
-                                  }
-                                },
-                                "additionalProperties": false
-                              },
-                              "continuation": {
-                                "type": "boolean",
-                                "enum": [
-                                  true
-                                ]
-                              },
-                              "ownerNote": {
-                                "type": "string",
-                                "maxLength": 4000
-                              },
-                              "omittedSections": {
-                                "type": "array",
-                                "items": {
-                                  "type": "string",
-                                  "maxLength": 64
-                                },
-                                "maxItems": 32
-                              },
-                              "handoff": {
-                                "type": "object",
-                                "required": [
-                                  "kind"
+                                  "kind",
+                                  "specId",
+                                  "step",
+                                  "attempt"
                                 ],
                                 "properties": {
                                   "kind": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "transition"
-                                        ]
-                                      },
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "return"
-                                        ]
-                                      }
+                                    "type": "string",
+                                    "enum": [
+                                      "specflow-step-brief"
                                     ]
                                   },
-                                  "from": {
+                                  "specId": {
+                                    "type": "string",
+                                    "maxLength": 128
+                                  },
+                                  "task": {
                                     "type": "object",
                                     "required": [
-                                      "step",
-                                      "attempt"
+                                      "id",
+                                      "title"
                                     ],
                                     "properties": {
-                                      "step": {
+                                      "id": {
                                         "type": "string",
                                         "maxLength": 128
-                                      },
-                                      "attempt": {
-                                        "type": "integer",
-                                        "minimum": 1
                                       },
                                       "title": {
                                         "type": "string",
@@ -41668,35 +41846,187 @@
                                     },
                                     "additionalProperties": false
                                   },
-                                  "transition": {
-                                    "type": "string",
-                                    "maxLength": 128
+                                  "step": {
+                                    "type": "object",
+                                    "required": [
+                                      "id",
+                                      "title"
+                                    ],
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "maxLength": 128
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "maxLength": 512
+                                      }
+                                    },
+                                    "additionalProperties": false
                                   },
-                                  "label": {
-                                    "type": "string",
-                                    "maxLength": 256
+                                  "attempt": {
+                                    "type": "integer",
+                                    "minimum": 1
                                   },
-                                  "result": {
-                                    "type": "string",
-                                    "maxLength": 128
+                                  "archetype": {
+                                    "type": "object",
+                                    "required": [
+                                      "id",
+                                      "title"
+                                    ],
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "maxLength": 128
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "maxLength": 512
+                                      }
+                                    },
+                                    "additionalProperties": false
                                   },
-                                  "feedback": {
-                                    "type": "string",
-                                    "maxLength": 8192
+                                  "continuation": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
                                   },
-                                  "artifacts": {
+                                  "ownerNote": {
+                                    "type": "string",
+                                    "maxLength": 4000
+                                  },
+                                  "omittedSections": {
                                     "type": "array",
                                     "items": {
                                       "type": "string",
-                                      "maxLength": 1024
+                                      "maxLength": 64
                                     },
-                                    "maxItems": 64
+                                    "maxItems": 32
+                                  },
+                                  "handoff": {
+                                    "type": "object",
+                                    "required": [
+                                      "kind"
+                                    ],
+                                    "properties": {
+                                      "kind": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "transition"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "return"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "from": {
+                                        "type": "object",
+                                        "required": [
+                                          "step",
+                                          "attempt"
+                                        ],
+                                        "properties": {
+                                          "step": {
+                                            "type": "string",
+                                            "maxLength": 128
+                                          },
+                                          "attempt": {
+                                            "type": "integer",
+                                            "minimum": 1
+                                          },
+                                          "title": {
+                                            "type": "string",
+                                            "maxLength": 512
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      "transition": {
+                                        "type": "string",
+                                        "maxLength": 128
+                                      },
+                                      "label": {
+                                        "type": "string",
+                                        "maxLength": 256
+                                      },
+                                      "result": {
+                                        "type": "string",
+                                        "maxLength": 128
+                                      },
+                                      "feedback": {
+                                        "type": "string",
+                                        "maxLength": 8192
+                                      },
+                                      "artifacts": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "maxLength": 1024
+                                        },
+                                        "maxItems": 64
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "proposalId",
+                                  "taskId",
+                                  "answer"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "specflow-task-change-answer"
+                                    ]
+                                  },
+                                  "proposalId": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                  },
+                                  "taskId": {
+                                    "type": "string",
+                                    "maxLength": 128
+                                  },
+                                  "answer": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "allowed"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "denied"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "outdated"
+                                        ]
+                                      }
+                                    ]
                                   }
                                 },
                                 "additionalProperties": false
                               }
-                            },
-                            "additionalProperties": false
+                            ]
                           },
                           "delivery": {
                             "type": "string",
@@ -44316,136 +44646,36 @@
                             "additionalProperties": false
                           },
                           "origin": {
-                            "type": "object",
-                            "required": [
-                              "kind",
-                              "specId",
-                              "step",
-                              "attempt"
-                            ],
-                            "properties": {
-                              "kind": {
-                                "type": "string",
-                                "enum": [
-                                  "specflow-step-brief"
-                                ]
-                              },
-                              "specId": {
-                                "type": "string",
-                                "maxLength": 128
-                              },
-                              "task": {
+                            "anyOf": [
+                              {
                                 "type": "object",
                                 "required": [
-                                  "id",
-                                  "title"
-                                ],
-                                "properties": {
-                                  "id": {
-                                    "type": "string",
-                                    "maxLength": 128
-                                  },
-                                  "title": {
-                                    "type": "string",
-                                    "maxLength": 512
-                                  }
-                                },
-                                "additionalProperties": false
-                              },
-                              "step": {
-                                "type": "object",
-                                "required": [
-                                  "id",
-                                  "title"
-                                ],
-                                "properties": {
-                                  "id": {
-                                    "type": "string",
-                                    "maxLength": 128
-                                  },
-                                  "title": {
-                                    "type": "string",
-                                    "maxLength": 512
-                                  }
-                                },
-                                "additionalProperties": false
-                              },
-                              "attempt": {
-                                "type": "integer",
-                                "minimum": 1
-                              },
-                              "archetype": {
-                                "type": "object",
-                                "required": [
-                                  "id",
-                                  "title"
-                                ],
-                                "properties": {
-                                  "id": {
-                                    "type": "string",
-                                    "maxLength": 128
-                                  },
-                                  "title": {
-                                    "type": "string",
-                                    "maxLength": 512
-                                  }
-                                },
-                                "additionalProperties": false
-                              },
-                              "continuation": {
-                                "type": "boolean",
-                                "enum": [
-                                  true
-                                ]
-                              },
-                              "ownerNote": {
-                                "type": "string",
-                                "maxLength": 4000
-                              },
-                              "omittedSections": {
-                                "type": "array",
-                                "items": {
-                                  "type": "string",
-                                  "maxLength": 64
-                                },
-                                "maxItems": 32
-                              },
-                              "handoff": {
-                                "type": "object",
-                                "required": [
-                                  "kind"
+                                  "kind",
+                                  "specId",
+                                  "step",
+                                  "attempt"
                                 ],
                                 "properties": {
                                   "kind": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "transition"
-                                        ]
-                                      },
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "return"
-                                        ]
-                                      }
+                                    "type": "string",
+                                    "enum": [
+                                      "specflow-step-brief"
                                     ]
                                   },
-                                  "from": {
+                                  "specId": {
+                                    "type": "string",
+                                    "maxLength": 128
+                                  },
+                                  "task": {
                                     "type": "object",
                                     "required": [
-                                      "step",
-                                      "attempt"
+                                      "id",
+                                      "title"
                                     ],
                                     "properties": {
-                                      "step": {
+                                      "id": {
                                         "type": "string",
                                         "maxLength": 128
-                                      },
-                                      "attempt": {
-                                        "type": "integer",
-                                        "minimum": 1
                                       },
                                       "title": {
                                         "type": "string",
@@ -44454,35 +44684,187 @@
                                     },
                                     "additionalProperties": false
                                   },
-                                  "transition": {
-                                    "type": "string",
-                                    "maxLength": 128
+                                  "step": {
+                                    "type": "object",
+                                    "required": [
+                                      "id",
+                                      "title"
+                                    ],
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "maxLength": 128
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "maxLength": 512
+                                      }
+                                    },
+                                    "additionalProperties": false
                                   },
-                                  "label": {
-                                    "type": "string",
-                                    "maxLength": 256
+                                  "attempt": {
+                                    "type": "integer",
+                                    "minimum": 1
                                   },
-                                  "result": {
-                                    "type": "string",
-                                    "maxLength": 128
+                                  "archetype": {
+                                    "type": "object",
+                                    "required": [
+                                      "id",
+                                      "title"
+                                    ],
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "maxLength": 128
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "maxLength": 512
+                                      }
+                                    },
+                                    "additionalProperties": false
                                   },
-                                  "feedback": {
-                                    "type": "string",
-                                    "maxLength": 8192
+                                  "continuation": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
                                   },
-                                  "artifacts": {
+                                  "ownerNote": {
+                                    "type": "string",
+                                    "maxLength": 4000
+                                  },
+                                  "omittedSections": {
                                     "type": "array",
                                     "items": {
                                       "type": "string",
-                                      "maxLength": 1024
+                                      "maxLength": 64
                                     },
-                                    "maxItems": 64
+                                    "maxItems": 32
+                                  },
+                                  "handoff": {
+                                    "type": "object",
+                                    "required": [
+                                      "kind"
+                                    ],
+                                    "properties": {
+                                      "kind": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "transition"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "return"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "from": {
+                                        "type": "object",
+                                        "required": [
+                                          "step",
+                                          "attempt"
+                                        ],
+                                        "properties": {
+                                          "step": {
+                                            "type": "string",
+                                            "maxLength": 128
+                                          },
+                                          "attempt": {
+                                            "type": "integer",
+                                            "minimum": 1
+                                          },
+                                          "title": {
+                                            "type": "string",
+                                            "maxLength": 512
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      "transition": {
+                                        "type": "string",
+                                        "maxLength": 128
+                                      },
+                                      "label": {
+                                        "type": "string",
+                                        "maxLength": 256
+                                      },
+                                      "result": {
+                                        "type": "string",
+                                        "maxLength": 128
+                                      },
+                                      "feedback": {
+                                        "type": "string",
+                                        "maxLength": 8192
+                                      },
+                                      "artifacts": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "maxLength": 1024
+                                        },
+                                        "maxItems": 64
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "proposalId",
+                                  "taskId",
+                                  "answer"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "specflow-task-change-answer"
+                                    ]
+                                  },
+                                  "proposalId": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                  },
+                                  "taskId": {
+                                    "type": "string",
+                                    "maxLength": 128
+                                  },
+                                  "answer": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "allowed"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "denied"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "outdated"
+                                        ]
+                                      }
+                                    ]
                                   }
                                 },
                                 "additionalProperties": false
                               }
-                            },
-                            "additionalProperties": false
+                            ]
                           },
                           "delivery": {
                             "type": "string",
@@ -80902,6 +81284,12 @@
                                       }
                                     ]
                                   },
+                                  "whileAgentWorks": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
+                                  },
                                   "conflict": {
                                     "type": "object",
                                     "required": [
@@ -83089,6 +83477,12 @@
                                       },
                                       "additionalProperties": false
                                     }
+                                  ]
+                                },
+                                "whileAgentWorks": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
                                   ]
                                 },
                                 "conflict": {
@@ -85372,6 +85766,12 @@
                                           }
                                         ]
                                       },
+                                      "whileAgentWorks": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
+                                      },
                                       "conflict": {
                                         "type": "object",
                                         "required": [
@@ -87067,6 +87467,12 @@
                                     }
                                   ]
                                 },
+                                "whileAgentWorks": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
+                                },
                                 "conflict": {
                                   "type": "object",
                                   "required": [
@@ -88344,7 +88750,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "The owner's decision on an open decision request (#328 S2; an escalated note): the instruction the agent that carries it out follows, and the route: in-place (state.decision.carrier of the note says who carries it out), or return to a checkpoint (decisions.returns), applied with the decision in one change, the instruction as the return's feedback. Or an answer to the request named by escalation: recommendation accepts what the agent recommends, text and route as they are; delegated leaves the decision to the agent that carries it out. An answer is refused 409 WORKFLOW_NOTE_STATE_INVALID when a newer request replaced that one. Deciding again replaces the current decision. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is open and escalated; with a return: 409 WORKFLOW_RETURN_NOT_ALLOWED for another step, WORKFLOW_POSITION_INVALID while a result waits for confirmation or an agent attempt is active (take it over or return it first). One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout (details.sessionId names its Session), WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. A resolution of a decision request may name the decision it carried out (decision: the decide event id); 409 WORKFLOW_NOTE_STATE_INVALID when that is not the current one. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
+        "description": "The owner's decision on an open decision request (#328 S2; an escalated note): the instruction the agent that carries it out follows, and the route: in-place (state.decision.carrier of the note says who carries it out), or return to a checkpoint (decisions.returns), applied with the decision in one change, the instruction as the return's feedback. Or an answer to the request named by escalation: recommendation accepts what the agent recommends, text and route as they are; delegated leaves the decision to the agent that carries it out. An answer is refused 409 WORKFLOW_NOTE_STATE_INVALID when a newer request replaced that one. Deciding again replaces the current decision. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is open and escalated; with a return: 409 WORKFLOW_RETURN_NOT_ALLOWED for another step, WORKFLOW_POSITION_INVALID while a result waits for confirmation or an agent attempt is active (take it over or return it first). One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout (details.sessionId names its Session; the decision state.decision.whileAgentWorks marks is allowed in place meanwhile, and committed after that Turn), WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. A resolution of a decision request may name the decision it carried out (decision: the decide event id); 409 WORKFLOW_NOTE_STATE_INVALID when that is not the current one. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
         "requestBody": {
           "required": true,
           "content": {
@@ -88604,7 +89010,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "Escalate an open note to the owner (#328 S2) with a required reason (what is to be decided). The owner recommends nothing (an agent does, through its broker): a recommendation or recommendedReturn is refused with 400 WORKFLOW_INPUT_INVALID; the owner decides instead. The note is then about the whole Specification, and its completion waits for it. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is open and not a decision request already. One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout (details.sessionId names its Session), WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. A resolution of a decision request may name the decision it carried out (decision: the decide event id); 409 WORKFLOW_NOTE_STATE_INVALID when that is not the current one. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
+        "description": "Escalate an open note to the owner (#328 S2) with a required reason (what is to be decided). The owner recommends nothing (an agent does, through its broker): a recommendation or recommendedReturn is refused with 400 WORKFLOW_INPUT_INVALID; the owner decides instead. The note is then about the whole Specification, and its completion waits for it. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is open and not a decision request already. One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout (details.sessionId names its Session; the decision state.decision.whileAgentWorks marks is allowed in place meanwhile, and committed after that Turn), WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. A resolution of a decision request may name the decision it carried out (decision: the decide event id); 409 WORKFLOW_NOTE_STATE_INVALID when that is not the current one. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
         "requestBody": {
           "required": true,
           "content": {
@@ -88823,7 +89229,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "Name the Tasks (taskIds, 1 to 10, each one that will still handle it) that will close an open note: the agent of each resolves its part, and the last one closes the note. Replaces an earlier plan, Task resolution or postponement. The note comes back to the owner when one of the Tasks is removed, cancelled or ends without its part. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is open and not a decision request. One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout (details.sessionId names its Session), WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. A resolution of a decision request may name the decision it carried out (decision: the decide event id); 409 WORKFLOW_NOTE_STATE_INVALID when that is not the current one. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
+        "description": "Name the Tasks (taskIds, 1 to 10, each one that will still handle it) that will close an open note: the agent of each resolves its part, and the last one closes the note. Replaces an earlier plan, Task resolution or postponement. The note comes back to the owner when one of the Tasks is removed, cancelled or ends without its part. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is open and not a decision request. One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout (details.sessionId names its Session; the decision state.decision.whileAgentWorks marks is allowed in place meanwhile, and committed after that Turn), WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. A resolution of a decision request may name the decision it carried out (decision: the decide event id); 409 WORKFLOW_NOTE_STATE_INVALID when that is not the current one. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
         "requestBody": {
           "required": true,
           "content": {
@@ -89011,7 +89417,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "Put an open note off: until later in this Specification (it stays open and needs attention again once every Task of the Specification ended), or outside it, with a required reason (status outside: no gate or completion waits for it). 409 WORKFLOW_NOTE_STATE_INVALID unless the note is open and not a decision request, or for later when no Task has work left. One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout (details.sessionId names its Session), WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. A resolution of a decision request may name the decision it carried out (decision: the decide event id); 409 WORKFLOW_NOTE_STATE_INVALID when that is not the current one. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
+        "description": "Put an open note off: until later in this Specification (it stays open and needs attention again once every Task of the Specification ended), or outside it, with a required reason (status outside: no gate or completion waits for it). 409 WORKFLOW_NOTE_STATE_INVALID unless the note is open and not a decision request, or for later when no Task has work left. One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout (details.sessionId names its Session; the decision state.decision.whileAgentWorks marks is allowed in place meanwhile, and committed after that Turn), WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. A resolution of a decision request may name the decision it carried out (decision: the decide event id); 409 WORKFLOW_NOTE_STATE_INVALID when that is not the current one. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
         "requestBody": {
           "required": true,
           "content": {
@@ -89206,7 +89612,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "Close an open note with a required reason. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is effectively open. One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout (details.sessionId names its Session), WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. A resolution of a decision request may name the decision it carried out (decision: the decide event id); 409 WORKFLOW_NOTE_STATE_INVALID when that is not the current one. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
+        "description": "Close an open note with a required reason. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is effectively open. One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout (details.sessionId names its Session; the decision state.decision.whileAgentWorks marks is allowed in place meanwhile, and committed after that Turn), WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. A resolution of a decision request may name the decision it carried out (decision: the decide event id); 409 WORKFLOW_NOTE_STATE_INVALID when that is not the current one. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
         "requestBody": {
           "required": true,
           "content": {
@@ -89411,7 +89817,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "Open a resolved, rejected or outside note again with a required reason, or take back the plan or postponement of an open one. 409 WORKFLOW_NOTE_STATE_INVALID when it is open without either. One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout (details.sessionId names its Session), WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. A resolution of a decision request may name the decision it carried out (decision: the decide event id); 409 WORKFLOW_NOTE_STATE_INVALID when that is not the current one. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
+        "description": "Open a resolved, rejected or outside note again with a required reason, or take back the plan or postponement of an open one. 409 WORKFLOW_NOTE_STATE_INVALID when it is open without either. One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout (details.sessionId names its Session; the decision state.decision.whileAgentWorks marks is allowed in place meanwhile, and committed after that Turn), WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. A resolution of a decision request may name the decision it carried out (decision: the decide event id); 409 WORKFLOW_NOTE_STATE_INVALID when that is not the current one. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
         "requestBody": {
           "required": true,
           "content": {
@@ -89590,7 +89996,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "Record how an open note was handled (resolution implemented, task-created, task-updated with taskId naming a registered Task that is not cancelled, or already-addressed) with a required reason. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is effectively open (a note reopened because its Task is gone is resolved again directly). One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout (details.sessionId names its Session), WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. A resolution of a decision request may name the decision it carried out (decision: the decide event id); 409 WORKFLOW_NOTE_STATE_INVALID when that is not the current one. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
+        "description": "Record how an open note was handled (resolution implemented, task-created, task-updated with taskId naming a registered Task that is not cancelled, or already-addressed) with a required reason. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is effectively open (a note reopened because its Task is gone is resolved again directly). One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout (details.sessionId names its Session; the decision state.decision.whileAgentWorks marks is allowed in place meanwhile, and committed after that Turn), WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. A resolution of a decision request may name the decision it carried out (decision: the decide event id); 409 WORKFLOW_NOTE_STATE_INVALID when that is not the current one. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
         "requestBody": {
           "required": true,
           "content": {
@@ -89832,7 +90238,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "Move a note to a registered Task (targetTaskId) or the whole Specification (null), with an optional reason. It keeps its status: an open note stays open, no longer planned elsewhere or postponed. 409 WORKFLOW_NOTE_STATE_INVALID when it is about that target already, or for a decision request (always about the whole Specification). One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout (details.sessionId names its Session), WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. A resolution of a decision request may name the decision it carried out (decision: the decide event id); 409 WORKFLOW_NOTE_STATE_INVALID when that is not the current one. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
+        "description": "Move a note to a registered Task (targetTaskId) or the whole Specification (null), with an optional reason. It keeps its status: an open note stays open, no longer planned elsewhere or postponed. 409 WORKFLOW_NOTE_STATE_INVALID when it is about that target already, or for a decision request (always about the whole Specification). One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout (details.sessionId names its Session; the decision state.decision.whileAgentWorks marks is allowed in place meanwhile, and committed after that Turn), WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. A resolution of a decision request may name the decision it carried out (decision: the decide event id); 409 WORKFLOW_NOTE_STATE_INVALID when that is not the current one. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
         "requestBody": {
           "required": true,
           "content": {
@@ -112552,6 +112958,589 @@
                     "attempt": {
                       "type": "integer",
                       "minimum": 1
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`, or `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY` for a malformed or empty JSON body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/specs/{specId}/tasks/{taskId}/workflow/agent-execution/task-changes": {
+      "get": {
+        "operationId": "getSpecsBySpecIdTasksByTaskIdWorkflowAgentExecutionTaskChanges",
+        "summary": "Read a change of its Task's text that the agent asked for",
+        "tags": [
+          "Workflow"
+        ],
+        "description": "The change with the text it was asked for and the text the agent proposes, by the attempt and the change that a Session (`agentAttempt.taskChanges`) or the workflow (`agentAttempt.taskChange`) names. Requires spec.view.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "query",
+            "name": "attemptId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "query",
+            "name": "proposalId",
+            "required": true
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/TaskId"
+            },
+            "in": "path",
+            "name": "taskId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "change",
+                    "before",
+                    "after"
+                  ],
+                  "properties": {
+                    "change": {
+                      "type": "object",
+                      "required": [
+                        "proposalId",
+                        "taskId",
+                        "reason",
+                        "proposedAt",
+                        "state"
+                      ],
+                      "properties": {
+                        "proposalId": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                        },
+                        "taskId": {
+                          "type": "string",
+                          "maxLength": 128
+                        },
+                        "reason": {
+                          "type": "string",
+                          "maxLength": 2000
+                        },
+                        "proposedAt": {
+                          "type": "string",
+                          "maxLength": 40
+                        },
+                        "turnId": {
+                          "$ref": "#/components/schemas/TurnId"
+                        },
+                        "state": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "open"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "allowed"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "denied"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "outdated"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "replaced"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "closed"
+                              ]
+                            }
+                          ]
+                        },
+                        "closedAt": {
+                          "type": "string",
+                          "maxLength": 40
+                        },
+                        "messageId": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                        },
+                        "noteId": {
+                          "type": "string",
+                          "maxLength": 128
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "before": {
+                      "type": "string"
+                    },
+                    "after": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/specs/{specId}/tasks/{taskId}/workflow/agent-execution/task-changes/answer": {
+      "post": {
+        "operationId": "postSpecsBySpecIdTasksByTaskIdWorkflowAgentExecutionTaskChangesAnswer",
+        "summary": "Allow or deny the change of its Task that the agent asked for",
+        "tags": [
+          "Workflow"
+        ],
+        "description": "Allowed, SpecFlow writes exactly the proposed text, and only over the text it was proposed for: a text that changed meanwhile is left as it is (`change.state` `outdated`). The agent is told either way (`delivery`). Requires spec.manage: the rights of a Session never answer it.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "attemptId",
+                  "proposalId",
+                  "answer"
+                ],
+                "properties": {
+                  "attemptId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "proposalId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "answer": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "allow"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "deny"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/TaskId"
+            },
+            "in": "path",
+            "name": "taskId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "change",
+                    "delivery"
+                  ],
+                  "properties": {
+                    "change": {
+                      "type": "object",
+                      "required": [
+                        "proposalId",
+                        "taskId",
+                        "reason",
+                        "proposedAt",
+                        "state"
+                      ],
+                      "properties": {
+                        "proposalId": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                        },
+                        "taskId": {
+                          "type": "string",
+                          "maxLength": 128
+                        },
+                        "reason": {
+                          "type": "string",
+                          "maxLength": 2000
+                        },
+                        "proposedAt": {
+                          "type": "string",
+                          "maxLength": 40
+                        },
+                        "turnId": {
+                          "$ref": "#/components/schemas/TurnId"
+                        },
+                        "state": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "open"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "allowed"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "denied"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "outdated"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "replaced"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "closed"
+                              ]
+                            }
+                          ]
+                        },
+                        "closedAt": {
+                          "type": "string",
+                          "maxLength": 40
+                        },
+                        "messageId": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                        },
+                        "noteId": {
+                          "type": "string",
+                          "maxLength": 128
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "delivery": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "delivered"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "queued"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "continued"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "on-continue"
+                          ]
+                        }
+                      ]
                     }
                   },
                   "additionalProperties": false
@@ -144257,6 +145246,12 @@
                                             "additionalProperties": false
                                           },
                                           "unrecorded": {
+                                            "type": "boolean",
+                                            "enum": [
+                                              true
+                                            ]
+                                          },
+                                          "turnEnded": {
                                             "type": "boolean",
                                             "enum": [
                                               true

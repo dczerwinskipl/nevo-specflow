@@ -29,10 +29,13 @@ export function SwitchConsequence({
   agent,
   secure,
   details,
+  plain = false,
 }: {
   readonly option: Extract<InterruptOption, { kind: 'available' }>;
   readonly attempt: number;
   readonly agent: string;
+  /** The dialog shows another status: this is a fact under it, without an icon. */
+  readonly plain?: boolean;
   /** Switch agent, set work aside… / discard work… (ADR 0037): A's files are set back, recoverable. */
   readonly secure?: SecureDisposition | undefined;
   readonly details?: ReactNode;
@@ -46,7 +49,7 @@ export function SwitchConsequence({
     return (
       <InlineNote
         tone={setAside ? 'info' : 'attention'}
-        icon={setAside ? 'archive' : 'trash'}
+        icon={plain ? null : setAside ? 'archive' : 'trash'}
         title={
           setAside
             ? t('switchAgent.dialog.consequenceSetAside', { count })
@@ -64,7 +67,7 @@ export function SwitchConsequence({
   return (
     <InlineNote
       tone="info"
-      icon={productIcons.commit}
+      icon={plain ? null : productIcons.commit}
       title={
         withWork
           ? t('switchAgent.dialog.consequenceWork', { count: option.count })
@@ -78,6 +81,33 @@ export function SwitchConsequence({
 }
 
 const SHOWN_FILES = 50;
+
+/** The files a refusal names, on request. */
+function RefusedFiles({ paths }: { readonly paths: readonly string[] }) {
+  const { t } = useTranslation();
+  if (paths.length === 0) {
+    return null;
+  }
+
+  return (
+    <Collapsible density="inline" className="text-body-sm">
+      <Collapsible.Trigger>
+        {t('switchAgent.dialog.detailsSummary', {
+          parts: t('switchAgent.dialog.detailsFiles', { count: paths.length }),
+        })}
+      </Collapsible.Trigger>
+      <Collapsible.Content>
+        <ul className="grid gap-0.5 pt-1 font-mono text-body-sm text-content-secondary">
+          {paths.slice(0, SHOWN_FILES).map((path) => (
+            <li key={path} className="break-all">
+              {path}
+            </li>
+          ))}
+        </ul>
+      </Collapsible.Content>
+    </Collapsible>
+  );
+}
 
 /**
  * The collapsed details of a switch (View files): the files committed, stashed or discarded (the
@@ -200,7 +230,6 @@ export function SwitchSecureRefusal({
   readonly onCheckAgain: () => void;
 }) {
   const { t } = useTranslation();
-  const paths = refusal.paths ?? [];
 
   return (
     <InlineNote
@@ -212,19 +241,9 @@ export function SwitchSecureRefusal({
           : t('switchAgent.dialog.discardUnavailableTitle')
       }
       actions={<CheckAgainButton checking={checking} onCheckAgain={onCheckAgain} />}
+      details={<RefusedFiles paths={refusal.paths ?? []} />}
     >
-      <div className="grid gap-2">
-        <p>{secureUnavailableText(t, refusal, attempt, secure)}</p>
-        {paths.length > 0 ? (
-          <ul className="grid gap-0.5 font-mono text-body-sm">
-            {paths.slice(0, SHOWN_FILES).map((path) => (
-              <li key={path} className="break-all">
-                {path}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
+      {secureUnavailableText(t, refusal, attempt, secure)}
     </InlineNote>
   );
 }
@@ -281,33 +300,19 @@ export function SwitchInterruptRefusal({
   const checkAgain = <CheckAgainButton checking={checking} onCheckAgain={onCheckAgain} />;
 
   if (unavailable) {
-    const paths = unavailable.paths ?? [];
-
     return (
       <InlineNote
         role="alert"
         tone="attention"
         title={t('switchAgent.dialog.unavailableTitle', { attempt })}
         actions={checkAgain}
+        details={<RefusedFiles paths={unavailable.paths ?? []} />}
       >
-        <div className="grid gap-2">
-          <p>
-            {unavailable.code === 'WORKFLOW_INTERRUPT_WORK_CHANGED'
-              ? t('switchAgent.dialog.workChangedBody', { attempt })
-              : unavailable.reason
-                ? interruptUnavailableHint(t, unavailable.reason)
-                : t('switchAgent.dialog.attemptChangedBody')}
-          </p>
-          {paths.length > 0 ? (
-            <ul className="grid gap-0.5 font-mono text-body-sm">
-              {paths.slice(0, SHOWN_FILES).map((path) => (
-                <li key={path} className="break-all">
-                  {path}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
+        {unavailable.code === 'WORKFLOW_INTERRUPT_WORK_CHANGED'
+          ? t('switchAgent.dialog.workChangedBody', { attempt })
+          : unavailable.reason
+            ? interruptUnavailableHint(t, unavailable.reason)
+            : t('switchAgent.dialog.attemptChangedBody')}
       </InlineNote>
     );
   }
@@ -406,7 +411,8 @@ export function SwitchState({
 
   if (interrupted) {
     return startFailed ? (
-      <InlineNote tone="attention" icon={productIcons.commit}>
+      // Why the start failed is the status, said under this.
+      <InlineNote icon={null}>
         {secure === 'set-aside'
           ? t('switchAgent.dialog.startFailedSetAside', { attempt })
           : secure === 'discard'

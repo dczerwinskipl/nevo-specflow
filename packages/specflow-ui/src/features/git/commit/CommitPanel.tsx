@@ -279,7 +279,7 @@ function CommitPanelContent({
         </div>
         <div role="status" aria-live="polite" className="empty:hidden">
           {follow ? (
-            <InlineNote data-commit-follow-note="">
+            <InlineNote icon={null} data-commit-follow-note="">
               {t(follow.chosen ? 'git.commit.followedOn' : 'git.commit.followedOff', {
                 names: follow.paths.map(nameOf).join(', '),
               })}

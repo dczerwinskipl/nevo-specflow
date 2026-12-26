@@ -679,6 +679,11 @@ export function BranchUpdatePanel({
     );
   }
 
+  // In a dialog, under what could not be read again: the reasons are lines of that status.
+  const unread = remote?.fetchNotice !== undefined && remote.refreshing === undefined;
+  const heldBy = preview ? (
+    <BlockerLines blockers={preview.blockers} actions={actions} plain={unread} />
+  ) : null;
   const endedShown = ended !== undefined && data?.kind !== 'operation' ? ended : undefined;
   // What was just answered comes under the heading, before the branch as it is now.
   const answered = refusal !== undefined || endedShown !== undefined;
@@ -725,7 +730,7 @@ export function BranchUpdatePanel({
           stale={stale}
           refreshing={remote?.refreshing}
           notice={remote?.fetchNotice}
-          blockers={<BlockerLines blockers={preview.blockers} actions={actions} />}
+          blockers={heldBy}
           onCancel={() => setDialog(undefined)}
           onConfirm={() => update('git')}
           onRefresh={refreshPreview}
@@ -741,7 +746,7 @@ export function BranchUpdatePanel({
           stale={stale}
           refreshing={remote?.refreshing}
           notice={remote?.fetchNotice}
-          blockers={<BlockerLines blockers={preview.blockers} actions={actions} />}
+          blockers={heldBy}
           onCancel={() => setDialog(undefined)}
           onConfirm={(consent) => update('start-point', consent)}
           onRefresh={refreshPreview}

@@ -178,7 +178,7 @@ function DocumentForm({
           ) : null}
           {/* With the default context the new document joins it by itself: nothing to say. */}
           {request.mode === 'new' && ownContext ? (
-            <InlineNote icon="info">{t('taskAuthoring.documents.newOwnContext')}</InlineNote>
+            <InlineNote icon={null}>{t('taskAuthoring.documents.newOwnContext')}</InlineNote>
           ) : null}
         </form>
       </DialogBody>

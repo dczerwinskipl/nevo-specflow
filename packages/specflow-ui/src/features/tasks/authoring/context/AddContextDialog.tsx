@@ -154,7 +154,7 @@ function AddContextForm({
         <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
           {/* First, under the description: a long picker scrolls, the confirm does not. */}
           {firstChange ? (
-            <InlineNote icon="info">{t('taskAuthoring.context.firstChangeAddNote')}</InlineNote>
+            <InlineNote icon={null}>{t('taskAuthoring.context.firstChangeAddNote')}</InlineNote>
           ) : null}
           {error}
           {kind !== 'instructions' ? (

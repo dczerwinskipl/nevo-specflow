@@ -209,7 +209,7 @@ function ConfirmSessionDialog({
             </div>
           </div>
         </AlertDialogHeader>
-        <FailureNote view={view} />
+        {note ? null : <FailureNote view={view} />}
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
             <DialogDismiss disabled={locked}>{t('common.cancel')}</DialogDismiss>

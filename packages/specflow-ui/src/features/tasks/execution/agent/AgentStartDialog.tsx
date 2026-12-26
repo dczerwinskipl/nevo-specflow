@@ -888,6 +888,14 @@ export function AgentStartDialog({
   const startRefused =
     (checkoutRefused && (checkoutHold !== undefined || canStart)) ||
     (sessionRefused && (continued !== undefined || !refusedOption));
+  // One status in the dialog: a switch says what happens to the work as a fact under any other.
+  const switchHasStatus =
+    blocked ||
+    successorGates.length > 0 ||
+    change !== undefined ||
+    noDefault ||
+    spent !== undefined ||
+    (fresh && recommendation?.insteadOfSession !== undefined);
   // The holder's Session under the name its card has.
   const holderListed = sessions.find(
     (entry) => entry.sessionId === checkoutHold?.session?.sessionId,
@@ -1171,7 +1179,9 @@ export function AgentStartDialog({
                   {switchFrom.agent}
                 </Typography>
                 {switchCopy?.why ? (
-                  <InlineNote tone="attention">{switchCopy.why}</InlineNote>
+                  <Typography as="p" variant="body-sm" className="text-content-secondary">
+                    {switchCopy.why}
+                  </Typography>
                 ) : null}
               </div>
             ) : null}
@@ -1303,6 +1313,7 @@ export function AgentStartDialog({
                 attempt={switchFrom.attempt}
                 agent={switchFrom.agent}
                 secure={securing}
+                plain={switchHasStatus}
                 details={
                   <SwitchDetails option={interruptOption} notes={resolvedNotes} secure={securing} />
                 }
@@ -1328,6 +1339,7 @@ export function AgentStartDialog({
                 {!blocked && !checkoutHold && !startRefused ? (
                   <div ref={noteRef} tabIndex={-1} className="outline-none empty:hidden">
                     <StartNote
+                      plain={successorGates.length > 0 || interrupted || otherRefusal}
                       changed={
                         change && {
                           before: change.before && defaultLabel(change.before),

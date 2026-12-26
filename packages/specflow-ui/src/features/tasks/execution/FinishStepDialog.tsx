@@ -524,7 +524,11 @@ export function FinishStepDialog({
                 </Typography>
               )}
               {uncommitted.length > 0 ? (
-                <InlineNote tone="attention" data-finish-uncommitted="">
+                <InlineNote
+                  tone="attention"
+                  {...(error ? { icon: null } : {})}
+                  data-finish-uncommitted=""
+                >
                   {t('git.finish.uncommitted', {
                     count: uncommitted.length,
                     names: uncommitted
@@ -650,7 +654,9 @@ export function FinishStepDialog({
                 </Typography>
               ) : null}
               {blockedReason && !pending ? (
-                <InlineNote id={blockedReasonId}>{blockedReason}</InlineNote>
+                <InlineNote id={blockedReasonId} icon={null}>
+                  {blockedReason}
+                </InlineNote>
               ) : null}
             </div>
           ) : null}

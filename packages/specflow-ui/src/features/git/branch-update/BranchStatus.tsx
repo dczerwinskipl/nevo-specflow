@@ -10,11 +10,15 @@ import { Refused } from './StatusResults';
 import type { BranchStatusActions, BranchStatusRemote, BranchStatusView } from './statusView';
 
 /** A precondition that does not hold: the screen's own words where it has them, else the Engine's. */
+/** Why the update is held: one status, its first reason; the others are lines under its text. */
 export function BlockerLines({
   blockers,
   actions,
+  plain = false,
 }: {
   readonly blockers: readonly BranchUpdateBlocker[];
+  /** The status stands above already: every reason is a line under it. */
+  readonly plain?: boolean;
   readonly actions: Pick<
     BranchStatusActions,
     'onViewChanges' | 'onOpenSession' | 'onOpenDocuments'
@@ -25,7 +29,11 @@ export function BlockerLines({
   return (
     <div className="grid gap-1.5" data-branch-update-blockers="">
       {blockers.map((blocker, index) => (
-        <InlineNote key={`${blocker.kind}-${String(index)}`} tone="attention">
+        <InlineNote
+          key={`${blocker.kind}-${String(index)}`}
+          tone="attention"
+          {...(plain ? { icon: null } : index > 0 ? { icon: null, className: 'pl-5.5' } : {})}
+        >
           {blocker.kind === 'uncommitted-changes' ? (
             <>
               {t('git.branchUpdate.blockerUncommitted', { count: blocker.paths?.length ?? 1 })}

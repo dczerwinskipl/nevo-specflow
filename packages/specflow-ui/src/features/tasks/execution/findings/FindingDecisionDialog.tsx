@@ -105,13 +105,12 @@ export function FindingDecisionDialog({
         </DialogHeader>
         <DialogBody>
           <form id={formId} noValidate onSubmit={submit} className="grid gap-4">
-            {decideFinding.isError ? (
-              <WorkflowRefusalAlert inDialog error={decideFinding.error} />
-            ) : null}
             {holdReason ? (
               <InlineNote tone="attention" role="status">
                 {holdReason}
               </InlineNote>
+            ) : decideFinding.isError ? (
+              <WorkflowRefusalAlert inDialog error={decideFinding.error} />
             ) : null}
             <FindingText source={finding.text} size="sm" />
             <Field invalid={submitted && problem !== undefined}>

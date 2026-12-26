@@ -36,7 +36,10 @@ export function StartNote({
   now,
   checking,
   onCheckAgain,
+  plain = false,
 }: {
+  /** The dialog shows another status: the text alone. */
+  readonly plain?: boolean;
   readonly changed: ChangedDefault | undefined;
   /** No agent is selected by default, and the owner chose none yet. */
   readonly none: AgentRecommendation | undefined;
@@ -118,6 +121,7 @@ export function StartNote({
     lines.push(t('workflowExecution.agent.recommendation.contextLost'));
   }
 
+  const iconless = plain ? { icon: null } : {};
   const body: ReactNode = lines.map((line) => (
     <span key={line} className="block">
       {line}
@@ -127,6 +131,7 @@ export function StartNote({
   if (none?.cause === 'none-available' && !othersOnly) {
     return (
       <InlineNote
+        {...iconless}
         role="alert"
         tone="attention"
         title={t('workflowExecution.agent.recommendation.noneAvailable')}
@@ -140,6 +145,7 @@ export function StartNote({
   if (changed?.refused) {
     return (
       <InlineNote
+        {...iconless}
         role="alert"
         tone="attention"
         title={t('workflowExecution.agent.session.refusedTitle')}
@@ -152,6 +158,7 @@ export function StartNote({
 
   return lines.length > 0 ? (
     <InlineNote
+      {...iconless}
       tone={changed || none || spentLimit ? 'attention' : 'info'}
       role="status"
       data-start-note=""

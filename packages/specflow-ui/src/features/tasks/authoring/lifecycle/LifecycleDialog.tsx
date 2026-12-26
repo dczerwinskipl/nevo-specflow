@@ -101,6 +101,7 @@ function DecisionForm({
         {decision === 'approve' && missingContext.length > 0 ? (
           <InlineNote
             tone="attention"
+            {...(error ? { icon: null } : {})}
             title={t('taskAuthoring.lifecycle.approveMissing', {
               count: missingContext.length,
               names: missingContext.join(', '),

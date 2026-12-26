@@ -5346,6 +5346,7 @@
       "previewTitle": "Zaktualizować gałąź?",
       "previewDescription": "Scal {{integration}} do {{branch}}.",
       "previewCommit": "Tworzy commit scalający na tej gałęzi. Nic nie jest wypychane.",
+      "previewConflictsTitle": "Co przy konfliktach",
       "previewConflicts": "Przy konfliktach scalanie czeka, aż je rozwiążesz lub przerwiesz.",
       "stashWarningBody": "{{integration}} zmienia ich pliki.",
       "viewStashes": "Pokaż odłożone zmiany",

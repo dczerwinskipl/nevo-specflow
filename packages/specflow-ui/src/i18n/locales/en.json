@@ -5346,6 +5346,7 @@
       "previewTitle": "Update branch?",
       "previewDescription": "Merge {{integration}} into {{branch}}.",
       "previewCommit": "Creates a merge commit on this branch. Nothing is pushed.",
+      "previewConflictsTitle": "If files conflict",
       "previewConflicts": "If files conflict, the merge waits for you to resolve or abort.",
       "stashWarningBody": "{{integration}} changes their files.",
       "viewStashes": "View stashes",

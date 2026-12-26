@@ -128,7 +128,11 @@ function EditForm({
           ) : edit.isError ? (
             <RefusalAlert inDialog error={edit.error} />
           ) : null}
-          {copied ? <InlineNote role="status">{t('taskAuthoring.edit.copied')}</InlineNote> : null}
+          {copied ? (
+            <InlineNote role="status" icon={null}>
+              {t('taskAuthoring.edit.copied')}
+            </InlineNote>
+          ) : null}
           <Field invalid={titleInvalid}>
             <Field.Label>{t('taskAuthoring.newTask.titleLabel')}</Field.Label>
             <TextInput value={title} onChange={(event) => setTitle(event.target.value)} />
@@ -143,7 +147,7 @@ function EditForm({
                 <DescriptionList.Detail>{typeTitle}</DescriptionList.Detail>
               </DescriptionList.Item>
             </DescriptionList>
-            <InlineNote>{t('taskAuthoring.edit.typeHint')}</InlineNote>
+            <InlineNote icon={null}>{t('taskAuthoring.edit.typeHint')}</InlineNote>
           </div>
         </form>
       </DialogBody>

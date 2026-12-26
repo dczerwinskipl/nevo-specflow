@@ -5,16 +5,17 @@ import {
 } from '@nevo/specflow-contracts/documents';
 import { Value } from 'typebox/value';
 
-import type { ManifestDocument } from './model';
+/** A registry entry as far as its origin goes. */
+interface WithOrigin {
+  readonly origin?: RecordedDocumentOrigin;
+}
 
 export function isRecordedDocumentOrigin(value: unknown): value is RecordedDocumentOrigin {
   return Value.Check(RecordedDocumentOriginSchema, value);
 }
 
 /** The recorded origin of an entry in its stored form (one key order), or nothing to spread. */
-export function originEntry(entry: Pick<ManifestDocument, 'origin'>): {
-  readonly origin?: RecordedDocumentOrigin;
-} {
+export function originEntry(entry: WithOrigin): WithOrigin {
   if (entry.origin === undefined) {
     return {};
   }
@@ -30,7 +31,7 @@ export function originEntry(entry: Pick<ManifestDocument, 'origin'>): {
  * A file above the content hash limit has no comparable revision, so its origin is not reported.
  */
 export function originOf(
-  entry: Pick<ManifestDocument, 'origin'>,
+  entry: WithOrigin,
   revision: string,
 ): { readonly origin?: DocumentOrigin } {
   return entry.origin?.revision === revision

@@ -200,6 +200,10 @@ function DocumentContentView({
   const plainText = kind.id !== 'markdown';
   const html = documentHtml(session.specId, document);
   const view = documentViewOf(kind, session, session.readOnlyReason !== undefined);
+  // The draft also keeps the caret, with the text of that moment: what cannot be edited here shows the
+  // document as it is now, unless it has unsaved text from before.
+  const source =
+    kind.text && (view === 'edit' || session.dirty) ? draft.content : (document.content ?? '');
   const readOnlyLine = kind.text || view === 'source' ? <ReadOnlyLine session={session} /> : null;
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const rootRef = useCallback(
@@ -310,7 +314,7 @@ function DocumentContentView({
             // Read-only text, or editing locked until a written save is resumed.
             readOnly={view === 'source' || session.locked}
             wrapLines={session.wrapLines?.checked ?? true}
-            value={draft.content}
+            value={source}
             viewState={draft.viewState}
             onViewStateChange={(viewState) => setDraft({ viewState })}
             anchor={session.anchor}

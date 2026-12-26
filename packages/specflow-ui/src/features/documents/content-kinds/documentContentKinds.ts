@@ -237,7 +237,9 @@ export function documentViewOf(
   readOnly = false,
 ): DocumentView {
   const views = readOnly ? kind.readOnlyViews : kind.views;
-  const wanted: DocumentView = sourceShown ? 'source' : draft.editing ? 'edit' : kind.defaultView;
+  const wanted: DocumentView =
+    // Asked for while the document was HTML; a renamed one may have no such view.
+    sourceShown && views.includes('source') ? 'source' : draft.editing ? 'edit' : kind.defaultView;
 
   return views.includes(wanted) ? wanted : (views[0] ?? kind.defaultView);
 }

@@ -34,6 +34,10 @@ describe('document content kinds', () => {
     expect(kind.id).toBe('html');
     expect(documentViewOf(kind, preview, true)).toBe('page');
     expect(documentViewOf(kind, { ...preview, sourceShown: true }, true)).toBe('source');
+    // Renamed to Markdown while its source was shown.
+    const markdown = documentKindOf({ path: 'visit.md', ...text, editable: true });
+    expect(documentViewOf(markdown, { draft: { editing: true }, sourceShown: true })).toBe('edit');
+    expect(documentViewOf(markdown, { ...preview, sourceShown: true })).toBe('preview');
     // Too large to be read here, so too large for a frame.
     expect(documentKindOf({ path: 'visit.html', kind: 'text' }).id).toBe('file');
   });

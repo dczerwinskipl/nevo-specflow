@@ -16,6 +16,7 @@ import { Value } from 'typebox/value';
 
 import type { ConfigurationDocuments, LoadedRuntimeConfig } from '../../config/types';
 import { isRecord } from '../../config/parsing/value-parsers';
+import { readHostingFacts, type ProgramRunner } from '../git';
 import { readSkillProblems } from './agent-role-instructions/skill-problems';
 import { signInSettings, usersSettings } from './pages/access';
 import { agentSettings, executionSettings } from './pages/agents';
@@ -35,6 +36,8 @@ export interface SettingsSource {
   readonly projectRoot: string;
   /** Absent: this Runtime serves no Git (a demo). */
   readonly git?: () => Promise<ProjectGit>;
+  /** Asks the program of the Git host whether it has a login; tests give their own. */
+  readonly runProgram?: ProgramRunner;
   /** Absent: this Runtime has no definitions. */
   readonly definitions?: () => Promise<ProjectDefinitions | undefined>;
   readonly roles: Readonly<Record<string, readonly string[]>>;
@@ -132,7 +135,12 @@ async function readGit(source: SettingsSource): Promise<GitSettings> {
   }
 
   try {
-    return gitSettings(await source.git());
+    const git = await source.git();
+
+    return gitSettings(
+      git,
+      await readHostingFacts(git.hosting, source.environment, source.runProgram),
+    );
   } catch (error) {
     source.unreadable('git', codeOf(error));
     const problem = gitProblem(error);

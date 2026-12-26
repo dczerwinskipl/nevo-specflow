@@ -16,6 +16,8 @@ import { basename, dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
+  abandonWorkspaceExecutionAdmission,
+  admitWorkspaceExecution,
   bootstrapProjectHome,
   closeSpecification,
   discoverSpecifications,
@@ -36,7 +38,11 @@ import {
   type CloseOperationError,
 } from '../../src/testing';
 import { sweepIntegrationScratch } from '../../src/specs/lifecycle/git/scratch';
-import { pendingCloseOperation } from '../../src/specs/operations/api';
+import {
+  pendingCloseOperation,
+  previewPublicCloseOperation,
+  previewPublicWorkspaceCloseOperation,
+} from '../../src/specs/operations/api';
 import { createGitTestProject, git, commitStaged } from '../support/git-project';
 
 const cleanup: string[] = [];
@@ -144,6 +150,30 @@ describe('E2.T12–T13 linked Worktree Close lifecycle', () => {
     const resumed = await closeWorktree(engine, { operationId, specId: spec.specId });
     expect(resumed.status).toBe('completed');
     expect(git(root, 'worktree', 'list', '--porcelain').match(/worktree /gu)).toHaveLength(1);
+  }, 150000);
+
+  it('refuses the preview as the Close while an agent works in the checkout it merges into', async () => {
+    const { engine, spec } = await fixture();
+    const { specId, workspaceId } = spec;
+    const turn = { operationId: randomUUID(), ownerId: 'session-1', binding: 'a'.repeat(64) };
+    const held = { code: 'CLOSE_CONFLICT', heldBy: { kind: 'external', ownerId: 'session-1' } };
+    const operationId = randomUUID();
+    const worktree = { kind: 'worktree-close', operationId, specId } as const;
+    const specification = { kind: 'specification-close', operationId, specId } as const;
+    await admitWorkspaceExecution(engine, turn);
+
+    await expect(previewPublicCloseOperation(engine, worktree)).rejects.toMatchObject(held);
+    await expect(previewPublicCloseOperation(engine, specification)).rejects.toMatchObject(held);
+    await expect(
+      previewPublicWorkspaceCloseOperation(engine, { operationId, workspaceId }),
+    ).rejects.toMatchObject(held);
+    await expect(closeWorktree(engine, { operationId, specId })).rejects.toMatchObject(held);
+
+    const archiveOnly = { ...specification, integrateToTargetBranch: false };
+    await previewPublicCloseOperation(engine, archiveOnly);
+    await reserveCloseOperation(engine, archiveOnly);
+
+    await abandonWorkspaceExecutionAdmission(engine, turn);
   }, 150000);
 
   it('leaves a Close that another call with the same operation ID has moved on', async () => {

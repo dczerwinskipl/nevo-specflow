@@ -1,7 +1,12 @@
 import type { ResolvedProjectHome } from '../../project/home/home';
-import { assertSharedResourcesAvailable, SharedResourceError } from '../coordination/resources';
+import {
+  agentTurnClaimMessage,
+  assertSharedResourcesAvailable,
+  readExecutionClaimOn,
+  SharedResourceError,
+} from '../coordination/resources';
 import type { ClaimSelf } from '../durable';
-import { CloseOperationError } from './model';
+import { CloseOperationError, type ClosePlan } from './model';
 
 export {
   resourcesForCreate,
@@ -28,5 +33,22 @@ export async function assertResourcesAvailable(
     }
 
     throw error;
+  }
+}
+
+/**
+ * For a preview: refuses as {@link assertResourcesAvailable} does at the admission while an agent Turn
+ * holds the checkout the Close merges into, or archives in when that is the primary checkout.
+ */
+export async function assertNoAgentInTarget(
+  context: ResolvedProjectHome,
+  { target }: ClosePlan,
+): Promise<void> {
+  const holder =
+    target && (await readExecutionClaimOn(context, ['checkout:' + target.workspaceId]));
+  if (holder) {
+    throw new CloseOperationError('CLOSE_CONFLICT', agentTurnClaimMessage(holder.phase), {
+      heldBy: holder,
+    });
   }
 }

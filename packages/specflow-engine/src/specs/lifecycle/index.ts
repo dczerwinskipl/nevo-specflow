@@ -32,7 +32,7 @@ export { readCloseMergeFacts, type CloseMergeFacts } from './merge-facts';
 export { readCloseMergeState, type CloseMergeState } from './merge-state';
 export { deriveIntegrationCandidates } from './integration-candidates';
 export type { SpecificationExitBlocker, SpecificationExitGuard } from './exit-guard';
-export { assertResourcesAvailable, resourcesForCreate } from './resources';
+export { assertNoAgentInTarget, assertResourcesAvailable, resourcesForCreate } from './resources';
 export { listCloseJournals, closeJournalPath } from './journal/store';
 export { inspectCloseGitIntegration, type GitIntegrationInspection } from './git/integration';
 export { prepareCloseGitIntegration } from './git/preparation';

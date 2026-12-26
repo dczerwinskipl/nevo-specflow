@@ -17,7 +17,12 @@ import {
 } from '../lifecycle';
 import { previewWithDocumentFlush, previewWithDocumentHold, type CloseRequest } from '../lifecycle';
 import { inspectCloseOperation } from '../lifecycle';
-import { anotherOperation, readCloseMergeFacts, readCloseMergeState } from '../lifecycle';
+import {
+  anotherOperation,
+  assertNoAgentInTarget,
+  readCloseMergeFacts,
+  readCloseMergeState,
+} from '../lifecycle';
 import { closingWorkOf, readClosingWorkWithoutGit } from '../../workflow/agent/work-snapshot/close';
 import {
   projectCloseOperation,
@@ -106,6 +111,7 @@ export async function previewPublicCloseOperation(
 ): Promise<PublicClosePreview> {
   // A dirty tree held by document commits is answered as the Close would: DOCUMENT_COMMITS_PENDING.
   const plan = await previewWithDocumentHold(engine, request);
+  await assertNoAgentInTarget(engine.context, plan);
   const worktree = await previewWorktreeFiles(engine, plan);
   const preview = {
     ...projectClosePreview(plan, await readCloseMergeFacts(plan)),
@@ -254,6 +260,7 @@ export async function previewPublicWorkspaceCloseOperation(
   request: { readonly operationId: string; readonly workspaceId: string },
 ): Promise<PublicWorkspaceClosePreview> {
   const plan = await previewWithDocumentHold(engine, { ...request, kind: 'workspace-close' });
+  await assertNoAgentInTarget(engine.context, plan);
   const worktree = await previewWorktreeFiles(engine, plan);
 
   return { ...projectWorkspaceClosePreview(plan), ...(worktree ? { worktree } : {}) };

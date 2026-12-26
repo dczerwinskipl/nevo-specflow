@@ -142,9 +142,9 @@ Runtime log, and to the last line of the CLI. The API and the CLI take both from
   blockers together. No worktree disposal occurs while a Turn owns it; new write Turns are
   refused while Close holds the workspace.
 - Every refusal with the reason `agent-working` has that blocker, also a `409 CLOSE_CONFLICT` for a
-  Turn that writes in the target checkout. Its `subjectIds` are the Sessions the caller may view
-  (`session.view`). The list is empty when only other Sessions work there, or when SpecFlow cannot
-  tell which one does or cannot read the Sessions.
+  Turn that works in the target checkout, which the preview refuses as the Close does. Its
+  `subjectIds` are the Sessions the caller may view (`session.view`). The list is empty when only other
+  Sessions work there, or when SpecFlow cannot tell which one does or cannot read the Sessions.
 - Cross-process and CLI Close must also honor live or unsettled Turn occupancy even if the
   executing process does not own that Session store. A primary checkout does not yield an
   eviction blocker for a Spec-scoped Close that does not remove it.

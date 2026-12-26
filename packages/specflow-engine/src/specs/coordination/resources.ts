@@ -209,6 +209,22 @@ export async function assertNoForeignExecutionClaim(
 }
 
 /**
+ * The unsettled execution claim on one of `requested`, for a read that does not take the project control
+ * lock: a claim that settles meanwhile is skipped.
+ */
+export async function readExecutionClaimOn(
+  context: ResolvedProjectHome,
+  requested: readonly MutationResource[],
+): Promise<Extract<ClaimHolder, { kind: 'external' }> | undefined> {
+  const journals: WorkspaceExecutionJournal[] = [];
+  for await (const execution of listExecutionJournals(context)) {
+    journals.push(execution);
+  }
+
+  return foreignExecutionClaim(journals, undefined, requested);
+}
+
+/**
  * Refuses while an agent, a Close or a branch update holds one of `requested`. Narrower than
  * {@link assertSharedResourcesAvailable}: for work on a commit that already exists, which a document
  * save or a manual commit beside it does not disturb.

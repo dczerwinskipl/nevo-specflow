@@ -4,7 +4,9 @@ import { dirname, join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { SpecFlowEngine } from '../../src/application';
 import {
+  assertResourcesAvailable,
   bootstrapProjectHome,
   createSpecificationForTesting,
   inspectCloseGitIntegration,
@@ -35,6 +37,20 @@ afterEach(async () => {
     await rm(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 250 });
   }
 });
+
+/**
+ * The unfinished Close `operationId` refuses a second one by name, before the claims are asked, and
+ * still holds its checkouts and branches against every other operation.
+ */
+async function expectStillHeld(engine: SpecFlowEngine, operationId: string, specId: string) {
+  await expect(
+    reserveCloseOperation(engine, { kind: 'worktree-close', operationId: randomUUID(), specId }),
+  ).rejects.toMatchObject({ code: 'CLOSE_OPERATION_PENDING', heldBy: { operationId } });
+  const journal = await inspectCloseOperation(engine, operationId);
+  await expect(
+    assertResourcesAvailable(engine.context, journal!.plan.resources),
+  ).rejects.toMatchObject({ code: 'CLOSE_CONFLICT', heldBy: { operationId } });
+}
 
 async function project(withInheritedSpec = false) {
   const root = await createGitTestProject(
@@ -307,13 +323,7 @@ describe('E2.T11 — read-only pinned Git integration proof', () => {
       code: 'CLOSE_RECOVERY_REQUIRED',
     });
     expect(git(root, 'status', '--porcelain')).toBe('');
-    await expect(
-      reserveCloseOperation(engine, {
-        kind: 'worktree-close',
-        operationId: randomUUID(),
-        specId: spec.specId,
-      }),
-    ).rejects.toMatchObject({ code: 'CLOSE_CONFLICT' });
+    await expectStillHeld(engine, operationId, spec.specId);
   }, 120000);
 
   it('proves an already-integrated later target without changing HEAD/index', async () => {
@@ -399,13 +409,7 @@ describe('E2.T11 — read-only pinned Git integration proof', () => {
     });
     expect(git(root, 'rev-parse', 'HEAD')).toBe(primaryHead);
     expect(git(root, 'status', '--porcelain')).toBe('');
-    await expect(
-      reserveCloseOperation(engine, {
-        kind: 'worktree-close',
-        operationId: randomUUID(),
-        specId: spec.specId,
-      }),
-    ).rejects.toMatchObject({ code: 'CLOSE_CONFLICT' });
+    await expectStillHeld(engine, operationId, spec.specId);
   }, 90000);
 
   it('rejects forged already-integrated ancestry despite equal Spec trees and missing source code', async () => {
@@ -453,13 +457,7 @@ describe('E2.T11 — read-only pinned Git integration proof', () => {
     expect(git(root, 'rev-parse', 'HEAD')).toBe(targetCommit);
     expect(git(root, 'rev-parse', sourceCommit + ':' + sourceCode)).not.toBe('');
     expect((await engine.readRegistry()).specBindings).toHaveLength(1);
-    await expect(
-      reserveCloseOperation(engine, {
-        kind: 'worktree-close',
-        operationId: randomUUID(),
-        specId: spec.specId,
-      }),
-    ).rejects.toMatchObject({ code: 'CLOSE_CONFLICT' });
+    await expectStillHeld(engine, operationId, spec.specId);
   }, 90000);
 
   it.skipIf(process.platform === 'win32')(
@@ -598,13 +596,7 @@ describe('E2.T11 — read-only pinned Git integration proof', () => {
     expect(git(root, 'status', '--porcelain')).toBe('');
     expect(git(spec.workspaceRoot, 'rev-parse', 'HEAD')).toBe(linkedHead);
     expect(git(spec.workspaceRoot, 'status', '--porcelain')).toBe('');
-    await expect(
-      reserveCloseOperation(engine, {
-        kind: 'worktree-close',
-        operationId: randomUUID(),
-        specId: spec.specId,
-      }),
-    ).rejects.toMatchObject({ code: 'CLOSE_CONFLICT' });
+    await expectStillHeld(engine, operationId, spec.specId);
   }, 90000);
 
   it('does not prepare linked Specification integration before its archive commit', async () => {

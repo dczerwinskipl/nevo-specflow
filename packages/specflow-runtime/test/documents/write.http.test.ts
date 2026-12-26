@@ -973,6 +973,8 @@ describe('Close while document commits are not finished', () => {
     expect(close.json()).toEqual({
       error: 'DOCUMENT_COMMITS_PENDING',
       code: 'DOCUMENT_COMMITS_PENDING',
+      reason: 'documents-pending',
+      message: 'A commit of document changes failed. Retry or abandon it.',
       // The operations that hold the checkout, so the refusal leads to where each is resolved.
       details: {
         cause: 'commit-failed',

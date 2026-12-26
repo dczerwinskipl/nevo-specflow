@@ -10,6 +10,11 @@ export interface InlineNoteProps extends Omit<HTMLAttributes<HTMLElement>, 'titl
   title?: ReactNode;
   /** What to do about it: under the text of a titled note, else after the text (text actions). */
   actions?: ReactNode;
+  /**
+   * One action, or the control of a disclosure, at the end of a titled note: centred against the title
+   * and its text, under them when they do not fit side by side.
+   */
+  end?: ReactNode;
   /** More on request (such as what Git printed), last and on the edge of the text. */
   details?: ReactNode;
   /** `info` is a calm explanation; `success` a finished or ready state; `attention` a caveat the reader should not miss; `danger` a failure or a missing required thing. */
@@ -28,7 +33,7 @@ const shown = (part: ReactNode) => part !== undefined && part !== null && part !
  * live-region role of its own: pass `role` when it must be announced.
  */
 export const InlineNote = forwardRef<HTMLElement, InlineNoteProps>(function InlineNote(
-  { actions, children, className, details, icon, title, tone = 'info', ...props },
+  { actions, children, className, details, end, icon, title, tone = 'info', ...props },
   ref,
 ) {
   const resolvedIcon = icon === undefined ? toneIcons[tone] : icon;
@@ -60,15 +65,20 @@ export const InlineNote = forwardRef<HTMLElement, InlineNoteProps>(function Inli
       {composed ? (
         <div className="grid min-w-0 flex-1 gap-1">
           {titled ? (
-            <>
-              <div className="text-label-md text-content-primary wrap-anywhere">{title}</div>
-              {shown(children) ? (
-                <div className="min-w-0 wrap-anywhere empty:hidden">{children}</div>
-              ) : null}
-              {shown(actions) ? (
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">{actions}</div>
-              ) : null}
-            </>
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+              <div className="grid min-w-0 flex-1 basis-48 gap-1">
+                <div className="text-label-md text-content-primary wrap-anywhere">{title}</div>
+                {shown(children) ? (
+                  <div className="min-w-0 wrap-anywhere empty:hidden">{children}</div>
+                ) : null}
+                {shown(actions) ? (
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 empty:hidden">
+                    {actions}
+                  </div>
+                ) : null}
+              </div>
+              {end}
+            </div>
           ) : (
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
               <span className="min-w-0 wrap-anywhere">{children}</span>

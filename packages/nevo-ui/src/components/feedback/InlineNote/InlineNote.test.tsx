@@ -55,6 +55,19 @@ describe('InlineNote', () => {
     expect(markup).toContain('flex h-[1lh] shrink-0 items-center text-label-md');
   });
 
+  it('puts an action at the end of the title and its text, before the details', () => {
+    const markup = renderToStaticMarkup(
+      <InlineNote title="Merge conflict" end={<button type="button">Show</button>} details="a.ts">
+        Update the branch.
+      </InlineNote>,
+    );
+    const order = ['Merge conflict', 'Update the branch.', 'Show', 'a.ts'].map((text) =>
+      markup.indexOf(text),
+    );
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(markup).toContain('flex-wrap items-center justify-between');
+  });
+
   it('stays a paragraph when the optional parts are absent or false', () => {
     const markup = renderToStaticMarkup(
       <InlineNote title={undefined} actions={false} details={null}>

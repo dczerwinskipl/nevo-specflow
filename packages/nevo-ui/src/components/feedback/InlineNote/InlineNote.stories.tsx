@@ -48,6 +48,16 @@ export const Titled: Story = {
   },
 };
 
+/** One action at the end of the status, under it where they do not fit side by side. */
+export const TitledWithEnd: Story = {
+  args: {
+    tone: 'attention',
+    title: 'The branch conflicts with main',
+    children: 'Update the branch.',
+    end: <Link href="#files">Show files</Link>,
+  },
+};
+
 export const Success: Story = {
   args: { tone: 'success', title: 'Ready to close', children: 'The branch goes to main.' },
 };

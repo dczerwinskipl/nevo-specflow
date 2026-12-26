@@ -67,6 +67,9 @@ action is unavailable. `Alert` is the boxed notice of a page or a pane.
 - `title` is the status in one line; the children then explain it under the title. `actions` are what
   to do about it, and `details` more on request, such as what Git printed, in a `Collapsible`. Use
   them instead of building a title, a line and an indented disclosure by hand.
+- `end` is one action, or the control that opens the `details`, at the right edge of a titled note:
+  centred against the title and its text, under them when they do not fit side by side. Use it where
+  one-line rows with their own action at that edge follow the note, as in the Close dialog.
 - It has no live-region role: pass `role` when it must be announced.
 
 `InlineNote` and `Alert` share one icon size (14 px), one distance to the text (8 px) and one icon

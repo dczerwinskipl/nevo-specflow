@@ -156,9 +156,10 @@ function contentEnd(body: HTMLElement): number {
  * It reaches the side edges of the panel and keeps the panel's padding inside (the negative margin
  * matches `p-5` of `DialogContent`), so the scrollbar runs along the edge and not beside the content.
  *
- * A body that fits (`data-fits`) reaches 12 px into the space above the footer, without moving
- * anything: the touch area of a last text action ends there instead of making the dialog scroll by a
- * few pixels. The body stays the scroll container either way (consumers look for it).
+ * A body that fits (`data-fits`) reaches 12 px (14 px on touch) into the space above the footer,
+ * without moving anything: the touch area of a last text action ends there instead of making the
+ * dialog scroll by a few pixels. The body stays the scroll container either way (consumers look for
+ * it).
  */
 export const DialogBody = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(
   function DialogBody({ className, ...props }, ref) {
@@ -229,7 +230,7 @@ export const DialogBody = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
         data-more={more || undefined}
         data-fits={fits || undefined}
         className={cn(
-          'scrollbar-subtle -mx-5 min-h-0 overflow-y-auto px-5 border-b border-b-transparent data-[more=true]:border-b-border-subtle data-[fits=true]:-mb-3 data-[fits=true]:pb-3',
+          'scrollbar-subtle -mx-5 min-h-0 overflow-y-auto px-5 border-b border-b-transparent data-[more=true]:border-b-border-subtle data-[fits=true]:-mb-3 data-[fits=true]:pb-3 pointer-coarse:data-[fits=true]:-mb-3.5 pointer-coarse:data-[fits=true]:pb-3.5',
           className,
         )}
         {...designSlot('Dialog', 'body')}

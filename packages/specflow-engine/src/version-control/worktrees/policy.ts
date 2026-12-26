@@ -196,7 +196,7 @@ function parseBuildOutput(value: unknown): readonly string[] | undefined {
     !value.every(isBuildOutputPattern)
   ) {
     throw invalid(
-      'git.worktrees.buildOutput must be a list of file or folder names; * and ? are allowed, a path and a name of wildcards only are not.',
+      'git.worktrees.buildOutput must be a list of file or folder names; * and ? are allowed, a path and a name of only wildcards and dots are not.',
     );
   }
 

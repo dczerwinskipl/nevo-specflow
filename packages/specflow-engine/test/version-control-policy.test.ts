@@ -188,14 +188,25 @@ describe('Version Control worktree policy (VC01)', () => {
     }
   });
 
-  it('replaces the build output names, local before committed, and refuses paths and bare wildcards', () => {
+  it('replaces the build output names, local before committed, and refuses paths and bare wildcards and dots', () => {
     const git = (buildOutput: unknown) => ({ git: { enabled: true, worktrees: { buildOutput } } });
     expect(parseGitWorktreePolicy(git(['target', '*.log'])).buildOutput).toEqual([
       'target',
       '*.log',
     ]);
     expect(parseGitWorktreePolicy(git(['target']), git([])).buildOutput).toEqual([]);
-    for (const refused of ['bin', ['a/b'], ['a\\b'], ['*'], ['?*'], [''], ['..'], [7]]) {
+    for (const refused of [
+      'bin',
+      ['a/b'],
+      ['a\\b'],
+      ['*'],
+      ['?*'],
+      [''],
+      ['..'],
+      ['.*'],
+      ['*.*'],
+      [7],
+    ]) {
       expect(() => parseGitWorktreePolicy(git(refused))).toThrow('git.worktrees.buildOutput');
       expect(() => parseGitWorktreePolicy(git([]), git(refused))).toThrow();
     }

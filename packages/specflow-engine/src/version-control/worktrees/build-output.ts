@@ -19,7 +19,7 @@ export const DEFAULT_BUILD_OUTPUT: readonly string[] = [
 export const BUILD_OUTPUT_MAX_ENTRIES = 50;
 const PATTERN_MAX_LENGTH = 100;
 
-/** Only wildcards would match every ignored file, a secret included. */
+/** A pattern of wildcards and dots only would match files such as `.env`. */
 export function isBuildOutputPattern(value: unknown): value is string {
   return (
     typeof value === 'string' &&
@@ -27,9 +27,7 @@ export function isBuildOutputPattern(value: unknown): value is string {
     value === value.trim() &&
     // eslint-disable-next-line no-control-regex -- control characters are never part of a file name.
     !/[/\\\u0000-\u001f]/u.test(value) &&
-    value !== '.' &&
-    value !== '..' &&
-    /[^*?]/u.test(value)
+    /[^*?.]/u.test(value)
   );
 }
 

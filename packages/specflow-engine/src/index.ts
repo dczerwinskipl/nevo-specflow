@@ -18,13 +18,15 @@ export type {
   WorkspaceExecutionTarget,
 } from './execution';
 export {
+  specificationGitOperationOf,
+  unfinishedGitOperationOf,
+} from './specs/coordination/git-operation';
+export {
   GIT_OPERATION_IN_PROGRESS,
   gitOperationName,
   gitOperationRemedy,
-  specificationGitOperationOf,
-  unfinishedGitOperationOf,
   type UnfinishedGitOperation,
-} from './specs/coordination/git-operation';
+} from './version-control/git/unfinished-operation';
 export {
   isGitIgnored,
   areGitIgnored,

@@ -1,10 +1,10 @@
 import type { SpecFlowEngine } from '../../application';
 import { sha256Hex } from '../../hash';
+import { unfinishedGitOperationOf } from '../../specs/coordination/git-operation';
 import {
   GIT_OPERATION_IN_PROGRESS,
-  unfinishedGitOperationOf,
   type UnfinishedGitOperation,
-} from '../../specs/coordination/git-operation';
+} from '../../version-control/git/unfinished-operation';
 import { resolveSpecificationForRead } from '../../specs/discovery';
 import { type LedgerRecord } from '../../specs/durable/ledger/model';
 import { listLedgerRecords } from '../../specs/durable';

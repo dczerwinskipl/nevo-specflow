@@ -1,4 +1,4 @@
-import { gitOperationRemedy } from '../../../specs/coordination/git-operation';
+import { gitOperationRemedy } from '../../../version-control/git/unfinished-operation';
 import { GitOperationInProgressError } from '../../errors';
 import type { AgentAttemptDependencies } from '../dependencies';
 

@@ -1,8 +1,8 @@
 import type { SpecFlowEngine } from '../../application';
 import { openVersionControl } from '../../version-control';
 import type { CommitPort } from '../../version-control/commits/port';
+import { gitOperationIn } from '../../version-control/git/unfinished-operation';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
-import { unfinishedGitOperationOf } from '../coordination/git-operation';
 import { listLedgerRecords, pruneLedgerRecord } from '../durable';
 import { headProbeOf } from './head-probe';
 
@@ -56,12 +56,7 @@ export async function pruneUncommitted(
   let remaining = 0;
   for (const record of nonEmpty) {
     try {
-      if (
-        await unfinishedGitOperationOf(engine.context, {
-          workspaceId: record.workspaceId,
-          root: record.workspaceRoot,
-        })
-      ) {
+      if (await gitOperationIn(record.workspaceRoot)) {
         remaining += record.entries.length;
         continue;
       }

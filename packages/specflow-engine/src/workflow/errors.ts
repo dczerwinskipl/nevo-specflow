@@ -1,6 +1,6 @@
 import { WORKFLOW_CORE_ERROR_CODES, WorkflowError as CoreWorkflowError } from '@nevo/workflow';
 
-import type { UnfinishedGitOperation } from '../specs/coordination/git-operation';
+import type { UnfinishedGitOperation } from '../version-control/git/unfinished-operation';
 
 /**
  * Machine-readable workflow failures: the core's codes (thrown by the coordinator) and the ones the

@@ -11,7 +11,7 @@ import type {
   PostActionResult,
   StepFinishedEvent,
 } from '../operations/post-actions';
-import type { UnfinishedGitOperation } from '../../specs/coordination/git-operation';
+import type { UnfinishedGitOperation } from '../../version-control/git/unfinished-operation';
 import type { WorkflowStore } from '../state/store';
 import type { AttributionFacts } from './boundary/attribution';
 import type { AgentContextSource } from './context/gather';

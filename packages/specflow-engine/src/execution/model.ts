@@ -1,7 +1,7 @@
 import { Type, type Static } from 'typebox';
 import { Value } from 'typebox/value';
 import type { ResolvedProjectHome } from '../project/home/home';
-import type { UnfinishedGitOperation } from '../specs/coordination/git-operation';
+import type { UnfinishedGitOperation } from '../version-control/git/unfinished-operation';
 import { overlaps } from '../specs/durable/claims';
 
 const closed = { additionalProperties: false } as const;

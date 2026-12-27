@@ -13,10 +13,8 @@ import { readWorkspaceRegistry } from '../../project/workspace/registry/registry
 import { readLedgerRecord, type OwnedExecutionClaim } from '../../specs/durable';
 import type { LedgerEntry } from '../../specs/durable/ledger/model';
 import type { AttemptCommitHolds } from '../../specs/uncommitted/attempts';
-import {
-  unfinishedGitOperationOf,
-  type UnfinishedGitOperation,
-} from '../../specs/coordination/git-operation';
+import { unfinishedGitOperationOf } from '../../specs/coordination/git-operation';
+import type { UnfinishedGitOperation } from '../../version-control/git/unfinished-operation';
 import { listUncleanPaths } from '../../specs/lifecycle/preflight';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import { engineExecutionStore, openWorkflow, type OpenWorkflowOptions } from '../composition';

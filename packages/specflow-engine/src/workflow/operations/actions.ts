@@ -51,7 +51,7 @@ import type {
   WorkflowRun,
   WorkflowSubject,
 } from '../state/model';
-import type { UnfinishedGitOperation } from '../../specs/coordination/git-operation';
+import type { UnfinishedGitOperation } from '../../version-control/git/unfinished-operation';
 import type { ExecutionSnapshot } from '../state/store';
 import {
   applyTaskEffects,

@@ -3,7 +3,8 @@ import type { SpecFlowEngine } from '../application';
 import { holdsProjectControlLock, withProjectControlLock } from '../project/control-lock';
 import { readWorkspaceRegistry, verifyWorkspaceRoot } from '../project/workspace/registry/registry';
 import type { WorkspaceRegistry } from '../project/workspace/registry/types';
-import { gitOperationRemedy, unfinishedGitOperationOf } from '../specs/coordination/git-operation';
+import { unfinishedGitOperationOf } from '../specs/coordination/git-operation';
+import { gitOperationRemedy } from '../version-control/git/unfinished-operation';
 import { assertSharedResourcesAvailable } from '../specs/coordination/resources';
 import { listExecutionJournals, publishExecutionJournal, readExecutionJournal } from './journal';
 import {

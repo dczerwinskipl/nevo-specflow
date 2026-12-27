@@ -232,6 +232,27 @@ describe('BranchUpdatePanel', () => {
     ]);
   });
 
+  it('offers Continue again after a reload once files are resolved locally, and not before', async () => {
+    const operation = operationOf();
+    const status = (resolved: readonly string[] | 'all'): BranchUpdateStatusView => ({
+      kind: 'operation',
+      canUpdate: true,
+      canCompare: true,
+      operation,
+      readiness: readinessOf(operation.conflicts, resolved),
+    });
+    renderPanel(status([]));
+    expect(await button('Resolve locally')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+    cleanup();
+
+    // A new page: nothing remembers that the owner chose Resolve locally.
+    renderPanel(status('all'));
+    expect(await button('Continue')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Resolve locally' })).toBeNull();
+    expect(await screen.findByText('Confirm your review to continue.')).toBeTruthy();
+  });
+
   it('drops an acceptance of a file staged since, so a refused Continue never blocks for good', async () => {
     const control: { stage?: (path: string) => void } = {};
     const calls = renderPanel(

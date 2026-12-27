@@ -231,7 +231,8 @@ Full paths wrap and are readable on touch devices, not only in a tooltip.
 The owner chooses how to resolve:
 
 - **Resolve locally**: edit the files in an IDE or terminal (Git's own mid-merge state is kept, so
-  merge tools work), then Continue.
+  merge tools work), then Continue. Once a file is resolved the checks and Continue are shown, also
+  after a reload.
 - **Resolve with agent**: choose **New session** or **Existing session**. A new one takes the agent
   configuration of Run with agent, under the heading **Agent**. An existing one is named only after that choice: its
   agent and title, and with two to choose from a list where one that cannot be continued now says why. If the

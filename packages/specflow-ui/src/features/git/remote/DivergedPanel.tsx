@@ -6,7 +6,7 @@ import { TextAction } from '../../../shared/actions';
 import { newId } from '../../../shared/ids/newId';
 import { useCheckoutGitState } from '../read-model';
 import { branchUpdateRefusal } from '../branch-update/api';
-import { BlockerLines } from '../branch-update/BranchStatus';
+import { BlockerLines } from '../branch-update/BlockerLines';
 import { BranchUpdatePreviewDialog } from '../branch-update/BranchUpdateDialogs';
 import { branchComparisons } from '../branch-update/BranchUpdatePanel';
 import type { OpenBranchCommitChanges } from '../branch-update/CommitHistory';
@@ -119,7 +119,8 @@ export function DivergedPanel({
       ) : null}
       {others.length > 0 ? (
         <BlockerLines
-          blockers={others}
+          held={{ blockers: others }}
+          integration={source}
           actions={{ ...actions, gitOperation }}
           plain={status || records}
         />

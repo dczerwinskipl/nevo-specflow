@@ -5370,12 +5370,12 @@
       },
       "create": {
         "update-first": {
-          "pull-request": "Nowy pull request po aktualizacji gałęzi.",
-          "merge-request": "Nowy merge request po aktualizacji gałęzi."
+          "pull-request": "Przed nowym pull requestem zaktualizuj gałąź.",
+          "merge-request": "Przed nowym merge requestem zaktualizuj gałąź."
         },
         "pull-first": {
-          "pull-request": "Nowy pull request po pullu gałęzi.",
-          "merge-request": "Nowy merge request po pullu gałęzi."
+          "pull-request": "Przed nowym pull requestem zrób pull gałęzi.",
+          "merge-request": "Przed nowym merge requestem zrób pull gałęzi."
         },
         "agent-working": {
           "pull-request": "Nowy pull request po zakończeniu pracy agenta.",
@@ -5721,6 +5721,20 @@
           "done": "Commit scalenia utworzony"
         }
       },
+      "blocker": {
+        "showFiles": "Pokaż pliki",
+        "agent-outcome-unknown": "Nie wiadomo, jak skończyła się tura agenta. Sprawdź jej wynik w sesji.",
+        "not-on-remote": "Gałęzi {{branch}} nie ma w repozytorium zdalnym. Zrób push albo fetch.",
+        "on-integration-branch": "Specyfikacja jest na samej gałęzi {{branch}}. Zrób pull tej gałęzi.",
+        "branch-detached": "Checkout nie jest na żadnej gałęzi. Przełącz go na gałąź specyfikacji.",
+        "operation-in-progress": "Trwa inna operacja SpecFlow w tym checkoucie. Poczekaj, aż się skończy.",
+        "attempt-waiting": "Praca agenta czeka na commit albo decyzję: {{steps}}. Zrób commit, odłóż ją albo odrzuć.",
+        "attempt-records-unreadable": "Nie można odczytać zapisu pracy agenta. Napraw go albo usuń z lokalnego stanu projektu.",
+        "branch-protected": "SpecFlow nie robi commitów na {{branch}}. Zaktualizuj gałąź w Gicie albo zmień git.commits.",
+        "push-target-differs": "Push trafiłby do innego repozytorium. Sprawdź git remote -v.",
+        "spec-records-changed": "Na {{integration}} zmieniły się zapisy tej specyfikacji. Cofnij tam te zmiany albo połącz gałęzie w Gicie.",
+        "spec-records-unknown": "Na {{integration}} zmieniły się zapisy tej specyfikacji, być może przez jej merge. Zrób fetch, żeby to sprawdzić."
+      },
       "blockerUncommitted_one": "{{count}} niezacommitowany plik. Najpierw go zacommituj lub odłóż.",
       "blockerUncommitted_few": "{{count}} niezacommitowane pliki. Najpierw je zacommituj lub odłóż.",
       "blockerUncommitted_many": "{{count}} niezacommitowanych plików. Najpierw je zacommituj lub odłóż.",
@@ -5966,7 +5980,7 @@
         "remove": "Usuń je też z gałęzi",
         "confirmRemove": "Aktualizuj i usuń"
       },
-      "mergedUnknown": "Nie udało się sprawdzić, czy ta gałąź była już mergowana."
+      "mergedUnknown": "Nie udało się sprawdzić, które zmiany z tej gałęzi są już w {{integration}}."
     },
     "panel": {
       "dedicatedWorktree": "Dedykowane worktree",

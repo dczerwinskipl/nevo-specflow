@@ -1,9 +1,6 @@
 import type { GitOperation } from '@nevo/specflow-contracts/documents';
-import type {
-  BranchUpdateBlocker,
-  BranchUpdateOperation,
-  ContinueReadiness,
-} from '@nevo/specflow-contracts/specs';
+import type { BranchUpdateOperation, ContinueReadiness } from '@nevo/specflow-contracts/specs';
+import type { HeldUpdate } from './blockerText';
 import type { ReactNode } from 'react';
 import type { BranchUpdateAbortReport, BranchCommit } from './api';
 
@@ -68,7 +65,8 @@ export type BranchStatusView =
   | {
       readonly kind: 'behind';
       readonly bothSides: number;
-      readonly blockers: readonly BranchUpdateBlocker[];
+      /** What holds the update; without blockers it can run. */
+      readonly held: HeldUpdate;
       /** Advanced is offered only when the start-point rule applies (ADR 0038 D11). */
       readonly startPoint: boolean;
     }

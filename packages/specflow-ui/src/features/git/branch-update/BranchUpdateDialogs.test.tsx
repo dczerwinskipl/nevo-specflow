@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
-import { BlockerLines } from './BranchStatus';
+import { BlockerLines } from './BlockerLines';
 import { BranchUpdatePreviewDialog } from './BranchUpdateDialogs';
 import { branchUpdateScenarios, previewOf } from './BranchUpdate.stories-support';
 
@@ -42,7 +42,7 @@ function statusIcons(preview: Partial<BranchUpdatePreview>, stale = false) {
         readAt={1}
         pending={false}
         stale={stale}
-        blockers={<BlockerLines blockers={value.blockers} actions={actions} />}
+        blockers={<BlockerLines held={value} integration="main" actions={actions} />}
         onCancel={() => undefined}
         onConfirm={() => undefined}
         onRefresh={() => undefined}
@@ -289,5 +289,41 @@ describe('the choice for work main took back', () => {
     show({ merged });
 
     expect(removes()).toBe(false);
+  });
+});
+
+describe('what holds the update, line by line', () => {
+  const blocker = {
+    summary: 'Engine summary.',
+    reason: 'Engine reason.',
+    remedy: 'Engine remedy.',
+  };
+  const lines = (blockers: BranchUpdatePreview['blockers']) =>
+    render(
+      <LocalizationProvider instance={createSpecFlowI18n('en')}>
+        <BlockerLines held={{ blockers }} integration="origin/main" actions={actions} />
+      </LocalizationProvider>,
+    );
+
+  it('keeps the files of the records closed until they are asked for', () => {
+    lines([
+      { ...blocker, kind: 'spec-records-changed', paths: ['specs/nevo-6-calendar/state.json'] },
+    ]);
+    expect(screen.getByText(/origin\/main/)).toBeTruthy();
+    const files = screen.getByRole('button', { name: 'Show files' });
+    expect(files.getAttribute('aria-expanded')).toBe('false');
+
+    fireEvent.click(files);
+    expect(files.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText('state.json')).toBeTruthy();
+  });
+
+  it('leaves the words of the Engine to a reason it does not know', () => {
+    lines([
+      { ...blocker, kind: 'made-later' as 'branch-detached' },
+      { ...blocker, kind: 'branch-detached' },
+    ]);
+    expect(screen.getAllByText(/Engine/)).toHaveLength(1);
+    expect(screen.getByText('Engine summary. Engine remedy.')).toBeTruthy();
   });
 });

@@ -144,6 +144,22 @@ export function previewOf(overrides: Partial<BranchUpdatePreview> = {}): BranchU
   };
 }
 
+type Blocker = BranchUpdatePreview['blockers'][number];
+/** The Engine's own words must not show. */
+const held = (kind: Blocker['kind'], details: Partial<Blocker> = {}): Blocker => ({
+  kind,
+  summary: 'ENGINE SUMMARY.',
+  reason: 'ENGINE REASON.',
+  remedy: 'ENGINE REMEDY.',
+  ...details,
+});
+const RECORDS_CHANGED = held('spec-records-changed', {
+  paths: [
+    'specs/nevo-6-calendar-and-reservations/spec.md',
+    'specs/nevo-6-calendar-and-reservations/state.json',
+  ],
+});
+
 type Merged = NonNullable<BranchUpdatePreview['merged']>;
 type TakenBack = NonNullable<Merged['takenBack']>;
 
@@ -482,6 +498,35 @@ export const branchUpdateScenarios = {
             remedy: 'Retry or recover it in Documents.',
             count: 1,
           },
+        ],
+      }),
+    ),
+  /** `main` has the Specification's own records: changed there, or not known to be its own merge. */
+  'records-changed': () => statusOf(previewOf({ blockers: [RECORDS_CHANGED] })),
+  'records-unknown': () =>
+    statusOf(previewOf({ blockers: [RECORDS_CHANGED], mergedUnknown: true })),
+  /** Every reason the update can wait for that has no action here. */
+  'behind-held': () =>
+    statusOf(
+      previewOf({
+        blockers: [
+          held('attempt-waiting', {
+            attempts: [
+              {
+                attemptId: 'attempt-1',
+                specId: SPEC_ID,
+                step: 'implement',
+                attempt: 1,
+                stepTitle: 'Implementacja',
+                code: 'commit-failed',
+                paths: ['src/booking/slots.ts'],
+              },
+            ],
+          }),
+          held('attempt-records-unreadable'),
+          held('branch-protected', { branch: BRANCH }),
+          held('operation-in-progress'),
+          held('branch-detached'),
         ],
       }),
     ),

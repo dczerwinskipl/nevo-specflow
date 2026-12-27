@@ -5370,12 +5370,12 @@
       },
       "create": {
         "update-first": {
-          "pull-request": "New pull request after the branch is updated.",
-          "merge-request": "New merge request after the branch is updated."
+          "pull-request": "Update the branch before a new pull request.",
+          "merge-request": "Update the branch before a new merge request."
         },
         "pull-first": {
-          "pull-request": "New pull request after the branch is pulled.",
-          "merge-request": "New merge request after the branch is pulled."
+          "pull-request": "Pull the branch before a new pull request.",
+          "merge-request": "Pull the branch before a new merge request."
         },
         "agent-working": {
           "pull-request": "New pull request after the agent finishes.",
@@ -5721,6 +5721,20 @@
           "done": "Merge commit created"
         }
       },
+      "blocker": {
+        "showFiles": "Show files",
+        "agent-outcome-unknown": "It is not known how the agent's turn ended. Check its outcome in the session.",
+        "not-on-remote": "{{branch}} is not in the remote repository. Push it, or fetch.",
+        "on-integration-branch": "The specification is on {{branch}} itself. Pull that branch.",
+        "branch-detached": "The checkout is on no branch. Switch it to the specification's branch.",
+        "operation-in-progress": "Another SpecFlow operation runs in this checkout. Wait until it ends.",
+        "attempt-waiting": "Agent work waits for a commit or a decision: {{steps}}. Commit it, stash it or discard it.",
+        "attempt-records-unreadable": "A record of agent work cannot be read. Repair it, or remove it from the project's local state.",
+        "branch-protected": "SpecFlow does not commit on {{branch}}. Update the branch with Git, or change git.commits.",
+        "push-target-differs": "A push would go to another repository. Check git remote -v.",
+        "spec-records-changed": "The records of this specification changed on {{integration}}. Undo those changes there, or merge the branches with Git.",
+        "spec-records-unknown": "The records of this specification changed on {{integration}}, perhaps by its own merge. Fetch to check."
+      },
       "blockerUncommitted_one": "{{count}} uncommitted file. Commit or stash it first.",
       "blockerUncommitted_few": "{{count}} uncommitted files. Commit or stash them first.",
       "blockerUncommitted_many": "{{count}} uncommitted files. Commit or stash them first.",
@@ -5966,7 +5980,7 @@
         "remove": "Remove them from the branch too",
         "confirmRemove": "Update and remove"
       },
-      "mergedUnknown": "It could not be checked whether this branch was merged before."
+      "mergedUnknown": "It could not be checked which changes of this branch are already in {{integration}}."
     },
     "panel": {
       "dedicatedWorktree": "Dedicated worktree",

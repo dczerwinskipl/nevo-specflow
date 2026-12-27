@@ -447,7 +447,7 @@ export function BranchUpdatePreviewDialog({
             <ConsequenceNotes consequences={shared} integration={integration} plain />
             {preview.mergedUnknown ? (
               <p className="text-content-secondary" data-branch-update-merged-unknown="">
-                {t('git.branchUpdate.mergedUnknown')}
+                {t('git.branchUpdate.mergedUnknown', { integration })}
               </p>
             ) : null}
             {rewritten}

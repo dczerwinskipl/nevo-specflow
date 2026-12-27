@@ -1,89 +1,13 @@
 import { useContext, useState, type ReactNode } from 'react';
 import { Button, InlineNote, Spinner } from '@nevo/ui';
-import type { BranchUpdateBlocker } from '@nevo/specflow-contracts/specs';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DisclosureToggle, TextAction } from '../../../shared/actions';
-import { gitOperationKey } from '../read-model';
+import { BlockerLines } from './BlockerLines';
 import { MergeInProgress } from './MergeInProgress';
 import { Actions, CommitLines, ReadOnly } from './StatusParts';
 import { Refused } from './StatusResults';
 import type { BranchStatusActions, BranchStatusRemote, BranchStatusView } from './statusView';
-
-/**
- * Why the update is held: one status, its first reason; the others are lines under its text. Each
- * is said in the screen's own words where it has them, else in the Engine's.
- */
-export function BlockerLines({
-  blockers,
-  actions,
-  plain = false,
-}: {
-  readonly blockers: readonly BranchUpdateBlocker[];
-  /** The status stands above already: every reason is a line under it. */
-  readonly plain?: boolean;
-  readonly actions: Pick<
-    BranchStatusActions,
-    'onViewChanges' | 'onOpenSession' | 'onOpenDocuments' | 'gitOperation'
-  >;
-}) {
-  const { t } = useTranslation();
-
-  return (
-    <div className="grid gap-1.5" data-branch-update-blockers="">
-      {blockers.map((blocker, index) => (
-        <InlineNote
-          key={`${blocker.kind}-${String(index)}`}
-          tone="attention"
-          {...(plain ? { icon: null } : index > 0 ? { icon: null, className: 'pl-5.5' } : {})}
-        >
-          {blocker.kind === 'uncommitted-changes' ? (
-            <>
-              {t('git.branchUpdate.blockerUncommitted', { count: blocker.paths?.length ?? 1 })}
-              {actions.onViewChanges ? (
-                <>
-                  {' '}
-                  <TextAction onClick={actions.onViewChanges}>
-                    {t('git.branchUpdate.openChanges')}
-                  </TextAction>
-                </>
-              ) : null}
-            </>
-          ) : blocker.kind === 'agent-turn' ? (
-            <>
-              {t('git.branchUpdate.blockerAgent')}{' '}
-              {blocker.holder?.kind === 'external' ? (
-                <TextAction
-                  onClick={() =>
-                    blocker.holder?.kind === 'external'
-                      ? actions.onOpenSession(blocker.holder.ownerId)
-                      : undefined
-                  }
-                >
-                  {t('git.branchUpdate.openSession')}
-                </TextAction>
-              ) : null}
-            </>
-          ) : blocker.kind === 'document-commits-failed' ? (
-            <>
-              {t('git.branchUpdate.blockerDocumentsFailed', { count: blocker.count ?? 1 })}{' '}
-              <TextAction onClick={actions.onOpenDocuments}>
-                {t('git.branchUpdate.openDocuments')}
-              </TextAction>
-            </>
-          ) : blocker.kind === 'git-operation-in-progress' ? (
-            `${t(gitOperationKey(actions.gitOperation))} · ${t('git.panel.startedInGit')}`
-          ) : (
-            <span className="grid gap-0.5">
-              <span className="font-medium text-content-primary">{blocker.summary}</span>
-              <span>{blocker.remedy}</span>
-            </span>
-          )}
-        </InlineNote>
-      ))}
-    </div>
-  );
-}
 
 function Counts({ ahead, behind }: { readonly ahead: number; readonly behind: number }) {
   const { t } = useTranslation();
@@ -124,12 +48,15 @@ function BehindDetails({
   const { t } = useTranslation();
   const [incoming, setIncoming] = useState(false);
   const [advanced, setAdvanced] = useState(false);
-  const blocked = view.blockers.length > 0;
+  const blocked = view.held.blockers.length > 0;
 
   return (
     <>
-      {blocked ? <BlockerLines blockers={view.blockers} actions={actions} /> : null}
-      <div className="grid gap-2">
+      {blocked ? (
+        <BlockerLines held={view.held} integration={integration} actions={actions} />
+      ) : null}
+      {/* The branch's own links stand apart from what holds the update. */}
+      <div className={blocked ? 'mt-2 grid gap-2' : 'grid gap-2'}>
         <div className={LINKS} data-branch-comparisons="">
           {links}
           <DisclosureToggle
@@ -313,7 +240,7 @@ function BranchStatusBody({
     );
   }
 
-  const blocked = view.kind === 'behind' && view.blockers.length > 0;
+  const blocked = view.kind === 'behind' && view.held.blockers.length > 0;
   const merging = view.kind === 'merge' || view.kind === 'recovery' || view.kind === 'working';
   const line = merging
     ? t('git.branchUpdate.merging', { integration })

@@ -185,9 +185,11 @@ In a narrow column the state is a line of its own under the title. The chevron f
 [rule for rows](../../../design-system/principles/information-row-hierarchy.md).
 
 **Create pull request** stands beside the heading when the branch has something to propose
-([below](#creating-a-pull-request)). When it has work for a new one that cannot be created yet, one line under the
-heading says what comes first: "New pull request after the branch is updated.", "… after the branch is pulled." or "… after the agent
-finishes."
+([below](#creating-a-pull-request)). When a new one has to wait, one line under the heading says what comes
+first: "Update the branch before a new pull request.", "Pull the branch before a new pull request."
+or "New pull request after the agent finishes." The first does not say that there is new work: the
+Runtime also answers `update-first` when it cannot tell. While a rebase is unfinished the pull
+requests stay listed and none is created.
 
 When the host does not answer, one line under the heading says why, as on the
 [CI/CD page](specification-ci.md#when-the-host-does-not-answer), and the last rows stay. The section
@@ -243,8 +245,10 @@ text, above the comparisons.
   changed on both sides are named here without a remote, and in the confirmation always.
 - **Blockers** replace nothing: Update branch stays visible, disabled, with one line per blocker
   saying what to do (uncommitted files, a Git operation in progress, an agent working in the
-  checkout, failed document commits), with Open changes, Open session or Open documents where it
-  helps. Only the first has an icon. A blocker that appears while the confirmation is open is named there too and disables its
+  checkout, failed document commits, the Specification's records changed on the integration branch),
+  with Open changes, Open session or Open documents where it helps. Each kind has its own text in the
+  user's language; only a kind the UI does not know shows the Engine's. The changed records are
+  behind **Show files**. Only the first has an icon. A blocker that appears while the confirmation is open is named there too and disables its
   action. Queued document saves are named and committed first.
 - **Not configured**: no integration branch is set, with the fix (`git.integrationTargetBranch`)
   and the local candidates; or neither the remote nor the repository has that branch ("Fetch it, or
@@ -293,8 +297,9 @@ in itself, with the number of all files above it.
 - `main` has other text for some of those files by now: "`main` has a newer version of 2 files from
   #82", a plain line among the facts. Nothing is asked.
 
-When the Runtime could not tell whether the branch was merged before, a plain line among the facts says
-so, and the update goes on as usual.
+When the Runtime could not tell which changes the host has merged (it does not answer, or the merged
+commits could not be fetched), a plain line among the facts says so: "It could not be checked which
+changes of this branch are already in `main`." The update goes on as usual.
 
 The choice waits while the branch is fetched. When the preview is read again under the open dialog, an
 answer stays if the question is the same (the pull requests, the files and what removing them does);

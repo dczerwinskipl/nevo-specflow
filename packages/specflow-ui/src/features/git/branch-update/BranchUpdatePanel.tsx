@@ -18,7 +18,8 @@ import { useAgentCatalogue } from '../../sessions';
 import { useCheckoutGitState } from '../read-model';
 import { branchUpdateRefusal, type BranchUpdateAbortReport } from './api';
 import { shortSha } from '../changes/identity/identity';
-import { BlockerLines, BranchStatus, type BranchComparisons } from './BranchStatus';
+import { BlockerLines } from './BlockerLines';
+import { BranchStatus, type BranchComparisons } from './BranchStatus';
 import type { OpenBranchCommitChanges } from './CommitHistory';
 import { EndedNote } from './StatusResults';
 import type {
@@ -105,7 +106,7 @@ function previewView(preview: BranchUpdatePreview): BranchStatusView {
   return {
     kind: 'behind',
     bothSides: preview.relation.bothSides.count,
-    blockers: preview.blockers,
+    held: preview,
     startPoint: preview.startPoint?.status === 'available',
   };
 }
@@ -487,7 +488,7 @@ export function BranchUpdatePanel({
   const answer =
     !updateRequested || view.kind === 'loading'
       ? undefined
-      : view.kind === 'behind' && view.blockers.length === 0 && data?.canUpdate !== false
+      : view.kind === 'behind' && view.held.blockers.length === 0 && data?.canUpdate !== false
         ? 'open'
         : view.kind === 'up-to-date' && (remote === undefined || remote.fetchingOnOpen)
           ? undefined
@@ -726,7 +727,7 @@ export function BranchUpdatePanel({
   // In a dialog, under what could not be read again: the reasons are lines of that status.
   const unread = remote?.fetchNotice !== undefined && remote.refreshing === undefined;
   const heldBy = preview ? (
-    <BlockerLines blockers={preview.blockers} actions={actions} plain={unread} />
+    <BlockerLines held={preview} integration={integration} actions={actions} plain={unread} />
   ) : null;
   const endedShown = ended !== undefined && data?.kind !== 'operation' ? ended : undefined;
   // What was just answered comes under the heading, before the branch as it is now.

@@ -87,6 +87,14 @@ export const BehindBlocked: Story = {
   },
 };
 
+/** What it waits for, in the user's language, with the files on request. */
+export const RecordsChanged: Story = { args: { scenario: 'records-changed', locale: 'pl' } };
+export const RecordsNotKnown: Story = { args: { scenario: 'records-unknown', locale: 'pl' } };
+export const BehindHeld: Story = {
+  args: { scenario: 'behind-held', locale: 'pl' },
+  globals: phone,
+};
+
 export const Preview: Story = {
   tags: ['contract'],
   args: { scenario: 'behind' },

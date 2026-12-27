@@ -42,7 +42,11 @@ function renderPanel(
   unreadable = false,
   resolverSession?: SessionSnapshot | 'pending',
   cancel?: (control: { endTurn?: () => void }) => void,
-  control: { endTurn?: () => void; stage?: (path: string) => void } = {},
+  control: {
+    endTurn?: () => void;
+    stage?: (path: string) => void;
+    moveTo?: (next: BranchUpdateStatusView) => void;
+  } = {},
   changesAvailable = true,
   onOpenComparison?: OpenBranchCommitChanges,
   request: Pick<
@@ -97,6 +101,27 @@ function renderPanel(
 const button = (name: string | RegExp) => screen.findByRole('button', { name });
 
 describe('BranchUpdatePanel', () => {
+  it('offers Continue when the owner is back at once from resolving in the editor', async () => {
+    const control: { moveTo?: (next: BranchUpdateStatusView) => void } = {};
+    renderPanel(
+      branchUpdateScenarios.conflicts(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      control,
+    );
+    expect(await screen.findByText('6 merge conflicts')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+
+    // Seconds after the last read, which is not old yet.
+    fireEvent.blur(window);
+    control.moveTo?.(branchUpdateScenarios.ready());
+    fireEvent.focus(window);
+
+    expect(await button('Continue')).toBeTruthy();
+  });
+
   it('updates after the preview is confirmed and shows the conflicts the merge stopped on', async () => {
     const calls = renderPanel(branchUpdateScenarios.behind());
     fireEvent.click(await button('Update branch'));
@@ -324,6 +349,13 @@ describe('BranchUpdatePanel', () => {
         onDialogChange,
         sent: () => sentId,
         answer: (stage: 'completed' | 'conflicts') => answer?.(stage),
+        /** The owner leaves the window and is back at once; the branch is `next` by then. */
+        comesBackTo: async (next: BranchUpdateStatusView) => {
+          status = next;
+          fireEvent.blur(window);
+          fireEvent.focus(window);
+          await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+        },
         reads: async (next: BranchUpdateStatusView) => {
           status = next;
           await act(() => queryClient.invalidateQueries());
@@ -372,6 +404,17 @@ describe('BranchUpdatePanel', () => {
       await waitFor(() => expect(page.sent()).not.toBe(''));
       await page.reads(during(page.sent(), 'commit-initiated'));
       await page.reads(branchUpdateScenarios['up-to-date']());
+      expect(screen.getByRole('dialog')).toBeTruthy();
+
+      page.answer('completed');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    it('stays open under its own update when the owner leaves and comes back', async () => {
+      const page = await openOver('behind');
+      fireEvent.click(page.dialog.getByRole('button', { name: 'Update branch' }));
+      await waitFor(() => expect(page.sent()).not.toBe(''));
+      await page.comesBackTo(during(page.sent(), 'merge-initiated'));
       expect(screen.getByRole('dialog')).toBeTruthy();
 
       page.answer('completed');

@@ -213,6 +213,11 @@ seconds and on focus. When the commit of `HEAD`, the unfinished Git operation or
 reads the branch, its remote and the pull requests again. A changed file alone does not cause that, and
 the page's own update leaves the branch as it is until the update answers.
 
+A file changed in the editor can end what holds the branch: a conflict is resolved, an uncommitted file is
+gone. So the page also reads the status of the branch each time the user comes back to the window, however
+recent the last read is, but not while its own update runs. This sends no more requests to the host than
+the pull requests of the page do.
+
 ### Creating a pull request
 
 The Runtime decides when there is something to propose (`create` in

@@ -14,6 +14,7 @@ import {
   branchUpdateKeys,
   checkoutGitKey,
   readCheckoutAgain,
+  isUpdatingBranch,
   whileUpdatingBranch,
 } from '../read-model';
 import type { BranchUpdateApi, ContinueChoice } from './api';
@@ -50,11 +51,23 @@ function useBranchUpdateApi(): BranchUpdateApi {
 }
 
 /**
+ * When the owner comes back, the branch is read however recent the last read is: a conflict is
+ * resolved, or an uncommitted file cleared, in the editor. Not under this page's own update, whose
+ * dialog shows the preview that was confirmed; the update reads the branch itself at its end.
+ */
+function useReadOnReturn(specId: string) {
+  const client = useQueryClient();
+
+  return () => (isUpdatingBranch(client, specId) ? false : 'always');
+}
+
+/**
  * The branch's status: the preview, or the open update. Read again on focus; polled only while
  * the update is active and the tab is visible (TanStack Query skips background intervals).
  */
 export function useBranchUpdateStatus(specId: string) {
   const api = useBranchUpdateApi();
+  const readOnReturn = useReadOnReturn(specId);
 
   return useQuery({
     queryKey: branchUpdateKeys.status(specId),
@@ -73,7 +86,7 @@ export function useBranchUpdateStatus(specId: string) {
       return status;
     },
     retry: false,
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: readOnReturn,
     refetchInterval: (query) => (isActive(query.state.data) ? ACTIVE_REFRESH_MS : false),
   });
 }
@@ -81,13 +94,14 @@ export function useBranchUpdateStatus(specId: string) {
 /** The preview of a merge of the branch's own upstream, read only while the two have diverged. */
 export function useUpstreamStatus(specId: string, enabled: boolean) {
   const api = useBranchUpdateApi();
+  const readOnReturn = useReadOnReturn(specId);
 
   return useQuery({
     queryKey: branchUpdateKeys.upstream(specId),
     queryFn: ({ signal }) => api.status(specId, signal, 'upstream'),
     enabled,
     retry: false,
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: readOnReturn,
   });
 }
 

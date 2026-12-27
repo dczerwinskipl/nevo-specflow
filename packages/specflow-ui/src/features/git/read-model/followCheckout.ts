@@ -63,6 +63,10 @@ function contradictionOf(
 /** The Specifications whose branch this page updates now. */
 const updating = new WeakMap<QueryClient, Set<string>>();
 
+/** This page's own update of the branch waits for its answer ({@link whileUpdatingBranch}). */
+export const isUpdatingBranch = (client: QueryClient, specId: string): boolean =>
+  updating.get(client)?.has(specId) === true;
+
 /**
  * Runs this page's own update. Until it answers, its dialog shows the preview that was confirmed, so
  * the rule below leaves the branch alone; the command itself reads it at its end.
@@ -102,7 +106,7 @@ export function followCheckout(
     void client.invalidateQueries({ queryKey: ['specifications', specId] });
   }
 
-  if (updating.get(client)?.has(specId)) {
+  if (isUpdatingBranch(client, specId)) {
     return;
   }
 

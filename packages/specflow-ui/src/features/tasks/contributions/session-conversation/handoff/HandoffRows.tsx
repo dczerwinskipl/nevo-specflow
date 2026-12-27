@@ -291,7 +291,8 @@ export function HandoffCommitStateRow({
   state,
   children,
 }: {
-  readonly state: 'saving' | 'failed';
+  /** `waiting`: a Git operation holds the commit, so nothing runs. */
+  readonly state: 'saving' | 'waiting' | 'failed';
   readonly children: ReactNode;
 }) {
   return (

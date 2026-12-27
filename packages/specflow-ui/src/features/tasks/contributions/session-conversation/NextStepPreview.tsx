@@ -16,7 +16,7 @@ import {
   useSubjectProjection,
   type SessionAttempt,
 } from './sessionStepState';
-import { useNextStepGitHolds } from './useNextStepGitHolds';
+import { useCommitGitHold, useNextStepGitHolds } from './useNextStepGitHolds';
 import { useNextStepStart } from './useNextStepStart';
 
 /**
@@ -83,6 +83,9 @@ function NextStepScreen({ data }: { readonly data: NextStepPreviewData }) {
   const gitHolds = useNextStepGitHolds(specId, projection, { enabled: handedOver });
   const offer = handedOver ? nextStepOffer(projection, sessionId, gitHolds) : undefined;
   const current = offer?.next.step.id === root.nextStepId ? offer : undefined;
+  const commitHold = useCommitGitHold(specId, projection, {
+    enabled: current?.held === 'attempt-commit-pending',
+  });
   // No reading of its own: the Session's notice under it reads this same projection again (the
   // preview opens only from it, within the Session), and the cache it shares brings the changes.
   const start = useNextStepStart({
@@ -164,12 +167,18 @@ function NextStepScreen({ data }: { readonly data: NextStepPreviewData }) {
         ) : null}
         {current?.held ? (
           <Typography as="p" variant="body-sm" className={`flex items-center gap-2 ${quiet}`}>
-            {current.held === 'attempt-commit-pending' ? <Spinner size="sm" /> : null}
-            {current.held === 'attempt-commit-pending'
-              ? t('workflowExecution.sessionNotice.next.heldPending')
-              : current.held === 'held-suspension'
-                ? t('workflowExecution.sessionNotice.next.heldSuspension')
-                : t('workflowExecution.sessionNotice.next.heldFailed')}
+            {current.held === 'attempt-commit-pending' && !commitHold ? (
+              <Spinner size="sm" />
+            ) : null}
+            {commitHold && projection.attemptCommit
+              ? t('workflowExecution.attemptCommit.waits', {
+                  step: projection.attemptCommit.stepTitle ?? projection.attemptCommit.step,
+                })
+              : current.held === 'attempt-commit-pending'
+                ? t('workflowExecution.sessionNotice.next.heldPending')
+                : current.held === 'held-suspension'
+                  ? t('workflowExecution.sessionNotice.next.heldSuspension')
+                  : t('workflowExecution.sessionNotice.next.heldFailed')}
           </Typography>
         ) : null}
         {manualStart.isError ? (

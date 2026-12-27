@@ -1438,7 +1438,10 @@ calls a workflow attempt "próba" everywhere (the brief's header "Review · pró
 workflow took the result:
 
 - **The agent finished, its work is being saved**: row 1 "Implementation · The agent finished",
-  row 2 "Saving the result": no action. If saving failed: row 2 "The result was not saved" and
+  row 2 "Saving the result": no action. [While a Git operation is unfinished](#while-a-git-operation-is-unfinished)
+  nothing is saved: row 2 is the Now block's "The commit of <step> waits for the Git operation to end.", without a
+  spinner, and the operation's line takes the place of the actions. The same holds for another Task's commit under
+  "Next:" and in the step's preview. If saving failed: row 2 "The result was not saved" and
   **Open the Task** (Retry commit is in its Now block).
 - **The agent finished, its result waits for the owner's confirmation**: row 1 "Implementation ·
   The agent finished", row 2 the commit, row 3 "Result to confirm: Done" with "Confirming moves to

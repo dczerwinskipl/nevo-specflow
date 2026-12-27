@@ -14,6 +14,8 @@ import { createSpecFlowRouter } from '../../../app/router';
 import { builtInUiModuleRegistry } from '../../../app/ui-modules/builtInUiModules';
 import { UiModulesProvider } from '../../../app/ui-modules/UiModulesProvider';
 import { createSpecFlowAppServices } from '../../../services';
+import type { CheckoutGitApi } from '../../git/read-model';
+import { gitDuringOperation } from '../../tasks/execution/ProjectWorkflowExecution.stories-support';
 import { SPEC, TASK } from '../../tasks/execution/projections.stories-support';
 import {
   agentActor,
@@ -273,6 +275,8 @@ interface Variant {
     readonly messageContinuesAttempt?: boolean;
     readonly busy?: ComposerBusyReason;
   };
+  /** The Git state of the checkout (none by default). */
+  readonly git?: CheckoutGitApi;
 }
 
 const committed = historyOf(implementationDone('committed'));
@@ -339,6 +343,13 @@ const variants: readonly Variant[] = [
     name: 'The agent finished: its work is being saved',
     projection: finishedAttemptProjection({ reason: 'attempt-commit-pending' }),
     history: historyOf(implementationDone('pending')),
+  },
+  {
+    id: 'saving-git-operation',
+    name: 'The agent finished: its commit waits for a Git operation',
+    projection: finishedAttemptProjection({ reason: 'attempt-commit-pending' }),
+    history: historyOf(implementationDone('pending')),
+    git: gitDuringOperation('merge'),
   },
   {
     id: 'save-failed',
@@ -477,6 +488,7 @@ function VariantFrame({ variant }: { readonly variant: Variant }) {
           ...defaults.workflowExecutionApi,
           history: () => Promise.resolve(history),
         },
+        ...(variant.git ? { checkoutGitApi: variant.git } : {}),
       }),
     );
   });

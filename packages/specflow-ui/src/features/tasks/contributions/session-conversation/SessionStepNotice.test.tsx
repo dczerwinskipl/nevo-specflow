@@ -666,6 +666,21 @@ describe('while a Git operation is unfinished', () => {
     expect(screen.queryByRole('button', { name: 'Execute manually' }) !== null).toBe(!forAll);
   });
 
+  it.each([
+    ['this Session’s commit', finished({ reason: 'attempt-commit-pending' })],
+    ['its result’s commit', awaitingAcceptance({ reason: 'attempt-commit-pending' })],
+    ['another Task’s commit', heldBy(finished(), { reason: 'attempt-commit-pending' })],
+  ])('says that %s waits for it, with no spinner', async (_name, projection) => {
+    const { container } = renderNotice(projection, { gitOperation: { kind: 'merge' } });
+
+    expect(
+      await screen.findByText('The commit of Implementation waits for the Git operation to end.'),
+    ).toBeTruthy();
+    expect(screen.getByText(/^Merge in progress/)).toBeTruthy();
+    expect(screen.queryByText(/Saving|to be saved/)).toBeNull();
+    expect(container.querySelector('.animate-spin')).toBeNull();
+  });
+
   it('takes the place of the decision about a result', async () => {
     renderNotice(awaitingAcceptance(), { gitOperation: { kind: 'merge', forAll: true } });
 

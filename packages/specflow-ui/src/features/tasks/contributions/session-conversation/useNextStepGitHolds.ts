@@ -6,6 +6,20 @@ import { OPERATION_POLL_MS, usePolling } from '../../execution/agent/usePolling'
 const NOTHING = () => undefined;
 
 /**
+ * The unfinished Git operation that the attempt's pending commit waits for (ADR 0047), as the Now
+ * block's note tells it; a set-aside's or discard's snapshot waits for none.
+ */
+export function useCommitGitHold(
+  specId: string,
+  { attemptCommit }: Pick<WorkflowActionProjection, 'attemptCommit'>,
+  { enabled }: { readonly enabled: boolean },
+) {
+  return useGitOperationHolding(specId, 'commit', {
+    enabled: enabled && attemptCommit?.action === undefined,
+  });
+}
+
+/**
  * What an unfinished Git operation holds of the next step a Session names, from the Git state: the
  * agent, and everyone when SpecFlow commits by itself. With `refresh` the projection is read again
  * while it alone names an operation. Nothing is read when not `enabled`.

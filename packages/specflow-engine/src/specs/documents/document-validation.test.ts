@@ -63,6 +63,17 @@ describe('validateDocuments', () => {
     ]);
   });
 
+  it('does not count a file that another document brought along', () => {
+    const origin = { ref: 'artifact:1', sessionId: 's', revision: 'r', broughtBy: behaviour.id };
+    const result = validateDocuments({
+      archetype: archetype(['behaviour', 2]),
+      documents: [behaviour, { ...behaviour2, path: 'b/photo.jpg', origin }],
+      observedPaths: ['behaviour.md', 'b/photo.jpg'],
+    });
+    expect(result.requirements[0]).toMatchObject({ count: 1, satisfied: false });
+    expect(result).toMatchObject({ dangling: [], unclassified: [] });
+  });
+
   it('does not count an unclassified file towards a requirement', () => {
     const result = validateDocuments({
       archetype: archetype(['overview', 1], ['research', 1]),

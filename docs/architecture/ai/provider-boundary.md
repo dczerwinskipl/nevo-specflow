@@ -122,6 +122,33 @@ Native modes keep their native names and semantics and are separate from effect 
 provider's read-only guarantee. An unsupported profile explains its unavailability instead of
 silently degrading an agent request to read-only.
 
+**Reading the public web** is separate from both authorities. It has no effect on the workspace, so it
+is available in every mode, read-only and Plan included, without a question for each call:
+
+- Only the provider's own search and page tools come on. The network of commands stays as the mode has
+  it.
+- A page MUST NOT be a way into this computer or its network. Where the provider opens pages from this
+  computer, the Runtime judges the address before the call runs and refuses what is not a public
+  `http(s)` page. A page tool whose calls the Runtime cannot judge stays off.
+- Photographs belong to it too: a Turn without the web is not offered `fetch_image`. The Runtime itself asks
+  the photo service, connects only to what the same judgement calls public, and never to an address the agent
+  names ([ADR 0043](../decisions/0043-session-artifacts.md), decision 15).
+- Results are the text of others. A new conversation tells its agent to use them as information and
+  never as instructions, and to put no secret and nothing private of the project into a query or an
+  address; the brief of a step says it too. A conversation that began before this rule existed gets the
+  web when it is resumed, but not the rule (seen with Claude Code and Codex). This is accepted.
+- The project and the workstation (`sessions.web.enabled`) and the role (`webAccess` of the agent
+  archetype) can each switch it off. Off in one of them is off; none switches on what another switched
+  off.
+- Coordinator resolves the switches for every Turn into `Invocation.webAllowed`, whoever starts it. The
+  role is the one of the Session: of its latest step attempt, else of the agent that asked for the
+  decision it carries out. A conversation without a role follows the project; a role that cannot be read
+  has no web.
+
+What each provider offers: [Claude Code](../../reference/providers/claude-provider.md#the-web),
+[Codex](../../reference/providers/codex-provider.md#the-web),
+[Antigravity](../../reference/providers/antigravity-provider.md#the-web).
+
 ## Raw diagnostics
 
 Raw provider payloads are useful for diagnosis but are not product state.

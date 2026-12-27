@@ -25,10 +25,12 @@ import {
   type AuthFeatureDependencies,
   type RequestAuthorization,
 } from '../features/auth';
+import type { RuntimeEnvironment } from '../config/local-environment';
 import type { RuntimeConfig } from '../config/types';
 import {
   checkoutSessions,
   DEFAULT_MAX_CONCURRENT_AGENTS,
+  DEFAULT_PHOTOS_KEY_ENV,
   createSessionsFeature,
   storeViewableSessions,
   type AgentStepOrigins,
@@ -57,6 +59,7 @@ import {
 } from '../features/documents';
 import { createArtifacts, createArtifactsFeature } from '../features/artifacts';
 import { createWorkstationPagePictures } from '../features/page-pictures';
+import { createPhotos } from '../features/photos';
 import { createGitFeature } from '../features/git';
 import { createAgentNotesFeature, engineOperationCommit } from '../features/notes';
 import {
@@ -134,6 +137,8 @@ export interface RuntimeAppDependencies {
   /** The configuration files `GET /api/settings` shows; without them it answers 503. */
   readonly settings?: Pick<SettingsSource, 'loaded' | 'readDocuments' | 'projectRoot'> &
     Partial<Pick<SettingsSource, 'environment'>>;
+  /** Where the keys of outside services are read from, by the name of their variable: `process.env` without it. */
+  readonly environment?: RuntimeEnvironment;
   readonly sessions?: {
     references?: SessionReferenceOwner;
     storage?: { directory: string; projectId: string; workspace?: string };
@@ -250,10 +255,11 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
       : {}),
   };
   const engine = dependencies.specs?.engine;
+  const environment = dependencies.environment ?? process.env;
   const docsFeature = createDocsFeature({
     ...(config.docs ? { configuration: config.docs } : {}),
     // Demo data serves no project documentation.
-    ...(dependencies.docs && !demo ? { dependencies: dependencies.docs } : {}),
+    ...(demo ? {} : { dependencies: { env: environment, ...dependencies.docs } }),
     // `docs.view` is checked at the Engine's project; without an Engine the docs routes answer 503.
     projectId: () => engine?.context.project.projectId,
     ...(engine && !demo ? { engine } : {}),
@@ -299,6 +305,9 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
           ...(config.sessions?.agentInstructions !== undefined
             ? { agentInstructions: config.sessions.agentInstructions }
             : {}),
+          ...(config.sessions?.webEnabled !== undefined
+            ? { webEnabled: config.sessions.webEnabled }
+            : {}),
           progress: { registry: progressRegistry, stream: progressStream },
         })
       : undefined;
@@ -319,6 +328,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
           openWorkflow: taskEngine.openWorkflow,
           sessions: () => sessionsHolder.runtime?.coordinator,
           agents: agentExecution.agentStepExecution,
+          archetypeOfStep: agentExecution.archetypeOfSession,
           automationOf: (specId) => automation.read(specId),
           projectId: () => engine.context.project.projectId,
           log: app.log,
@@ -369,12 +379,17 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
     app.addHook('onClose', () => pictures.close());
   }
 
+  const photosKey = config.sessions?.photosKeyEnv ?? DEFAULT_PHOTOS_KEY_ENV;
   const artifacts =
     sessionStorage && pictures
       ? createArtifacts({
           sessionStore: () => sessionsHolder.runtime?.coordinator?.store,
           directory: join(sessionStorage.directory, 'artifacts'),
           pictures,
+          photos: createPhotos({
+            key: () => ({ name: photosKey, value: environment[photosKey] }),
+            pictures,
+          }),
         })
       : undefined;
   const sessionsFeature = createSessionsFeature({
@@ -396,7 +411,9 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
           stepAttempts: agentExecution.stepAttempts,
         }
       : {}),
-    ...(decisionSessions ? { turnSettled: decisionSessions.turnSettled } : {}),
+    ...(decisionSessions
+      ? { turnSettled: decisionSessions.turnSettled, webAccess: decisionSessions.webAccess }
+      : {}),
     ...(dependencies.sessions?.stepAttempts
       ? { stepAttempts: dependencies.sessions.stepAttempts }
       : {}),
@@ -681,7 +698,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
       ...(dependencies.settings
         ? {
             source: {
-              environment: process.env,
+              environment,
               ...dependencies.settings,
               roles: specFlowRoleCapabilities(),
               // The demo has no Project Home: no Git, and the definitions the product ships.

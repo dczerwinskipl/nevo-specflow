@@ -3,8 +3,9 @@ import { resolve } from 'node:path';
 import type { Invocation } from '../driver';
 import { object, ClaudeProtocolError, shown } from './protocol';
 import { partitionAgentPermissionRules } from '@nevo/specflow-contracts/documents';
-import { artifactServerName } from '../../turn-artifacts/tools';
+import { artifactServerName, type ArtifactToolName } from '../../turn-artifacts/tools';
 import { claudeArtifactTools, claudeMode, toolsForClaudeMode, type ClaudeMode } from './modes';
+import { claudeWebRules, claudeWebTools } from './web';
 
 /**
  * The `--settings` of a Turn. Setting sources are off (`--setting-sources ''`), so no owner or
@@ -16,14 +17,22 @@ import { claudeArtifactTools, claudeMode, toolsForClaudeMode, type ClaudeMode } 
  * asks about is approved by the host instead (see `createClaudeOperation`). Only the scoped
  * read-tool rules of an agent step execution Turn become native `allow` rules.
  */
-export function claudeSettings(permissions?: { readonly allow: readonly string[] }): string {
-  const allow = (
-    permissions ? partitionAgentPermissionRules(permissions.allow).accepted : []
-  ).filter((rule) => !rule.startsWith('Bash('));
+export function claudeSettings(
+  permissions?: { readonly allow: readonly string[] },
+  /** The rules of the web tools, in a Turn that has them (`claudeWebRules`). */
+  web?: ReturnType<typeof claudeWebRules>,
+): string {
+  const allow = [
+    ...(permissions ? partitionAgentPermissionRules(permissions.allow).accepted : []).filter(
+      (rule) => !rule.startsWith('Bash('),
+    ),
+    ...(web?.allow ?? []),
+  ];
+  const ask = web?.ask ?? [];
 
   return JSON.stringify({
     disableAllHooks: true,
-    ...(allow.length > 0 ? { permissions: { allow } } : {}),
+    ...(allow.length > 0 ? { permissions: { allow, ...(ask.length > 0 ? { ask } : {}) } } : {}),
     env: { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: '1' },
   });
 }
@@ -33,7 +42,9 @@ export function claudeArguments(
   context?: Invocation['providerContext'],
   permissions?: Invocation['permissions'],
   /** A Turn with an artifact port: its server is the only one, and only its tools are allowed. */
-  artifacts = false,
+  artifacts: readonly ArtifactToolName[] = [],
+  /** Whether the Turn may use the web; a probe and a usage read never do. */
+  web = false,
 ): string[] {
   const mode = claudeMode(selection);
 
@@ -47,7 +58,7 @@ export function claudeArguments(
     '--safe-mode',
     ...(mode.mode === 'unrestricted' ? [] : ['--restricted']),
     '--tools',
-    toolsForClaudeMode(mode).join(','),
+    [...toolsForClaudeMode(mode), ...(web ? claudeWebTools : [])].join(','),
     '--permission-mode',
     mode.modeId,
     '--permission-prompts',
@@ -57,15 +68,16 @@ export function claudeArguments(
     '--strict-mcp-config',
     '--mcp-config',
     JSON.stringify({
-      mcpServers: artifacts
-        ? { [artifactServerName]: { type: 'sdk', name: artifactServerName } }
-        : {},
+      mcpServers:
+        artifacts.length > 0
+          ? { [artifactServerName]: { type: 'sdk', name: artifactServerName } }
+          : {},
     }),
-    ...(artifacts ? ['--allowedTools', claudeArtifactTools.join(',')] : []),
+    ...(artifacts.length > 0 ? ['--allowedTools', claudeArtifactTools(artifacts).join(',')] : []),
     '--setting-sources',
     '',
     '--settings',
-    claudeSettings(permissions),
+    claudeSettings(permissions, web ? claudeWebRules(mode) : undefined),
     // Each message Claude takes from its input comes back once, with its uuid and `isReplay`: the
     // point an owner message written into a running Turn was read.
     '--replay-user-messages',
@@ -182,11 +194,14 @@ export function verifyClaudeInit(
   workspace: string,
   expectedVersion?: string,
   selection?: Invocation['selection'],
-  /** Whether the Turn was launched with the artifact server; no other server is ever accepted. */
-  artifacts = false,
+  /** The artifact tools the Turn was launched with; no other server is ever accepted. */
+  artifacts: readonly ArtifactToolName[] = [],
+  /** Whether the web tools were asked for. An account may not have them: a missing one is no error. */
+  web = false,
 ): readonly string[] {
   const mode = claudeMode(selection);
-  const requiredTools = [...toolsForClaudeMode(mode), ...(artifacts ? claudeArtifactTools : [])];
+  const requiredTools = [...toolsForClaudeMode(mode), ...claudeArtifactTools(artifacts)];
+  const allowedTools = [...requiredTools, ...(web ? claudeWebTools : []), 'EndConversation'];
   const version = claudeVersion(frame) ?? 'of an unknown version';
   if (frame.type !== 'system' || frame.subtype !== 'init') {
     throw new ClaudeRestrictionError(
@@ -214,9 +229,7 @@ export function verifyClaudeInit(
 
   const tools: unknown[] = Array.isArray(frame.tools) ? frame.tools : [];
   const missing = requiredTools.filter((tool) => !tools.includes(tool));
-  const extra = tools.filter(
-    (tool) => typeof tool !== 'string' || ![...requiredTools, 'EndConversation'].includes(tool),
-  );
+  const extra = tools.filter((tool) => typeof tool !== 'string' || !allowedTools.includes(tool));
   if (!Array.isArray(frame.tools) || missing.length || extra.length) {
     throw new ClaudeRestrictionError(
       `Claude ${version} reported other tools than the restricted set` +
@@ -226,9 +239,12 @@ export function verifyClaudeInit(
     );
   }
 
-  if (!Array.isArray(frame.mcp_servers) || frame.mcp_servers.length !== (artifacts ? 1 : 0)) {
+  if (
+    !Array.isArray(frame.mcp_servers) ||
+    frame.mcp_servers.length !== (artifacts.length > 0 ? 1 : 0)
+  ) {
     throw new ClaudeRestrictionError(
-      artifacts
+      artifacts.length > 0
         ? `Claude ${version} reported other MCP servers than the one of SpecFlow's artifacts.`
         : `Claude ${version} reported MCP servers, but the restricted profile allows none.`,
     );

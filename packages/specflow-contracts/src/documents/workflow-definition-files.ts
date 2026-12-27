@@ -418,6 +418,11 @@ export const AgentArchetypeDefinitionFileSchema = Type.Object(
     sessionPolicy: Type.Optional(
       Type.Union([Type.Literal('any'), Type.Literal('own'), Type.Literal('fresh')]),
     ),
+    /**
+     * Whether an agent of this archetype may search the web and read public pages. Absent: `true`,
+     * unless the project switched it off (`sessions.web.enabled`), which this never overrides.
+     */
+    webAccess: Type.Optional(Type.Boolean()),
     /** The provider a fresh Session of this archetype starts with. */
     preferredProvider: Type.Optional(providerId()),
     providers: Type.Array(AgentArchetypeProviderFileSchema, { maxItems: 16 }),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateAntigravityFileArguments } from './tool-arguments';
+import { validateAntigravityToolArguments } from './tool-arguments';
 
 describe('supported Antigravity file argument subset', () => {
   it.each([
@@ -21,12 +21,12 @@ describe('supported Antigravity file argument subset', () => {
     ],
     ['view_file', { AbsolutePath: '/workspace/a', StartLine: 9, EndLine: 1 }],
   ])('rejects invalid or unverified %s arguments', (name, args) => {
-    expect(() => validateAntigravityFileArguments(name, args)).toThrow();
+    expect(() => validateAntigravityToolArguments(name, args)).toThrow();
   });
 
   it('accepts bounded typed filters and replacement chunks', () => {
     expect(() =>
-      validateAntigravityFileArguments('find_by_name', {
+      validateAntigravityToolArguments('find_by_name', {
         SearchDirectory: '/workspace',
         Pattern: '*.ts',
         Type: 'file',
@@ -37,7 +37,7 @@ describe('supported Antigravity file argument subset', () => {
       }),
     ).not.toThrow();
     expect(() =>
-      validateAntigravityFileArguments('multi_replace_file_content', {
+      validateAntigravityToolArguments('multi_replace_file_content', {
         TargetFile: '/workspace/a',
         ReplacementChunks: [
           {

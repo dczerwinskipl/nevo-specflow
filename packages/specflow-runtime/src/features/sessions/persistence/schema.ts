@@ -6,7 +6,7 @@ import type { StoredSession } from './protocol';
 /** Meta key of the monotonic Session creation counter; `sessions.created_seq` is never rewritten. */
 export const CREATED_SEQ_KEY = 'created-seq';
 /** The current schema version; an older store is upgraded in place, a newer one is refused. */
-const SESSION_SCHEMA_VERSION = 6;
+const SESSION_SCHEMA_VERSION = 7;
 const LIST_COLUMNS = [
   'created_seq INTEGER',
   'archived_at TEXT',
@@ -106,12 +106,29 @@ export function initializeSessionSchema(db: DatabaseSync, get: StoreDatabase['ge
       addArtifactStyles(db);
     }
 
+    if (current < 7) {
+      addArtifactPictures(db);
+    }
+
     db.exec(`PRAGMA user_version=${String(SESSION_SCHEMA_VERSION)}`);
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');
 
     throw error;
+  }
+}
+
+/**
+ * Schema v7: the author and licence of a photograph, and the pictures an `html` version shows, both
+ * as JSON. Runs inside the initialization transaction.
+ */
+function addArtifactPictures(db: DatabaseSync): void {
+  const existing = db.prepare('PRAGMA table_info(artifact_versions)').all() as { name: string }[];
+  for (const column of ['credit', 'pictures']) {
+    if (!existing.some(({ name }) => name === column)) {
+      db.exec(`ALTER TABLE artifact_versions ADD COLUMN ${column} TEXT`);
+    }
   }
 }
 

@@ -13,6 +13,7 @@ export function decisionMessage(
   specId: string,
   note: AgentNoteEntry['note'],
   decision: { readonly eventId: string; readonly instruction: string },
+  web?: Parameters<typeof renderApprovals>[0],
 ): string {
   const about = `${specId} ${note.id}`;
 
@@ -35,7 +36,7 @@ export function decisionMessage(
     '   - Settle a formality or a small choice that is easy to change later yourself, and name it in the reason of step 3.',
     `3. Close the request: \`${CLI} notes resolve ${about} --as (implemented | task-created | already-addressed) [--task <task-id>] --decision ${decision.eventId} --reason <what you did>\`.`,
     '',
-    ...renderApprovals(),
+    ...renderApprovals(web),
     '',
     `If you cannot carry it out, for example because an existing Task would have to change, give it back: \`${CLI} notes escalate ${about} --reason <what stands in the way, in one or two sentences> (--recommend <text> --because <why> | --no-recommendation) --decision ${decision.eventId}\`. The owner then decides again.`,
   ].join('\n');

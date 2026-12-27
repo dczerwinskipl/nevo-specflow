@@ -579,6 +579,27 @@ describe('controlled Antigravity driver invocation composition', () => {
     },
   );
 
+  it.each([[{ fetchImage: vi.fn() }], [{}]])(
+    'offers photographs only to a Turn that may use the web: %o',
+    async (web) => {
+      const port = { publish: vi.fn(), list: vi.fn(), read: vi.fn(), view: vi.fn(), ...web };
+      const test = await invocationFixture(false, undefined, true, port);
+      let offered: string[] = [];
+      test.beforeDispatch.mockImplementationOnce(async () => {
+        const home = join(test.options().environment.values.HOME!, '.gemini');
+        offered = await Promise.all(
+          ['config/mcp_config.json', 'antigravity-cli/settings.json'].map((file) =>
+            readFile(join(home, file), 'utf8'),
+          ),
+        );
+      });
+      await test.start().done;
+      expect(offered.map((text) => text.includes('fetch_image'))).toEqual(
+        Array(2).fill('fetchImage' in web),
+      );
+    },
+  );
+
   it('gives a Turn its artifact tools and lets it read their descriptions', async () => {
     const gate = Promise.withResolvers<void>();
     const test = await invocationFixture(false, gate.promise, true, {

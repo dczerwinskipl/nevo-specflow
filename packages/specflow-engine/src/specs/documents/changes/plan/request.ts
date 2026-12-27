@@ -129,14 +129,25 @@ export interface AcceptInitialRequest {
   readonly expectedRevision: string;
 }
 
-export interface PutEntry {
+export interface PutFile {
   /** Relative to the container root. */
   readonly path: string;
-  /** Required for a new document; a registered one keeps its own. */
-  readonly type?: string;
   readonly content: Uint8Array;
   /** Where the content comes from; its `ref` is opaque to the Engine. */
   readonly origin: DocumentOrigin;
+}
+
+export interface PutEntry extends PutFile {
+  /** Required for a new document; a registered one keeps its own. */
+  readonly type?: string;
+  /**
+   * Every file the document brings along, such as the photographs of a mock: registered with its
+   * type and removed again by a later put of the document that neither brings nor `uses` it. Absent for
+   * a document that never brings files.
+   */
+  readonly files?: readonly PutFile[];
+  /** Paths the content still shows without bringing them again: such files stay as they are. */
+  readonly uses?: readonly string[];
 }
 
 /** Give documents this content, whether they exist or not (`./put.ts`). Never a client's request. */

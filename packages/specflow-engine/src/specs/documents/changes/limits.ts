@@ -41,3 +41,5 @@ export const CREATE_DOCUMENTS_MAX_TOTAL_BYTES = 1 * MIB;
 export const PUT_FILE_MAX_BYTES = 10 * MIB;
 /** Total content of one put. Its document count cap is {@link CREATE_DOCUMENTS_MAX_FILES}. */
 export const PUT_DOCUMENTS_MAX_TOTAL_BYTES = 20 * MIB;
+/** Files the documents of one put bring along, such as the photographs of a mock, together. */
+export const PUT_BROUGHT_MAX_FILES = 100;

@@ -22,6 +22,15 @@ export const ArtifactLimits = {
   viewHeight: { minimum: 320, maximum: 1600 },
   /** What an agent may do in the page before the picture. */
   viewSteps: 10,
+  /** Different artifacts one HTML version shows as `artifact:<id>`. */
+  picturesPerPage: 40,
+  /** All of them together, each as often as the page names it. */
+  pictureBytes: 16 * 1024 * 1024,
+  /** The width a photograph is fetched in, in pixels. */
+  photoWidth: { minimum: 320, maximum: 1920, default: 1600 },
+  photoSearchesPerTurn: 30,
+  /** Photographs do not count as publications of the Turn. */
+  photosPerTurn: 30,
 } as const;
 
 export const ArtifactTypeSchema = Type.Union([
@@ -119,6 +128,44 @@ export const ViewArtifactSchema = Type.Object(
   closed,
 );
 
+/**
+ * What an agent sends for photographs: a search with `query`, or one photograph with `photo`, the id
+ * a search answered. It never names an address.
+ */
+export const FetchImageSchema = Type.Object(
+  {
+    query: Type.Optional(Type.String({ minLength: 1, maxLength: 100 })),
+    orientation: Type.Optional(
+      Type.Union([Type.Literal('landscape'), Type.Literal('portrait'), Type.Literal('square')]),
+    ),
+    /** A basic name such as `green`. */
+    color: Type.Optional(Type.String({ pattern: '^[a-z]{3,20}$' })),
+    page: Type.Optional(Type.Integer({ minimum: 1, maximum: 50 })),
+    photo: Type.Optional(Type.String({ pattern: '^(?:pixabay|commons):[1-9][0-9]{0,14}$' })),
+    width: Type.Optional(
+      Type.Integer({
+        minimum: ArtifactLimits.photoWidth.minimum,
+        maximum: ArtifactLimits.photoWidth.maximum,
+      }),
+    ),
+  },
+  closed,
+);
+
+/** Where a photograph comes from and who made it. Every photograph the Runtime fetched has it. */
+export const ArtifactCreditSchema = Type.Object(
+  {
+    /** The name of the photo service. */
+    source: Type.String({ minLength: 1, maxLength: 60 }),
+    /** The page of the photograph there. */
+    page: Type.String({ pattern: '^https://', maxLength: 2048 }),
+    author: Type.String({ minLength: 1, maxLength: 200 }),
+    licence: Type.String({ minLength: 1, maxLength: 100 }),
+    licencePage: Type.Optional(Type.String({ pattern: '^https?://', maxLength: 2048 })),
+  },
+  closed,
+);
+
 /** One immutable version, without its content. */
 export const ArtifactVersionSchema = Type.Object(
   {
@@ -129,6 +176,8 @@ export const ArtifactVersionSchema = Type.Object(
     mediaType: ArtifactMediaTypeSchema,
     bytes: Type.Integer({ minimum: 0 }),
     createdAt: Type.String(),
+    /** Only of a photograph from a photo service. */
+    credit: Type.Optional(ArtifactCreditSchema),
   },
   closed,
 );
@@ -192,6 +241,8 @@ export type PublishArtifact = Static<typeof PublishArtifactSchema>;
 export type ReadArtifact = Static<typeof ReadArtifactSchema>;
 export type ArtifactViewStep = Static<typeof ArtifactViewStepSchema>;
 export type ViewArtifact = Static<typeof ViewArtifactSchema>;
+export type FetchImage = Static<typeof FetchImageSchema>;
+export type ArtifactCredit = Static<typeof ArtifactCreditSchema>;
 export type ArtifactVersion = Static<typeof ArtifactVersionSchema>;
 export type SessionArtifact = Static<typeof SessionArtifactSchema>;
 export type SessionArtifactList = Static<typeof SessionArtifactListSchema>;

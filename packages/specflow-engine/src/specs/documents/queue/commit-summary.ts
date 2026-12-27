@@ -93,7 +93,7 @@ function changesOf(plan: DocumentChangePlan): Change[] {
       // Without a written file only the recorded origin changed.
       return documents.length > 0
         ? documents.map((path) => ({
-            verb: path.pre === null ? 'add' : 'update',
+            verb: path.pre === null ? 'add' : path.post === null ? 'delete' : 'update',
             folder: false,
             path: inside(path.path),
           }))

@@ -1,4 +1,5 @@
 import { isWholeTaskDocumentEntry, TASK_MAIN_DOCUMENT } from '@nevo/specflow-contracts/documents';
+import { isBroughtFile } from '../../specs/document-origin';
 import { OVERVIEW_DOCUMENT_ID } from '../../specs/document-rules/protection';
 import { describeSectionCandidates } from '../../specs/documents/sections';
 import { contextKey } from '../../tasks/resource/codec';
@@ -92,7 +93,8 @@ export function withTaskDocumentFirst(
 }
 
 /**
- * The single rule of the default context: `task.md`, the Task's other registered documents and the
+ * The single rule of the default context: `task.md`, the Task's other registered documents (not the
+ * files they brought along, such as the photographs of a mock) and the
  * Specification overview (when the Specification registers it), each required. It is what a Task
  * without an explicit list reads, and what `context: null` returns an explicit list to.
  */
@@ -103,7 +105,9 @@ export async function defaultContextOf(
 ): Promise<readonly TaskContextEntry[]> {
   const documents = [
     ...manifest.documents.filter((document) => document.id === TASK_MAIN_DOCUMENT.id),
-    ...manifest.documents.filter((document) => document.id !== TASK_MAIN_DOCUMENT.id),
+    ...manifest.documents.filter(
+      (document) => document.id !== TASK_MAIN_DOCUMENT.id && !isBroughtFile(document),
+    ),
   ];
   const overview = await dependencies.references.specificationDocument(
     specId,

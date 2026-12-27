@@ -21,6 +21,7 @@ import { failureDetails, type SessionLog } from './log';
 import { createTurnEvents } from './turn-events';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { SessionArtifacts } from '../turn-artifacts/port';
+import type { SessionWebAccess } from '../web-access/session';
 import type { SessionStore } from '../persistence/store';
 import {
   createFingerprint,
@@ -161,6 +162,8 @@ export function createSessionCoordinator(
   events: EventPublisher<SessionEvents> = { emit: () => undefined },
   /** Gives every Turn its artifacts, whatever its work mode. */
   artifacts?: SessionArtifacts,
+  /** The two switches of the web: the project's (on without it), and the one of a Session's role. */
+  web: { readonly enabled?: boolean; readonly allowedFor?: SessionWebAccess } = {},
 ) {
   const driverList: readonly SessionDriver[] = Array.isArray(drivers)
     ? drivers
@@ -279,6 +282,33 @@ export function createSessionCoordinator(
     try {
       return (await specificationWorkspace(specId)).root !== executionContext.workspace;
     } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Whether a Turn of the Session may use the web: the one place that says so. Off in either switch is
+   * off, and so is a role that cannot be read. A conversation without a role follows the project.
+   */
+  async function mayUseWeb(sessionId: string): Promise<boolean> {
+    if (web.enabled === false) {
+      return false;
+    }
+
+    try {
+      const home = await call<StoredAssociation | null>({ op: 'association', sessionId });
+
+      return (
+        !home ||
+        !web.allowedFor ||
+        (await web.allowedFor({ sessionId, specId: home.specId, origin: home.origin }))
+      );
+    } catch (error) {
+      log?.warn(
+        { err: error, sessionId },
+        'The role of a Session could not be read, so its Turn has no web',
+      );
+
       return false;
     }
   }
@@ -1146,6 +1176,7 @@ export function createSessionCoordinator(
               await publishWriteAccessNote(note, emit);
             }
 
+            const webAllowed = await mayUseWeb(sessionId);
             const invocation: Invocation = {
               sessionId,
               turnId: admitted.turnId,
@@ -1157,6 +1188,7 @@ export function createSessionCoordinator(
               selection: effectiveSelection,
               executionContext:
                 effectiveSelection.providerId === 'mock' ? { kind: 'no-effects' } : context,
+              webAllowed,
               ...(artifacts
                 ? {
                     artifacts: artifacts.forTurn({
@@ -1167,6 +1199,7 @@ export function createSessionCoordinator(
                         ? { modelId: effectiveSelection.modelId }
                         : {}),
                       ...(context.kind !== 'no-effects' ? { workspace: context.workspace } : {}),
+                      webAllowed,
                       ended: ended.signal,
                     }),
                   }

@@ -105,7 +105,7 @@ versions that never change. A Session shows what its agent published and what an
 same-origin`. Its `ETag` is the digest of the bytes, with `Cache-Control: private, no-cache`, so
   each read is authorized again and may answer `304`.
 - HTML has no `text` either. Its content is one document for a sandboxed frame of the application: a
-  short script of the Runtime, the style file and the content, with
+  short script of the Runtime, the style file and the content, with the pictures it uses as data and
   `Content-Security-Policy: sandbox allow-scripts allow-forms; default-src 'none'; …`,
   `Connection-Allowlist: ()`, `Referrer-Policy: no-referrer` and `Vary: Accept-Encoding, Sec-Fetch-Dest`.
   A request whose `Sec-Fetch-Dest` is present and not `iframe` gets `403` with the plain text "Open this
@@ -117,6 +117,8 @@ same-origin`. Its `ETag` is the digest of the bytes, with `Cache-Control: privat
 - An artifact becomes a file of the project only when an agent hands it over with its finish
   ([agent step execution](../../architecture/runtime/agent-step-execution.md)); no route here does it. The
   document then names the version in its `origin` ([documents](specification-documents.md#browse-and-read)).
+- `credit` of a version is there for a photograph from a photo service: `source`, `page`, `author`, `licence`
+  and `licencePage`.
 - The event `artifacts` (`{artifactId}`) says to read the list again: the Session published a version
   or an answer began to show an artifact. A new version published in another Session sends no event
   here.

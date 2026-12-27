@@ -1,7 +1,7 @@
 import { realpath, lstat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { validateDriverFact } from '../facts';
-import { validateAntigravityFileArguments } from './tool-arguments';
+import { validateAntigravityToolArguments } from './tool-arguments';
 import type { DriverFact } from '../../persistence/protocol';
 import { prepareMcpQuestion, McpQuestionEndpoint } from '../../interactions/mcp/questions';
 import { artifactServerName, artifactTool, artifactToolNames } from '../../turn-artifacts/tools';
@@ -44,6 +44,8 @@ export interface AntigravityPermissionContext {
   discoveryEnabled?: boolean;
   /** The Turn has artifacts: exactly their tools are allowed, and the pictures they returned. */
   artifactsEnabled?: boolean;
+  /** The Turn may use the web, which is Google's search here. */
+  webAllowed?: boolean;
   /**
    * Where Antigravity writes the description of each MCP tool, in the private profile. An agent is
    * told to read it before its first call; only those of the tools allowed here are readable.
@@ -58,7 +60,19 @@ export interface AntigravityPermissionContext {
 export interface NativeHookDecision {
   decision: 'allow' | 'deny' | 'auto_approve';
   overwrite?: { Overwrite: true };
+  /** Why a call is denied, for the agent. */
+  reason?: string;
 }
+
+/**
+ * The web tools of Antigravity. `search_web` runs at Google. `read_url_content` opens the page from
+ * this computer, and SpecFlow does not see where a redirect of it leads: never allowed.
+ */
+const webTools = ['search_web', 'read_url_content'] as const;
+const WEB_OFF = 'The web is switched off for this Turn in SpecFlow. Go on without it.';
+const SEARCH_ONLY =
+  'SpecFlow opens no web pages in Antigravity, because it cannot check where they lead. Use search_web.';
+
 type Permission = Extract<DriverFact, { kind: 'interaction' }>['interaction'] & {
   kind: 'permission';
 };
@@ -289,6 +303,23 @@ export async function prepareAntigravityPermission(
     return { step, decision: { decision: 'allow' }, revalidate: () => Promise.resolve() };
   }
 
+  if (webTools.some((name) => name === tool.name)) {
+    const reason = !context.webAllowed
+      ? WEB_OFF
+      : tool.name === 'read_url_content'
+        ? SEARCH_ONLY
+        : undefined;
+    if (reason === undefined) {
+      validateAntigravityToolArguments('search_web', args);
+    }
+
+    return {
+      step,
+      decision: reason === undefined ? { decision: 'allow' } : { decision: 'deny', reason },
+      revalidate: () => Promise.resolve(),
+    };
+  }
+
   let target: unknown;
   let directory = false;
   let writable = false;
@@ -296,7 +327,7 @@ export async function prepareAntigravityPermission(
   const name = typeof tool.name === 'string' ? tool.name : '';
   const file = Object.hasOwn(antigravityFileTools, name) ? antigravityFileTools[name] : undefined;
   if (file && (!file.writable || context.writable)) {
-    validateAntigravityFileArguments(name, args);
+    validateAntigravityToolArguments(name, args);
     target = args[file.path];
     const reads = name === 'read_file' || name === 'view_file';
     if (reads && describesTool(context, target)) {

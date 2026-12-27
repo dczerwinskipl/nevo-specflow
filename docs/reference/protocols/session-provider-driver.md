@@ -72,7 +72,8 @@ consumes an exact Engine settlement receipt without sending native input; resour
 by the operation's process owner and runs exactly once, including after partial startup.
 
 Invocation = {sessionId, turnId, invocationId, request, selection, executionContext,
-providerContext?, beforeDispatch?}. `request` carries canonical user text, not spec/workflow
+providerContext?, beforeDispatch?, webAllowed?}. `webAllowed: false` takes the web tools of the
+provider from the Turn; without the field the Turn may use them. `request` carries canonical user text, not spec/workflow
 transition authority. Selection = {providerId, mode, providerModeId?, modelId?, effort?}; start
 overrides are already validated and captured. `executionContext` is trusted composition input:
 `{kind:'no-effects'}` for the mock, `read-only` with a verified workspace and temporary root, or

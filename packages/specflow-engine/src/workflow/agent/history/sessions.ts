@@ -23,6 +23,8 @@ export interface AgentSessionOrigin {
   readonly task?: { readonly id: string; readonly title: string };
   /** The latest agent attempt that worked in the Session (its `attemptId`), when recorded. */
   readonly latestAttemptId?: string;
+  /** The archetype of the latest agent attempt that worked in the Session, when it had one. */
+  readonly latestArchetype?: string;
 }
 
 /**
@@ -31,6 +33,7 @@ export interface AgentSessionOrigin {
  */
 interface SessionAttemptRecord {
   readonly sessionId: string;
+  readonly archetype?: string;
   readonly subject: WorkflowSubject;
   readonly step: { readonly id: string; readonly title: string };
   readonly attempt: number;
@@ -57,7 +60,7 @@ async function sessionAttemptRecords(
       definitionOfRun(workflow.catalogue, run) ?? workflow.catalogue.workflow(run.workflow.id);
     for (const record of run.attempts) {
       const actor = record.actor;
-      const sessionId = actor?.class === 'agent' ? actor.details.sessionId : undefined;
+      const { sessionId, archetype } = actor?.class === 'agent' ? actor.details : {};
       if (sessionId === undefined) {
         continue;
       }
@@ -65,6 +68,7 @@ async function sessionAttemptRecords(
       const binding = agentAttemptBindingOf(record);
       records.push({
         sessionId,
+        ...(archetype !== undefined ? { archetype } : {}),
         subject,
         step: {
           id: record.step,
@@ -106,11 +110,17 @@ export function readAgentSessionOrigins(
   return runReadRequest(async () => {
     const found = new Map<string, SessionAttemptRecord>();
     const latest = new Map<string, { readonly attemptId: string; readonly startedAt: string }>();
+    const worked = new Map<string, SessionAttemptRecord>();
     for (const record of await sessionAttemptRecords(workflow, specId)) {
       const { sessionId, binding } = record;
       const newest = latest.get(sessionId);
       if (binding && (!newest || newest.startedAt <= record.startedAt)) {
         latest.set(sessionId, { attemptId: binding.attemptId, startedAt: record.startedAt });
+      }
+
+      const last = worked.get(sessionId);
+      if (last === undefined || last.startedAt <= record.startedAt) {
+        worked.set(sessionId, record);
       }
 
       const known = found.get(sessionId);
@@ -122,9 +132,17 @@ export function readAgentSessionOrigins(
     return new Map(
       [...found].map(([sessionId, { subject, step, attempt, task }]) => {
         const attemptId = latest.get(sessionId)?.attemptId;
-        const origin: AgentSessionOrigin = { subject, step, attempt, ...(task ? { task } : {}) };
+        const archetype = worked.get(sessionId)?.archetype;
+        const origin: AgentSessionOrigin = {
+          subject,
+          step,
+          attempt,
+          ...(task ? { task } : {}),
+          ...(attemptId ? { latestAttemptId: attemptId } : {}),
+          ...(archetype !== undefined ? { latestArchetype: archetype } : {}),
+        };
 
-        return [sessionId, attemptId ? { ...origin, latestAttemptId: attemptId } : origin];
+        return [sessionId, origin];
       }),
     );
   });

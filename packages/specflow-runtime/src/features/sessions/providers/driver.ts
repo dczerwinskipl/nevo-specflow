@@ -100,6 +100,11 @@ export interface Invocation {
    * tool names (`turn-artifacts/tools.ts`); they refuse everything once the Turn ended.
    */
   artifacts?: TurnArtifacts;
+  /**
+   * Whether the agent may search the web and read public pages in this Turn, in every work mode:
+   * the project's switch and its role's (`sessions.web.enabled`, `webAccess`). Absent: it may.
+   */
+  webAllowed?: boolean;
   beforeDispatch?: () => Promise<void>;
   /**
    * Durably records the native-stop evidence of the invocation's provider process; a driver passes

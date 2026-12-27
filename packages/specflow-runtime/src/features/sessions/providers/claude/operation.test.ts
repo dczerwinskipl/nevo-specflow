@@ -410,6 +410,61 @@ describe('artifacts of a Claude Turn', () => {
   });
 });
 
+describe('pages a Claude Turn opens', () => {
+  const fetched = (id: string, url: string) => ({
+    type: 'control_request',
+    request_id: id,
+    request: {
+      subtype: 'can_use_tool',
+      tool_name: 'WebFetch',
+      tool_use_id: 'tool-' + id,
+      input: { url, prompt: 'Read it' },
+    },
+  });
+  const answersOf = (f: ReturnType<typeof fixture>) =>
+    f.sent.flatMap((frame) =>
+      frame.type === 'control_response' ? [(frame.response as { response: object }).response] : [],
+    );
+
+  it('are judged by their address without a question to the owner', async () => {
+    const f = fixture();
+    await f.ready();
+    f.push(fetched('public', 'https://93.184.215.14/'));
+    f.push(fetched('local', 'http://127.0.0.1:4777/'));
+    await vi.waitFor(() => expect(answersOf(f)).toHaveLength(2));
+    f.result();
+    await f.operation.done;
+
+    expect(answersOf(f)).toEqual([
+      { behavior: 'allow', updatedInput: { url: 'https://93.184.215.14/', prompt: 'Read it' } },
+      {
+        behavior: 'deny',
+        message: expect.stringContaining('this computer or a private network') as string,
+      },
+    ]);
+    expect(f.facts.some((fact) => fact.kind === 'interaction')).toBe(false);
+    expect(f.facts.at(-1)).toEqual({ kind: 'outcome', outcome: 'completed' });
+  });
+
+  it('are refused in a Turn without the web, which registers no hook for them', async () => {
+    const f = fixture('stopped', {
+      invocation: {
+        webAllowed: false,
+        selection: { providerId: 'claude', mode: 'workspace-write', providerModeId: 'dontAsk' },
+      },
+    });
+    await f.ready();
+    f.push(fetched('public', 'https://93.184.215.14/'));
+    await vi.waitFor(() => expect(answersOf(f)).toHaveLength(1));
+    f.result();
+    await f.operation.done;
+
+    expect(f.sent[0]).toMatchObject({ request: { subtype: 'initialize' } });
+    expect(f.sent[0]!.request).not.toHaveProperty('hooks');
+    expect(answersOf(f)).toEqual([expect.objectContaining({ behavior: 'deny' })]);
+  });
+});
+
 describe('Claude bidirectional operation', () => {
   const unsupported =
     claudeLoss.rejected +

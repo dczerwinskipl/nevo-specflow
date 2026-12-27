@@ -7894,12 +7894,16 @@
       "file": "docs/product/specflow/ui/specification-ci.md",
       "read_when": [
         "changing the CI/CD page of a Specification at /specs/:specId/ci",
+        "changing how the CI/CD page says whether a pull request can be merged",
+        "changing how a pull request is merged or marked as ready, or what a merge that got no answer says",
+        "changing what the CI/CD page offers after a merge",
         "changing which checks are shown or folded, or how a failed check names its error",
         "changing when the UI reads pull requests or checks from the Git host again"
       ],
-      "summary": "The CI/CD page of one Specification: when it is in the navigation, the select for the pull request, the result with its bar, the checks that always show and the folded ones, the error of a failed check, the note about unpushed code, what an unreachable host, a limit or a missing sign-in look like, the hint about CI runs for specs/ alone, and when the page reads again.",
+      "summary": "The CI/CD page of one Specification: when it is in the navigation, the select for the pull request, the result with its bar, the line that says whether it can be merged, the merge with its confirmation and results, what is next after it, the checks that always show and the folded ones, the error of a failed check, the note about unpushed code, what an unreachable host, a limit or a missing sign-in look like, the hint about CI runs for specs/ alone, and when the page reads again.",
       "related": [
         "adr.0046-pull-requests-of-the-git-host",
+        "adr.0048-what-the-git-host-merges",
         "product.specflow.ui.specification-repository",
         "product.specflow.ui.application-navigation-and-auth"
       ],
@@ -8006,12 +8010,14 @@
         "changing the Repository page of a Specification at /specs/:specId/repository",
         "changing fetch, push, pull or the diverged panel on the Repository page",
         "changing the pull requests shown on the Repository page",
+        "changing the dialog that creates a pull request, or what its answers say",
         "changing the branch update flow, its conflicts, dialogs, recovery or the branch commit history"
       ],
       "summary": "The Repository page of one Specification: its sections (Repository & checkout, Branch status, Pull requests, Remote, Working tree) in one column or two from 1 040 px, View branch changes and View incoming changes, the branch commit history behind the header's history control, the project's Git remote (fetch, push, pull, a branch that diverged), and the branch update flow shown in Branch status: the preview and its blockers, Update branch and Update from start point, conflicts with Resolve with agent or Resolve locally, the Engine's checks and the owner's review, Continue, Abort, Stop agent & abort, recovery and the result.",
       "related": [
         "adr.0044-git-remote",
         "adr.0046-pull-requests-of-the-git-host",
+        "adr.0048-what-the-git-host-merges",
         "product.specflow.ui.specification-ci",
         "adr.0038-specification-branch-update",
         "reference.cli.specflow-specification-commands",

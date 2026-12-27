@@ -854,6 +854,31 @@ describe('a result that waits for the owner', () => {
     );
   });
 
+  it('says that Confirm and Reject wait also when the owner has to commit the files', async () => {
+    const failed = confirmationWithCommit('failed');
+    const unavailable = {
+      reason: 'attempt-commit-failed',
+      code: 'MANUAL_COMMIT_CONFLICT',
+    } as const;
+    const waiting = { ...failed.actions.confirm!, unavailable };
+    renderNow(
+      'confirmation',
+      { history: never },
+      {
+        projection: {
+          ...failed,
+          actions: { ...failed.actions, confirm: waiting, reject: waiting },
+        },
+      },
+    );
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain(
+      'Confirm and Reject wait for this commit. ' + 'Review and commit the files · Open repository',
+    );
+    expect(alert.textContent).not.toContain('Fix the cause');
+  });
+
   it('says why Confirm cannot enter a wait step while Tasks are undecided, and keeps Reject', () => {
     const base = confirmationWithCommit('committed');
     renderNow(

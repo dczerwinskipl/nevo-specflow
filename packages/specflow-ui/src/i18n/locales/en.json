@@ -4163,6 +4163,7 @@
       "stays_other": "These {{count}} files stay uncommitted, and Close lists them until they are committed.",
       "blocksNext": "Until then Run with agent cannot start {{next}}: an agent starts only from a committed checkout.",
       "blocksAgent": "Until then Run with agent cannot start the next step: an agent starts only from a committed checkout.",
+      "confirmWaits": "Confirm and Reject wait for this commit.",
       "blocksConfirm": "Confirm and Reject wait for this commit. Fix the cause, then Retry commit.",
       "stalled": "The commit has not finished. If it does not finish by itself, Retry commit makes it now; Confirm and Reject wait for it.",
       "commitYourself": "Review and commit the files",

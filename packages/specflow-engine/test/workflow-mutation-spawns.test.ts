@@ -139,10 +139,10 @@ describe('workflow mutation Git process budget (per operation)', () => {
     roots.push(dirname(create.result.workspaceRoot));
 
     // Before: each check of a step proved the Project Home again (349 processes, 56 resolutions).
-    // Now 197 / 46: what remains is one proof per step and per lock admission, and the
-    // repository reads the steps need.
+    // Now about 200 / 47: what remains is one proof per step (the prepared commit is one) and per lock
+    // admission, and the repository reads the steps need.
     expect(create.spawns.length).toBeLessThanOrEqual(205);
-    expect(worktreeLists(create.spawns)).toBeLessThanOrEqual(46);
+    expect(worktreeLists(create.spawns)).toBeLessThanOrEqual(47);
   }, 240_000);
 
   it('proves each checkout once per Specification lookup, also outside an operation', async () => {

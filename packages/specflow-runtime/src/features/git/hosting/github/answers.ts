@@ -113,7 +113,10 @@ export type PullRequest = Static<typeof PullRequestSchema>;
 export const ListAnswerSchema = Type.Object({
   repository: Type.Union([
     Type.Null(),
-    Type.Record(Type.String(), Type.Object({ nodes: Type.Array(PullRequestSchema) })),
+    Type.Record(
+      Type.String(),
+      Type.Object({ nodes: Type.Array(Type.Union([PullRequestSchema, Type.Null()])) }),
+    ),
   ]),
 });
 

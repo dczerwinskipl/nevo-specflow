@@ -148,6 +148,15 @@ describe('reads of the Git host', () => {
     expect(await reads.details(target, 7)).toEqual({ readAt: '2026-12-26T12:00:00.000Z' });
   });
 
+  it('fail for a branch the host could not read, which the overview leaves out', async () => {
+    const { reads, target, list } = setUp();
+    list.mockResolvedValue({ ok: true, value: new Map([['b', [change('b')]]]) });
+
+    expect(await reads.ofBranch(target, 'a')).toEqual({ failure: { kind: 'other' } });
+    const { value } = await reads.newest(target, ['a', 'b']);
+    expect([...value!.keys()]).toEqual(['b']);
+  });
+
   it('forget the oldest answers', async () => {
     const { reads, target, list } = setUp();
     for (let index = 0; index <= 200; index += 1) {

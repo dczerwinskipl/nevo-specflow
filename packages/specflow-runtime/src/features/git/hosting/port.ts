@@ -80,7 +80,10 @@ export interface RecognisedHost {
  */
 export interface GitHostingProvider extends RecognisedHost {
   readonly program: HostingProgram;
-  /** The change requests of each branch, newest first; a branch without one has an empty list. */
+  /**
+   * The change requests of each branch, newest first; a branch without one has an empty list. One
+   * that the host could not read is left out, so it takes nothing away from the others.
+   */
   list(
     request: HostingRequest,
     branches: readonly string[],

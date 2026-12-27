@@ -189,7 +189,13 @@ export function createHostingReads({
       read(target, ['branch', branch], MIN_AGE_MS, async (request) => {
         const result = await target.provider.list(request, [branch], BRANCH_LIMIT);
 
-        return result.ok ? { ok: true, value: result.value.get(branch) ?? [] } : result;
+        if (!result.ok) {
+          return result;
+        }
+
+        const value = result.value.get(branch);
+
+        return value ? { ok: true, value } : { ok: false, failure: { kind: 'other' } };
       }),
     details: (target, number) =>
       read(target, ['details', number], MIN_AGE_MS, (request) =>

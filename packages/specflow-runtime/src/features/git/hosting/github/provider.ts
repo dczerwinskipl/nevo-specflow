@@ -21,6 +21,8 @@ const REPOSITORY = /^[\w.-]+\/[\w.-]+$/u;
 /** A thousand checks; a commit with more is an error, not a guess. */
 const PAGES_MAX = 10;
 
+type ErrorPath = readonly (string | number)[];
+
 const failure = (kind: 'not-found' | 'other') => ({ ok: false, failure: { kind } }) as const;
 
 /** Pull requests and checks of GitHub.com, GHE.com and GitHub Enterprise Server, over GraphQL. */
@@ -60,7 +62,7 @@ export function gitHubProvider(now: () => number = Date.now): GitHostingProvider
       }
 
       const change = changeRequestOf(pull, request.repository);
-      const checks = pageOf(pull, errors);
+      const checks = pageOf(pull, errors, ['repository', 'pullRequest']);
       if (checks === 'unreadable') {
         return { ok: true, value: { change } };
       }
@@ -141,15 +143,22 @@ export function gitHubProvider(now: () => number = Date.now): GitHostingProvider
         }
 
         for (const [index, branch] of asked.entries()) {
+          const alias = `b${String(index)}`;
+          const nodes = data.repository[alias]?.nodes ?? [];
+          // Which one is the newest cannot be said; the other branches can.
+          if (nodes.includes(null)) {
+            continue;
+          }
+
           const changes: HostedChangeRequest[] = [];
-          for (const pull of data.repository[`b${String(index)}`]?.nodes ?? []) {
+          for (const [place, pull] of nodes.entries()) {
             // A fork can have a branch of the same name.
-            if (pull.isCrossRepository) {
+            if (!pull || pull.isCrossRepository) {
               continue;
             }
 
             const change = changeRequestOf(pull, request.repository);
-            const checks = pageOf(pull, errors);
+            const checks = pageOf(pull, errors, ['repository', alias, 'nodes', place]);
             if (checks === 'unreadable') {
               changes.push(change);
             } else if (checks.next === undefined) {
@@ -157,11 +166,11 @@ export function gitHubProvider(now: () => number = Date.now): GitHostingProvider
               changes.push({ ...change, ci });
             } else {
               const whole = await read(request, pull.number);
-              if (!whole.ok) {
+              if (!whole.ok && whole.failure.kind !== 'other') {
                 return whole;
               }
 
-              changes.push(whole.value?.change ?? change);
+              changes.push((whole.ok ? whole.value?.change : undefined) ?? change);
             }
           }
 
@@ -174,12 +183,16 @@ export function gitHubProvider(now: () => number = Date.now): GitHostingProvider
   };
 }
 
+/** Whether `path` leads to the part of the answer at `place`, into it or to something around it. */
+const concerns = (path: ErrorPath, place: ErrorPath): boolean =>
+  place.every((part, index) => index >= path.length || path[index] === part);
+
 /**
  * Whether an error at `path` left out checks or the rules that require them. An error at
  * `branchProtectionRule` does not count: only administrators may read it, and `refUpdateRule` says the
  * same to the others.
  */
-function hidesChecks(path: readonly (string | number)[]): boolean {
+function hidesChecks(path: ErrorPath): boolean {
   return (
     path.at(-1) === 'baseRef' ||
     ['commits', 'rules', 'refUpdateRule'].some((part) => path.includes(part))
@@ -194,12 +207,13 @@ function repositoryVariables({ repository: { path } }: HostingRequest) {
 }
 
 /**
- * The checks an answer has for the newest commit. `unreadable` when GitHub left out any of them, or
+ * The checks an answer has for the newest commit of the pull request at `place`. `unreadable` when GitHub left out any of them, or
  * which of them are required: a result without that could be a false "passed".
  */
 function pageOf(
   pull: PullRequest,
   errors: AnswerErrors,
+  place: ErrorPath,
 ):
   | 'unreadable'
   | {
@@ -212,7 +226,7 @@ function pageOf(
   const contexts = commit?.statusCheckRollup?.contexts;
   if (
     newest === null ||
-    errors.some(({ path }) => hidesChecks(path ?? [])) ||
+    errors.some(({ path }) => concerns(path ?? [], place) && hidesChecks(path ?? [])) ||
     contexts?.nodes.includes(null)
   ) {
     return 'unreadable';

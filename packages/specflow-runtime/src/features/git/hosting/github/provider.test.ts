@@ -388,6 +388,31 @@ describe('the pull requests of branches', () => {
       { ci: { result: 'failed', total: 2 } },
     ]);
   });
+
+  it('keep their results when the checks or the whole of another one cannot be read', async () => {
+    const body = list(
+      [pull([run('build')])],
+      [pull([run('build')]), pull(null, { number: 7 })],
+      [null as unknown as object],
+      [pull([run('one')], {}, { hasNextPage: true, endCursor: 'x' })],
+    );
+    const errors = [
+      { type: 'FORBIDDEN', path: ['repository', 'b1', 'nodes', 1, 'commits', 'nodes', 0] },
+      { type: 'INTERNAL', path: ['repository', 'b2', 'nodes', 0, 'commits'] },
+    ];
+    answers({ ...body, errors });
+    answers({ data: 'of another shape' });
+    const result = await provider.list(request, ['a', 'b', 'c', 'd'], 5);
+
+    const results = result.ok
+      ? [...result.value].map(([name, found]) => [name, ...found.map(({ ci }) => ci?.result)])
+      : result;
+    expect(results).toEqual([
+      ['a', 'passed'],
+      ['b', 'passed', undefined],
+      ['d', undefined],
+    ]);
+  });
 });
 
 describe('the request', () => {

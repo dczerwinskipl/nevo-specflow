@@ -2,6 +2,7 @@ import type { SpecFlowEngine } from '../../application';
 import { openVersionControl } from '../../version-control';
 import type { CommitPort } from '../../version-control/commits/port';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
+import { unfinishedGitOperationOf } from '../coordination/git-operation';
 import { listLedgerRecords, pruneLedgerRecord } from '../durable';
 import { headProbeOf } from './head-probe';
 
@@ -25,7 +26,8 @@ export interface PruneUncommittedOutcome {
  * commit): the effect that keeps the ledger equal to "what is uncommitted". Read-only Git (one
  * effective-set read per non-empty record), never a mutation, no Git at all for an empty ledger or
  * while Git is disabled. Best effort per record: a record that cannot be judged stays as it is, which
- * keeps Close refusing rather than losing the fact.
+ * keeps Close refusing rather than losing the fact. So does one whose checkout is in the middle of a Git
+ * operation: a rebase can have the changes stashed, and they come back when it ends.
  */
 export async function pruneUncommitted(
   engine: SpecFlowEngine,
@@ -54,6 +56,16 @@ export async function pruneUncommitted(
   let remaining = 0;
   for (const record of nonEmpty) {
     try {
+      if (
+        await unfinishedGitOperationOf(engine.context, {
+          workspaceId: record.workspaceId,
+          root: record.workspaceRoot,
+        })
+      ) {
+        remaining += record.entries.length;
+        continue;
+      }
+
       const outcome = await pruneLedgerRecord(
         engine.context,
         record.workspaceId,

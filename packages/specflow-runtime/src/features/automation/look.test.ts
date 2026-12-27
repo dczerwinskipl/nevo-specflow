@@ -1,4 +1,4 @@
-import { type AgentOption } from '@nevo/specflow-engine';
+import { SpecificationError, type AgentOption } from '@nevo/specflow-engine';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -43,6 +43,65 @@ describe('an attempt that ends while its agent is read', () => {
     await loop.look(SPEC);
     expect(w.attempts.map((entry) => entry.step)).toEqual(['one', 'two']);
     expect(await record()).toMatchObject({ standing: { kind: 'running', number: 1 } });
+  });
+});
+
+describe('a Git operation', () => {
+  const operation = { kind: 'rebase', startedBy: 'git' } as const;
+
+  it.each(['before the look', 'while the look reads'])(
+    'that begins %s is waited for, and nothing of its records is kept',
+    async (begins) => {
+      const w = world();
+      const loop = w.loop();
+      w.state.needs = { taskId: 'a', cause: 'decision-request', source: 'note-1' };
+      await switchOn(loop);
+      const { standing, ...before } = await record();
+      w.state.specificationReturn = 7;
+      w.state.unreadable = new SpecificationError('SPEC_NOT_FOUND', 'none');
+      if (begins === 'before the look') {
+        w.state.gitOperation = operation;
+      } else {
+        w.state.onRead = () => {
+          w.state.gitOperation = operation;
+        };
+      }
+
+      for (let look = 0; look < 4; look += 1) {
+        await loop.look(SPEC);
+      }
+
+      const { standing: waits, ...during } = await record();
+      expect(during).toEqual(before);
+      expect(waits).toMatchObject({
+        number: standing!.number + 1,
+        kind: 'waiting',
+        cause: 'git-operation-in-progress',
+      });
+      expect(w.failures).toEqual([]);
+
+      Object.assign(w.state, {
+        specificationReturn: 0,
+        unreadable: undefined,
+        gitOperation: undefined,
+        onRead: undefined,
+        needs: undefined,
+      });
+      await loop.look(SPEC);
+      expect(w.sent).toHaveLength(1);
+      expect(await record()).toMatchObject({ state: 'on', standing: { kind: 'running' } });
+    },
+  );
+
+  it('leaves the record of a paused automation as it is', async () => {
+    const w = world();
+    const loop = w.loop();
+    await switchOn(loop);
+    const paused = await pause(loop);
+    w.state.gitOperation = operation;
+    w.state.unreadable = new SpecificationError('SPEC_NOT_FOUND', 'none');
+    await loop.look(SPEC);
+    expect(await record()).toEqual(paused);
   });
 });
 

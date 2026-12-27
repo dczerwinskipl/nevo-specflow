@@ -2,7 +2,10 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import type { SpecFlowEngine } from '../../application';
 import type { ResolvedProjectHome } from '../../project/home/home';
+import { runReadRequest } from '../../project/request-verification-memo';
+import { resolveSpecWorkspaceId } from '../../project/workspace/registry/registry';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import { openBranchUpdateOf } from '../branch-update/journal-store';
 import { BranchUpdateError } from '../branch-update/model';
@@ -30,18 +33,22 @@ export interface UnfinishedGitOperation {
  * changed files: `undefined` when there is none, or with Git off. While there is one no agent that
  * can write starts (`admitAgentTurn`, `admitWorkspaceExecution`; only the resolver of SpecFlow's own
  * update does), Git refuses every commit, and Close waits. Lock-free; starts no Git process.
+ *
+ * The working tree can hold older records meanwhile, records with conflict markers or none, so nothing
+ * that is kept is decided from them. That holds for the Git policy of the project too: one that cannot
+ * be read during an operation counts as Git on.
  */
 export async function unfinishedGitOperationOf(
   context: ResolvedProjectHome,
   workspace: { readonly workspaceId: string; readonly root: string },
 ): Promise<UnfinishedGitOperation | undefined> {
-  if (!(await readProjectGitPolicy(context)).policy.enabled) {
+  const found = await operationIn(workspace.root);
+  if (found === undefined || !(await isGitOn(context))) {
     return undefined;
   }
 
-  const found = await operationIn(workspace.root);
-  if (found?.kind !== 'merge') {
-    return found && { ...found, startedBy: 'git' };
+  if (found.kind !== 'merge') {
+    return { ...found, startedBy: 'git' };
   }
 
   // An update records itself before its merge starts and settles after it is gone.
@@ -54,6 +61,28 @@ export async function unfinishedGitOperationOf(
 
   return still && { ...still, startedBy: 'git' };
 }
+
+/**
+ * {@link unfinishedGitOperationOf} of the checkout of a Specification, for a reader in the background
+ * that keeps what it reads. The registry names the checkout, never the records of the Specification:
+ * an operation can have taken those away.
+ */
+export async function specificationGitOperationOf(
+  engine: SpecFlowEngine,
+  specId: string,
+): Promise<UnfinishedGitOperation | undefined> {
+  const registry = await runReadRequest(() => engine.readRegistry());
+  const workspaceId = resolveSpecWorkspaceId(registry, specId);
+  const workspace = registry.workspaces.find((item) => item.workspaceId === workspaceId);
+
+  return workspace && unfinishedGitOperationOf(engine.context, workspace);
+}
+
+const isGitOn = async (context: ResolvedProjectHome): Promise<boolean> =>
+  readProjectGitPolicy(context).then(
+    ({ policy }) => policy.enabled,
+    () => true,
+  );
 
 const NAMES: Readonly<Record<GitOperationKind, string>> = {
   merge: 'a merge',

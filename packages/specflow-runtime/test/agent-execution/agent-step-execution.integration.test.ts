@@ -26,6 +26,7 @@ import {
   openAgentAttempts,
   ProjectControlLockError,
   restoreSecuredWork,
+  specificationGitOperationOf,
   startSpecificationExecution,
   type OwnerActor,
 } from '@nevo/specflow-engine';
@@ -95,6 +96,8 @@ async function project() {
   await mkdir(join(checkout, '.nevo'));
   await writeFile(join(checkout, '.gitignore'), '.nevo/local/\n');
   await writeFile(join(checkout, '.nevo/config.yaml'), 'runtime: {}\ngit:\n  enabled: true\n');
+  git('add', '.');
+  git('commit', '-qm', 'project');
   const specId = randomUUID();
   const dir = join(checkout, 'specs', 'active', 'hand');
   await mkdir(dir, { recursive: true });
@@ -803,7 +806,8 @@ it('judges a start as the Engine does when it restores secured work: its files, 
   expect(await readFile(join(checkout, profile), 'utf8')).toBe('# Restored planner\n');
 }, 180_000);
 
-it('automation takes a Task through a return from review, a return by the owner and the review that passes', async () => {
+/** {@link project} with the approved Task `api`, whose agents have a provider; everything is committed. */
+async function projectWithTask() {
   const { checkout, specId, engine } = await project();
   for (const role of ['implementer', 'reviewer']) {
     const file = join(checkout, `.nevo/definitions/agent-archetype/${role}.yaml`);
@@ -844,6 +848,11 @@ it('automation takes a Task through a return from review, a return by the owner 
   execFileSync('git', ['add', '-A'], { cwd: checkout, windowsHide: true });
   execFileSync('git', ['commit', '-qm', 'task'], { cwd: checkout, windowsHide: true });
 
+  return { checkout, specId, engine };
+}
+
+it('automation takes a Task through a return from review, a return by the owner and the review that passes', async () => {
+  const { checkout, specId, engine } = await projectWithTask();
   // Each agent proposes the next of these results.
   const results = [
     { step: 'implement', stepAttempt: 1 },
@@ -907,6 +916,7 @@ it('automation takes a Task through a return from review, a return by the owner 
       leaveToOwner: () => Promise.reject(new Error('no decision to carry out')),
     },
     changesDigest: (id) => readCheckoutChangesDigest(engine, id),
+    gitOperation: (id) => specificationGitOperationOf(engine, id),
     authorizePrincipal: () => ({ can: () => true }) as unknown as RequestAuthorization,
     onFailure: (_specId, error) => failures.push(error),
   });
@@ -964,4 +974,134 @@ it('automation takes a Task through a return from review, a return by the owner 
   expect(attempts).toMatchObject(
     results.map(({ step, stepAttempt }) => ({ step, attempt: stepAttempt })).reverse(),
   );
+}, 180_000);
+
+it('automation judges no records of an unfinished Git operation and goes on by itself after it', async () => {
+  const { checkout, specId, engine } = await projectWithTask();
+  const run = (args: string[], env: NodeJS.ProcessEnv = {}) =>
+    execFileSync('git', args, {
+      cwd: checkout,
+      windowsHide: true,
+      stdio: 'pipe',
+      encoding: 'utf8',
+      env: { ...process.env, GIT_EDITOR: 'true', ...env },
+    }).trim();
+  const commitNamed = (subject: string) => run(['log', '-1', '--format=%H', `--grep=^${subject}$`]);
+  /** The checkout as the commit left it, in the middle of a rebase. */
+  const rebaseStoppedAt = (subject: string) => {
+    run(['rebase', '-i', commitNamed(subject)], {
+      GIT_SEQUENCE_EDITOR: 'f() { (echo break; cat "$1") > "$1.new" && mv "$1.new" "$1"; }; f',
+    });
+  };
+
+  const record = 'specs/active/hand/.execution/specification.yaml';
+  const operations = {
+    'a rebase before the Tasks exist': {
+      begin: () => rebaseStoppedAt('roles'),
+      end: () => run(['rebase', '--continue']),
+    },
+    'a rebase before the run starts': {
+      begin: () => rebaseStoppedAt('definitions'),
+      end: () => run(['rebase', '--continue']),
+    },
+    'a rebase before the Specification exists': {
+      begin: () => rebaseStoppedAt('project'),
+      end: () => run(['rebase', '--continue']),
+    },
+    'a merge with a conflict in the record of the run': {
+      begin: () => {
+        const branch = run(['branch', '--show-current']);
+        run(['switch', '-qc', 'other', commitNamed('roles')]);
+        execFileSync(process.execPath, ['-e', `fs.writeFileSync('${record}', 'other: run')`], {
+          cwd: checkout,
+        });
+        run(['commit', '-qam', 'other run']);
+        run(['switch', '-q', branch]);
+        expect(() => run(['merge', 'other'])).toThrow();
+        expect(run(['diff', '--name-only', '--diff-filter=U'])).toBe(record);
+      },
+      end: () => {
+        run(['checkout', '--ours', record]);
+        run(['commit', '-qam', 'merge']);
+      },
+    },
+  };
+
+  let places = 0;
+  const started: string[] = [];
+  const failures: unknown[] = [];
+  const store = createFileAutomationStore(() => join(root, 'automation'));
+  const loop = createAutomationLoop({
+    store,
+    views: engineAutomationViews(() => openWorkflow(engine)),
+    // An agent that is asked to start, once per place; the start itself is tested above.
+    agents: {
+      check: () =>
+        Promise.resolve({
+          position: { step: 'implement' },
+          agent:
+            places > 0
+              ? {
+                  kind: 'available',
+                  launch: { archetype: 'implementer', provider: 'controlled', model: 'mock' },
+                }
+              : { kind: 'unavailable', reason: 'agent-limit' },
+        } as never),
+      startAgentStepExecution({ expected }) {
+        places -= 1;
+        started.push(expected.step);
+
+        return Promise.resolve({ turnId: 'turn' } as never);
+      },
+      turnAdmitted: () => Promise.resolve(),
+      turnActivity: () => Promise.resolve(undefined),
+      startedBy: () => Promise.resolve(false),
+      refusal: agentStartRefusal,
+    },
+    decisions: {
+      carryOut: () => Promise.reject(new Error('no decision to carry out')),
+      leaveToOwner: () => Promise.reject(new Error('no decision to carry out')),
+    },
+    changesDigest: (id) => readCheckoutChangesDigest(engine, id),
+    gitOperation: (id) => specificationGitOperationOf(engine, id),
+    authorizePrincipal: () => ({ can: () => true }) as unknown as RequestAuthorization,
+    onFailure: (_specId, error) => failures.push(error),
+  });
+  const automation = async () => (await store.read(specId))!;
+  for (const [name, { begin, end }] of Object.entries(operations)) {
+    const before = await store.read(specId);
+    if (before?.state !== 'on') {
+      const expectedRevision = before?.revision ?? 0;
+      await loop.set(specId, { state: 'on', tasks: ['api'], expectedRevision }, 'owner');
+    }
+
+    await loop.look(specId);
+    const { progress, revision } = await automation();
+    begin();
+    for (let look = 0; look < 3; look += 1) {
+      await loop.look(specId);
+    }
+
+    expect.soft(await automation(), name).toMatchObject({
+      state: 'on',
+      revision,
+      progress,
+      standing: { kind: 'waiting', cause: 'git-operation-in-progress' },
+    });
+    expect.soft(failures.splice(0), name).toEqual([]);
+    await expect
+      .soft(
+        loop.set(specId, { state: 'on', tasks: ['api'], expectedRevision: revision }, 'owner'),
+        name,
+      )
+      .rejects.toMatchObject({ code: 'WORKFLOW_GIT_OPERATION_IN_PROGRESS' });
+
+    end();
+    places = 1;
+    await loop.look(specId);
+    expect.soft(await automation(), name).toMatchObject({ state: 'on', revision });
+    expect.soft(started.splice(0), name).toEqual(['implement']);
+  }
+
+  loop.stop();
 }, 180_000);

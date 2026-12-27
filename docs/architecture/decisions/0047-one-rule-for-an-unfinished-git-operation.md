@@ -60,6 +60,13 @@ themselves, only for a merge, and offered actions the Engine then refused.
    and a message to an open attempt are refused.
 7. **The Git state names what waits** (`waits`, with a reason per action, and `operation`). Clients read it
    and do not derive it from the kind of the operation.
+8. **Nothing is kept from the records of an operation.** The working tree can hold older records, records with
+   conflict markers or none. Whatever runs in the background and stores what it reads asks the rule first and
+   leaves its data as it is: automation waits and refuses a change that would read the workflow, the list of
+   uncommitted changes drops no entry (a rebase can have the changes stashed), and the marks of Sessions that
+   wait for an answer about their Task stay after a restart. `specificationGitOperationOf` finds the checkout in the
+   workspace registry, not through the Specification. A Git policy that cannot be read during an operation counts
+   as Git on.
 
 SpecFlow never finishes or aborts an operation it did not start.
 
@@ -69,5 +76,11 @@ SpecFlow never finishes or aborts an operation it did not start.
   the owner's Retry commit, and the next start is refused.
 - An operation that starts between the two checks of an automated start ends it with `start-refused`, which
   the owner continues. An operation that was there before is only waited for.
+- Screens still read the records as they are in the working tree, so during a rebase they can show an older state
+  or no Specification.
+- A project configuration that is older in the working tree and has Git off there switches the rule off until the
+  operation goes on.
+- The Turn of an agent that already worked is finalized from the working tree also during an operation. Git
+  refuses a rebase while the attempt has uncommitted files, so this concerns only a rebase with `--autostash`.
 - An agent the owner runs in their own terminal is outside SpecFlow and is not held.
 - Restoring secured work is not guarded by this rule.

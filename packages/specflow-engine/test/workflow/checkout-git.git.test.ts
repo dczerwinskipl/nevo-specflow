@@ -7,7 +7,7 @@
 // keeps the state readable and makes every saved file one group (#259).
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
-import { mkdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import { expect, it } from 'vitest';
@@ -208,6 +208,12 @@ it('tells the Git operations apart that a checkout and a linked worktree can be 
     const now = () => unfinishedGitOperationOf(engine.context, { workspaceId: 'any', root: cwd });
     at(cwd, 'merge', second);
     expect(await now()).toEqual({ kind: 'merge', startedBy: 'git' });
+    // The operation can have left conflict markers in the configuration too.
+    const config = resolve(root, '.nevo/config.yaml');
+    const before = await readFile(config);
+    await writeFile(config, '<<<<<<< HEAD\ngit:\n=======\n');
+    expect(await now()).toEqual({ kind: 'merge', startedBy: 'git' });
+    await writeFile(config, before);
     at(cwd, 'merge', '--abort');
 
     for (const backend of ['--merge', '--apply']) {

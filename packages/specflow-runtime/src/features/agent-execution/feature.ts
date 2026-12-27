@@ -7,6 +7,7 @@ import {
   settleAbandonedAgentTurn,
   deriveAgentScope,
   finalizeAgentAttempt,
+  gitOperationRemedy,
   openAgentAttempts,
   openWorkflow,
   readAgentSessionOrigins,
@@ -17,6 +18,7 @@ import {
   DocumentError,
   recoverAgentAttempts,
   recoverOwnerCommits,
+  specificationGitOperationOf,
   type AgentWriteActor,
   type AgentWriteScope,
   type OpenWorkflowOptions,
@@ -476,8 +478,15 @@ export function createAgentExecutionFeature(
           await syncTaskChangeMarks({
             marked: () => coordinator.store.call<MarkedSession[]>({ op: 'task-change-sessions' }),
             openJournals: async () => (await attempts.journal.listActive()).journals,
-            waitsOf: (specId) =>
-              readAgentTaskChangeWaits(attempts.workflow, attempts.journal, specId),
+            waitsOf: async (specId) => {
+              // The records in the working tree may not show the attempt that waits.
+              const operation = await specificationGitOperationOf(engine, specId);
+              if (operation) {
+                throw new Error(gitOperationRemedy(operation));
+              }
+
+              return readAgentTaskChangeWaits(attempts.workflow, attempts.journal, specId);
+            },
             announce: (sessionId, waits) =>
               coordinator.attemptChanged(sessionId, () => Promise.resolve(waits)),
             unreadable: (specId, error) =>

@@ -21,6 +21,7 @@ export {
   GIT_OPERATION_IN_PROGRESS,
   gitOperationName,
   gitOperationRemedy,
+  specificationGitOperationOf,
   unfinishedGitOperationOf,
   type UnfinishedGitOperation,
 } from './specs/coordination/git-operation';

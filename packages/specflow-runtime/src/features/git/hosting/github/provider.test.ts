@@ -50,9 +50,9 @@ const sent = (index = 0) => {
 };
 
 /** The one pull request GitHub answers, read with its checks. */
-async function read(pullRequest: object, errors?: readonly object[]) {
-  answers(details(pullRequest, errors));
-  const result = await provider.read(request, 540);
+async function read(pullRequest: object, errors?: readonly object[], repository?: object) {
+  answers(details(pullRequest, errors, repository));
+  const result = await provider.read(request, 540, 'feature/a');
   if (!result.ok || result.value === undefined) {
     throw new Error(JSON.stringify(result));
   }
@@ -61,7 +61,7 @@ async function read(pullRequest: object, errors?: readonly object[]) {
 }
 
 const failureOf = async () => {
-  const result = await provider.read(request, 540);
+  const result = await provider.read(request, 540, 'feature/a');
 
   return result.ok ? undefined : result.failure;
 };
@@ -74,6 +74,7 @@ describe('a pull request', () => {
         url: 'https://evil.example.com',
         state: 'MERGED',
         closedAt: '2026-12-26T18:00:00Z',
+        mergeCommit: { oid: 'c'.repeat(40) },
       }),
     );
 
@@ -91,15 +92,19 @@ describe('a pull request', () => {
       branch: 'feature/a',
       headCommit: HEAD,
       baseCommit: 'b'.repeat(40),
+      mergeCommit: 'c'.repeat(40),
     });
   });
 
-  it('is not found when there is none, when a fork brings it, or without the repository', async () => {
+  it('is not found when there is none, when a fork or another branch brings it, or without the repository', async () => {
     answers(details(null, [{ type: 'NOT_FOUND', path: ['repository', 'pullRequest'] }]));
-    expect(await provider.read(request, 540)).toEqual({ ok: true, value: undefined });
+    expect(await provider.read(request, 540, 'feature/a')).toEqual({ ok: true, value: undefined });
 
     answers(details(pull([], { isCrossRepository: true })));
-    expect(await provider.read(request, 540)).toEqual({ ok: true, value: undefined });
+    expect(await provider.read(request, 540, 'feature/a')).toEqual({ ok: true, value: undefined });
+
+    answers(details(pull([], { headRefName: 'feature/b' })));
+    expect(await provider.read(request, 540, 'feature/a')).toEqual({ ok: true, value: undefined });
 
     answers({ data: { repository: null }, errors: [{ type: 'NOT_FOUND', path: ['repository'] }] });
     expect(await failureOf()).toEqual({ kind: 'not-found' });
@@ -304,12 +309,196 @@ describe('checks', () => {
   it('are read whole when there are more than one page', async () => {
     answers(details(pull([run('one')], {}, { hasNextPage: true, endCursor: 'next' })));
     answers(details(pull([failedRun('two')])));
-    const result = await provider.read(request, 540);
+    const result = await provider.read(request, 540, 'feature/a');
 
     expect(result).toMatchObject({
       value: { change: { ci: { result: 'failed', total: 2 } }, checks: [{ name: 'one' }, {}] },
     });
     expect(sent(1).variables).toMatchObject({ number: 540, after: 'next' });
+  });
+});
+
+describe('the merge', () => {
+  /** One required check, passed. */
+  const passed = [run('build', { isRequired: true })];
+  const mergeOf = async (fields: object, repository?: object) =>
+    (await read(pull(passed, fields), undefined, repository)).change.merge;
+  const blocked = (baseRef: object, fields: object = {}) =>
+    mergeOf({
+      mergeStateStatus: 'BLOCKED',
+      baseRef: { ...base.ruleset('build'), ...baseRef },
+      ...fields,
+    });
+
+  it('is ready with the title of the commit GitHub would make', async () => {
+    const { change } = await read(
+      pull(passed, { squashTitle: 'feat: add\n a page (#540)', baseRef: base.ruleset('build') }),
+    );
+
+    expect(change).toMatchObject({
+      headline: 'ready',
+      merge: {
+        state: 'ready',
+        blockers: [],
+        headCommit: HEAD,
+        base: 'main',
+        methods: [{ method: 'squash', commitTitle: 'feat: add a page (#540)' }],
+        defaultMethod: 'squash',
+        commits: 5,
+        via: 'merge',
+      },
+    });
+  });
+
+  it.each([
+    ['CLEAN', { state: 'ready' }],
+    ['HAS_HOOKS', { state: 'ready' }],
+    // The status of a service that waits for a person makes it UNSTABLE for ever.
+    ['UNSTABLE', { state: 'ready' }],
+    ['BLOCKED', { state: 'blocked', blockers: [{ kind: 'other' }] }],
+    ['BEHIND', { state: 'blocked', blockers: [{ kind: 'behind' }] }],
+    ['DIRTY', { state: 'blocked', blockers: [{ kind: 'conflict' }] }],
+    ['UNKNOWN', { state: 'checking' }],
+    ['A_NEW_ONE', { state: 'checking' }],
+  ])('with the status %s of GitHub is %j', async (mergeStateStatus, merge) => {
+    expect(await mergeOf({ mergeStateStatus })).toMatchObject(merge);
+  });
+
+  it('that GitHub allows is allowed also when CI has not passed', async () => {
+    const optional = async (fields: object) =>
+      (await read(pull([run('build', fields)], { mergeStateStatus: 'UNSTABLE' }))).change.merge;
+
+    expect(await optional({ conclusion: 'FAILURE' })).toMatchObject({
+      state: 'allowed-without-ci',
+      ci: 'failed',
+    });
+    expect(await optional({ status: 'IN_PROGRESS', conclusion: null })).toMatchObject({
+      state: 'allowed-without-ci',
+      ci: 'unfinished',
+    });
+  });
+
+  it('is behind where a rule asks for an up to date branch, also under BLOCKED', async () => {
+    const compare = { behindBy: 4 };
+    const strict = {
+      rules: { nodes: [{ parameters: { strictRequiredStatusChecksPolicy: true } }] },
+    };
+    const classic = {
+      branchProtectionRule: { requiresStatusChecks: true, requiresStrictStatusChecks: true },
+    };
+
+    for (const rule of [strict, classic]) {
+      expect(await blocked({ ...rule, compare })).toMatchObject({
+        blockers: [{ kind: 'behind', commits: 4 }],
+      });
+    }
+
+    expect(await blocked({ compare })).toMatchObject({ blockers: [{ kind: 'other' }] });
+  });
+
+  it('waits for the approvals the rules ask for', async () => {
+    const reviewDecision = 'REVIEW_REQUIRED';
+    const latestOpinionatedReviews = { nodes: [{ state: 'APPROVED' }, { state: 'DISMISSED' }] };
+    const fields = { reviewDecision, latestOpinionatedReviews };
+    const asked = (requiredApprovingReviewCount: number) => ({
+      rules: { nodes: [{ parameters: { requiredApprovingReviewCount } }] },
+    });
+
+    expect(await blocked(asked(2), fields)).toMatchObject({
+      blockers: [{ kind: 'review', approvals: { given: 1, required: 2 } }],
+    });
+    // Enough approved: the review of a code owner is missing.
+    expect((await blocked(asked(1), fields))!.blockers).toEqual([{ kind: 'review' }]);
+    expect(await blocked({}, { reviewDecision: 'CHANGES_REQUESTED' })).toMatchObject({
+      blockers: [{ kind: 'changes-requested' }],
+    });
+  });
+
+  it('waits for conversations only where they have to be resolved', async () => {
+    const reviewThreads = {
+      nodes: [{ isResolved: false }, { isResolved: true }, null, { isResolved: false }],
+    };
+    const rule = { rules: { nodes: [{ parameters: { requiredReviewThreadResolution: true } }] } };
+
+    expect(await blocked(rule, { reviewThreads })).toMatchObject({
+      blockers: [{ kind: 'conversations', unresolved: 2 }],
+    });
+    expect(await blocked({}, { reviewThreads })).toMatchObject({ blockers: [{ kind: 'other' }] });
+  });
+
+  it('offers the methods the repository and every rule allow', async () => {
+    const all = { squashMergeAllowed: true, mergeCommitAllowed: true, rebaseMergeAllowed: true };
+    const methods = async (nodes: readonly object[]) => {
+      const merge = await mergeOf({ baseRef: { ...base.none, rules: { nodes } } }, all);
+
+      return [merge!.defaultMethod, ...merge!.methods.map(({ method }) => method)];
+    };
+
+    expect(await methods([])).toEqual(['merge', 'squash', 'merge', 'rebase']);
+    expect(await methods([{ type: 'REQUIRED_LINEAR_HISTORY' }])).toEqual([
+      'squash',
+      'squash',
+      'rebase',
+    ]);
+    expect(
+      await methods([
+        { parameters: { allowedMergeMethods: ['REBASE', 'SQUASH'] } },
+        { parameters: { allowedMergeMethods: ['REBASE', 'MERGE'] } },
+      ]),
+    ).toEqual(['rebase', 'rebase']);
+  });
+
+  it.each([
+    [{ stack: { __typename: 'PullRequestStack' } }, { state: 'stacked' }],
+    [
+      { isMergeQueueEnabled: true, mergeQueueEntry: { position: 2 } },
+      { state: 'queued', position: 2, via: 'queue', methods: [] },
+    ],
+    [{ isMergeQueueEnabled: true }, { state: 'ready', via: 'queue', methods: [] }],
+    [{ autoMergeRequest: { enabledAt: '2026-12-26T18:00:00Z' } }, { state: 'auto' }],
+    [{ isDraft: true, mergeStateStatus: 'DRAFT' }, { blockers: [{ kind: 'draft' }] }],
+  ])('of %j is %j', async (fields, merge) => {
+    expect(await mergeOf(fields)).toMatchObject(merge);
+  });
+
+  it('is not offered to an account that may only read', async () => {
+    expect(await mergeOf({}, { viewerPermission: 'READ' })).toMatchObject({
+      state: 'not-permitted',
+      account: 'demo-dev',
+    });
+  });
+
+  it('knows a repository without checks from one whose CI has not started', async () => {
+    const without = { workflows: null };
+    const ci = async (fields: object, errors?: readonly object[], repository: object = without) =>
+      (await read(pull(null, fields), errors, repository)).change.ci!.result;
+    const reported = { statusCheckRollup: { state: 'SUCCESS' } };
+
+    expect(await ci({})).toBe('none');
+    expect(await ci({}, undefined, {})).toBe('not-started');
+    expect(await ci({ earlier: { nodes: [{ commit: reported }] } })).toBe('not-started');
+    expect(await ci({ baseRef: { ...base.none, target: reported } })).toBe('not-started');
+    expect(await ci({}, [{ type: 'FORBIDDEN', path: ['about', 'workflows'] }])).toBe('not-started');
+  });
+
+  it('keeps its checks when the branch was deleted and cannot be compared', async () => {
+    const path = ['repository', 'pullRequest', 'baseRef', 'compare'];
+    const { change } = await read(
+      pull(passed, { state: 'MERGED', baseRef: { ...base.none, compare: null } }),
+      [{ type: 'NOT_FOUND', path }],
+    );
+
+    expect(change.ci).toMatchObject({ result: 'passed' });
+    expect(change).not.toHaveProperty('merge');
+  });
+
+  it('asks an own server without the stacks it does not know', async () => {
+    for (const host of ['github.com', 'git.example.com']) {
+      answers(details(null));
+      await provider.read({ ...request, repository: { host, path: 'team/app' } }, 1, 'a');
+    }
+
+    expect([0, 1].map((index) => sent(index).query.includes('stack {'))).toEqual([true, false]);
   });
 });
 
@@ -365,7 +554,9 @@ describe('the pull requests of branches', () => {
     answers(list([pull([run('build')]), pull([], { number: 7, isCrossRepository: true })], []));
     const result = await provider.list(request, branches, 5);
 
-    expect(result.ok && [...result.value].map(([name, found]) => [name, found.length])).toEqual([
+    expect(
+      result.ok && [...result.value.branches].map(([name, found]) => [name, found.length]),
+    ).toEqual([
       ['feature/a', 1],
       ['feature/"b") { x }', 0],
     ]);
@@ -384,7 +575,7 @@ describe('the pull requests of branches', () => {
     answers(details(pull([run('one'), failedRun('two')])));
     const result = await provider.list(request, ['feature/a'], 5);
 
-    expect(result.ok && result.value.get('feature/a')).toMatchObject([
+    expect(result.ok && result.value.branches.get('feature/a')).toMatchObject([
       { ci: { result: 'failed', total: 2 } },
     ]);
   });
@@ -405,7 +596,10 @@ describe('the pull requests of branches', () => {
     const result = await provider.list(request, ['a', 'b', 'c', 'd'], 5);
 
     const results = result.ok
-      ? [...result.value].map(([name, found]) => [name, ...found.map(({ ci }) => ci?.result)])
+      ? [...result.value.branches].map(([name, found]) => [
+          name,
+          ...found.map(({ ci }) => ci?.result),
+        ])
       : result;
     expect(results).toEqual([
       ['a', 'passed'],
@@ -422,7 +616,7 @@ describe('the request', () => {
     ['git.example.com:8443', 'https://git.example.com:8443/api/graphql'],
   ])('goes to the API of %s with the token in one header', async (host, url) => {
     answers(details(null));
-    await provider.read({ repository: { host, path: 'team/app' }, token: TOKEN }, 1);
+    await provider.read({ repository: { host, path: 'team/app' }, token: TOKEN }, 1, 'feature/a');
 
     const { url: asked, init } = sent();
     expect(asked).toBe(url);
@@ -434,7 +628,9 @@ describe('the request', () => {
   it('is not sent for a path that is not a repository of GitHub', async () => {
     for (const path of ['team', 'group/team/app', 'team/app?x', 'team/..%2f']) {
       const other = { ...request, repository: { host: 'github.com', path } };
-      expect(await provider.read(other, 1)).toMatchObject({ failure: { kind: 'not-found' } });
+      expect(await provider.read(other, 1, 'feature/a')).toMatchObject({
+        failure: { kind: 'not-found' },
+      });
       expect(await provider.list(other, ['a'], 1)).toMatchObject({ ok: false });
     }
 

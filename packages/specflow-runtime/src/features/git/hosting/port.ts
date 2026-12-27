@@ -16,8 +16,11 @@ export interface HostedRepository {
 export interface HostedChangeRequest extends ChangeRequest {
   /** The branch it brings, in the same repository: a fork's are never returned. */
   readonly branch: string;
+  /** The last one, also after its branch was deleted. */
   readonly headCommit: string;
   readonly baseCommit: string;
+  /** With `merged`: the commit on the base branch that brought it, the last one of a rebase. */
+  readonly mergeCommit?: string;
 }
 
 export interface HostedCheck extends ChangeRequestCheck {
@@ -43,6 +46,17 @@ export interface HostingRequest {
   readonly repository: HostedRepository;
   /** For exactly `repository.host`. */
   readonly token: string;
+}
+
+/** The change requests of some branches of a repository. */
+export interface HostedList {
+  /** The repository is a fork: a change request from it would go to the original one. */
+  readonly fork: boolean;
+  /**
+   * Of each branch, newest first; a branch without one has an empty list. One that the host could
+   * not read is left out, so it takes nothing away from the others.
+   */
+  readonly branches: ReadonlyMap<string, readonly HostedChangeRequest[]>;
 }
 
 export interface HostedDetails {
@@ -80,15 +94,15 @@ export interface RecognisedHost {
  */
 export interface GitHostingProvider extends RecognisedHost {
   readonly program: HostingProgram;
-  /**
-   * The change requests of each branch, newest first; a branch without one has an empty list. One
-   * that the host could not read is left out, so it takes nothing away from the others.
-   */
   list(
     request: HostingRequest,
     branches: readonly string[],
     limit: number,
-  ): Promise<HostingResult<ReadonlyMap<string, readonly HostedChangeRequest[]>>>;
-  /** One change request with its checks; `undefined` when there is none or a fork brings it. */
-  read(request: HostingRequest, number: number): Promise<HostingResult<HostedDetails | undefined>>;
+  ): Promise<HostingResult<HostedList>>;
+  /** One change request with its checks; `undefined` when `branch` of this repository brings none. */
+  read(
+    request: HostingRequest,
+    number: number,
+    branch: string,
+  ): Promise<HostingResult<HostedDetails | undefined>>;
 }

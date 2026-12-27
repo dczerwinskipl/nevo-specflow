@@ -41,13 +41,21 @@ export interface HostingRead<T> {
   readonly failure?: HostingFailure;
 }
 
+/** The change requests of one branch, newest first. */
+export interface HostedBranch {
+  readonly changes: readonly HostedChangeRequest[];
+  /** See `HostedList`. */
+  readonly fork: boolean;
+}
+
 export interface HostingReads {
-  ofBranch(
+  ofBranch(target: HostingTarget, branch: string): Promise<HostingRead<HostedBranch>>;
+  /** `readAt` without a `value`: the branch has none with this number. */
+  details(
     target: HostingTarget,
+    number: number,
     branch: string,
-  ): Promise<HostingRead<readonly HostedChangeRequest[]>>;
-  /** `readAt` without a `value`: there is none with this number. */
-  details(target: HostingTarget, number: number): Promise<HostingRead<HostedDetails | undefined>>;
+  ): Promise<HostingRead<HostedDetails | undefined>>;
   /** The change request each branch is about (`currentChangeRequest`), of the branches with one. */
   current(
     target: HostingTarget,
@@ -193,13 +201,16 @@ export function createHostingReads({
           return result;
         }
 
-        const value = result.value.get(branch);
+        const { fork, branches } = result.value;
+        const changes = branches.get(branch);
 
-        return value ? { ok: true, value } : { ok: false, failure: { kind: 'other' } };
+        return changes
+          ? { ok: true, value: { changes, fork } }
+          : { ok: false, failure: { kind: 'other' } };
       }),
-    details: (target, number) =>
-      read(target, ['details', number], MIN_AGE_MS, (request) =>
-        target.provider.read(request, number),
+    details: (target, number, branch) =>
+      read(target, ['details', number, branch], MIN_AGE_MS, (request) =>
+        target.provider.read(request, number, branch),
       ),
     current: (target, branches) => {
       const asked = [...new Set(branches)].sort();
@@ -211,7 +222,7 @@ export function createHostingReads({
           ? {
               ok: true,
               value: new Map(
-                [...result.value].flatMap(([branch, changes]) => {
+                [...result.value.branches].flatMap(([branch, changes]) => {
                   const current = currentChangeRequest(changes);
 
                   return current === undefined ? [] : [[branch, current] as const];

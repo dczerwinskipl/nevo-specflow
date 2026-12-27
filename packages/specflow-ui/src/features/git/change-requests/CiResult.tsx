@@ -17,6 +17,7 @@ const accents = {
   passed: 'border-status-success',
   waiting: 'border-border-strong',
   'not-started': 'border-border-strong',
+  none: 'border-border-strong',
 } as const;
 
 /** What the chosen pull request came to: the result of CI, or how it ended. */

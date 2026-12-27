@@ -1,6 +1,7 @@
 import type { ChangeRequestCheck, FailureNote } from '@nevo/specflow-contracts/specs';
 
 import { summarizeChecks } from '../hosting/ci-summary';
+import { headlineOf, mergeStateOf } from '../hosting/merge-rule';
 import type { HostedChangeRequest, HostedCheck, HostedDetails } from '../hosting/port';
 
 const MINUTE = 60_000;
@@ -139,25 +140,46 @@ export function demoPullRequests(now: number): readonly Required<HostedDetails>[
   return PULL_REQUESTS.map((pull) => {
     const start = now - pull.ciStarted * MINUTE;
     const checks = pull.checks.map((check, index) => hostedCheck(pull.number, check, index, start));
+    const headCommit = pull.number.toString(16).padStart(40, '0');
+    const change = {
+      number: pull.number,
+      reference: `#${pull.number}`,
+      title: pull.title,
+      url: `${REPOSITORY}/pull/${pull.number}`,
+      state: pull.state,
+      draft: false,
+      base: pull.base,
+      openedAt: new Date(now - pull.opened * MINUTE).toISOString(),
+      ...(pull.ended !== undefined
+        ? { endedAt: new Date(now - pull.ended * MINUTE).toISOString() }
+        : {}),
+      ci: summarizeChecks(checks, now),
+      branch: pull.branch,
+      headCommit,
+      baseCommit: '',
+    };
+    // The demo's host requires its checks and nothing else.
+    const merge = mergeStateOf(
+      change,
+      {
+        headCommit,
+        methods: [{ method: 'squash', commitTitle: `${pull.title} (#${pull.number})` }],
+        defaultMethod: 'squash',
+        commits: 5,
+        via: 'merge',
+        verdict: change.ci.result === 'passed' ? 'allowed' : 'refused',
+        stacked: false,
+        auto: false,
+        conflict: false,
+        changesRequested: false,
+        unresolved: 0,
+      },
+      checks,
+    );
+    const headline = headlineOf({ ...change, ...(merge ? { merge } : {}) });
 
     return {
-      change: {
-        number: pull.number,
-        reference: `#${pull.number}`,
-        title: pull.title,
-        url: `${REPOSITORY}/pull/${pull.number}`,
-        state: pull.state,
-        draft: false,
-        base: pull.base,
-        openedAt: new Date(now - pull.opened * MINUTE).toISOString(),
-        ...(pull.ended !== undefined
-          ? { endedAt: new Date(now - pull.ended * MINUTE).toISOString() }
-          : {}),
-        ci: summarizeChecks(checks, now),
-        branch: pull.branch,
-        headCommit: '',
-        baseCommit: '',
-      },
+      change: { ...change, ...(merge ? { merge } : {}), ...(headline ? { headline } : {}) },
       checks,
     };
   }).sort((a, b) => b.change.number - a.change.number);

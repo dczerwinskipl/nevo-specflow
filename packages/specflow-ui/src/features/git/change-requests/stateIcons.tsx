@@ -17,6 +17,7 @@ const glyphs: Record<Exclude<State, 'running'>, { icon: IconGlyph; className: st
   failed: { icon: CircleX, className: 'text-status-danger' },
   cancelled: { icon: CircleX, className: 'text-status-danger' },
   'not-started': { icon: CircleDashed, className: 'text-content-muted' },
+  none: { icon: CircleDashed, className: 'text-content-muted' },
   expected: { icon: CircleDashed, className: 'text-content-muted' },
   queued: { icon: CircleDashed, className: 'text-content-muted' },
   waiting: { icon: 'clock', className: 'text-content-muted' },

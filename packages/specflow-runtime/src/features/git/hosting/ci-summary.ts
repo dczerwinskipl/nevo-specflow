@@ -8,9 +8,14 @@ const isActive = ({ state }: HostedCheck) => state === 'queued' || state === 'ru
 
 /**
  * What the checks say together. The host's own summary is not used: it stays pending for an optional
- * status that never ends, and it does not know a required check that has not reported.
+ * status that never ends, and it does not know a required check that has not reported. `none`: the
+ * repository surely has no checks.
  */
-export function summarizeChecks(checks: readonly HostedCheck[], now: number): CiSummary {
+export function summarizeChecks(
+  checks: readonly HostedCheck[],
+  now: number,
+  none = false,
+): CiSummary {
   const required = checks.some((check) => check.required);
   const counting = checks.filter((check) =>
     required ? check.required : check.state !== 'waiting',
@@ -18,7 +23,7 @@ export function summarizeChecks(checks: readonly HostedCheck[], now: number): Ci
   const seconds = secondsRun(checks, now);
 
   return {
-    result: resultOf(checks, counting),
+    result: none && checks.length === 0 ? 'none' : resultOf(checks, counting),
     required,
     passed: counting.filter(isDone).length,
     total: counting.length,

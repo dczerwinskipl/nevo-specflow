@@ -38,8 +38,14 @@ export function createDemoGit({ checkoutOf, specIds, now = Date.now }: DemoGitDe
     status: 'ready',
     provider: { id: 'github', name: 'GitHub', term: 'pull-request' },
     ofBranch: (branch) =>
-      answered((all) => all.map(({ change }) => change).filter((one) => one.branch === branch)),
-    details: (number) => answered((all) => all.find(({ change }) => change.number === number)),
+      answered((all) => ({
+        fork: false,
+        changes: all.map(({ change }) => change).filter((one) => one.branch === branch),
+      })),
+    details: (number, branch) =>
+      answered((all) =>
+        all.find(({ change }) => change.number === number && change.branch === branch),
+      ),
     current: (branches) =>
       answered(
         (all) =>

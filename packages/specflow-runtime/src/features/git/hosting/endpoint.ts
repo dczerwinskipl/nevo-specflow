@@ -25,6 +25,7 @@ import {
   specScope,
   type ProjectIdSource,
 } from '../../specs';
+import { headlineOf } from './merge-rule';
 import type { HostedChangeRequest, HostedCheck } from './port';
 import type { HostingRead } from './reads';
 import { findSkipHint } from './skip-hint';
@@ -54,14 +55,28 @@ const DetailsParamsSchema = Type.Object({
   number: Type.String({ pattern: '^[1-9][0-9]{0,8}$' }),
 });
 
-/** What the caller gets of a change request, without what only SpecFlow uses. */
-function shownChange({
-  branch: _branch,
-  headCommit: _head,
-  baseCommit: _base,
-  ...change
-}: HostedChangeRequest): ChangeRequest {
-  return change;
+/**
+ * What the caller gets of a change request, without what only SpecFlow uses. After a failed read what
+ * was known of the merge is left out: an old "ready" must not offer one.
+ */
+function shownChange(
+  {
+    branch: _branch,
+    headCommit: _head,
+    baseCommit: _base,
+    mergeCommit: _mergeCommit,
+    ...change
+  }: HostedChangeRequest,
+  { failure }: HostingRead<unknown>,
+): ChangeRequest {
+  if (failure === undefined) {
+    return change;
+  }
+
+  const { merge: _merge, headline: _headline, ...rest } = change;
+  const headline = headlineOf(rest);
+
+  return { ...rest, ...(headline ? { headline } : {}) };
 }
 
 function shownCheck({ definition: _definition, ...check }: HostedCheck): ChangeRequestCheck {
@@ -176,7 +191,7 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
 
         return {
           ...available(host, read),
-          changeRequests: (read.value ?? []).map(shownChange),
+          changeRequests: (read.value?.changes ?? []).map((change) => shownChange(change, read)),
           ...(integration !== undefined ? { integration } : {}),
         };
       }),
@@ -211,13 +226,13 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
           return undefined;
         }
 
-        const read = await host.details(Number(number));
+        const read = await host.details(Number(number), branch);
         const { value, readAt } = read;
         if (readAt === undefined) {
           return available(host, read);
         }
 
-        if (value?.change.branch !== branch) {
+        if (value === undefined) {
           return undefined;
         }
 
@@ -226,7 +241,7 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
 
         return {
           ...available(host, read),
-          changeRequest: shownChange(value.change),
+          changeRequest: shownChange(value.change, read),
           ...(value.checks !== undefined ? { checks: value.checks.map(shownCheck) } : {}),
           ...(skipHint !== undefined ? { skipHint } : {}),
         };
@@ -268,7 +283,7 @@ export const hostingEndpoint: FastifyPluginCallback<HostingEndpointOptions> = (
               : [
                   {
                     specId,
-                    changeRequest: shownChange(change),
+                    changeRequest: shownChange(change, read),
                     ...(integration !== undefined ? { integration } : {}),
                   },
                 ];

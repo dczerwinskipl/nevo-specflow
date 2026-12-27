@@ -1,16 +1,59 @@
-/** What must pass before a merge into the base branch: rulesets, and classic protection two ways. */
-const CHANGE = `fragment Change on PullRequest {
+/** Most branches of one query and checks of one page: the most GitHub gives. */
+export const PAGE = 100;
+
+/** What the merge and the result of CI need to know of the repository and of the login. */
+const ABOUT = `
+  viewer { login }
+  about: repository(owner: $owner, name: $name) {
+    isFork viewerPermission viewerDefaultMergeMethod
+    squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed
+    workflows: object(expression: "HEAD:.github/workflows") { __typename }
+  }`;
+
+/**
+ * The rules of the base branch come from rulesets, and from classic protection two ways: only an
+ * administrator may read `branchProtectionRule`. `earlier` and the newest commit of the base branch
+ * say whether the repository has checks at all.
+ */
+const changeFragment = (stacks: boolean) => `fragment Change on PullRequest {
   number title state isDraft isCrossRepository
   headRefName headRefOid baseRefName baseRefOid
   createdAt closedAt
+  mergeCommit { oid }
+  mergeable mergeStateStatus reviewDecision
+  isMergeQueueEnabled mergeQueueEntry { position } autoMergeRequest { enabledAt }${stacks ? ' stack { __typename }' : ''}
+  squashTitle: viewerMergeHeadlineText(mergeType: SQUASH)
+  latestOpinionatedReviews(first: ${String(PAGE)}, writersOnly: true) { nodes { state } }
+  reviewThreads(first: ${String(PAGE)}) { nodes { isResolved } }
+  earlier: commits(last: 10) { nodes { commit { statusCheckRollup { state } } } }
   baseRef {
+    target { ... on Commit { statusCheckRollup { state } } }
     rules(first: 100) {
-      nodes { parameters { ... on RequiredStatusChecksParameters { requiredStatusChecks { context } } } }
+      nodes {
+        type
+        parameters {
+          ... on RequiredStatusChecksParameters {
+            strictRequiredStatusChecksPolicy requiredStatusChecks { context }
+          }
+          ... on PullRequestParameters {
+            allowedMergeMethods requiredApprovingReviewCount requiredReviewThreadResolution
+          }
+        }
+      }
     }
-    branchProtectionRule { requiresStatusChecks requiredStatusCheckContexts }
-    refUpdateRule { requiredStatusCheckContexts }
+    branchProtectionRule {
+      requiresStatusChecks requiredStatusCheckContexts requiresStrictStatusChecks
+      requiredApprovingReviewCount requiresConversationResolution requiresLinearHistory
+    }
+    refUpdateRule {
+      requiredStatusCheckContexts requiredApprovingReviewCount
+      requiresConversationResolution requiresLinearHistory
+    }
   }
 }`;
+
+/** How far the pull request's branch is behind its base branch now. */
+const behind = (variable: string) => `baseRef { compare(headRef: ${variable}) { behindBy } }`;
 
 const CHECK = `fragment Run on CheckRun {
   databaseId name status conclusion startedAt completedAt
@@ -18,21 +61,21 @@ const CHECK = `fragment Run on CheckRun {
 }
 fragment Status on StatusContext { context state }`;
 
-/** Most branches of one query and checks of one page: the most GitHub gives. */
-export const PAGE = 100;
-
-/** The change requests of `count` branches (`$b0`, `$b1`, …), with their checks for the result. */
-export function listQuery(count: number, limit: number): string {
+/**
+ * The change requests of `count` branches (`$b0`, `$b1`, …), with their checks for the result. `stacks`:
+ * the host knows stacks of pull requests; GitHub Enterprise Server 3.19 does not.
+ */
+export function listQuery(count: number, limit: number, stacks: boolean): string {
   const each = (text: (index: number) => string) =>
     Array.from({ length: count }, (_, index) => text(index)).join(' ');
 
-  return `query(${each((i) => `$b${String(i)}: String!`)} $owner: String!, $name: String!) {
+  return `query(${each((i) => `$b${String(i)}: String!`)} $owner: String!, $name: String!) {${ABOUT}
   repository(owner: $owner, name: $name) {
     ${each(
       (
         i,
       ) => `b${String(i)}: pullRequests(headRefName: $b${String(i)}, first: ${String(limit)}, orderBy: { field: CREATED_AT, direction: DESC }) {
-      nodes { ...Change commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: ${String(PAGE)}) {
+      nodes { ...Change ${behind(`$b${String(i)}`)} commits(last: 1) { totalCount nodes { commit { statusCheckRollup { contexts(first: ${String(PAGE)}) {
         pageInfo { hasNextPage endCursor }
         nodes { __typename ...Run ...Status }
       } } } } } }
@@ -40,7 +83,7 @@ export function listQuery(count: number, limit: number): string {
     )}
   }
 }
-${CHANGE}
+${changeFragment(stacks)}
 ${CHECK}`;
 }
 
@@ -48,11 +91,14 @@ ${CHECK}`;
  * One change request with a page of its checks. The messages of the checks come with them: a row
  * must know whether it has one, and a second request for each failed check would cost more.
  */
-export const DETAILS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $after: String) {
+export const detailsQuery = (
+  stacks: boolean,
+) => `query($owner: String!, $name: String!, $number: Int!, $branch: String!, $after: String) {${ABOUT}
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
       ...Change
-      commits(last: 1) { nodes { commit { oid statusCheckRollup { contexts(first: ${String(PAGE)}, after: $after) {
+      ${behind('$branch')}
+      commits(last: 1) { totalCount nodes { commit { oid statusCheckRollup { contexts(first: ${String(PAGE)}, after: $after) {
         pageInfo { hasNextPage endCursor }
         nodes {
           __typename
@@ -68,5 +114,5 @@ export const DETAILS_QUERY = `query($owner: String!, $name: String!, $number: In
     }
   }
 }
-${CHANGE}
+${changeFragment(stacks)}
 ${CHECK}`;

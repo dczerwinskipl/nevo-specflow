@@ -44,6 +44,7 @@ export function changeRequestOf(
     branch: pull.headRefName,
     headCommit: pull.headRefOid,
     baseCommit: pull.baseRefOid,
+    ...(pull.state === 'MERGED' && pull.mergeCommit ? { mergeCommit: pull.mergeCommit.oid } : {}),
   };
 }
 

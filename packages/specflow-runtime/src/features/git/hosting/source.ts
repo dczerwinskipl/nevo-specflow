@@ -8,17 +8,16 @@ import {
 
 import type { RuntimeEnvironment } from '../../../config/local-environment';
 import type { HostedChangeRequest, HostedDetails } from './port';
-import { createHostingReads, type HostingRead } from './reads';
+import { createHostingReads, type HostedBranch, type HostingRead } from './reads';
 import { chooseHosting, type HostingChoice } from './registry';
 
 /** The project's repository on its Git host. */
 export interface ChangeRequestHost {
   readonly status: 'ready';
   readonly provider: HostingProvider;
-  /** Newest first. */
-  ofBranch(branch: string): Promise<HostingRead<readonly HostedChangeRequest[]>>;
-  /** `readAt` without a `value`: there is none with this number. */
-  details(number: number): Promise<HostingRead<HostedDetails | undefined>>;
+  ofBranch(branch: string): Promise<HostingRead<HostedBranch>>;
+  /** `readAt` without a `value`: the branch has none with this number. */
+  details(number: number, branch: string): Promise<HostingRead<HostedDetails | undefined>>;
   /** The one each branch is about: the open one, else the newest; none for a branch without any. */
   current(
     branches: readonly string[],
@@ -62,7 +61,7 @@ export function createEngineChangeRequestSource(
         status: 'ready',
         provider: provider.identity,
         ofBranch: (branch) => reads.ofBranch(target, branch),
-        details: (number) => reads.details(target, number),
+        details: (number, branch) => reads.details(target, number, branch),
         current: (branches) => reads.current(target, branches),
       };
     },

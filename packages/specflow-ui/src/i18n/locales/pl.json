@@ -5235,6 +5235,7 @@
         "merge-request": "Merge request"
       },
       "result": {
+        "none": "Brak sprawdzeń",
         "not-started": "CI jeszcze nie ruszyło",
         "running": "CI w toku",
         "failed": "CI nie przeszło",

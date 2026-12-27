@@ -15,7 +15,7 @@ import { registerSharedContracts } from '../../../server/shared-contracts';
 import { AuthorizationForbiddenError } from '../../auth/authorization/errors';
 import type { RequestAuthorization } from '../../auth/authorization/request-authorization';
 import { createGitFeature } from '../feature';
-import { base, details, failedRun, list, pull, run } from './github/answers.test-support';
+import { base, details, failedRun, HEAD, list, pull, run } from './github/answers.test-support';
 
 vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nevo/specflow-engine')>()),
@@ -121,6 +121,17 @@ describe('the pull requests of a Specification', () => {
           base: 'main',
           openedAt: '2026-12-26T17:00:00.000Z',
           ci: { result: 'passed', required: true, passed: 1, total: 1, seconds: 300 },
+          headline: 'ready',
+          merge: {
+            state: 'ready',
+            blockers: [],
+            headCommit: HEAD,
+            base: 'main',
+            methods: [{ method: 'squash' }],
+            defaultMethod: 'squash',
+            commits: 5,
+            via: 'merge',
+          },
         },
       ],
     });

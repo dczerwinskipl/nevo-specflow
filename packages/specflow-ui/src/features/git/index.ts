@@ -3,12 +3,8 @@ export { RepositoryBlock } from './repository/RepositoryBlock';
 export { CommitPanel } from './commit/CommitPanel';
 export { CheckoutRepository } from './repository/CheckoutRepository';
 /** What stands in place of an action while a Git operation in the checkout holds it. */
-export {
-  GitOperationLine,
-  GitOperationText,
-  OpenRepository,
-  UnlessGitOperation,
-} from './repository/UnlessGitOperation';
+export { GitOperationLine, UnlessGitOperation } from './repository/UnlessGitOperation';
+export { GitOperationText, OpenRepository } from './read-model';
 /** The integration branch on the remote, fetched before a dialog reads it. */
 export { useFreshIntegration, type IntegrationPull } from './remote/useFreshIntegration';
 /** The pull request of a Specification in a list of Specifications. */

@@ -111,7 +111,7 @@ import {
 } from './conversation/SessionWorkflowNotices';
 import { AttemptMessageStatus, UndeliveredAttemptMessages } from './conversation/AttemptMessages';
 import { useWorkspaceLabels } from '../../../app/navigation/useWorkspaceLabels';
-import { GitOperationText } from '../../git';
+import { GitOperationText } from '../../git/read-model';
 import type { ManagedSessionsApi } from './api';
 import { newId } from '../../../shared/ids/newId';
 import { agentNameParts } from '../../../shared/agents/agentDisplayName';

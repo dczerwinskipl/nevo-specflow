@@ -6,6 +6,8 @@ export {
   useGitOperationHolding,
   type CheckoutAction,
 } from './gitOperation';
+/** Beside the reads, so that Sessions, which the Git screens use, can show it too. */
+export { GitOperationText, OpenRepository } from './GitOperationText';
 export { uncommittedArtifacts } from './artifacts';
 export {
   branchRemoteReadOperation,

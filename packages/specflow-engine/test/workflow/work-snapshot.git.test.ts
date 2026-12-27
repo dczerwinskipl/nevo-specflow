@@ -6,7 +6,7 @@
 // keeping the work, when a file of it changed since. Drop deletes it. A snapshot that fails stops
 // the records commit until a retry secures the work.
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -751,6 +751,69 @@ it('works at the Git level: tier A with the staged state, a clean cut short, and
       'a.txt (changed in the commits since the work was secured)',
     );
     expect(git(repo, 'rev-parse', ref)).toBe(built.sha);
+  } finally {
+    await rm(repo, { recursive: true, force: true }).catch(() => undefined);
+  }
+});
+
+it('secures the executable bit the file has, and that of the index where Git does not read it', async () => {
+  const repo = await realpath(await mkdtemp(join(tmpdir(), 'nevo-work-mode-')));
+  try {
+    git(repo, 'init', '-q');
+    git(repo, 'config', '--local', 'core.autocrlf', 'false');
+    for (const name of ['added.sh', 'removed.sh']) {
+      await writeFile(join(repo, name), 'echo 0\n');
+    }
+
+    git(repo, 'add', '-A');
+    git(repo, 'update-index', '--chmod=+x', 'removed.sh');
+    commitStaged(repo, 'Base');
+    await writeFile(join(repo, 'added.sh'), 'echo 1\n');
+    await writeFile(join(repo, 'removed.sh'), 'echo 1\n');
+    await chmod(join(repo, 'added.sh'), 0o755);
+    await chmod(join(repo, 'removed.sh'), 0o644);
+    const modes = async () => {
+      const paths = await preflightWorkSnapshot(
+        repo,
+        await Promise.all(
+          ['added.sh', 'removed.sh'].map(async (path) => ({
+            path,
+            sha256: (await fileSha256(join(repo, path)))!,
+          })),
+        ),
+      );
+      const built = await buildWorkSnapshot(
+        repo,
+        {
+          version: 1,
+          disposition: 'discard',
+          specId: 's',
+          subject: { kind: 'task', taskId: 'a' },
+          step: 'implement',
+          stepTitle: 'Implementation',
+          attempt: 1,
+          attemptId: randomUUID(),
+          ended: 'suspended',
+          at: '2026-12-15T10:00:00Z',
+        },
+        paths,
+      );
+      const tree = git(repo, 'ls-tree', built.sha).split('\n');
+
+      return {
+        tree: tree.map((entry) => entry.slice(0, 6)),
+        manifest: built.manifest.paths.map((entry) => ('mode' in entry ? entry.mode : undefined)),
+      };
+    };
+
+    git(repo, 'config', '--local', 'core.filemode', 'false');
+    const ofIndex = ['100644', '100755'];
+    expect(await modes()).toEqual({ tree: ofIndex, manifest: ofIndex });
+
+    git(repo, 'config', '--local', 'core.filemode', 'true');
+    // A Windows file has no executable bit, so there the index decides whatever Git is told.
+    const expected = process.platform === 'win32' ? ofIndex : ['100755', '100644'];
+    expect(await modes()).toEqual({ tree: expected, manifest: expected });
   } finally {
     await rm(repo, { recursive: true, force: true }).catch(() => undefined);
   }

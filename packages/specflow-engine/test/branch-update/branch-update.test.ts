@@ -35,9 +35,19 @@ import {
   openAgentAttempts,
   readCheckoutGitState,
 } from '../../src/testing';
+import {
+  clearCommitSeams,
+  commitSeams,
+  movesBranch,
+  onceAt,
+  stuckGit,
+} from '../support/commit-seams';
 import { commitStaged, createGitTestProject, git } from '../support/git-project';
 import { awaitProcessMarker, reapVitestWorker, spawnVitestWorker } from '../support/process-worker';
 
+vi.mock('../../src/version-control/commits/git-adapter', async (original) =>
+  (await import('../support/commit-seams')).withCommitSeams(original),
+);
 // The document queue is read for real; one test names a queued document change of the checkout.
 vi.mock('../../src/specs/documents/write/journal-store', async (original) => {
   const actual = await original<typeof import('../../src/specs/documents/write/journal-store')>();
@@ -58,6 +68,7 @@ vi.mock('../../src/specs/documents/reads/commit-reader', async (original) => {
 
 const cleanup: string[] = [];
 afterEach(async () => {
+  clearCommitSeams();
   for (const root of cleanup.splice(0).reverse()) {
     await rm(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 250 });
   }
@@ -643,6 +654,82 @@ describe('branch update against real Git', () => {
     expect(git(f.work, 'log', '-1', '--format=%P')).toBe(
       git(f.work, 'rev-parse', 'HEAD^1') + ' ' + git(f.root, 'rev-parse', 'main'),
     );
+  }, 150000);
+
+  it('commits the reviewed tree, whatever a person does with the merge meanwhile', async () => {
+    const f = await fixture({ 'fix.txt': 'broken\n', 'main.txt': '0\n' });
+    const incoming = async (content: string): Promise<string> => {
+      await put(f.root, { 'main.txt': content });
+
+      return git(f.root, 'rev-parse', 'main');
+    };
+
+    const mergeHead = join(git(f.work, 'rev-parse', '--absolute-git-dir'), 'MERGE_HEAD');
+
+    // The person commits the merge first, with a fix of their own: it is their commit that stays.
+    await incoming('1\n');
+    onceAt('afterRecheck', async () => {
+      await writeFile(join(f.work, 'fix.txt'), 'fixed by a person\n');
+      git(f.work, 'add', 'fix.txt');
+      commitStaged(f.work, 'my merge');
+    });
+    expect((await start(f)).result).toMatchObject({
+      operation: { stage: 'completed', outcome: 'concluded-outside' },
+    });
+    expect(git(f.work, 'log', '-1', '--format=%s')).toBe('my merge');
+    expect(git(f.work, 'show', 'HEAD:fix.txt')).toBe('fixed by a person');
+    expect(git(f.work, 'status', '--porcelain')).toBe('');
+
+    // The person stages another change: it stays staged, outside the merge commit.
+    let tip = await incoming('2\n');
+    onceAt('afterRecheck', async () => {
+      await writeFile(join(f.work, 'fix.txt'), 'staged by a person\n');
+      git(f.work, 'add', 'fix.txt');
+    });
+    let head = git(f.work, 'rev-parse', 'HEAD');
+    expect((await start(f)).result).toMatchObject({
+      operation: { stage: 'completed', outcome: 'merged' },
+    });
+    expect(git(f.work, 'log', '-1', '--format=%P')).toBe(`${head} ${tip}`);
+    expect(git(f.work, 'show', 'HEAD:fix.txt')).toBe('fixed by a person');
+    expect(git(f.work, 'diff', '--cached', '--name-only')).toBe('fix.txt');
+    await expect(readFile(mergeHead)).rejects.toMatchObject({ code: 'ENOENT' });
+    git(f.work, 'reset', '-q', '--hard');
+
+    // The Engine stops after the branch moved: Recover ends the merge and makes no second commit.
+    tip = await incoming('3\n');
+    head = git(f.work, 'rev-parse', 'HEAD');
+    onceAt('afterMergeCommit', crash);
+    const operationId = randomUUID();
+    await expect(start(f, {}, operationId)).rejects.toThrow('simulated crash');
+    const landed = git(f.work, 'rev-parse', 'HEAD');
+    expect(git(f.work, 'log', '-1', '--format=%P')).toBe(`${head} ${tip}`);
+    expect(await readFile(mergeHead, 'utf8')).toContain(tip);
+    expect(await recoverBranchUpdate(f.engine, { specId: f.specId, operationId })).toMatchObject({
+      stage: 'completed',
+      outcome: 'merged',
+      sha: landed,
+    });
+    expect(git(f.work, 'rev-parse', 'HEAD')).toBe(landed);
+    await expect(readFile(mergeHead)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(git(f.work, 'status', '--porcelain')).toBe('');
+
+    // Git does not end while it moves the branch, and moves it after the answer.
+    await incoming('4\n');
+    const stuck = stuckGit(movesBranch);
+    commitSeams.mutate = stuck.mutate;
+    const update = { specId: f.specId, operationId: randomUUID() };
+    expect((await start(f, {}, update.operationId)).result).toMatchObject({
+      operation: { stage: 'recovery-required', reason: 'commit-uncertain' },
+    });
+    await stuck.finish();
+    clearCommitSeams();
+    expect(await recoverBranchUpdate(f.engine, update)).toMatchObject({
+      stage: 'completed',
+      outcome: 'merged',
+      sha: git(f.work, 'rev-parse', 'HEAD'),
+    });
+    expect(git(f.work, 'rev-list', '--count', `${landed}..HEAD`, '--merges')).toBe('1');
   }, 150000);
 
   it('updates a partially squash-merged branch from its start point', async () => {

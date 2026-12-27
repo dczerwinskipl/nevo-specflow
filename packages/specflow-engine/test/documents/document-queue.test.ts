@@ -750,7 +750,7 @@ describe('taking over a lease that cannot be proven dead', () => {
 });
 
 describe('a commit that carries the trailer but is not the batch', () => {
-  it('is not adopted: a forged Nevo-Operation commit of one path leaves the batch for recovery', async () => {
+  it('is not adopted: the batch commits what a forged Nevo-Operation commit left out', async () => {
     const project = await queueProject();
     const a = await queueSave(project, 1, 'one\n');
     const b = await queueSave(project, 2, 'two\n');
@@ -782,38 +782,43 @@ describe('a commit that carries the trailer but is not the batch', () => {
     const forged = git(project.root, 'rev-parse', 'HEAD');
 
     const result = await runQueueOnce(project.engine, isolatedQueue(), undefined, FLUSH);
-    expect(result).toMatchObject({ status: 'failed', outcome: 'recovery-required' });
-    for (const id of [a, b]) {
-      expect(await findDocumentChangeJournal(project.engine.context, id)).toMatchObject({
-        stage: 'recovery-required',
-        recoveryPhase: 'commit',
-      });
-    }
-
-    // Nothing was committed on top of the forgery, and notes-2 stays recorded (not silently lost).
-    expect(git(project.root, 'rev-parse', 'HEAD')).toBe(forged);
-    expect(git(project.root, 'status', '--porcelain')).toContain(notesPath(2));
+    expect(result).toMatchObject({ status: 'committed', operationIds: [a, b] });
+    expect(git(project.root, 'rev-parse', 'HEAD~1')).toBe(forged);
+    expect(committedPaths(project, git(project.root, 'rev-parse', 'HEAD'))).toEqual([
+      `specs/active/hand/${notesPath(2)}`,
+    ]);
+    expect(workingTreeClean(project)).toBe(true);
   });
 });
 
-describe('the commit is verified against the recorded content', () => {
-  it('sends the batch to recovery when a foreign write landed between the guard and the commit', async () => {
+describe('a foreign write between the guard and the commit', () => {
+  it('is not committed: the next attempt names it', async () => {
     const project = await queueProject();
     const id = await queueSave(project, 1, 'mine\n');
-    const result = await runQueueOnce(
-      project.engine,
-      isolatedQueue({
-        hooks: { beforeCommit: () => editNotesByHand(project, 1, 'a human typed this\n') },
-      }),
-      undefined,
-      FLUSH,
-    );
-    expect(result).toMatchObject({ status: 'failed', outcome: 'recovery-required' });
+    expect(
+      await runQueueOnce(
+        project.engine,
+        isolatedQueue({
+          hooks: { beforeCommit: () => editNotesByHand(project, 1, 'a human typed this\n') },
+        }),
+        undefined,
+        FLUSH,
+      ),
+    ).toMatchObject({ status: 'failed', outcome: 'requeued', reason: 'content-changed' });
+    expect(
+      await runQueueOnce(
+        project.engine,
+        isolatedQueue({ clock: clockAfterBackoff() }),
+        undefined,
+        FLUSH,
+      ),
+    ).toMatchObject({ status: 'failed', outcome: 'failed', reason: 'content-changed' });
     expect(await findDocumentChangeJournal(project.engine.context, id)).toMatchObject({
-      stage: 'recovery-required',
-      recoveryPhase: 'commit',
-      blockedBy: 'commit-content-mismatch',
+      stage: 'commit-failed',
+      reason: 'content-changed',
     });
+    expect(engineCommits(project)).toEqual([]);
+    expect(git(project.root, 'status', '--porcelain')).toContain(notesPath(1));
   });
 });
 

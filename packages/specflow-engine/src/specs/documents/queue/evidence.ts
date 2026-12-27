@@ -1,49 +1,20 @@
 import { GitCapabilityError } from '../../../git/errors';
-import type { EngineCommitRequest } from '../../../version-control/commits/port';
-import type { BatchPathExpectation, DocumentBatchRecord } from '../changes/journal';
+import type { CommitAdmissionRequest } from '../../../version-control/commits/port';
+import type { DocumentBatchRecord } from '../changes/journal';
 import type { QueueRuntime } from './runtime';
-import { headHoldsWholeBatch } from './verify';
 
-/**
- * What the repository says about a batch that may have been committed already (ADR 0016 decisions 7
- * and 13): a commit found by its trailer is the batch only when it touches nothing else AND HEAD
- * holds the recorded content of every path; the trailer alone proves nothing, because the committer
- * address is public.
- */
-export type BatchEvidence =
-  /** The batch is committed: `sha` carries its trailer. */
-  | { readonly kind: 'committed'; readonly sha: string; readonly paths: readonly string[] }
-  /** A commit carries the batch's trailer but is not the batch. */
-  | { readonly kind: 'foreign-commit' }
-  /** The recorded parent is no longer an ancestor of HEAD: history was rewritten. */
-  | { readonly kind: 'history-changed' }
-  /** No commit carries the trailer. */
-  | { readonly kind: 'absent' };
-
-export async function lookUpBatchCommit(
+/** The commit an attempt of the batch prepared, when the branch of the batch holds it. */
+export async function landedBatchCommit(
   rt: QueueRuntime,
   batch: DocumentBatchRecord,
-  expectations: readonly BatchPathExpectation[],
-): Promise<BatchEvidence> {
-  const root = rt.checkout.root;
-  const found = await rt.commits.findByOperation(root, batch.operationId, batch.parentHead!);
-  if (found.status === 'history-changed') {
-    return { kind: 'history-changed' };
-  }
+): Promise<{ readonly sha: string; readonly paths: readonly string[] } | undefined> {
+  const sha = batch.preparedCommit;
+  const paths =
+    sha === undefined
+      ? undefined
+      : await rt.commits.landedCommit(rt.checkout.root, batch.branch, sha);
 
-  if (found.status === 'absent') {
-    return { kind: 'absent' };
-  }
-
-  const known = new Set(expectations.map((entry) => entry.path));
-  if (
-    found.paths.some((path) => !known.has(path)) ||
-    !(await headHoldsWholeBatch(rt.commits, root, expectations))
-  ) {
-    return { kind: 'foreign-commit' };
-  }
-
-  return { kind: 'committed', sha: found.sha, paths: found.paths };
+  return sha !== undefined && paths !== undefined ? { sha, paths } : undefined;
 }
 
 /** A request the port's read-only `preflight` accepts for the batch (or a subset of its paths). */
@@ -51,7 +22,7 @@ export function preflightRequest(
   rt: QueueRuntime,
   batch: DocumentBatchRecord,
   paths: readonly string[],
-): EngineCommitRequest {
+): CommitAdmissionRequest {
   return {
     root: rt.checkout.root,
     expectedBranch: batch.branch,
@@ -60,36 +31,6 @@ export function preflightRequest(
     kind: 'document-change',
     subject: 'preflight',
   };
-}
-
-/**
- * Decisive evidence that an attempt whose outcome was uncertain did NOT commit: no commit carries
- * the batch's trailer, HEAD is still the recorded parent, and the repository can take a commit now
- * (the port's preflight passes, which also means there is no `index.lock`). Anything else is not
- * decisive.
- */
-export async function provablyNotCommitted(
-  rt: QueueRuntime,
-  batch: DocumentBatchRecord,
-  paths: readonly string[],
-): Promise<boolean> {
-  try {
-    const root = rt.checkout.root;
-    const found = await rt.commits.findByOperation(root, batch.operationId, batch.parentHead!);
-    if (found.status !== 'absent') {
-      return false;
-    }
-
-    if ((await rt.commits.head(root)) !== batch.parentHead) {
-      return false;
-    }
-
-    await rt.commits.preflight(preflightRequest(rt, batch, paths));
-
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /** The most read-only checks a search for the refused paths of one batch makes. */

@@ -43,12 +43,15 @@ import {
   type CloseArchiveMove,
 } from './model';
 import { sha256Hex } from '../../hash';
+import { commitExactly, tidyMessage } from '../../version-control/commits/exact-commit';
+import { commitIdentity } from '../../version-control/commits/git-adapter';
 import { SPECIFICATION_ROOT } from '../repository';
 
 /**
- * With `core.autocrlf` Git warns about the line endings of every file it stages, and the output of a
- * mutation is bounded: enough archived files would stop the Close after its folder was moved. Both
- * the staging and the commit (`--only` stages again) print the warning.
+ * The archived files are stored with the user's own line-ending settings, as the commits that made
+ * them were. With `core.autocrlf` Git warns about the line endings of every file it stores, and the
+ * output of a mutation is bounded: enough archived files would stop the Close after its folder was
+ * moved.
  */
 const NO_LINE_ENDING_WARNINGS = ['-c', 'core.safecrlf=false'] as const;
 
@@ -127,16 +130,28 @@ function destinationPath(inventory: CloseArchiveMove, old: string): string {
   return inventory.destinationPath + old.slice(inventory.sourcePath.length);
 }
 
+/** Every archived file at its destination, with its pinned hash. */
+function archivedFiles(archive: CloseArchiveMove): CloseArchiveInventory[] {
+  return archive.files.map((file) => ({
+    relativePath: destinationPath(archive, file.relativePath),
+    // Only the manifest itself: `.execution/specification.yaml` (the Specification run) moves as is.
+    sha256:
+      file.relativePath === archive.sourcePath + '/specification.yaml'
+        ? archive.archivedManifestSha256
+        : file.sha256,
+  }));
+}
+
 /**
- * The paths the archive commit changes: every path of the source directory at the pinned commit
- * (removed) and every archived file (added). They are the source inventory moved, unless the
- * Specification's execution state was uncommitted: a new Task's files are only added, a removed
- * Task's only removed, a changed record is both.
+ * What the archive commit changes: every path of the source directory at the pinned commit (removed,
+ * `null`) and every archived file (added, its pinned hash). They are the source inventory moved,
+ * unless the Specification's execution state was uncommitted: a new Task's files are only added, a
+ * removed Task's only removed, a changed record is both.
  */
-async function archiveCommitPaths(
+async function archiveCommitContents(
   root: string,
   archive: CloseArchiveEvidence,
-): Promise<readonly string[]> {
+): Promise<ReadonlyMap<string, string | null>> {
   const committed = (
     await gitRaw(root, [
       'ls-tree',
@@ -151,29 +166,29 @@ async function archiveCommitPaths(
     .split('\0')
     .filter(Boolean);
 
-  return [
-    ...new Set([
-      ...committed,
-      ...archive.files.map((file) => destinationPath(archive, file.relativePath)),
-    ]),
-  ].sort();
+  return new Map<string, string | null>([
+    ...committed.map((path) => [path, null] as const),
+    ...archivedFiles(archive).map((file) => [file.relativePath, file.sha256] as const),
+  ]);
 }
+
+/** The index entries below `directory`, each with its mode, object, stage and path. */
+async function indexRecords(root: string, directory: string): Promise<ReadonlySet<string>> {
+  const listed = await gitRaw(root, ['ls-files', '--stage', '-z', '--', ':(literal)' + directory]);
+
+  return new Set(listed.split('\0').filter(Boolean));
+}
+
+const archiveCommitPaths = async (root: string, archive: CloseArchiveEvidence): Promise<string[]> =>
+  [...(await archiveCommitContents(root, archive)).keys()].sort();
 
 export async function assertArchivedFiles(root: string, archive: CloseArchiveMove): Promise<void> {
   if (!(await absent(join(root, archive.sourcePath)))) {
     throw failure('Active source still exists after archival.');
   }
 
-  const expected = archive.files.map((file) => ({
-    relativePath: destinationPath(archive, file.relativePath),
-    // Only the manifest itself: `.execution/specification.yaml` (the Specification run) moves as is.
-    sha256:
-      file.relativePath === archive.sourcePath + '/specification.yaml'
-        ? archive.archivedManifestSha256
-        : file.sha256,
-  }));
   const observed = await physicalInventory(root, archive.destinationPath);
-  if (!isDeepStrictEqual(observed, expected)) {
+  if (!isDeepStrictEqual(observed, archivedFiles(archive))) {
     throw failure('Archived file inventory differs from durable intent.');
   }
 }
@@ -366,7 +381,7 @@ export async function archiveSpecificationWithCommit(
   afterArchiveIntent?: () => Promise<void>,
   afterArchiveCommit?: () => Promise<void>,
   afterArchiveMove?: () => Promise<void>,
-  afterScopedStaging?: () => Promise<void>,
+  afterIndex?: () => Promise<void>,
 ): Promise<CloseJournal> {
   const record = await readCloseJournal(engine.context, operationId);
   if (record?.plan.gitOff) {
@@ -398,7 +413,6 @@ export async function archiveSpecificationWithCommit(
   }
 
   const oldPath = 'specs/active/' + record.plan.slug;
-  const newPath = 'specs/archive/' + record.plan.slug;
   // The Specification's uncommitted execution state goes into the archive commit; a sibling
   // Specification's own pending execution state does not block it either (#181); nothing else may
   // be dirty, and never a path a waiting agent attempt commit takes (D15).
@@ -408,6 +422,8 @@ export async function archiveSpecificationWithCommit(
     registry,
     record.plan.specId,
   );
+  // Read before the check below, so it judged every entry named here.
+  const indexed = await indexRecords(source.root, oldPath);
   const facts = await inspectCleanGitWorkspace(actual.workspace, {
     specificationDirectory: oldPath,
     acceptExecutionState: true,
@@ -452,80 +468,47 @@ export async function archiveSpecificationWithCommit(
   });
 
   try {
-    const oldLiteral = ':(literal)' + oldPath;
-    const newLiteral = ':(literal)' + newPath;
-    // Recheck the exact checked-out branch and pinned pre-archive HEAD.
-    // This is a TOCTOU guard, not an OS-wide lock on external Git writers.
-    if (
-      (await git(source.root, ['symbolic-ref', '--quiet', 'HEAD'])) !==
-        'refs/heads/' + source.branch ||
-      (await git(source.root, ['rev-parse', '--verify', 'HEAD'])) !== source.head
-    ) {
-      throw failure('Archive source branch changed before scoped Git commit.');
-    }
+    // The commit is made of the pinned hashes: a file edited since the move stays as it is, and the
+    // proof below then stops the Close.
+    const ref = 'refs/heads/' + source.branch;
+    const checkSource = async (): Promise<void> => {
+      if (
+        (await git(source.root, ['symbolic-ref', '--quiet', 'HEAD'])) !== ref ||
+        (await git(source.root, ['rev-parse', '--verify', 'HEAD'])) !== source.head
+      ) {
+        throw failure('Archive source branch changed before the archive commit.');
+      }
+    };
 
-    const add = await executeGitMutation(source.root, [
-      ...NO_LINE_ENDING_WARNINGS,
-      'add',
-      '-A',
-      '--',
-      oldLiteral,
-      newLiteral,
-    ]);
-    if (add.exitCode !== 0) {
-      throw failure('Scoped archive staging failed; Git state is uncertain.');
-    }
-
-    // Test-only OS crash boundary after real Git index mutation and before
-    // verifying exact scoped stage contents. Claims remain retained on failure.
-    await afterScopedStaging?.();
-    // Scoped to this Specification's own pathspecs, exactly like the staging and commit calls above
-    // (Fix 1): a sibling Specification's own pre-existing staged file must not appear here.
-    const staged = (
-      await gitRaw(source.root, [
-        'diff',
-        '--cached',
-        '--name-only',
-        '--no-renames',
-        '-z',
-        '--',
-        oldLiteral,
-        newLiteral,
-      ])
-    )
-      .split('\0')
-      .filter(Boolean)
-      .sort();
-    const expected = await archiveCommitPaths(source.root, archive);
-    if (!isDeepStrictEqual(staged, expected)) {
-      throw failure('Unexpected staged path or incomplete archive change: commit refused.');
-    }
-
-    // TODO(workspace-execution): enforce real external writer quiescence here
-    // once Session/Attempt execution claims exist.
-    const committed = await executeGitMutation(source.root, [
-      ...NO_LINE_ENDING_WARNINGS,
-      '-c',
-      'core.hooksPath=' + disabledHooksDirectory,
-      '-c',
-      'commit.gpgSign=false',
-      '-c',
-      'user.name=Nevo SpecFlow Engine',
-      '-c',
-      'user.email=engine@nevo.invalid',
-      'commit',
-      // Without it Git prints a line per archived file, and the output of a mutation is bounded.
-      '--quiet',
-      '--only',
-      '-m',
-      'archive(spec): ' + record.plan.slug + ' [operation:' + operationId + ']',
-      '--',
-      oldLiteral,
-      newLiteral,
-    ]);
-    if (committed.exitCode !== 0) {
-      throw failure('Scoped archive commit outcome is uncertain.');
-    }
+    await checkSource();
+    const contents = await archiveCommitContents(source.root, archive);
+    // An entry staged since the check stays, and the proof below then stops the Close.
+    const moved = [...(await indexRecords(source.root, oldPath))]
+      .filter((record) => indexed.has(record))
+      .map((record) => record.slice(record.indexOf('\t') + 1));
+    await commitExactly(
+      {
+        root: source.root,
+        ref,
+        parent: source.head,
+        contents,
+        movedPaths: moved.filter((path) => !contents.has(path)),
+        conversion: NO_LINE_ENDING_WARNINGS,
+        message: tidyMessage([`archive(spec): ${record.plan.slug} [operation:${operationId}]`]),
+        identity: commitIdentity(),
+      },
+      {
+        read: executeGit,
+        write: (args, input) =>
+          executeGitMutation(
+            source.root,
+            ['-c', 'core.hooksPath=' + disabledHooksDirectory, ...args],
+            input,
+          ),
+        recheck: checkSource,
+        ...(afterIndex ? { afterIndex } : {}),
+      },
+    );
   } catch {
     throw failure(
       'Archive commit effect is uncertain; preserve journal and inspect Git before reconciliation.',

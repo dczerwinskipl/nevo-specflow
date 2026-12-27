@@ -2,13 +2,10 @@ import type { SpecFlowEngine } from '../../../application';
 import { GitCapabilityError } from '../../../git/errors';
 import { openVersionControl } from '../../../version-control';
 import { engineCommitRefusal } from '../../../version-control/commits/branch-patterns';
-import type {
-  CommitPort,
-  EngineCommitRequest,
-  FoundCommit,
-} from '../../../version-control/commits/port';
+import { retryHeadChanged } from '../../../version-control/commits/failure-class';
+import type { CommitAdmissionRequest } from '../../../version-control/commits/port';
 import type { GitCommitsPolicy } from '../../../version-control/worktrees/policy';
-import { firstBlobMismatch, guardRefusalAsCommitFailed, isExactPathSet } from '../../durable';
+import { guardRefusalAsCommitFailed } from '../../durable';
 import { CreateOperationError, type CreateJournal } from '../journal';
 
 interface ScaffoldCommitInput {
@@ -21,7 +18,7 @@ interface ScaffoldCommitInput {
   readonly specId: string;
 }
 
-function requestOf(input: ScaffoldCommitInput): EngineCommitRequest {
+function requestOf(input: ScaffoldCommitInput): CommitAdmissionRequest {
   return {
     root: input.root,
     expectedBranch: input.branch,
@@ -69,15 +66,24 @@ export function scaffoldPaths(record: CreateJournal): readonly string[] {
   return record.files.map((file) => file.relativePath);
 }
 
+export interface ScaffoldCommitSteps {
+  /** Checks the scaffold files against the journal; runs only while no commit of them landed. */
+  readonly verifyFiles: () => Promise<void>;
+  /** Records the ID of the commit in the journal, before the branch moves. */
+  readonly onPrepared: (sha: string) => Promise<void>;
+}
+
 /**
- * The journal stage `commit-writing`: make sure the scaffold is committed exactly once. Replay finds
- * an existing commit by its operation trailer; a scaffold committed by a human (identical bytes, clean)
- * is accepted; anything ambiguous is a recovery. Files already exist at this point, so a refusal here
- * is surfaced as `COMMIT_FAILED` (recovery required), never as the "nothing was created" admission codes.
+ * The journal stage `commit-writing`: make sure the scaffold is committed exactly once. A replay
+ * finds the commit it prepared on the branch and does not look at the files again; a scaffold
+ * committed by a human (identical bytes, clean) is accepted; anything ambiguous is a recovery. Files
+ * already exist at this point, so a refusal here is surfaced as `COMMIT_FAILED` (recovery required),
+ * never as the "nothing was created" admission codes.
  */
 export async function ensureScaffoldCommitted(
   engine: SpecFlowEngine,
   record: CreateJournal,
+  steps: ScaffoldCommitSteps,
 ): Promise<string> {
   const evidence = record.commit;
   if (!evidence?.parentHead) {
@@ -88,17 +94,15 @@ export async function ensureScaffoldCommitted(
   const root = record.target.workspaceRoot;
   const paths = scaffoldPaths(record);
   try {
-    const found = await commits.findByOperation(root, record.operationId, evidence.parentHead);
-    if (found.status === 'history-changed') {
-      throw recovery('Git history no longer contains the commit parent; manual recovery required.');
+    const prepared = evidence.preparedCommit;
+    if (
+      prepared !== undefined &&
+      (await commits.landedCommit(root, evidence.branch, prepared)) !== undefined
+    ) {
+      return prepared;
     }
 
-    if (found.status === 'found') {
-      await verifyCommittedScaffold(commits, root, found, record);
-
-      return found.sha;
-    }
-
+    await steps.verifyFiles();
     const state = await commits.inspectPaths(root, paths);
     if (state.state === 'committed') {
       return state.sha;
@@ -108,9 +112,9 @@ export async function ensureScaffoldCommitted(
       throw recovery('Scaffold files are partly committed or modified; manual recovery required.');
     }
 
-    return (
-      await commits.commit(
-        requestOf({
+    const { sha } = await retryHeadChanged(() =>
+      commits.commit({
+        ...requestOf({
           root,
           branch: evidence.branch,
           paths,
@@ -119,35 +123,14 @@ export async function ensureScaffoldCommitted(
           title: record.title,
           specId: record.specId,
         }),
-      )
-    ).sha;
+        contents: new Map(record.files.map((file) => [file.relativePath, file.sha256])),
+        onPrepared: steps.onPrepared,
+      }),
+    );
+
+    return sha;
   } catch (error) {
     throw guardRefusalAsCommitFailed(error);
-  }
-}
-
-/** Precondition: the caller has just run `verifyScaffold`, so the working files are the pinned bytes. */
-async function verifyCommittedScaffold(
-  commits: CommitPort,
-  root: string,
-  found: Extract<FoundCommit, { status: 'found' }>,
-  record: CreateJournal,
-): Promise<void> {
-  if (!isExactPathSet(found.paths, scaffoldPaths(record))) {
-    throw recovery('The scaffold commit does not contain exactly the scaffold files.');
-  }
-
-  // The working file was just verified against the pinned hash; the blob must be what Git stores
-  // for those bytes under the repository's attributes.
-  if (
-    (await firstBlobMismatch(
-      commits,
-      root,
-      found.sha,
-      record.files.map((file) => file.relativePath),
-    )) !== undefined
-  ) {
-    throw recovery('The scaffold commit content differs from the recorded creation intent.');
   }
 }
 

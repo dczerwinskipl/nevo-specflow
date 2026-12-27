@@ -275,19 +275,19 @@ export function createProjectInitCommand(context: ProjectInitCommandContext): Co
         engine = await bootstrapProjectHome(result.root);
       } catch (error) {
         throw await bootstrapFailure(result.root, error, {
-          definitionsWritten: (result.definitionPaths ?? []).length > 0,
+          definitionsWritten: (result.definitions?.size ?? 0) > 0,
         });
       }
 
       context.stdout('Initialized Nevo SpecFlow.');
       context.stdout(`Project config: ${relative(result.root, result.projectConfigPath)}`);
       context.stdout(`Local config: ${relative(result.root, result.localConfigPath)}`);
-      if (result.definitionPaths && result.definitionPaths.length > 0) {
+      if (result.definitions && result.definitions.size > 0) {
         context.stdout(
-          `Default definitions: ${result.definitionPaths.length} files in .nevo/definitions`,
+          `Default definitions: ${result.definitions.size} files in .nevo/definitions`,
         );
         try {
-          const commit = await commitInstalledDefinitions(engine, result.definitionPaths);
+          const commit = await commitInstalledDefinitions(engine, result.definitions);
           if (commit) {
             context.stdout(`Committed the definitions as ${commit.sha.slice(0, 7)}.`);
           }

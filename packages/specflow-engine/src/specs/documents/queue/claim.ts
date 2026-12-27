@@ -206,7 +206,7 @@ async function snapshotIsCurrent(rt: QueueRuntime, snapshot: ClaimSnapshot): Pro
  *    A reservation of an overlapping path is refused from the moment the batch record exists.
  *
  * `parentHead` is the HEAD read immediately BEFORE the claim (so the control lock never waits for
- * Git). `findByOperation` needs only an ancestor of the commit, which that HEAD is.
+ * Git).
  */
 export async function claimNextBatch(
   rt: QueueRuntime,

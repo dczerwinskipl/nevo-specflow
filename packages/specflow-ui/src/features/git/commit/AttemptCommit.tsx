@@ -152,12 +152,15 @@ export function FailedAttemptCommit({
   step,
   code,
   gitMessage,
+  waiting,
   children,
 }: {
   readonly specId: string;
   readonly step: string;
   readonly code: string;
   readonly gitMessage?: string | undefined;
+  /** What waits for the commit, for a way on that is the owner's own commit; `children` say it themselves. */
+  readonly waiting?: string | undefined;
   /** The way on when Retry commit can succeed once the cause is gone. */
   readonly children: ReactNode;
 }) {
@@ -189,6 +192,7 @@ export function FailedAttemptCommit({
         {REASONS[code] === 'changed' ? (
           // A retry refuses them again: the owner's own commit takes them as they are.
           <>
+            {waiting ? `${waiting} ` : null}
             {t('workflowExecution.attemptCommit.commitYourself')}
             {operation ? null : (
               <>

@@ -23,8 +23,8 @@ export type EngineCommitKind =
    */
   | 'branch-update-bridge';
 
-/** Default request-level budget of a document-change commit attempt. */
-export const DOCUMENT_COMMIT_DEADLINE_MS = 150_000;
+/** Default budget of one commit. */
+export const COMMIT_DEADLINE_MS = 150_000;
 
 export interface EngineCommitRequest {
   /** Verified physical checkout root. */
@@ -33,6 +33,17 @@ export interface EngineCommitRequest {
   readonly expectedBranch: string;
   /** Repo-relative literal file paths (no globs); only these ever enter the commit. */
   readonly paths: readonly string[];
+  /**
+   * What each of `paths` must hold: the sha256 of the file its caller checked, `null` for a deletion.
+   * The commit is made of exactly these contents; a file that holds anything else when the port reads
+   * it is refused as `COMMIT_BLOCKED` / `content-changed`.
+   */
+  readonly contents: ReadonlyMap<string, string | null>;
+  /**
+   * Records the ID of the commit in the operation's journal, before the branch can move. After a stop
+   * `landedCommit` tells from this ID whether the commit exists.
+   */
+  readonly onPrepared?: (sha: string) => Promise<void>;
   /** UUID of the Engine operation; recorded as the `Nevo-Operation` trailer for idempotent replay. */
   readonly operationId: string;
   readonly kind: EngineCommitKind;
@@ -48,17 +59,17 @@ export interface EngineCommitRequest {
   /** Additional `Nevo-*` trailers (`Nevo-Operation` and `Nevo-Kind` are added by the port). */
   readonly trailers?: Readonly<Record<string, string>>;
   /**
-   * `document-change` and `manual-commit` only: batch paths that were dropped from the effective set (their working
-   * state equals HEAD). They are not committed; the port only clears stale intent-to-add entries of
+   * Paths of the operation that were dropped from the effective set (their working state equals
+   * HEAD). They are not committed; the port only clears stale intent-to-add entries of
    * those that are absent on disk and untracked.
    */
   readonly droppedPaths?: readonly string[];
-  /**
-   * `document-change` and `manual-commit` only: budget of the whole attempt (the Git steps of this call, the
-   * intent-to-add step, the commit and its verification). Default `DOCUMENT_COMMIT_DEADLINE_MS`.
-   */
+  /** Budget of the whole call, every Git step of it included. Default `COMMIT_DEADLINE_MS`. */
   readonly deadlineMs?: number;
 }
+
+/** What the admission check needs: the contents are not read. */
+export type CommitAdmissionRequest = Omit<EngineCommitRequest, 'contents' | 'onPrepared'>;
 
 /**
  * The conclusion of a merge Git left in progress (`MERGE_HEAD`), as the branch update (#264) makes
@@ -120,21 +131,23 @@ export interface CommitPort {
    * cherry-pick in progress, no unmerged paths, a resolvable HEAD, the paths not ignored and no held
    * index lock. Throws `BRANCH_PROTECTED` or `COMMIT_BLOCKED`.
    */
-  preflight(request: EngineCommitRequest): Promise<void>;
+  preflight(request: CommitAdmissionRequest): Promise<void>;
   /**
-   * Runs `preflight` again, then commits exactly `paths` (`git commit --only`) with the user's Git
-   * identity as author (Engine identity when unconfigured), the Engine as committer, hooks and signing
-   * off. A non-zero Git exit that provably left no commit is `COMMIT_FAILED`; a timeout or an
-   * unreadable result is `GIT_OPERATION_UNCERTAIN` (reconcile with `findByOperation`, never blind retry).
-   * For `document-change` and `manual-commit`: `paths` is the effective set (see `effectivePaths`; a path that has become
-   * equal to HEAD is refused as `COMMIT_BLOCKED` / `effective-set-changed`), stale intent-to-add entries
-   * are removed first, the whole attempt is bounded by `deadlineMs`, and a Git step that had to be
-   * killed (the process tree is gone) with decisive evidence that nothing happened (no commit with the
-   * trailer, HEAD still the parent, no index lock) is the retryable `COMMIT_BLOCKED` / `commit-timed-out`
-   * (or `deadline-exceeded`) after the Engine's own index entries were taken back; without that
-   * evidence it stays `GIT_OPERATION_UNCERTAIN`.
+   * Runs `preflight` again, then commits exactly `contents` on top of HEAD (`exact-commit.ts`) with
+   * the user's Git identity as author (Engine identity when unconfigured), the Engine as committer,
+   * hooks and signing off. The working files are only read.
+   *
+   * `COMMIT_BLOCKED` and `COMMIT_FAILED` prove that no commit landed; the index entries of this call
+   * are taken back. Among them: `effective-set-changed` (a path equals HEAD, see `effectivePaths`),
+   * `content-changed`, `head-changed` (another commit was made meanwhile), `commit-timed-out` and
+   * `deadline-exceeded`. After `GIT_OPERATION_UNCERTAIN` the commit may exist (`landedCommit`).
    */
   commit(request: EngineCommitRequest): Promise<EngineCommitResult>;
+  /**
+   * The paths the commit `sha` changed when it is in the history of `branch`, whatever HEAD is
+   * attached to; `undefined` when it never landed there (or history left it behind).
+   */
+  landedCommit(root: string, branch: string, sha: string): Promise<readonly string[] | undefined>;
   /**
    * The commit created by `operationId` on top of `sinceHead`, found by its `Nevo-Operation` trailer or by
    * an id listed whole in `Nevo-Coalesced`. An id that was cut off that trailer (the `,+N` form) is NOT
@@ -152,12 +165,6 @@ export interface CommitPort {
    * `mixed` (anything else).
    */
   inspectPaths(root: string, paths: readonly string[]): Promise<PathsState>;
-  /**
-   * True when the blob of `path` in `commitSha` is exactly what Git stores for the file's current
-   * working-tree bytes: the same `.gitattributes` (text, eol, filters) apply as in a hand `git add`,
-   * but `core.autocrlf` does not. This is the attribute-aware "the commit holds the pinned bytes".
-   */
-  blobMatchesWorkingFile(root: string, commitSha: string, path: string): Promise<boolean>;
   /**
    * The effective path set of a document batch: the paths whose working-tree state differs from HEAD
    * (attribute-aware blob id of the file against the HEAD blob; a deleted file equals an absent blob).
@@ -184,12 +191,18 @@ export interface CommitPort {
   /**
    * Concludes the merge in progress as an Engine commit: the same guards as `commit` (protected
    * branch, HEAD attached to `expectedBranch`, no index lock), plus HEAD = `parentHead`,
-   * `MERGE_HEAD` = `mergeHead`, no unmerged entry and the index tree = `tree`; then `git commit`
-   * with the owner as author, the Engine as committer, hooks and signing off. Verified after: HEAD
-   * carries the operation, its parents are (`parentHead`, `mergeHead`) and its tree is `tree`.
-   * `COMMIT_BLOCKED` before anything ran; `GIT_OPERATION_UNCERTAIN` when the outcome is not provable.
+   * `MERGE_HEAD` = `mergeHead`, no unmerged entry and the index tree = `tree`. The commit is made of
+   * `tree` and both parents, with the owner as author and the Engine as committer; the branch moves
+   * to it only from `parentHead`, and the merge then ends (`endMerge`). The index is never written.
+   * `COMMIT_BLOCKED` and `COMMIT_FAILED` prove that the branch did not move;
+   * `GIT_OPERATION_UNCERTAIN` when the outcome is not provable.
    */
   concludeMerge(request: ConcludeMergeRequest): Promise<EngineCommitResult>;
+  /**
+   * Ends the merge of `mergeHead` whose commit the branch already holds (`git merge --quit`); the
+   * index and the files stay. Nothing to do when Git shows no such merge.
+   */
+  endMerge(root: string, mergeHead: string): Promise<void>;
   /**
    * Writes a commit object (owner as author, Engine as committer, the trailers of the operation) and
    * returns its id. No ref, index or file changes.

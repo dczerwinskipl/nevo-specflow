@@ -46,6 +46,8 @@ export type EvidenceDecision =
       readonly action: 'completed';
       readonly outcome: 'merged' | 'concluded-outside';
       readonly sha: string;
+      /** The branch holds the Engine's merge commit; Git still shows the merge in progress. */
+      readonly merging?: true;
     }
   | {
       readonly action: 'aborted';
@@ -102,17 +104,23 @@ export function decideFromEvidence(
   const merging = evidence.mergeHead === plan.mergeCommit;
   const noMerge = evidence.mergeHead === undefined;
   const parents = evidence.headCommit?.parents ?? [];
-  // HEAD moved to a merge commit of (H, T'): concluded, by the Engine or with plain Git.
+  // HEAD moved to a merge commit of (H, T'): concluded, by the Engine or with plain Git. The Engine
+  // moves the branch before it ends the merge, so a stop in between leaves `MERGE_HEAD`.
   const concluded =
     !atHead &&
-    noMerge &&
+    (noMerge || (merging && evidence.headCommit?.ours === true)) &&
     evidence.head !== undefined &&
     parents.length === 2 &&
     parents[0] === plan.head &&
     parents[1] === plan.mergeCommit;
   const completed = (): EvidenceDecision =>
     evidence.headCommit?.ours === true
-      ? { action: 'completed', outcome: 'merged', sha: evidence.head! }
+      ? {
+          action: 'completed',
+          outcome: 'merged',
+          sha: evidence.head!,
+          ...(merging ? { merging } : {}),
+        }
       : { action: 'completed', outcome: 'concluded-outside', sha: evidence.head! };
 
   switch (journal.stage) {

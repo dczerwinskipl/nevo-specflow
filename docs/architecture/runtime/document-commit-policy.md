@@ -104,16 +104,18 @@ Manual commit shares the queued commit port, checkout-scoped claim, lease and du
 3. Under control lock, reread the ledger; replan if it moved, judge the attempt holds again, then
    reserve the claim and journal.
 
-#### Execution and verification
+#### Execution
 
-1. Acquire lease; journal `parentHead`, executor and **start of commit before Git**.
-2. Commit the effective path set using a pathspec, sanitized message and `Nevo-Operation` trailer.
-3. Verify all post-images at HEAD, prune only reserved ledger entries, complete journal and release lease.
+1. Acquire lease; journal `parentHead` and executor.
+2. Commit the effective path set from the recorded post-images ([ADR 0013, point 9](../decisions/0013-engine-owned-commits-and-protected-branches.md)), with the sanitized message and the `Nevo-Operation` trailer. The journal records the ID of the commit before the branch moves. A file edited since the check stays an uncommitted change.
+3. Prune only reserved ledger entries, complete journal and release lease.
+
+A branch or a file that changed during step 2 starts the attempt again with every check, at most three times.
 
 #### Replay and recovery
 
-- Find prior effect by `Nevo-Operation` trailer; adopt only if it matches the complete snapshot and HEAD. Never duplicate the commit.
-- If the commit may have executed but cannot be proven, require `recover`; do not blindly retry.
+- A recorded commit that is on the branch of the journal completes the operation. Any other stop starts it again from the files: a file edited or discarded since is never committed.
+- If a Git process may still run or the repository cannot be read, require `recover`; do not blindly retry.
 - Valid transitions: `reserved` → `committing`/`failed`; `committing` → itself (new executor), `completed`/`failed`/`recovery-required`; `recovery-required` → `committing` (resume), `completed` (adopt) or `failed` (abandon).
 
 ### Agent writes

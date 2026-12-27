@@ -12,6 +12,7 @@ export interface ManualCommitTransitionPatch {
   readonly executor?: ExecutorIdentity;
   readonly parentHead?: string;
   readonly commitStartedAt?: string;
+  readonly preparedCommit?: string;
   readonly outcome?: ManualCommitOutcome;
   readonly sha?: string;
   readonly pathCount?: number;
@@ -41,6 +42,7 @@ export function transitionManualCommit(
   const settles = to === 'completed' || to === 'failed';
   const parentHead = patch.parentHead ?? journal.parentHead;
   const commitStartedAt = patch.commitStartedAt ?? journal.commitStartedAt;
+  const preparedCommit = patch.preparedCommit ?? journal.preparedCommit;
   const executor = to === 'committing' ? (patch.executor ?? journal.executor) : undefined;
 
   return {
@@ -63,6 +65,7 @@ export function transitionManualCommit(
     ...(parentHead !== undefined ? { parentHead } : {}),
     ...(executor !== undefined ? { executor } : {}),
     ...(commitStartedAt !== undefined ? { commitStartedAt } : {}),
+    ...(preparedCommit !== undefined ? { preparedCommit } : {}),
     ...(to === 'completed' && patch.outcome !== undefined ? { outcome: patch.outcome } : {}),
     ...(to === 'completed' && patch.outcome === 'committed' && patch.sha !== undefined
       ? { sha: patch.sha }

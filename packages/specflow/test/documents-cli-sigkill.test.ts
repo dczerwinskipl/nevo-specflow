@@ -1,13 +1,14 @@
 // Linux integration (real Git, real Engine, a real CLI process killed with SIGKILL): the one-shot
 // drain at the exit of a `specs documents` command. The command acknowledges the write, then commits
-// at exit; when Git hangs inside the commit and the whole process group is killed, the document is on
-// disk and journaled, the repository holds an orphan index.lock, and a later `flush` commits it once.
+// at exit; when Git hangs while it holds the index for that commit and the whole process group is
+// killed, the document is on disk and journaled, the branch has not moved, the repository holds an
+// orphan index.lock, and a later `flush` commits it once.
 // Run through tools/dev/linux-test.sh.
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { access, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { access, chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -129,8 +130,8 @@ async function cli(cwd: string, args: string[]): Promise<Outcome> {
   }
 }
 
-/** The command in an independent Node/Vitest process, as a CLI run of its own. */
-function spawnCli(cwd: string, args: string[], resultFile: string) {
+/** The command in an independent Node/Vitest process, as a CLI run of its own; `bin` is first on its PATH. */
+function spawnCli(cwd: string, args: string[], resultFile: string, bin: string) {
   const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const vitestEntry = resolve(
     dirname(fileURLToPath(import.meta.resolve('vitest'))),
@@ -151,6 +152,7 @@ function spawnCli(cwd: string, args: string[], resultFile: string) {
       stdio: ['ignore', 'pipe', 'pipe'],
       env: {
         ...process.env,
+        PATH: bin + delimiter + (process.env.PATH ?? ''),
         NEVO_CLI_WORKER: '1',
         NEVO_CLI_WORKER_CWD: cwd,
         NEVO_CLI_WORKER_ARGS: JSON.stringify(args),
@@ -201,32 +203,39 @@ describe.skipIf(!onLinux)('the drain at exit of a CLI command killed inside git 
   it('leaves the document journaled; flush commits it once the orphan index.lock is gone', async () => {
     const { root, specId, dir } = await project();
     const gitDir = join(root, '.git');
-    const flag = join(gitDir, 'hang-flag');
-    const groupFile = join(gitDir, 'filter.group');
-    const script = join(gitDir, 'hang-clean.sh');
-    // Hangs only inside a Git mutation (it holds index.lock) and only while the flag exists.
+    const groupFile = join(gitDir, 'hang.group');
+    const head = git(root, 'rev-parse', 'HEAD');
+
+    // The commit takes the files into the index of the user just before it moves the branch. This
+    // `git` lets the real one take index.lock for that and then never gives it its input.
+    const bin = await mkdtemp(join(tmpdir(), 'specflow-cli-sigkill-bin-'));
+    roots.push(bin);
+    const realGit = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
     await writeFile(
-      script,
+      join(bin, 'git'),
       [
-        `if [ -e "${flag}" ] && [ -e "${gitDir}/index.lock" ]; then`,
-        `  ps -o pgid= -p $$ | tr -d ' ' > "${groupFile}.tmp"; mv "${groupFile}.tmp" "${groupFile}"`,
-        '  sleep 600 & wait',
-        'fi',
-        'cat',
+        '#!/bin/sh',
+        'case " $* " in',
+        '  *" update-index "*)',
+        '    if [ -z "$GIT_INDEX_FILE" ]; then',
+        `      ( while [ ! -e "${gitDir}/index.lock" ]; do sleep 0.05; done`,
+        `        ps -o pgid= -p $$ | tr -d ' ' > "${groupFile}.tmp"`,
+        `        mv "${groupFile}.tmp" "${groupFile}" ) &`,
+        `      sleep 600 | "${realGit}" "$@"`,
+        '      exit',
+        '    fi',
+        '    ;;',
+        'esac',
+        `exec "${realGit}" "$@"`,
         '',
       ].join('\n'),
     );
-    git(root, 'config', 'filter.hang.clean', `sh "${script}"`);
-    await writeFile(join(dir, '.gitattributes'), '*.md filter=hang\n');
-    git(root, 'add', '--', 'specs');
-    git(root, '-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'filter');
-    const head = git(root, 'rev-parse', 'HEAD');
+    await chmod(join(bin, 'git'), 0o755);
 
     const body = '# Plan\n\nWritten by a CLI that is killed at exit.\n';
     const source = join(tmpdir(), 'cli-kill-body-' + randomUUID() + '.md');
     roots.push(source);
     await writeFile(source, body);
-    await writeFile(flag, '');
 
     const result = join(tmpdir(), 'cli-kill-result-' + randomUUID() + '.json');
     roots.push(result, result + '.pid');
@@ -246,6 +255,7 @@ describe.skipIf(!onLinux)('the drain at exit of a CLI command killed inside git 
         '--json',
       ],
       result,
+      bin,
     );
     await waitForFile(groupFile, run.done, run.log);
     const group = Number((await readFile(groupFile, 'utf8')).trim());
@@ -253,11 +263,10 @@ describe.skipIf(!onLinux)('the drain at exit of a CLI command killed inside git 
     expect(group).not.toBe(
       Number(execFileSync('ps', ['-o', 'pgid=', '-p', String(process.pid)], { encoding: 'utf8' })),
     );
-    // The runner first (it would record the failure of Git), then the group of Git and its filter.
+    // The runner first (it would record the failure of Git), then the group of Git.
     process.kill(Number(await readFile(result + '.pid', 'utf8')), 'SIGKILL');
     process.kill(-group, 'SIGKILL');
     expect(await run.done).not.toBe(0);
-    await rm(flag);
 
     // The write was acknowledged before the commit: the document is on disk, the commit is not.
     expect(await readFile(join(dir, 'plan.md'), 'utf8')).toBe(body);

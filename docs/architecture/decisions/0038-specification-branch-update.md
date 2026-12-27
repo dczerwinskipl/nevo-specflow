@@ -123,7 +123,10 @@ evidence and ledger heads. Any update has to keep those SHAs valid.
    `Nevo-Integration-Commit`, `Nevo-Base`, and when they apply `Nevo-Assumes-Integrated`,
    `Nevo-Conflicts`, `Nevo-Included`, `Nevo-Accepted-As-Is`, and per resolver Session
    `Nevo-Resolver-Session` with `Nevo-Provider` and `Nevo-Model`. History reads the update from
-   these commits, so it outlives journal retention.
+   these commits, so it outlives journal retention. It is made of the pinned tree and both parents,
+   the branch moves to it only from H, and the merge then ends with `git merge --quit`: a file
+   staged meanwhile stays staged, and a merge the owner finished first is recorded as
+   `concluded-outside`. After a stop between the two steps, recovery ends the merge.
 8. **Resolve with agent is a Turn bound to the operation.** It is an ordinary Session of the
    Specification (ADR 0026 D11b), with no workflow step, no attempt and no new Session kind. The
    owner chooses a new or existing Session and its agent configuration as everywhere else; the

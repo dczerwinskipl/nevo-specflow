@@ -11,9 +11,7 @@ import {
   assertClaimsAvailable,
   claimCheckOf,
   classifyJournalText,
-  firstBlobMismatch,
   guardRefusalAsCommitFailed,
-  isExactPathSet,
   isExpiredUnsupportedJournal,
   journalPath,
   listJournalRowsTolerant,
@@ -375,22 +373,7 @@ describe('claims', () => {
   });
 });
 
-describe('committed evidence primitives', () => {
-  it('compares exact path sets regardless of the expected order', () => {
-    expect(isExactPathSet(['a', 'b'], ['b', 'a'])).toBe(true);
-    expect(isExactPathSet(['a', 'b'], ['a'])).toBe(false);
-    expect(isExactPathSet(['a', 'b'], ['a', 'c'])).toBe(false);
-  });
-
-  it('returns the first path whose blob differs', async () => {
-    const commits = {
-      blobMatchesWorkingFile: (_root: string, _sha: string, path: string) =>
-        Promise.resolve(path !== 'b'),
-    };
-    expect(await firstBlobMismatch(commits, 'r', 'sha', ['a', 'b', 'c'])).toBe('b');
-    expect(await firstBlobMismatch(commits, 'r', 'sha', ['a', 'c'])).toBeUndefined();
-  });
-
+describe('a refusal after the files exist', () => {
   it('maps a policy refusal after files exist to COMMIT_FAILED and leaves other errors alone', () => {
     const refusal = new GitCapabilityError('BRANCH_PROTECTED', 'x', 'branch-protected');
     const mapped = guardRefusalAsCommitFailed(refusal);

@@ -84,7 +84,9 @@ then no other. Without it: Chrome, Edge or Chromium at the places where their in
 ## Lifetime
 
 One browser serves one call. At most two run in a Runtime; other calls wait. A call ends after 25 s with
-its wait, because an adapter ends a tool call after 30 s. It also ends with its Turn, with the
+its wait, because an adapter ends a tool call after 30 s. The start of the browser has no limit of its own:
+the first one on a computer that just started can take many times as long as the next. When the browser does not run at the
+limit, the refusal says so and does not blame the page. A call also ends with its Turn, with the
 cancellation of the tool call and with the Runtime. The answer does not wait until the browser is
 gone, the next browser does.
 

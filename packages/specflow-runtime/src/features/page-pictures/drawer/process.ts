@@ -168,6 +168,7 @@ export function createDrawerProcess(options: {
 
       return {
         answer: answer(),
+        hasBrowser: () => browser !== undefined,
         async end() {
           await program.dispose();
         },

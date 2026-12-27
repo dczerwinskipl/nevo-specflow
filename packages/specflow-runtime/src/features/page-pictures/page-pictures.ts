@@ -1,4 +1,4 @@
-import type { PageDrawer } from './drawer/port';
+import type { Drawing, PageDrawer } from './drawer/port';
 import { PictureRefusal, type PagePictures } from './port';
 
 /** Browsers at once in one Runtime. */
@@ -78,6 +78,7 @@ export function createPagePictures(options: {
     async take(request, signal) {
       const limit = AbortSignal.timeout(limitMs);
       const stop = AbortSignal.any([signal, closing.signal, limit]);
+      let drawing: Drawing | undefined;
       const refusal = (duringWait: boolean, error: unknown) => {
         if (error instanceof PictureRefusal) {
           return error;
@@ -96,9 +97,15 @@ export function createPagePictures(options: {
 
         const seconds = `${String(Math.round(limitMs / 1000))} s`;
 
+        if (duringWait) {
+          return new PictureRefusal(
+            `Other pictures are being taken, and none of them ended within ${seconds}. Try again.`,
+          );
+        }
+
         return new PictureRefusal(
-          duringWait
-            ? `Other pictures are being taken, and none of them ended within ${seconds}. Try again.`
+          !drawing?.hasBrowser()
+            ? `The browser did not start within ${seconds}. Its first start on a computer takes longest, so look once more. If that fails too, go on without a picture, and say in your answer that you have not seen how it looks.`
             : `There was no picture within ${seconds}. A script of the page may never end, or the page may be too heavy to draw. Correct it, or look at a smaller part with area "screen".`,
         );
       };
@@ -121,7 +128,11 @@ export function createPagePictures(options: {
       const starting = drawer.start(request, stop);
       try {
         return await unlessAborted(
-          starting.then(({ answer }) => answer),
+          starting.then((started) => {
+            drawing = started;
+
+            return started.answer;
+          }),
           stop,
         );
       } catch (error) {
@@ -129,7 +140,7 @@ export function createPagePictures(options: {
       } finally {
         // The answer does not wait for it, the next browser does.
         void starting
-          .then((drawing) => drawing.end())
+          .then((started) => started.end())
           .catch(() => undefined)
           .finally(() => {
             slots.release();

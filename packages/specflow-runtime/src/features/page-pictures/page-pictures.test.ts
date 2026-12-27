@@ -178,6 +178,7 @@ describe('the browsers of a Runtime', () => {
 
       return Promise.resolve({
         answer: Promise.resolve(taken),
+        hasBrowser: () => true,
         end: () =>
           new Promise<void>((resolve) =>
             ends.push(() => {
@@ -206,9 +207,12 @@ describe('the browsers of a Runtime', () => {
     expect(open).toBe(0);
   });
 
-  it('ends at the limit, and says so when only the wait took too long', async () => {
+  it('ends at the limit, and says so when only the wait or the browser took too long', async () => {
     const end = vi.fn(never);
-    const busy = service(() => Promise.resolve({ answer: never(), end }), 100);
+    const busy = service(
+      () => Promise.resolve({ answer: never(), hasBrowser: () => true, end }),
+      100,
+    );
     const calls = [1, 2].map(() => busy.take(request(), running));
     const waiting = busy.take(request(), running);
     await Promise.all([
@@ -216,6 +220,12 @@ describe('the browsers of a Runtime', () => {
       expect(waiting).rejects.toThrow('Other pictures'),
     ]);
     expect(end).toHaveBeenCalledTimes(2);
+
+    const late = service(
+      () => Promise.resolve({ answer: never(), hasBrowser: () => false, end }),
+      100,
+    );
+    await expect(late.take(request(), running)).rejects.toThrow('browser did not start within');
   });
 
   it('waits at its end for a call that still runs, and takes no more', async () => {
@@ -229,7 +239,11 @@ describe('the browsers of a Runtime', () => {
     });
     expect(await call).toContain('stopped');
     expect(closed).toBe(false);
-    starting.resolve({ answer: never(), end: () => Promise.resolve() });
+    starting.resolve({
+      answer: never(),
+      hasBrowser: () => false,
+      end: () => Promise.resolve(),
+    });
     await closing;
     await expect(pictures.take(request(), running)).rejects.toThrow('stopped');
   });

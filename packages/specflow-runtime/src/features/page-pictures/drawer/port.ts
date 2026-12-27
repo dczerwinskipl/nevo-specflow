@@ -3,6 +3,8 @@ import type { PagePicturesTaken, PictureRequest } from '../port';
 export interface Drawing {
   /** Rejects with a `PictureRefusal`, or with the error of a program that ended without an answer. */
   readonly answer: Promise<PagePicturesTaken>;
+  /** Whether the browser runs. Until then nothing can be the fault of the page. */
+  hasBrowser(): boolean;
   /** Ends the program and its browser by force, whatever the page does; resolves when they are gone. */
   end(): Promise<void>;
 }

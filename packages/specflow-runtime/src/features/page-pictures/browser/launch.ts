@@ -18,8 +18,6 @@ const NO_NETWORK = [
   '--webrtc-ip-handling-policy=disable_non_proxied_udp',
 ];
 
-const START_LIMIT_MS = 15_000;
-
 /** Starts the browser over a pipe, never a port, with a new profile and its own sandbox on. */
 export async function launchBrowser(options: {
   /** The file of `playwright-core` to load. */
@@ -50,7 +48,8 @@ export async function launchBrowser(options: {
       handleSIGINT: false,
       handleSIGTERM: false,
       handleSIGHUP: false,
-      timeout: START_LIMIT_MS,
+      // The Runtime has the one limit, for everything together, and tells a late browser from none.
+      timeout: 0,
     });
   } catch (error) {
     const log = error instanceof Error ? error.message : '';

@@ -50,12 +50,16 @@ those of the Git remote in [ADR 0044](../../../architecture/decisions/0044-git-r
 this page describes what the screen shows and offers.
 
 The page is reached from the Specification's navigation (**Repository**) and from the Overview's
-Repository block (**Open repository**) whenever the Specification has a Git checkout: the
+Repository block (**Open repository**; the Task page's block has it only while a merge is unfinished) whenever the Specification has a Git checkout: the
 workspace read's `checkout` (Git on), or a repository projection where a Runtime has one. Without a
 checkout (Git off) neither is offered. The page reads its own Git facts (the branch update status,
 the checkout's Git state and the history), so a Runtime without a repository projection does not
 hide it; a failed workspace read still shows its error with Retry. Where the Changes page is not
 available (no repository projection), the page offers no View changes or Open changes link.
+
+While a merge is in progress, Working tree says "Finish or abort it in Git" only once the branch
+update status, read again after the merge appeared, shows that SpecFlow has no update open. Until then,
+and when that read fails, it says only "Merge in progress".
 
 ## Layout
 

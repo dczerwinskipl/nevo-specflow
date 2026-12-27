@@ -207,8 +207,8 @@ dashboard configuration). The Overview renders what the reads deliver.
   until ‹Task›'s outcome is known"; no start by hand is available then either. When agents wait for a clean checkout (`git.waits.runWithAgent`) one note with the file
   count leads the groups, with **Commit changes…** (the Commit panel). While an agent attempt's own commit
   runs neither this note nor the Repository block asks for a commit: that passes by itself. While a merge in
-  the checkout is unfinished (`git.merging`) both say "Merge in progress" and offer no commit, and the
-  Repository block keeps its link to the Repository screen. SpecFlow's own update is continued or aborted
+  the checkout is unfinished (`git.merging`) both say "Merge in progress" and offer no commit. The
+  Overview's Repository block links to the Repository screen as always, the Task page's only then. SpecFlow's own update is continued or aborted
   [there](specification-repository.md#conflicts); a merge started in Git is finished or aborted in Git, and that
   screen says so. The note is also
   left out while any agent works in the checkout: the files may be its work, and no other agent can start then.

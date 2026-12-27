@@ -442,7 +442,8 @@ Task history opens beside the page as the workspace's Secondary.
   is left out.
 - **Notes.** The agent notes about this Task ([Notes](specification-notes.md#task-notes)); hidden
   while it has none.
-- **Repository.** The Specification's checkout, where the Task's work is uncommitted.
+- **Repository.** The Specification's checkout, where the Task's work is uncommitted. It has **Open
+  repository** only while a merge in the checkout is unfinished.
 
 - **Placement.** Structured facts are edited where they are read, in these sections (no edit mode);
   documents open in the **Secondary** editor, several as tabs. On Narrow a document is a pushed page

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { builtInUiModuleRegistry } from '../../../app/ui-modules/builtInUiModules';
 import { UiModulesProvider } from '../../../app/ui-modules/UiModulesProvider';
@@ -42,7 +42,7 @@ function renderTask(
   api: TaskAuthoringApi,
   projection?: WorkflowActionProjection,
   resource = taskResourceFixture(),
-  history?: Parameters<typeof renderWithAuthoring>[2],
+  options?: Parameters<typeof renderWithAuthoring>[2],
 ) {
   return renderWithAuthoring(
     <UiModulesProvider modules={builtInUiModuleRegistry}>
@@ -87,7 +87,7 @@ function renderTask(
       />
     </UiModulesProvider>,
     api,
-    history,
+    options,
   );
 }
 
@@ -110,10 +110,36 @@ describe('TaskAuthoringView layout', () => {
     expect(held(agentAttemptProjection('unrecorded'))).toBeUndefined();
   });
 
-  it('opens the Repository screen of its Specification from the Repository block', async () => {
+  it('links the Repository block to the Repository screen only while a merge is unfinished', async () => {
     const { history } = pushedLocations();
-    renderTask(fakeTaskAuthoringApi(), undefined, taskResourceFixture(), history);
+    const open = (merging: boolean) => {
+      const state = vi.fn(() =>
+        Promise.resolve({
+          git: 'on' as const,
+          branch: 'feature/sign-in',
+          revision: 'r1',
+          files: [],
+          incomplete: false,
+          attempts: [],
+          ...(merging ? { merging: true as const } : {}),
+          waits: { runWithAgent: false, close: false, confirm: false },
+        }),
+      );
+      renderTask(fakeTaskAuthoringApi(), undefined, taskResourceFixture(), {
+        history,
+        checkoutGitApi: { state, commit: vi.fn() },
+      });
 
+      return state;
+    };
+
+    const clean = open(false);
+    await waitFor(() => expect(clean).toHaveBeenCalled());
+    await act(() => clean.mock.results[0]!.value as Promise<unknown>);
+    expect(screen.queryByRole('button', { name: 'Open repository' })).toBeNull();
+    cleanup();
+
+    open(true);
     fireEvent.click(await screen.findByRole('button', { name: 'Open repository' }));
     await waitFor(() => expect(history.location.pathname).toBe(`/specs/${SPEC}/repository`));
   });

@@ -84,7 +84,7 @@ describe('pull requests of the Repository page', () => {
   });
 
   it.each([
-    ['update-first', 'New pull request after the branch is updated.'],
+    ['update-first', 'Update the branch before a new pull request.'],
     ['first-after-agent', 'New pull request after the agent finishes.'],
   ] as const)('says what a new one waits for: %s', async (scenario, text) => {
     show(scenario);

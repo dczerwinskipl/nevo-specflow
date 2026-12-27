@@ -20,6 +20,7 @@ import { specificationKeys } from '../../specs/read-model';
 import {
   branchUpdateScenarios,
   fakeBranchUpdateApi,
+  previewOf,
   type BranchUpdateScenario,
 } from '../branch-update/BranchUpdate.stories-support';
 import {
@@ -27,6 +28,7 @@ import {
   remoteScenarios,
   type RemoteScenario,
 } from '../remote/remote.stories-support';
+import type { RemoteState } from '../remote/remoteView';
 import {
   changeRequestAnswers,
   type ChangeRequestAnswer,
@@ -66,6 +68,27 @@ const DIRTY: CheckoutGitState = {
   })),
 };
 
+/** The checkout names the branch a rebase works on; HEAD is on none. */
+const REBASING: CheckoutGitState = {
+  ...CLEAN,
+  branch: 'feature/nevo-3-single-sign-on',
+  revision: 'rebasing',
+  operation: { kind: 'rebase', startedBy: 'git' },
+  waits: {
+    runWithAgent: 'git-operation-in-progress',
+    commit: 'git-operation-in-progress',
+    confirm: 'git-operation-in-progress',
+    close: 'git-operation-in-progress',
+  },
+};
+const REBASE_BLOCKS = {
+  kind: 'git-operation-in-progress',
+  summary: 'Another Git operation is unfinished in this checkout.',
+  reason: 'An update cannot start on top of another operation.',
+  remedy: 'Finish or abort it with Git, then update.',
+} as const;
+const withoutBranch = ({ branch: _branch, ...state }: RemoteState): RemoteState => state;
+
 export interface ChangeRequestPageProps {
   readonly page: 'ci' | 'repository' | 'specifications';
   readonly scenario?: ChangeRequestScenario;
@@ -77,6 +100,8 @@ export interface ChangeRequestPageProps {
   readonly number?: number;
   /** What the Runtime answers to creating, marking as ready and merging. */
   readonly answer?: ChangeRequestAnswer;
+  /** A rebase of the branch stopped: HEAD is on no branch, and the update waits. */
+  readonly rebasing?: boolean;
   /** Files of the checkout no commit has. */
   readonly uncommitted?: boolean;
   readonly locale?: AppLocale;
@@ -118,6 +143,7 @@ function createApplication({
   number,
   answer,
   uncommitted = false,
+  rebasing = false,
   history,
 }: ChangeRequestPageProps) {
   const queryClient = createSpecFlowQueryClient();
@@ -150,11 +176,22 @@ function createApplication({
     specsOverviewApi: { getOverview: () => Promise.resolve(LISTED) },
     workspaceApi: { list: () => Promise.resolve({ projectFolderId: 'project', workspaces: [] }) },
     checkoutGitApi: {
-      state: () => Promise.resolve(uncommitted ? DIRTY : CLEAN),
+      state: () => Promise.resolve(rebasing ? REBASING : uncommitted ? DIRTY : CLEAN),
       commit: () => Promise.reject(new Error('Nothing to commit in this story')),
     },
-    branchUpdateApi: fakeBranchUpdateApi(branchUpdateScenarios[update]()),
-    branchRemoteApi: fakeBranchRemoteApi(remoteScenarios[remote]()),
+    branchUpdateApi: fakeBranchUpdateApi(
+      rebasing
+        ? {
+            kind: 'preview',
+            preview: previewOf({ branch: undefined, blockers: [REBASE_BLOCKS] }),
+            canUpdate: true,
+            canCompare: true,
+          }
+        : branchUpdateScenarios[update](),
+    ),
+    branchRemoteApi: fakeBranchRemoteApi(
+      rebasing ? withoutBranch(remoteScenarios[remote]()) : remoteScenarios[remote](),
+    ),
     changeRequestsApi: fakeChangeRequestsApi(
       scenario,
       listedChangeRequests({

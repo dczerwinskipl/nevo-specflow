@@ -1,4 +1,5 @@
 import type {
+  CreateChangeRequestState,
   ChangeRequest,
   ChangeRequestHeadline,
   CiSummary,
@@ -12,7 +13,7 @@ export const nameOf = ({ reference, title }: ChangeRequest) => `${reference} ${t
 
 /** What the branch waits for before a new one can be created; the Runtime names it. */
 export function createsAfter(
-  state: string | undefined,
+  state: CreateChangeRequestState | undefined,
 ): 'agent-working' | 'update-first' | 'pull-first' | undefined {
   return state === 'agent-working' || state === 'update-first' || state === 'pull-first'
     ? state

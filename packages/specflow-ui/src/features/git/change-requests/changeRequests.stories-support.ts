@@ -175,10 +175,6 @@ interface Scenario {
   readonly listBefore?: Scenario;
 }
 
-/** The Runtime sends it before the contract of this branch has it. */
-const createState = (state: string) => state as NonNullable<AvailableList['create']>;
-const PULL_FIRST = createState('pull-first');
-
 const open = (ci: CiSummary | undefined, overrides: Partial<ChangeRequest> = {}) =>
   changeRequest(82, FORM, { ...(ci ? { ci } : {}), ...overrides });
 
@@ -450,8 +446,8 @@ export const changeRequestScenarios = {
   /** New work with the merge in the branch. */
   'next-available': { ...MERGED_NOW, create: 'available', behind: 0 },
   /** Somebody pushed to the branch: here after the merge, or before the first one. */
-  'pull-first': { ...MERGED_NOW, create: PULL_FIRST, behind: 0 },
-  'first-after-pull': { changeRequests: [], create: PULL_FIRST },
+  'pull-first': { ...MERGED_NOW, create: 'pull-first', behind: 0 },
+  'first-after-pull': { changeRequests: [], create: 'pull-first' },
   denied: { changeRequests: [], denied: true },
   /** The first one can be created. */
   'first-available': { changeRequests: [], create: 'available' },

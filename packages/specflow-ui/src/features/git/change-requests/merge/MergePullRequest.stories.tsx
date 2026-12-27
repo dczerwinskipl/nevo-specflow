@@ -181,6 +181,26 @@ export const MarkingAsReady: Story = ready('ready-pending');
 export const ReadyRefused: Story = ready('ready-refused');
 export const ReadyUnknown: Story = ready('ready-unknown');
 
+/** A rebase that stopped holds the checkout, not what the host does. */
+export const DuringRebase: Story = {
+  tags: ['contract'],
+  args: { scenario: 'passed', rebasing: true, answer: 'merged', locale: 'en' },
+  play: async (context) => {
+    await confirmMerge(context);
+    await expect(
+      await context.canvas.findByRole('heading', { name: 'Merged today' }),
+    ).toBeVisible();
+  },
+};
+export const DraftDuringRebase: Story = {
+  tags: ['contract'],
+  args: { scenario: 'draft', rebasing: true, answer: 'ready', locale: 'en' },
+  play: async (context) => {
+    await markReady(context);
+    await expect(await context.canvas.findByText('Ready to merge')).toBeVisible();
+  },
+};
+
 /* What is next once it is merged. */
 export const NextIsUpdate: Story = {
   ...visual,

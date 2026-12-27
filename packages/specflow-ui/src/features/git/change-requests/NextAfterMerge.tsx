@@ -6,7 +6,6 @@ import { useAppServices } from '../../../app/useAppServices';
 import { branchUpdateKeys } from '../branch-update/queries';
 import { readChangeRequestsAgain } from '../read-model';
 import { useRemoteState } from '../remote/queries';
-import { createsAfter } from './changeRequestView';
 import { StatusLine } from './merge/StatusLine';
 import type { AfterMerge } from './useCiPage';
 
@@ -72,7 +71,7 @@ export function NextAfterMerge({
       );
     }
 
-    if (createsAfter(create) === 'pull-first') {
+    if (create === 'pull-first') {
       return (
         <StatusLine
           tone="info"

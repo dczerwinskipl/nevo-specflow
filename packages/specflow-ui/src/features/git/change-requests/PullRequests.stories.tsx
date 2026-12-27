@@ -59,6 +59,8 @@ export const NextAfterUpdate: Story = {
   args: { scenario: 'update-first', remote: 'one-to-push', update: 'behind-merged' },
   globals: phone,
 };
+/** The pull requests stay, and none is created before the rebase ends. */
+export const DuringRebase: Story = { args: { scenario: 'passed', rebasing: true } };
 /** Somebody pushed to the branch. */
 export const NextAfterPull: Story = { args: { scenario: 'first-after-pull', remote: 'to-pull' } };
 export const NextAfterAgent: Story = {

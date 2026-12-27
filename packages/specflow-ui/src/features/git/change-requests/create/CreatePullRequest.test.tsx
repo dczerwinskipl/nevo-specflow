@@ -169,7 +169,7 @@ describe('what came of creating one', () => {
 describe('a branch that has to be pulled first', () => {
   it('is said by the state of the branch, which has the action', async () => {
     render(<ChangeRequestPage page="repository" scenario="first-after-pull" remote="to-pull" />);
-    expect(await screen.findByText('New pull request after the branch is pulled.')).toBeTruthy();
+    expect(await screen.findByText('Pull the branch before a new pull request.')).toBeTruthy();
     expect(await screen.findByRole('button', { name: 'Pull' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Create pull request' })).toBeNull();
   });

@@ -32,6 +32,7 @@ import {
 } from '../../src/specs/branch-update';
 import { pendingCloseOperation, resumeCloseOperation } from '../../src/specs/operations/api';
 import { predictMergeConflicts } from '../../src/specs/lifecycle/admission/merge-prediction';
+import { GitCapabilityError } from '../../src/git/errors';
 import { createGitTestProject, git, commitStaged } from '../support/git-project';
 
 /** What every mutating Git process of the Engine printed as warnings or errors. */
@@ -599,6 +600,26 @@ describe('E2.T14 physical archive and exact scoped Git commit', () => {
 
     expect(git(root, 'show', `:${path}`)).toBe('staged by a person');
     expect(git(root, 'show', `HEAD:${path.replace('/active/', '/archive/')}`)).toBe('archived');
+  }, 120000);
+
+  it('stops for recovery when Git does not end while it moves the branch', async () => {
+    const { root, engine, operationId } = await fixture();
+    const before = git(root, 'rev-parse', 'HEAD');
+    beforeMutation = (args) =>
+      args.includes('update-ref')
+        ? Promise.reject(
+            new GitCapabilityError('GIT_OPERATION_UNCERTAIN', 'Git did not end.', 'not-terminated'),
+          )
+        : Promise.resolve();
+
+    await expect(archiveSpecificationWithCommit(engine, operationId)).rejects.toMatchObject({
+      code: 'CLOSE_RECOVERY_REQUIRED',
+    });
+
+    expect((await inspectCloseOperation(engine, operationId))?.stage).toBe(
+      'archive-commit-initiated',
+    );
+    expect(git(root, 'rev-parse', 'HEAD')).toBe(before);
   }, 120000);
 
   it('refuses dirty unrelated files before publishing any archive intent', async () => {

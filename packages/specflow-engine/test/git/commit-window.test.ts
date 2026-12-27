@@ -7,7 +7,14 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { clearCommitSeams, onceAt } from '../support/commit-seams';
+import {
+  changesIndex,
+  clearCommitSeams,
+  commitSeams,
+  movesBranch,
+  onceAt,
+  stuckGit,
+} from '../support/commit-seams';
 
 vi.mock('../../src/version-control/commits/git-adapter', async (original) =>
   (await import('../support/commit-seams')).withCommitSeams(original),
@@ -44,6 +51,7 @@ import {
   journalOf,
   ledgerRevisionOf,
   manualModeProject,
+  recover,
   saveUncommitted,
   specPath,
 } from '../support/manual-commit';
@@ -348,4 +356,90 @@ describe('the installation of definitions', () => {
       expect(status(root)).toBe(`M ${path}`);
     },
   );
+});
+
+// Git may still change the index or the branch after the answer, so no operation says that nothing
+// happened: each waits for a decision, and then commits once.
+describe('a Git process that does not end after it was killed', () => {
+  const steps = [
+    { step: 'the update of the index', matches: changesIndex },
+    { step: 'the move of the branch', matches: movesBranch },
+  ];
+
+  it.each(steps)('leaves a manual commit for recovery during $step', async ({ matches }) => {
+    const project = await manualModeProject();
+    await saveUncommitted(project, 1, 'checked\n');
+    const before = headCount(project);
+    const operationId = randomUUID();
+    const stuck = stuckGit(matches);
+    commitSeams.mutate = stuck.mutate;
+
+    expect(await failure(commitUncommitted(project, { operationId }))).toMatchObject({
+      code: 'MANUAL_COMMIT_RECOVERY_REQUIRED',
+    });
+    expect(await journalOf(project, operationId)).toMatchObject({
+      stage: 'recovery-required',
+      blockedBy: 'not-terminated',
+    });
+
+    await stuck.finish();
+    clearCommitSeams();
+    expect((await recover(project, operationId, 'resume')).commit.state).toBe('committed');
+    expect(headCount(project)).toBe(before + 1);
+    expect(inHead(project.root, specPath(1))).toBe('checked');
+    expect(status(project.root)).toBe('');
+  });
+
+  it.each(steps)('leaves a document batch for recovery during $step', async ({ matches }) => {
+    const project = await queueProject();
+    const id = await queueSave(project, 1, 'checked\n');
+    commitSeams.mutate = stuckGit(matches).mutate;
+
+    expect(
+      await runQueueOnce(project.engine, isolatedQueue(), undefined, { flush: true }),
+    ).toMatchObject({ status: 'failed', outcome: 'recovery-required' });
+    expect(await findDocumentChangeJournal(project.engine.context, id)).toMatchObject({
+      stage: 'recovery-required',
+      blockedBy: 'not-terminated',
+    });
+  });
+
+  it.each(steps)('leaves a Create for its operator during $step', async ({ matches }) => {
+    const { root, engine } = await engineProject();
+    await installDefinitionsForTesting(engine);
+    const before = git(root, 'rev-parse', 'HEAD');
+    const operation: CreateSpecificationInput = {
+      operationId: randomUUID(),
+      title: 'Commit window',
+      created: '2026-12-27',
+      archetype: { id: 'minimal', version: 1 },
+      target: { kind: 'existing', workspaceId: engine.workspace.workspaceId },
+    };
+    const stuck = stuckGit(matches);
+    commitSeams.mutate = stuck.mutate;
+
+    await expect(createSpecification(engine, operation)).rejects.toMatchObject({
+      code: 'GIT_OPERATION_UNCERTAIN',
+      reason: 'not-terminated',
+    });
+    expect((await inspectCreateSpecification(engine, operation.operationId))?.stage).toBe(
+      'commit-writing',
+    );
+
+    await stuck.finish();
+    clearCommitSeams();
+    await createSpecification(engine, operation, { resumeInterruptedOperation: true });
+    expect(git(root, 'rev-list', '--count', `${before}..HEAD`)).toBe('1');
+    expect(status(root)).toBe('');
+  });
+
+  it.each(steps)('is no refusal of an installation of definitions during $step', async (at) => {
+    const { engine } = await engineProject();
+    commitSeams.mutate = stuckGit(at.matches).mutate;
+
+    await expect(installProjectDefinitions(engine)).rejects.toMatchObject({
+      code: 'GIT_OPERATION_UNCERTAIN',
+      reason: 'not-terminated',
+    });
+  });
 });

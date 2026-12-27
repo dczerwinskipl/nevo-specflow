@@ -7,7 +7,13 @@ import { dirname, join } from 'node:path';
 
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 
-import { onceAt } from '../support/commit-seams';
+import {
+  changesIndex,
+  clearCommitSeams,
+  commitSeams,
+  onceAt,
+  stuckGit,
+} from '../support/commit-seams';
 
 vi.mock('../../src/version-control/commits/git-adapter', async (original) =>
   (await import('../support/commit-seams')).withCommitSeams(original),
@@ -16,6 +22,7 @@ vi.mock('../../src/version-control/commits/git-adapter', async (original) =>
 import { sha256Hex } from '../../src/hash';
 import { recordLedgerEntries } from '../../src/specs/durable';
 import { ManualCommitInterrupted } from '../../src/specs/manual-commit';
+import { recoverManualCommitOperation } from '../../src/specs/documents/manual-commit';
 import { readableAttemptCommitHolds } from '../../src/specs/documents/attempt-commit-hold';
 import { pruneUncommitted, readUncommittedHold } from '../../src/specs/uncommitted';
 import { commitAgentAttempt } from '../../src/workflow/agent/finalize/attempt-commit/run';
@@ -33,6 +40,7 @@ import {
   type SpecFlowEngine,
 } from '../../src/testing';
 import {
+  agentPostActionRunId,
   agentPostActionId,
   type AgentAttemptJournal,
 } from '../../src/workflow/agent/journal/model';
@@ -594,6 +602,34 @@ it('commits the files as the agent left them, not what a person typed during the
   }
 
   expect(git(root, 'diff', '--cached', '--name-only')).toBe('');
+}, 600_000);
+
+it('does not call the commit refused while a Git process may still change the index', async () => {
+  const attemptId = '5e8b0c1d-6a72-4c0f-8d3b-94a1f7c2be35';
+  const invocation = 'c7d2f3a4-1b5e-4f60-9a7c-2e8d4b6f0a19';
+  const sha256 = await put('src/stuck.ts', 'by the agent\n');
+  await finishedAttempt(attemptId, invocation, 'stuck', [{ path: 'src/stuck.ts', sha256 }]);
+  const stuck = stuckGit(changesIndex);
+  commitSeams.mutate = stuck.mutate;
+
+  const operationId = agentPostActionRunId(
+    (await dependencies.journal.read(attemptId))!.postActions![0]!,
+  );
+
+  expect(await runAgentPostActions(dependencies, attemptId)).toMatchObject([
+    { status: 'failed', code: 'MANUAL_COMMIT_RECOVERY_REQUIRED' },
+  ]);
+
+  // The operator resumes it once Git is gone; a retry of the attempt's commit has nothing left to do.
+  await stuck.finish();
+  clearCommitSeams();
+  expect(await recoverManualCommitOperation(engine, operationId, 'resume')).toMatchObject({
+    commit: { state: 'committed', sha: git(root, 'rev-parse', 'HEAD') },
+  });
+  expect(await retryAgentPostActions(dependencies, attemptId)).toMatchObject([
+    { status: 'completed' },
+  ]);
+  expect(commitsOf(attemptId)).toHaveLength(1);
 }, 600_000);
 
 it("reports and records Git's own message when Git refuses the commit", async () => {

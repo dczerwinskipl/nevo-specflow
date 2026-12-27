@@ -14,6 +14,7 @@ import {
   type CommitPortSeams,
 } from '../../src/version-control/commits/git-adapter';
 import type { EngineCommitRequest } from '../../src/version-control/commits/port';
+import { changesIndex, movesBranch, stuckGit } from '../support/commit-seams';
 import { commitStaged, contentsOnDisk, createGitTestProject, git } from '../support/git-project';
 import { onPosix } from '../support/platform';
 
@@ -374,4 +375,103 @@ describe('the result against `git commit --only` (real Git)', () => {
       expect(status(root)).toEqual([]);
     },
   );
+});
+
+describe('a Git process that does not end after it was killed (real Git)', () => {
+  const changed = async () => {
+    const at = await project();
+    await write(at.root, 'docs/a.md', 'checked\n');
+
+    return at;
+  };
+
+  it.each(['hash-object', 'read-tree', 'update-index', 'write-tree', 'commit-tree'])(
+    'refuses the commit when it can change nothing anybody sees (%s)',
+    async (command) => {
+      const { root, engine, parent } = await changed();
+      const index = await readFile(join(root, '.git/index'));
+      const stuck = stuckGit((args) => args.includes(command));
+      const prepared: string[] = [];
+
+      await expect(
+        createGitCommitPort(engine, { mutate: stuck.mutate }).commit(
+          request(root, ['docs/a.md'], {
+            onPrepared: (sha) => {
+              prepared.push(sha);
+
+              return Promise.resolve();
+            },
+          }),
+        ),
+      ).rejects.toMatchObject({ code: 'COMMIT_BLOCKED', reason: 'commit-timed-out' });
+      await stuck.finish();
+
+      expect(prepared).toEqual([]);
+      expect(git(root, 'rev-parse', 'HEAD')).toBe(parent);
+      expect((await readFile(join(root, '.git/index'))).equals(index)).toBe(true);
+      expect(await read(root, 'docs/a.md')).toBe('checked\n');
+    },
+  );
+
+  it.each([
+    { step: 'the update of the index', matches: changesIndex },
+    { step: 'the move of the branch', matches: movesBranch },
+  ])('says that the outcome is not known during $step', async ({ matches }) => {
+    const { root, engine, parent } = await changed();
+    const stuck = stuckGit(matches);
+    const prepared: string[] = [];
+
+    await expect(
+      createGitCommitPort(engine, { mutate: stuck.mutate }).commit(
+        request(root, ['docs/a.md'], {
+          onPrepared: (sha) => {
+            prepared.push(sha);
+
+            return Promise.resolve();
+          },
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'GIT_OPERATION_UNCERTAIN', reason: 'not-terminated' });
+    expect(prepared).toHaveLength(1);
+    expect(git(root, 'rev-parse', 'HEAD')).toBe(parent);
+
+    // It does its work after the answer: this is why the answer was not a refusal.
+    await stuck.finish();
+    const moved = matches === movesBranch;
+    expect(git(root, 'rev-parse', 'HEAD')).toBe(moved ? prepared[0] : parent);
+    expect(status(root)).toEqual(moved ? [] : ['M  docs/a.md']);
+  });
+
+  it('says that the outcome is not known while the index is taken back', async () => {
+    const { root, engine } = await changed();
+    const stuck = stuckGit(changesIndex, 2);
+    const commits = createGitCommitPort(engine, {
+      mutate: stuck.mutate,
+      afterIndex: () => {
+        userCommit(root, '--allow-empty', '--only', '-m', 'mine');
+
+        return Promise.resolve();
+      },
+    });
+
+    await expect(commits.commit(request(root, ['docs/a.md']))).rejects.toMatchObject({
+      code: 'GIT_OPERATION_UNCERTAIN',
+      reason: 'not-terminated',
+    });
+    expect(git(root, 'diff', '--cached', '--name-only')).toBe('docs/a.md');
+    await stuck.finish();
+    expect(git(root, 'diff', '--cached', '--name-only')).toBe('');
+  });
+
+  it('has committed when only the refresh of the index does not end', async () => {
+    const { root, engine } = await changed();
+    const stuck = stuckGit((args) => args.includes('--refresh'));
+
+    const { sha } = await createGitCommitPort(engine, { mutate: stuck.mutate }).commit(
+      request(root, ['docs/a.md']),
+    );
+
+    expect(git(root, 'rev-parse', 'HEAD')).toBe(sha);
+    expect(status(root)).toEqual([]);
+  });
 });

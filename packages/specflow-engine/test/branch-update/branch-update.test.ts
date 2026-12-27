@@ -35,7 +35,13 @@ import {
   openAgentAttempts,
   readCheckoutGitState,
 } from '../../src/testing';
-import { clearCommitSeams, onceAt } from '../support/commit-seams';
+import {
+  clearCommitSeams,
+  commitSeams,
+  movesBranch,
+  onceAt,
+  stuckGit,
+} from '../support/commit-seams';
 import { commitStaged, createGitTestProject, git } from '../support/git-project';
 import { awaitProcessMarker, reapVitestWorker, spawnVitestWorker } from '../support/process-worker';
 
@@ -707,6 +713,23 @@ describe('branch update against real Git', () => {
     expect(git(f.work, 'rev-parse', 'HEAD')).toBe(landed);
     await expect(readFile(mergeHead)).rejects.toMatchObject({ code: 'ENOENT' });
     expect(git(f.work, 'status', '--porcelain')).toBe('');
+
+    // Git does not end while it moves the branch, and moves it after the answer.
+    await incoming('4\n');
+    const stuck = stuckGit(movesBranch);
+    commitSeams.mutate = stuck.mutate;
+    const update = { specId: f.specId, operationId: randomUUID() };
+    expect((await start(f, {}, update.operationId)).result).toMatchObject({
+      operation: { stage: 'recovery-required', reason: 'commit-uncertain' },
+    });
+    await stuck.finish();
+    clearCommitSeams();
+    expect(await recoverBranchUpdate(f.engine, update)).toMatchObject({
+      stage: 'completed',
+      outcome: 'merged',
+      sha: git(f.work, 'rev-parse', 'HEAD'),
+    });
+    expect(git(f.work, 'rev-list', '--count', `${landed}..HEAD`, '--merges')).toBe('1');
   }, 150000);
 
   it('updates a partially squash-merged branch from its start point', async () => {

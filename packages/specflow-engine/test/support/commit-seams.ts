@@ -1,3 +1,9 @@
+import { GitCapabilityError } from '../../src/git/errors';
+import {
+  executeGitMutation,
+  MUTATION_NOT_TERMINATED,
+  type GitMutationOptions,
+} from '../../src/git/mutation';
 import type * as GitAdapter from '../../src/version-control/commits/git-adapter';
 
 /**
@@ -23,6 +29,49 @@ export function onceAt(
   commitSeams[seam] = async () => {
     delete commitSeams[seam];
     await action();
+  };
+}
+
+/** Whether a mutating Git call changes the user's index (a temporary one is named in its environment). */
+export const changesIndex = (args: readonly string[], options?: GitMutationOptions): boolean =>
+  args.includes('update-index') && options?.env?.GIT_INDEX_FILE === undefined;
+
+export const movesBranch = (args: readonly string[]): boolean => args.includes('update-ref');
+
+/**
+ * A Git process that does not end when it is killed: the `nth` call `matches` accepts is reported so,
+ * and does its work only at `finish()`, after the answer of the operation.
+ */
+export function stuckGit(
+  matches: (args: readonly string[], options?: GitMutationOptions) => boolean,
+  nth = 1,
+): { readonly mutate: typeof executeGitMutation; readonly finish: () => Promise<void> } {
+  let seen = 0;
+  let late: (() => Promise<unknown>) | undefined;
+
+  return {
+    mutate: (cwd, args, options) => {
+      if (matches(args, options) && ++seen === nth) {
+        late = () => executeGitMutation(cwd, args, options);
+
+        return Promise.reject(
+          new GitCapabilityError(
+            'GIT_OPERATION_UNCERTAIN',
+            'Git did not end.',
+            MUTATION_NOT_TERMINATED,
+          ),
+        );
+      }
+
+      return executeGitMutation(cwd, args, options);
+    },
+    finish: async () => {
+      if (late === undefined) {
+        throw new Error('No Git call was stuck.');
+      }
+
+      await late();
+    },
   };
 }
 

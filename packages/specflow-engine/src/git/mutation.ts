@@ -118,6 +118,11 @@ export async function executeGitMutation(
     child.stdout.on('data', (data: Buffer) => collect('stdout', data));
     child.stderr.on('data', (data: Buffer) => collect('stderr', data));
     child.on('error', (error) => {
+      // A signal that could not be sent: the process runs, and the grace period decides.
+      if (uncertain) {
+        return;
+      }
+
       settle(
         new GitCapabilityError(
           'GIT_OPERATION_UNCERTAIN',

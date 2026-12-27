@@ -184,6 +184,10 @@ and consolidation. 0013 receives a pointer to this relaxation.
     - uncertain (`GIT_OPERATION_UNCERTAIN`, deadline): **decisive evidence resolves it automatically**: the batch's
       recorded commit (`preparedCommit`) is on its branch -> `completed`; it is not -> a retryable failure (counter
       continues). `recovery-required` is left for a Git process that may still run and a repository that cannot be read.
+      A process that did not end after it was killed counts as one that may still run where it can change something the
+      user sees: the update of the user's index, taking that update back, and the move of the branch. The steps before
+      them write only objects and a temporary index, so they are retryable (`commit-timed-out`) even then. After the
+      branch moved the commit stands, and the refresh of the index records only file times.
     - `workspace-missing` (checkout removed): `failed`; `abandon` allowed.
       Transitions: a new overlapping operation, `retry` or `flush` **dissolves** a `commit-failed` batch (members back to
       `queued`, attempt counter reset) and re-forms it. `abandon` -> `completed(uncommitted)` (decision 15).

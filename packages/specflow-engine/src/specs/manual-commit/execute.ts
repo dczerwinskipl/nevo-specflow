@@ -662,10 +662,11 @@ async function handleFailure(
     if (landed !== undefined) {
       return complete(rt, latest, entries, landed);
     }
+  }
 
-    if (failure.blockedBy === NOT_TERMINATED) {
-      return needsRecovery(rt, latest, 'uncertain', blockedBy);
-    }
+  // It may still change the index or the branch, whatever was recorded before.
+  if (failure.blockedBy === NOT_TERMINATED) {
+    return needsRecovery(rt, latest, 'uncertain', NOT_TERMINATED);
   }
 
   return refuse(

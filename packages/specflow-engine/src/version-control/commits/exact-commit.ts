@@ -172,7 +172,14 @@ export async function commitExactly(commit: ExactCommit, deps: ExactCommitDeps):
     await moveBranch({ root, ref, from: parent, to: sha, reflog, paths }, deps);
   } catch (error) {
     if (isRefusal(error)) {
-      await restoreIndex(commit, deps, { wanted, before: index, head }).catch(() => undefined);
+      try {
+        await restoreIndex(commit, deps, { wanted, before: index, head });
+      } catch (failure) {
+        // A Git that may still run may still change the index: that is no refusal any more.
+        if (isUncertain(failure, MUTATION_NOT_TERMINATED)) {
+          throw failure;
+        }
+      }
     }
 
     throw error;
@@ -492,7 +499,7 @@ async function updateIndex(
   parent: string,
   gitMessage: (stderr: string) => string | undefined,
 ): Promise<void> {
-  const result = await objectStep(() =>
+  const result = await endedStep(() =>
     withLockRetry(() =>
       deps.write(['update-index', '-z', '--index-info'], { stdin: indexInfo(entries, parent) }),
     ),
@@ -621,16 +628,35 @@ async function refreshIndex(
   }
 }
 
-/** One Git step that writes objects or the index: the branch cannot have moved, so it may be repeated. */
+/**
+ * One Git step that writes objects or a temporary index: nobody sees what it does, so it may be
+ * repeated, even while its process still runs.
+ */
 async function objectStep(step: () => Promise<GitCommandResult>): Promise<GitCommandResult> {
+  try {
+    return await endedStep(step);
+  } catch (error) {
+    throw isUncertain(error, MUTATION_NOT_TERMINATED) ? blocked('commit-timed-out') : error;
+  }
+}
+
+/**
+ * One Git step before the branch moves. It may be repeated once its process is gone; one that may still
+ * run stays `GIT_OPERATION_UNCERTAIN`, because it may change the user's index after the answer.
+ */
+async function endedStep(step: () => Promise<GitCommandResult>): Promise<GitCommandResult> {
   try {
     return await step();
   } catch (error) {
-    if (isUncertain(error, MUTATION_TERMINATED) || isUncertain(error, MUTATION_NOT_TERMINATED)) {
+    if (isUncertain(error, MUTATION_TERMINATED)) {
       throw blocked('commit-timed-out');
     }
 
-    if (error instanceof GitCapabilityError && error.code === 'GIT_OPERATION_UNCERTAIN') {
+    if (
+      error instanceof GitCapabilityError &&
+      error.code === 'GIT_OPERATION_UNCERTAIN' &&
+      error.reason !== MUTATION_NOT_TERMINATED
+    ) {
       throw new GitCapabilityError('GIT_UNAVAILABLE', 'Git could not be started.', error.reason);
     }
 

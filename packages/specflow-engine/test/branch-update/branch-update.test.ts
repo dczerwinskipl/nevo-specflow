@@ -305,10 +305,15 @@ describe('branch update against real Git', () => {
     });
     expect((await readContinueReadiness(f.engine, id)).turnRunning).toBe(true);
     // The admitted Turn is the resolver's latest: the UI reads why the agent stopped from it.
-    expect(await readBranchUpdateStatus(f.engine, f.specId)).toMatchObject({
+    const readMerged = vi.fn(() => Promise.resolve([]));
+    expect(
+      await readBranchUpdateStatus(f.engine, f.specId, 'integration', readMerged),
+    ).toMatchObject({
       kind: 'operation',
       operation: { resolvers: [{ sessionId: 'session-1', turnId: 'turn-session-1' }] },
     });
+    // An open update is already decided: nobody waits for the Git host.
+    expect(readMerged).not.toHaveBeenCalled();
     await expect(
       recordBranchUpdateResolver(f.engine, { ...id, sessionId: 'session-3' }),
     ).rejects.toMatchObject({ code: 'BRANCH_UPDATE_BUSY', details: { reason: 'turn-running' } });

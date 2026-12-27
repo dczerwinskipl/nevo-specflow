@@ -49,7 +49,14 @@ export interface HostedBranch {
 }
 
 export interface HostingReads {
-  ofBranch(target: HostingTarget, branch: string): Promise<HostingRead<HostedBranch>>;
+  /** `fresh`: sent now, for a decision that must not rest on an earlier answer. */
+  ofBranch(
+    target: HostingTarget,
+    branch: string,
+    options?: { readonly fresh?: boolean },
+  ): Promise<HostingRead<HostedBranch>>;
+  /** What `ofBranch` read last; `undefined` before its first answer. Sends nothing. */
+  lastOfBranch(target: HostingTarget, branch: string): HostingRead<HostedBranch> | undefined;
   /** `readAt` without a `value`: the branch has none with this number. */
   details(
     target: HostingTarget,
@@ -61,6 +68,8 @@ export interface HostingReads {
     target: HostingTarget,
     branches: readonly string[],
   ): Promise<HostingRead<ReadonlyMap<string, HostedChangeRequest>>>;
+  /** Something changed at the host: every next read is sent, and keeps what is known if it fails. */
+  expire(): void;
 }
 
 export interface HostingReadsOptions {
@@ -80,7 +89,8 @@ interface Entry {
 /**
  * Reads of the Git host, kept in memory only: what others change there has no event here, so an
  * answer is given again for a short time and then read anew. Equal reads share one request, and the
- * last answer stays when a newer read fails. Nothing decides an operation of SpecFlow by it.
+ * last answer stays when a newer read fails. An operation that decides by an answer reads `fresh`,
+ * and `expire` ends the short time early.
  */
 export function createHostingReads({
   now = Date.now,
@@ -91,6 +101,11 @@ export function createHostingReads({
   const entries = new Map<string, Entry>();
   /** Hosts that said to wait, with the time they named. */
   const limitedUntil = new Map<string, number>();
+
+  const keyOf = (
+    { provider, repository: { host, path } }: HostingTarget,
+    about: readonly unknown[],
+  ): string => JSON.stringify([provider.identity.id, host, path, ...about]);
 
   function entryOf(key: string): Entry {
     const entry = entries.get(key) ?? { last: {} };
@@ -109,9 +124,13 @@ export function createHostingReads({
     about: readonly unknown[],
     minAge: number,
     load: (request: HostingRequest) => Promise<HostingResult<T>>,
+    fresh = false,
   ): Promise<HostingRead<T>> {
-    const { host, path } = target.repository;
-    const entry = entryOf(JSON.stringify([target.provider.identity.id, host, path, ...about]));
+    const entry = entryOf(keyOf(target, about));
+    if (fresh) {
+      expireEntry(entry);
+    }
+
     const { last, sentAt } = entry;
     if (entry.running !== undefined) {
       return entry.running as Promise<HostingRead<T>>;
@@ -123,15 +142,20 @@ export function createHostingReads({
       return Promise.resolve(last as HostingRead<T>);
     }
 
-    const running = send(target, last as HostingRead<T>, load)
+    const running: Promise<HostingRead<T>> = send(target, last as HostingRead<T>, load)
       .then(({ answer, at }) => {
-        entry.last = answer;
-        entry.sentAt = at;
+        // Not after it expired: a read that was sent later may have answered already.
+        if (entry.running === running) {
+          entry.last = answer;
+          entry.sentAt = at;
+        }
 
         return answer;
       })
       .finally(() => {
-        delete entry.running;
+        if (entry.running === running) {
+          delete entry.running;
+        }
       });
     entry.running = running;
 
@@ -193,21 +217,34 @@ export function createHostingReads({
   }
 
   return {
-    ofBranch: (target, branch) =>
-      read(target, ['branch', branch], MIN_AGE_MS, async (request) => {
-        const result = await target.provider.list(request, [branch], BRANCH_LIMIT);
+    ofBranch: (target, branch, { fresh } = {}) =>
+      read(
+        target,
+        ['branch', branch],
+        MIN_AGE_MS,
+        async (request) => {
+          const result = await target.provider.list(request, [branch], BRANCH_LIMIT);
 
-        if (!result.ok) {
-          return result;
-        }
+          if (!result.ok) {
+            return result;
+          }
 
-        const { fork, branches } = result.value;
-        const changes = branches.get(branch);
+          const { fork, branches } = result.value;
+          const changes = branches.get(branch);
 
-        return changes
-          ? { ok: true, value: { changes, fork } }
-          : { ok: false, failure: { kind: 'other' } };
-      }),
+          return changes
+            ? { ok: true, value: { changes, fork } }
+            : { ok: false, failure: { kind: 'other' } };
+        },
+        fresh,
+      ),
+    lastOfBranch: (target, branch) => {
+      const last = entries.get(keyOf(target, ['branch', branch]))?.last;
+
+      return last === undefined || Object.keys(last).length === 0
+        ? undefined
+        : (last as HostingRead<HostedBranch>);
+    },
     details: (target, number, branch) =>
       read(target, ['details', number, branch], MIN_AGE_MS, (request) =>
         target.provider.read(request, number, branch),
@@ -232,5 +269,12 @@ export function createHostingReads({
           : result;
       });
     },
+    expire: () => entries.forEach(expireEntry),
   };
+}
+
+/** What is known stays; a read that runs still answers whoever waits for it, and is not shared. */
+function expireEntry(entry: Entry): void {
+  delete entry.sentAt;
+  delete entry.running;
 }

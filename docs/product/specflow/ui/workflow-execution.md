@@ -88,7 +88,8 @@ Specification.
 
 - The screens read `waits` of the checkout's Git state (`runWithAgent`, `commit`, `confirm`, `close`) and the
   operation itself. They do not decide from the kind of the operation what is held.
-- `runWithAgent` holds Run with agent, Resume agent, Hand to agent and what starts an agent in a Session.
+- `runWithAgent` holds Run with agent, Resume agent, Hand to agent, what starts an agent in a Session, and switching
+  [automation](specification-overview.md#automation) on or changing its Tasks.
   `commit` holds commits and their retries, Switch agent and Confirm and suspend. `confirm` is there only
   with automatic commits: then Confirm, Reject, Finish, Take over and a start by hand are held too. Without
   them a person can still do the step by hand.

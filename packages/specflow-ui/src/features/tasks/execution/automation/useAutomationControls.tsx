@@ -3,7 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { Drawer } from '@nevo/ui';
 import type { Automation } from '@nevo/specflow-contracts/automation';
 import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
+import { useGitOperationHolding } from '../../../git/read-model';
 import type { AttentionItem } from '../../../specs/read-model';
+import { GitOperationLine } from '../../../git';
 import { openTasksText } from '../presentation';
 import { refusedTasks, workflowRefusalKey, workflowRefusalOf } from '../refusal';
 import { AutomationPanel } from './AutomationPanel';
@@ -80,6 +82,10 @@ export function useAutomationControls({
       (automation.state === 'on' && automation.standing?.kind === 'cannot-go-on'));
   const options = useAutomationOptions(specId, automation, enabled && (panel.open || namesTasks));
   const factsOf = useAutomationTaskFacts(specId, activeWorks, enabled && panel.open);
+  // The Runtime starts nothing then, so it takes no change of automation that asks for a start.
+  const operation = useGitOperationHolding(specId, 'runWithAgent', {
+    enabled: enabled && automation?.capabilities.manage === true,
+  });
 
   if (!automation) {
     return { automation, queued: startsItselfOf(undefined), panel: null };
@@ -100,6 +106,7 @@ export function useAutomationControls({
     ownStart:
       automation.needsYou.length === 1 &&
       automation.needsYou.every(({ taskId }) => ownStarts.has(taskId) && inRows?.has(taskId)),
+    startsHeld: operation !== undefined,
   };
   const view = automationRowView(t, situation);
   const send = (input: AutomationChange, onDone?: (changed: Automation) => void) =>
@@ -112,11 +119,13 @@ export function useAutomationControls({
   };
 
   const refusal = change.isError ? workflowRefusalOf(change.error) : undefined;
-  const failure = !refusal
-    ? undefined
-    : refusal.code === 'WORKFLOW_STATE_CONFLICT'
-      ? t(panel.open && seenInConflict ? 'automation.conflict' : 'automation.conflictInRow')
-      : t(workflowRefusalKey(refusal), { tasks: openTasksText(t, refusedTasks(refusal)) });
+  // What a Git operation refused is said in place of the action, while it lasts.
+  const failure =
+    !refusal || refusal.gitOperation
+      ? undefined
+      : refusal.code === 'WORKFLOW_STATE_CONFLICT'
+        ? t(panel.open && seenInConflict ? 'automation.conflict' : 'automation.conflictInRow')
+        : t(workflowRefusalKey(refusal), { tasks: openTasksText(t, refusedTasks(refusal)) });
   const { tasks } = automation;
   const commands = mayChange
     ? automationRowCommands(
@@ -177,6 +186,16 @@ export function useAutomationControls({
             rereading={options.isFetching}
             busy={change.isPending}
             failure={failure}
+            gitOperation={
+              operation ? (
+                <GitOperationLine
+                  specId={specId}
+                  operation={operation}
+                  size="md"
+                  className="max-lg:w-full"
+                />
+              ) : undefined
+            }
             seenInConflict={seenInConflict}
             onChange={send}
             onOpenTask={(taskId) => {

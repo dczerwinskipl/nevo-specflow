@@ -3,9 +3,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
 import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
+import { TestServicesRouterContext } from '../../../../../test-support/app/TestServicesRouterContext';
 import { ApiError } from '../../../../api';
+import { createSpecFlowAppServices } from '../../../../services';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
+import type { CheckoutGitApi } from '../../../git/read-model';
+import { gitDuringOperation } from '../ProjectWorkflowExecution.stories-support';
 import { AutomationRow } from './AutomationRow';
 import { automationApiOf, type AutomationFixture } from './automation.stories-support';
 import { useAutomationControls } from './useAutomationControls';
@@ -66,22 +71,27 @@ function Providers() {
 
   return (
     <QueryClientProvider client={client}>
-      <LocalizationProvider instance={i18n}>
-        <Page activeWorks={works} />
-      </LocalizationProvider>
+      <TestServicesRouterContext services={ROUTER_SERVICES}>
+        <LocalizationProvider instance={i18n}>
+          <Page activeWorks={works} />
+        </LocalizationProvider>
+      </TestServicesRouterContext>
     </QueryClientProvider>
   );
 }
 
 type Scenario = Parameters<typeof automationApiOf>[0];
+const ROUTER_SERVICES = createSpecFlowAppServices({});
+const GIT_OFF: Pick<CheckoutGitApi, 'state'> = { state: () => Promise.resolve({ git: 'off' }) };
 
 function renderPage(
   scenario: Scenario,
   fixture: AutomationFixture,
   more: Parameters<typeof automationApiOf>[2] = {},
+  git: Pick<CheckoutGitApi, 'state'> = GIT_OFF,
 ) {
   const api = automationApiOf(scenario, fixture, more);
-  services.current = { automationApi: api };
+  services.current = { automationApi: api, checkoutGitApi: git };
   render(<Providers />);
 
   return api;
@@ -638,11 +648,87 @@ describe('automation on a page', () => {
 
   it('shows nothing where the Runtime has no automation', async () => {
     const state = vi.fn(() => Promise.reject(new Error('503')));
-    services.current = { automationApi: { state } };
+    services.current = { automationApi: { state }, checkoutGitApi: GIT_OFF };
     render(<Providers />);
     await waitFor(() => expect(state).toHaveBeenCalled());
 
     expect(screen.queryAllByRole('button')).toEqual([]);
     expect(screen.queryAllByRole('listitem')).toEqual([]);
   });
+});
+
+describe('automation during a Git operation', () => {
+  const during = () => gitDuringOperation('merge').state('spec-1');
+  const after = async (): Promise<CheckoutGitState> => {
+    const state = await during();
+
+    return state.git === 'on' ? { ...state, operation: undefined, waits: {} } : state;
+  };
+
+  const PAUSED: AutomationFixture = { state: 'paused', pausedBy: 'owner' };
+  const REFUSED = 'WORKFLOW_GIT_OPERATION_IN_PROGRESS';
+  const named = (name: string, within_ = within(document.body)) =>
+    within_.queryByRole('button', { name });
+
+  it('offers no Continue in a paused row and no Save in its panel until the operation ends', async () => {
+    const state = vi.fn(during);
+    renderPage('automationOn', PAUSED, {}, { state });
+    expect(await screen.findByText('Automation is paused')).not.toBeNull();
+    await waitFor(() => expect(named('Continue automation')).toBeNull());
+
+    fireEvent.click(await button('open'));
+    const panel = within(await screen.findByRole('dialog'));
+    // The list stays readable, and the operation stands where Save stood.
+    expect(await panel.findByRole('checkbox', { name: /^Remember the last/ })).not.toBeNull();
+    expect(panel.getByText(/Merge in progress/)).not.toBeNull();
+    expect(named('Open repository', panel)).not.toBeNull();
+    expect(named('Save', panel)).toBeNull();
+    expect(named('Continue automation', panel)).toBeNull();
+
+    state.mockImplementation(after);
+    await refocus();
+    expect(await panel.findByRole('button', { name: 'Save' })).not.toBeNull();
+    expect(named('Continue automation', panel)).not.toBeNull();
+    expect(panel.queryByText(/Merge in progress/)).toBeNull();
+    fireEvent.click(named('Cancel', panel)!);
+    expect(await button('Continue automation')).not.toBeNull();
+  });
+
+  it('still pauses from the panel, and then offers no Continue', async () => {
+    const api = renderPage('automationOn', {}, {}, { state: during });
+    fireEvent.click(await button('open'));
+    const panel = within(await screen.findByRole('dialog'));
+    await panel.findByText(/Merge in progress/);
+    fireEvent.click(named('Pause automation', panel)!);
+
+    await waitFor(() => expect(api.sent).toMatchObject([{ state: 'paused' }]));
+    await waitFor(() => expect(named('Pause automation', panel)).toBeNull());
+    expect(named('Continue automation', panel)).toBeNull();
+  });
+
+  it.each(['row', 'panel'])(
+    'says in the %s nothing red when the operation began after it was read, and offers the action again after it',
+    async (place) => {
+      const state = vi.fn(after);
+      const api = renderPage('automationOn', PAUSED, { refuse: REFUSED }, { state });
+      if (place === 'panel') {
+        fireEvent.click(await button('open'));
+        fireEvent.click(await button('Save'));
+      } else {
+        fireEvent.click(await button('Continue automation'));
+      }
+
+      state.mockImplementation(during);
+      await waitFor(() => expect(api.sent).toHaveLength(1));
+      const action = place === 'panel' ? 'Save' : 'Continue automation';
+      await waitFor(() => expect(named(action)).toBeNull());
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.queryAllByText(/Merge in progress/)).toHaveLength(place === 'panel' ? 1 : 0);
+
+      state.mockImplementation(after);
+      await refocus();
+      expect(await button(action)).not.toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+    },
+  );
 });

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Automation, SetAutomationRequest } from '@nevo/specflow-contracts/automation';
 import { useAppServices } from '../../../../app/useAppServices';
+import { checkoutGitKey } from '../../../git/read-model';
 import { invalidateAfterTaskChange } from '../../authoring/queries';
 import { POLL_MS, usePolling } from '../agent/usePolling';
 import { workflowRefusalOf } from '../refusal';
@@ -83,10 +84,14 @@ export function useAutomation(specId: string, enabled = true) {
     },
     // It may be another one by now; the refusal is shown once that is read.
     onError: async (error) => {
-      const { data, isSuccess } = await query.refetch();
-      setSeenInConflict(
-        isSuccess && workflowRefusalOf(error).code === 'WORKFLOW_STATE_CONFLICT' ? data : undefined,
-      );
+      const refusal = workflowRefusalOf(error);
+      const [{ data, isSuccess }] = await Promise.all([
+        query.refetch(),
+        // A Git operation began after the page was read: the page shows it in place of the action.
+        refusal.gitOperation &&
+          queryClient.invalidateQueries({ queryKey: checkoutGitKey(specId), exact: true }),
+      ]);
+      setSeenInConflict(isSuccess && refusal.code === 'WORKFLOW_STATE_CONFLICT' ? data : undefined);
     },
   });
 

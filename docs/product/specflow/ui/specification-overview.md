@@ -424,7 +424,10 @@ panel. Where the Runtime has no automation (the demo) nothing about it is shown,
   itself, so the row says that it waits and Check now is in the `⋯`.
 - **An unfinished Git operation**: the row reads "Automation is waiting" in its neutral form, without the
   cause: the note above the groups names the operation. Automation goes on by itself when it ends, without a
-  notification.
+  notification. What the Runtime refuses meanwhile is not offered, and the row never holds the primary:
+  Continue automation, Check now, Add and start this task and Dismiss are left out, and in the panel
+  [the line of the operation](workflow-execution.md#while-a-git-operation-is-unfinished) stands where Save or
+  Switch automation on stood, under a list that stays readable. Pause and Switch automation off stay.
 - **One start left to the owner** (`owner-action`): the Task's row reads "Automation leaves this start
   to you" in place of "Ready to continue". When it is all that automation waits for, its row says that
   it waits for the owner to do one step. It does not promise to continue after it: the workflow may
@@ -436,7 +439,7 @@ panel. Where the Runtime has no automation (the demo) nothing about it is shown,
 - **Paused by the owner.** While a start is under way that can still end in a working agent (`starting`)
   the row reads "Pausing automation"; it is read every 4 s until that start ended. Then it says
   that the current agent finishes its step, or only that automation starts no further ones: an agent started by hand
-  may work, so it never says that none does. Continue automation is there all the time, but
+  may work, so it never says that none does. Outside a Git operation Continue automation is there all the time, but
   it is not the primary, and the starts in Next wait, until that start ended.
 - **Finished.** "Automation has finished" (Review changes with Git, Choose more tasks… while Tasks are
   left) asks nothing of the owner: the row stays in its place over the groups, is not counted in Needs

@@ -25,6 +25,8 @@ export interface AutomationSituation {
   readonly step?: string | undefined;
   /** The one thing it waits for is a start that automation leaves to the owner, in a row of the page. */
   readonly ownStart?: boolean;
+  /** An unfinished Git operation holds every start; the page around the row names it. */
+  readonly startsHeld?: boolean;
 }
 
 export interface AutomationRowView {
@@ -265,8 +267,28 @@ export interface AutomationRowCommands {
   readonly leads: boolean;
 }
 
+/** What the Runtime refuses while a Git operation holds the starts: to switch on, or another choice. */
+const REFUSED_WHILE_HELD: ReadonlySet<string> = new Set(['resume', 'check', 'add', 'dismiss']);
+
 /** What someone who may change automation can do in its row. */
 export function automationRowCommands(
+  t: TFunction,
+  situation: AutomationSituation,
+  actions: AutomationActions,
+  busy: boolean,
+): AutomationRowCommands {
+  const { commands, leads } = commandsOf(t, situation, actions, busy);
+
+  return situation.startsHeld
+    ? {
+        commands: commands.filter(({ id }) => !REFUSED_WHILE_HELD.has(id)),
+        // Finishing the operation is next.
+        leads: false,
+      }
+    : { commands, leads };
+}
+
+function commandsOf(
   t: TFunction,
   { automation, options, waiting }: AutomationSituation,
   actions: AutomationActions,

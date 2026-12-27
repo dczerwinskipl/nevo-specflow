@@ -48,6 +48,8 @@ export interface AutomationPanelProps {
   readonly request?: { readonly title: string; readonly onOpen: () => void } | undefined;
   readonly busy: boolean;
   readonly failure?: string | undefined;
+  /** The unfinished Git operation: it stands in place of what the Runtime refuses during it. */
+  readonly gitOperation?: ReactNode;
   /** While a conflict is shown: the state that was read with it. */
   readonly seenInConflict?: Automation | undefined;
   readonly onChange: (change: AutomationChange, onDone?: (changed: Automation) => void) => void;
@@ -131,7 +133,7 @@ export function AutomationPanel(props: AutomationPanelProps) {
         {state ? (
           <p className="flex flex-wrap items-center gap-x-3 text-body-sm text-content-primary">
             {state}
-            {automation.state === 'on' || byOwner ? (
+            {automation.state === 'on' || (byOwner && !props.gitOperation) ? (
               <TextAction
                 disabled={busy}
                 onClick={() =>
@@ -198,6 +200,7 @@ function AutomationChoice({
   request,
   busy,
   failure,
+  gitOperation,
   seenInConflict,
   onChange,
   onOpenTask,
@@ -410,16 +413,18 @@ function AutomationChoice({
                 {t('automation.panel.cancel')}
               </Button>
             </span>
-            <Button
-              className="max-lg:w-full"
-              // A disabled action is never the panel's primary.
-              variant={listBehind ? 'secondary' : 'primary'}
-              aria-busy={busy || (listBehind && rereading)}
-              disabled={busy || listBehind}
-              onClick={save}
-            >
-              {t(changesOn ? 'automation.panel.save' : 'automation.panel.switchOn')}
-            </Button>
+            {gitOperation ?? (
+              <Button
+                className="max-lg:w-full"
+                // A disabled action is never the panel's primary.
+                variant={listBehind ? 'secondary' : 'primary'}
+                aria-busy={busy || (listBehind && rereading)}
+                disabled={busy || listBehind}
+                onClick={save}
+              >
+                {t(changesOn ? 'automation.panel.save' : 'automation.panel.switchOn')}
+              </Button>
+            )}
           </div>
         </div>
       ) : null}

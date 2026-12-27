@@ -1,0 +1,73 @@
+---
+id: adr.0047-one-rule-for-an-unfinished-git-operation
+type: adr
+title: An unfinished Git operation in a checkout holds agents, commits and Close by one rule
+status: current
+date: 2026-12-27
+scope: specflow
+areas: [workflow, runtime, ui]
+tags: [git, merge, rebase, cherry-pick, revert, checkout, admission, agents]
+summary: >
+  While a merge, rebase, cherry-pick or revert is unfinished in a checkout, no agent that can write
+  starts there, nothing is committed and no Close runs. The Engine decides it in one place and checks
+  a start twice. Ordinary Sessions answer read-only. The resolver of SpecFlow's own branch update is
+  the exception.
+related:
+  - adr.0018-engine-commit-policy-and-manual-commit
+  - adr.0028-agent-executions-scoped-to-their-checkout
+  - adr.0038-specification-branch-update
+  - architecture.runtime.workspace-execution-claims
+  - architecture.runtime.agent-step-execution
+  - architecture.runtime.automation
+  - product.specflow.ui.workflow-execution
+---
+
+# 0047 — An unfinished Git operation in a checkout holds agents, commits and Close by one rule
+
+## Status
+
+Current. It adds one check to the admission of
+[ADR 0028](0028-agent-executions-scoped-to-their-checkout.md) and amends the
+[branch update](0038-specification-branch-update.md) with the same rule for operations SpecFlow did not
+start.
+
+## Context
+
+Git refuses an ordinary commit in the middle of a merge or a rebase. An agent started in such a checkout
+works, and its commit fails afterwards. The working tree can be clean in the middle of an operation, so
+the check for uncommitted files does not notice it. The screens each compared the kind of the operation
+themselves, only for a merge, and offered actions the Engine then refused.
+
+## Decision
+
+1. **One rule in the Engine.** `unfinishedGitOperationOf` (`specs/coordination/git-operation.ts`) says
+   whether a checkout is in the middle of a merge, a rebase, a cherry-pick, a revert or another operation
+   (`other`, such as `git am`), and whether SpecFlow or Git started it. The number of changed files does
+   not matter. It reads the checkout's Git directory and starts no Git process. With Git off there is no
+   rule. A branch update whose journal cannot be read counts as SpecFlow's own.
+2. **What waits.** Every start of an agent that can write, every commit, the workflow writes that SpecFlow
+   commits by itself, interrupting an attempt or confirming a suspension whatever happens to the work, and
+   Close. Reading stays available, and so does working by hand without automatic commits.
+3. **Two checks of a start.** `admitAgentTurn` refuses first, before an attempt or a commit is written.
+   `admitWorkspaceExecution` checks again under the project control lock, before the claim is published. It
+   also covers Turns without an attempt, such as a decision that is carried out.
+4. **The exception.** The agent that resolves the conflicts of SpecFlow's own branch update is admitted. Its
+   claim proves that it is the current resolver of that update.
+5. **Crash settlement.** A Turn that a crash left before its admission is admitted only to be abandoned
+   (`startsNoAgent`). No agent starts, so the rule does not apply to it.
+6. **Ordinary Sessions answer read-only** while the operation lasts. The Engine's rule causes it for each
+   Turn. The Session's own mode and the person's choice do not change. A provider without a read-only mode
+   and a message to an open attempt are refused.
+7. **The Git state names what waits** (`waits`, with a reason per action, and `operation`). Clients read it
+   and do not derive it from the kind of the operation.
+
+SpecFlow never finishes or aborts an operation it did not start.
+
+## Consequences
+
+- An operation can start in a terminal after a Turn was admitted. That Turn may finish. Its commit waits for
+  the owner's Retry commit, and the next start is refused.
+- An operation that starts between the two checks of an automated start ends it with `start-refused`, which
+  the owner continues. An operation that was there before is only waited for.
+- An agent the owner runs in their own terminal is outside SpecFlow and is not held.
+- Restoring secured work is not guarded by this rule.

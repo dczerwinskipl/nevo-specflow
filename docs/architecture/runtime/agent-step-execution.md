@@ -92,7 +92,9 @@ sequenceDiagram
    (`step-execution/operation.ts`) checks the position the owner was shown (`expected.step`, and
    `expected.attempt` for Continue), the projection's agent option and the Runtime's reasons
    (`availability.ts`, in this order: the definitions' reason, `demo`, Sessions that are
-   off, `checkout-busy` (another agent works in the subject's checkout), `provider-not-ready`,
+   off, `git-operation-in-progress` (a merge, rebase, cherry-pick or revert in the checkout is not
+   finished; `gitOperation` names it), `checkout-busy` (another agent works in the subject's checkout),
+   `provider-not-ready`,
    `agent-limit` (as many agents
    as the project allows work elsewhere, `sessions.maxConcurrentAgents`), and, from the checkout
    read with the baseline, `profile-missing` (the archetype's agent profile is not a file the agent
@@ -845,6 +847,13 @@ claim's Session), even on the Specification's own projection, so owner writes th
 block show BUSY before they are submitted. The claim names only the Session, not the Specification
 the Turn works on (a checkout may be shared), so `subject` is the Specification read and clients
 name only the Session, never that subject as the Turn's work.
+
+While a Git operation in the checkout is unfinished, no Turn of an attempt starts: a new attempt, Continue,
+the owner's message to the attempt and Hand to agent give the reason `git-operation-in-progress`. Interrupt
+and the confirmation of a held suspension are refused with `WORKFLOW_GIT_OPERATION_IN_PROGRESS` whatever is
+to happen to the work, because they commit SpecFlow's records. With automatic commits Confirm, Reject and
+Take over are refused too ([ADR 0047](../decisions/0047-one-rule-for-an-unfinished-git-operation.md)).
+A Turn that already runs may finish; its attempt commit then waits for Retry commit.
 
 ### A change of its own Task
 

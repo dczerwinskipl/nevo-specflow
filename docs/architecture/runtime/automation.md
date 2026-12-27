@@ -100,8 +100,8 @@ somebody else.
 ## A start
 
 The start check of agent step execution gives the recommended agent and Session. What it says becomes the
-standing: `waiting` when it passes by itself (another agent in the checkout, no free place, a provider still
-being checked), `stopped` when something has to be repaired (uncommitted changes, a provider that refuses,
+standing: `waiting` when it passes by itself (another agent in the checkout, an unfinished Git operation
+there, no free place, a provider still being checked), `stopped` when something has to be repaired (uncommitted changes, a provider that refuses,
 an agent whose outcome nobody knows) or every recommended agent has used its limit (`provider-limit`; it goes
 on after the reset), or the Task is left to the owner when no agent or Session can be
 chosen without them. It is also `provider-limit`, and no choice for the owner, when only the author of the
@@ -113,6 +113,10 @@ A Task whose own agent cannot start (`provider-limit`, `agent-unavailable`) is p
 the Tasks that depend on it, whether its check or its start said so. The next possible start is tried
 instead. Only when there is none does the standing say `stopped` with the cause of the first Task passed
 over; that Task stays in `queued`, since automation starts it itself later.
+
+An unfinished Git operation (`git-operation-in-progress`) is waited for, however long it takes. It is no try,
+it is not listed in `needsYou` and it sends no notification. The look after it ended makes the start. An operation that starts
+between the check and the admission of a start ends that start with `start-refused`.
 
 A sign-in or a repaired provider announces nothing, and nobody may have a page open. A look that meets a Task
 waiting for a provider (`provider-limit`, `agent-unavailable`, `provider-checking`, or no agent to choose)

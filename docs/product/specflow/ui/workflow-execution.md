@@ -69,6 +69,36 @@ Specification Overview and the Tasks page are described in
 7. Action labels carry no trailing ellipsis, and status icons sit on the first text line
    ([UI/UX guidelines](../../../design-system/principles/ui-ux-guidelines.md#action-labels)).
 
+### While a Git operation is unfinished
+
+A merge, rebase, cherry-pick or revert in the checkout holds starts of agents, commits and Close
+([ADR 0047](../../../architecture/decisions/0047-one-rule-for-an-unfinished-git-operation.md)). One line
+stands in place of the action it holds, here and on every other screen:
+
+| Operation   | English                   | Polish            |
+| ----------- | ------------------------- | ----------------- |
+| Merge       | Merge in progress         | Trwa scalanie     |
+| Rebase      | Rebase in progress        | Trwa rebase       |
+| Cherry-pick | Cherry-pick in progress   | Trwa cherry-pick  |
+| Revert      | Revert in progress        | Trwa revert       |
+| Another one | Git operation in progress | Trwa operacja Git |
+
+**Open repository** follows it ("Rebase in progress · Open repository"), except in a Session without a
+Specification.
+
+- The screens read `waits` of the checkout's Git state (`runWithAgent`, `commit`, `confirm`, `close`) and the
+  operation itself. They do not decide from the kind of the operation what is held.
+- `runWithAgent` holds Run with agent, Resume agent, Hand to agent and what starts an agent in a Session.
+  `commit` holds commits and their retries, Switch agent and Confirm and suspend. `confirm` is there only
+  with automatic commits: then Confirm, Reject, Finish, Take over and a start by hand are held too. Without
+  them a person can still do the step by hand.
+- It is said once per block. A page with several held rows says it above them.
+- It is not an error: the line is plain text or an attention note, never red.
+- Changes, history, documents and Sessions stay available.
+- The actions return without a reload. The Git state is read again when the window gets the focus and, while
+  an operation is unfinished, every 20 seconds in a visible tab. When the operation changed, the workflow,
+  the Specification and its Tasks are read again too.
+
 ## Now block
 
 The top of the Full Task page, and of the Overview (its Specification variant is in
@@ -443,7 +473,7 @@ Task history opens beside the page as the workspace's Secondary.
 - **Notes.** The agent notes about this Task ([Notes](specification-notes.md#task-notes)); hidden
   while it has none.
 - **Repository.** The Specification's checkout, where the Task's work is uncommitted. It has **Open
-  repository** only while a merge in the checkout is unfinished.
+  repository** only while a Git operation in the checkout is unfinished.
 
 - **Placement.** Structured facts are edited where they are read, in these sections (no edit mode);
   documents open in the **Secondary** editor, several as tabs. On Narrow a document is a pushed page
@@ -622,9 +652,10 @@ The outcomes:
     names it is shown as two lines of YAML with **Copy setting**. No branch (`main` included) is ever
     assumed. Without any local branch the line reads "Create it in the repository first." The choice is not
     saved: the person edits the file, then checks again. Beside other problems the choice is behind the row.
-  - **A merge or rebase that is not finished:** one line, about this branch or about the folder it merges
-    into. On this branch, for example a branch update that waits in conflicts, it has **Open repository**
-    (primary) and **Check again**.
+  - **A Git operation that is not finished:** on this branch, for example a branch update that waits in
+    conflicts, the status names it ("Merge in progress") and has **Open repository** (primary) and **Check
+    again**. In the folder the branch merges into it reads "A Git operation is not finished in the folder this
+    branch merges into". Both say "Finish or abort it."
   - **Integration checkout on another branch**, **Not on a branch**: what holds the Close and what to do.
 
   "Abandon instead" is not offered while only repository problems remain (abandoning needs a Close, which
@@ -1080,6 +1111,11 @@ Every other subject in the same checkout shows one note above its own content in
   <title>").
 
 ### After the agent stops
+
+While a Git operation is unfinished, [its line](#while-a-git-operation-is-unfinished) replaces Resume agent,
+Retry start and Switch agent…, and **Open session** leads. A Switch agent dialog that is open waits as a whole
+for the operation: every choice for the work would be refused. The Run with agent dialog waits the same way.
+Both become ready by themselves when the operation ends.
 
 - **The agent ended its Turn without a result** (`turn.end` is `no-result`, no proposal and no
   return, and Continue is not refused): nothing went wrong, the step goes on. It is the row of an
@@ -1566,10 +1602,9 @@ id>` on `<branch>`: N documents and N files." Without an id (every path already 
   "N files wait for the commit" opens the details: the branch, the code, the rest of Git's message
   and the files (five, then "and N more"). **Retry commit** is inside the note (a dedicated owner
   action; the same button in Close and in the history). A refused retry shows its reason under the
-  note. While a merge in the checkout is unfinished Git refuses every commit: "Merge in progress · Open
-  repository" stands in place of **Retry commit** here, in Close, in the history and in Documents, and the
-  button returns once the merge ended. Retry stash and Retry discard stay: they keep the files in a
-  snapshot, which a merge does not refuse. The next step's line says "Step blocked · Waits for the commit of <step>", never that its
+  note. [While a Git operation is unfinished](#while-a-git-operation-is-unfinished) its line stands in place of
+  **Retry commit** here, in Close, in the history and in Documents. Retry stash and Retry discard stay: they
+  keep the files in a snapshot, which such an operation does not refuse. The next step's line says "Step blocked · Waits for the commit of <step>", never that its
   agent is unavailable.
 - **Commit still being made**: an info note "The agent finished <step>. SpecFlow is committing its
   work…" with the same sentence on what waits for it; when it stays pending past a few reads it adds
@@ -1880,9 +1915,9 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   Now's primary. While that commit runs, a loader note says SpecFlow is committing it; when it
   failed, a danger note names the code, Run with agent waits, **Retry commit** is the action, and
   **Commit as owner…** in its ⋯ opens the Commit panel (the owner's commit of the files, ADR 0029's
-  recovery exception; the history then says "You committed its work yourself"). While a merge in the checkout is
-  unfinished, Retry commit gives way to the same line, and Commit as owner… and Finish's **Commit first**
-  are not offered: Git refuses that commit.
+  recovery exception; the history then says "You committed its work yourself"). While a Git operation in
+  the checkout is unfinished, Retry commit gives way to [its line](#while-a-git-operation-is-unfinished), and
+  Commit as owner… and Finish's **Commit first** are not offered: Git refuses that commit.
 - **Elsewhere.** The attempt history marks the attempt "Interrupted by you" with what became of its
   work ("Work in progress committed: unfinished, not verified", "No work to commit"), how many of
   the owner's messages had not reached the agent, and "Continued in attempt 3"; attempt 3 reads

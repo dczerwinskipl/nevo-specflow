@@ -135,7 +135,7 @@ panel. Keep the default side padding of `DialogContent` when it holds a `DialogB
 the body into a wrapper with its own side padding.
 
 The distances of a dialog come from `DialogContent`, `AlertDialogContent` and their footers: 16 px
-from the header to the body and 20 px from the body to the buttons. In the body, use `gap-4` (16 px)
+from the header to the body and 24 px from the body to the buttons. In the body, use `gap-4` (16 px)
 between fields and blocks, and `gap-6` (24 px) only between groups that have headings of their own.
 
 The separator above the footer shows while content is cut off. It is measured from the content's own

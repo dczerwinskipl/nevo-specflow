@@ -90,8 +90,8 @@ no trailing arrow and no row actions menu.
   two tags plus `+N`, and the [pull request](#pull-requests) with its state: `#82 CI failed`,
   `#84 Draft`, `#78 Merged yesterday`, and "Merged into `x`" when that is not the integration branch.
   The icon before the number says whether it is open, a draft, merged or closed, as on the Repository
-  page; only a result of CI has an icon of its own. Icon and number are one link, the only nested target
-  of a row, to the [CI/CD page](specification-ci.md) of that pull request. They stay on one line; a
+  page; only the state of an open one that is not a draft has an icon of its own. Icon and number are
+  one link, the only nested target of a row, to the [CI/CD page](specification-ci.md) of that pull request. They stay on one line; a
   long text beside them wraps.
 - **Workflow**: where the workflow run stands, with the Overview's Now components in their
   compact list form (`StepProgress`, the hand-off wording of `LastHandoff`) and its words, one
@@ -198,14 +198,16 @@ The Current rows show the open pull request of the Specification's branch, also 
 merged. Without an open one they show the newest, merged or closed, only when all Tasks are done:
 before that it belongs to earlier work, and the Repository page has it. All come from one read for the
 whole list ([`GET /api/change-requests`](../../../reference/api/change-requests.md)), never one per
-row. The words and icons are the CI/CD page's. The list does not wait for this read, and nothing
-is said in the list when it gives nothing: without a Git host, without a sign-in or without an answer
+row. The words and icons are the
+[Repository page](specification-repository.md#pull-requests)'s, so an open one can also say "Waiting
+for review" or "Ready to merge"; a draft says only "Draft". The list does not wait for this read, and
+nothing is said in the list when it gives nothing: without a Git host, without a sign-in or without an answer
 the rows stay as they are, and the CI/CD page says why. After a failed read the rows keep the pull
-requests read before and leave out the result of CI ("Open"), which may be old.
+requests read before and leave out the state ("Open"), which may be old.
 
 It reads when the list opens, when its window gets the focus back and with **Refresh**. Beyond that it
 reads once a minute, only while the page is visible and CI runs for one of the listed pull requests
-(or for 2 minutes while CI has not started).
+(or for 2 minutes while CI has not started or the host is about to merge one).
 
 ## Archive
 

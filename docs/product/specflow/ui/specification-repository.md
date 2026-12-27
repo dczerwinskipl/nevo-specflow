@@ -37,6 +37,7 @@ summary: >
 related:
   - adr.0044-git-remote
   - adr.0046-pull-requests-of-the-git-host
+  - adr.0048-what-the-git-host-merges
   - product.specflow.ui.specification-ci
   - adr.0038-specification-branch-update
   - reference.cli.specflow-specification-commands
@@ -137,11 +138,14 @@ another Specification.
 | --------------------- | -------------------------------------------------- | ------------------------ |
 | In sync               | "In sync with origin", without a heading           | none                     |
 | To push               | "3 with code, 2 with records"                      | Push                     |
-| Not on the remote yet | The same counts                                    | Push, which asks first   |
+| Not on the remote yet | The same counts; nothing when both are 0           | Push, which asks first   |
 | To pull               | "2 new commits on origin"                          | Pull (fast-forward only) |
 | An agent works        | The counts and "Push when the agent has finished." | none                     |
 | A push runs           | The counts and "Pushing…"                          | none                     |
 | A push cannot be sent | The counts and why, with what to do                | none                     |
+
+A branch that is not on the remote and has nothing to send is usually one the host deleted after a
+merge, so there is no row for it.
 
 The first push opens **Publish branch**: the branch, the remote repository ("origin · github.com") and
 "5 commits to push". The number is the sum of the counts under To push; the commits are behind **Show
@@ -168,17 +172,24 @@ The pull requests of the Specification's branch, newest first, as the Git host h
 requests" on GitLab). Each row is a link to its checks on the [CI/CD page](specification-ci.md): its
 icon says open, draft, merged or closed, then the number, the title and at the end
 
-- of an open one the result of CI with its icon ("CI running"; a draft says "Draft, CI passed"),
-  or nothing where the host gives no result;
+- of an open one what stands in its way, with its icon (the `headline` of
+  [ADR 0048](../../../architecture/decisions/0048-what-the-git-host-merges.md)): "CI running",
+  "Waiting for review", "Conflict with `main`", "Ready to merge"; a draft says "Draft, CI passed".
+  A host that gives none of it leaves "Open";
 - of another one how it ended: "Merged yesterday", "Closed today", or "Merged into `release/1.4`"
   for another branch than the integration one.
 
 In a narrow column the state is a line of its own under the title. The chevron follows the
 [rule for rows](../../../design-system/principles/information-row-hierarchy.md).
 
+When the branch has work for a new pull request that cannot be created yet, one line under the
+heading says what comes first: "New pull request after the branch is updated." or "… after the agent
+has finished."
+
 When the host does not answer, one line under the heading says why, as on the
 [CI/CD page](specification-ci.md#when-the-host-does-not-answer), and the last rows stay. The section
-is absent without a pull request, and where there is no host to read: no remote, an unsupported host,
+is absent without a pull request or that line, and where there is no host to read: no remote, an
+unsupported host,
 the host turned off. Two things are said even before any pull request is known: that somebody has to
 sign in, and that the host has never answered ("Cannot reach GitHub." with Refresh), as there may be
 pull requests then.
@@ -210,8 +221,8 @@ text, above the comparisons.
 - **Read only**: without `spec.update-branch` the status is shown and every action is replaced by
   why.
 
-**Comparisons.** Under the comparison line, two text actions open the Changes viewer on a range
-of the branch against the integration branch, both from their merge base:
+**Comparisons.** Under the comparison line, in one row with View incoming commits, two text actions
+open the Changes viewer on a range of the branch against the integration branch, both from their merge base:
 
 - **View branch changes** (ahead only): the merge base → the branch's head, titled **Branch
   changes**.
@@ -236,6 +247,24 @@ commit; nothing is pushed. The dialog says, in this order:
    the same checkout.
 3. **Details**, closed at first: the merge commit, what happens with conflicts, and the saved document
    changes that are committed first.
+
+**After a merged pull request** the preview knows what the host merged
+([ADR 0048](../../../architecture/decisions/0048-what-the-git-host-merges.md)) and can say two more
+things. Both name the pull requests and list their files on request; a list of more than 10 scrolls
+in itself.
+
+- `main` no longer has a part of that work, for example after a revert. This is then the status of the
+  dialog: "`main` no longer has some of the changes from #82", with two choices, **Keep them on the
+  branch** (preselected) and **Remove them from the branch too**. Other warnings are lines without an
+  icon, and they follow the choice. When the work cannot be kept there is no choice: the status says
+  that the update removes it, its list says how to keep it with Git, and the button is **Update and
+  remove**.
+- `main` changed some of those files later: "`main` later changed 2 files from #82", a plain line among
+  the facts. Nothing is asked.
+
+Neither shows while the preview is out of date or something holds the update. **Update branch** on the
+[CI/CD page](specification-ci.md#whether-it-can-be-merged) opens this dialog as well; when the branch
+turns out to be up to date after the fetch, the page says so and no dialog opens.
 
 While the update runs, the dialog shows its steps as Create shows its own: **Checking the branch**
 (the Engine compares the branch with `main` again before it reserves the update, often the longest

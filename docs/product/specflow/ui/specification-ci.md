@@ -8,15 +8,18 @@ areas: [ui]
 tags: [ci, cd, checks, pull-request, merge-request, github, gitlab, git, polling]
 read_when:
   - changing the CI/CD page of a Specification at /specs/:specId/ci
+  - changing how the CI/CD page says whether a pull request can be merged
   - changing which checks are shown or folded, or how a failed check names its error
   - changing when the UI reads pull requests or checks from the Git host again
 summary: >
   The CI/CD page of one Specification: when it is in the navigation, the select for the pull
-  request, the result with its bar, the checks that always show and the folded ones, the error of a
+  request, the result with its bar, the line that says whether it can be merged, the checks that
+  always show and the folded ones, the error of a
   failed check, the note about unpushed code, what an unreachable host, a limit or a missing sign-in
   look like, the hint about CI runs for specs/ alone, and when the page reads again.
 related:
   - adr.0046-pull-requests-of-the-git-host
+  - adr.0048-what-the-git-host-merges
   - product.specflow.ui.specification-repository
   - product.specflow.ui.application-navigation-and-auth
 ---
@@ -49,11 +52,48 @@ One band with the state as its title and **Open on GitHub**:
 
 Under it a bar with one segment for each check that counts, and "5 of 7 required checks · 10 min".
 Only required checks count; where the repository requires none, all do. Red is for a failure alone.
+A pull request without any check says "No checks" and has no bar.
 A time of an hour or more keeps its minutes: "1 hr 29 min".
 
 The result comes with the list of pull requests and the checks a moment later. Until then the bar and
 the checks are placeholders. A host that gives the result without the checks has no bar, unless
 everything passed.
+
+## Whether it can be merged
+
+An open pull request has one more line in the band, 16 px under the result: whether the Git host
+would merge it now, or what is missing. The Runtime works it out
+([ADR 0048](../../../architecture/decisions/0048-what-the-git-host-merges.md)) and the page repeats
+it. The line has the only status icon of the band.
+
+| `merge.state`         | Says                                                                                                                | Action                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| `ready`               | "Ready to merge"                                                                                                    | none                        |
+| `allowed-without-ci`  | "GitHub allows the merge", with "The checks have not finished.", "Some checks failed." or that CI could not be read | none                        |
+| `blocked`, one reason | The reason itself: "Conflict with `main`", "Waiting for review" with "1 of 2 approvals"                             | The one of the reason       |
+| `blocked`, several    | "Cannot be merged yet", then a row for each reason                                                                  | One at the end of a row     |
+| `checking`            | "GitHub is checking whether it can be merged…"                                                                      | none                        |
+| `queued`              | "In the merge queue" and the position                                                                               | none                        |
+| `auto`                | "Auto-merge is on"; "GitHub merges once CI passes." only when nothing else is missing                               | none                        |
+| `not-permitted`       | "The account `x` cannot merge"                                                                                      | none                        |
+| `stacked`             | "Part of a stack", "Merge it on GitHub."                                                                            | **View stack**, on the host |
+
+The reasons and their actions:
+
+| Reason                                         | Action                                      |
+| ---------------------------------------------- | ------------------------------------------- |
+| Conflict with `main`, the branch behind `main` | **Update branch**, once also when both hold |
+| Changes requested                              | **View review**, on the host                |
+| Unresolved conversations                       | **View conversations**, on the host         |
+| Another rule of the host                       | **View**, on the host                       |
+| Draft, waiting for review                      | none                                        |
+
+**Update branch** opens the Repository page with the confirmation of its
+[update](specification-repository.md#branch-status-before-an-update). It is left out when the pull
+request goes to another branch than the integration one, as the update would merge the wrong one.
+
+When required CI is the only thing missing the line is absent, because the result above says it. It
+is absent too on a merged or closed pull request, and while the data is old.
 
 ## Checks
 
@@ -67,7 +107,8 @@ A failed check that has an error opens on it: the message, the file and line, th
 links.
 
 **Unpushed code.** On an open pull request a line says how many commits with code wait for a push,
-as CI has not seen them, and leads to the Repository page.
+as CI has not seen them, and leads to the Repository page. Under "Ready to merge" the same words stand
+in the band instead, since a merge now would leave those commits out.
 
 ## When the host does not answer
 
@@ -95,5 +136,6 @@ line is remembered for the project in the browser.
 
 The page reads when it opens and when its window gets the focus back. Beyond that it reads every 15
 seconds, only while visible and only while a check is queued or running, or for 2 minutes after a
-push or while a required check is still expected; then it stops. The navigation item reads once and
+push or while a required check is still expected, the host works out whether it can be merged, or a
+merge queue or auto-merge has it; then it stops. The navigation item reads once and
 never on an interval (`changeRequestRefresh.ts`).

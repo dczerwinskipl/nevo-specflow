@@ -71,7 +71,6 @@ export async function publishChangeRequestBranch(
     );
   }
 
-  // ADR 0047: a checkout with an unfinished Git operation is refused here, before the push.
   const { pushed } = await pushBranch(engine, {
     specId,
     branch,

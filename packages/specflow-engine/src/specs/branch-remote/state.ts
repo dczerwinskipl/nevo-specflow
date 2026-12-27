@@ -5,7 +5,7 @@ import {
   aheadBehind,
   attachedBranch,
   gitRead,
-  containsCommit,
+  isObjectId,
   listCommits,
   resolveBranchUpdateTarget,
   resolveCommit,
@@ -196,7 +196,7 @@ async function publishedBranch(
     head,
     '--not',
     `--remotes=${remote}`,
-    ...(nothingOutgoing ? [] : await mergedInto(root, head, input.merged ?? [])),
+    ...(nothingOutgoing ? [] : await mergedHeads(root, input.merged ?? [])),
   ];
   const list = (revisions: readonly string[]) =>
     listCommits(root, revisions, { limit: REMOTE_COMMITS_MAX, occupants: input.occupants });
@@ -216,19 +216,20 @@ async function publishedBranch(
   };
 }
 
-/** The last commits of the merged change requests that `head` contains. */
-async function mergedInto(
+/** The last commits of the merged change requests, of the ones this repository has. */
+async function mergedHeads(
   root: string,
-  head: string,
   merged: readonly MergedChange[],
 ): Promise<readonly string[]> {
-  const contained = await Promise.all(
+  const known = await Promise.all(
     merged.map(async ({ headCommit }) =>
-      (await containsCommit(root, head, headCommit)) ? [headCommit] : [],
+      isObjectId(headCommit) && (await resolveCommit(root, headCommit)) !== undefined
+        ? [headCommit]
+        : [],
     ),
   );
 
-  return contained.flat();
+  return known.flat();
 }
 
 function relationOf(

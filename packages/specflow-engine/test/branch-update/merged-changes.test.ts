@@ -175,12 +175,13 @@ describe('merged work the integration branch still has is not asked about', () =
     expect(await f.merged(found.update, 'a.txt', 'other.txt')).toEqual([later, 'main\n']);
   });
 
-  it.each<[string, Files, Files]>([
-    ['the same file before the merge', { 'a.txt': text({ 9: 'main' }) }, {}],
-    ['another line after it', {}, { 'a.txt': text({ 3: 'work', 9: 'main', 15: 'work too' }) }],
-    ['the same line after it', {}, { 'a.txt': text({ 3: 'main', 15: 'work too' }) }],
-    ['a file it added', {}, { 'new.txt': 'one\nmain\nthree\n' }],
-  ])('when main changed %s', { timeout: 60_000 }, async (_, before, after) => {
+  it.each<[string, Files, Files, readonly string[]]>([
+    ['the same file before the merge', { 'a.txt': text({ 9: 'main' }) }, {}, []],
+    ['another line after it', {}, { 'a.txt': text({ 3: 'work', 9: 'main', 15: 'work too' }) }, []],
+    // Its line is gone, but main wrote another one there: named and not asked about.
+    ['the same line after it', {}, { 'a.txt': text({ 3: 'main', 15: 'work too' }) }, ['a.txt']],
+    ['a file it added', {}, { 'new.txt': 'one\nmain\nthree\n' }, ['new.txt']],
+  ])('when main changed %s', { timeout: 60_000 }, async (_, before, after, rewritten) => {
     const f = await repository();
     await f.commit('work', WORK);
     if (Object.keys(before).length > 0) {
@@ -192,7 +193,9 @@ describe('merged work the integration branch still has is not asked about', () =
       await f.commit('main', after);
     }
 
-    expect(await f.read(change)).not.toHaveProperty('takenBack');
+    const found = (await f.read(change))!;
+    expect(found).not.toHaveProperty('takenBack');
+    expect(found.rewritten).toEqual(rewritten);
   });
 
   it('when it was reverted and brought back', { timeout: 60_000 }, async () => {
@@ -203,6 +206,41 @@ describe('merged work the integration branch still has is not asked about', () =
 
     expect(await f.read(change)).not.toHaveProperty('takenBack');
   });
+
+  it.each(['squash', 'merge', 'rebase'] as const)(
+    'when the branch itself took it back in a second %s',
+    { timeout: 60_000 },
+    async (method) => {
+      const f = await repository();
+      await f.commit('work', { ...WORK, 'other.txt': 'work\n' });
+      const first = f.merge(method);
+      await f.commit('main', { 'main.txt': 'main\n' });
+      await f.commit('work', { 'a.txt': text({ 3: 'work' }), 'new.txt': null });
+      git(f.root, 'checkout', '-q', 'main');
+      git(f.root, 'checkout', 'work', '--', 'a.txt');
+      git(f.root, 'rm', '-q', 'new.txt');
+      if (method === 'merge') {
+        // What `git merge` would leave to commit.
+        git(f.root, 'update-ref', 'MERGE_HEAD', 'work');
+      }
+
+      git(f.root, 'commit', '-q', '-m', 'the second');
+      const second = {
+        ...first,
+        reference: '#2',
+        headCommit: git(f.root, 'rev-parse', 'work'),
+        mergeCommit: git(f.root, 'rev-parse', 'main'),
+      };
+
+      const found = (await f.read(second, first))!;
+      expect(found).not.toHaveProperty('takenBack');
+      expect(await f.merged(found.update, 'a.txt', 'new.txt', 'main.txt')).toEqual([
+        text({ 3: 'work' }),
+        undefined,
+        'main\n',
+      ]);
+    },
+  );
 
   it.each(['merge', 'rebase'] as const)('after a %s', { timeout: 60_000 }, async (method) => {
     const f = await repository();
@@ -259,6 +297,117 @@ describe('merged work the integration branch took back is asked about', () => {
       'own\n',
     ]);
   });
+
+  /** Adds a line of its own below line 9 and a file with three functions. */
+  const ADDED = {
+    'a.txt': text({ 9: 'line 9\nwork' }),
+    'new.txt': 'a() {}\nb() {}\nc() {}\n',
+  };
+  const PLACES = { 'a.txt': text({ 3: 'work 3', 5: 'work 5', 7: 'work 7' }) };
+
+  it.each<
+    [string, Files, (f: Awaited<ReturnType<typeof repository>>) => unknown, readonly string[]]
+  >([
+    [
+      'reverted, then another line written at the same place',
+      ADDED,
+      async (f) => {
+        f.revert('HEAD');
+        await f.commit('main', { 'a.txt': text({ 9: 'line 9\nmain' }) });
+      },
+      ['a.txt', 'new.txt'],
+    ],
+    [
+      'a file deleted, then another one written under its name',
+      ADDED,
+      async (f) => {
+        await f.commit('main', { 'new.txt': null });
+        await f.commit('main', { 'new.txt': 'main\n' });
+      },
+      ['new.txt'],
+    ],
+    [
+      'one function of a new file removed',
+      ADDED,
+      (f) => f.commit('main', { 'new.txt': 'a() {}\nc() {}\n' }),
+      ['new.txt'],
+    ],
+    [
+      'one function removed, then another written there',
+      ADDED,
+      async (f) => {
+        await f.commit('main', { 'new.txt': 'a() {}\nc() {}\n' });
+        await f.commit('main', { 'new.txt': 'a() {}\nmain() {}\nc() {}\n' });
+      },
+      ['new.txt'],
+    ],
+    [
+      'one place undone and the line beside it changed',
+      PLACES,
+      (f) => f.commit('main', { 'a.txt': text({ 3: 'work 3', 6: 'main', 7: 'work 7' }) }),
+      ['a.txt'],
+    ],
+    [
+      'a line it removed brought back beside another change',
+      { 'a.txt': text().replace('line 5\n', '') },
+      (f) => f.commit('main', { 'a.txt': text({ 6: 'main' }) }),
+      ['a.txt'],
+    ],
+  ])('%s', { timeout: 60_000 }, async (_, work, take, paths) => {
+    const f = await repository();
+    await f.commit('work', work);
+    const change = f.merge('squash');
+    await take(f);
+
+    expect((await f.read(change))!.takenBack).toMatchObject({ references: ['#1'], paths });
+  });
+
+  it('between two merges', { timeout: 60_000 }, async () => {
+    const f = await repository();
+    await f.commit('work', ADDED);
+    const first = f.merge('squash');
+    await f.commit('main', { 'new.txt': 'a() {}\nmain() {}\nc() {}\n' });
+    await f.commit('main', { 'new.txt': 'a() {}\nc() {}\n' });
+    await f.commit('main', { 'new.txt': 'a() {}\nmain() {}\nc() {}\n' });
+    await f.commit('work', { 'own.txt': 'own\n' });
+    git(f.root, 'checkout', '-q', 'main');
+    git(f.root, 'checkout', 'work', '--', 'own.txt');
+    git(f.root, 'commit', '-q', '-m', 'a squash');
+    const second = {
+      ...first,
+      reference: '#2',
+      headCommit: git(f.root, 'rev-parse', 'work'),
+      mergeCommit: git(f.root, 'rev-parse', 'main'),
+    };
+
+    expect((await f.read(second, first))!.takenBack).toMatchObject({
+      references: ['#1'],
+      paths: ['new.txt'],
+    });
+  });
+
+  it.each(['merge', 'squash'] as const)(
+    'when the host had a last commit the branch does not have, after a %s',
+    { timeout: 60_000 },
+    async (method) => {
+      const f = await repository();
+      const local = await f.commit('work', WORK);
+      await f.commit('work', { 'host.txt': 'host\n' });
+      const change = f.merge(method);
+      git(f.root, 'branch', '-f', 'work', local);
+
+      // As long as main has the work, the update brings the commit of the host.
+      const intact = (await f.read(change))!;
+      expect(intact).not.toHaveProperty('takenBack');
+      expect(await f.merged(intact.update, 'a.txt', 'host.txt')).toEqual([WORK['a.txt'], 'host\n']);
+      git(f.root, 'reset', '-q', '--hard', local);
+
+      f.revert('HEAD', ...(method === 'merge' ? ['-m', '1'] : []));
+      const { takenBack } = (await f.read(change))!;
+      expect(takenBack).toMatchObject({ paths: ['a.txt', 'new.txt'] });
+      expect(await f.merged(takenBack!.keep!, 'a.txt', 'new.txt')).toEqual(Object.values(WORK));
+    },
+  );
 
   it('when main had changed the file before the merge', { timeout: 60_000 }, async () => {
     const f = await repository();
@@ -345,6 +494,28 @@ describe('merged work the integration branch took back is asked about', () => {
   });
 
   it(
+    'and stays beside what main wrote over, after a merge commit',
+    {
+      timeout: 60_000,
+    },
+    async () => {
+      const f = await repository();
+      await f.commit('work', WORK);
+      const change = f.merge('merge');
+      const after = { 'a.txt': text({ 3: 'main', 15: 'work too' }), 'new.txt': null };
+      await f.commit('main', after);
+
+      const found = (await f.read(change))!;
+      expect(found.rewritten).toEqual(['a.txt']);
+      expect(found.takenBack).toMatchObject({ paths: ['new.txt'] });
+      expect(await f.merged(found.takenBack!.keep!, 'a.txt', 'new.txt')).toEqual([
+        after['a.txt'],
+        WORK['new.txt'],
+      ]);
+    },
+  );
+
+  it(
     'and cannot stay when its place was changed after the revert of a merge commit',
     {
       timeout: 60_000,
@@ -384,21 +555,6 @@ describe('known limits', () => {
       ]);
     },
   );
-
-  it.each<[string, Files]>([
-    [
-      'a place undone right beside another change',
-      { 'a.txt': text({ 4: 'main', 15: 'work too' }) },
-    ],
-    ['a part of a new file removed', { 'new.txt': 'one\n' }],
-  ])('%s is not asked about', { timeout: 60_000 }, async (_, after) => {
-    const f = await repository();
-    await f.commit('work', WORK);
-    const change = f.merge('squash');
-    await f.commit('main', after);
-
-    expect(await f.read(change)).not.toHaveProperty('takenBack');
-  });
 });
 
 describe("the Specification's own records", () => {

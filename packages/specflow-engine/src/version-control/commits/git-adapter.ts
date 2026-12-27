@@ -532,7 +532,7 @@ export function createGitCommitPort(
         droppedPaths: request.droppedPaths ?? [],
         conversion: EXACT_BYTES,
         message: tidyMessage(messageParagraphs(request)),
-        identity: identityOf(author),
+        identity: commitIdentity(author),
       },
       {
         read: budgeted,
@@ -565,7 +565,7 @@ export function createGitCommitPort(
     return { sha, parentHead };
   };
 
-  const commitIdentity = [
+  const mergeIdentity = [
     '-c',
     'user.name=' + ENGINE_NAME,
     '-c',
@@ -647,7 +647,7 @@ export function createGitCommitPort(
           'core.hooksPath=' + hooks,
           '-c',
           'commit.gpgSign=false',
-          ...commitIdentity,
+          ...mergeIdentity,
           'commit',
           '--no-verify',
           '--no-gpg-sign',
@@ -725,7 +725,7 @@ export function createGitCommitPort(
       ['commit-tree', request.tree, ...request.parents.flatMap((id) => ['-p', id]), '-F', '-'],
       {
         stdin: message,
-        env: identityOf(author),
+        env: commitIdentity(author),
       },
     );
     const sha = written.stdout.trim();
@@ -839,8 +839,8 @@ function mergeMessageArguments(request: ConcludeMergeRequest): string[] {
   ];
 }
 
-/** Author and committer of a commit object: the user (the Engine without one) and the Engine. */
-function identityOf(author: string | undefined): GitProcessInput['env'] {
+/** Author and committer of a commit: the user (the Engine without one) and the Engine. */
+export function commitIdentity(author?: string): GitProcessInput['env'] {
   const match = author ? /^(.*) <(.*)>$/u.exec(author) : null;
 
   return {

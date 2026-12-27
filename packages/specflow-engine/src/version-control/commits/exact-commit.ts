@@ -38,6 +38,8 @@ export interface ExactCommit {
    * parent is removed from the index.
    */
   readonly droppedPaths?: readonly string[];
+  /** Paths the parent does not hold and whose files moved away: their index entries are removed. */
+  readonly movedPaths?: readonly string[];
   /** The line-ending configuration the files are stored under (`-c` arguments). */
   readonly conversion: readonly string[];
   /** The whole message, tidied (`tidyMessage`). */
@@ -84,7 +86,7 @@ export async function commitExactly(commit: ExactCommit, deps: ExactCommitDeps):
   const { root, contents, parent } = commit;
   const { read } = deps;
   const paths = [...contents.keys()];
-  const named = [...paths, ...(commit.droppedPaths ?? [])];
+  const named = [...paths, ...(commit.droppedPaths ?? []), ...(commit.movedPaths ?? [])];
   const [settings, head] = await Promise.all([
     readCoreSettings(read, root),
     treeEntries(read, root, parent, named),
@@ -149,6 +151,10 @@ export async function commitExactly(commit: ExactCommit, deps: ExactCommitDeps):
     (path) => !head.has(path) && EMPTY_BLOBS.has(index.get(path)?.id ?? ''),
   );
   const changes = new Map(wanted);
+  for (const path of (commit.movedPaths ?? []).filter((moved) => index.has(moved))) {
+    changes.set(path, undefined);
+  }
+
   for (const path of stale) {
     if ((await entryKind(join(root, path))) === 'absent') {
       changes.set(path, undefined);

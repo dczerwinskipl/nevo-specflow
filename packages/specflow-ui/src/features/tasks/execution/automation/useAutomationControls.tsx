@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Drawer } from '@nevo/ui';
 import type { Automation } from '@nevo/specflow-contracts/automation';
 import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
-import { useGitOperationHolding } from '../../../git/read-model';
+import { gitOperationHolding, useCheckoutGitState } from '../../../git/read-model';
 import type { AttentionItem } from '../../../specs/read-model';
 import { GitOperationLine } from '../../../git';
 import { openTasksText } from '../presentation';
@@ -83,9 +83,11 @@ export function useAutomationControls({
   const options = useAutomationOptions(specId, automation, enabled && (panel.open || namesTasks));
   const factsOf = useAutomationTaskFacts(specId, activeWorks, enabled && panel.open);
   // The Runtime starts nothing then, so it takes no change of automation that asks for a start.
-  const operation = useGitOperationHolding(specId, 'runWithAgent', {
+  const git = useCheckoutGitState(specId, {
+    onlyDuringOperation: true,
     enabled: enabled && automation?.capabilities.manage === true,
   });
+  const operation = gitOperationHolding(git.state, 'runWithAgent');
 
   if (!automation) {
     return { automation, queued: startsItselfOf(undefined), panel: null };
@@ -119,9 +121,9 @@ export function useAutomationControls({
   };
 
   const refusal = change.isError ? workflowRefusalOf(change.error) : undefined;
-  // What a Git operation refused is said in place of the action, while it lasts.
+  // What a Git operation refused is said in place of the action while it lasts, once it was read.
   const failure =
-    !refusal || refusal.gitOperation
+    !refusal || (refusal.gitOperation && (operation || !git.isError))
       ? undefined
       : refusal.code === 'WORKFLOW_STATE_CONFLICT'
         ? t(panel.open && seenInConflict ? 'automation.conflict' : 'automation.conflictInRow')

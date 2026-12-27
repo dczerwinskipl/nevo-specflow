@@ -131,7 +131,7 @@ export function AutomationPanel(props: AutomationPanelProps) {
           </span>
         </div>
         {state ? (
-          <p className="flex flex-wrap items-center gap-x-3 text-body-sm text-content-primary">
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm text-content-primary">
             {state}
             {automation.state === 'on' || (byOwner && !props.gitOperation) ? (
               <TextAction

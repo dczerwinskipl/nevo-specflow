@@ -731,4 +731,19 @@ describe('automation during a Git operation', () => {
       expect(screen.queryByRole('alert')).toBeNull();
     },
   );
+
+  it('says the refusal itself while the operation cannot be read', async () => {
+    const state = vi.fn(after);
+    renderPage('automationOn', PAUSED, { refuse: REFUSED }, { state });
+    const resume = await button('Continue automation');
+    await waitFor(() => expect(state).toHaveBeenCalled());
+    state.mockRejectedValue(new Error('offline'));
+    fireEvent.click(resume);
+    expect((await screen.findByRole('alert')).textContent).toBe('Git operation in progress');
+
+    state.mockImplementation(during);
+    await refocus();
+    await waitFor(() => expect(named('Continue automation')).toBeNull());
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });
